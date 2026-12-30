@@ -68,7 +68,7 @@ for (const [width, largeText] of [[360, false], [390, false], [360, true], [390,
     await open(page, baseURL, at, '/library', 'home-view');
     const play = homePlay(page);
     await expect(play).toContainText(LONG_DEVICE_NAME);
-    await expect(play).toHaveAccessibleName(`Play The Paper Kite on ${LONG_DEVICE_NAME}`);
+    await expect(play).toHaveAccessibleName(`Resume The Paper Kite on ${LONG_DEVICE_NAME}`);
     expect(await pastTheirEdge(page)).toEqual([]);
     const { drawn, needed } = await shownWidth(play.locator('.home-tile-play-words'));
     expect(drawn).toBeGreaterThan(needed);

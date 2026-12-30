@@ -135,6 +135,6 @@ describe('ScreenHandle with a game on, which is ended by its own controls', () =
     mount();
     for (const id of ['screen-handle-toggle', 'screen-handle-next', 'screen-handle-stop']) expect(screen.queryByTestId(id), id).toBeNull();
     fireEvent.click(screen.getByTestId('screen-handle').querySelector('.screen-handle-open'));
-    expect(push).toHaveBeenCalledWith('peek', { deviceId: 'tv' });
+    expect(push).toHaveBeenCalledWith('device', { deviceId: 'tv' });
   });
 });

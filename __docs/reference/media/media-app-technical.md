@@ -5109,6 +5109,7 @@ row's verdict says `lost touch`, and the summary and the done rule count it.
 | `signed-in` | yes | no | no |
 | `as-audited` | no | yes | no |
 | `screen-playing` | yes | no | one screen plays a film |
+| `others-steer` | yes | no | one screen plays a film, and other people change it |
 | `signed-out-reversed` | no | no | no |
 | `signed-in-reversed` | yes | no | no, but a lesson is open on one screen |
 | `long-names` | yes | no | one screen plays the 90-character title |
@@ -5116,6 +5117,10 @@ row's verdict says `lost touch`, and the summary and the done rule count it.
 The two reversed sets load Devices, Today and Catalog only, with the data
 answers arriving in the opposite order (13.5). Their rows say `reversed` under
 "Answer order" and count in the done rule.
+
+`others-steer` loads Devices, Today, the item page and a device's page. While each is
+open somebody else pauses, resumes and skips the film, and a second screen starts and
+stops, at the times in `STEERED_AT` (`plan.mjs`).
 
 `long-names` loads Today, Catalog and the item page, with a device whose name is 42
 characters as the destination. It is there for the header and the right edges.

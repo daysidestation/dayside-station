@@ -30,16 +30,26 @@ export const SWEEP = Object.freeze({ from: 1500, to: 340, step: 10 });
  * arrive after every screen's state. `long-names` plays the 90-character title
  * on one screen and has a device with a long name as the destination: the
  * header must still be one row, and no button or label on the page may pass
- * the right edge of its box or the window.
+ * the right edge of its box or the window. `others-steer` has a film playing
+ * that somebody else pauses, resumes and skips while the page is open, and a
+ * second screen that starts and stops (`STEERED_AT`): what moves then is
+ * moved by other people, not by loading.
  */
 export const CONDITION_SETS = Object.freeze([
   { id: 'signed-out', signedIn: false, firstUseCard: false, playing: false, sweep: true },
   { id: 'signed-in', signedIn: true, firstUseCard: false, playing: false, sweep: true },
   { id: 'as-audited', signedIn: false, firstUseCard: true, playing: false, sweep: false },
   { id: 'screen-playing', signedIn: true, firstUseCard: false, playing: true, sweep: false },
+  { id: 'others-steer', signedIn: true, firstUseCard: false, playing: true, steered: true, sweep: false, pages: ['devices', 'today', 'item', 'screen'] },
   { id: 'signed-out-reversed', signedIn: false, firstUseCard: false, playing: false, sweep: false, answerOrder: 'reversed', pages: ['devices', 'today', 'catalog'] },
   { id: 'signed-in-reversed', signedIn: true, firstUseCard: false, playing: false, inUse: true, sweep: false, answerOrder: 'reversed', pages: ['devices', 'today', 'catalog'] },
   { id: 'long-names', signedIn: true, firstUseCard: false, playing: true, longNames: true, sweep: true, pages: ['today', 'catalog', 'item'] },
+]);
+
+/** What other people do during an `others-steer` load: ms after the page starts to load, the device, and what. */
+export const STEERED_AT = Object.freeze([
+  [5000, 'den-tv', 'pause'], [7000, 'den-tv', 'play'], [9000, 'kitchen', 'start'],
+  [11_000, 'den-tv', 'skipNext'], [12_500, 'den-tv', 'skipPrev'], [14_000, 'kitchen', 'stop'],
 ]);
 
 /** The pages one condition set loads: all of them unless it names its own. */

@@ -369,6 +369,24 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
 /** The writes a page makes by itself as it opens. Anything else it sends has no answer here. */
 const EXPECTED_WRITES = [/^POST device\/[^/]+\/(activities|prepare)$/, /^POST media\/screens\/announce$/];
 
+/** The way from a page to the house, for `conditions.link`: `down()` cuts the live link and every read, `up()` lets both through again. */
+export function createLink({ isDown = false } = {}) {
+  const open = new Set();
+  const cut = (socket) => socket.close({ code: 1011, reason: 'gone' });
+  const link = {
+    isDown,
+    /** False when the way is cut: the socket is closed at once. */
+    hold(socket) {
+      if (link.isDown) { cut(socket); return false; }
+      open.add(socket);
+      return true;
+    },
+    down() { link.isDown = true; for (const socket of open) cut(socket); open.clear(); },
+    up() { link.isDown = false; },
+  };
+  return link;
+}
+
 /**
  * Answer every request the Library makes from this household, and nothing
  * from anywhere else.
@@ -385,7 +403,7 @@ const EXPECTED_WRITES = [/^POST device\/[^/]+\/(activities|prepare)$/, /^POST me
  * land one at a time. So the page always draws the state before an answer and
  * then the state after it, on a fast machine and on a starved one alike.
  * @param {import('@playwright/test').Page} page
- * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean, onDisplay?: boolean, everyDevice?: boolean, states?: object, failedStart?: string, dropSocket?: boolean, house?: ReturnType<typeof import('./liveHouse.fixture.mjs').createLiveHouse>, answerOrder?: 'planned'|'reversed'}} conditions
+ * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean, onDisplay?: boolean, everyDevice?: boolean, states?: object, failedStart?: string, dropSocket?: boolean, house?: ReturnType<typeof import('./liveHouse.fixture.mjs').createLiveHouse>, link?: ReturnType<typeof createLink>, answerOrder?: 'planned'|'reversed'}} conditions
  */
 export async function serveHousehold(page, origin, conditions) {
   const unanswered = new Set();
@@ -410,6 +428,7 @@ export async function serveHousehold(page, origin, conditions) {
   // a network: a page is drawn before its socket has finished connecting.
   await page.routeWebSocket('**/*', async (socket) => {
     // Once this household has gone away it stays away: a second socket never opens.
+    if (conditions.link && !conditions.link.hold(socket)) return;
     if (delivered.socketClosed) { await page.waitForEvent('close', { timeout: 0 }).catch(() => {}); return; }
     // The station answers a subscribe at once, so subscribes sent together are answered together.
     const heard = [];
@@ -449,6 +468,7 @@ export async function serveHousehold(page, origin, conditions) {
   await page.route('**/api/**', async (route) => {
     const request = route.request();
     const { pathname, search } = new URL(request.url());
+    if (conditions.link?.isDown) return route.abort('internetdisconnected').catch(() => {});
     const path = decodeURIComponent(pathname).replace(/^\/api\/v1\//, '');
     const refuse = () => {
       unanswered.add(`${request.method()} ${decodeURIComponent(pathname)}`);

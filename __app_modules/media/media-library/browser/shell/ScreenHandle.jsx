@@ -93,18 +93,28 @@ function usePlayStateView(deviceId, snapshot) {
 }
 
 /**
- * What a listener hears of the bar: where a change came to, once. A new title is a change, asked for here or come to
- * by itself ("Playing Two on Den TV"), told when the screen reports it; that sentence stands until the state changes.
+ * What a listener hears of the bar: where a change came to, once. A title asked for here (Next) is told when the
+ * screen reports it ("Playing Two on Den TV"), and stands until the state changes. One that comes by itself is only
+ * shown: a page left open would speak at every song.
  */
-function useTold({ missed, state }, snapshot, name) {
-  const title = snapshot?.currentItem ? readableTitle(snapshot.currentItem) : null;
+function useTold({ missed, state, item }, snapshot, name) {
+  const current = snapshot?.currentItem ?? null;
+  const title = current ? readableTitle(current) : null;
   const settled = state !== 'stalled' && playStateOf(state) === 'playing' ? 'playing' : state;
-  const last = useRef({ title: null, came: null });
-  if (title && last.current.title !== title) last.current = { title, came: last.current.title ? settled : null };
+  const last = useRef({ title: null, came: null, asked: null });
+  if (item?.showIntent) last.current.asked = item.value ?? {};
+  else if (intentWords(item)) last.current.asked = null;
+  if (title && last.current.title !== title) {
+    const { title: before, asked } = last.current;
+    const met = !!before && !!asked && (!asked.contentId || asked.contentId === current.contentId);
+    // That sentence is over: nothing in its place, so nothing is heard.
+    last.current = { title, met, came: met || last.current.came ? settled : null, asked: met ? null : asked };
+  }
   if (last.current.came !== settled) last.current.came = null;
   if (missed) return missed;
   const words = playbackStateLabel(settled) || 'Playing';
   if (!last.current.came) return words;
+  if (!last.current.met) return '';
   return settled === 'playing' ? `Playing ${last.current.title} on ${name}` : `${last.current.title} on ${name}: ${words}`;
 }
 

@@ -99,7 +99,7 @@ const LOCAL_VERB = {
 };
 const LOCAL_FAILED_VERB = {
   play: 'play', shuffle: 'shuffle', add: 'add', playNext: 'add', playFirst: 'add',
-  remove: 'remove', clear: 'clear the queue for', undo: 'put back',
+  remove: 'remove', clear: 'clear', undo: 'put back',
   control: 'change', lineUp: 'line up', move: 'move',
 };
 
@@ -564,7 +564,8 @@ function AnnouncedText({ d }) {
   const { device } = useDevice(d.distance === 'here' ? null : targetId);
   const phase = rowPhase(d);
   const { primary, secondary } = rowText(d, phase, deviceName(device, targetId), deviceKind(device));
-  return <>{[primary, secondary, ...(d.command?.left ?? []).map(leftWords)].filter(Boolean).join('. ')}</>;
+  const said = [primary, secondary, ...(d.command?.left ?? []).map(leftWords)].filter(Boolean);
+  return <>{said.reduce((words, part) => (words ? `${words}${/[.…!?]$/.test(words) ? ' ' : '. '}${part}` : part), '')}</>;
 }
 
 /**

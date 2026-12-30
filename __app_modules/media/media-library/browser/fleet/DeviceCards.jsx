@@ -174,9 +174,13 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
   const rows = shownActivities(told);
   const item = playingItem(snap, told);
   // This page's own player has no remote clock: its last report is carried forward.
-  const position = useDevicePosition(item && !device.isLocal ? sourceId : null, {
+  const clock = useDevicePosition(item && !device.isLocal ? sourceId : null, {
     entry, playing: !!item && snap?.state === 'playing',
   }) ?? (snap?.positionKnown === false ? null : snap?.position ?? null);
+  // Between two items the reports disagree for a moment: a title never stands beside the other one's place.
+  const reported = snap?.currentItem?.contentId;
+  const position = (reported ? reported === item?.contentId : ACTIVE.has(snap?.state)) ? clock
+    : rows.find(({ schema }) => schema === 'media.playback')?.payload.position ?? null;
 
   // The asked play state while its intent is open (every surface shows it).
   const playIntent = useIntent(sourceId, 'playState');

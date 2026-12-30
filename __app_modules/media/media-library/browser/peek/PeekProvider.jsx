@@ -168,7 +168,7 @@ export function PeekProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ getController, enterPeek, exitPeek, getSteeringActivity, recordConfirmedDispatch, lastSteeredId, intents: intentStore }),
+    () => ({ getController, enterPeek, exitPeek, getSteeringActivity, recordConfirmedDispatch, lastSteeredId, intents: intentStore, isOwnOrigin: (id) => selfOriginIds(originRef.current?.id).includes(id) }),
     [getController, enterPeek, exitPeek, getSteeringActivity, recordConfirmedDispatch, lastSteeredId, intentStore]
   );
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readSnapshot } from '../../../../../shared/contracts/device-activity/registry.mjs';
 import { validateSessionSnapshot } from '../../../../../shared/contracts/media/shapes.mjs';
 import { CASES, LATENCY_MS, LONG_DEVICE_NAME, LONG_TITLE, PAGES, answerFor, artBody, idleFrame, latencyFor, playingFrame, subscribeReplies } from './worstCaseHousehold.fixture.mjs';
-import { CONDITION_SETS, CONTROLS, EXPECTED, VIEWPORTS, pagesFor } from './plan.mjs';
+import { CONDITION_SETS, CONTROLS, EXPECTED, SCREENSHOT_MARKS_MS, STEERED_AT, VIEWPORTS, pagesFor } from './plan.mjs';
 
 describe('the sample household', () => {
   it('holds a title of exactly 90 characters', () => {
@@ -67,6 +67,15 @@ describe('the sample household', () => {
   it('measures both phone widths, and the long names on both', () => {
     expect(VIEWPORTS.map((viewport) => viewport.width)).toEqual([1440, 900, 390, 360]);
     expect(CONDITION_SETS.find((set) => set.id === 'long-names')).toMatchObject({ playing: true, longNames: true });
+  });
+
+  it('has a load on which somebody else changes what plays, on the pages that show it', () => {
+    const steered = CONDITION_SETS.find((set) => set.id === 'others-steer');
+    expect(steered).toMatchObject({ signedIn: true, playing: true, steered: true });
+    expect(pagesFor(steered).map((page) => page.id)).toEqual(['devices', 'today', 'item', 'screen']);
+    // Each change is drawn before the last picture is taken.
+    expect(STEERED_AT.length).toBeGreaterThan(3);
+    expect(Math.max(...STEERED_AT.map(([at]) => at))).toBeLessThan(SCREENSHOT_MARKS_MS.at(-1) - 1000);
   });
 
   it('pages a library by skip and take', () => {
@@ -140,6 +149,6 @@ describe('the sample household', () => {
     expect(reversed).toMatchObject({ signedIn: false, firstUseCard: false, playing: false, answerOrder: 'reversed', sweep: false });
     expect(pagesFor(reversed).map((page) => page.id)).toEqual(['devices', 'today', 'catalog']);
     expect(pagesFor(CONDITION_SETS[0])).toHaveLength(PAGES.length);
-    expect(EXPECTED.rows).toBe((4 * PAGES.length + 6 + 3) * VIEWPORTS.length);
+    expect(EXPECTED.rows).toBe((4 * PAGES.length + 6 + 3 + 4) * VIEWPORTS.length);
   });
 });
