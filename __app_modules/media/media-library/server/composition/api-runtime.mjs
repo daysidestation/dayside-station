@@ -6,6 +6,7 @@ import { householdPersonName } from "./mediaHouse.mjs";
 import { MediaSurfaceConfigService } from "../application/MediaSurfaceConfigService.mjs";
 import { MediaQueueEvents } from "#apps/events/RealtimePublications.mjs";
 import { MediaQueue } from "../domain/entities/MediaQueue.mjs";
+import { withArt } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
 import path from "path";
 
 export async function createMediaApiRuntime({ configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf = null, leftAt = null, playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService, decisionGateway = null, agendaListId = null }) {
@@ -130,6 +131,7 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
     createMediaQueue: (props) => new MediaQueue(props),
     householdMediaMemory,
     occasions,
+    withArt,
     logger: rootLogger.child({ module: 'media-api' }),
   });
 

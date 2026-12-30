@@ -45,22 +45,22 @@ function FilmPlayProbe() {
   );
 }
 
-function SearchBox({ compact = false }) {
+function SearchBox({ stacked = false }) {
   const inputRef = useRef(null);
   return (
     <>
       <input ref={inputRef} data-testid="search-input" />
-      <DestinationControl compact={compact} />
+      <DestinationControl stacked={stacked} />
     </>
   );
 }
 
-function tree(fleet = fleetValue(), { compact = false } = {}) {
+function tree(fleet = fleetValue(), { stacked = false } = {}) {
   return (
     <MantineProvider>
       <FleetContext.Provider value={fleet}>
         <CastTargetProvider>
-          <SearchBox compact={compact} />
+          <SearchBox stacked={stacked} />
           <AimProbe />
           <FilmPlayProbe />
         </CastTargetProvider>
@@ -80,9 +80,9 @@ beforeEach(() => {
 });
 
 describe('DestinationControl', () => {
-  it('a browser with nothing stored starts on This device', () => {
+  it('a browser with nothing stored starts on This browser', () => {
     render(tree());
-    expect(control()).toHaveTextContent('Plays on This device');
+    expect(control()).toHaveTextContent('Plays on This browser');
     expect(screen.getByTestId('aim-probe')).toHaveTextContent('here');
     expect(screen.getByTestId('film-source')).toHaveTextContent('here');
   });
@@ -137,13 +137,13 @@ describe('DestinationControl', () => {
     expect(list()).toBeNull();
   });
 
-  // Nothing chosen is no longer stored (an old record reads as This device),
+  // Nothing chosen is no longer stored (an old record reads as this browser),
   // but the state still exists in memory: it reads as what ▶ would do.
-  const unaimedTree = (compact = false) => (
+  const unaimedTree = (props = {}) => (
     <MantineProvider>
       <FleetContext.Provider value={fleetValue()}>
         <CastTargetContext.Provider value={{ targetIds: [], here: false, mode: 'transfer', setTargets: vi.fn() }}>
-          <DestinationControl compact={compact} />
+          <DestinationControl {...props} />
           <FilmPlayProbe />
         </CastTargetContext.Provider>
       </FleetContext.Provider>
@@ -177,7 +177,7 @@ describe('DestinationControl', () => {
     rerender(tree(fleetValue({ devices: [office] })));
     expect(control().textContent).not.toMatch(/livingroom/);
     expect(screen.getByTestId('aim-probe')).toHaveTextContent('here');
-    expect(control()).toHaveTextContent('Plays on This device');
+    expect(control()).toHaveTextContent('Plays on This browser');
     expect(mediaLog.searchDestinationStale).toHaveBeenCalledWith({ targetIds: ['livingroom-tv'] });
   });
 
@@ -190,16 +190,29 @@ describe('DestinationControl', () => {
     expect(control()).toHaveTextContent('Plays on Office Screen');
   });
 
-  it('compact (the phone): the name only, and the ask reads short', () => {
-    render(unaimedTree(true));
-    expect(control().textContent).toBe('Choose');
+  it('stacked (the phone header): the small words over the name; a long name stays whole for a screen reader', () => {
+    const name = 'Upstairs hall tablet by the linen cupboard';
+    aimAt(['hall']);
+    render(tree(fleetValue({ devices: [{ ...office, id: 'hall', name }] }), { stacked: true }));
+    expect(control()).toHaveAttribute('data-stacked');
+    expect(control()).toHaveTextContent(`Plays on ${name}`);
+    expect(control()).toHaveAccessibleName(`Plays on ${name}. Change where things play`);
+  });
+
+  it('stacked: the ask keeps the small words, so the row reads the same', () => {
+    render(unaimedTree({ stacked: true }));
+    expect(control()).toHaveTextContent('Plays on Choose');
     expect(control()).toHaveAccessibleName('Choose where to play. Choose where things play');
   });
 
-  it('compact keeps a device name as it is', () => {
-    aimAt(['office-tv']);
-    render(tree(fleetValue(), { compact: true }));
-    expect(control().textContent).toBe('Office Screen');
+  it('names the phone app "This phone", in the control and in the list', () => {
+    window.dayside = { deviceId: 'phone' };
+    try {
+      render(tree(fleetValue(), { stacked: true }));
+      expect(control()).toHaveTextContent('Plays on This phone');
+      act(() => { fireEvent.click(control()); });
+      expect(screen.getByTestId('dest-list-row-local')).toHaveTextContent('This phonePlays here');
+    } finally { delete window.dayside; }
   });
 
   it('names a several-screen aim by its screens', () => {

@@ -144,7 +144,7 @@ it('agenda contract',async()=>{
   expect(primary(controller.frames[1]).contexts[0].payload).toMatchObject({role:'verifier',sessionId:'run'});
   const activities = new Map([['tv',replay[3]],['phone',controller.frames[0]]]);
   const devices = [...activities.keys()].map(id=>({id}));
-  const view = render(<MantineProvider><FleetContext.Provider value={{store:createFleetStore(),devices,activities,connected:true}}><FleetView/></FleetContext.Provider></MantineProvider>);
+  const view = render(<MantineProvider><FleetContext.Provider value={{store:createFleetStore(),devices,activities,connection:'connected',registry:{loaded:true},statesSettled:true}}><FleetView/></FleetContext.Provider></MantineProvider>);
   const matchesAcrossTwoDevices = view.queryAllByText('Shared match');
   expect(matchesAcrossTwoDevices).toHaveLength(1)
 });

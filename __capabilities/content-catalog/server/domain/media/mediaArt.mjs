@@ -2,22 +2,39 @@
  * Shape hints: `art: {url, shape}` on every item and container, so a client sizes
  * the picture's box on the first frame (spec section 4).
  *
- * The shape comes from the image's known size (`metadata.width`/`height`, or a
- * `thumbRatio` of height/width), else the shape the source states for its own
- * picture (`metadata.artShape`), else the kind's default.
+ * The shape comes from what the source's own record says of its picture (its size,
+ * `metadata.width`/`height`, or a `thumbRatio` of height/width; else the shape it
+ * states, `metadata.artShape`), else from what the item is (`SHAPES`). No picture is
+ * opened to find out: one that does not fit its shape exactly is shown whole in it.
  *
  * @module content-catalog/domain/media/mediaArt
  */
-import { normalizeKind } from './mediaKinds.mjs';
+import { resolveKind } from './mediaKinds.mjs';
 
 export const ART_SHAPES = Object.freeze(['landscape', 'square', 'tall', 'vertical']);
 const SHAPE_SET = new Set(ART_SHAPES);
 
-const KIND_SHAPES = Object.freeze({
-  show: 'tall', course: 'landscape', film: 'tall', clip: 'landscape', collection: 'landscape',
-  sessions: 'landscape', music: 'square', book: 'square', talks: 'square', poems: 'square',
-  scripture: 'square', hymns: 'square', songs: 'square', unknown: 'square',
+/** What an item is (its type, or its media kind) to the shape of its picture. Anything else is square. */
+export const SHAPES = Object.freeze({
+  // A poster or a cover.
+  film: 'tall', movie: 'tall', show: 'tall', series: 'tall', season: 'tall',
+  book: 'tall', ebook: 'tall', audiobook: 'tall', issue: 'tall', magazine: 'tall', comic: 'tall',
+  // A frame of what it plays.
+  episode: 'landscape', video: 'landscape', clip: 'landscape', short: 'landscape', recording: 'landscape',
+  course: 'landscape', sessions: 'landscape', collection: 'landscape',
+  image: 'landscape', photo: 'landscape', slideshow: 'landscape',
+  // A record's cover, or a picture someone chose.
+  music: 'square', artist: 'square', album: 'square', track: 'square', song: 'square', playlist: 'square',
+  program: 'square', query: 'square', game: 'square', console: 'square',
+  talks: 'square', poems: 'square', scripture: 'square', hymns: 'square', songs: 'square',
+  author: 'square', person: 'square', unknown: 'square',
 });
+
+/** What a collection holds, by the type of the library it is in: posters, or records. */
+const HOLDS = Object.freeze({ movie: SHAPES.film, show: SHAPES.show, artist: SHAPES.music });
+
+/** Types that say only "a set of these": its kind says of what, so the kind goes first. */
+const SETS = new Set(['collection', 'series']);
 
 /**
  * A shape from width and height: wider than ~7:6 is landscape, near 1:1 square,
@@ -35,25 +52,47 @@ export function shapeFromSize(width, height) {
   return 'vertical';
 }
 
-/** A kind's default shape. */
-export function kindShape(kind) {
-  return KIND_SHAPES[normalizeKind(kind) ?? 'unknown'] ?? 'square';
+const inTable = (word) => (Object.hasOwn(SHAPES, word) ? SHAPES[word] : null);
+
+/** The shape of an item's picture by what the item is. */
+function shapeByTable(item, kind) {
+  const type = String(item?.metadata?.type ?? item?.type ?? '').trim().toLowerCase();
+  const holds = type === 'collection' && Object.hasOwn(HOLDS, item?.metadata?.librarySectionType ?? '')
+    ? HOLDS[item.metadata.librarySectionType] : null;
+  if (holds) return holds;
+  const byKind = kind === 'unknown' ? null : inTable(kind);
+  const byType = inTable(type);
+  return (SETS.has(type) ? byKind ?? byType : byType ?? byKind)
+    ?? (/video/i.test(item?.mediaType ?? '') ? SHAPES.video : SHAPES.unknown);
 }
 
+const pictureOf = (item) => {
+  const url = item?.thumbnail ?? item?.imageUrl ?? item?.image ?? null;
+  return typeof url === 'string' && url ? url : null;
+};
+
 /**
- * The art hint of an item.
- * @param {Object} item
- * @param {string} kind - the resolved kind
+ * The art hint of an item: its shape is always one of ART_SHAPES.
+ * @param {Object|null} item
+ * @param {string} [kind] - its media kind; absent: what the item itself says
  * @returns {{url: string|null, shape: string}}
  */
-export function artOf(item, kind) {
+export function artOf(item, kind = resolveKind(item)) {
   const meta = item?.metadata ?? {};
-  const url = item?.thumbnail ?? item?.imageUrl ?? item?.image ?? null;
   const ratio = Number(meta.thumbRatio);
   const bySize = shapeFromSize(meta.width, meta.height)
     ?? (ratio > 0 ? shapeFromSize(1, ratio) : null);
-  const stated = typeof meta.artShape === 'string' && SHAPE_SET.has(meta.artShape) ? meta.artShape : null;
-  return { url: typeof url === 'string' && url ? url : null, shape: bySize ?? stated ?? kindShape(kind) };
+  const stated = SHAPE_SET.has(meta.artShape) ? meta.artShape : null;
+  return { url: pictureOf(item), shape: bySize ?? stated ?? shapeByTable(item, kind) };
 }
 
-export default { ART_SHAPES, shapeFromSize, kindShape, artOf };
+/** A list row with its `art`. A shape it already has is kept while it is about the same picture. */
+export function withArt(row) {
+  if (!row || typeof row !== 'object') return row;
+  const url = pictureOf(row);
+  const own = row.art;
+  if (SHAPE_SET.has(own?.shape) && (own.url == null || own.url === url)) return { ...row, art: { url, shape: own.shape } };
+  return { ...row, art: artOf(row) };
+}
+
+export default { ART_SHAPES, SHAPES, shapeFromSize, artOf, withArt };

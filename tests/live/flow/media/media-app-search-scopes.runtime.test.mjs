@@ -18,14 +18,14 @@ const query = process.env.MEDIA_ACCEPTANCE_SCOPE_QUERY || 'Frozen';
 async function openSearch(page, isPhone) {
   await page.goto('/library');
   if (isPhone) {
-    await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-    await page.getByTestId('media-search-launcher').click();
+    await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+    await page.getByTestId('app-tab-search').click();
     await expect(page.getByTestId('search-mode')).toBeVisible();
     return page.getByTestId('search-mode-input');
   }
 
   await expect(page.getByTestId('media-search-bar')).toBeVisible({ timeout: 30000 });
-  const input = page.getByRole('textbox', { name: 'Search media…', exact: true });
+  const input = page.getByRole('textbox', { name: 'Search the library…', exact: true });
   await input.click();
   return input;
 }
@@ -66,8 +66,9 @@ function resultRows(page, isPhone) {
     : page.locator('[data-testid^="combobox-option-"]');
 }
 
+// The filters are in the open search: the phone's sheet, or the list under the box.
 function scopeChip(page, isPhone, key) {
-  const surface = isPhone ? page.getByTestId('search-mode') : page.getByTestId('media-search-bar');
+  const surface = isPhone ? page.getByTestId('search-mode') : page.locator('.media-search-dropdown');
   return surface.getByTestId(`scope-chip-${key}`);
 }
 
@@ -146,7 +147,7 @@ async function closeSearch(page, input, isPhone) {
   if (isPhone) {
     await page.getByTestId('search-mode-close').click();
     await expect(page.getByTestId('search-mode')).toBeHidden();
-    await expect(page.getByTestId('media-search-launcher')).toBeVisible();
+    await expect(page.getByTestId('app-tab-search')).toBeVisible();
   } else {
     await input.press('Escape');
     await expect(page.locator('[data-testid^="combobox-option-"]').first()).toBeHidden();
@@ -177,7 +178,7 @@ for (const [surface, viewport, isPhone] of surfaces) {
       actions: await actionSnapshot(page, id),
     };
     expect(baseline.scope).toBe('true');
-    await expect(destinationName(page, isPhone)).toHaveText(/^(▶ )?(This device|this device)/);
+    await expect(destinationName(page, isPhone)).toHaveText(/^(▶ )?This browser/);
 
     await setDestination(page, isPhone, 'acceptance-media');
     await expect(destinationName(page, isPhone)).toHaveText(/^(▶ |Playing on )?Acceptance receiver/);
@@ -189,7 +190,7 @@ for (const [surface, viewport, isPhone] of surfaces) {
     }).toEqual(baseline);
 
     await setDestination(page, isPhone, null);
-    await expect(destinationName(page, isPhone)).toHaveText(/^(▶ )?(This device|this device)/);
+    await expect(destinationName(page, isPhone)).toHaveText(/^(▶ )?This browser/);
     expect({
       query: await input.inputValue(),
       scope: await scopeChip(page, isPhone, selectable.key).getAttribute('aria-pressed'),
@@ -251,7 +252,7 @@ for (const [surface, viewport, isPhone] of surfaces) {
 
     await closeSearch(page, input, isPhone);
     if (isPhone) {
-      await page.getByTestId('media-search-launcher').click();
+      await page.getByTestId('app-tab-search').click();
       await expect(page.getByTestId('search-mode')).toBeVisible();
     } else {
       // Back into the box (the narrow tablet box is mostly destination chip, so focus it).

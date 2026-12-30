@@ -50,35 +50,8 @@ and Retry. Choose `self` when the component owns a conversation with its API, su
 `waitsFor` names the sources a widget cannot draw without. Leave it out to wait for all of them. Use an empty list for
 a widget that handles each missing source itself.
 
-An applet inside the Fitness bundle can also declare `waitsFor: []`: its first screen is there at once, and whatever
-loads later has its own space inside. An applet the shell loads on demand always needs a `placeholder`, because its
-code arrives after the launch. Put that shape in a small file that imports nothing from the app.
-
 ## What it shows while it waits
 
-A component that waits declares its `placeholder` in the same block: an exported component that draws its own shape.
-
-```yaml
-widget:
-  data: host
-  waitsFor: [dashboard]
-  placeholder:
-    file: ./browser/index.js
-    exported: CoachShape
-```
-
-The host can then hold the right space before the component has loaded. The rules:
-
-- **Use the component's own elements and classes.** Its styles then set the size, on every screen.
-- **Size in proportions**: `em`, `ch`, `%`, an aspect ratio or a size token. No pixel sizes.
-- **Match the usual answer**: as many rows as there normally are, or the `count` passed in when the parent knows it.
-- **Put no invented content in it.** Fixed headings are fine. Values and names are not.
-- **Nothing that is already on the page moves** when the answer arrives, apart from what fills the space.
-
-Inside an app, use `DataSlot` from `frontend/src/lib/ui` for the same four outcomes: loading, empty, failed and loaded.
-A failure keeps the space and offers Retry. When a page changes address and access must be checked again, hold the last
-confirmed page out of use (`HeldPage` in `frontend/src/modules/Auth/heldRoute.jsx`) rather than removing it.
-
-`npm run registration:check` refuses a waiting entry without a placeholder. Entries that did not comply when the rule
-began are listed in `tools/scripts/registration/placeholder-debt.mjs`. The list only gets shorter. A component shown
-without a shape gets a plain fallback, which logs `ui.placeholder.missing`.
+A component that waits declares its `placeholder` in the same block: an exported component that draws its own shape, so
+the host can hold the right space before the answer arrives. [Loading shapes](./loading-shapes.md) has the rules, the
+exception, how to write one and how the check enforces it.

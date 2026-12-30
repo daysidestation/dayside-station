@@ -20,6 +20,7 @@ export const requests = [
   // Without the host role a person may only start a game for themself.
   play('member', [{ id: people.member.id }]),
   play('anonymous', []),
+  play('owner', []),
 ];
 
 export function prepare({ data }) {

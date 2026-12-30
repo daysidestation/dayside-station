@@ -4,9 +4,12 @@ import { tabbable } from 'tabbable';
 
 const dialogSelector = 'dialog, [role="dialog"], [role="alertdialog"]';
 
+// In Safari Option-Tab is the Tab that reaches every control. Elsewhere Alt-Tab belongs to the system.
+const optionTabs = () => /Mac|iPad|iPhone/.test(globalThis.navigator?.platform ?? '');
+
 /** Wrap sequential focus within an active panel or compact navigation scope. */
 export function keepTabInPanel(event, panel = event.currentTarget) {
-  if (event.key !== 'Tab' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key !== 'Tab' || event.defaultPrevented || (event.altKey && !optionTabs()) || event.ctrlKey || event.metaKey) return;
   // A menu can restore focus to its trigger before the Tab event reaches the panel.
   const focused = panel.ownerDocument.activeElement;
   if (!focused || !panel.contains(focused) || focused.closest(dialogSelector) !== panel.closest(dialogSelector)) return;

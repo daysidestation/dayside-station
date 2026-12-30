@@ -18,17 +18,17 @@ test('[FIND.1a/AC5] phone a row opens the info view (nothing plays) and only PLA
   await markFirstUseDone(page);
   await page.goto('/library');
   await aimHere(page); // PLAY then reads "Play here"
-  await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-  await page.getByTestId('media-search-launcher').click();
-  const search = page.getByRole('dialog', { name: 'Search media', exact: true });
-  const input = search.getByRole('searchbox', { name: 'Search media', exact: true });
+  await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+  await page.getByTestId('app-tab-search').click();
+  const search = page.getByRole('dialog', { name: 'Search the library', exact: true });
+  const input = search.getByRole('searchbox', { name: 'Search the library', exact: true });
   await input.fill(title);
   await search.getByRole('button', { name: 'Video', exact: true }).click();
   const result = search.getByTestId('search-mode-results').getByText(title, { exact: true });
   await expect(result).toHaveCount(1, { timeout: 15000 });
   const row = result.locator('xpath=ancestor::li');
   await expect(row.getByText('Film', { exact: true })).toBeVisible();
-  expect(await row.locator('img, [data-testid="result-artwork-placeholder"]').count()).toBeGreaterThan(0);
+  expect(await row.locator('.art-frame').count()).toBeGreaterThan(0);
 
   await row.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('menuitem', { name: 'Add to Queue', exact: true }).click();

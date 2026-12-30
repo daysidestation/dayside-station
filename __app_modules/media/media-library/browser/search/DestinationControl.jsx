@@ -3,11 +3,13 @@
 // border (owner ruling 2026-12-01). A press always opens the destination list
 // (DestinationList.jsx) and never changes anything by itself; a choice is made
 // from rows the person can see. Tab is never captured by it or by the search
-// box. On the phone a compact form (icon and name) sits at the right end of the
-// search launcher and beside the full-screen search's box, with the same list.
+// box. The phone's header stacks it: "Plays on" in small words over the name,
+// cut with an ellipsis when it is long (whole in the accessible name). The
+// full-screen search has it on a line under the filters. Same list in all.
 //
-// What it names is always where a film's ▶ goes now: an aimed screen; This
-// device (chosen, or where a new browser starts); with nothing chosen, the
+// What it names is always where a film's ▶ goes now: an aimed screen; this page
+// (fleet/thisPage.js: "This browser" or "This phone"; chosen, or where a new
+// browser starts); with nothing chosen, the
 // learned film screen, or "Choose where to play" when ▶ would ask. Names come
 // from the fleet as it is now: an aim at a screen that left a settled fleet is
 // let go (logged `search.destination-stale`), never shown by id. Until the
@@ -15,12 +17,13 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useMergedRef } from '@mantine/hooks';
-import { IconChevronDown, IconDeviceLaptop, IconHelpCircle } from '@tabler/icons-react';
+import { IconChevronDown, IconHelpCircle } from '@tabler/icons-react';
 import { CastTargetContext } from "../cast/CastTargetProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { deviceRowIcon } from "../fleet/deviceIcon.js";
+import { thisPage } from "../fleet/thisPage.js";
 import { aimKey } from "../habits/aimKey.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { useDestinationInteraction } from "../cast/destinationInteraction.js";
@@ -29,7 +32,6 @@ import { DestinationMenu, HERE_ROW_ID } from "./DestinationList.jsx";
 import "./Search.scss";
 
 const NO_IDS = Object.freeze([]);
-export const HERE_LABEL = 'This device';
 export const ASK_LABEL = 'Choose where to play';
 const ASK_SHORT_LABEL = 'Choose';
 const UNKNOWN_SCREEN = 'Screen';
@@ -54,10 +56,10 @@ export function describeDestination({ targetIds = NO_IDS, here = false, devices 
       return { source: 'learned', targetIds: NO_IDS, devices: usual.devices, label: usual.devices.map((d) => deviceName(d)).join(' + '), checkedId: aimKey(usual.targetIds), stale: false };
     }
     if (usual?.source === 'ask') return { source: 'ask', targetIds: NO_IDS, devices: NO_IDS, label: ASK_LABEL, checkedId: null, stale: false };
-    return { source: 'here', targetIds: NO_IDS, devices: NO_IDS, label: HERE_LABEL, checkedId: HERE_ROW_ID, stale: false };
+    return { source: 'here', targetIds: NO_IDS, devices: NO_IDS, label: thisPage().name, checkedId: HERE_ROW_ID, stale: false };
   };
   if (targetIds.length === 0) {
-    return here ? { source: 'here', targetIds: NO_IDS, devices: NO_IDS, label: HERE_LABEL, checkedId: HERE_ROW_ID, stale: false } : unaimed();
+    return here ? { source: 'here', targetIds: NO_IDS, devices: NO_IDS, label: thisPage().name, checkedId: HERE_ROW_ID, stale: false } : unaimed();
   }
   const found = targetIds.map((id) => devices.find((d) => d.id === id));
   if (found.every(Boolean)) {
@@ -100,20 +102,19 @@ export function useDestination() {
 
 function DestinationIcon({ current, size = 18 }) {
   if (current.source === 'ask') return <IconHelpCircle size={size} stroke={1.6} aria-hidden />;
-  if (current.source === 'here') return <IconDeviceLaptop size={size} stroke={1.6} aria-hidden />;
-  const Icon = deviceRowIcon(current.devices[0]);
+  const Icon = current.source === 'here' ? thisPage().Icon : deviceRowIcon(current.devices[0]);
   return <Icon size={size} stroke={1.6} aria-hidden />;
 }
 
 /**
- * @param {{ compact?: boolean, controlRef?: React.Ref, open?: boolean,
+ * @param {{ stacked?: boolean, controlRef?: React.Ref, open?: boolean,
  *   onOpenChange?: (open: boolean) => void, returnFocusRef?: React.RefObject }} props
- *   `compact`: the phone's narrow row. `open` / `onOpenChange`: the list's state when
+ *   `stacked`: the phone's header. `open` / `onOpenChange`: the list's state when
  *   the surface also opens it (Alt+↓ in the search box); uncontrolled otherwise.
  *   `returnFocusRef`: where focus goes when the list closes (else the control).
  */
 export function DestinationControl({
-  compact = false, controlRef = null, open: openProp, onOpenChange, returnFocusRef = null,
+  stacked = false, controlRef = null, open: openProp, onOpenChange, returnFocusRef = null,
 } = {}) {
   const aim = useContext(CastTargetContext);
   const fleet = useContext(FleetContext);
@@ -145,14 +146,14 @@ export function DestinationControl({
 
   if (!aim) return null;
   const asks = current.source === 'ask';
-  const shown = asks && compact ? ASK_SHORT_LABEL : current.label;
+  const shown = asks && stacked ? ASK_SHORT_LABEL : current.label;
   const spoken = asks ? `${ASK_LABEL}. Choose where things play` : `Plays on ${current.label}. Change where things play`;
   const control = (
     <PlainButton
       ref={ref}
       data-testid="search-destination-chip"
       className="media-destination-control"
-      data-compact={compact || undefined}
+      data-stacked={stacked || undefined}
       data-here={current.source === 'here' || undefined}
       data-asks={asks || undefined}
       aria-label={spoken}
@@ -175,14 +176,14 @@ export function DestinationControl({
     >
       <DestinationIcon current={current} />
       <span className="media-destination-control-text">
-        {!compact && !asks && <span className="media-destination-control-lead">Plays on </span>}
+        {(stacked || !asks) && <span className="media-destination-control-lead">Plays on </span>}
         <span className="media-destination-control-name">{shown}</span>
       </span>
       <IconChevronDown className="media-destination-control-caret" size={16} stroke={2} aria-hidden />
     </PlainButton>
   );
   return (
-    <span className="media-destination-group" data-testid="search-destination-group" data-compact={compact || undefined}>
+    <span className="media-destination-group" data-testid="search-destination-group">
       <DestinationMenu
         opened={open}
         onOpenChange={setOpen}
@@ -191,7 +192,6 @@ export function DestinationControl({
         onPick={(ids) => pick(ids)}
         heading="Plays on"
         via="header"
-        compact={compact}
         returnFocusRef={returnFocusRef ?? ownRef}
       />
       <span className="media-sr-only" role="status" aria-live="polite" data-testid="search-destination-announcement">

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, Menu, TextInput } from '@mantine/core';
-import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
+import { ActionMenu, MENU_IN_WINDOW } from '@/lib/ui/ActionMenu.jsx';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import { useDismissLayer } from "../../../../../frontend/src/lib/ui/dismiss/useDismissLayer.js";
 import { useDayDropTarget, useMealDragActive } from "./mealDrag.jsx";
@@ -8,7 +8,9 @@ import { addDaysISO, dayLabel, EARLIEST_MOVE_DAY, recentDays } from "./moveDays.
 import { BUCKETS } from "./mealBuckets.js";
 
 // Food menus: full-height items under a finger (health.scss).
-export const MENU_CLASSES = { item: 'health-move-menu__item' };
+const MENU_CLASSES = { item: 'health-move-menu__item' };
+/** A food menu that lists the days: long, so it scrolls inside the window. */
+export const FOOD_MENU = { classNames: MENU_CLASSES, ...MENU_IN_WINDOW };
 const earliestMoveDayLabel = new Date(`${EARLIEST_MOVE_DAY}T00:00:00Z`).toLocaleDateString(undefined, {
   year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC',
 });
@@ -72,7 +74,7 @@ export function MoveDayControl({ date, today, count, onMove, disabled = false, p
     return false; // never preventDefault: the date input may still be cancelling the key
   });
   // Disable Mantine's capture-phase Escape so the input can cancel the key.
-  return <Menu opened={open} onChange={change} position="bottom-start" disabled={busy || disabled} classNames={MENU_CLASSES} closeOnEscape={false}
+  return <Menu opened={open} onChange={change} position="bottom-start" disabled={busy || disabled} {...FOOD_MENU} closeOnEscape={false}
     zIndex={portalTarget ? 400 : undefined} portalProps={portalTarget ? { target: portalTarget } : undefined}>
     <Menu.Target>
       <Button ref={trigger} size="compact-xs" variant="light" loading={busy} disabled={disabled && !busy} aria-label={`Move ${count} selected to another day`}>
@@ -114,7 +116,7 @@ export function CaptureDayActions({ date, today, onMove, busy = false, disabled 
     <Button ref={quickButton} size="compact-xs" variant="light" loading={busy} disabled={disabled} aria-label={food ? `Move ${food} to ${quickDay}` : undefined}
       onClick={() => onMove(quick)}>Move to {quickDay}</Button>
     {/* Above the toast layer (350), which Mantine's default of 300 sits under. */}
-    <Menu opened={menuOpen} onChange={setMenuOpen} position="top-start" zIndex={400} disabled={busy || disabled} classNames={MENU_CLASSES}>
+    <Menu opened={menuOpen} onChange={setMenuOpen} position="top-start" zIndex={400} disabled={busy || disabled} {...FOOD_MENU}>
       <Menu.Target><Button size="compact-xs" variant="subtle" disabled={busy || disabled} aria-label={food ? `Move ${food} to another day` : undefined}>Other day…</Button></Menu.Target>
       <Menu.Dropdown><MoveDayItems date={date} today={today} onPick={pickOther} /></Menu.Dropdown>
     </Menu>

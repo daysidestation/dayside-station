@@ -17,11 +17,12 @@
 // row back with words ("Office didn't stop").
 import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
 import React, { useContext, useMemo, useSyncExternalStore } from 'react';
-import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { Button, Progress, Title } from '@mantine/core';
 import {
   IconArrowBarToDown, IconDeviceRemote, IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerStopFilled,
 } from '@tabler/icons-react';
+import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { useNav } from "../shell/NavProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { usePlayingOn } from "../fleet/usePlayingOn.js";
@@ -125,9 +126,7 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
 
   return (
     <li className={`home-now-row${activity ? ' home-now-row--app' : ''}`} data-testid={testId} data-app={activity ? 'true' : undefined}>
-      <div className="home-now-picture" aria-hidden>
-        {entry.thumbnail ? <img src={normalizeImageUrl(entry.thumbnail)} alt="" loading="lazy" /> : null}
-      </div>
+      <ArtFrame className="home-now-picture" item={entry} iconSize={24} />
       <div className="home-now-body">
         <span id={titleId} className="home-now-title" title={title} data-testid={titleId}>{title}</span>
         <span id={whereId} className="home-now-line" data-testid={`${testId}-where`}>{where}</span>
@@ -221,7 +220,7 @@ export function PlayingNow({ entries, nameFor, run, favourites, localId = null }
       <div className="home-row-head">
         <Title order={2} className="home-row-title" id="home-now-heading">Playing now</Title>
       </div>
-      <ul className="home-now-list">
+      <ArtCollection as="ul" className="home-now-list" items={rows.map(({ entry }) => entry)}>
         {rows.map(({ entry, startingLine }, position) => {
           const deviceId = bareScreenId(entry.deviceId);
           return (
@@ -239,7 +238,7 @@ export function PlayingNow({ entries, nameFor, run, favourites, localId = null }
             />
           );
         })}
-      </ul>
+      </ArtCollection>
     </section>
   );
 }

@@ -5,9 +5,86 @@ import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { inheritHttp } from './inheritedHttp.mjs';
 import { appOf, createJudge, declaredCatalogVersion, createWarningMode, routesWithoutContract, watchRoutes } from './accessWarningMode.mjs';
 import { routeOperationIds } from './warningOperations.mjs';
+import { gamingSessionNeedsHost } from '../../../../__app_modules/games/party-games/server/composition/gamingHttp.mjs';
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const row = { operation: 'GET /api/v1/things', surfaceId: 'http.things' };
+
+const createGame = 'POST /api/v1/gaming/sessions';
+const game = { definition_id: 'dice:ready-dice', surface_id: 'ready-surface', participants: [] };
+
+function gameForecast(body, { roles = ['owner'], operation = createGame, signedIn = true,
+  effect = 'allow', serviceFor, needsHost = gamingSessionNeedsHost } = {}) {
+  const identity = { householdId: 'home', actor: { kind: 'account', id: 'account' },
+    membership: { personId: 'admin', roles }, session: { id: 'session' } };
+  const runtime = {
+    primary: 'home', identityFor: () => signedIn ? identity : null, catalog: createFoundationActionCatalog(),
+    routes: { enabledFor: () => true, isCurrent: () => true }, sessionStore: { resolve: () => identity.session },
+    accessService: { authorize: async () => ({ effect }) },
+  };
+  const rules = inheritHttp({ runtime, primary: 'home', enforce: true }, []);
+  const judge = createJudge({ runtime, rules, appRoutes: {}, serviceFor, gamingSessionNeedsHost: needsHost });
+  const request = asked(operation);
+  request.row = rules.classify(request.req.method, request.req.path, request.layer, false);
+  Object.assign(request.req, { body, roles: ['sysadmin'], user: signedIn ? { sub: 'legacy-name', roles: ['sysadmin'] } : undefined });
+  return judge(request);
+}
+
+it('forecasts the owner’s empty game using the signed-in roles despite network sysadmin', async () => {
+  expect(await gameForecast(game)).toMatchObject({ effect: 'refuse', reason: 'host_required', permission: 'gaming.write' });
+});
+
+it.each([
+  ['empty', {}, 'refuse'],
+  ['self', { participants: [{ id: 'admin' }] }, 'allow'],
+  ['self by user id', { participants: [{ user_id: 'admin' }] }, 'allow'],
+  ['other', { participants: [{ id: 'legacy-name' }] }, 'refuse'],
+  ['mixed', { participants: [{ id: 'admin' }, { id: 'private-player' }] }, 'refuse'],
+  ['seated', { participants: [{ id: 'admin' }], seats: [{ id: 'private-seat' }] }, 'refuse'],
+])('checks a %s game for a member and a host', async (_label, input, effect) => {
+  const body = { ...game, ...input };
+  const answer = await gameForecast(body, { roles: ['member'] });
+  expect(answer.effect).toBe(effect);
+  expect(answer.reason).toBe(effect === 'refuse' ? 'host_required' : undefined);
+  expect(JSON.stringify(answer)).not.toMatch(/ready-dice|ready-surface|private-|legacy-name/);
+  expect(await gameForecast(body, { roles: ['gaming-host'] })).toMatchObject({ effect: 'allow' });
+});
+
+it('only checks a permitted account creating an ordinary game', async () => {
+  const needsHost = vi.fn(() => true);
+  expect(await gameForecast(game, { needsHost, signedIn: false })).toMatchObject({ reason: 'sign_in_or_enrolled_device_required' });
+  expect(await gameForecast(game, { needsHost, effect: 'deny' })).toMatchObject({ reason: 'not_permitted' });
+  expect(await gameForecast(game, { needsHost, effect: 'unavailable' })).toMatchObject({ reason: 'rules_unavailable' });
+  const serviceFor = async () => ({ id: 'service', calls: [{ operation: createGame }] });
+  expect(await gameForecast(game, { needsHost, serviceFor })).toMatchObject({ effect: 'allow', caller: 'service' });
+  expect(await gameForecast(game, { needsHost, operation: 'POST /api/v1/gaming/diagnostics/sessions' })).toMatchObject({ effect: 'allow' });
+  expect(await gameForecast(game, { needsHost, operation: 'GET /api/v1/gaming/sessions' })).toMatchObject({ effect: 'allow' });
+  expect(needsHost).not.toHaveBeenCalled();
+  expect(await gameForecast(game, { needsHost: () => { throw new Error('private'); } })).toMatchObject({ effect: 'allow' });
+});
+
+it('leaves incomplete and malformed game requests alone', async () => {
+  for (const body of [undefined, {}, { ...game, session_id: 'reserved' }, { ...game, participants: [null] },
+    { ...game, participants: [{}] }, { ...game, seats: 'bad' }, { ...game, seats: [null] }]) {
+    expect(await gameForecast(body)).toMatchObject({ effect: 'allow' });
+  }
+  expect(await gameForecast(game, { roles: null })).toMatchObject({ effect: 'allow' });
+});
+
+it.each([
+  ['array setup', { setup: [] }],
+  ['null setup', { setup: null }],
+  ['string seed', { seed: '0' }],
+  ['numeric surface', { surface_id: 7 }],
+  ['duplicate seats', { seats: [{ id: 'one' }, { id: 'one' }] }],
+])('keeps the permission result for a game with %s', async (_label, input) => {
+  expect(await gameForecast({ ...game, ...input })).toMatchObject({ effect: 'allow' });
+});
+
+it('still predicts a host refusal with a valid setup, zero seed and named surface', async () => {
+  expect(await gameForecast({ ...game, setup: {}, seed: 0, surface_id: 'ready-surface' }))
+    .toMatchObject({ effect: 'refuse', reason: 'host_required' });
+});
 
 it('identifies an unreadable credential store without logging the household or the key', async () => {
   const layer = { handle: (_req, _res, next) => next() };
@@ -183,6 +260,7 @@ it.each(['GET', 'HEAD'])('honours the public %s build route before the screen fi
 it('retains the screen check for routes inside the API where the middleware actually runs', async () => {
   const { check } = pairedJudge();
   expect(await check('GET /api/v1/ping')).toMatchObject({ effect: 'refuse', reason: 'not_open_to_this_screen' });
+  expect(await check(createGame)).toMatchObject({ effect: 'refuse', caller: 'screen', reason: 'not_open_to_this_screen' });
 });
 
 it('attributes a paired screen refusal to the same finance permission as a browser', async () => {

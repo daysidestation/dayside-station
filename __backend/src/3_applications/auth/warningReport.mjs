@@ -46,6 +46,7 @@ function triage({ reason, route, permission, operationId, callerKind, screenArea
   if (reason === 'no_permission_for_topic') return declaration('Check the topic name and its entry in the live topic table.');
   if (reason === 'rules_unavailable') return review('Check why the access rules were unavailable before changing any permissions.');
   if (reason === 'assignment_role_unavailable') return review('Check the requested role and whether any of its permissions are assignable on the installed routes.');
+  if (reason === 'host_required') return review('The person has gaming.write. Check whether a game host should start this session or the person should play alone without seats.');
   if (reason === 'meeting_device_grant_required') return review('Review the meeting grant for this person and the exact destination device.');
 
   // Older events remain in the log after a fix. Match only the specific
@@ -211,7 +212,7 @@ export function buildReport({ rows = [], summaries = [], unchecked = [], truncat
 
 const NOT_COVERED_WORDS = {
   scheduled_jobs: 'Scheduled jobs', command_line_tools: 'Command-line tools', mqtt_inputs: 'MQTT inputs',
-  checks_inside_handlers: 'Checks a handler makes for itself (the judge reports these as allowed)',
+  checks_inside_handlers: 'Other checks inside handlers (Warn can predict the game host check for session creation)',
   content_limits: 'Roles that limit photos and films', playback_rules: 'Playback rules for what is played',
   secure_connection_and_recent_sign_in: 'A secure connection, a recent sign-in and the right address',
 };

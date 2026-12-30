@@ -88,7 +88,7 @@ export function FirstUseCard({ children = null }) {
             disabled={busy}
           />
           <Text size="sm" c="dimmed" mt="xs" data-testid="first-use-aim">
-            Things you play go to the device shown here. Tap it to change.
+            Things you play go to the device named at the top of the page. Tap its name to change it.
           </Text>
           {answer?.code === 'NAME_TAKEN' && (
             <Group gap="xs" role="alert" data-testid="first-use-taken" mt="xs">

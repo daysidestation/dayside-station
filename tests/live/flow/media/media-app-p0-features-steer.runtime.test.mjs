@@ -119,7 +119,7 @@ test('[RELY.5a/AC4] laptop: a skip the steered screen makes on its own is report
   await sendFromHouseRow(page, 'hospital', HOSPITAL);
   await expect.poll(async () => (await state(request))?.state, { timeout: 120000 }).toBe('playing');
   await aimAt(page, DEVICE);
-  const search = page.getByRole('textbox', { name: 'Search media…' });
+  const search = page.getByRole('textbox', { name: 'Search the library…' });
   for (const [query, id] of [['faith', FAITH], ['keepy uppy', KEEPY_UPPY]]) {
     await search.fill(query);
     await page.getByTestId(`result-more-${id}`).click();

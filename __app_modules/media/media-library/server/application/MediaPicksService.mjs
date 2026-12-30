@@ -22,6 +22,7 @@
  * new is drawn in its place that day. No gateway call.
  */
 import { choosePicks, PICKS_DEFAULTS } from "../domain/mediaPicks.mjs";
+import { withArt } from "../../../../../__capabilities/content-catalog/server/media-terms.mjs";
 import { isEphemeralContentId } from "../../../../../__capabilities/playback/server/ephemeral-content.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -42,6 +43,8 @@ const display = (e) => ({
   type: e.type ?? null,
   title: e.title ?? null,
   thumbnail: e.thumbnail ?? null,
+  // The shape its source said, kept with the day.
+  ...(e.art ? { art: e.art } : {}),
   ...(e.parentId ? { parentId: e.parentId } : {}),
   ...(e.grandparentId ? { grandparentId: e.grandparentId } : {}),
 });
@@ -91,7 +94,8 @@ export class MediaPicksService {
     const exclude = await this.#excluded(householdId);
     for (const id of day.watched || []) exclude.add(id);
     const items = day.items.filter((p) => ![p.id, p.parentId, p.grandparentId].some((k) => k && exclude.has(k)));
-    return { date, items };
+    // Said on every read: a stored day may be older than the table of shapes.
+    return { date, items: items.map((item) => withArt(item)) };
   }
 
   /**

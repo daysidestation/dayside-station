@@ -23,10 +23,12 @@ export class ParticipantAssignments {
     for (const activity of plan.activities) {
       const { provider, config, slotId } = activity;
       const port = this.activities.get(provider);
-      if (!port || port.materialAction || (port.safe && !port.safe())
+      // A picked profile has no account to ask about. The instructor chose this work and the screen is at home.
+      const asks = !identity.house;
+      if (!port || (asks && port.materialAction) || (port.safe && !port.safe())
           || !await port.validate(config, 'supervised')) return false;
-      if (port.permitsAssignment ? !await port.permitsAssignment(identity, participant)
-        : port.permitted && !await port.permitted(identity, false, config, participant)) return false;
+      if (asks && (port.permitsAssignment ? !await port.permitsAssignment(identity, participant)
+        : port.permitted && !await port.permitted(identity, false, config, participant))) return false;
       if (port.preflight) {
         const prepared = await port.preflight(config, participant);
         if (!prepared || (entry.state === 'launched'

@@ -23,7 +23,7 @@ test('ordinary aimed Play then Queue reaches the virtual screen receiver and tru
   }), { timeout: 30000 }).toBe(true);
   await aimAt(sender, 'acceptance-media', { fork: true });
 
-  const mediaSearch = sender.getByRole('textbox', { name: 'Search media…' });
+  const mediaSearch = sender.getByRole('textbox', { name: 'Search the library…' });
   await mediaSearch.fill('arrival');
   const arrival = sender.getByTestId('combobox-option-plex:55854');
   await expect(arrival).toBeVisible({ timeout: 30000 });

@@ -165,7 +165,7 @@ test('Browser viewport policy follows same-document navigation and restores the 
   await page.goBack();
   await expect(page).toHaveURL(/\/home$/);
   await expect(viewport).toHaveAttribute('content', browserViewport);
-  await navigate('/school/teacher', shellViewport);
+  await navigate('/school/teacher', browserViewport);
 });
 
 test('Screen routes start with the shared document default viewport', async ({ page }) => {

@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { describeMedia, positionOf } from './describeMedia.mjs';
 import { splitMakerNames, makersWithOwner, credit, isCompilationOwner, launchSource } from './mediaRelations.mjs';
-import { shapeFromSize, artOf } from './mediaArt.mjs';
+import { MEDIA_KINDS } from './mediaKinds.mjs';
+import { SHAPES, shapeFromSize, artOf, withArt } from './mediaArt.mjs';
 
 describe('position', () => {
   it('uses the item\'s own index and count', () => {
@@ -83,6 +84,29 @@ describe('art shapes', () => {
     expect(shapeFromSize(600, 600)).toBe('square');
     expect(shapeFromSize(600, 900)).toBe('tall');
     expect(shapeFromSize(1080, 1920)).toBe('vertical');
+  });
+  it.each([
+    ['tall', ['film', 'movie', 'show', 'series', 'season', 'book', 'ebook', 'audiobook', 'issue', 'magazine', 'comic']],
+    ['landscape', ['episode', 'video', 'clip', 'short', 'recording', 'course', 'sessions', 'collection', 'image', 'photo', 'slideshow']],
+    ['square', ['music', 'artist', 'album', 'track', 'song', 'playlist', 'program', 'query', 'game', 'console', 'talks', 'poems', 'scripture', 'hymns', 'songs', 'author', 'person', 'unknown']],
+  ])('the table: %s', (shape, words) => {
+    expect(Object.keys(SHAPES).filter((word) => SHAPES[word] === shape).sort()).toEqual([...words].sort());
+    for (const type of words) expect(artOf({ thumbnail: '/a', metadata: { type } }).shape, type).toBe(shape);
+  });
+  it('every media kind has an entry, and what nothing names is square', () => {
+    for (const kind of MEDIA_KINDS) expect(SHAPES, kind).toHaveProperty(kind);
+    for (const item of [null, {}, { thumbnail: '/a', type: 'constructor' }, { metadata: { artShape: 'round' } }]) expect(artOf(item).shape).toBe('square');
+    expect(artOf({ mediaType: 'hls_video' }).shape).toBe('landscape');
+  });
+  it('the type goes before the kind, but a set is shaped by what it holds', () => {
+    expect(artOf({ metadata: { type: 'playlist' } }, 'show').shape).toBe('square');
+    expect(artOf({ metadata: { type: 'collection' } }, 'film').shape).toBe('tall');
+    expect(artOf({ metadata: { type: 'series', mediaKind: 'talks' } }).shape).toBe('square');
+  });
+  it('a row keeps the shape it has for its own picture, and else gets one', () => {
+    expect(withArt({ thumbnail: '/a', type: 'movie', art: { url: '/a', shape: 'landscape' } }).art).toEqual({ url: '/a', shape: 'landscape' });
+    expect(withArt({ thumbnail: '/a', type: 'movie', art: { url: '/b', shape: 'landscape' } }).art).toEqual({ url: '/a', shape: 'tall' });
+    expect(withArt({ thumbnail: null, art: null }).art).toEqual({ url: null, shape: 'square' });
   });
   it('size, then the source\'s stated shape, then the kind default', () => {
     expect(artOf({ thumbnail: '/a', metadata: { width: 1080, height: 1920, artShape: 'square' } }, 'clip').shape).toBe('vertical');
@@ -169,5 +193,14 @@ describe('a person is named by the kind\'s own word', () => {
   });
   it('a source\'s own role word wins', () => {
     expect(people('book', { mediaTerms: { roles: { maker: 'Storyteller' } } })[0].label).toBe('Storyteller');
+  });
+});
+
+describe('the shape of a collection\'s picture', () => {
+  it('is that of what it holds: films and shows tall, music square; unknown, landscape', () => {
+    const shapeOf = (librarySectionType, more = {}) => describeMedia({ metadata: { type: 'collection', librarySectionType, ...more } }).art.shape;
+    expect(['movie', 'show', 'artist', 'photo', undefined].map((type) => shapeOf(type))).toEqual(['tall', 'tall', 'square', 'landscape', 'landscape']);
+    // The word for it does not change its picture.
+    expect(shapeOf('movie', { mediaKind: 'clip' })).toBe('tall');
   });
 });

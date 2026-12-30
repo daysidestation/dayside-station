@@ -86,9 +86,11 @@ export class InstructionCalls {
   async join(endpoint, token, overlay) {
     const ticket = this.tickets.get(token);
     const identity = ticket?.ctx.identity;
-    if (!identity || ticket.endpoint || identity.actor.id !== endpoint.identity.actor.id
-        || identity.session.id !== endpoint.identity.session.id || identity.householdId !== endpoint.identity.householdId
-        || identity.membership.personId !== endpoint.identity.membership.personId) return endpoint.deny();
+    // A screen without a sign-in is known only by the ticket its own assignment connection received.
+    const same = identity && (identity.house || (identity.actor.id === endpoint.identity.actor.id
+      && identity.session.id === endpoint.identity.session.id && identity.membership.personId === endpoint.identity.membership.personId));
+    if (!same || ticket.endpoint || identity.householdId !== endpoint.identity.householdId) return endpoint.deny();
+    endpoint.identity = identity;
     endpoint.overlay = overlay;
     endpoint.ticket = ticket;
     ticket.endpoint = endpoint;
@@ -111,7 +113,7 @@ export class InstructionCalls {
     const [member] = members();
     const participant = member?.endpoint;
     const { membership } = ctx.identity;
-    const name = await this.instructorName?.(membership.storageKey) || membership.personId;
+    const name = await this.instructorName?.(membership.storageKey ?? membership.personId) || membership.personId;
     if (!participant || !await this.current(participant)) return endpoint.send({ type: 'unavailable' });
     if (!await this.current(endpoint) || !this.bound(participant)) return this.reject(endpoint);
     const busy = [...this.tickets.values()].some(item => item.endpoint?.call &&

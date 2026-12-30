@@ -294,23 +294,23 @@ describe('the line under what plays', () => {
 });
 
 describe('an item without words', () => {
-  // [type, library, label, facts after the label, shape]
+  // [type, library, label, facts after the label, shape: only a person's without the server's word]
   it.each([
     ['movie', 'Movies', 'Film', ['2000', '3 items'], null],
     ['show', 'TV Shows', 'TV Show', ['2000', '2 seasons', '7 episodes'], null],
     ['season', 'TV Shows', 'Season', ['2000', '7 episodes'], null],
     ['episode', 'TV Shows', 'Episode', ['2000', '3 items'], null],
     ['artist', 'Music', 'Artist', ['2000', '3 albums'], 'round'],
-    ['album', 'Music', 'Album', ['2000', '7 tracks'], 'square'],
+    ['album', 'Music', 'Album', ['2000', '7 tracks'], null],
     ['track', 'Music', 'Song', ['2000', '3 items'], null],
     ['artist', 'Audiobooks', 'Author', ['2000', '3 books'], 'round'],
-    ['album', 'Audiobooks', 'Book', ['2000'], 'square'],
+    ['album', 'Audiobooks', 'Book', ['2000'], null],
     ['track', 'Audiobooks', 'Audiobook', ['2000', '3 items'], null],
     ['author', 'Audiobookshelf', 'Author', ['2000', '3 items'], 'round'],
-    ['book', 'Audiobookshelf', 'Book', ['2000', '3 items'], 'square'],
+    ['book', 'Audiobookshelf', 'Book', ['2000', '3 items'], null],
     ['audiobook', 'Audiobooks', 'Audiobook', ['2000', '3 items'], null],
-    ['playlist', null, 'Playlist', ['2000', '3 items'], 'square'],
-    ['collection', 'Movies', 'Collection', ['2000', '3 items'], 'square'],
+    ['playlist', null, 'Playlist', ['2000', '3 items'], null],
+    ['collection', 'Movies', 'Collection', ['2000', '3 items'], null],
     ['image', 'Photos', 'Image', ['2000', '3 items'], null],
     ['video', 'Photos', 'Video', ['2000', '3 items'], null],
   ])('%s in %s', (type, librarySectionTitle, label, facts, shape) => {
@@ -354,8 +354,9 @@ describe('rows and result lines', () => {
     const author = plex({ type: 'artist', ratingKey: 1, title: 'Tomas Reed' }, { section: 'Audiobooks' });
     expect(sectionsFor(author, rows).map((section) => section.label)).toEqual(['Books', 'Chapters']);
   });
-  it('pictures: round for a person, square for a record and a poem collection, else a poster', () => {
-    expect(['artist', 'album', 'poemCollection', 'show', 'season'].map((name) => headerShape(ITEMS[name]))).toEqual(['round', 'square', 'square', null, null]);
+  it('pictures: round for a person, else the shape the server says', () => {
+    expect(['artist', 'album', 'poemCollection', 'show', 'season'].map((name) => headerShape(ITEMS[name]))).toEqual(['round', 'square', 'square', 'tall', 'tall']);
+    expect(headerShape({ ...ITEMS.album, art: { url: '/a', shape: 'landscape' } })).toBe('landscape');
   });
 });
 

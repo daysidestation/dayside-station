@@ -10,7 +10,7 @@ test.describe('LibraryApp — search states', () => {
 
   test('the empty box shows Continue or the idle prompt on focus', async ({ page }) => {
     await page.goto('/library');
-    await page.getByRole('textbox', { name: 'Search media…' }).focus();
+    await page.getByRole('textbox', { name: 'Search the library…' }).focus();
     // Owner ruling 2026-11-27: the empty box shows Continue / Recent searches
     // (the seeded household has unfinished items); the prompt only when both are empty.
     await expect(page.getByTestId('combobox-idle').or(page.getByRole('listbox').getByText('Type to search...', { exact: true })).first()).toBeVisible({ timeout: 15000 });
@@ -28,7 +28,7 @@ test.describe('LibraryApp — search states', () => {
       });
     });
     await page.goto('/library');
-    await page.getByRole('textbox', { name: 'Search media…' }).fill('zzzqqq-nonsense-1234');
+    await page.getByRole('textbox', { name: 'Search the library…' }).fill('zzzqqq-nonsense-1234');
     await expect.poll(() => requests).toBe(1);
     await expect(page.getByRole('listbox').getByText('No results', { exact: true })).toBeVisible();
   });
@@ -42,7 +42,7 @@ test.describe('LibraryApp — search states', () => {
       });
     });
     await page.goto('/library');
-    await page.getByRole('textbox', { name: 'Search media…' }).fill('hello');
+    await page.getByRole('textbox', { name: 'Search the library…' }).fill('hello');
     const error = page.getByTestId('stream-global-error');
     await expect(error).toContainText("Couldn't load search results.");
     await expect(error).not.toContainText('Search fixture failure');
@@ -68,7 +68,7 @@ test.describe('LibraryApp — search states', () => {
 
     await page.goto('/library');
     await page.getByRole('button', { name: 'Video', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Search media…' }).fill('not-in-video');
+    await page.getByRole('textbox', { name: 'Search the library…' }).fill('not-in-video');
     // The failed source is retried in Video first; Video stays picked until
     // the person asks for everything (2026-11-27, "A picked scope is honoured").
     await expect(page.getByTestId('combobox-scope-empty')).toContainText('Nothing for “not-in-video” in Video', { timeout: 20000 });

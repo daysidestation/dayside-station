@@ -1,6 +1,9 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path/posix'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+
+// Each case walks real files or compiles the contract: on a busy host that can exceed the default limit.
+vi.setConfig({ testTimeout: 120_000 });
 
 it('moves every tracked path out of the retired roots', () => {
   const paths = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).split('\0')

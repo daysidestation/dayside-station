@@ -4,6 +4,10 @@ import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
+// Safari's own Tab stops at text fields only; Option-Tab reaches every control.
+const tabKey = (browserName) => (browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
+const backTabKey = (browserName) => (browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Shift+Tab' : 'Shift+Tab');
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
   await page.routeWebSocket('**/*', () => {});
@@ -118,8 +122,9 @@ test('desktop Media retries and widens when the same scoped query is entered aga
   await page.goto('/media');
   await page.getByTestId('app-nav-browse').click();
   const scope = page.getByRole('button', { name: 'Video', exact: true });
+  const search = page.getByRole('textbox', { name: /^Search (the library|Video)…$/ });
+  await search.click();
   await scope.click();
-  const search = page.getByRole('textbox', { name: /^Search (media|Video)…$/ });
   const result = page.getByTestId('combobox-option-plex:43');
   const oneSearch = [[title, 'video', null], [title, 'video', 'plex'], [title, null, null]];
 
@@ -359,7 +364,9 @@ async function openSearchPlayOnWithKeyboard(page) {
   return picker;
 }
 
-test('phone Media gives More native Tab order and lets the destination picker dismiss before Search', async ({ page }) => {
+test('phone Media gives More native Tab order and lets the destination picker dismiss before Search', async ({ page, browserName }) => {
+  const tab = tabKey(browserName);
+  const backTab = backTabKey(browserName);
   await page.setViewportSize({ width: 390, height: 850 });
   const item = await installMediaSearchResult(page);
   await page.goto('/media');
@@ -374,28 +381,28 @@ test('phone Media gives More native Tab order and lets the destination picker di
   const more = page.getByRole('button', { name: 'More actions' });
   await expect(more).toBeVisible();
   const close = page.getByRole('button', { name: 'Close search' });
-  await search.press('Shift+Tab');
+  await search.press(backTab);
   await expect(close).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press(backTab);
   await expect(more).toBeFocused();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(tab);
   await expect(close).toBeFocused();
 
-  await more.press('Shift+Tab');
+  await more.press(backTab);
   const previous = await page.evaluateHandle(() => document.activeElement);
   const playOn = page.getByRole('menuitem', { name: 'Play on…', exact: true });
   await more.press('Enter');
   await expect(playOn).toBeVisible();
   const menu = page.getByRole('menu');
   await playOn.focus();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(tab);
   await expect(menu).toBeHidden();
   await expect(close).toBeFocused();
 
   await more.press('Enter');
   await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitem', { name: 'Play on…', exact: true })).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press(backTab);
   await expect(menu).toBeHidden();
   await expect.poll(() => previous.evaluate(element => document.activeElement === element)).toBe(true);
   await previous.dispose();
@@ -412,16 +419,16 @@ test('phone Media gives More native Tab order and lets the destination picker di
   const picker = await openSearchPlayOnWithKeyboard(page);
   await expect(menu).toBeHidden();
   await expect(picker.locator(':focus')).toHaveCount(1);
-  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press(backTab);
   await expect(picker.locator(':focus')).toHaveCount(1);
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(tab);
   await expect(picker.locator(':focus')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(picker).toBeHidden();
   await expect(more).toBeFocused();
   await expect(search).toHaveValue(item.title);
   expect(await page.evaluate(() => history.state.mediaSearchMode)).toBe(true);
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(tab);
   await expect(close).toBeFocused();
 
   await page.keyboard.press('Escape');
@@ -433,7 +440,8 @@ test('phone Media gives More native Tab order and lets the destination picker di
   await expect(home).toHaveAttribute('aria-current', 'page');
 });
 
-test('phone Media gives focus to Search when the picked row is replaced during streaming', async ({ page }) => {
+test('phone Media gives focus to Search when the picked row is replaced during streaming', async ({ page, browserName }) => {
+  const backTab = backTabKey(browserName);
   const server = await startSseServer();
   try {
     const title = 'Recorded story';
@@ -456,8 +464,8 @@ test('phone Media gives focus to Search when the picked row is replaced during s
     const initialMore = page.getByTestId('result-more-abs:7');
     const preferredMore = page.getByTestId('result-more-plex:43');
     await expect(initialMore).toBeVisible();
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press(backTab);
+    await page.keyboard.press(backTab);
     await expect(initialMore).toBeFocused();
     const picker = await openSearchPlayOnWithKeyboard(page);
 
@@ -470,8 +478,8 @@ test('phone Media gives focus to Search when the picked row is replaced during s
     await expect(search).toBeFocused();
     await expect(search).toHaveValue(title);
 
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press(backTab);
+    await page.keyboard.press(backTab);
     await expect(preferredMore).toBeFocused();
     await openSearchPlayOnWithKeyboard(page);
     await page.goBack();

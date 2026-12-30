@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Group, NativeSelect, Stack, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { CoverageList } from "./CoverageList.jsx";
 import { MomentCard } from "./MomentCard.jsx";
@@ -59,11 +59,26 @@ export function ReviewFlow({ api, opened, onSealed, onClose, onSignedOut }) {
   const [notice, setNotice] = useState(null);
   const [failed, setFailed] = useState(null);
 
-  const edit = (changes) => setDraft((current) => ({ ...current, ...changes }));
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const edit = (changes) => {
+    setDirty(true);
+    setDraft((current) => ({ ...current, ...changes }));
+  };
   const editItem = (list, index, changes) => edit({ [list]: draft[list].map((item, i) => (i === index ? { ...item, ...changes } : item)) });
   const removeItem = (list, index) => edit({ [list]: draft[list].filter((_, i) => i !== index) });
 
   const adopt = (fresh) => {
+    setDirty(false);
     setReview(fresh.review);
     setUnavailable(fresh.unavailable ?? []);
     setNotes(fresh.notes ?? null);
@@ -97,6 +112,7 @@ export function ReviewFlow({ api, opened, onSealed, onClose, onSignedOut }) {
 
   const save = async (cursor) => {
     const saved = (await api.save(review.id, review.revision, patchOf(review, draft, cursor))).review;
+    setDirty(false);
     setReview(saved);
     return saved;
   };
@@ -134,71 +150,74 @@ export function ReviewFlow({ api, opened, onSealed, onClose, onSignedOut }) {
   return (
     <Stack gap="md">
       <Title order={3}>{review.question}</Title>
-      <Text size="sm" c="dimmed">{review.period?.start} to {review.period?.end} ({review.period?.zone})</Text>
+      <Text size="sm" c="dimmed">{review.period?.start} up to {review.period?.end}, exclusive ({review.period?.zone})</Text>
       <Text fw={600}>{`Step ${step} of ${STEPS.length}: ${STEPS[step - 1]}`}</Text>
       {notice && <Text role="status" size="sm">{notice}</Text>}
       {failed && <Text role="alert" size="sm" c="red">{failed}</Text>}
 
-      {step === 1 && (
-        <Textarea label="Your answer from memory" rows={8} readOnly={frozen} value={draft.memory}
-          description={frozen
-            ? 'This answer is kept as you wrote it, because moments have been shown since.'
-            : 'Answer before looking at anything. No moments are shown until this is saved.'}
-          onChange={(event) => edit({ memory: event.currentTarget.value })} />
-      )}
+      <fieldset disabled={busy} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+        {step === 1 && (
+          <Textarea label="Your answer from memory" rows={8} readOnly={frozen} value={draft.memory}
+            description={frozen
+              ? 'This answer is kept as you wrote it, because moments have been shown since.'
+              : 'Answer before looking at anything. No moments are shown until this is saved.'}
+            onChange={(event) => edit({ memory: event.currentTarget.value })} />
+        )}
 
-      {step === 2 && (
-        <Stack gap="md">
-          <CoverageList coverage={review.coverage} />
-          {notes && notes.offered === false && <Text size="sm" c="dimmed">{NOTES_REASONS[notes.reason] ?? NOTES_REASONS.unavailable}</Text>}
-          {materials.length === 0 && <Text size="sm">No moments could be shown for this period.</Text>}
-          {materials.map((material, index) => (
-            <MomentCard key={refId(material.ref)} material={material} ruling={draft.rulings[refId(material.ref)]}
-              unavailable={gone.has(index)}
-              onChange={(ruling) => edit({ rulings: { ...draft.rulings, [refId(material.ref)]: ruling } })} />
-          ))}
-          <Group><Button variant="default" disabled={busy} onClick={more}>Show more moments</Button></Group>
-          <Textarea label="What mattered" rows={5} value={draft.evidence}
-            onChange={(event) => edit({ evidence: event.currentTarget.value })} />
-          {draft.added.map((item, index) => (
-            <Group key={index} align="flex-end" wrap="wrap">
-              <Textarea label={`Missing moment ${index + 1}`} rows={2} style={{ flex: 1, minWidth: 240 }} value={item.text}
-                onChange={(event) => editItem('added', index, { text: event.currentTarget.value })} />
-              <TextInput label={`About when ${index + 1}`} value={item.occurredOn}
-                onChange={(event) => editItem('added', index, { occurredOn: event.currentTarget.value })} />
-              <Button variant="subtle" aria-label={`Remove missing moment ${index + 1}`} onClick={() => removeItem('added', index)}>Remove</Button>
-            </Group>
-          ))}
-          <Group><Button variant="default" onClick={() => edit({ added: [...draft.added, { text: '', occurredOn: '' }] })}>Add a missing moment</Button></Group>
-        </Stack>
-      )}
+        {step === 2 && (
+          <Stack gap="md">
+            <CoverageList coverage={review.coverage} />
+            {notes && notes.offered === false && <Text size="sm" c="dimmed">{NOTES_REASONS[notes.reason] ?? NOTES_REASONS.unavailable}</Text>}
+            {materials.length === 0 && <Text size="sm">No moments could be shown for this period.</Text>}
+            {materials.map((material, index) => (
+              <MomentCard key={refId(material.ref)} material={material} ruling={draft.rulings[refId(material.ref)]}
+                unavailable={gone.has(index)}
+                onChange={(ruling) => edit({ rulings: { ...draft.rulings, [refId(material.ref)]: ruling } })} />
+            ))}
+            <Group><Button variant="default" disabled={busy} onClick={more}>Show more moments</Button></Group>
+            <Textarea label="What mattered" rows={5} value={draft.evidence}
+              onChange={(event) => edit({ evidence: event.currentTarget.value })} />
+            {draft.added.map((item, index) => (
+              <Group key={index} align="flex-end" wrap="wrap">
+                <Textarea label={`Missing moment ${index + 1}`} rows={2} style={{ flex: 1, minWidth: 240 }} value={item.text}
+                  onChange={(event) => editItem('added', index, { text: event.currentTarget.value })} />
+                <TextInput label={`About when ${index + 1}`} value={item.occurredOn}
+                  onChange={(event) => editItem('added', index, { occurredOn: event.currentTarget.value })} />
+                <Button variant="subtle" aria-label={`Remove missing moment ${index + 1}`} onClick={() => removeItem('added', index)}>Remove</Button>
+              </Group>
+            ))}
+            <Group><Button variant="default" onClick={() => edit({ added: [...draft.added, { text: '', occurredOn: '' }] })}>Add a missing moment</Button></Group>
+          </Stack>
+        )}
 
-      {step === 3 && (
-        <Stack gap="md">
-          <Text size="sm" c="dimmed">Write any decisions. None is a valid outcome.</Text>
-          {draft.decisions.map((item, index) => (
-            <Group key={index} align="flex-end" wrap="wrap">
-              <NativeSelect label={`Kind ${index + 1}`} data={DECISION_KINDS} value={item.kind}
-                onChange={(event) => editItem('decisions', index, { kind: event.currentTarget.value })} />
-              <Textarea label={`Decision ${index + 1}`} rows={2} style={{ flex: 1, minWidth: 240 }} value={item.text}
-                onChange={(event) => editItem('decisions', index, { text: event.currentTarget.value })} />
-              <Button variant="subtle" aria-label={`Remove decision ${index + 1}`} onClick={() => removeItem('decisions', index)}>Remove</Button>
-            </Group>
-          ))}
-          <Group><Button variant="default" onClick={() => edit({ decisions: [...draft.decisions, { kind: 'keep', text: '' }] })}>Add a decision</Button></Group>
-        </Stack>
-      )}
+        {step === 3 && (
+          <Stack gap="md">
+            <Text size="sm" c="dimmed">Keep, change, release or remember something, or continue without a decision. Your plan stays unchanged.</Text>
+            {draft.decisions.map((item, index) => (
+              <Group key={index} align="flex-end" wrap="wrap">
+                <NativeSelect label={`Kind ${index + 1}`} data={DECISION_KINDS} value={item.kind}
+                  onChange={(event) => editItem('decisions', index, { kind: event.currentTarget.value })} />
+                <Textarea label={`Decision ${index + 1}`} rows={2} style={{ flex: 1, minWidth: 240 }} value={item.text}
+                  onChange={(event) => editItem('decisions', index, { text: event.currentTarget.value })} />
+                <Button variant="subtle" aria-label={`Remove decision ${index + 1}`} onClick={() => removeItem('decisions', index)}>Remove</Button>
+              </Group>
+            ))}
+            <Group><Button variant="default" onClick={() => edit({ decisions: [...draft.decisions, { kind: 'keep', text: '' }] })}>Add a decision</Button></Group>
+          </Stack>
+        )}
 
-      {step === 4 && (
-        <Stack gap="md">
-          <Textarea label="Letter (optional)" rows={8} value={draft.letter}
-            description="A short note to yourself. It is sealed with the review."
-            onChange={(event) => edit({ letter: event.currentTarget.value })} />
-          <Text size="sm" c="dimmed">Sealing makes the review read-only. A follow-up opens 30 days later.</Text>
-          <Group><Button disabled={busy} onClick={seal}>Seal review</Button></Group>
-        </Stack>
-      )}
+        {step === 4 && (
+          <Stack gap="md">
+            <Textarea label="Letter (optional)" rows={8} value={draft.letter}
+              description="What brought you here? Where do you stand today? What do you want to carry forward?"
+              onChange={(event) => edit({ letter: event.currentTarget.value })} />
+            <Text size="sm" c="dimmed">Sealing makes the review read-only. A follow-up opens 30 days later.</Text>
+            <Group><Button disabled={busy} onClick={seal}>Seal review</Button></Group>
+          </Stack>
+        )}
 
+      </fieldset>
+      {dirty && <Text size="sm" c="dimmed">Save before leaving this tab. Changing steps also saves your work.</Text>}
       <Group justify="space-between">
         <Group gap="xs">
           {step > 1 && <Button variant="default" disabled={busy} onClick={() => goTo(step - 1)}>Back</Button>}

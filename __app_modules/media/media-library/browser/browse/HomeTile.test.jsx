@@ -7,6 +7,7 @@ vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
   return { default: stub, mediaLog: stub };
 });
+import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { HomeTile, DISC_HOLD_MS } from "./HomeTile.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -137,7 +138,38 @@ describe('HomeTile', () => {
   it('no picture: the sign for its kind, never a letter', () => {
     mount();
     const picture = screen.getByTestId('tile-picture');
-    expect(picture.querySelector('.home-tile-placeholder svg')).not.toBeNull();
+    expect(picture.querySelector('.art-frame__sign svg')).not.toBeNull();
     expect(picture).toHaveTextContent('');
+  });
+});
+
+describe('HomeTile: its cover', () => {
+  const film = { id: 'plex:9', title: 'Sample', type: 'movie', itemType: 'leaf', thumbnail: '/a.svg', art: { url: '/a.svg', shape: 'tall' } };
+  const tile = (item, props = {}) => (
+    <MantineProvider>
+      <HomeTile item={item} testId="tile" onPlay={onPlay} onVerb={onVerb} {...props} />
+    </MantineProvider>
+  );
+  const frame = () => screen.getByTestId('tile-picture').querySelector('.art-frame');
+
+  it('a lead\'s has the item\'s own shape and tells the page, and keeps both when a later answer says another', () => {
+    const { rerender } = render(tile(film, { layout: 'lead' }));
+    expect(frame()).toHaveAttribute('data-art-frame', 'tall');
+    expect(frame()).toHaveAttribute('data-art-alone');
+    expect(screen.getByTestId('tile')).toHaveClass('home-tile--tall');
+    rerender(tile({ ...film, art: { ...film.art, shape: 'square' } }, { layout: 'lead' }));
+    expect(frame()).toHaveAttribute('data-art-frame', 'tall');
+    expect(screen.getByTestId('tile')).toHaveClass('home-tile--tall');
+  });
+
+  it('a row\'s has the frame of its list', () => {
+    render(<ArtCollection items={[film, { ...film, id: 'x', art: { shape: 'square' } }]}>{tile(film)}</ArtCollection>);
+    expect(frame()).toHaveAttribute('data-art-frame', 'square');
+  });
+
+  it('carries the progress and the watch mark over the picture', () => {
+    render(tile(film, { progress: 40, watched: true }));
+    expect(frame().querySelector('.home-tile-progress')).not.toBeNull();
+    expect(screen.getByTestId('tile-badge')).toBeInTheDocument();
   });
 });

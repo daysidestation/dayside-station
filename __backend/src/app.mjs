@@ -52,7 +52,7 @@ import { installWeeklyReview } from "../../__app_modules/personal/weekly-review/
 import { installLivestream } from "../../__app_modules/media/livestream/server/composition.mjs";
 import { installFeedApi } from "../../__app_modules/media/feed/server/composition/http-runtime.mjs";
 import { createNutribotReportRenderer } from "../../__app_modules/wellness/nutribot/server/composition/report-renderer.mjs";
-import { createPartyGamesCatalogRuntime, createPartyGamesSessionRuntime, createPartyGamesHttpRuntime } from "../../__app_modules/games/party-games/server/composition/installed-runtime.mjs";
+import { createPartyGamesCatalogRuntime, createPartyGamesSessionRuntime, createPartyGamesHttpRuntime, gamingSessionNeedsHost } from "../../__app_modules/games/party-games/server/composition/installed-runtime.mjs";
 import { registerLifeplanMaintenance } from "../../__app_modules/personal/life/server/maintenance.mjs";
 import {createMediaPlayLedger} from "../../__app_modules/media/media-library/server/composition/play-ledger.mjs";
 import {createMediaJobsRuntime} from "../../__app_modules/media/media-library/server/composition/jobs-runtime.mjs";
@@ -1100,7 +1100,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     app.use('/api/v1', markHttpMiddleware(identifyScreen));
     const logger = rootLogger.child({ module: 'live-browser-access' });
     const policy = createLiveBrowserPolicy({ dataService, configService, sessionStore: authSessionStore, logger, clock: installationClock.epoch });
-    householdInstruct = createHouseholdInstruct({ policy, clock: installationClock.epoch, logger });
+    householdInstruct = createHouseholdInstruct({ policy, clock: installationClock.epoch, logger,
+      householdId: configService.getDefaultHouseholdId(), fromHome, tokenOptions: { jwtSecret, jwtConfig, sessionStore: authSessionStore } });
     app.use('/api/v1', liveBrowserAccess({
       policy, instruct: true,
       appRoutes: authConfig?.app_routes, logger, fromHome,
@@ -3991,12 +3992,15 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     ancestorLabels: new RegistryMediaPolicyCatalog({ contentRegistry }).ancestorLabels,
     lessonCalls: { pianos: pianoLessonCalls.pianos, line: () => callLeaseService },
     presentation, screens: () => deviceServices.deviceService.listDevices(),
-    authorizePlayback: input => playbackPolicy().authorizePlayback(input),
+    authorizePlayback: householdInstruct?.authorizePlayback ?? (input => playbackPolicy().authorizePlayback(input)),
     contentQueryService: contentServices.contentQueryService, contentCatalog: contentServices.contentCatalog,
     pianoAttemptStore, sheetMusicAdminService, mediaBasePath,
     schoolReads, learning, schoolLearningEvidence, schoolService, flashcardStudy, scopedAuth: scopedAuthRuntime ?? householdInstruct,
-    // Live lessons need every participant's own sign-in: without it no live connection exists.
-    eventBus: scopedAuthRuntime ? eventBus : null, sessionPath: configService.getHouseholdPath('instruct/sessions.json', householdId),
+    // Without scoped sign-in, each lesson connection opens by the household's own rule for it.
+    eventBus: scopedAuthRuntime ? eventBus : null,
+    household: householdInstruct && { registerPrivateProtocol: (name, connect, options) =>
+      eventBus.registerPrivateProtocol(name, connect, { ...options, access: householdInstruct.connections[name] }) },
+    sessionPath: configService.getHouseholdPath('instruct/sessions.json', householdId),
     programPath: configService.getHouseholdPath('instruct/library.json', householdId),
     runPath: configService.getHouseholdPath('instruct/runs.json', householdId),
     relationshipPath: configService.getHouseholdPath('instruct/relationships.json', householdId),
@@ -6666,6 +6670,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   registerWarningMode?.({
     activity,
+    gamingSessionNeedsHost,
     configService, dataService, eventBus, clock: installationClock.epoch, appRoutes: authConfig?.app_routes,
     releasePinned: rollout.required,
     liveEnforced,

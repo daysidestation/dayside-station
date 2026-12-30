@@ -367,6 +367,7 @@ export const WARN = {
   // Why a request would be refused, for the reasons added after the list in Refusals.jsx was written.
   reasons: {
     assignment_role_unavailable: 'the role asked for cannot be given here, or is missing',
+    host_required: 'game host required',
     meeting_device_grant_required: 'allowed, but not yet given for that screen',
   },
   selfChecked: 'APIs that check for themselves',
@@ -805,6 +806,7 @@ export const REFUSAL = {
     needs_enrolled_device_or_service: 'It came with no credential of its own. Pair the screen, or issue the service its key.',
     not_on_the_service_list: 'The service’s call list does not have this call. The list is in code: add the call there, or stop the service making it.',
     not_permitted: 'Signed in, without the permission. A role or a personal setting that gives it stops the warning.',
+    host_required: 'The person has gaming.write. Only a game host can start a game with seats or for anyone else. Other players can start an unseated game for themselves.',
     no_rule_for_route: 'The API has no reviewed permission, so Enforce refuses it for everyone. It needs a rule in its contract.',
     no_permission_for_topic: 'The live topic has no permission in code. Roles and pairing cannot change that.',
     rules_unavailable: 'The rules could not decide. Enforce would answer that it is unavailable.',
@@ -870,7 +872,7 @@ export const REFUSAL = {
   neverTitle: 'Never looked at', neverLine: list => `Warnings never look at: ${list}.`,
   never: {
     scheduled_jobs: 'scheduled jobs', command_line_tools: 'command-line tools', mqtt_inputs: 'MQTT inputs',
-    checks_inside_handlers: 'checks a handler makes for itself', content_limits: 'roles that limit photos and films',
+    checks_inside_handlers: 'other checks inside handlers (Warn can predict the game host check for session creation)', content_limits: 'roles that limit photos and films',
     playback_rules: 'playback rules', secure_connection_and_recent_sign_in: 'whether the connection is secure and the sign-in recent',
   },
   // The part on the page of one thing.

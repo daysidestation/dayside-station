@@ -28,10 +28,11 @@ import "./MediaShell.scss";
 
 function ShellInner() {
   const searchInputRef = React.useRef(null);
-  const launcherRef = React.useRef(null);
+  // A phone's one way into search: the bottom bar's Search button.
+  const searchButtonRef = React.useRef(null);
   const destinationControlRef = useRef(null);
   const restoreSearchFocus = useCallback(() => {
-    const target = searchInputRef.current?.getClientRects().length ? searchInputRef.current : launcherRef.current;
+    const target = searchInputRef.current?.getClientRects().length ? searchInputRef.current : searchButtonRef.current;
     target?.focus({ preventScroll: true });
   }, []);
   const { pop, depth } = useNav();
@@ -70,7 +71,7 @@ function ShellInner() {
   // dock's box refocuses instead (MediaContentSearch).
   useReturnFromSearchDetail(useCallback(({ contentId }) => {
     if (searchOpen || searchInputRef.current?.getClientRects().length) return;
-    if (!launcherRef.current?.getClientRects().length) return;
+    if (!searchButtonRef.current?.getClientRects().length) return;
     setSearchAddTo(null);
     setSearchReturned(true);
     setSearchOpen(true);
@@ -86,10 +87,10 @@ function ShellInner() {
 
   useHotkey('/', () => {
     if (searchOpen) return false;
-    // Desktop uses the dock input. On phones the launcher opens a sheet.
+    // Desktop uses the dock input. On phones the bottom bar's Search opens a sheet.
     const input = searchInputRef.current;
     if (input?.getClientRects().length) input.focus();
-    else if (launcherRef.current?.getClientRects().length) searchLauncher.openSearch();
+    else if (searchButtonRef.current?.getClientRects().length) searchLauncher.openSearch();
     else return false;
   });
 
@@ -97,7 +98,7 @@ function ShellInner() {
     <SearchLauncherContext.Provider value={searchLauncher}>
     <DismissStackProvider onBaseDismiss={baseDismiss}>
       <PlaybackFrame className="media-shell" data-testid="media-shell"
-        header={<Dock searchInputRef={searchInputRef} launcherRef={launcherRef} destinationControlRef={destinationControlRef} onOpenSearch={() => { setSearchReturned(false); setSearchOpen(true); }} />}
+        header={<Dock searchInputRef={searchInputRef} destinationControlRef={destinationControlRef} />}
         controls={<>
           <ReconnectingNote />
           <LocalPlaybackOutcomes />
@@ -117,7 +118,7 @@ function ShellInner() {
             </div>
           )}
         </>}
-        navigation={<TabBar />}
+        navigation={<TabBar searchButtonRef={searchButtonRef} />}
         overlays={<>
           <PlaybackQualityHost />
           {searchOpen && <SearchMode restoreSearchFocus={restoreSearchFocus} addTo={searchAddTo} keepScope={searchReturned} onClose={() => { setSearchOpen(false); setSearchAddTo(null); setSearchReturned(false); }} />}

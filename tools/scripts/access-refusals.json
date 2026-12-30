@@ -1,109 +1,652 @@
 {
-  "__app_modules/games/chess/server/application/LiveChessService.mjs": 1,
-  "__app_modules/games/emulator/server/api/emulator.mjs": 4,
-  "__app_modules/games/emulator/server/application/EmulatorAccessPolicy.mjs": 6,
-  "__app_modules/games/party-games/server/api/gaming.mjs": 3,
-  "__app_modules/household/donow/server/api/donow.mjs": 2,
-  "__app_modules/household/home/server/api/homeAutomation.mjs": 2,
-  "__app_modules/household/home/server/application/home-automation/usecases/ActivateDashboardScene.mjs": 1,
-  "__app_modules/household/home/server/application/home-automation/usecases/ToggleDashboardEntity.mjs": 1,
-  "__app_modules/household/homeline/server/api/homeline.mjs": 6,
-  "__app_modules/household/showrunner/server/api/showrunner.mjs": 4,
-  "__app_modules/household/supervision/server/api/supervision.mjs": 1,
-  "__app_modules/learning/instruct/server/api/instruct.mjs": 4,
-  "__app_modules/learning/instruct/server/api/scores.mjs": 1,
-  "__app_modules/learning/instruct/server/application/session.mjs": 1,
-  "__app_modules/learning/instruct/server/application/usecases/ResumeAssignment.mjs": 1,
-  "__app_modules/learning/piano/server/api/piano.mjs": 6,
-  "__app_modules/learning/piano/server/api/roomRecordings.mjs": 2,
-  "__app_modules/learning/piano/server/application/PairedPractice.mjs": 2,
-  "__app_modules/learning/piano/server/application/PianoSessions.mjs": 1,
-  "__app_modules/learning/school/server/api/guidedLesson.mjs": 4,
-  "__app_modules/learning/school/server/api/language.mjs": 3,
-  "__app_modules/learning/school/server/api/languageReels.mjs": 5,
-  "__app_modules/learning/school/server/api/rubiksCube.mjs": 1,
-  "__app_modules/learning/school/server/api/school.mjs": 3,
-  "__app_modules/learning/school/server/api/schoolBooks.mjs": 1,
-  "__app_modules/learning/school/server/api/schoolDebrief.mjs": 3,
-  "__app_modules/learning/school/server/api/schoolGratitude.mjs": 2,
-  "__app_modules/learning/school/server/api/schoolLifecycle.mjs": 1,
-  "__app_modules/learning/school/server/application/BookEntryPolicy.mjs": 1,
-  "__app_modules/learning/school/server/application/CardLadderSittingService.mjs": 2,
-  "__app_modules/learning/school/server/application/CardLadderTuningService.mjs": 1,
-  "__app_modules/learning/school/server/application/GrownUpGate.mjs": 1,
-  "__app_modules/learning/school/server/application/LanguageStudyService.mjs": 1,
-  "__app_modules/learning/school/server/application/PracticeAssessmentService.mjs": 1,
-  "__app_modules/learning/school/server/application/PrintService.mjs": 3,
-  "__app_modules/learning/school/server/application/SchoolService.mjs": 8,
-  "__app_modules/learning/school/server/application/TeacherGate.mjs": 1,
-  "__app_modules/learning/school/server/application/usecases/OpenBankAtPanel.mjs": 1,
-  "__app_modules/learning/school/server/application/usecases/OpenBookShelfAtPanel.mjs": 1,
-  "__app_modules/learning/school/server/application/usecases/PrepareBookScan.mjs": 4,
-  "__app_modules/media/art/server/api/canvas.mjs": 1,
-  "__app_modules/media/media-library/server/api/contentFilter.mjs": 2,
-  "__app_modules/media/media-library/server/api/local.mjs": 2,
-  "__app_modules/media/media-library/server/api/media.mjs": 2,
-  "__app_modules/media/media-library/server/api/stream.mjs": 1,
-  "__app_modules/money/economy/server/api/economy.mjs": 1,
-  "__app_modules/money/economy/server/api/rewardScope.mjs": 2,
-  "__app_modules/money/economy/server/application/rewardEvents.mjs": 1,
-  "__app_modules/money/finance/server/api/finance.mjs": 2,
-  "__app_modules/personal/journalist/server/api/handlers/journal.mjs": 2,
-  "__app_modules/personal/journalist/server/api/journalist.mjs": 1,
-  "__app_modules/personal/life/server/api/life/log.mjs": 3,
-  "__app_modules/personal/life/server/api/life/reviewAccess.mjs": 1,
-  "__app_modules/personal/notes/server/adapters/joplin/fixtures/fakeJoplinApi.mjs": 1,
-  "__app_modules/personal/notes/server/composition.mjs": 1,
-  "__app_modules/personal/triage/server/api/requireOwnerSession.mjs": 2,
-  "__app_modules/wellness/fitness/server/adapters/strava/StravaWebhookAdapter.mjs": 1,
-  "__app_modules/wellness/fitness/server/api/fitness.mjs": 8,
-  "__app_modules/wellness/fitness/server/application/AdminInterventionAuthority.mjs": 1,
-  "__app_modules/wellness/health/server/api/routers/health-dashboard.mjs": 1,
-  "__app_modules/wellness/health/server/api/routers/health.mjs": 1,
-  "__app_modules/wellness/nutribot/server/application/services/NutribotDirectInput.mjs": 1,
-  "__backend/src/1_adapters/telegram/createBotWebhookHandler.mjs": 1,
-  "__backend/src/3_applications/admin/YamlConfigFileService.mjs": 1,
-  "__backend/src/4_api/setup/setupApp.mjs": 1,
-  "__backend/src/4_api/v1/middleware/createDevProxy.mjs": 1,
-  "__backend/src/4_api/v1/middleware/schoolCalcIngress.mjs": 1,
-  "__backend/src/4_api/v1/routers/admin/device-remote.mjs": 1,
-  "__backend/src/4_api/v1/routers/admin/director.mjs": 1,
-  "__backend/src/4_api/v1/routers/admin/integrations.mjs": 1,
-  "__backend/src/4_api/v1/routers/admin/nfc.mjs": 3,
-  "__backend/src/4_api/v1/routers/admin/virtualDevices.mjs": 1,
-  "__backend/src/4_api/v1/routers/apiExplorer.mjs": 9,
-  "__backend/src/4_api/v1/routers/authFactorSessions.mjs": 1,
-  "__backend/src/4_api/v1/routers/authFactors.mjs": 1,
-  "__backend/src/4_api/v1/routers/clientLog.mjs": 2,
-  "__backend/src/4_api/v1/routers/device.mjs": 47,
-  "__backend/src/4_api/v1/routers/deviceSession.mjs": 2,
-  "__backend/src/4_api/v1/routers/entropy.mjs": 1,
-  "__backend/src/4_api/v1/routers/fleet.mjs": 2,
-  "__backend/src/4_api/v1/routers/harvest.mjs": 1,
-  "__backend/src/4_api/v1/routers/notes.mjs": 1,
-  "__backend/src/4_api/v1/routers/notifications.mjs": 1,
-  "__backend/src/4_api/v1/routers/operator.mjs": 1,
-  "__backend/src/4_api/v1/routers/proxy.mjs": 6,
-  "__backend/src/4_api/v1/routers/scanPhone.mjs": 2,
-  "__backend/src/4_api/v1/routers/screens.mjs": 2,
-  "__backend/src/5_composition/starterLibrary.mjs": 3,
-  "__capabilities/agent-runtime/server/api/middlewares/satelliteBearerAuth.mjs": 2,
-  "__capabilities/approvals/server/api/approvals.mjs": 1,
-  "__capabilities/content-catalog/server/api/list.mjs": 1,
-  "__capabilities/content-catalog/server/api/study.mjs": 3,
-  "__capabilities/device-dispatch/server/api/trigger.mjs": 1,
-  "__capabilities/device-dispatch/server/application/LaunchService.mjs": 2,
-  "__capabilities/device-dispatch/server/application/NfcTagManager.mjs": 3,
-  "__capabilities/device-trust/server/api/device-trust.mjs": 2,
-  "__capabilities/home-assistant-bridge/server/adapters/YamlPairingStore.mjs": 1,
-  "__capabilities/home-assistant-bridge/server/api/adminRouter.mjs": 1,
-  "__capabilities/home-assistant-bridge/server/api/homeAssistantRouter.mjs": 2,
-  "__capabilities/home-assistant-bridge/server/application/HomeAssistantBridge.mjs": 1,
-  "__capabilities/learning/server/api/lessons.mjs": 3,
-  "__capabilities/lifelog/server/api/lifelog.mjs": 1,
-  "__capabilities/location/server/application/usecases/AuthorizeLocationDevice.mjs": 7,
-  "__capabilities/quick-input/server/api/quickInputRoute.mjs": 2,
-  "__capabilities/state-gates/server/adapters/ingress/AuthenticatedStateGatesIngress.mjs": 2,
-  "__capabilities/state-gates/server/adapters/ingress/HttpStateGatesIdentityAdapter.mjs": 1,
-  "__capabilities/state-gates/server/adapters/parent-code/OtpCardEnrollment.mjs": 1
+  "__app_modules/games/chess/server/application/LiveChessService.mjs": [
+    "throw new LiveChessError('not_a_player', 'Not a player in this game', { status: 403, game: this.#snapshot(game) });"
+  ],
+  "__app_modules/games/emulator/server/api/emulator.mjs": [
+    "access.isAdmitted(access.callerOf(req)) ? next() : refuse(req, res, { status: 401, code: 'admission_required' }, route)",
+    "return refuse(req, res, { status: 401, code: 'admission_required' }, 'rom', { system, gameId, ticket: !!ticket });",
+    "return res.status(403).json({ error: 'save belongs to another player' });",
+    "return res.status(403).json({ error: 'save belongs to another player' });"
+  ],
+  "__app_modules/games/emulator/server/api/emulatorCheckpoint.mjs": [
+    "const STATUS = { ECHECKPOINTINVALID: 400, ESAVEOWNER: 403, ENOENT: 404,"
+  ],
+  "__app_modules/games/emulator/server/application/EmulatorAccessPolicy.mjs": [
+    "if (!caller?.screenId) return { ok: false, status: caller?.userId ? 403 : 401, code: 'effects_not_granted' };",
+    "if (!screens.map(norm).includes(norm(caller.screenId))) return { ok: false, status: 403, code: 'effects_not_granted' };",
+    "if (asked && asked !== self) return { ok: false, status: 403, code: 'save_identity_mismatch' };",
+    "if (!screens.includes(norm(caller.screenId))) return { ok: false, status: 403, code: 'identity_not_verified' };",
+    "if (!this.#verification.isVerified(asked)) return { ok: false, status: 403, code: 'identity_not_verified' };",
+    "return { ok: false, status: 401, code: 'identity_required' };"
+  ],
+  "__app_modules/games/party-games/server/api/gaming.mjs": [
+    "const STATUS = { definition_not_found: 404, experience_not_found: 404, session_not_found: 404, revision_conflict: 409, idempotency_conflict: 409, session_terminal: 409, authorization_denied: 403, journal_corrupt: 500, invalid_contract: 400, invalid_definition: 422, invalid_session_setup: 422, experience_manifest_invalid: 422, surface_required: 422, surface_incompatible: 422, authority_incompatible: 422, rule_rejected: 422, illegal_command: 422, invalid_wager: 422, buzzers_not_ready: 422, invalid_buzzer_report: 422, no_selection_candidates: 422, verifier_required: 422 };",
+    "if (!viewer.role) throw Object.assign(new Error('Gaming authentication is required'), { code: 'authentication_required', status: 401 });",
+    "if (viewer.role !== 'host') throw Object.assign(new Error('Gaming host authority is required'), { code: 'authorization_denied', status: 403 });"
+  ],
+  "__app_modules/games/party-games/server/application/participants/PartyGamesParticipantConsumer.mjs": [
+    "function host(viewer) { if (viewer?.role !== 'host') fail('authorization_denied','Host authority is required'); }"
+  ],
+  "__app_modules/games/party-games/server/application/runtime/GamingApplication.mjs": [
+    "if (viewer?.role !== 'host') throw new GamingKernelError('authorization_denied', 'Host authority is required');",
+    "throw new GamingKernelError('authorization_denied', `Viewer is not authorized to ${operation} this drawing checkpoint`);"
+  ],
+  "__app_modules/games/party-games/server/application/runtime/GamingDiagnosticSessions.mjs": [
+    "if (viewer.role !== 'host' && viewer.role !== 'system') throw new GamingKernelError('authorization_denied', 'Gaming diagnostic override requires host authority');",
+    "if (viewer.role !== 'host' && viewer.role !== 'system') throw new GamingKernelError('authorization_denied', 'Gaming diagnostics require host authority');",
+    "if (viewer.role !== 'host' && viewer.role !== 'system') throw new GamingKernelError('authorization_denied', 'Gaming diagnostics require host authority');"
+  ],
+  "__app_modules/games/party-games/server/application/runtime/gamingSessionSetup.mjs": [
+    "if (!viewer) throw new GamingKernelError('authorization_denied', 'A session creator identity is required');",
+    "throw new GamingKernelError('authorization_denied', 'Participants may create only an unseated session for themselves');"
+  ],
+  "__app_modules/games/party-games/server/participants.mjs": [
+    "throw Object.assign(new Error('Household host authority required'), {code:'authorization_denied'});"
+  ],
+  "__app_modules/household/agenda/server/application/AgendaParticipantContextProvider.mjs": [
+    "fail('authorization_denied', 'Agenda authority required');"
+  ],
+  "__app_modules/household/agenda/server/application/usecases/ResolveLaunchSource.mjs": [
+    "refuse('authorization_denied', 'Host authority required');"
+  ],
+  "__app_modules/household/agenda/server/composition.mjs": [
+    "if (!authorized(viewer)) throw Object.assign(Error('Agenda authority required'), {code: 'authorization_denied'});"
+  ],
+  "__app_modules/household/donow/server/api/donow.mjs": [
+    "if (!auth.ok) return res.status(401).json({ ok: false, code: auth.code });",
+    "if (!auth.ok) return res.status(401).json({ ok: false, code: auth.code });"
+  ],
+  "__app_modules/household/home/server/api/homeAutomation.mjs": [
+    "return res.status(403).json({ ok: false, error: 'Not a script id' });",
+    "return res.status(403).json({ ok: false, error: 'This Home Assistant call is not allowed here' });"
+  ],
+  "__app_modules/household/home/server/application/home-automation/usecases/ActivateDashboardScene.mjs": [
+    "throw new AuthorizationError(`Scene ${sceneId} is not on dashboard`, { sceneId });"
+  ],
+  "__app_modules/household/home/server/application/home-automation/usecases/ToggleDashboardEntity.mjs": [
+    "throw new AuthorizationError(`Entity ${entityId} is not on dashboard`, { entityId });"
+  ],
+  "__app_modules/household/homeline/server/api/homeline.mjs": [
+    "cause: 'off_network', status: 401, path: req.path, method: req.method,",
+    "return res.status(401).json({ ok: false, code: 'NOT_ON_HOME_NETWORK', error: 'Home Line is only reachable from the home network' });",
+    "cause: 'no_permission', status: 403, path: req.path, method: req.method,",
+    "return res.status(403).json({ ok: false, code: 'CALL_FORBIDDEN', error: 'Call permission required' });",
+    "deviceId: req.params.deviceId, declared: declared ?? null, isLocal: req.isLocal === true, status: 403,",
+    "return res.status(403).json({ ok: false, code: 'DEVICE_ID_MISMATCH' });"
+  ],
+  "__app_modules/household/showrunner/server/api/showrunner.mjs": [
+    "if (!caller?.userId) return res.status(401).json({ error: 'Sign in to run a show.' });",
+    "if (!caller.canRun) return res.status(403).json({ error: 'Only an admin can run a show.' });",
+    "if (guard && (!await guard.authorized(action) || !guard.current())) return res.sendStatus(403);",
+    "if (guard && (!await guard.authorized(action) || !guard.current())) return res.sendStatus(403);"
+  ],
+  "__app_modules/household/supervision/server/api/supervision.mjs": [
+    "if(req.query.deviceId && req.query.deviceId!==kiosk.deviceId)return res.status(403).json({error:'KIOSK_TARGET_NOT_AUTHORIZED'});"
+  ],
+  "__app_modules/learning/instruct/server/api/instruct.mjs": [
+    "if (error.code === 'instruct_denied') return res.status(403).json({ error: 'Access denied' });",
+    "return res.status(403).json({ error: 'Access denied' });",
+    "if (error.code === 'instruct_denied') return res.status(403).json({ error: 'Access denied' });",
+    "if (error.code === 'instruct_denied') return res.status(403).end();"
+  ],
+  "__app_modules/learning/instruct/server/api/scores.mjs": [
+    "const denied = res => res.status(403).json({ error: 'Access denied' });"
+  ],
+  "__app_modules/learning/instruct/server/application/session.mjs": [
+    "if (!observed || (sessionId !== undefined && observed.sessionId !== sessionId)) return { status: 403 };"
+  ],
+  "__app_modules/learning/instruct/server/application/usecases/ResumeAssignment.mjs": [
+    "const refused = { status: 403 };"
+  ],
+  "__app_modules/learning/piano/server/api/piano.mjs": [
+    "return { allowed: false, status: participantId || roles.size ? 403 : 401 };",
+    "return rejected(req, res, authority, 403, 'Verified piano station required');",
+    "return rejected(req, res, null, 403, 'Piano writer required');",
+    "if (!a || !pairedPractice || isPerson(req)) return rejected(req, res, a, 403, 'Practice grant required');",
+    "return rejected(req, res, a, 403, 'Use paired result');",
+    "return rejected(req, res, a, 403, 'Wrong practice learner');",
+    "? req.recordRoomActivity('piano') : res.sendStatus(403));",
+    "return res.status(401).json({ error: 'Kiosk or signed-in user required' });",
+    "if (req.params.userId === 'guest') return res.status(403).json({ error: 'Choose a learner to save a program.' });",
+    "if (req.params.userId === 'guest') return res.status(403).json({ error: 'Guest checkpoints are not saved.' });",
+    "if (req.params.userId === 'guest') return res.status(403).json({ error: 'Choose a learner to change programs.' });"
+  ],
+  "__app_modules/learning/piano/server/api/roomRecordings.mjs": [
+    "if (!req.user?.sub) return res.status(401).json({ error: 'Sign in to delete a recording' });",
+    "if (!rolesAllow(req.user.roles, 'piano.recordings.delete')) return res.status(403).json({ error: 'Only an admin can delete a recording' });"
+  ],
+  "__app_modules/learning/piano/server/application/PairedPractice.mjs": [
+    "if (!checkpoint || !this.isLearner(checkpoint.learnerId)) refuse(403, 'Unknown piano learner');",
+    "if (!text(next.learnerId) || !this.isLearner(next.learnerId)) refuse(403, 'Unknown piano learner');"
+  ],
+  "__app_modules/learning/piano/server/application/PianoSessions.mjs": [
+    "if (!userId) throw refuse(403, 'Sign in to say who played');"
+  ],
+  "__app_modules/learning/piano/server/application/services/PianoBridgeSupervisorService.mjs": [
+    "#unauthorized = false;   // the bridge answered 401: a credential fault, not an outage"
+  ],
+  "__app_modules/learning/school/server/api/guidedLesson.mjs": [
+    "if (!authorized()) return res.sendStatus(403);",
+    "if (!authorized()) return res.sendStatus(403);",
+    "if (!req.user?.sub || req.user.hid !== householdId || !teacherGate) return res.sendStatus(403);",
+    "return res.sendStatus(403);"
+  ],
+  "__app_modules/learning/school/server/api/language.mjs": [
+    "res.status(403).json({ error: 'A current learner-scoped School launch is required' });",
+    "if (GuestForbiddenError && err instanceof GuestForbiddenError) return res.status(403).json({ error: err.message });",
+    "res.status(403).json({ error: err?.message || 'Only a listed teacher can do this.' });"
+  ],
+  "__app_modules/learning/school/server/api/languageReels.mjs": [
+    "if (!result?.ok) { res.status(403).json({ error: 'A current assigned-reel launch is required' }); return null; }",
+    "res.status(403).json({ error: 'This reel changed. Open it again from your assignment.' }); return null;",
+    "if (grant.revision !== session.revision) { res.status(403).json({ error: 'This reel changed. Open it again from your assignment.' }); return; }",
+    "if (!result?.ok) { res.status(403).end(); return; }",
+    "if (result.payload.revision !== service.getReel(req.params.reelId).revision) { res.status(403).end(); return; }"
+  ],
+  "__app_modules/learning/school/server/api/rubiksCube.mjs": [
+    "if (!result?.ok || result.payload.revision !== revision) { res.status(403).json({ error: 'A current assigned cube-course launch is required' }); return null; }"
+  ],
+  "__app_modules/learning/school/server/api/school.mjs": [
+    "? req.recordRoomActivity('school') : res.sendStatus(403));",
+    "if(err.status===403)return res.status(403).json({error:err.message,code:err.code});",
+    "if (GuestForbiddenError && err instanceof GuestForbiddenError) return res.status(403).json({ error: err.message });"
+  ],
+  "__app_modules/learning/school/server/api/schoolBooks.mjs": [
+    "error.status = 403;"
+  ],
+  "__app_modules/learning/school/server/api/schoolDebrief.mjs": [
+    "const status = err?.name === 'GuestForbiddenError' ? 403 : (clientFacing ? err.status : 500);",
+    "if (!r?.ok) throw new RouteError('A current debrief launch is required', 403);",
+    "try { granted(req); next(); } catch (e) { res.status(e.status ?? 403).json({ error: e.message }); }",
+    "} catch { res.status(403).end(); return; }"
+  ],
+  "__app_modules/learning/school/server/api/schoolGratitude.mjs": [
+    "if(!grants?.verify(req.get('X-School-Gratitude-Grant'),{learnerId:req.params.learnerId,day:req.params.day})?.ok)return res.status(403).json({error:'Please open Gratitude from School again.'});",
+    "const teacher=(req,res,next)=>{try{teacherGate.assert({userId:req.query.by??null,action:'school.gratitude.read',context:{learnerId:req.params.learnerId}});next();}catch{res.status(403).json({error:'Teacher access required.'});}};"
+  ],
+  "__app_modules/learning/school/server/api/schoolLifecycle.mjs": [
+    "if (FORBIDDEN_ERROR_NAMES.has(err?.name) && err.status === undefined) err.status = 403;",
+    "GuestForbiddenError: 403,"
+  ],
+  "__app_modules/learning/school/server/application/BookEntryPolicy.mjs": [
+    "error.status = 403;"
+  ],
+  "__app_modules/learning/school/server/application/CardLadderSittingService.mjs": [
+    "if (!enrollment) throw new GuestForbiddenError(`'${userId}' has no card-ladder assignment for '${deckId}'`);",
+    "if (!assessment || assessment.access?.allowed === false || assessment.stage === 'locked') throw new GuestForbiddenError(assessment?.access?.reason ?? assessment?.message ?? 'Finish the preceding lesson first.');"
+  ],
+  "__app_modules/learning/school/server/application/CardLadderTuningService.mjs": [
+    "if (!enrolled) throw new GuestForbiddenError(`'${learnerId}' has no card-ladder assignment for '${deckId}'`);"
+  ],
+  "__app_modules/learning/school/server/application/GrownUpGate.mjs": [
+    "throw new GuestForbiddenError(message);"
+  ],
+  "__app_modules/learning/school/server/application/GuidedLessonService.mjs": [
+    "requireValid(entry, 403);",
+    "requireValid(authorize(course), 403);",
+    "requireValid((await this.assignment(scope)) && authorized(), 403);"
+  ],
+  "__app_modules/learning/school/server/application/LanguageStudyService.mjs": [
+    "if (!userId) throw new GuestForbiddenError('language study requires a signed-in learner');"
+  ],
+  "__app_modules/learning/school/server/application/LessonAssignment.mjs": [
+    "const verify = async (scope) => requireValid(await assignment(scope), 403);",
+    "requireValid(learners.includes(input.learnerId), 403);",
+    "requireValid(!policy?.instruction && policy?.learnerId === scope.learnerId && policy.courseId === scope.courseId, 403);",
+    "requireValid(typeof deviceId === 'string' && Object.hasOwn(roster.bindings, deviceId), 403);"
+  ],
+  "__app_modules/learning/school/server/application/PracticeAssessmentService.mjs": [
+    "if (!assigned || !enrollment) throw new GuestForbiddenError('This practice assessment is not assigned to this learner.');"
+  ],
+  "__app_modules/learning/school/server/application/PrintService.mjs": [
+    "if (!userId) throw new GuestForbiddenError('Sign in to print');",
+    "else if (!this.#isAdult(approver)) throw new GuestForbiddenError('Only a grown-up can approve a print');",
+    "else if (!this.#isAdult(approver)) throw new GuestForbiddenError('Only a grown-up can deny a print');"
+  ],
+  "__app_modules/learning/school/server/application/SchoolService.mjs": [
+    "if (!userId) throw new GuestForbiddenError('Sign in to request a quiz');",
+    "if (!userId) throw new GuestForbiddenError('Sign in to ask for a retake');",
+    "if (!userId) throw new GuestForbiddenError('Sign in to flag a problem');",
+    "if (!this.#teacherGate) throw new GuestForbiddenError('Dismissing requests is not configured on this install');",
+    "throw new GuestForbiddenError(`guests cannot open assigned bank: ${bank.id}`);",
+    "throw new GuestForbiddenError('quiz session does not belong to this learner');",
+    "if (!userId) throw new GuestForbiddenError('Sign in to import a calculator result');",
+    "if (!learnerId) throw new GuestForbiddenError('SchoolCalc result has no learner binding');"
+  ],
+  "__app_modules/learning/school/server/application/TeacherGate.mjs": [
+    "throw new GuestForbiddenError(message);"
+  ],
+  "__app_modules/learning/school/server/application/gratitude/GratitudeService.mjs": [
+    "if(!enrollment)throw new GratitudeError('There is no Gratitude assignment for this learner.',403);"
+  ],
+  "__app_modules/learning/school/server/application/rubiksCube/courseSource.mjs": [
+    "\"seed\": 401,"
+  ],
+  "__app_modules/learning/school/server/application/usecases/OpenBankAtPanel.mjs": [
+    "refuse(403, 'Choose a current School learner.');"
+  ],
+  "__app_modules/learning/school/server/application/usecases/OpenBookShelfAtPanel.mjs": [
+    "refuse(403, 'Choose a current School learner.');"
+  ],
+  "__app_modules/learning/school/server/application/usecases/PrepareBookScan.mjs": [
+    "if (record.screenId !== screenId) refuse(403, 'This scan belongs to another screen.');",
+    "if (!Array.isArray(roster) || !roster.some(learner => learner.id === learnerId)) refuse(403, 'Choose a current School learner.');",
+    "if (!Array.isArray(roster) || !roster.some(learner => learner.id === learnerId)) refuse(403, 'Choose a current School learner.');",
+    "if (!card) refuse(403, 'That book is not in this pile.');"
+  ],
+  "__app_modules/media/art/server/api/canvas.mjs": [
+    "if (error?.code === 'ACCESS_DENIED') return res.status(403).json({ error: 'Access denied' });"
+  ],
+  "__app_modules/media/media-library/server/api/contentFilter.mjs": [
+    "if (!req.user) { res.status(401).json({ error: 'Sign in to flag' }); return false; }",
+    "if (!isGrownUp(req)) { res.status(403).json({ error: 'Only a grown-up can flag' }); return false; }"
+  ],
+  "__app_modules/media/media-library/server/api/local.mjs": [
+    "return res.status(403).json({ error: 'Path traversal not allowed' });",
+    "return res.status(403).json({ error: 'Path traversal not allowed' });"
+  ],
+  "__app_modules/media/media-library/server/api/media.mjs": [
+    "if (!grant.ok || (req.query.household && req.query.household !== grant.ownerId)) return res.sendStatus(403);",
+    "if (error instanceof QueueDenied) return res.sendStatus(403);"
+  ],
+  "__app_modules/media/media-library/server/api/stream.mjs": [
+    "return res.status(403).json({ error: 'Path traversal not allowed' });"
+  ],
+  "__app_modules/money/economy/server/api/economy.mjs": [
+    "if (req.screen?.shared) return res.sendStatus(403);"
+  ],
+  "__app_modules/money/economy/server/api/economyAdmin.mjs": [
+    "NO_ADMIN: 401, PRECONDITION: 409, NOT_ISSUED: 409,"
+  ],
+  "__app_modules/money/economy/server/api/market.mjs": [
+    "NOT_PARENT: 403, NOT_CONFIRMED: 403, BAD_CODE: 403, PRINT_FAILED: 502, ALREADY_REDEEMED: 409, VOIDED: 409, EXPIRED: 409,",
+    "NEEDS_AGREEMENT: 409, NOT_A_MEMBER: 409, NOT_A_CONSUMER: 403, UNKNOWN_ACTION: 400, BAD_REQUEST: 400,",
+    "NO_APPROVAL: 404, UNKNOWN_TXN: 404, AMBIGUOUS_TXN: 409, UNKNOWN_ENTITLEMENT: 404, NOT_YOURS: 403,"
+  ],
+  "__app_modules/money/economy/server/api/rewardScope.mjs": [
+    "const deny = (status = 403) => { throw Object.assign(new Error('Reward access denied'), { status }); };",
+    "if (!open && !station && !access) deny(401);"
+  ],
+  "__app_modules/money/economy/server/application/rewardEvents.mjs": [
+    "if (old && old.binding !== binding) refuse(403);"
+  ],
+  "__app_modules/money/finance/server/api/finance.mjs": [
+    "if (!signedIn) return res.status(401).json({ code: 'unauthenticated' });",
+    "return res.status(403).json({ code: 'forbidden' });"
+  ],
+  "__app_modules/personal/journalist/server/api/handlers/journal.mjs": [
+    "if (req.authIdentity.membership.personId !== req.personal.personId) return res.sendStatus(403);",
+    "if (!owned || supplied.some(id => id !== owned)) return res.sendStatus(403);"
+  ],
+  "__app_modules/personal/journalist/server/api/journalist.mjs": [
+    "req.personal ? res.sendStatus(403) : next()));"
+  ],
+  "__app_modules/personal/life/server/api/life/log.mjs": [
+    "if (![req.personal.personId, req.personal.storageKey].includes(value)) return res.sendStatus(403);",
+    "if (!req.user?.sub) return res.status(401).json({ error: 'Sign in to view location history' });",
+    "if ((req.personal?.storageKey ?? req.user.sub) !== username) return res.status(403).json({ error: 'Location history is private' });"
+  ],
+  "__app_modules/personal/life/server/api/life/reviewAccess.mjs": [
+    "if (!user?.sub || !user.sid) return res.status(401).json({ error: 'login_required' });"
+  ],
+  "__app_modules/personal/notes/server/adapters/joplin/fixtures/fakeJoplinApi.mjs": [
+    "if (url.searchParams.get('token') !== token) return new Response(null, { status: 403 });"
+  ],
+  "__app_modules/personal/notes/server/composition.mjs": [
+    "if (username !== owner) return refuse(403, { error: 'These notes belong to another user' });"
+  ],
+  "__app_modules/personal/triage/server/api/requireOwnerSession.mjs": [
+    "return res.status(401).json({ error: 'login_required' });",
+    "return res.status(403).json({ error: 'session_user_mismatch' });"
+  ],
+  "__app_modules/wellness/fitness/server/adapters/strava/StravaWebhookAdapter.mjs": [
+    "return { ok: false, status: 403, reason: 'token-mismatch' };"
+  ],
+  "__app_modules/wellness/fitness/server/api/fitness.mjs": [
+    "return res.status(403).json({ error: 'not-eligible' });",
+    "return res.status(403).json({ error: 'auth-denied' });",
+    "? req.recordRoomActivity('fitness') : res.sendStatus(403));",
+    "res.status(403).json({ error: 'Show is not in the fitness library', code: 'out_of_scope' });",
+    "return res.status(403).json({ error: 'Menus are not available here', code: 'menus_disabled' });",
+    "if (result.kind === 'forbidden') return res.status(403).json({ error: 'Client not authorized to write sessions' });",
+    "return res.status(result.category === 'authorization' ? 403 : 400).json({ error: result.reason });",
+    "if (result.kind === 'rejected') return res.sendStatus(403);"
+  ],
+  "__app_modules/wellness/fitness/server/application/AdminInterventionAuthority.mjs": [
+    "#denied(){return Object.assign(new Error('Fresh parent authority required'),{code:'PARENT_AUTHORITY_REQUIRED',status:403});}"
+  ],
+  "__app_modules/wellness/fitness/server/application/RewardEpisodeService.mjs": [
+    "if (!this.#intents.consume({ intentId, childId })) throw this.#deny(childId, 'scan-not-verified', 403);",
+    "if (decision.reason) throw this.#deny(childId, 'not-earned', 403);",
+    "if (!this.#intents.consume({ intentId, childId })) throw this.#deny(childId, 'scan-not-verified', 403);"
+  ],
+  "__app_modules/wellness/fitness/server/domain/notifications/stravaSyncPush.mjs": [
+    "if (/401|access token|refresh ?token|sign-in|unauthori[sz]ed/i.test(raw)) return 'Strava sign-in expired';"
+  ],
+  "__app_modules/wellness/health/server/api/routers/health-dashboard.mjs": [
+    "if (![req.personal.personId, req.personal.storageKey].includes(value)) return res.sendStatus(403);"
+  ],
+  "__app_modules/wellness/health/server/api/routers/health.mjs": [
+    "if (!username) return res.status(401).json({ error: 'Authentication required' });"
+  ],
+  "__app_modules/wellness/nutribot/server/api/handlers/directInputGuard.mjs": [
+    "const preflight = (req, res) => refuse(req, res, 403, 'cross_origin');",
+    "if (isCrossOriginRequest(req) || isCrossSiteFetch(req)) return refuse(req, res, 403, 'cross_origin');",
+    "if (!access) return refuse(req, res, 403, 'device_not_allowed');",
+    "|| !await req.intakeSubject.revalidate())) return refuse(req, res, 403, 'device_not_allowed');",
+    "if (req.intakeSubject && context?.userId !== req.intakeSubject.storageKey) return refuse(req, res, 403, 'device_not_allowed');"
+  ],
+  "__app_modules/wellness/nutribot/server/application/services/NutribotDirectInput.mjs": [
+    "const REFUSED = Object.freeze({ allowed: false, status: 403, reason: 'device_not_allowed' });"
+  ],
+  "__backend/src/0_system/services/HttpError.mjs": [
+    "401: 'UNAUTHORIZED',",
+    "403: 'FORBIDDEN',"
+  ],
+  "__backend/src/0_system/utils/errors/vendorError.mjs": [
+    "const CODE_MAP = { 400: 'INVALID_REQUEST', 401: 'UNAUTHORIZED', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 429: 'RATE_LIMITED', 500: 'SERVICE_ERROR', 502: 'SERVICE_UNAVAILABLE', 503: 'SERVICE_UNAVAILABLE', 504: 'SERVICE_UNAVAILABLE' };"
+  ],
+  "__backend/src/1_adapters/content/media/youtube/fixtures/ytDlpInfo.fixture.mjs": [
+    "dashVideo('401', 'av01.0.13M.08', 3840, 2160, 60, 8844.3),"
+  ],
+  "__backend/src/1_adapters/eventbus/WebSocketEventBus.mjs": [
+    "return accept(false, 403, 'Forbidden');",
+    "if (!identity) return accept(false, 403, 'Forbidden');",
+    "return [false, 403, 'Forbidden'];"
+  ],
+  "__backend/src/1_adapters/telegram/createBotWebhookHandler.mjs": [
+    "if (!config.secretToken || req.get('X-Telegram-Bot-Api-Secret-Token') !== config.secretToken) return res.sendStatus(403);"
+  ],
+  "__backend/src/3_applications/admin/YamlConfigFileService.mjs": [
+    "throw new AuthorizationError(authorization[0], { code: authorization[1] });"
+  ],
+  "__backend/src/3_applications/devices/services/StationHardwareService.mjs": [
+    "if (!slot && slots.length && !slots.some(row => row.actions.includes('check'))) return refused(403);",
+    "if (slot && !slot.actions.includes(action)) return refused(403);"
+  ],
+  "__backend/src/4_api/setup/setupApp.mjs": [
+    "invalid_code: 403, expired_code: 403, no_live_code: 403, setup_complete: 403, store_unreadable: 503,",
+    "if (created) return res.status(403).json({ code: 'setup_complete', error: 'This station is already set up' });"
+  ],
+  "__backend/src/4_api/utils/accessErrorStatus.mjs": [
+    "['unauthenticated', 401], ['forbidden', 403], ['strong_sign_in_required', 403],"
+  ],
+  "__backend/src/4_api/utils/participantHttp.mjs": [
+    "if (!req.user?.sub) throw httpError('authentication_required', 'Authentication required');",
+    "if ((req.user.hid && req.user.hid !== householdId) || (req.householdId && req.householdId !== householdId)) throw httpError('authorization_denied', 'Household scope mismatch');",
+    "if (host && viewer.role !== 'host') throw httpError('authorization_denied', 'Host authority required');",
+    "if (!req.screen?.id) throw httpError('authentication_required', 'Authentication required');",
+    "if (req.householdId && req.householdId !== householdId) throw httpError('authorization_denied', 'Household scope mismatch');",
+    "const STATUS={source_changed:409,identity_conflict:409,migration_busy:409,unsupported_downgrade:422,authentication_required:401, authorization_denied:403, not_found:404, launch_not_found:404, revision_conflict:409, idempotency_conflict:409, setup_conflict:409, precondition_required:428, feature_unavailable:503, provider_unavailable:503, consumer_unavailable:503, consumer_version_unavailable:503, launch_store_unavailable:503, participant_discovery_unavailable:503, participant_context_required:422, agenda_not_launchable:409, prepared_artifact_unavailable:503, runtime_unavailable:503};"
+  ],
+  "__backend/src/4_api/v1/middleware/createDevProxy.mjs": [
+    "if (!allowForwarding) return res.status(403).json({ error: 'Dev proxy unavailable with scoped access' });"
+  ],
+  "__backend/src/4_api/v1/middleware/schoolCalcIngress.mjs": [
+    "return res.status(401).json({ error: 'unauthorized' });"
+  ],
+  "__backend/src/4_api/v1/routers/admin/device-remote.mjs": [
+    "if (!req.authorizeRemote) return res.sendStatus(403);"
+  ],
+  "__backend/src/4_api/v1/routers/admin/director.mjs": [
+    "const { allowed, status = 403, code = 'forbidden' } = await checkAuthority(req);"
+  ],
+  "__backend/src/4_api/v1/routers/admin/integrations.mjs": [
+    "const { allowed, status = 403, code = 'forbidden' } = await checkAuthority(req);"
+  ],
+  "__backend/src/4_api/v1/routers/admin/nfc.mjs": [
+    "return res.sendStatus(401);",
+    "if (!householdNfcRequestMatches(req, householdId)) return res.sendStatus(403);",
+    "if (!result) return res.sendStatus(403);"
+  ],
+  "__backend/src/4_api/v1/routers/admin/virtualDevices.mjs": [
+    "const { allowed, status = 403, code = 'forbidden' } = await checkAuthority(req);"
+  ],
+  "__backend/src/4_api/v1/routers/apiExplorer.mjs": [
+    "|| !identity.membership?.active || !current(identity)) return { status: 403 };",
+    "if (view.effect !== 'allow' || view.conditional) return { status: 403 };",
+    "if (!revalidate()) return { status: 403 };",
+    "resource: gateResource(ctx), action })) return { status: 403 };",
+    "if (policies.readForDecision(ctx.householdId).revision !== policy.revision) return { status: effective.assumption ? 403 : 409 };",
+    "if (req.headers['x-explorer-assumption'] !== undefined) return { status: 403 };",
+    "|| !only(input.resource, ['type', 'id', 'householdId', 'ownerId', 'binding'])) return { status: 403 };",
+    "return opaqueHandle ? { opaqueHandle } : { status: 403 };",
+    "return assumption?.revoke(req.headers['x-explorer-assumption'], ctx) ? { status: 200 } : { status: 403 };",
+    "|| (['householdId', 'homeId', 'hid', 'household'].includes(name) && value !== ctx.householdId))) return refusal(403, 'forbidden');",
+    "&& !roleIds(policy).includes(input.roleId)) return refusal(403, 'forbidden', rule.operationId);"
+  ],
+  "__backend/src/4_api/v1/routers/authFactorSessions.mjs": [
+    "const denied = res => res.status(401).json({ code: 'unauthenticated' });"
+  ],
+  "__backend/src/4_api/v1/routers/authFactors.mjs": [
+    "const denied = res => res.status(403).json({ code:'enrollment_denied' });"
+  ],
+  "__backend/src/4_api/v1/routers/clientLog.mjs": [
+    "if (verdict === 'device_lost') return res.status(403).json({ code: 'device_lost' });",
+    "if (verdict !== true) return res.sendStatus(401);"
+  ],
+  "__backend/src/4_api/v1/routers/device.mjs": [
+    "if (reason === 'device_lost') return res.status(403).json({ code: 'device_lost' });",
+    "return res.status(401).json(buildErrorBody({ error: 'This device must send its token', code: 'UNAUTHORIZED', details: [reason] }));",
+    "['launched', 200], ['invalid', 400], ['forbidden', 403], ['busy', 409], ['conflict', 409],",
+    "if (!access) return res.status(403).json({ status: 'forbidden' });",
+    "if (!await authorize()) return res.status(403).json({ status: 'forbidden' });",
+    "if (!await currentStationRequest(req, action)) return res.sendStatus(403);",
+    "if (req.path !== '/' + id + '/screen/' + state) return res.sendStatus(403);",
+    "if (!activityService || !req.activityAccess) return res.sendStatus(403);",
+    "if (!principal?.canView) return res.sendStatus(req.activityAccess.refusal?.(id) ?? 403);",
+    "if (canonical(deviceId) !== deviceId) return res.sendStatus(403);",
+    "if (reader.policyRevision !== principal.policyRevision) return res.sendStatus(403);",
+    "if (!fresh?.canView || fresh.policyRevision !== principal.policyRevision) return res.sendStatus(403);",
+    "if (!fleet?.canView || fleet.policyRevision !== principal.policyRevision) return res.sendStatus(403);",
+    "if (!principal?.canView) return res.sendStatus(403);",
+    "if (canonical(req.params.deviceId) !== id) return res.sendStatus(403);",
+    "return res.sendStatus(403);",
+    "try { sender = await req.activityAccess?.(deviceId); } catch { return res.sendStatus(403); }",
+    "|| sender?.deviceId !== deviceId || !sender.connectionId) return res.sendStatus(req.activityAccess?.refusal?.(deviceId) ?? 403);",
+    "if (!activityService.owns(lease,connectionId)) return res.status(403).json({code:'ACTIVITY_LEASE_LOST'});",
+    "|| req.screen || req.authIdentity?.session) return refuse(403);",
+    "if (!credential || !householdId || req.get('x-dayside-device') !== 'fleet:' + deviceId) return refuse(401);",
+    "if (!principal) return refuse(401);",
+    "&& g.scope === 'resource' && g.resource?.type === 'device' && g.resource.id === deviceId)) return refuse(403);",
+    "if (error.accessDecision?.effect === 'deny') return refuse(403);",
+    "|| !otpRegistry || !nfcDispatch.has(req) || !phoneOtpEnrollment || !phoneNfcTokenCheck) return refuse(403);",
+    "|| !await verifiedPhone(otpRegistry, req)) return refuse(401);",
+    "if (out.status === 'NOT_ADMIN') return res.status(403).json(out);",
+    "if (out.status === 'PROOF_REFUSED') return res.status(401).json(out);",
+    "return res.status(403).json(await phoneNfcAdmin.handle({ deviceId }));",
+    "if (out.status === 'PROTECTED') return res.status(403).json(out);",
+    "if (out.status === 'NOT_ADMIN') return res.status(403).json(out);",
+    "if (out.status === 'PROOF_REFUSED') return res.status(401).json(out);",
+    "if (!result) return res.status(403).json({ error: 'device not allowed' });",
+    "|| !screenGrants?.belongsTo(req.householdId)) return res.sendStatus(403);",
+    "if (!req.secure || !req.householdId) return res.sendStatus(403);",
+    "if (!phone) return res.sendStatus(401);",
+    "if (!req.secure || !householdId || req.householdId !== householdId) return res.sendStatus(403);",
+    "if (!phone) return res.sendStatus(403);",
+    "return result == null ? res.sendStatus(403) : res.json(result);",
+    "if (error.accessDecision) return res.sendStatus(403);",
+    "if (!result) return res.sendStatus(401);",
+    "if (station?.kind !== 'device' || station.householdId !== req.householdId) return res.sendStatus(401);",
+    "if (report?.hardware && screens && screens.deviceOf(station.id) !== station.id) return res.sendStatus(403);",
+    "if (['cross-site', 'same-site'].includes(req.get('Sec-Fetch-Site'))) return res.sendStatus(403);",
+    "if (!req.secure || ((post || origin) && origin !== 'https://' + req.get('Host')?.toLowerCase())) return res.sendStatus(403);",
+    "if (station?.kind !== 'device' || !station.id || station.householdId !== req.householdId) return res.sendStatus(401);",
+    "if (!access || (req.get('X-Dayside-Device') && req.get('X-Dayside-Device') !== 'fleet:' + station.id)) return res.sendStatus(403);",
+    "if (identify(req)?.householdId !== req.householdId) return res.sendStatus(403);",
+    "if (!ctx || ctx.householdId !== householdId) return res.sendStatus(403);",
+    "return res.sendStatus(error.code === 'stale_revision' ? 409 : error.code === 'pairing_code_not_found' ? 404 : 403);",
+    "if (!ctx || ctx.householdId !== householdId) return res.sendStatus(403);",
+    "return res.sendStatus(error.code === 'stale_revision' ? 409 : 403);"
+  ],
+  "__backend/src/4_api/v1/routers/deviceSession.mjs": [
+    "if (device && deviceLost?.(device)) return res.status(403).json({ code: 'device_lost' });",
+    "return res.status(401).json({ code: 'unauthenticated' });"
+  ],
+  "__backend/src/4_api/v1/routers/entropy.mjs": [
+    "if (!req.scope || req.scope.actingId !== req.householdId) return res.sendStatus(401);"
+  ],
+  "__backend/src/4_api/v1/routers/fleet.mjs": [
+    "if (!await operatorOf(req)) return res.status(401).json({ ok: false, error: 'operator_required' });",
+    "if (!by) return res.status(401).json({ ok: false, error: 'operator_required' });"
+  ],
+  "__backend/src/4_api/v1/routers/harvest.mjs": [
+    "return res.status(403).json({ ok: false, error: 'Shopping requires the verified mailbox owner', requestId });"
+  ],
+  "__backend/src/4_api/v1/routers/notes.mjs": [
+    "if (!req.user?.sub) return res.status(401).json({ error: 'Sign in to open Notes' });"
+  ],
+  "__backend/src/4_api/v1/routers/notifications.mjs": [
+    "const status = result.code === 'ACTION_UNKNOWN' ? 404 : result.code === 'DEVICE_UNAUTHORIZED' ? 401 : 409;"
+  ],
+  "__backend/src/4_api/v1/routers/operator.mjs": [
+    "if (proofKind !== 'delegated-cli' && allowOperation && !allowOperation(req.route.path.slice(1), proofKind)) return res.status(403).json({ code: 'forbidden' });"
+  ],
+  "__backend/src/4_api/v1/routers/proxy.mjs": [
+    "if (!['GET', 'HEAD'].includes(req.method) || !req.authorizePlayback) return res.sendStatus(403);",
+    "if (!grant?.ok) return res.sendStatus(403);",
+    "|| catalog.surface(operation.binding) !== operation.binding) return res.sendStatus(403);",
+    "if (req.url !== expectedUrl || /^\\/[\\/\\\\]/.test(req.path) || req.path.includes('\\\\')) return res.sendStatus(403);",
+    "return res.status(403).json({ error: 'Path traversal not allowed' });",
+    "return res.status(403).json({ error: 'Path traversal not allowed' });"
+  ],
+  "__backend/src/4_api/v1/routers/scanPhone.mjs": [
+    "return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED', error: 'Sign in to scan' });",
+    "if (!scanner) return res.status(403).json({ ok: false, code: 'NO_SCANNER_FOR_USER', error: 'No phone scanner is set up for this user' });",
+    "const status = result.code === 'BAD_REQUEST' ? 400 : 403;"
+  ],
+  "__backend/src/4_api/v1/routers/screens.mjs": [
+    "if (!view) return res.sendStatus(403);",
+    "&& result.screen.websocket?.guardrails?.device !== req.screen.id) return res.sendStatus(403);"
+  ],
+  "__backend/src/4_api/v1/routers/test.mjs": [
+    "router.all('/{*splat}', fixedHttpRefusal(403, 'Test endpoints disabled in production'));"
+  ],
+  "__backend/src/5_composition/participants/installedRuntime.mjs": [
+    "if (!isHouseholdViewer(viewer)) throw Object.assign(Error('Household authority required'),{code:'authorization_denied'});"
+  ],
+  "__backend/src/5_composition/participants/targetResolver.mjs": [
+    "if (!await authorize({target,action,viewer})) throw Object.assign(Error('Content authority required'),{code:'authorization_denied'});"
+  ],
+  "__backend/src/5_composition/starterLibrary.mjs": [
+    "? { allowed: true } : { allowed: false, status: 401, code: 'login_required' };",
+    "if (req.user.sid && !sessions.isActive(req.user.sid)) return { allowed: false, status: 401, code: 'login_required' };",
+    "? { allowed: true } : { allowed: false, status: 403, code: 'forbidden' };"
+  ],
+  "__capabilities/agent-runtime/server/api/middlewares/satelliteBearerAuth.mjs": [
+    "return res.status(401).json({ error: { message: 'missing_token', type: 'auth', code: 'missing_token' } });",
+    "return res.status(401).json({ error: { message: 'invalid_token', type: 'auth', code: 'invalid_token' } });"
+  ],
+  "__capabilities/approvals/server/api/approvals.mjs": [
+    "REQUESTER_NOT_ALLOWED: 403, SUBJECT_NOT_ALLOWED: 403,",
+    "return res.status(403).json({ ok: false, code: 'REQUESTER_NOT_ALLOWED' });"
+  ],
+  "__capabilities/content-catalog/server/api/list.mjs": [
+    "catch (error) { if (error.code === 'authorization_denied') return res.status(viewer ? 403 : 401).json({code:viewer ? 'authorization_denied' : 'authentication_required'}); throw error; }"
+  ],
+  "__capabilities/content-catalog/server/api/study.mjs": [
+    "if (req.householdId && req.householdId !== householdId) return res.sendStatus(403);",
+    "if (!signedIn) return res.sendStatus(401);",
+    ".some(id => id !== undefined && id !== household)) return res.sendStatus(403);"
+  ],
+  "__capabilities/content-catalog/server/application/participants/launch/LaunchSources.mjs": [
+    "if (!access || typeof access.scope_key !== 'string' || !access.scope_key) fail('authorization_denied', 'Scope unavailable');",
+    "if (!access || typeof access.scope_key !== 'string' || !access.scope_key) fail('authorization_denied', 'Direct scope unavailable');",
+    "if (this.registry.directAccess(refOf(consumer))) fail('authorization_denied', 'Direct target declaration mismatch');"
+  ],
+  "__capabilities/device-dispatch/server/api/trigger.mjs": [
+    "AUTH_FAILED: 401,",
+    "AUTHORIZE_DENIED: 403,",
+    "if (outcome.code === 'AUTHORIZE_DENIED') return res.status(403).json(outcome);"
+  ],
+  "__capabilities/device-dispatch/server/application/LaunchService.mjs": [
+    "if(this.#supervision && accessContext.deviceId!==resolvedDeviceId)throw Object.assign(new Error('KIOSK_TARGET_NOT_AUTHORIZED'),{code:'KIOSK_TARGET_NOT_AUTHORIZED',status:403});",
+    "throw Object.assign(new ValidationError(message, { code, details: { reasons, deviceId } }), { status: 403 });"
+  ],
+  "__capabilities/device-dispatch/server/application/NfcTagManager.mjs": [
+    "if (!context?.canRead || context.householdId !== this.householdId) fail(403);",
+    "if (!(op === 'map' ? context.canMap : context.canRemove)) fail(403);",
+    "if (error.code === 'STICKER_TAG') fail(403);"
+  ],
+  "__capabilities/device-trust/server/api/device-trust.mjs": [
+    "res.status(verdict.code === 'device_lost' ? 403 : 401).json({ ok: false, code: verdict.code });",
+    "res.status(req.user ? 403 : 401).json({ ok: false, code: 'OWNER_REQUIRED' });"
+  ],
+  "__capabilities/home-assistant-bridge/server/adapters/YamlPairingStore.mjs": [
+    "const refused = () => Object.assign(new Error('Pairing code is invalid or expired'), { name: 'AuthorizationError', code: 'PAIRING_CODE_INVALID', status: 401 });"
+  ],
+  "__capabilities/home-assistant-bridge/server/api/adminRouter.mjs": [
+    "res.status(req.user ? 403 : 401).json({ error: 'A household admin is required', code: 'ADMIN_REQUIRED' });"
+  ],
+  "__capabilities/home-assistant-bridge/server/api/homeAssistantRouter.mjs": [
+    "res.status(401).json({ error: 'Home Assistant token is missing or not valid', code: 'HA_TOKEN_INVALID' });",
+    "res.status(401).json({ error: error.message, code: error.code });"
+  ],
+  "__capabilities/home-assistant-bridge/server/application/HomeAssistantBridge.mjs": [
+    "if (!t.inbound) throw new AuthorizationError('Trigger does not accept presses from Home Assistant', { code: 'TRIGGER_NOT_INBOUND' });"
+  ],
+  "__capabilities/learning/server/api/lessons.mjs": [
+    "lesson_forbidden: 403,",
+    "if (!actor) return res.sendStatus(401);",
+    "if (!canPublish(actor)) return res.sendStatus(403);",
+    "if (!actor?.id || actor.foreign) return res.sendStatus(403);"
+  ],
+  "__capabilities/learning/server/api/rooms.mjs": [
+    "authorization_denied: 403,"
+  ],
+  "__capabilities/learning/server/application/LaunchLesson.mjs": [
+    "if (!allowed) fail('authorization_denied');",
+    "if (tv && typeof deviceId === 'string' && deviceId.startsWith('phone:')) fail('authorization_denied');"
+  ],
+  "__capabilities/lifelog/server/api/lifelog.mjs": [
+    "if (![req.personal.personId, req.personal.storageKey].includes(value)) return res.sendStatus(403);"
+  ],
+  "__capabilities/location/server/api/locationRouter.mjs": [
+    "if (!signedIn) { fail(res, 401, 'sign_in_required', 'Sign in to view location history'); return null; }",
+    "if (signedIn !== user) { fail(res, 403, 'not_your_location', 'Location history is private'); return null; }",
+    "return fail(res, 401, 'sign_in_required', 'Sign in to see places');",
+    "if (!browserUser(req)) { fail(res, 401, 'sign_in_required', 'Sign in to edit places'); return false; }",
+    "if (!canEditPlaces(req)) { fail(res, 403, 'not_allowed', 'Only an admin edits places'); return false; }"
+  ],
+  "__capabilities/location/server/application/usecases/AuthorizeLocationDevice.mjs": [
+    "? this.#deny(403, 'device_not_allowed', 'not_a_household_device', { user })",
+    ": this.#deny(401, 'device_token_invalid', 'no_token', { user });",
+    "return this.#deny(403, 'device_not_allowed', 'no_location_binding', { deviceKey, user });",
+    "if (verdict === 'device_lost') return this.#deny(403, 'device_lost', 'device_lost', { deviceKey, user });",
+    "return this.#deny(401, 'device_token_invalid', typeof verdict === 'string' ? verdict : 'wrong_token', { deviceKey, user });",
+    "return this.#deny(403, 'device_not_allowed', 'user_not_bound', { deviceKey, user });"
+  ],
+  "__capabilities/quick-input/server/api/quickInputRoute.mjs": [
+    "...naming.logContext, reason: 'cross_origin', status: 403, [idField]: null, username: null, preflight: true,",
+    "return res.status(403).json({ ok: false, error: 'cross_origin', message });",
+    "if (isCrossOriginRequest(req)) return refuse(req, res, 403, 'cross_origin');",
+    "return refuse(req, res, 401, 'authentication_required');",
+    "|| (!session && !req.intakeSubject.deviceId))) return refuse(req, res, 403, 'device_not_allowed');",
+    "return refuse(req, res, 403, 'device_not_allowed');",
+    "if (req.intakeSubject && !await req.intakeSubject.revalidate()) return refuse(req, res, 403, 'device_not_allowed');"
+  ],
+  "__capabilities/state-gates/server/adapters/ingress/AuthenticatedStateGatesIngress.mjs": [
+    "if (!publisherId) throw Object.assign(new Error('Publisher is not authenticated'), { name: 'AuthorizationError', code: 'PUBLISHER_UNAUTHENTICATED', status: 403 });",
+    "if (!publisherId) throw Object.assign(new Error('Publisher is not authenticated'), { name: 'AuthorizationError', code: 'PUBLISHER_UNAUTHENTICATED', status: 403 });"
+  ],
+  "__capabilities/state-gates/server/adapters/ingress/HttpStateGatesIdentityAdapter.mjs": [
+    "if (!id) throw Object.assign(new Error('Authentication required'), { name: 'StateGatesApplicationError', code: 'UNAUTHENTICATED', status: 401 });"
+  ],
+  "__capabilities/state-gates/server/adapters/parent-code/OtpCardEnrollment.mjs": [
+    "const denied = () => fail(403, 'FORBIDDEN');"
+  ],
+  "__capabilities/state-gates/server/application/errors.mjs": [
+    "throw appError('Forbidden', 'FORBIDDEN', 403);"
+  ],
+  "__capabilities/state-gates/server/application/usecases/ApproverUnlocks.mjs": [
+    "if (!members.includes(subjectId)) throw appError('Not a household member', 'NOT_A_MEMBER', 403);",
+    "if (!parents.includes(subjectId)) throw appError('Only an admin profile has this area', 'NOT_A_PARENT', 403);",
+    "if (typeof approverId !== 'string' || !parents.includes(approverId)) throw appError('Not an admin', 'NOT_A_PARENT', 403);"
+  ],
+  "__capabilities/state-gates/server/application/usecases/ScreenLaunchApprovals.mjs": [
+    "throw appError('Admin phone unavailable', 'NO_PHONE', 403);"
+  ],
+  "__capabilities/state-gates/server/application/usecases/TabletEscape.mjs": [
+    "throw appError('Admin phone unavailable', 'NO_PHONE', 403);"
+  ]
 }

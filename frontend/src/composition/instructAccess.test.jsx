@@ -1,11 +1,11 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import AuthGate from '@/modules/Auth/AuthGate.jsx';
 import { AssignmentLauncher } from '@/lib/identity/AssignmentLauncher.jsx';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
-import Instruct from './instruct.jsx';
+import Instruct, { Assignments } from './instruct.jsx';
 import { InstructAccess } from './instructAccess.jsx';
 
 beforeAll(() => import('./school/teacher.jsx'), 120_000);
@@ -82,7 +82,7 @@ it('does not open Instruct for a signed-in person the server does not name', asy
   expect(screen.queryByText('Instruct page')).toBeNull();
 });
 
-it('opens Instruct for the household administrator with a piano to call and no guided room', async () => {
+it('opens Instruct for the household administrator with a piano to call and a lesson to prepare', async () => {
   mount('/instruct', administrator, 'instruct', <Instruct />);
   expect(await screen.findByRole('link', { name: 'Courses' })).toBeTruthy();
   for (const name of ['Today', 'Lessons', 'People', 'Tools']) expect(screen.getByRole('link', { name })).toBeTruthy();
@@ -91,11 +91,13 @@ it('opens Instruct for the household administrator with a piano to call and no g
   cleanup();
   const plain = fetch.getMockImplementation();
   fetch.mockImplementation(async url => (String(url).endsWith('/instruct/calls')
-    ? Response.json({ pianos: [{ id: 'den', name: 'Den Piano', location: 'Den', answer: 'ask', busy: false }] }) : plain(url)));
+    ? Response.json({ pianos: [{ id: 'den', name: 'Den Piano', location: 'Den', answer: 'ask', busy: false }] })
+    : String(url).endsWith('/instruct/sessions') ? (asked.push(String(url)), Response.json({ sessions: [] })) : plain(url)));
   mount('/instruct?view=live', administrator, 'instruct', <Instruct />);
   expect(await screen.findByText('Den Piano', {}, { timeout: 10_000 })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Call' })).toBeTruthy();
-  expect(asked.filter(path => /sessions/.test(path))).toEqual([]);
+  expect(await screen.findByRole('button', { name: 'Prepare lesson' })).toBeTruthy();
+  expect(asked.filter(path => /relationships|auth\/me/.test(path))).toEqual([]);
 });
 
 it('keeps the School workspace inside Instruct for the administrator', async () => {
@@ -104,4 +106,38 @@ it('keeps the School workspace inside Instruct for the administrator', async () 
   mount('/school/teacher', administrator, 'instruct', <Instruct />);
   expect(await screen.findByRole('navigation', { name: 'Workspace' }, { timeout: 10_000 })).toBeTruthy();
   expect(asked.some(path => path.includes('/auth/me'))).toBe(false);
+});
+
+it('offers My assignments for a picked learner only when a lesson waits', async () => {
+  const sockets = [];
+  vi.stubGlobal('WebSocket', class { constructor(url, protocol) { this.protocol = protocol; this.sent = []; sockets.push(this); }
+    send(text) { this.sent.push(JSON.parse(text)); } close() { this.onclose?.({}); } });
+  const Panel = ({ host, learner }) => <p>{host} lessons of {learner}</p>;
+  const view = learner => <MantineProvider><PublicAuthContext.Provider value={{ data: { householdId: 'home' } }}>
+    <InstructAccess assignments={Panel}><AssignmentLauncher host="piano" learner={learner} /></InstructAccess>
+  </PublicAuthContext.Provider></MantineProvider>;
+  const answer = assignments => act(() => { const ws = sockets.at(-1); ws.onopen(); ws.onmessage({ data: JSON.stringify({ type: 'assignments', assignments }) }); });
+  const { rerender } = render(view(null));
+  expect(sockets).toHaveLength(0);
+  rerender(view('sam'));
+  answer([]);
+  expect(sockets[0]).toMatchObject({ protocol: 'instruct.participant.v1', sent: [{ type: 'assignments', host: 'piano', participantId: 'sam' }] });
+  expect(screen.queryByText('My assignments')).toBeNull();
+  rerender(view('robin'));
+  answer([{ assignmentId: 'one' }]);
+  fireEvent.click(await screen.findByRole('button', { name: 'My assignments' }));
+  expect(await screen.findByText('piano lessons of robin')).toBeTruthy();
+});
+
+it('opens a picked learner’s lessons without asking who is signed in', async () => {
+  const sockets = [];
+  vi.stubGlobal('WebSocket', class { constructor(url, protocol) { this.protocol = protocol; this.sent = []; this.readyState = 1; sockets.push(this); }
+    send(text) { this.sent.push(JSON.parse(text)); } close() {} });
+  render(<MantineProvider><Assignments host="school" learner="sam" /></MantineProvider>);
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  act(() => { sockets[0].onopen(); sockets[0].onmessage({ data: JSON.stringify({ type: 'assignments', assignments: [
+    { assignmentId: 'one', title: 'Scales', position: 1, state: 'active', instructions: 'Play a scale', guidance: [] }] }) }); });
+  expect(await screen.findByText('Play a scale')).toBeTruthy();
+  expect(sockets[0].sent).toEqual([{ type: 'assignments', host: 'school', participantId: 'sam' }]);
+  expect(asked).toEqual([]);
 });

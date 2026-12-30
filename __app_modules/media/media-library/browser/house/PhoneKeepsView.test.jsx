@@ -8,7 +8,7 @@ import { MantineProvider } from '@mantine/core';
 
 const apiMock = vi.fn();
 const nav = { pop: vi.fn(), push: vi.fn(), backDestination: 'Devices' };
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args), normalizeImageUrl: (url) => url }));
 vi.mock("../fleet/useDevices.js", () => ({
   useDevices: () => ({ devices: [{ id: 'phone', name: 'Phone', type: 'phone', content_control: { provider: 'phone-inbox' } }], loading: false, error: null, refresh: () => {} }),
 }));

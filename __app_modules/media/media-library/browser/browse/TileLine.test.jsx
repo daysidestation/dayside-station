@@ -12,6 +12,7 @@ vi.mock("../logging/mediaLog.js", () => {
 });
 
 import mediaLog from "../logging/mediaLog.js";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { TileLine, TileGrid, shownCount } from "./TileLine.jsx";
 
 describe('shownCount', () => {
@@ -69,6 +70,24 @@ describe('TileLine', () => {
     const head = screen.getByTestId('home-row-picks').querySelector('.home-row-head-actions');
     expect(within(head).getByTestId('act')).toBeInTheDocument();
     expect(within(head).getByTestId('home-see-all-picks')).toHaveTextContent('See all (2)');
+  });
+});
+
+describe('the covers of a section', () => {
+  const Tile = ({ item, layout }) => <ArtFrame item={item} alone={layout === 'lead'} testId={`art-${item.id}`} />;
+  const tile = (id, shape, layout = 'row') => <Tile key={id} item={{ id, thumbnail: `/${id}`, art: { shape } }} layout={layout} />;
+  const setOf = (id) => screen.getByTestId(`art-${id}`).closest('[data-art-mix]');
+
+  it('the lead stands apart in its own shape; the rows shown are one set', () => {
+    const tiles = [tile('a', 'landscape', 'lead'), tile('b', 'tall'), tile('c', 'tall'), tile('d', 'square')];
+    const { rerender } = render(<MantineProvider><TileLine id="x" title="X" tiles={tiles} limit={3} /></MantineProvider>);
+    expect(setOf('a')).toBeNull();
+    // The square one is past the limit: it does not count.
+    expect(setOf('b')).toHaveAttribute('data-art-mix', 'uniform');
+    rerender(<MantineProvider><TileGrid id="x" title="X" tiles={tiles} /></MantineProvider>);
+    expect(setOf('a')).toBeNull();
+    expect(setOf('b')).toHaveAttribute('data-art-mix', 'mixed');
+    expect(screen.getByTestId('art-b')).toHaveAttribute('data-art-frame', 'square');
   });
 });
 

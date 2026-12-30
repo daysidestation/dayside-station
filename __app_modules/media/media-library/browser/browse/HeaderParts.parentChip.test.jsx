@@ -20,3 +20,14 @@ describe('ParentChip without a picture', () => {
     expect(screen.getByTestId('parent-chip-art').querySelector('svg')).not.toBeNull();
   });
 });
+
+describe('ParentChip with a picture', () => {
+  it('a person is a face in a circle; a show is its cover, whole and in its own shape', () => {
+    const { unmount } = chip({ contentId: 'plex:3', title: 'Zelda Rae', role: 'Artist', kind: 'artist', thumbnail: '/face.jpg' });
+    expect(screen.getByTestId('parent-chip-art').closest('.art-frame')).toBeNull();
+    unmount();
+    chip({ contentId: 'plex:4', title: 'Harbour Lights', role: 'Show', kind: 'show', thumbnail: '/show.jpg', art: { url: '/show.jpg', shape: 'tall' } });
+    expect(screen.getByTestId('parent-chip-art')).toHaveClass('art-frame');
+    expect(screen.getByTestId('parent-chip-art')).toHaveAttribute('data-art-frame', 'tall');
+  });
+});

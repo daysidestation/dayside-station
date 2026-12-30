@@ -92,13 +92,14 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     expect(member.status).toBe(200);
     expect(JSON.parse((await call('/auth/context', { cookie: member.cookie })).raw).user)
       .toMatchObject({ sub: 'resident', roles: ['member'] });
-    // Instruct's parent side opens with the administrator sign-in alone. Live lessons do not.
+    // Instruct's parent side opens with the administrator sign-in alone, lessons included.
     expect((await call('/instruct/enrollments')).status).toBe(401);
     expect((await call('/instruct/enrollments', { cookie: member.cookie })).status).toBe(403);
     const enrollments = await call('/instruct/enrollments', { cookie });
     expect(enrollments.status, enrollments.raw).toBe(200);
     expect(enrollments.raw).toContain('resident');
-    expect((await call('/instruct/sessions', { cookie })).status).toBe(403);
+    expect((await call('/instruct/sessions', { cookie: member.cookie })).status).toBe(403);
+    expect((await call('/instruct/sessions', { cookie })).status).toBe(200);
     const access = files(data).filter(path => /access|membership|iam|audit/.test(path));
     for (const path of ['/device/config', '/health/day', '/calendar/events', '/admin/features', '/finance/accounts']) {
       // Admin and Finance are already behind a sign-in here, and stay there.

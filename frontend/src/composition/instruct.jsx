@@ -75,15 +75,16 @@ const api = {
   person: (participantId, studyDay, signal) => read('people?' + new URLSearchParams({ participantId, studyDay }), signal),
 };
 
-// The administrator sign-in names no learner, so the server opens no guided lesson
-// room, clip or consent on it. A call to a piano needs none. Those controls are left out instead of failing.
-const parentApi = { ...api, live: false, relationships: undefined, revoke: undefined, consent: undefined, findClips: undefined };
+// With the administrator sign-in alone there are no other instructors to approve and no learner to hand direction to.
+// Those controls are left out instead of failing.
+const parentApi = { ...api, handoff: false, relationships: undefined, revoke: undefined, consent: undefined };
 
 export default function Instruct() {
   const session = useContext(AccessSessionContext);
   return <HeldPage><InstructApp api={session?.administrator ? parentApi : api} SchoolWorkspace={SchoolWorkspace} WorkspaceShape={WorkspaceShape} /></HeldPage>;
 }
 
-export function Assignments({ host }) {
-  return <NativeAssignments key={host} host={host} api={api} />;
+/** `learner` is the profile picked on this screen, where nobody signs in. */
+export function Assignments({ host, learner }) {
+  return <NativeAssignments key={host + ':' + (learner ?? '')} host={host} learner={learner} api={api} />;
 }

@@ -19,7 +19,7 @@ test('[PLACE.2a/AC4] sender aim is sticky: it survives two idle hours (no expiry
 
   await aimAt(sender, 'acceptance-media', { fork: true });
 
-  const search = sender.getByRole('textbox', { name: 'Search media…' });
+  const search = sender.getByRole('textbox', { name: 'Search the library…' });
   await search.fill('arrival');
   await playResult(sender, sender.getByTestId('combobox-option-plex:55854'));
   const native = receiver.locator('.video-player video');

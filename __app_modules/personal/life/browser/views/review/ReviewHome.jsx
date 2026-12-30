@@ -67,7 +67,9 @@ export function ReviewHome() {
   if (opened) {
     return (
       <Stack gap="md">
-        <Group><Button variant="subtle" onClick={close}>Back to reviews</Button></Group>
+        {opened.review.status === 'sealed' && (
+          <Group><Button variant="subtle" onClick={close}>Back to reviews</Button></Group>
+        )}
         {/* The session ended mid-review: sign in above, and the text below is still there to save. */}
         {signedOut && signIn}
         {opened.review.status === 'sealed'
@@ -78,7 +80,13 @@ export function ReviewHome() {
     );
   }
 
-  const ready = Boolean(form.question.trim() && form.start && form.end && form.zone.trim());
+  let year;
+  try {
+    year = Number(new Intl.DateTimeFormat('en-US', { timeZone: form.zone.trim(), year: 'numeric' }).format(new Date()));
+  } catch {
+    // The zone may be incomplete while editing.
+  }
+  const ready = Boolean(form.question.trim() && form.start && form.end && form.start < form.end && year);
   return (
     <Stack gap="lg">
       <Title order={3}>Review</Title>
@@ -103,15 +111,29 @@ export function ReviewHome() {
 
       <SectionCard title="Start a review">
         <Stack gap="sm">
-          <TextInput label="Question" placeholder="One question about a stretch of your life" value={form.question}
+          <Text size="sm">Start with what you remember. Then compare it with moments from your records. You can save at any step and return later.</Text>
+          <TextInput label="Question" maxLength={500} placeholder="One question about a stretch of your life" value={form.question}
             onChange={(event) => setForm({ ...form, question: event.currentTarget.value })} />
+          <Group gap="xs">
+            {!form.question.trim() && <Button variant="subtle" disabled={busy}
+              onClick={() => setForm({ ...form, question: 'When did I feel most connected to my family?' })}>
+              Try a question about family
+            </Button>}
+            {year && [year - 1, year].map(y => (
+              <Button key={y} variant="default" disabled={busy}
+                onClick={() => setForm({ ...form, start: y + '-01-01', end: (y + 1) + '-01-01' })}>
+                Review {y}
+              </Button>
+            ))}
+          </Group>
           <Group grow>
             <TextInput type="date" label="From" value={form.start}
               onChange={(event) => setForm({ ...form, start: event.currentTarget.value })} />
-            <TextInput type="date" label="Up to (not included)" value={form.end}
+            <TextInput type="date" label="Up to (not included)"
+              error={form.end && form.start >= form.end ? 'Choose a date after the start.' : undefined} value={form.end}
               onChange={(event) => setForm({ ...form, end: event.currentTarget.value })} />
           </Group>
-          <TextInput label="Time zone" description="Dates in this review are read in this zone." value={form.zone}
+          <TextInput label="Time zone" error={!year ? 'Enter a time zone such as America/Denver.' : undefined} description="Dates in this review are read in this zone." value={form.zone}
             onChange={(event) => setForm({ ...form, zone: event.currentTarget.value })} />
           <Group><Button disabled={busy || !ready} onClick={start}>Start</Button></Group>
         </Stack>

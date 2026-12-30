@@ -31,12 +31,12 @@ for (const [device, viewport] of [
       try {
         await page.goto('/library');
         if (device === 'phone') {
-          await expect(page.getByTestId('media-search-launcher')).toBeVisible({ timeout: 30000 });
-          await page.getByTestId('media-search-launcher').click();
+          await expect(page.getByTestId('app-tab-search')).toBeVisible({ timeout: 30000 });
+          await page.getByTestId('app-tab-search').click();
         }
         const input = device === 'phone'
-          ? page.getByRole('searchbox', { name: 'Search media', exact: true })
-          : page.getByRole('textbox', { name: 'Search media…' });
+          ? page.getByRole('searchbox', { name: 'Search the library', exact: true })
+          : page.getByRole('textbox', { name: 'Search the library…' });
         await expect(input).toBeVisible({ timeout: 30000 });
         const videoScope = page.getByRole('button', { name: 'Video', exact: true });
         await videoScope.click();
