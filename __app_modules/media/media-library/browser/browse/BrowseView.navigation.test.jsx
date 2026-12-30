@@ -83,11 +83,9 @@ describe('Browse Detail browser history', () => {
     await openDetail();
     fireEvent.click(screen.getByRole('button', { name: 'Browse area' }));
     await screen.findByTestId('browse-open-plex:');
-    expect(screen.getByTestId('scroll-host').scrollTop).toBe(137);
-    expect(screen.getByTestId('browse-open-plex:')).toHaveFocus();
-    expect(window.history.state.mediaNavStack.at(-1).params).toEqual({
-      path: '', scrollTop: 137, focusedId: 'plex:', loadedCount: 1,
-    });
+    // The menu entry opens the page at its top; only Back returns to a place on it.
+    expect(screen.getByTestId('scroll-host').scrollTop).toBe(0);
+    expect(window.history.state.mediaNavStack.at(-1).params).toEqual({ path: '' });
 
     act(() => window.history.back());
 

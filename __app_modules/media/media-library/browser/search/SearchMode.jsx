@@ -128,7 +128,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   const { rowLabelsFor, continueFor, screenFor } = useRowLabels();
   const { extraActions, runHousehold } = useHouseholdResultActions();
   const { queue } = useSessionController('local');
-  const { push } = useNav();
+  const { push, leaveOverlayEntry } = useNav();
   const { scoresFor, rememberedFor, recordPick } = usePlayDestination();
   // The destination list, also opened by Alt+↓ in the box.
   const [destListOpen, setDestListOpen] = useState(false);
@@ -157,10 +157,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   const handleDialogKeys = useDialogFocus(true, dialogRef, searchInputRef);
   const priorFocusRef = useRef(typeof document !== 'undefined' ? document.activeElement : null);
   const priorScrollRef = useRef(typeof window !== 'undefined' ? window.scrollY : 0);
-  // Guards against a close path AND the popstate it triggers both firing a
-  // close (every non-'back' close consumes the history entry pushed on open
-  // via history.back(), which itself fires a popstate — this makes that
-  // second one a no-op instead of a double-close).
+  // One close per open: a second press lands before the surface is gone.
   const closedRef = useRef(false);
 
   // ALL exits — ✕, browser back, and result navigation — must leave a
@@ -194,7 +191,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         window.scrollTo?.({ top: priorScrollRef.current, behavior: 'instant' });
       }
     }
-    if (reason === 'back') return; // the popstate we're reacting to already consumed it
+    if (reason === 'back') return; // browser Back already used the entry up
     if (opts.navigated) {
       // The pushed route replaced this entry. Strip the marker flag so it
       // can't ride along into every later pushState via the
@@ -206,10 +203,9 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
       return;
     }
     // Nothing navigated: consume the entry pushed on open so the user isn't
-    // left needing two backs. This fires a popstate too, but closedRef is
-    // already set, so the listener below no-ops for it.
-    window.history.back();
-  }, [onClose, restoreSearchFocus]);
+    // left needing two backs.
+    leaveOverlayEntry();
+  }, [onClose, restoreSearchFocus, leaveOverlayEntry]);
 
   // NavProvider's push, bound to replace this surface's marker entry — see
   // closeSurface. Handed to the ⋯ verb applier so "Open detail" gets the same
@@ -414,22 +410,18 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally once per mount
   }, []);
 
-  // Browser back closes the surface: push one history entry on open, close
-  // (without pushing another) on popstate from ANY back gesture while open.
+  // One history entry per open. Browser Back uses it up: NavProvider closes the
+  // top layer, which is this surface once any list open in it is gone.
   useEffect(() => {
     window.history.pushState({ ...(window.history.state || {}), mediaSearchMode: true }, '');
-    const onPopState = () => closeSurface('back');
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally once per mount
   }, []);
 
-  const closeViaButton = useCallback(() => {
+  const dismiss = useCallback((event) => {
     if (addTo) mediaLog.addToQueueClosed({ deviceId: addTo.deviceId, reason: 'dismissed' });
-    closeSurface('dismiss');
+    closeSurface(event?.type === 'popstate' ? 'back' : 'dismiss');
   }, [closeSurface, addTo]);
 
-  useDismissLayer(true, closeViaButton);
+  useDismissLayer(true, dismiss, { ownsHistoryEntry: true });
 
   const handleStreamRetry = useCallback((source) => {
     log.info('stream_status.retry', { source, text: searchText });
@@ -510,7 +502,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
           className="search-mode-close"
           data-testid="search-mode-close"
           aria-label="Close search"
-          onClick={closeViaButton}
+          onClick={dismiss}
         >
           <UiIcon name="close" size={22} />
         </DsButton>

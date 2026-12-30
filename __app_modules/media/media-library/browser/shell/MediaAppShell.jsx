@@ -4,7 +4,7 @@
 // player, dispatch tray) docks between canvas and tab bar on mobile.
 import { PlaybackFrame } from '@/lib/ui/AppFrame.jsx';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
-import React, { useCallback, useContext, useRef, useState } from 'react';
+import React, { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { NavProvider, useNav } from "./NavProvider.jsx";
 import { DismissStackProvider } from "@/lib/ui/dismiss/DismissStackProvider.jsx";
 import { Dock } from "./Dock.jsx";
@@ -26,7 +26,7 @@ import { useReturnFromSearchDetail } from "../search/useReturnFromSearchDetail.j
 import { useSpaceToggle } from "./useSpaceToggle.js";
 import "./MediaShell.scss";
 
-function ShellInner() {
+function ShellInner({ baseDismissRef }) {
   const searchInputRef = React.useRef(null);
   // A phone's one way into search: the bottom bar's Search button.
   const searchButtonRef = React.useRef(null);
@@ -78,9 +78,9 @@ function ShellInner() {
     mediaLog.searchReturned({ contentId, surface: 'sheet' });
   }, [searchOpen]));
   const queueKeptCount = useLocalStopFeedbackCount();
-  const baseDismiss = useCallback(() => {
-    if (depth > 1) pop();
-  }, [depth, pop]);
+  useLayoutEffect(() => {
+    baseDismissRef.current = () => { if (depth > 1) pop(); };
+  }, [baseDismissRef, depth, pop]);
 
   // Addendum item 8: Space = play/pause the current session, never a new start.
   useSpaceToggle();
@@ -96,7 +96,6 @@ function ShellInner() {
 
   return (
     <SearchLauncherContext.Provider value={searchLauncher}>
-    <DismissStackProvider onBaseDismiss={baseDismiss}>
       <PlaybackFrame className="media-shell" data-testid="media-shell"
         header={<Dock searchInputRef={searchInputRef} destinationControlRef={destinationControlRef} />}
         controls={<>
@@ -129,18 +128,21 @@ function ShellInner() {
           <Canvas destinationControlRef={destinationControlRef} />
         </div>
       </PlaybackFrame>
-    </DismissStackProvider>
     </SearchLauncherContext.Provider>
   );
 }
 
 export function MediaAppShell() {
+  // The dismiss stack is outside navigation: Back asks it for an open list first, and its own last step is Back.
+  const baseDismissRef = useRef(null);
   return (
-    <NavProvider>
-      <LocalStopFeedbackProvider>
-        <ShellInner />
-      </LocalStopFeedbackProvider>
-    </NavProvider>
+    <DismissStackProvider onBaseDismiss={() => baseDismissRef.current?.()}>
+      <NavProvider>
+        <LocalStopFeedbackProvider>
+          <ShellInner baseDismissRef={baseDismissRef} />
+        </LocalStopFeedbackProvider>
+      </NavProvider>
+    </DismissStackProvider>
   );
 }
 

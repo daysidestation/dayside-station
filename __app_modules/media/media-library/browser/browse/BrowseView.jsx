@@ -56,7 +56,7 @@ import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
 import { PlayChoice } from "../search/PlayChoice.jsx";
 import { sourceIconComponent, sourceIconFor, dedupeSourceRows } from "./sourceIcons.jsx";
 import { formatDuration, sourceRootPresentation } from "../search/resultPresentation.js";
-import { useDismissLayer } from "@/lib/ui/dismiss/useDismissLayer.js";
+import { ActionMenu } from "@/lib/ui/ActionMenu.jsx";
 import { useHouseholdResultActions } from "../household/useHouseholdResultActions.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { useContentInfo } from "./useContentInfo.js";
@@ -247,9 +247,6 @@ export function BrowseView({
   const shelfRows = useMemo(() => [...items, ...(featuredLibraries ?? [])], [items, featuredLibraries]);
   const summaries = useShelfSummaries(shelfRows);
   const [oneShot, setOneShot] = useState(null);
-  // A row's ⋯ menu closes itself on Escape; registering it keeps that Escape from also going Back.
-  const [rowMenuOpen, setRowMenuOpen] = useState(false);
-  useDismissLayer(rowMenuOpen, () => {}, { managed: true });
   const { push, replace } = useNav();
   const { dispatchLeafVerb, playContainerAsQueue, addContainerToQueue } = useContentDispatch();
   const { extraActions, runHousehold } = useHouseholdResultActions();
@@ -651,7 +648,7 @@ export function BrowseView({
                   }}
                   rowLabels={isSourceRow ? null : rowLabelsFor({ ...row, id }, from)}
                   extraActions={extraActions}
-                  onMenuOpenChange={setRowMenuOpen}
+                  MoreMenu={ActionMenu}
                   onAction={action => {
                   if (runHousehold(action.kind, { ...row, id })) return;
                   if (action.kind === 'openScreen') { const deviceId = screenFor({ ...row, id }); if (deviceId) push('peek', { deviceId }); return; }

@@ -137,3 +137,19 @@ test('Media Play on a screen returns focus before Browse Back without sending a 
   await expect.poll(playbackTime).toBeGreaterThan(beforeEscape);
   expect(playbackCommands).toEqual([]);
 });
+
+test('browser Back closes an open device list and leaves the item on the page', async ({ page, baseURL }) => {
+  await openMedia(page, baseURL);
+  await page.goto('/library?view=detail&contentId=plex%3A42');
+  const item = page.getByTestId('detail-view');
+  await expect(item).toBeVisible();
+  // A page before this one, so that a Back that went too far would show.
+  const opener = page.getByTestId('search-destination-chip');
+  await opener.click();
+  const list = page.getByRole('menu', { name: /Change where things play/ });
+  await expect(list).toBeVisible();
+  await page.evaluate(() => window.history.back());
+  await expect(list).toBeHidden();
+  await expect(item).toBeVisible();
+  await expect(page).toHaveURL(/view=detail/);
+});

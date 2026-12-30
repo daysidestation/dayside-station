@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// Escape on an open row menu closes the menu and nothing else. Without a
-// registered dismiss layer for that menu the shell's base action ("Back")
-// ran after the menu closed, so the page left under the user (PLACE.3a).
+// Escape and browser Back on an open row menu close the menu and nothing else.
+// Without a registered dismiss layer for that menu the shell's base action
+// ("Back") ran after the menu closed, so the page left under the user (PLACE.3a).
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -33,23 +33,38 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe('Browse row menu and Escape', () => {
-  it('closes the menu without also running the shell Back action', async () => {
-    const base = vi.fn();
-    render(
-      <MantineProvider>
+async function openMenu(base) {
+  render(
+    <MantineProvider>
+      <DismissStackProvider onBaseDismiss={base}>
         <NavProvider>
           <CastTargetProvider>
-            <DismissStackProvider onBaseDismiss={base}>
-              <BrowseView path="plex/season-2" label="Season 2" />
-            </DismissStackProvider>
+            <BrowseView path="plex/season-2" label="Season 2" />
           </CastTargetProvider>
         </NavProvider>
-      </MantineProvider>,
-    );
-    const more = await screen.findByTestId('result-more-plex:e1');
-    await act(async () => { fireEvent.click(more); });
-    expect(await screen.findByRole('menuitem', { name: 'Play on…' })).toBeTruthy();
+      </DismissStackProvider>
+    </MantineProvider>,
+  );
+  const more = await screen.findByTestId('result-more-plex:e1');
+  await act(async () => { fireEvent.click(more); });
+  expect(await screen.findByRole('menuitem', { name: 'Play on…' })).toBeTruthy();
+}
+
+describe('Browse row menu, Escape and Back', () => {
+  it('browser Back closes the menu and gives the page its history entry again', async () => {
+    const base = vi.fn();
+    await openMenu(base);
+    const push = vi.spyOn(window.history, 'pushState');
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state })); });
+    await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Play on…' })).toBeNull());
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(base).not.toHaveBeenCalled();
+    push.mockRestore();
+  });
+
+  it('closes the menu without also running the shell Back action', async () => {
+    const base = vi.fn();
+    await openMenu(base);
     await act(async () => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }); });
     await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Play on…' })).toBeNull());
     await new Promise(resolve => setTimeout(resolve, 50));

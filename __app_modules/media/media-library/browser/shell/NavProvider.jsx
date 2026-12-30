@@ -4,7 +4,8 @@
 // and shared URLs all restore correctly. The stack itself is serialized into
 // each history entry (mediaNavStack) — popstate restores the full stack, not
 // a flattened single entry.
-import React, { useContext, useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import React, { useContext, useState, useCallback, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
+import { DismissContext } from "@/lib/ui/dismiss/DismissStackProvider.jsx";
 import { readNavFromSearch, writeNavToSearch } from "../lib/urlParams.js";
 import { canonicalBrowsePath } from "../browse/browsePath.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -79,9 +80,25 @@ function syncHistory(stack, method) {
   else window.history.replaceState(state, '', url);
 }
 
+// Where a Browse page was left. It belongs to one visit, not to the page.
+function withoutPlace(entry) {
+  const { scrollTop, focusedId, loadedCount, ...params } = entry.params ?? {};
+  return { ...entry, params };
+}
+
 export function NavProvider({ children }) {
   const [stack, setStack] = useState(initialStack);
+  // How the page on screen was reached: 'fresh' (it starts at its top), 'back' or 'forward'. A new object each time.
+  const [arrival, setArrival] = useState(() => ({ how: 'fresh' }));
+  // The traversal this app asked for and is waiting on: 'back', 'area' or 'overlay', else false.
   const traversalPendingRef = useRef(false);
+  const stackRef = useRef(stack);
+  const closeTopRef = useRef(null);
+  const closeTop = useContext(DismissContext)?.closeTop ?? null;
+  useLayoutEffect(() => {
+    stackRef.current = stack;
+    closeTopRef.current = closeTop;
+  }, [stack, closeTop]);
   const latestIntentRef = useRef(null);
 
   // Make sure the initial entry carries the stack so a reload restores it.
@@ -92,14 +109,33 @@ export function NavProvider({ children }) {
 
   useEffect(() => {
     const onPop = (e) => {
+      const pending = traversalPendingRef.current;
       traversalPendingRef.current = false;
       const s = e.state?.mediaNavStack;
-      const next = Array.isArray(s) && s.length > 0
+      let next = Array.isArray(s) && s.length > 0
         ? normalizeStack(s)
         : [normalizeEntry(readNavFromSearch(window.location.search))];
+      const shown = stackRef.current;
+      const forward = next.length > shown.length;
+      // Browser Back takes away the top thing on the page before the page itself. The browser has already stepped back
+      // one entry, so the page gets its entry again, unless what closed had an entry of its own. On a tab's first
+      // entry Back leaves the page: no page can stop that.
+      if (!pending && !forward) {
+        const closed = closeTopRef.current?.(e);
+        if (closed) {
+          syncHistory(shown, closed.ownsHistoryEntry ? 'replace' : 'push');
+          return;
+        }
+      }
+      // The page under a closed surface is as it was, whatever its entry last recorded.
+      if (pending === 'overlay') next = shown;
+      if (pending === 'area') next = [...next.slice(0, -1), withoutPlace(next.at(-1))];
       syncHistory(next, 'replace');
       const intent = latestIntentRef.current;
       latestIntentRef.current = null;
+      if (pending !== 'overlay' || intent) {
+        setArrival({ how: intent || pending === 'area' ? 'fresh' : forward ? 'forward' : 'back' });
+      }
       if (!intent) {
         setStack(next);
         return;
@@ -119,8 +155,9 @@ export function NavProvider({ children }) {
       }
       if (intent.kind === 'pop') {
         setStack(next);
+        setArrival({ how: 'back' });
         if (next.length > 1) {
-          traversalPendingRef.current = true;
+          traversalPendingRef.current = 'back';
           window.history.back();
         }
         else {
@@ -162,6 +199,7 @@ export function NavProvider({ children }) {
       return;
     }
     const replaceEntry = opts.replaceEntry === true;
+    setArrival({ how: 'fresh' });
     setStack((prev) => {
       const base = opts.currentPatch
         ? [...prev.slice(0, -1), {
@@ -187,6 +225,7 @@ export function NavProvider({ children }) {
       latestIntentRef.current = { kind: 'area', area };
       return;
     }
+    setArrival({ how: 'fresh' });
     setStack((prev) => {
       const currentArea = AREA_FOR_VIEW[prev.at(-1)?.view] ?? 'home';
       if (currentArea !== area) {
@@ -201,16 +240,12 @@ export function NavProvider({ children }) {
       const targetIndex = prev.findLastIndex((entry) => {
         // Browse viewport snapshots belong to the entry, not its route
         // identity. Preserve them while recognizing the original area root.
-        const routeParams = { ...(entry.params ?? {}) };
-        delete routeParams.scrollTop;
-        delete routeParams.focusedId;
-        delete routeParams.loadedCount;
         return entry.view === top.view
-          && JSON.stringify(routeParams) === JSON.stringify(top.params);
+          && JSON.stringify(withoutPlace(entry).params) === JSON.stringify(top.params);
       });
       if (targetIndex >= 0 && targetIndex < prev.length - 1) {
         if (traversalPendingRef.current) return prev;
-        traversalPendingRef.current = true;
+        traversalPendingRef.current = 'area';
         window.history.go(targetIndex - (prev.length - 1));
         // Browser history is authoritative during traversal. Updating React
         // here would briefly render the destination against the old URL and
@@ -235,11 +270,12 @@ export function NavProvider({ children }) {
       return;
     }
     if (typeof window !== 'undefined' && window.history.state?.mediaNavStack?.length > 1) {
-      traversalPendingRef.current = true;
+      traversalPendingRef.current = 'back';
       window.history.back();
       return;
     }
     // No in-app history (deep-linked entry): fall back to home.
+    setArrival({ how: 'fresh' });
     setStack((prev) => {
       if (prev.length <= 1 && prev[0]?.view === 'home') return prev;
       const next = [{ view: 'home', params: {} }];
@@ -253,6 +289,7 @@ export function NavProvider({ children }) {
       latestIntentRef.current = { kind: 'replace', view, params };
       return;
     }
+    setArrival({ how: 'fresh' });
     setStack((prev) => {
       const next = [...prev.slice(0, -1), normalizeEntry({ view, params })];
       syncHistory(next, 'replace');
@@ -260,13 +297,20 @@ export function NavProvider({ children }) {
     });
   }, []);
 
+  // For a surface that pushed a history entry of its own (Search) and closes without Back: uses that entry up. The page
+  // under it stays as it is.
+  const leaveOverlayEntry = useCallback(() => {
+    traversalPendingRef.current = 'overlay';
+    window.history.back();
+  }, []);
+
   const current = stack[stack.length - 1];
   const area = AREA_FOR_VIEW[current.view];
   const previous = stack.at(-2);
   const backDestination = previous ? AREA_LABEL[AREA_FOR_VIEW[previous.view]] : null;
   const value = useMemo(
-    () => ({ view: current.view, params: current.params, depth: stack.length, area, backDestination, push, goToArea, pop, replace }),
-    [current, stack.length, area, backDestination, push, goToArea, pop, replace]
+    () => ({ view: current.view, params: current.params, depth: stack.length, area, arrival, backDestination, push, goToArea, pop, replace, leaveOverlayEntry }),
+    [current, stack.length, area, arrival, backDestination, push, goToArea, pop, replace, leaveOverlayEntry]
   );
 
   return <NavContext.Provider value={value}>{children}</NavContext.Provider>;

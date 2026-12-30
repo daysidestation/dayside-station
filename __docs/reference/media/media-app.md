@@ -23,8 +23,9 @@ Escape dismisses an open More menu first. After a menu action closes it,
 Escape follows the outer search dismissal lifecycle instead of reopening More.
 The dismiss stack preserves layer ownership for the entire key event: a layer
 that closes before document bubbling cannot send that same Escape to view Back.
-A Browse row's More menu registers as a managed dismiss layer (`onMenuOpenChange` on
-`ResultRow`, `BrowseView`), so Escape closes the menu and does not also go Back.
+A Browse row's More menu is the shared `ActionMenu`, which registers its own layer, so
+Escape closes the menu and does not also go Back. Browser Back asks the same stack: see
+[Navigation model](#navigation-model-and-paths).
 
 Each operation has a tap identity and a ten-second Undo deadline. The selected
 playback owner captures the prior native position and queue generations before
@@ -3618,9 +3619,19 @@ Rules of the navigation model:
 
 - In-app navigation is a **stack** (push/pop) mirrored to the URL, so the
   browser Back button, sharing a URL, and refreshing all do the right thing.
+- **Browser Back closes what is open first.** The dismiss stack sits outside
+  `NavProvider`, which asks it on each Back: an open list, menu or dialog
+  closes and the page keeps its history entry; the next Back leaves the page.
+  A dialog that is busy saving stays, and so does the page. Phone Search has an
+  entry of its own, which Back uses up. The first-use question is passed by:
+  nobody opened it. On the first entry of a tab Back leaves the Library, and no
+  page can stop that. The Back button on a page goes back whatever is open.
+- **A page reached afresh starts at its top**, whatever the page before was
+  scrolled to, and so does pressing the lit menu entry. Only Back puts a page
+  where it was left.
 - Reselecting a primary area traverses to its existing root entry; one Back
   then reaches the prior area. Saved browse scroll and focus do not change
-  that root's route identity, and its viewport snapshot remains available.
+  that root's route identity, and are dropped: the root shows its top.
 - Navigation parameters (`view`, `path`, `contentId`, `deviceId`, `section`) and playback
   parameters (`play`, `queue`, `shuffle`, `shader`, `volume`) are disjoint
   namespaces; writing one never clobbers the other.

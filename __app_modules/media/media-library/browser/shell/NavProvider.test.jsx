@@ -2,6 +2,8 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { NavProvider, useNav } from "./NavProvider.jsx";
+import { DismissStackProvider } from "@/lib/ui/dismiss/DismissStackProvider.jsx";
+import { useDismissLayer } from "@/lib/ui/dismiss/useDismissLayer.js";
 
 function Probe() {
   const nav = useNav();
@@ -25,6 +27,74 @@ function nav() {
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/media');
+});
+
+describe('Back and what is open on the page', () => {
+  function OpenList({ onClose, ...options }) {
+    const [open, setOpen] = React.useState(true);
+    useDismissLayer(open, (event) => { setOpen(false); onClose(event); }, options);
+    return open ? <div data-testid="open-list" /> : null;
+  }
+  const renderWith = (list) => render(<DismissStackProvider><NavProvider><Probe />{list}</NavProvider></DismissStackProvider>);
+
+  it('Back closes an open list and stays on the page; the next Back leaves it', async () => {
+    const onClose = vi.fn();
+    renderWith(<OpenList onClose={onClose} />);
+    act(() => nav().push('detail', { contentId: 'plex:1' }));
+    act(() => window.history.back());
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('open-list')).toBeNull();
+    expect(probe()).toHaveAttribute('data-view', 'detail');
+    expect(window.history.state.mediaNavStack.at(-1).view).toBe('detail');
+    expect(location.search).toContain('view=detail');
+
+    act(() => window.history.back());
+    await waitFor(() => expect(probe()).toHaveAttribute('data-view', 'home'));
+  });
+
+  it('a surface with a history entry of its own uses that entry up', async () => {
+    const onClose = vi.fn();
+    renderWith(<OpenList onClose={onClose} ownsHistoryEntry />);
+    act(() => nav().push('detail', { contentId: 'plex:1' }));
+    window.history.pushState({ ...window.history.state }, '');
+    const push = vi.spyOn(window.history, 'pushState');
+    act(() => window.history.back());
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(push).not.toHaveBeenCalled();
+    expect(probe()).toHaveAttribute('data-view', 'detail');
+    push.mockRestore();
+  });
+
+  it('the page\'s own Back button goes back, whatever is open', async () => {
+    const onClose = vi.fn();
+    renderWith(<OpenList onClose={onClose} />);
+    act(() => nav().push('detail', { contentId: 'plex:1' }));
+    act(() => nav().pop());
+    await waitFor(() => expect(probe()).toHaveAttribute('data-view', 'home'));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('says how each page was reached', async () => {
+    render(<NavProvider><Probe /></NavProvider>);
+    act(() => nav().push('detail', { contentId: 'plex:1' }));
+    expect(nav().arrival.how).toBe('fresh');
+    act(() => nav().pop());
+    await waitFor(() => expect(nav().arrival.how).toBe('back'));
+    const before = nav().arrival;
+    act(() => nav().goToArea('home'));
+    expect(nav().arrival).not.toBe(before);
+    expect(nav().arrival.how).toBe('fresh');
+  });
+
+  it('pressing the lit entry reaches its page at the top, not where it was left', async () => {
+    render(<NavProvider><Probe /></NavProvider>);
+    act(() => nav().push('browse', { path: '' }));
+    act(() => nav().push('detail', { contentId: 'plex:1' }, { currentPatch: { path: '', scrollTop: 420, focusedId: 'plex:1', loadedCount: 9 } }));
+    act(() => nav().goToArea('browse'));
+    await waitFor(() => expect(probe()).toHaveAttribute('data-view', 'browse'));
+    expect(nav().params).toEqual({ path: '' });
+    expect(nav().arrival.how).toBe('fresh');
+  });
 });
 
 describe('NavProvider area and browser-history contract', () => {

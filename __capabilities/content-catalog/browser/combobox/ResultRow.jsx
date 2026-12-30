@@ -326,11 +326,10 @@ export function ResultRowActions({
  * @param {string} [props.testId] - testid for the tap button (defaults to `result-row-${item.id}`)
  * @param {React.ComponentType} [props.MoreMenu] - renders the shared trigger and items and owns dismissal and focus
  * @param {React.RefObject} [props.moreTriggerRef] - persistent More button for focus return from a follow-up surface
- * @param {(opened: boolean) => void} [props.onMenuOpenChange] - the default menu's lifecycle notification
  * @param {(item: object) => Array<{kind: string, label: string}>} [props.extraActions] - additive
  *   menu verbs, delivered through onAction({ kind, item }) (onAction contract only)
  */
-export function ResultRow({ item, title, subtitle, art = null, leading = null, onTap, onPlayAll, onDetails, detailsTestId, onMore, onAction, testId, focusId, extraActions = null, rowLabels = null, MoreMenu, moreTriggerRef, onMenuOpenChange }) {
+export function ResultRow({ item, title, subtitle, art = null, leading = null, onTap, onPlayAll, onDetails, detailsTestId, onMore, onAction, testId, focusId, extraActions = null, rowLabels = null, MoreMenu, moreTriggerRef }) {
   const container = item ? isContainer(item) : false;
   const idPart = item?.id ?? 'row';
   const rowTestId = testId ?? `result-row-${idPart}`;
@@ -364,7 +363,7 @@ export function ResultRow({ item, title, subtitle, art = null, leading = null, o
           playIconOnly={!!rowLabels?.playIconOnly} wrapPlay={rowLabels?.wrapPlay ?? null}
           playNowLabel={rowLabels?.playNow ?? null} playHereLabel={rowLabels?.playHere ?? null} queueWhere={rowLabels?.queueWhere ?? null}
           playBusy={!!rowLabels?.playBusy} playingOn={rowLabels?.playingOn ?? null} menuEntries={rowLabels?.menu ?? null} onMenuMore={rowLabels?.onMenuMore ?? null}
-          MoreMenu={MoreMenu} moreTriggerRef={moreTriggerRef} onMoreMenuChange={onMenuOpenChange}
+          MoreMenu={MoreMenu} moreTriggerRef={moreTriggerRef}
         />
       </span>
     </>
