@@ -2,6 +2,8 @@
 
 This procedure is for the release operator. Household owners [install packs from Admin](../reference/core/starter-library.md) without running release tools. The station does not publish content or select an upload destination.
 
+For a balanced release, [select titles and check the 9 GB budget](starter-library-selection.md) before staging.
+
 ## Public distribution policy
 
 The public download is unrestricted by country. Require worldwide redistribution rights for every file in both the candidate and its tested update. Regional reviews are usable only for local rehearsals. Hold the affected pack if a decision is missing, disputed, withdrawn or limited to personal use.
