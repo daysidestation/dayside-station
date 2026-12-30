@@ -20,6 +20,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createRecordingGrantFile } from '../../__app_modules/wellness/recording/server/adapters/RecordingGrantFile.mjs';
+import { createRecordingGrantStore } from '../../__app_modules/wellness/recording/server/application/RecordingGrantStore.mjs';
 import { DEMO_MOMENT_FILE as MOMENT, saveDemoStart } from '../../__backend/src/0_system/utils/demoStart.mjs';
 import { createConfigService } from '../../__backend/src/0_system/config/index.mjs';
 import { createSecretsProvider } from '../../__backend/src/1_adapters/secrets/createSecretsProvider.mjs';
@@ -75,10 +76,11 @@ async function betweenRecordings(demo, change = () => {}) {
   // A configured folder may still be provisioning. Never treat a missing ledger as permission.
   try {
     if (fs.realpathSync(root).startsWith(demo.dataDir + path.sep)) throw new Refusal('The recording folder is inside the demo\'s data. Put it elsewhere, so that a retake cannot move it.');
-    return await createRecordingGrantFile(root).exclusive(({ ledger }) => {
-      const open = ledger.grants.find(({ state }) => state !== 'ended');
+    return await createRecordingGrantFile(root).exclusive(async ({ ledger }) => {
+      const grants = createRecordingGrantStore({ read: () => ledger }).list();
+      const open = grants.find(({ state }) => state !== 'ended');
       if (open) throw new Refusal(`A recording take is ${open.state}. End it and hand the room back first.`);
-      return change();
+      try { return await change(); } catch (error) { throw Object.assign(error, { fromChange: true }); }
     });
   } catch (error) {
     if (error instanceof Refusal || error.fromChange) throw error;
@@ -124,7 +126,7 @@ async function start(id, options, say) {
       note({ step: 'restarting', retake: retake.id, next });
       announce(demo, retake.id);
       // From here on the next start of the server decides, whatever happens to this command.
-      try { await stopProgram(old, options.graceMs); } catch (error) { throw Object.assign(error, { fromChange: true }); }
+      await stopProgram(old, options.graceMs);
     });
 
     const until = Date.now() + options.waitMs;

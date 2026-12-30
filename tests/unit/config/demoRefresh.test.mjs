@@ -61,7 +61,12 @@ it('forwards one clock inside the recording lock', async () => {
 
 it.each(['recording', 'unreadable', 'pending swap', 'refresh lock held', 'new-household'])('skips %s', async state => {
   provisionRecordingGrantFile(root);
-  if (state === 'recording') fs.writeFileSync(ledger, JSON.stringify({ version: 1, grants: [{ state: 'recording' }] }));
+  if (state === 'recording') fs.writeFileSync(ledger, JSON.stringify({ version: 1, grants: [{
+    takeId: 'take', instanceId: 'demo', generation: 'generation', participantId: 'popeye',
+    roomId: 'room', programId: 'program', screenId: 'screen', controllerId: 'controller',
+    sourceIds: ['strap'], receiverIds: ['receiver'], routes: [{ sourceId: 'strap', receiverIds: ['receiver'] }],
+    state: 'recording', expiresAt: 1000,
+  }] }));
   if (state === 'unreadable') fs.writeFileSync(ledger, '{');
   if (state === 'pending swap') fs.writeFileSync(demo.note, JSON.stringify({ step: 'ready', at: Date.now() }));
   if (state === 'refresh lock held') {
@@ -100,4 +105,21 @@ it('reports a failed child and releases both locks for the next tick', async () 
     expect(spawn.mock.calls[1][1].at(-1)).toBe('--server-running');
     expect(spawnedInsideLock).toBe(true);
   } finally { process.exitCode = previous; }
+});
+
+it('skips an unsupported recording ledger version even when its grant list is empty', async () => {
+  provisionRecordingGrantFile(root);
+  fs.writeFileSync(ledger, JSON.stringify({ version: 2, grants: [] }));
+  await invoke();
+  expect(spawn).not.toHaveBeenCalled();
+});
+
+it('propagates a generator launch error and allows the next tick', async () => {
+  provisionRecordingGrantFile(root);
+  const failure = new Error('Cannot launch generator');
+  spawn.mockImplementationOnce(() => { throw failure; });
+  await expect(invoke()).rejects.toBe(failure);
+  await invoke();
+  expect(spawn).toHaveBeenCalledTimes(2);
+  expect(spawnedInsideLock).toBe(true);
 });
