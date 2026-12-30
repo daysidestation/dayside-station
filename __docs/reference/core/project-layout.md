@@ -114,7 +114,7 @@ file in `Dockerfile.dockerignore` and in the Dockerfile's "Unexpected device inp
    Review any deliberate compatibility changes against the observed baseline.
 
 Each `launch` and `widget` also declares `data` (`none`, `host`, `self` or `mixed`), and one that waits declares a
-`placeholder` with its own shape. See [what it shows while it waits](./application-model.md#what-it-shows-while-it-waits).
+`placeholder` with its own shape. See [loading shapes](./loading-shapes.md).
 
 ## Give a child a capability
 

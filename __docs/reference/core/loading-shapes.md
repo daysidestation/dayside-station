@@ -1,0 +1,143 @@
+# Loading Shapes
+
+Every component that waits for data declares the shape it holds while it waits. The shape is its own component, named in
+the owner's `manifest.yaml`. The [application model](./application-model.md) explains the parts this page refers to.
+
+The purpose is a page that keeps still. A generic spinner or grey block knows nothing about the size of what replaces
+it, so the page jumps when the answer arrives. Only the component knows its own proportions, so it supplies them, and
+the manifest lets a host hold the space before the component's code has loaded.
+
+## What must be declared
+
+`data` is required on every `launch` and `widget` block.
+
+| `data` | Where the data comes from | `placeholder` |
+|---|---|---|
+| `none` | Nothing is needed before it can draw | Not needed |
+| `host` | The host fetches named sources and passes them down | Required |
+| `self` | The component calls its own API | Required |
+| `mixed` | Both | Required |
+
+```yaml
+widget:
+  data: host
+  waitsFor: [dashboard]
+  placeholder:
+    file: ./browser/index.js
+    exported: CoachShape
+```
+
+`waitsFor` lists the sources the component cannot draw without. In a widget:
+
+- Left out: it waits for all its sources.
+- `[]`: the host mounts it at once and it handles each missing source itself. It still declares a `placeholder`.
+
+**The one exception** is an applet with `appContainer: false` and `waitsFor: []`. Its code is already in the page and its
+first screen is complete without an answer, so it needs no `placeholder`. Anything it loads later has a shape inside.
+An applet with `appContainer: true` always needs one, because its code arrives after the launch.
+
+## Who draws it
+
+| While waiting for | Drawn by |
+|---|---|
+| Sources the host fetches | `WidgetPlacement`, in `__capabilities/screen-host/browser/runtime/Placement.jsx` |
+| The code of an applet | `AppContainer`, in `frontend/src/modules/AppContainer/` |
+| The component's own request | The component, with the same shape it declares |
+
+A component with `data: self` must draw the shape itself. Declaring it does not make the host wait for a request the
+host cannot see.
+
+## Writing the shape
+
+- **Use the component's own elements and classes.** Its styles then set the size on every screen. If the layout is inline,
+  share it: `WeatherLayout.jsx` serves both the weather and its shape.
+- **Size in proportions**: `em`, `ch`, `%`, an aspect ratio or a size token. No pixel sizes. Where the content itself has a
+  fixed height, use the same constant for both.
+- **Match the usual answer**: as many rows as there normally are, or the `count` passed in when the parent knows it.
+- **Invent nothing.** Fixed headings are fine. Names and values are not.
+- **Be the same every time.** No random widths or heights.
+- **Keep it out of the way.** Mark it `aria-hidden`, and leave nothing in it that can take focus.
+
+Build it from `Skeleton` (a block) and `SkeletonText` (a line of text, sized by the font around it). Use `center` on
+`SkeletonText` where the text is centred.
+
+```jsx
+export function EntropyShape() {
+  return (
+    <div className="entropy-panel" aria-hidden="true">
+      <div className="entropy-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+        {Array.from({ length: 9 }, (_, i) => (
+          <div key={i} className="entropy-item entropy-item--pending">
+            <div className="item-icon"><SkeletonText /></div>
+            <div className="item-value"><SkeletonText /></div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+```
+
+### Where to put it
+
+- **A widget, or a Fitness applet**: beside the component, exported by name from the entry file the manifest uses.
+- **An applet the shell loads on demand**: in a small file that imports nothing from the app. The launch list imports
+  every shape at start, so a shape inside the app's entry file would pull the whole app in with it. Add the file to
+  `tools/scripts/owner-entry-policy.mjs`.
+
+Entry files name their exports one by one. The registration check does not follow `export *`.
+
+## Inside a component
+
+The manifest covers the first wait. Inside, use `DataSlot` for each region that waits, and `dataOutcome` to name its
+state:
+
+```jsx
+<DataSlot name="sessions" outcome={dataOutcome({ data, loading, error })}
+  placeholder={SessionListShape} onRetry={reload} empty={<p>No sessions</p>}>
+  <SessionList rows={data} />
+</DataSlot>
+```
+
+| Outcome | What shows |
+|---|---|
+| `loading` | The shape, after a short delay so that a quick answer does not flash grey |
+| `failed` | The same space, with a message and Retry |
+| `empty` | The `empty` content. `empty="reserve"` keeps the space blank. With neither, the space is given up |
+| `loaded` | The content |
+
+- Keep titles, tabs, filters and toolbars mounted. Only the part that depends on the answer waits.
+- Keep known data on the page during a refresh, and after one that fails. The shape does not come back.
+- The exception is data that would be wrong to show, such as another person's record. Use the shape then.
+- Reserve space for a second, later request that would otherwise push content down.
+- When an address change needs access checked again, use `HeldPage` from `frontend/src/modules/Auth/heldRoute.jsx`. It
+  keeps the last confirmed page in place, out of use, until the answer comes.
+
+Spinners inside a pressed button, progress of something the person started, and video buffering are not loading shapes.
+
+## How it is enforced
+
+- **`npm run registration:check`** refuses a waiting entry with no `placeholder`, a `placeholder` that is not an approved
+  export, and a `waitsFor` name that is not one of the entry's sources.
+- **The debt list**, `tools/scripts/registration/placeholder-debt.mjs`, names the entries that did not comply when the
+  rule began. It only gets shorter: do not add to it. The check also fails while an entry that now complies is still
+  listed.
+- **The fallback** is three plain lines, shown by `DataSlot` and the widget host when no shape was given. It logs
+  `ui.placeholder.missing` with the component's name, once per page load. Seeing that event means a shape is missing.
+
+The check covers manifest entries only. Regions inside a component depend on review.
+
+## Adding one
+
+1. Write the shape from the component's own markup and export it by name.
+2. Draw it from the component too, if the component makes its own request.
+3. Add `data`, `waitsFor` if needed, and `placeholder` to the manifest entry. Remove the entry from the debt list if it is
+   there.
+4. Run `npm run registration:generate`, then `npm run registration:check`.
+5. Look at the shape beside the loaded component at the sizes it is used. Aim for a layout shift total under 0.05, with
+   nothing already on the page moving more than 8 pixels.
+
+## Related
+
+- [Design system](../frontend/design-system.md): `Skeleton`, `SkeletonText` and `DataSlot`
+- [Screen framework](./screen-framework.md): how a screen fetches sources for its widgets
