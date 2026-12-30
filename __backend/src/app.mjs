@@ -1101,7 +1101,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     const logger = rootLogger.child({ module: 'live-browser-access' });
     const policy = createLiveBrowserPolicy({ dataService, configService, sessionStore: authSessionStore, logger, clock: installationClock.epoch });
     householdInstruct = createHouseholdInstruct({ policy, clock: installationClock.epoch, logger,
-      householdId: configService.getDefaultHouseholdId(), tokenOptions: { jwtSecret, jwtConfig, sessionStore: authSessionStore } });
+      householdId: configService.getDefaultHouseholdId(), fromHome, tokenOptions: { jwtSecret, jwtConfig, sessionStore: authSessionStore } });
     app.use('/api/v1', liveBrowserAccess({
       policy, instruct: true,
       appRoutes: authConfig?.app_routes, logger, fromHome,
@@ -3992,13 +3992,15 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     ancestorLabels: new RegistryMediaPolicyCatalog({ contentRegistry }).ancestorLabels,
     lessonCalls: { pianos: pianoLessonCalls.pianos, line: () => callLeaseService },
     presentation, screens: () => deviceServices.deviceService.listDevices(),
-    authorizePlayback: input => playbackPolicy().authorizePlayback(input),
+    authorizePlayback: householdInstruct?.authorizePlayback ?? (input => playbackPolicy().authorizePlayback(input)),
     contentQueryService: contentServices.contentQueryService, contentCatalog: contentServices.contentCatalog,
     pianoAttemptStore, sheetMusicAdminService, mediaBasePath,
     schoolReads, learning, schoolLearningEvidence, schoolService, flashcardStudy, scopedAuth: scopedAuthRuntime ?? householdInstruct,
-    // Learner screens, consent and room media need each person's own sign-in. An administrator directs without it.
+    // Without scoped sign-in, each lesson connection opens by the household's own rule for it.
     eventBus: scopedAuthRuntime ? eventBus : null,
-    openLessons: householdInstruct && ((name, connect) => eventBus.registerPrivateProtocol(name, connect, { access: householdInstruct.lessonAccess })), sessionPath: configService.getHouseholdPath('instruct/sessions.json', householdId),
+    household: householdInstruct && { registerPrivateProtocol: (name, connect, options) =>
+      eventBus.registerPrivateProtocol(name, connect, { ...options, access: householdInstruct.connections[name] }) },
+    sessionPath: configService.getHouseholdPath('instruct/sessions.json', householdId),
     programPath: configService.getHouseholdPath('instruct/library.json', householdId),
     runPath: configService.getHouseholdPath('instruct/runs.json', householdId),
     relationshipPath: configService.getHouseholdPath('instruct/relationships.json', householdId),

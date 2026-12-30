@@ -72,6 +72,17 @@ describe('SealedReview', () => {
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
   });
 
+  it('records a specific discovery only when the author says so', async () => {
+    const answers = { ...ANSWERS, specific: true };
+    api.followUp.mockResolvedValueOnce({ review: sealed({ followUpState: 'complete', followUp: answers }) });
+    show(sealed({ followUpState: 'due' }));
+    fill();
+    fireEvent.click(screen.getByLabelText('I can name a specific insight'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save follow-up' }));
+    expect(await screen.findByText(/The pilot passed/)).toBeInTheDocument();
+    expect(api.followUp).toHaveBeenCalledWith('aaa111', 6, answers);
+  });
+
   it('keeps the answers on screen when the save fails', async () => {
     api.followUp.mockRejectedValueOnce(failure('failed'));
     show(sealed({ followUpState: 'due' }));

@@ -241,7 +241,7 @@ export function PianoMenu() {
               );
             })}
           </ul>
-          {!pending && !curfew && <AssignmentLauncher host="piano" />}
+          {!pending && !curfew && <AssignmentLauncher host="piano" learner={currentUser !== GUEST_PROFILE.id ? currentUser : null} />}
           </>
         )}
         {curfew && (
