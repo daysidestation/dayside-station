@@ -195,3 +195,12 @@ describe('a person is named by the kind\'s own word', () => {
     expect(people('book', { mediaTerms: { roles: { maker: 'Storyteller' } } })[0].label).toBe('Storyteller');
   });
 });
+
+describe('the shape of a collection\'s picture', () => {
+  it('is that of what it holds: films and shows tall, music square; unknown, landscape', () => {
+    const shapeOf = (librarySectionType, more = {}) => describeMedia({ metadata: { type: 'collection', librarySectionType, ...more } }).art.shape;
+    expect(['movie', 'show', 'artist', 'photo', undefined].map((type) => shapeOf(type))).toEqual(['tall', 'tall', 'square', 'landscape', 'landscape']);
+    // The word for it does not change its picture.
+    expect(shapeOf('movie', { mediaKind: 'clip' })).toBe('tall');
+  });
+});

@@ -57,7 +57,6 @@ export class RetroArchAdapter {
       return null;
     }
 
-    const title = overrides.title || this.#sanitizeTitle(game.title);
     const launchTarget = `${this.#config.launch.package}/${this.#config.launch.activity}`;
     const coresPath = this.#config.launch.cores_path || '/data/data/com.retroarch.aarch64/cores';
     const corePath = String(consoleConfig.core).startsWith('/')
@@ -68,18 +67,10 @@ export class RetroArchAdapter {
       params.CONFIGFILE = this.#config.launch.configfile;
     }
 
+    const fields = this.#gameFields(consoleId, game);
     return new LaunchableItem({
-      id: `retroarch:${consoleId}/${gameId}`,
-      source: 'retroarch',
-      localId: `${consoleId}/${gameId}`,
-      title,
-      type: 'game',
-      thumbnail: game.thumbnail ? `/api/v1/proxy/retroarch/thumbnail/${game.thumbnail}` : null,
-      metadata: {
-        type: 'game', console: consoleId, parentTitle: consoleConfig.label, menuStyle: consoleConfig.menuStyle,
-        ...(game.thumbRatio != null && { thumbRatio: game.thumbRatio }),
-        ...(game.lastPlayed != null && { lastPlayed: game.lastPlayed })
-      },
+      ...fields,
+      metadata: { ...fields.metadata, menuStyle: consoleConfig.menuStyle },
       launchIntent: {
         target: launchTarget,
         params,
@@ -137,24 +128,13 @@ export class RetroArchAdapter {
       for (const game of games) {
         const overrides = this.#catalog.overrides?.[`${consoleId}/${game.id}`] || {};
         if (overrides.hidden) continue;
-        const title = overrides.title || this.#sanitizeTitle(game.title);
+        const row = this.#gameRow(consoleId, game);
         const matchesSearch = !searchText
-          || title.toLowerCase().includes(searchText)
+          || row.title.toLowerCase().includes(searchText)
           || game.title.toLowerCase().includes(searchText);
         if (!matchesSearch) continue;
 
-        const compoundId = `retroarch:${consoleId}/${game.id}`;
-        items.push(new Item({
-          id: compoundId,
-          source: 'retroarch',
-          localId: `${consoleId}/${game.id}`,
-          title,
-          type: 'game',
-          thumbnail: game.thumbnail ? `/api/v1/proxy/retroarch/thumbnail/${game.thumbnail}` : null,
-          metadata: { type: 'game', console: consoleId },
-          actions: { launch: { contentId: compoundId } }
-        }));
-
+        items.push(row);
         if (items.length >= take) break;
       }
       if (items.length >= take) break;
@@ -166,6 +146,31 @@ export class RetroArchAdapter {
   /** Strip region/revision tags like (USA), (Europe) (Rev 1) from display titles */
   #sanitizeTitle(title) {
     return title.replace(/\s*\(.*$/, '').trim();
+  }
+
+  /** What a game says of itself, the same in search, in its console's list and on its own page. */
+  #gameFields(consoleId, game) {
+    const localId = `${consoleId}/${game.id}`;
+    const label = this.#config.consoles?.[consoleId]?.label;
+    return {
+      id: `retroarch:${localId}`,
+      source: 'retroarch',
+      localId,
+      title: this.#catalog.overrides?.[localId]?.title || this.#sanitizeTitle(game.title),
+      type: 'game',
+      thumbnail: game.thumbnail ? `/api/v1/proxy/retroarch/thumbnail/${game.thumbnail}` : null,
+      metadata: {
+        type: 'game', console: consoleId,
+        ...(label != null && { parentTitle: label }),
+        ...(game.thumbRatio != null && { thumbRatio: game.thumbRatio }),
+        ...(game.lastPlayed != null && { lastPlayed: game.lastPlayed })
+      },
+    };
+  }
+
+  #gameRow(consoleId, game) {
+    const fields = this.#gameFields(consoleId, game);
+    return new Item({ ...fields, actions: { launch: { contentId: fields.id } } });
   }
 
   // ── Private ──────────────────────────────────────────
@@ -197,24 +202,7 @@ export class RetroArchAdapter {
         const overrides = this.#catalog.overrides?.[`${consoleId}/${game.id}`] || {};
         return !overrides.hidden;
       })
-      .map(game => {
-        const overrides = this.#catalog.overrides?.[`${consoleId}/${game.id}`] || {};
-        const compoundId = `retroarch:${consoleId}/${game.id}`;
-        return new Item({
-          id: compoundId,
-          source: 'retroarch',
-          localId: `${consoleId}/${game.id}`,
-          title: overrides.title || this.#sanitizeTitle(game.title),
-          type: 'game',
-          thumbnail: game.thumbnail ? `/api/v1/proxy/retroarch/thumbnail/${game.thumbnail}` : null,
-          metadata: {
-            type: 'game', console: consoleId, parentTitle: consoleConfig.label,
-            ...(game.thumbRatio != null && { thumbRatio: game.thumbRatio }),
-            ...(game.lastPlayed != null && { lastPlayed: game.lastPlayed })
-          },
-          actions: { launch: { contentId: compoundId } }
-        });
-      });
+      .map(game => this.#gameRow(consoleId, game));
   }
 
   #parseLocalId(localId) {

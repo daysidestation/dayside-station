@@ -277,6 +277,18 @@ describe('MediaContentSearch', () => {
     expect(comboboxProps.placeholder).toBe('Search the library…');
   });
 
+  it('every cover is square from the first answer: a later source of another shape resizes none', () => {
+    render(<MediaContentSearch />);
+    const row = (id, type, shape) => ({ id, title: id, type, thumbnail: `/${id}.jpg`, art: { url: `/${id}.jpg`, shape } });
+    const drawn = (items) => comboboxProps.renderArtSet(items, items.map((item) => <div key={item.id}>{comboboxProps.renderArt(item, null)}</div>));
+    const frames = (container) => [...container.querySelectorAll('.art-frame')].map((el) => el.getAttribute('data-art-frame'));
+    const films = [row('plex:1', 'movie', 'tall'), row('plex:2', 'movie', 'tall')];
+    const { container, rerender } = render(drawn(films));
+    expect(frames(container)).toEqual(['square', 'square']);
+    rerender(drawn([...films, row('plex:3', 'album', 'square')]));
+    expect(frames(container)).toEqual(['square', 'square', 'square']);
+  });
+
   it('D5: falls back to an empty-string fallbackSearchParams when scopes[0] carries no params key', () => {
     searchContext = {
       scopes: [{ key: 'all', label: 'All' }], // no `params` key at all

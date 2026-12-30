@@ -584,8 +584,9 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         <LoadErrorLine kind="search" error={streamError} testId="search-mode-stream-error" retryTestId="search-mode-stream-retry" onRetry={() => retrySource()} />
       )}
 
-      {/* Everything listed is one set of covers: one frame, one text edge. */}
-      <ArtCollection as="ul" className="search-mode-results media-search-results" data-testid="search-mode-results"
+      {/* Everything listed is one set of covers: one frame, one text edge. Always square: the
+          answers arrive one source at a time, and a later one must not resize the rows on screen. */}
+      <ArtCollection as="ul" frame="square" className="search-mode-results media-search-results" data-testid="search-mode-results"
         items={[...(idleActive ? recents.continueItems : []), ...(link.item ? [link.item] : []), ...results, ...crossItems]}>
         {showHint && (
           <li className="search-mode-hint" data-testid="search-mode-hint">Type to search…</li>

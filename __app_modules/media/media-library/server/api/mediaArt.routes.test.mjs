@@ -24,7 +24,7 @@ const ITEMS = {
   'plex:film': { id: 'plex:film', title: 'Sample Film', thumbnail: '/pic/film', metadata: { type: 'movie' } },
   'plex:bare': { id: 'plex:bare', title: 'No Picture', thumbnail: null, metadata: { type: 'movie' } },
 };
-const SHAPES = { 'program:sample': 'square', 'program:favourite': 'square', 'query:sample': 'square', 'plex:episode': 'landscape', 'share:video': 'landscape', 'plex:film': 'tall', 'plex:bare': 'tall' };
+const SHAPES = { 'program:sample': 'square', 'program:favourite': 'square', 'query:sample': 'square', 'plex:episode': 'landscape', 'share:video': 'landscape', 'plex:film': 'tall', 'plex:frame': 'landscape', 'plex:bare': 'tall' };
 const AT = '2026-10-01 21:00:00';
 const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() };
 
@@ -56,7 +56,11 @@ function makeApp() {
     screenPlayback: new ScreenPlaybackService({ playLedger, memory: historyMemory, logger, clock: { now: () => Date.parse('2026-10-02T08:00:00Z') } }),
     suggestions: new MediaSuggestionsService({ memory, logger }),
     picks: new MediaPicksService({ memory: picksMemory, nowLocal: () => '2026-10-02 08:00:00', logger,
-      library: { unwatched: async () => [ITEMS['plex:film']].map(({ id, title, thumbnail }) => ({ id, title, thumbnail, type: 'movie' })) } }),
+      library: { unwatched: async () => [
+        ...[ITEMS['plex:film']].map(({ id, title, thumbnail }) => ({ id, title, thumbnail, type: 'movie' })),
+        // The library says this film's picture is a frame of it.
+        { id: 'plex:frame', title: 'Frame Film', thumbnail: '/pic/frame', type: 'movie', art: { url: '/pic/frame', shape: 'landscape' } },
+      ] } }),
     logger,
   }));
   app.use('/api/v1/media', createMediaRouter({
@@ -73,6 +77,7 @@ function makeApp() {
     withArt, logger,
     contentQueryService: {
       search: async () => ({ items: results, total: results.length }),
+      list: async () => ({ items: results, total: results.length }),
       searchStream: async function* stream() { yield { event: 'pending', pending: [] }; yield { event: 'results', items: results }; },
     },
   }));
@@ -91,6 +96,7 @@ const ROUTES = {
   'media/queue': (res) => res.body.items,
   'media/picks': (res) => res.body.items,
   'content/query/search?text=sample': (res) => res.body.items,
+  'content/query/list?from=playlists': (res) => res.body.items,
   'content/query/search/stream?text=sample': streamed,
 };
 

@@ -155,7 +155,7 @@ describe('HomeTile: its cover', () => {
   it('a lead\'s has the item\'s own shape and tells the page, and keeps both when a later answer says another', () => {
     const { rerender } = render(tile(film, { layout: 'lead' }));
     expect(frame()).toHaveAttribute('data-art-frame', 'tall');
-    expect(frame()).toHaveAttribute('data-art-treatment', 'alone');
+    expect(frame()).toHaveAttribute('data-art-alone');
     expect(screen.getByTestId('tile')).toHaveClass('home-tile--tall');
     rerender(tile({ ...film, art: { ...film.art, shape: 'square' } }, { layout: 'lead' }));
     expect(frame()).toHaveAttribute('data-art-frame', 'tall');

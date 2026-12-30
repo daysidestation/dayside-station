@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { PlexAdapter } from './PlexAdapter.mjs';
-import { plexMediaFacts, plexTrackRelations, plexDefaultKind } from './plexMediaFacts.mjs';
+import { plexMediaFacts, plexTrackRelations, plexDefaultKind, plexArtShape } from './plexMediaFacts.mjs';
 import { describeMedia } from '../../../domain/media/describeMedia.mjs';
 
 // Invented catalogue: no real compilation, label or household name.
@@ -57,7 +57,7 @@ describe('Plex track relations', () => {
 describe('Plex media facts', () => {
   it('fills a track\'s number, disc and album count, so a music ordinal renders', () => {
     const facts = plexMediaFacts(CHOPIN_ON_COMPILATION, { trackCount: 12 });
-    expect(facts).toMatchObject({ defaultKind: 'music', artShape: 'square', itemIndex: 3, parentIndex: 1, itemCount: 12 });
+    expect(facts).toMatchObject({ defaultKind: 'music', itemIndex: 3, parentIndex: 1, itemCount: 12 });
     expect(describeMedia({ metadata: facts }).terms.ordinal).toBe('Track 3 of 12');
   });
   it('states its type defaults: show, film, music', () => {
@@ -77,7 +77,7 @@ describe('the shape of a film\'s picture', () => {
       'tv.plex.agents.none://7001',
       'com.plexapp.agents.imdb://tt0000001',
       null,
-    ].map((guid) => plexMediaFacts(film(guid)).artShape)).toEqual(['landscape', 'tall', 'tall', 'tall', 'tall', 'tall']);
+    ].map((guid) => plexArtShape(film(guid)))).toEqual(['landscape', 'tall', 'tall', 'tall', 'tall', 'tall']);
   });
 
   it('says so of a clip kept in a movie library, by its label or its library', () => {
@@ -89,9 +89,9 @@ describe('the shape of a film\'s picture', () => {
 
   it('changes nothing else: an episode with no match keeps its own rule', () => {
     const episode = { type: 'episode', guid: 'com.plexapp.agents.none://1/1/1' };
-    expect(plexMediaFacts({ ...episode, thumb: '/t/1' }).artShape).toBe('landscape');
-    expect(plexMediaFacts(episode).artShape).toBe('tall');
-    expect(plexMediaFacts({ type: 'show', guid: 'com.plexapp.agents.none://1' }).artShape).toBe('tall');
+    expect(plexArtShape({ ...episode, thumb: '/t/1' })).toBe('landscape');
+    expect(plexArtShape(episode)).toBe('tall');
+    expect(plexArtShape({ type: 'show', guid: 'com.plexapp.agents.none://1' })).toBe('tall');
   });
 
   it('is the same from an item, a list and a queue, with no read of its own', async () => {
