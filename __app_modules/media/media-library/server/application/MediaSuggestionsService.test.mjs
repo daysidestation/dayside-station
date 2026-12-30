@@ -45,6 +45,15 @@ describe('MediaSuggestionsService', () => {
     ]);
   });
 
+  it('says how many carry on rows wait for their title', async () => {
+    const { service, memory } = build({ carry: [{ contentId: 'plex:film', title: 'Film' }] });
+    expect((await service.suggest({})).unresolved).toBe(0);
+    memory.rankCarryOnBuild.mockResolvedValueOnce({ items: [], unresolved: 2, nowOn: [], degraded: true });
+    expect(await service.suggest({})).toMatchObject({ rows: [], unresolved: 2 });
+    memory.rankCarryOnBuild.mockRejectedValueOnce(new Error('no'));
+    expect((await service.suggest({})).unresolved).toBe(0);
+  });
+
   it('applies now-playing and removal on every request', async () => {
     const { service, memory } = build({
       rows: blueyRows('fleet:livingroom-tv'),

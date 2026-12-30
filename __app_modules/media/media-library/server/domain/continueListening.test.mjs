@@ -49,6 +49,16 @@ describe('continue listening — one row per book', () => {
     expect(row.remainingSec).toBe(2400 + 9000);
   });
 
+  it('a book with a minute left of its last part is heard to the end; one with an earlier part to go is not', () => {
+    const last = rec('plex:105', { playhead: 2940 });
+    const at = (current, over) => judge({ current, display: { ...display, title: 'Part 5' }, groupRecords: [rec('plex:101', { playhead: 3000, listenedSec: 2900 }), current], ...over });
+    expect(at(last)).toEqual({ status: 'out', reason: 'finished' });
+    expect(at(rec('plex:105', { playhead: 2400 })).status).toBe('qualified');
+    expect(at(rec('plex:102', { playhead: 2940 })).status).toBe('qualified');
+    // Parts nobody could count: what is left of the book is not known.
+    expect(at(last, { parts: null }).status).toBe('qualified');
+  });
+
   it('a standalone item is its own row', () => {
     const r = rec('plex:300', { duration: 4000 });
     const { row } = judgeContinueGroup({

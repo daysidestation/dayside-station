@@ -278,9 +278,9 @@ describe('review fixes', () => {
     const runtime = { withDeadline: (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('t')), ms))]) };
     const service = new HouseholdMediaMemoryService({ ...deps, clock: Date, runtime, describeTimeoutMs: 60_000, carryOnDeadlineMs: 50 });
     const started = Date.now();
-    const { items } = await service.carryOn({});
+    const answer = await service.carryOn({});
     expect(Date.now() - started).toBeLessThan(1000);
-    expect(items[0]).toMatchObject({ contentId: 'plex:film', title: null });
+    expect(answer).toMatchObject({ items: [], unresolved: 1, degraded: true });
   });
 
   it('recent reads only the last 14 days of the ledger', async () => {

@@ -2058,7 +2058,7 @@ the work in the legend.
 | Surface | Art shape | Presence | Length | Count | Outcome | Kind | Input | Target ability | Viewer |
 |---|---|---|---|---|---|---|---|---|---|
 | Today · Playing now | ok | C1 | ok | ok | A2 | C3 | ok | ok | E4 |
-| Today · Carry on | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
+| Today · Carry on | ok | ok | ok | ok | A2 | C3 | ok | D2 | E4 |
 | Today · Occasions | n/a | ok | ok | C2 | A2 | ok | ok | D2 | E4 |
 | Today · Something for now | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
 | Today · Find | n/a | ok | ok | ok | A2 | n/a | ok | n/a | E4 |
@@ -2124,10 +2124,10 @@ Paths are under `B/` unless they start elsewhere.
 
 **Today · Carry on** (`browse/HomeView.jsx`, `browse/HomeTile.jsx`, `browse/TileLine.jsx`)
 - Art shape: the lead stands alone in its own shape; the rows are an `ArtCollection` and share one frame (`browse/TileLine.jsx`).
-- Presence, A3: a missing title prints "Untitled" (`HomeView.jsx:237`, `HomeTile.jsx:53`). Missing art shows the kind's icon (`HomeTile.jsx:152`); no progress, no bar (`tilePresentation.js:143-148`).
+- Presence: ok. The server leaves out what it cannot name, and a skeleton keeps the place of what it is still asking for. Missing art shows the kind's icon (`HomeTile.jsx:152`); no progress, no bar (`tilePresentation.js:143-148`).
 - Length: two-line clamp with `title` (`Home.scss:638-647`, `HomeTile.jsx:170`).
 - Count: none, no section (`HomeView.jsx:377`); at most five, then "See all (k)" (`HomeView.jsx:75`, `TileLine.jsx:39-59`).
-- Outcome, A2: loading and failed hold the section's shape, the second with Retry (`shared/SectionSlot.jsx`), but empty draws nothing and a degraded answer swaps rows in place ten seconds later (`HomeView.jsx:181`).
+- Outcome, A2: loading and failed hold the section's shape, the second with Retry (`shared/SectionSlot.jsx`), but empty draws nothing.
 - Kind, C3: the lead's words are "Play" for every kind (`HomeView.jsx:231`) and the meta line counts time (`HomeView.jsx:98-111`).
 - Input: ▶ and ⋯ are always drawn; choosing a screen is a right-click or long press and also an entry in ⋯ (`HomeTile.jsx:100-106,184`).
 - Target ability, D2: ▶ goes where `destinationFor` says, and a remembered aim is returned unchecked (`habits/playDestination.js:57-59`).
@@ -2847,7 +2847,7 @@ to carry on is correct, and leads with search and Catalog.
   video after a workout is not offered either. Then, in order, an entry is
   dropped as: `kind:<kind>` (any kind but media), `song` (type `track`),
   `finished`, `too-short` (under 5 minutes long), `barely-started` (under a
-  minute or under 3% in), `credits` (past 95%), `stale` (last played more than
+  minute or under 3% in), `credits` (past 95%, or under two minutes left), `stale` (last played more than
   30 days ago for a film, 21 for an episode, 14 for anything else; a next
   episode by when the one before it was finished). A Continue listening row
   (a book, a talk) has already been judged by
@@ -2856,8 +2856,18 @@ to carry on is correct, and leads with search and Catalog.
   which leave out a book whose newest play was an app's or a test's, for the
   phone's Continue and here alike. Ambient (the car, a phone), scheduled (a
   routine-started bedtime story) and occasion (a talk from a household list)
-  plays keep it: carry on's own kind rule would drop every book. Forty candidates are read before the cut so
+  plays keep it: carry on's own kind rule would drop every book. A book with
+  under two minutes left of its last part counts as finished in both. Forty candidates are read before the cut so
   dropped ones do not starve the list.
+- *Never provisional.* An item is a row only once it has a name: from the
+  catalog, or as the play ledger wrote it down. One whose lookup has not
+  answered is left out and counted (`unresolved`, after the same rules and
+  limit), and the answer is `degraded`. The page keeps that many places in
+  skeleton after the rows; the one more read, ten seconds later, fills them
+  without moving a row already drawn (`browse/useFilledRows.js`), and a place
+  nothing came for goes. One the library no longer holds is dropped as `gone`.
+  A tile that still comes without a name reads "Untitled" and logs
+  `home.tile-untitled` with its id.
 - *Order.* How recently, how much time was put in, how much is left, whether a
   series has momentum (several parts this week), whether it played on this
   screen or the one this device plays to, whether this is its usual time, and

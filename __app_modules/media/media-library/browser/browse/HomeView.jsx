@@ -51,6 +51,7 @@ import { useFavourites, householdResourceLogger } from "../household/useHousehol
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { useStartingOn } from "../cast/useStartingOn.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
+import { useFilledRows } from "./useFilledRows.js";
 import { useRetryDegradedResource } from "../household/useRetryDegradedResource.js";
 import "./Home.scss";
 
@@ -171,7 +172,7 @@ export function HomeView({ section = null }) {
   const picks = useApiResource(PICKS_PATH, { swr: true, label: 'media-picks', logger: householdResourceLogger });
   // The same read SearchProvider makes for its scopes (shared request).
   const config = useApiResource(CONFIG_PATH, { swr: true, label: 'Media search scopes' });
-  useRetryDegradedResource(suggestions, deviceId);
+  const carryPending = useRetryDegradedResource(suggestions, deviceId);
   useRetryDegradedResource(carryOn, deviceId);
   const favourites = useFavourites();
   const { run, overlays, nameFor } = useItemVerbs();
@@ -199,7 +200,9 @@ export function HomeView({ section = null }) {
   useEffect(() => { if (carryOn.data) hadNowOn.write(nowOn.length ? '1' : '0'); }, [carryOn.data, nowOn.length]);
   const rows = Array.isArray(suggestions.data?.rows) ? suggestions.data.rows.filter(row => row?.items?.length) : [];
   const rowItems = (id) => rows.find(row => row.id === id)?.items ?? [];
-  const carryItems = rowItems('carry-on');
+  // Rows the server cannot name yet keep a place until the one more read has answered.
+  const carryWaiting = carryPending ? suggestions.data?.unresolved ?? 0 : 0;
+  const carryItems = useFilledRows(rowItems('carry-on'), carryWaiting);
   const favouriteItems = rowItems('favourites');
   const pickItems = Array.isArray(picks.data?.items) ? picks.data.items : [];
   const areas = useMemo(() => findAreas(config.data?.searchScopes), [config.data]);
@@ -237,7 +240,8 @@ export function HomeView({ section = null }) {
     if (!item) return null;
     // Where the tap was, for the play's context (media tech doc, "The item channel").
     const entryPoint = { point: 'home', section: rowId, position };
-    const title = presentTitle(raw) ?? item.title ?? 'Untitled';
+    const title = presentTitle(raw) ?? item.title;
+    const spoken = title ?? 'this';
     const entry = carryById.get(item.id) ?? null;
     const favourite = favourites.has(item.id);
     const testId = tileTestId(rowId, item.id);
@@ -262,11 +266,11 @@ export function HomeView({ section = null }) {
         // A tile's picture is a look: it opens the item (or its list). The ▶
         // disc is the one deliberate play, aimed where it says.
         onPicture={() => run('open', item, { entry, via: 'tile' })}
-        pictureLabel={`Open ${title}`}
+        pictureLabel={`Open ${spoken}`}
         onPlay={() => run('playNow', item, { entry, entryPoint })}
         onPlayOn={(targetIds) => run('playNow', item, { entry, entryPoint, targetIds })}
         playAsks={destinationFor(item).source === 'ask'}
-        playLabel={playLabelFor(item, title)}
+        playLabel={playLabelFor(item, spoken)}
         playElsewhere={destinationFor(item).targetIds.length > 0}
         onVerb={kind => (kind === 'continue' && cont ? run('playNow', cont, { entryPoint }) : run(kind, item, { entry, entryPoint }))}
         favourite={favourite}
@@ -296,7 +300,7 @@ export function HomeView({ section = null }) {
     const known = section === 'picks' ? pickItems : section === 'favourites' ? favouriteItems : carryItems;
     const slot = {
       name: SECTION_TITLES[section], onRetry: resource.reload, refreshFailed: Boolean(resource.error) && !resource.revalidating,
-      outcome: dataOutcome({ ...resource, isEmpty: () => known.length === 0 }),
+      outcome: dataOutcome({ ...resource, isEmpty: () => known.length === 0 && !(section === 'carry-on' && carryWaiting) }),
     };
     let body;
     if (slot.outcome === 'loading' || slot.outcome === 'failed') {
@@ -361,7 +365,7 @@ export function HomeView({ section = null }) {
         tiles = tilesFor(section, items, { firstLarge: true });
       }
       body = (
-        <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tiles} labels={labels} onBack={back} backTo={backDestination} slot={slot}
+        <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tiles} labels={labels} waiting={section === 'carry-on' ? carryWaiting : 0} onBack={back} backTo={backDestination} slot={slot}
           empty={(
             <StateMessage state="empty" className="home-empty-state" data-testid="home-section-empty"
               title={section === 'carry-on' ? 'Nothing to carry on' : 'No picks today'}
@@ -382,9 +386,10 @@ export function HomeView({ section = null }) {
   // ── The start page ───────────────────────────────────────────────────────
 
   const carryOnSection = (
-    <SectionSlot name="Carry on" resource={suggestions} items={carryItems} placeholder={CarryOnShape}
+    <SectionSlot name="Carry on" resource={suggestions} items={carryWaiting ? [...carryItems, null] : carryItems} placeholder={CarryOnShape}
       className="home-area--carry" data-testid="home-carry-on-region">
       <TileLine id="carry-on" title="Carry on" limit={SECTION_LIMIT['carry-on']}
+        waiting={carryWaiting}
         tiles={tilesFor('carry-on', carryItems, { firstLarge: true })} onSeeAll={seeAll('carry-on')} />
     </SectionSlot>
   );

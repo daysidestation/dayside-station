@@ -50,6 +50,8 @@ const QUERY = { contentId: 'query:sample-shorts', title: 'Sample Shorts', type: 
 export const CASES = Object.freeze([FILM, PROGRAM, QUERY, EPISODE, ALBUM, NO_ART, NO_TITLE, LONG].map((entry) => withArt(entry)));
 
 const PARTWAY_ON = { 0: 'den-tv', 3: 'playroom-tv' };
+// The server leaves out of Carry on what it cannot name.
+const NAMED = CASES.filter((entry) => entry.title);
 const suggestion = (entry) => ({ ...withArt(entry), id: entry.contentId, kind: 'item' });
 const carried = (entry, index) => ({
   ...entry, playhead: 600, percent: 20 + index * 10, finished: false, lastPlayed: hoursAgo(2 + index * 20), deviceId: 'fleet:den-tv',
@@ -246,13 +248,13 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
   if (path === 'media/screens') return ['screens', { screens: screensIn({ longNames, everyDevice }).map(({ id, name, room }) => ({ id: id.includes(':') ? id : `fleet:${id}`, name, room })) }];
   if (path === 'device/config') return ['devices', { devices: Object.fromEntries(screensIn({ longNames, everyDevice }).filter(({ type }) => type !== 'browser').map(({ id, name, type }) => [id, { name, type, fleet: true, content_control: { provider: 'dayside-android' } }])) }];
   if (path === 'device/activities') return ['devices', { devices: [] }];
-  if (path === 'media/suggestions') return ['suggestions', { generatedAt: '2026-01-01T00:00:00.000Z', degraded: false, rows: [
-    { id: 'carry-on', title: 'Carry on', items: CASES.map(suggestion) },
+  if (path === 'media/suggestions') return ['suggestions', { generatedAt: '2026-01-01T00:00:00.000Z', degraded: false, unresolved: 0, rows: [
+    { id: 'carry-on', title: 'Carry on', items: NAMED.map(suggestion) },
     // The section with one item.
     { id: 'favourites', title: 'Favourites', items: [suggestion(ALBUM)] },
   ] }];
   if (path === 'media/household/carry-on') return ['carryOn', {
-    degraded: false, items: CASES.map(carried),
+    degraded: false, unresolved: 0, items: NAMED.map(carried),
     nowOn: playing ? [{ ...withArt(filmOn({ longNames })), deviceId: 'fleet:den-tv', playhead: 620 }] : [],
   }];
   if (path === 'media/household/favourites') return ['other', { items: [{ id: ALBUM.contentId, kind: 'item', title: ALBUM.title, thumbnail: ALBUM.thumbnail, art: artSaid(ALBUM), type: ALBUM.type }] }];

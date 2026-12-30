@@ -13,10 +13,11 @@
 // play (search/PlayChoice.jsx).
 // The picture is an ArtFrame (shared/ArtFrame.jsx): a lead's has the item's own
 // shape, a row's the one frame of the list it stands in.
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Loader } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconCast, IconCheck } from '@tabler/icons-react';
+import mediaLog from "../logging/mediaLog.js";
 import { useUnwatchedCount } from "./unwatchedCounts.js";
 import { ItemMenu } from "../household/ItemMenu.jsx";
 import { ArtFrame, useHeldShape, ArtShape } from "../shared/ArtFrame.jsx";
@@ -46,6 +47,10 @@ export function HomeTile({
   layout = 'row', quick = null, context = null, when = null,
 }) {
   const title = titleOverride ?? item?.title ?? 'Untitled';
+  // The server leaves out what it cannot name, so this is a fault worth finding.
+  const unnamed = !(titleOverride ?? item?.title);
+  const itemId = item?.id ?? null;
+  useEffect(() => { if (unnamed) mediaLog.homeTileUntitled({ contentId: itemId }); }, [unnamed, itemId]);
   const pictureName = pictureLabel ?? title;
   const spokenPictureName = Number.isFinite(progress) && progress > 0
     ? `${pictureName}, ${Math.round(progress)}% played`

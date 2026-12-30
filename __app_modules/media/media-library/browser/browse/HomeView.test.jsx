@@ -503,6 +503,70 @@ describe('HomeView: partial answers', () => {
     }
   });
 
+  const partly = (ids, unresolved, generatedAt) => ({ deviceId: 'browser:me', generatedAt, degraded: unresolved > 0, unresolved, rows: ids.length ? [
+    { id: 'carry-on', title: 'Carry on', items: ids.map(id => ({ id, kind: 'item', type: 'movie', title: `Film ${id}`, reason: 'unfinished', playhead: 1800, duration: 7200 })) },
+  ] : [] });
+  const drawn = () => [...document.querySelectorAll('[data-testid="home-line-carry-on"] .home-line-cell:not([hidden])')]
+    .map(cell => cell.querySelector('.home-tile-title').getAttribute('title') ?? 'place');
+
+  it('shows skeleton rows for unresolved entries and fills them in place after the re-poll; resolved rows keep their order', async () => {
+    vi.useFakeTimers();
+    try {
+      routes({ [SUGGESTIONS]: partly(['plex:1', 'plex:2'], 2, 'g1') });
+      await act(async () => { renderHome(); });
+      expect(drawn()).toEqual(['Film plex:1', 'Film plex:2', 'place', 'place']);
+      expect(screen.getByTestId('home-line-carry-on')).toHaveAttribute('aria-busy', 'true');
+      // The server ranks one of the late rows first.
+      routes({ [SUGGESTIONS]: partly(['plex:3', 'plex:2', 'plex:1', 'plex:4'], 0, 'g2') });
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(drawn()).toEqual(['Film plex:1', 'Film plex:2', 'Film plex:3', 'Film plex:4']);
+      expect(screen.getByTestId('home-line-carry-on')).not.toHaveAttribute('aria-busy');
+      // Nor does the read after that move them.
+      routes({ [SUGGESTIONS]: partly(['plex:3', 'plex:2', 'plex:1', 'plex:4'], 0, 'g3') });
+      await act(async () => { invalidateApiResources(path => path === SUGGESTIONS); });
+      expect(drawn()).toEqual(['Film plex:1', 'Film plex:2', 'Film plex:3', 'Film plex:4']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('with nothing named yet the section holds a lead and rows; places nothing came for go, and are not kept past their time', async () => {
+    vi.useFakeTimers();
+    try {
+      routes({ [SUGGESTIONS]: partly([], 2, 'g1') });
+      let view;
+      await act(async () => { view = renderHome(); });
+      expect(drawn()).toEqual(['place', 'place']);
+      expect(document.querySelector('[data-testid="home-line-carry-on"] .home-tile--as-lead')).toBeTruthy();
+      routes({ [SUGGESTIONS]: partly(['plex:1'], 1, 'g2') });
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(drawn()).toEqual(['Film plex:1']);
+      view.unmount();
+      resetApiResourceCache();
+      // The one more read never answers.
+      routes({ [SUGGESTIONS]: partly(['plex:1'], 1, 'g3') });
+      await act(async () => { renderHome(); });
+      expect(drawn()).toEqual(['Film plex:1', 'place']);
+      apiMock.mockImplementation(() => new Promise(() => {}));
+      await act(() => vi.advanceTimersByTimeAsync(26_000));
+      expect(drawn()).toEqual(['Film plex:1']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('no more places than the section has room for; the opened section keeps them all', async () => {
+    const ids = ['plex:1', 'plex:2', 'plex:3', 'plex:4'];
+    routes({ [SUGGESTIONS]: partly(ids, 3, 'g1') });
+    const view = renderHome();
+    await screen.findByTestId('home-line-carry-on');
+    expect(drawn()).toHaveLength(5);
+    view.unmount();
+    renderHome({ section: 'carry-on' });
+    const grid = await screen.findByTestId('home-grid-carry-on');
+    expect([...grid.querySelectorAll('.home-tile-title')].map(n => n.getAttribute('title') ?? 'place')).toEqual([...ids.map(id => `Film ${id}`), 'place', 'place', 'place']);
+  });
+
   it('revalidates each delayed partial response once and keeps other reads undisturbed', async () => {
     vi.useFakeTimers();
     try {

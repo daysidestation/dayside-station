@@ -143,6 +143,14 @@ describe('HomeTile', () => {
   });
 });
 
+describe('HomeTile: its name', () => {
+  it('a last resort for one that came without a name is logged with its id', () => {
+    render(<MantineProvider><HomeTile item={{ id: 'plex:9', title: null }} testId="tile" /></MantineProvider>);
+    expect(screen.getByText('Untitled')).toBeInTheDocument();
+    expect(mediaLog.homeTileUntitled).toHaveBeenCalledWith({ contentId: 'plex:9' });
+  });
+});
+
 describe('HomeTile: its cover', () => {
   const film = { id: 'plex:9', title: 'Sample', type: 'movie', itemType: 'leaf', thumbnail: '/a.svg', art: { url: '/a.svg', shape: 'tall' } };
   const tile = (item, props = {}) => (

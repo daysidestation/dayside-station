@@ -15,6 +15,7 @@ import { withArt } from "../../../../../__capabilities/content-catalog/server/me
 import { isEphemeralContentId } from "../../../../../__capabilities/playback/server/ephemeral-content.mjs";
 const SCREEN_ID = /^(fleet|browser|screen):[A-Za-z0-9._-]{1,96}$/;
 const CANDIDATES_PER_ROW = 12;
+const NO_CARRY_ON = Object.freeze({ items: [], unresolved: 0 });
 
 /** Catalog parent ids arrive bare (`123`); suggestions compare qualified ids (`plex:123`). */
 function qualify(id, contentId) {
@@ -53,13 +54,14 @@ export class MediaSuggestionsService {
     const [favourites, exclude, carryOn] = await Promise.all([
       this.#section('favourites', () => this.#favourites(householdId)),
       this.#excluded(householdId, build?.reading?.latestRow),
-      this.#section('carry-on', () => this.#rankCarryOn(build, householdId, deviceId)),
+      this.#section('carry-on', () => this.#rankCarryOn(build, householdId, deviceId), NO_CARRY_ON),
     ]);
-    const { rows, empty } = assembleSuggestions({ favourites, carryOn, exclude });
+    const { rows, empty } = assembleSuggestions({ favourites, carryOn: carryOn.items, exclude });
     for (const row of rows) row.items = row.items.map((item) => withArt(item));
-    // `degraded`: carry on is missing or not complete, so ask again shortly.
+    // `degraded`: carry on is missing or not complete, so ask again shortly;
+    // `unresolved`: how many of its rows wait for their title.
     return {
-      deviceId, generatedAt: new Date(this.#clock.now()).toISOString(), rows, empty, degraded: build?.degraded !== false,
+      deviceId, generatedAt: new Date(this.#clock.now()).toISOString(), rows, empty, degraded: build?.degraded !== false, unresolved: carryOn.unresolved,
     };
   }
 
@@ -80,16 +82,16 @@ export class MediaSuggestionsService {
   }
 
   async #rankCarryOn(build, householdId, deviceId) {
-    if (!build) return [];
-    const { items } = await this.#memory.rankCarryOnBuild(build, { householdId, deviceId, limit: CANDIDATES_PER_ROW });
-    return (items || []).map((e) => ({
+    if (!build) return NO_CARRY_ON;
+    const { items, unresolved = 0 } = await this.#memory.rankCarryOnBuild(build, { householdId, deviceId, limit: CANDIDATES_PER_ROW });
+    return { unresolved, items: (items || []).map((e) => ({
       id: e.contentId, kind: 'item', type: e.type ?? null, title: e.title ?? null, thumbnail: e.thumbnail ?? null, art: e.art ?? null,
       reason: e.reason ?? null, percent: e.percent ?? null, playhead: e.playhead ?? null, duration: e.duration ?? null,
       playedOn: e.playedOn?.deviceId ?? null,
       parentId: qualify(e.parentId, e.contentId),
       grandparentId: qualify(e.grandparentId, e.contentId),
       parentTitle: e.parentTitle ?? null, grandparentTitle: e.grandparentTitle ?? null,
-    }));
+    })) };
   }
 
   /** `latestRow`: item → its newest ledger row, for the show or album of what is playing. */
