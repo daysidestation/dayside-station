@@ -6,6 +6,7 @@ import AdmZip from 'adm-zip';
 import { createCanvas } from '@napi-rs/canvas';
 import express from 'express';
 import request from 'supertest';
+import { YamlTocCacheDatastore } from '../../../__backend/src/1_adapters/persistence/yaml/YamlTocCacheDatastore.mjs';
 import { FileAdapter } from '../../../__backend/src/1_adapters/content/media/files/FileAdapter.mjs';
 import { CbzPagedMediaAdapter } from '../../../__backend/src/1_adapters/content/media/files/CbzPagedMediaAdapter.mjs';
 import { FilesystemProxyMediaRepository } from '../../../__backend/src/1_adapters/proxy/FilesystemProxyMediaRepository.mjs';
@@ -69,4 +70,8 @@ it('restricts TOC access to configured series, preserves remote IDs and withdraw
   expect(await gateway.getPageImage('remote', 1)).toBe('remote');
   series = [];
   await expect(gateway.getPageImage(book.id, 1)).rejects.toThrow();
+});
+
+it('leaves CBZ indexing disabled when the station has no content service', () => {
+  expect(new YamlTocCacheDatastore({ dataService: {} }).localSeries()).toEqual([]);
 });

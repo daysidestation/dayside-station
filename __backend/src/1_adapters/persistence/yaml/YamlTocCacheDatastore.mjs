@@ -37,7 +37,7 @@ export class YamlTocCacheDatastore extends ITocCacheDatastore {
   }
 
   localSeries() {
-    const configured = this.#dataService.content.read('lists/queries/cbz')?.params?.series;
+    const configured = this.#dataService.content?.read?.('lists/queries/cbz')?.params?.series;
     return Array.isArray(configured) ? configured.filter(s => typeof s?.id === 'string' && s.id.startsWith('files:')) : [];
   }
 
