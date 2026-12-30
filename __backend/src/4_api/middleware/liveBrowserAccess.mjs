@@ -16,7 +16,7 @@ export const liveActionAllowed = (req, action) => allowed.get(req) === action;
 const SCREEN_READS = { '/finance/data/daytoday': 'finance.daytoday' };
 
 export function liveBrowserAccess({ policy, appRoutes = {}, screenMayRead = () => false,
-  fromHome = req => arrivesFromHome(req), instruct = false, logger }) {
+  fromHome = req => arrivesFromHome(req), instruct = false, logger, watchBrowserEntry }) {
   const apps = { admin: appRoutes.admin ?? [], finance: appRoutes.finance ?? [] };
   function actionFor(req) {
     const path = canonicalRoutePath(req.path);
@@ -34,8 +34,10 @@ export function liveBrowserAccess({ policy, appRoutes = {}, screenMayRead = () =
     const action = actionFor(req);
     const context = canonicalRoutePath(req.path) === '/auth/context';
     if (!action && !context) return next();
+    const stop = !context && (action === 'admin.enter' || action === 'finance.enter') ? watchBrowserEntry?.(res) : null;
+    const handoff = () => { stop?.(); return next(); };
     try {
-      if (!policy.enabled()) return next();
+      if (!policy.enabled()) return handoff();
       res.set('Cache-Control', 'private, no-store');
       if (context) {
         const apps = [];
@@ -62,7 +64,7 @@ export function liveBrowserAccess({ policy, appRoutes = {}, screenMayRead = () =
         }
         req.financeHouseholdId = req.householdId;
         admitScopedApplication(req, resolveRouteApp(req.path, appRoutes));
-        return next();
+        return handoff();
       }
       const entry = action === 'instruct.enter' ? 'admin.enter' : action;
       await policy.run({ action: entry, user: req.user, householdId: req.householdId }, () => {
@@ -74,7 +76,7 @@ export function liveBrowserAccess({ policy, appRoutes = {}, screenMayRead = () =
           }
           req.financeHouseholdId = req.householdId;
         }
-        return next();
+        return handoff();
       });
     } catch (error) {
       if (res.headersSent) return next(error);

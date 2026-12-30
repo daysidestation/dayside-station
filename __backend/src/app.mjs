@@ -1099,6 +1099,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       installationHousehold: configService.getDefaultHouseholdId(), appRoutes: authConfig?.app_routes,
     }));
     app.use('/api/v1', sensitiveBrowserAccess({
+      watchBrowserEntry: accessObservation?.watchBrowserEntry,
       installationHousehold: configService.getDefaultHouseholdId(),
       scopedAuth: scopedAuthRuntime, browserCutover, appRoutes: authConfig?.app_routes,
       sessionCurrent: ({ householdId, actor, session }) => Boolean(authSessionStore.resolve({
@@ -1115,6 +1116,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       householdId: configService.getDefaultHouseholdId(), tokenOptions: { jwtSecret, jwtConfig, sessionStore: authSessionStore },
       homeSocket: pairAhead?.homeSocket ?? (req => arrivesFromHome(req, { gateways })) });
     app.use('/api/v1', liveBrowserAccess({
+      watchBrowserEntry: accessObservation?.watchBrowserEntry,
       policy, instruct: true,
       appRoutes: authConfig?.app_routes, logger, fromHome,
       screenMayRead: (id, householdId, grant) => {
