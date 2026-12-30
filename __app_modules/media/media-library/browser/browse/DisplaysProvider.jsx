@@ -1,7 +1,7 @@
 // browse/DisplaysProvider.jsx
 // On display for the whole Library: whether the menu has the entry, and whose
-// answers are read (displaysMemory.js). The entry is there only while something
-// is on display for this person. It holds its place from the first paint when it
+// answers are read (displaysMemory.js). The entry is there while something is
+// on display for this person, and for who may arrange it: they put the first thing there. It holds its place from the first paint when it
 // was there last time, so the menu does not move when the answer comes.
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
@@ -42,8 +42,10 @@ function DisplaysOf({ person, answers, children }) {
   useVisibleRefresh({ intervalMs: REFRESH_MS, reload: read.poll });
   const { data } = read;
   // A server without On display (one put back to an older version) has nothing on display.
-  const known = isNotServed(read.error) ? false : data && (data.tabs?.length > 0 || !data.pending) ? data.tabs?.length > 0 : null;
+  const known = isNotServed(read.error) ? false : data && (data.tabs?.length > 0 || !data.pending) ? data.tabs?.length > 0 || data.mayArrange === true : null;
+  const mayArrange = data?.mayArrange;
   useEffect(() => { if (known !== null) visit.keepOn(known); }, [known, visit]);
+  useEffect(() => { if (mayArrange !== undefined) visit.keepMayArrange(mayArrange); }, [mayArrange, visit]);
   const shown = known ?? expected;
   const value = useMemo(() => ({ shown, visit }), [shown, visit]);
   return <DisplaysContext.Provider value={value}>{children}</DisplaysContext.Provider>;

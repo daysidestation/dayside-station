@@ -160,6 +160,36 @@ describe('waiting, failure, nothing', () => {
   });
 });
 
+describe('the way to Arrange', () => {
+  const offered = () => screen.queryByRole('button', { name: 'Arrange' });
+
+  it('is there for who may write, and opens it at the open tab', async () => {
+    answers({ any: page('two', { mayArrange: true }) });
+    render(inHome(<DisplaysView tab="two" />));
+    await screen.findByText('Shelf of two');
+    fireEvent.click(offered());
+    expect(nav.push).toHaveBeenCalledWith('arrange', { tab: 'two' });
+  });
+
+  it('is not there for others, nor with a server that does not say', async () => {
+    for (const more of [{ mayArrange: false }, {}]) {
+      resetApiResourceCache();
+      answers({ any: page('one', more) });
+      const { unmount } = render(inHome(<DisplaysView />));
+      await screen.findByText('Shelf of one');
+      expect(offered()).toBeNull();
+      unmount();
+    }
+  });
+
+  it('with nothing on display it is where the first thing is put up', async () => {
+    answers({ any: page(null, { tabs: [], displays: [], mayArrange: true }) });
+    render(inHome(<DisplaysView />));
+    fireEvent.click(within(await screen.findByTestId('displays-empty')).getByRole('button', { name: 'Arrange what is on display' }));
+    expect(nav.push).toHaveBeenCalledWith('arrange', {});
+  });
+});
+
 describe('an opened shelf', () => {
   let ask;
   const many = Array.from({ length: 130 }, (_, i) => title(`t${i}`));

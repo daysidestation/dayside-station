@@ -26,7 +26,7 @@
  * - GET    /picks                       — "Something for now": today's picks, each with its reason
  *
  * On display (§2.9c), each answer within the caller's content limits:
- * - GET    /displays                    — one tab: { date, pending, tab, tabs, displays } (?tab=, else the first)
+ * - GET    /displays                    — one tab: { date, pending, tab, tabs, displays, mayArrange } (?tab=, else the first)
  * - GET    /displays/:id                — one display's titles, a page at a time (?skip=&take=&order=)
  * To arrange it: every answer has a `revision`, and every change names the one it was made from (else 409):
  * - GET    /display-tabs                — all tabs and displays, hidden and out of date too
@@ -96,12 +96,13 @@ function sendDomainError(res, error) {
  * @param {Object} [config.picks] - MediaPicksService
  * @param {Object} [config.displays] - DisplaysService
  * @param {Object} [config.arrangement] - DisplayArrangementService
+ * @param {(req: Object) => Promise<boolean>} [config.mayArrange] - whether this caller may use the changes below
  * @param {(householdId: string) => boolean} [config.householdExists] - unknown `?household=` → 404
  * @param {Object} [config.logger]
  * @returns {express.Router}
  */
 export function createMediaHouseRouter({ screenRegistry = null, routineCatalog = null, routineHistory = null,
-  screenPlayback = null, suggestions = null, picks = null, displays = null, arrangement = null, householdExists = null, logger = console } = {}) {
+  screenPlayback = null, suggestions = null, picks = null, displays = null, arrangement = null, mayArrange = async () => true, householdExists = null, logger = console } = {}) {
   const router = express.Router();
 
   // `?household=` must name a household: 404 before any service touches paths.
@@ -260,7 +261,8 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
   const onDisplay = requireService(displays, 'Displays');
 
   router.get('/displays', onDisplay, guarded(async (req, res) => {
-    res.json(await displays.page({ householdId: hid(req), tab: str(req.query.tab) }));
+    const page = await displays.page({ householdId: hid(req), tab: str(req.query.tab) });
+    res.json({ ...page, mayArrange: arrangement ? await mayArrange(req) : false });
   }));
 
   router.get('/displays/:id', onDisplay, guarded(async (req, res) => {

@@ -33,6 +33,13 @@ describe('the menu entry', () => {
     await says('true');
   });
 
+  it('is there with nothing on display for who may arrange: they put up the first', async () => {
+    api.mockResolvedValue({ ...nothing, mayArrange: true });
+    render(home());
+    await says('true');
+    expect(displaysVisit(JSON.stringify(['ada', null])).mayArrange()).toBe(true);
+  });
+
   it('holds its place from the first paint when it was there last time for this person, also when the read fails', async () => {
     api.mockResolvedValue(page());
     const first = render(home());

@@ -10,6 +10,8 @@ import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { StateMessage } from '@/lib/ui/states.jsx';
 import { useNav } from '../shell/NavProvider.jsx';
 import mediaLog from '../logging/mediaLog.js';
+import { arrangeAt } from './arrangeAddress.js';
+import { ArrangeNotices } from './ArrangeNotices.jsx';
 import { DisplayShelves, ShelvesShape, coversAtOnce, frameCodes } from './CoverShelf.jsx';
 import { DisplayTabs } from './DisplayTabs.jsx';
 import { useDisplaysVisit } from './DisplaysProvider.jsx';
@@ -45,6 +47,10 @@ function Page({ tab: addressed }) {
   useEffect(() => { if (shownTab) mediaLog.displaysShown({ tab: shownTab }); }, [shownTab]);
   useEffect(() => { if (outcome === 'failed') mediaLog.displaysFailed({ tab: asked }); }, [asked, outcome]);
 
+  // Known from the last visit, so the row of tabs keeps its width when the answer comes.
+  const mayArrange = page?.mayArrange ?? visit.mayArrange();
+  const arrange = mayArrange ? () => push(...arrangeAt(page?.tab)) : null;
+
   const panel = useRef(null);
   const coversOf = useCallback((other) => coversAtOnce(other.displays, panel.current?.clientWidth), []);
   const ids = useMemo(() => tabs.map(({ id }) => id), [tabs]);
@@ -62,11 +68,12 @@ function Page({ tab: addressed }) {
 
   return (
     <Tabs className="displays-view" data-testid="displays-view" unstyled keepMounted={false} value={open} onChange={pick}>
-      <DisplayTabs tabs={tabs} open={open} expected={visit.tabCount()} onReach={reach} />
+      <DisplayTabs tabs={tabs} open={open} expected={visit.tabCount()} onReach={reach} onArrange={arrange} />
       <Panel value={open} tabbed={tabs.length > 1} panelRef={panel}>
         <DataSlot name="what is on display" outcome={outcome} placeholder={Shape} onRetry={retry} refreshFailed={refreshFailed}
           empty={(
             <StateMessage state="empty" data-testid="displays-empty" title="Nothing is on display" detail="Shelves the household puts out stand here.">
+              {arrange && <Button density="compact" variant="secondary" onClick={arrange}>Arrange what is on display</Button>}
               <Button density="compact" variant="secondary" onClick={() => goToArea('catalog')}>Browse the catalog</Button>
             </StateMessage>
           )}>
@@ -77,6 +84,7 @@ function Page({ tab: addressed }) {
           )}
         </DataSlot>
       </Panel>
+      <ArrangeNotices visit={visit} />
     </Tabs>
   );
 }

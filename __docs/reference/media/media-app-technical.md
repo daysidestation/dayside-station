@@ -1876,7 +1876,8 @@ displays:
 No file is an empty page. A file that cannot be read, or is no displays file, keeps
 the last one read. What cannot be used in an entry is left out of that display or
 tab only, and logged with its id (`readableDisplays`); one id without a list is a
-list of one; a tab whose `hidden` is neither true nor false is hidden.
+list of one; a tab whose `hidden` is neither true nor false is hidden. The tab ids `shelf` and `arrange` are kept for
+addresses: a tab made by arranging never gets one, and one written by hand is shown and logged.
 
 **Reading it** (`media.read`, optional `?household=`):
 
@@ -1887,8 +1888,13 @@ display: `tab: null` and empty lists, `pending: false`.
 ```json
 { "date": "2026-01-05", "pending": false, "tab": "main", "tabs": [ { "id": "main", "name": "Main" } ],
   "displays": [ { "id": "winter", "name": "Winter films", "note": "Until 28 February", "total": 30,
-    "titles": [ { "id": "plex:10011", "title": "…", "type": "movie", "parentTitle": null, "art": { "url": "…", "shape": "tall" } } ] } ] }
+    "titles": [ { "id": "plex:10011", "title": "…", "type": "movie", "parentTitle": null, "art": { "url": "…", "shape": "tall" } } ] } ],
+  "mayArrange": true }
 ```
+
+`mayArrange`: this caller has `media.write`, asked of the access rules themselves
+(`5_composition/access/mayUse.mjs`), so the page offers Arrange only where a change is
+accepted. True for everyone while access rules are not enforced.
 
 `pending: true`: a source did not say in time what this caller may see. The shelves
 that are known are there; with none, `tab` is null and the lists are empty. Draw it
@@ -2019,14 +2025,29 @@ come from the server. A cover opens the title's page and never plays.
 | Waiting | The shape is drawn from the frames this tab had last time with the same measures, so nothing moves. Known shelves stay during a refresh (every 30 minutes) |
 | `pending` | Loading. Asked again after 1, 2, 4, 8, 15 and 30 s while the page is in sight; then failed, with Retry (`useAskAgain.js`) |
 | 404 or 501 (an older server) | Nothing on display: no menu entry, and the page says so |
+| Menu entry | There while something is on display, and always for who may arrange, so removing the last tab locks nobody out |
 | Order of reading (`useDisplays.js`) | The open tab and the covers within 200 px of the screen; then the other tabs' answers one by one; then, when the browser is idle and not told to save data, the covers of their first shelves. A tab someone points at goes first |
 | An opened shelf | 60 titles at a time, 800 px before the end. A last row that is not full waits for the next page. After `ORDER_CHANGED` it starts again from the first page. Back finds every page it had |
+
+**Arrange** (`browser/browse/ArrangeView.jsx`, address `?view=arrange&tab=`). Opened by the pencil at the end
+of the row of tabs, for who may (`mayArrange`).
+
+| Part | How |
+|---|---|
+| Tabs (`ArrangeTabs.jsx`) | All of them, hidden and out of date too, one open in its place. Which one is in the address (`arrangeAddress.js`) |
+| Order | Move up and Move down everywhere; from 768 px also grips to drag, by pointer or with space and the arrow keys (`ArrangeOrder.jsx`) |
+| Saving (`arranging.js`) | Each change at once, one after another, each from the newest `revision`. It is on the page from the start; the header says "Saving…" until it is saved. Then a notice with Undo |
+| Not saved | The change stays on the page and the notice says why, with Try again and Drop this change. Later changes wait for it. It outlasts the page, and is told on On display too; the browser asks before the window closes on it |
+| 409 `ARRANGEMENT_CHANGED` | The list is read again under the change, the notice says what the other person changed, and Try again makes the change on top of theirs. When its tab or display is gone there is only Drop |
+| An answer that was lost | Read again first: a change that did arrive is not made twice |
+| Names (`ArrangeFields.jsx`) | Saved on Enter, on leaving the field, or with the page. What is being typed stays through a refresh; without a name nothing is saved |
+| Dates (`arrangeDates.js`) | A day and month, or a feast. An offset set by hand in the file (`thanksgiving+1`) is kept and offered |
 
 Client log events: `displays.shown`, `displays.tab-picked`, `displays.shelf-opened`,
 `displays.title-opened`, `displays.order-changed` (info), `displays.load-failed` (warn).
 
-**Verified by:** `browser/browse/{shelfFit,CoverShelf,DisplaysView,DisplaysProvider}.test.*`,
-`tests/isolated/e2e/browser-platform/media-displays.runtime.test.mjs`,
+**Verified by:** `browser/browse/{shelfFit,CoverShelf,DisplaysView,DisplaysProvider,ArrangeView}.test.*`,
+`tests/isolated/e2e/browser-platform/{media-displays,media-arrange}.runtime.test.mjs`,
 `__app_modules/media/media-library/server/domain/displays.test.mjs`,
 `__app_modules/media/media-library/server/application/DisplaysService.test.mjs`,
 `__app_modules/media/media-library/server/adapters/persistence/YamlDisplaysDatastore.test.mjs`,

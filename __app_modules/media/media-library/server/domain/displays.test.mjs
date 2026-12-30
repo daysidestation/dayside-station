@@ -93,6 +93,12 @@ describe('readableDisplays: a file edited by hand', () => {
     expect(problems.map(({ id }) => id)).toEqual(['a', 'b', 'tab 3']);
     expect(read([], undefined).tabs).toBeNull();
   });
+
+  it('a tab with a word of the page’s own addresses as its id is still shown, and named', () => {
+    const { tabs, problems } = read([{ id: 'shelf', query: 'q' }], [{ id: 'shelf', displays: ['shelf'] }, { id: 'arrange' }, { id: 'a' }]);
+    expect(tabs.map(({ id }) => id)).toEqual(['shelf', 'arrange', 'a']);
+    expect(problems).toEqual(['shelf', 'arrange'].map((id) => ({ id, message: `id: "${id}" is a word of the page's own addresses, so choose another` })));
+  });
 });
 
 describe('tabsUp', () => {

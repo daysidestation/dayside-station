@@ -1,0 +1,82 @@
+// The server's side of Arrange for tests, in memory, with invented tabs and displays.
+export const title = (id, more = {}) => ({ id: `plex:${id}`, title: `Title ${id}`, type: 'movie', parentTitle: null, art: { url: null, shape: 'tall' }, ...more });
+
+const TABS = 'api/v1/media/display-tabs';
+const DISPLAYS = 'api/v1/media/displays';
+export const refused = (status, body) => Object.assign(new Error(`HTTP ${status}`), { status, body });
+
+const when = { up: null, now: true, until: null, from: null };
+const invented = () => ({
+  tabs: [
+    { id: 'one', name: 'One', hidden: false, ...when, displays: ['a', 'b', 'c'] },
+    { id: 'two', name: 'Two', hidden: false, ...when, up: { from: '11-15', to: 'epiphany' }, until: '2026-01-06', displays: ['b'] },
+    { id: 'three', name: 'Three', hidden: true, ...when, displays: [] },
+    { id: 'four', name: 'Four', hidden: false, up: { from: '06-01', to: '08-31' }, now: false, until: null, from: '2026-06-01', displays: ['c'] },
+  ],
+  displays: ['a', 'b', 'c', 'd'].map((id, i) => ({
+    id, name: `Display ${id.toUpperCase()}`, note: null, ...when, turn: 'never', rows: 1, lines: [{ line: { type: 'list', id: `plex:7${i}` }, words: 'Everything in the chosen lists', names: [`List ${id}`], count: 9 }],
+    pins: [`plex:${id}1`, `plex:${id}2`], leaveOut: [title(`${id}out`)], titles: Array.from({ length: 9 }, (_, n) => title(`${id}${n + 1}`)),
+  })),
+});
+
+export function arrangeServer(state = invented()) {
+  let n = 1;
+  const past = new Map();
+  const log = [];
+  const fail = [];
+  const copy = (value) => JSON.parse(JSON.stringify(value));
+  const revision = () => `r${n}`;
+  const overview = () => copy({
+    date: '2026-01-05', pending: false, revision: revision(), tabs: state.tabs,
+    displays: state.displays.map(({ id, name, up, now, until, from, titles }) => ({ id, name, up, now, until, from, total: titles.length, titles: titles.slice(0, 3) })),
+  });
+  const settings = (id, take = 60) => {
+    const { titles, ...display } = state.displays.find((each) => each.id === id);
+    return copy({ date: '2026-01-05', pending: false, revision: revision(), ...display, tabs: state.tabs.filter((tab) => tab.displays.includes(id)).map((tab) => tab.id), total: titles.length, titles: titles.slice(0, take) });
+  };
+  const change = (next) => { const was = state; n += 1; state = next; past.set(revision(), was); };
+  const put = (sent) => ({ ...state, tabs: sent.map((tab) => ({ hidden: false, displays: [], ...when, ...state.tabs.find(({ id }) => id === tab.id), id: tab.id ?? `made-${n}`, ...tab })) });
+  const display = (id, { revision: _, take, tabs, leaveOut, lines, ...sent }) => {
+    const was = state.displays.find((each) => each.id === id);
+    const known = [...was.titles, ...was.leaveOut];
+    const out = leaveOut ? leaveOut.map((each) => known.find((held) => held.id === each)) : was.leaveOut;
+    const pins = sent.pins ?? was.pins;
+    const all = known.filter((held) => !out.includes(held));
+    const titles = [...pins.map((pin) => all.find((held) => held.id === pin)), ...all.filter((held) => !pins.includes(held.id))];
+    return { ...state, displays: state.displays.map((each) => (each.id === id ? { ...was, ...sent, leaveOut: out, titles, lines: lines ? was.lines.filter(({ line }) => lines.some((kept) => JSON.stringify(kept) === JSON.stringify(line))) : was.lines } : each)) };
+  };
+
+  async function answer(address, data = {}, method = 'GET') {
+    const [path, query = ''] = address.split('#')[0].split('?');
+    if (method !== 'GET') log.push([method, path.replace('api/v1/media/', ''), copy(data)]);
+    if (method !== 'GET' && fail.length) { const error = fail.shift(); if (error) throw error; }
+    const from = data.revision ?? new URLSearchParams(query).get('revision');
+    if (path === `${TABS}/undo`) {
+      if (from !== revision() || !past.has(from)) throw refused(404, { code: 'NOTHING_TO_UNDO', error: 'There is nothing to undo any more' });
+      const was = past.get(from);
+      n += 1; state = was;
+      return overview();
+    }
+    if (method !== 'GET' && from !== revision()) throw refused(409, { code: 'ARRANGEMENT_CHANGED', error: 'Somebody else changed this in the meantime', revision: revision(), changed: server.changed });
+    if (path === TABS) { if (method === 'PUT') change(put(data.tabs)); return overview(); }
+    if (path === DISPLAYS && method === 'POST') {
+      change({
+        tabs: state.tabs.map((tab) => (data.tabs.includes(tab.id) ? { ...tab, displays: [...tab.displays, 'made'] } : tab)),
+        displays: [...state.displays, { id: 'made', name: data.name, note: null, ...when, turn: 'never', rows: 1, lines: [], pins: [], leaveOut: [], titles: [] }],
+      });
+      return settings('made');
+    }
+    const id = path.slice(DISPLAYS.length + 1).replace('/settings', '');
+    if (method === 'DELETE') { change({ tabs: state.tabs.map((tab) => ({ ...tab, displays: tab.displays.filter((each) => each !== id) })), displays: state.displays.filter((each) => each.id !== id) }); return overview(); }
+    if (!state.displays.some((each) => each.id === id)) throw refused(404, { code: 'DISPLAY_NOT_FOUND' });
+    if (method === 'PUT') { change(display(id, data)); return { ...settings(id, data.take), empty: [] }; }
+    return settings(id, Number(new URLSearchParams(query).get('take')) || 60);
+  }
+  const server = {
+    answer, log, fail, changed: null,
+    /** What somebody else does. */
+    elsewhere: (edit, changed) => { change(edit(copy(state))); server.changed = changed; },
+    tabs: () => state.tabs, displays: () => state.displays,
+  };
+  return server;
+}

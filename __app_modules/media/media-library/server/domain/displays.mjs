@@ -50,6 +50,9 @@ function uniqueById(list) {
   });
 }
 
+/** Words that stand where a tab's id does in the addresses of On display. */
+export const NOT_TAB_IDS = Object.freeze(['shelf', 'arrange']);
+
 /**
  * The household's file as the other rules need it. It is edited by hand: whatever
  * cannot be used is left out of the display or tab it stands in, and named. One id
@@ -95,6 +98,7 @@ export function readableDisplays({ tabs = null, displays = [] }) {
     return [{ ...entry, id, query, turn, name: text('name') ?? id, note: text('note'), pins: ids('pins'), leaveOut: ids('leaveOut') }];
   });
   const tab = one('tab', ({ entry, id, say, text, ids }) => {
+    if (NOT_TAB_IDS.includes(id)) say(`id: "${id}" is a word of the page's own addresses, so choose another`);
     const hidden = entry.hidden ?? false;
     if (typeof hidden !== 'boolean') say('hidden: not true or false, so it is hidden');
     return [{ ...entry, id, name: text('name') ?? id, hidden: hidden !== false, displays: ids('displays') }];

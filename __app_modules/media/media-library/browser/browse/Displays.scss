@@ -209,6 +209,27 @@
     }
   }
 }
+// Only for who may arrange: a pencil at the end of the row, with its word where there is room.
+.display-arrange {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 48px;
+  height: 44px;
+  margin-left: auto;
+  color: var(--media-text);
+  > span { display: none; }
+  @include tablet-up {
+    margin-bottom: 4px;
+    padding: 0 13px;
+    border: 1px solid var(--media-line);
+    border-radius: 3px;
+    font-weight: 600;
+    > span { display: inline; }
+  }
+}
 .displays-panel { min-width: 0; outline: 0; }
 
 // ---- One shelf opened ----

@@ -10,7 +10,7 @@
  */
 import { createHash } from 'node:crypto';
 import { activeSeason, anchorDay } from '#shared/calendar/seasonCalendar.mjs';
-import { ONLY_TAB, dateOf, dayOf, readableDisplays } from './displays.mjs';
+import { NOT_TAB_IDS, ONLY_TAB, dateOf, dayOf, readableDisplays } from './displays.mjs';
 
 const TURNS = ['never', 'daily', 'weekly'];
 const NAME_MAX = 60;
@@ -200,7 +200,7 @@ export function withTabList(raw, shown, sent, salt) {
   const entries = tabsIn(raw);
   const known = new Map(shown.tabs.map((tab) => [tab.id, tab]));
   const displays = new Set(shown.displays.map(({ id }) => id));
-  const taken = new Set(entries.map(idOf));
+  const taken = new Set([...NOT_TAB_IDS, ...entries.map(idOf)]);
   const own = new Map([...known.keys()].map((id) => [entryOf(entries, id), id]));
   const kept = new Map();
   const next = sent.map(({ id, ...changes }) => {

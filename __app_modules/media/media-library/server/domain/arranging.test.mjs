@@ -133,3 +133,8 @@ describe('two people at once', () => {
     ]);
   });
 });
+
+it('a new tab never gets a word of the page’s own addresses as its id', () => {
+  const made = withTabList({ tabs: [], displays: [] }, { tabs: [], displays: [] }, ['Shelf', 'Arrange'].map((name) => ({ id: null, name })), 's').tabs;
+  expect(made.map(({ id }) => id)).toEqual([expect.stringMatching(/^shelf-.+/), expect.stringMatching(/^arrange-.+/)]);
+});

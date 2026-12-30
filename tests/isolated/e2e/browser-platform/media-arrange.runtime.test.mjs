@@ -1,0 +1,93 @@
+// Arrange: tabs and displays put in order by pointer, keyboard and buttons, at a phone's,
+// a tablet's and a computer's width.
+import { expect, test } from '@playwright/test';
+import { arrangeServer } from '../../../../__app_modules/media/media-library/browser/browse/arrangeServer.fixture.mjs';
+import { serveHousehold } from './library-capture/worstCaseHousehold.fixture.mjs';
+
+test.use({ serviceWorkers: 'block' });
+
+const COMPUTER = [1440, 900];
+const SIZES = [[360, 780], [900, 1100], COMPUTER];
+const view = (page) => page.getByTestId('arrange-view');
+const tabs = (page) => page.locator('.arrange-tab__name');
+const standing = (page) => page.locator('.arrange-displays .arrange-display__name');
+const drag = (page, name) => page.getByRole('button', { name: `Drag ${name} to another place` });
+
+async function open(page, baseURL, [width, height], address = '/media?view=arrange&tab=one') {
+  const server = arrangeServer();
+  await page.setViewportSize({ width, height });
+  await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: false, onDisplay: true });
+  await page.route(/\/api\/v1\/media\/(display-tabs|displays\/[^/?]+)/, async (route) => {
+    const request = route.request();
+    const { pathname, search } = new URL(request.url());
+    try {
+      await route.fulfill({ json: await server.answer((pathname + search).slice(1), request.postDataJSON() ?? {}, request.method()) });
+    } catch (error) {
+      await route.fulfill({ status: error.status ?? 500, json: error.body ?? {} });
+    }
+  });
+  await page.goto(address);
+  return server;
+}
+
+for (const size of SIZES) {
+  test(`fits, and every control can be hit, at ${size[0]}px`, async ({ page, baseURL }) => {
+    await open(page, baseURL, size);
+    await expect(standing(page)).toHaveCount(3);
+    expect(await page.getByTestId('media-canvas').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    const small = await view(page).locator('button:not(.arrange-grip, .display-back), input, select').evaluateAll((all) => all
+      .map((el) => [el.getAttribute('aria-label') ?? el.textContent, Math.round(el.getBoundingClientRect().height)]).filter(([, height]) => height < 36));
+    expect(small).toEqual([]);
+    await expect(drag(page, 'One')).toHaveCount(size[0] < 768 ? 0 : 1);
+  });
+}
+
+test('a display and a tab are dragged with the pointer', async ({ page, baseURL }) => {
+  const server = await open(page, baseURL, COMPUTER);
+  const to = async (name, other) => {
+    const [from, over] = [await drag(page, name).boundingBox(), await drag(page, other).boundingBox()];
+    await page.mouse.move(from.x + 8, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 8, over.y + over.height / 2 + 6, { steps: 12 });
+    await page.mouse.up();
+  };
+  await to('Display A', 'Display C');
+  await expect(standing(page)).toHaveText(['Display B', 'Display C', 'Display A']);
+  await expect.poll(() => server.tabs()[0].displays).toEqual(['b', 'c', 'a']);
+  await to('Two', 'Three');
+  await expect(tabs(page)).toHaveText(['One', 'Three', 'Two', 'Four']);
+  await expect.poll(() => server.tabs().map(({ id }) => id)).toEqual(['one', 'three', 'two', 'four']);
+});
+
+test('the same by keyboard alone, and Escape leaves it where it was', async ({ page, baseURL }) => {
+  const server = await open(page, baseURL, COMPUTER);
+  await drag(page, 'Display A').focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByText('Display A is at 1 of 3.')).toBeAttached();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByText('Display A is at 2 of 3.')).toBeAttached();
+  await page.keyboard.press('Space');
+  await expect.poll(() => server.tabs()[0].displays).toEqual(['b', 'a', 'c']);
+  await expect(drag(page, 'Display A')).toBeFocused();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(standing(page)).toHaveText(['Display B', 'Display A', 'Display C']);
+  expect(server.log).toHaveLength(1);
+});
+
+test('a change stands through a reload, and Back leaves in one step however many tabs were opened', async ({ page, baseURL }) => {
+  await open(page, baseURL, [360, 780], '/media?view=displays');
+  await page.getByTestId('display-arrange').click();
+  await page.getByRole('button', { name: /^One 3 displays/ }).click();
+  await page.getByRole('button', { name: 'Move One down' }).click();
+  await expect(page.getByText('Moved One down')).toBeVisible();
+  // The notice stays until it is answered, and what it lies over can be scrolled clear of it.
+  await page.getByTestId('media-canvas').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await page.getByRole('button', { name: /^Four/ }).click();
+  await expect(page).toHaveURL(/tab=four/);
+  await page.reload();
+  await expect(tabs(page)).toHaveText(['Two', 'One', 'Three', 'Four']);
+  await page.getByTestId('arrange-back').click();
+  await expect(page.getByTestId('displays-view')).toBeVisible();
+});

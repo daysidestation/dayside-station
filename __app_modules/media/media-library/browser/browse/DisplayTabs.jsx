@@ -4,7 +4,9 @@
 // no row. Words on a line, no icons and no accent, so it never reads as the menu.
 import React, { useLayoutEffect, useRef } from 'react';
 import { Tabs } from '@mantine/core';
+import { IconPencil } from '@tabler/icons-react';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
+import { PlainButton } from '../shared/PlainButton.jsx';
 import { AREA_LABEL } from '../shell/navContext.js';
 
 const EDGE_PX = 4;
@@ -16,10 +18,10 @@ function markEdges(row) {
 }
 
 /**
- * @param {{tabs: Array<{id: string, name: string}>, open: string|null, expected?: number, onReach?: (id: string) => void}} props
- *   `expected`: how many tabs there were last time, while they are not known. Stands inside a Mantine `Tabs`.
+ * @param {{tabs: Array<{id: string, name: string}>, open: string|null, expected?: number, onReach?: (id: string) => void, onArrange?: (() => void)|null}} props
+ *   `expected`: how many tabs there were last time, while they are not known. `onArrange`: only for who may. Stands inside a Mantine `Tabs`.
  */
-export function DisplayTabs({ tabs, open, expected = 0, onReach }) {
+export function DisplayTabs({ tabs, open, expected = 0, onReach, onArrange = null }) {
   const row = useRef(null);
   const waiting = !tabs.length && expected > 1;
   const many = tabs.length > 1;
@@ -60,6 +62,11 @@ export function DisplayTabs({ tabs, open, expected = 0, onReach }) {
         <div className="display-tabs" aria-hidden="true">
           {Array.from({ length: expected }, (_, i) => <span key={i} className="display-tab"><SkeletonText width="5em" /></span>)}
         </div>
+      )}
+      {onArrange && (
+        <PlainButton className="display-arrange" data-testid="display-arrange" aria-label="Arrange" onClick={onArrange}>
+          <IconPencil size={20} stroke={1.6} aria-hidden /><span aria-hidden="true">Arrange</span>
+        </PlainButton>
       )}
     </div>
   );

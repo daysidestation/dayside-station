@@ -11,6 +11,7 @@ import { browserPreference } from '../../../../../frontend/src/lib/browserPrefer
 
 const BASE = 'api/v1/media/displays';
 export const PAGE_SIZE = 60;
+const ARRANGE = 'api/v1/media/display-tabs';
 /** The pauses before asking again while an answer is `pending`; after the last one it counts as failed. */
 export const ASK_AGAIN_MS = Object.freeze([1000, 2000, 4000, 8000, 15000, 30000]);
 
@@ -60,10 +61,17 @@ export function displaysVisit(person, key = '') {
     person,
     tabPath: (tab) => own(displaysPath(tab)),
     titlesPath: (id, page) => own(displayPath(id, page)),
+    /** Every tab and display, to arrange them. */
+    arrangePath: own(ARRANGE),
+    /** One display to arrange, with its first `take` titles. */
+    settingsPath: (id, take = PAGE_SIZE) => own(`${BASE}/${encodeURIComponent(id)}/settings?take=${take}`),
     nameOf: (id) => names.get(`${key}|${id}`) ?? null,
     keepName: (id, name) => { names.set(`${key}|${id}`, name); },
     on: () => read().on === true,
     keepOn: (on) => keep({ on }),
+    /** Whether they might arrange it: the entry has its place from the first paint. */
+    mayArrange: () => read().mayArrange === true,
+    keepMayArrange: (mayArrange) => keep({ mayArrange }),
     tab: (now) => { const { tab, day } = read(); return typeof tab === 'string' && day === localDay(now) ? tab : null; },
     keepTab: (tab, now) => keep({ tab, day: localDay(now) }),
     /** How many tabs there were. */

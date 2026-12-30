@@ -128,6 +128,13 @@ describe('reading', () => {
     expect(Object.keys(all.displays[0].titles[0])).toEqual(['id', 'title', 'type', 'parentTitle', 'art']);
   });
 
+  it('the page says whether the caller may arrange it', async () => {
+    expect((await call('get', '/displays')).body.mayArrange).toBe(true);
+    const displays = { page: async () => ({ tab: null }) };
+    const says = async (config) => (await request(express().use(createMediaHouseRouter({ displays, ...config }))).get('/displays')).body.mayArrange;
+    expect([await says({ arrangement: {}, mayArrange: async () => false }), await says({ arrangement: {} }), await says({})]).toEqual([false, true, false]);
+  });
+
   it('one display: its settings, lines with their names, and titles', async () => {
     const mixed = await settings('mixed');
     expect(mixed).toMatchObject({

@@ -1,0 +1,161 @@
+// browse/Arrange.scss
+// Arrange: the list of tabs, and beside it on a computer the display that is chosen.
+@use "../../../../../frontend/src/styles/breakpoints" as *;
+
+// Room under the last row, so a notice never covers what cannot be scrolled out from under it.
+.arrange-view { padding-bottom: 180px; }
+.arrange-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  margin-bottom: 4px;
+}
+.arrange-facts {
+  color: var(--media-muted);
+  font-size: 0.875rem;
+  &[data-problem] { color: var(--ds-danger); }
+}
+.arrange-parts { min-width: 0; @include tablet-up { max-width: 640px; } }
+
+// ---- The tabs ----
+.arrange-tabs, .arrange-displays, .arrange-others { margin: 0; padding: 0; list-style: none; }
+.arrange-tab { border-bottom: 1px solid var(--media-line); background: var(--media-ink); }
+.arrange-tab__head { display: flex; align-items: center; gap: 10px; }
+.arrange-tab__open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 56px;
+  color: var(--media-text);
+  text-align: left;
+  .arrange-facts { flex: none; margin-left: auto; }
+  svg { flex: none; color: var(--ds-text-low); }
+}
+.arrange-tab__name {
+  min-width: 0;
+  overflow: hidden;
+  font: 600 1.0625rem/1.35 var(--ds-font-heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.arrange-tab__in { padding-bottom: 8px; @include tablet-up { padding-left: 28px; } }
+.arrange-tab__set { display: grid; gap: 6px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--media-line); }
+.arrange-tab__acts { display: flex; flex-wrap: wrap; gap: 0 20px; > :last-child { margin-left: auto; } }
+[data-dragging] { position: relative; z-index: 2; opacity: 0.85; }
+
+.arrange-grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  min-height: 44px;
+  color: var(--ds-text-low);
+  cursor: grab;
+  touch-action: none;
+  &:hover { color: var(--media-text); }
+  &:disabled { cursor: default; opacity: 0.4; }
+}
+
+// ---- The displays of a tab ----
+.arrange-display {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 3px;
+  background: var(--media-ink);
+  &[data-selected] { background: var(--media-surface); }
+}
+.arrange-display__open {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 90px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 60px;
+  color: var(--media-text);
+  text-align: left;
+}
+.arrange-display__words { display: grid; min-width: 0; > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+@media (hover: hover) {
+  button.arrange-display__open:hover .arrange-display__name, .arrange-tab__open:hover .arrange-tab__name {
+    text-decoration: underline;
+    text-decoration-color: var(--ds-text-low);
+    text-underline-offset: 3px;
+  }
+}
+.arrange-minis {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 44px;
+  overflow: hidden;
+  border-bottom: 2px solid var(--media-line);
+  > span { flex: none; height: 42px; background: var(--media-surface); }
+  img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: bottom; }
+}
+.arrange-more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--media-muted);
+  &:hover { color: var(--media-text); }
+}
+.arrange-menu-note { display: block; color: var(--media-muted); font-size: 0.8125rem; }
+
+// ---- Words that act, and fields ----
+.arrange-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--media-muted);
+  font-weight: 500;
+  &:hover { color: var(--media-text); }
+  &[aria-disabled='true'] { color: var(--ds-text-low); cursor: default; opacity: 0.6; }
+}
+.arrange-tab__in > .arrange-act { color: var(--media-text); }
+.arrange-add-tab { margin-top: 14px; .ds-touch__label { display: inline-flex; align-items: center; gap: 8px; } }
+
+.arrange-field { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.arrange-field[data-wide] { align-items: flex-start; > .arrange-field__name { padding-top: 12px; } }
+.arrange-field__name { flex: none; width: 80px; color: var(--media-muted); font-size: 0.875rem; }
+.arrange-field__held { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.arrange-field__why { flex-basis: 100%; color: var(--ds-danger); font-size: 0.875rem; }
+.arrange-input, .arrange-select.ds-select {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--media-control-line);
+  border-radius: 3px;
+  background: var(--media-surface);
+  color: var(--media-text);
+  font: inherit;
+  font-size: 1rem;
+}
+.arrange-input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  max-width: 320px;
+  &:focus-visible { outline: 2px solid var(--media-accent); outline-offset: 1px; }
+}
+.arrange-day { display: inline-flex; align-items: center; gap: 6px; }
+.arrange-day__name { min-width: 2.4em; color: var(--media-muted); font-size: 0.875rem; }
+
+// ---- What is added in a sheet ----
+.arrange-new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding-bottom: 14px;
+  > label { flex-basis: 100%; color: var(--media-muted); font-size: 0.875rem; }
+  > .arrange-input { flex: 1; width: auto; }
+}
+.arrange-others { border-top: 1px solid var(--media-line); padding-top: 6px; }
