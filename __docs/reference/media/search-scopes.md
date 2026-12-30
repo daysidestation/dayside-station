@@ -70,13 +70,22 @@ filters them out. For Plex scopes, omit `capability=playable` and rely on
 
 - On load, the app fetches the scope config, flattens parents and children
   into one lookup tree, and tracks a single current scope key.
-- The scope selector lives **in the search bar** as tappable chips
-  (`ScopeChips.jsx`): top-level scopes render as a chip row, and tapping a
+- The scope selector belongs to an **open search**, as filter pills
+  (`ScopeChips.jsx`): the first row of the list that opens under the header's
+  box, wrapping so that every one is in sight, or the row under the box in the
+  phone's full-screen search, which scrolls sideways. At rest the header holds
+  none (owner ruling 2026-12-29: there they read as page links). Top-level scopes render as a chip row, and tapping a
   parent with children expands a second row of its children inline. A parent
   chip is itself selectable (in addition to expanding) only when it carries
-  its own `params`; a grouping-only parent just reveals its children. Grouping
+  its own `params`; a grouping-only parent just reveals its children. The row
+  starts with the parent's name ("Music:"). A parent that holds the chosen scope
+  is open and stays open, so the chosen scope is always in sight. Grouping
   parents announce their expanded state, while selectable scopes announce
   their selected state.
+- In the header's search, Tab in the box goes to the first filter and Tab past
+  the last leaves the search; an arrow in the filters goes back to the box and
+  moves through the results. A press on a filter keeps the box's focus, so the
+  list stays open.
 - Selecting any scope (parent-with-params or leaf) applies its `params` to
   every subsequent search request.
 - **A scope belongs to the words it was picked for.** Emptying the search box
@@ -88,7 +97,8 @@ filters them out. For Plex scopes, omit `capability=playable` and rely on
   already in the box. The search surfaces report the box's words to
   `SearchProvider.noteSearchWords(text)` (the desktop box through
   `ContentCombobox`'s `onSearchTextChange`). While a scope other than All is on,
-  the box's placeholder names it ("Search Music…") and the chosen chip is
+  the box's placeholder names it ("Search Music…"), with words in the
+  header's box the name stands at its right end, its list open or closed (a box too short for both, with large text, keeps the words), and the chosen chip is
   scrolled into view. Why: the desktop box lives as long as the page, so a Music scope
   left on overnight would make the next film search find nothing.
 - **A scope that finds nothing, or very little, looks elsewhere.** When a picked

@@ -17,6 +17,7 @@ import {
   IconAlertTriangle,
   IconMoon,
 } from '@tabler/icons-react';
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { useSessionController } from "../controller/useSessionController.js";
 import { usePlaybackPosition } from "../controller/usePlaybackPosition.js";
 import { useNav } from "./NavProvider.jsx";
@@ -183,7 +184,7 @@ export function MiniPlayer() {
         </Button>
       ) : (
         displayItem.thumbnail && (
-          <img className="mini-player-thumb" src={normalizeImageUrl(displayItem.thumbnail)} alt="" loading="lazy" />
+          <ArtFrame alone item={displayItem} className="mini-player-thumb" />
         )
       )}
       <Button bare

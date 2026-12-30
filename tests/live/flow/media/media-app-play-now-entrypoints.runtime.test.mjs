@@ -31,7 +31,7 @@ async function prepareQueuedArrival({ context, sender }) {
 
   // A real local play naturally records Arrival in local Recents before the
   // virtual receiver is aimed; the test never seeds app storage.
-  const search = sender.getByRole('textbox', { name: 'Search media…' });
+  const search = sender.getByRole('textbox', { name: 'Search the library…' });
   await search.fill('arrival');
   await playResultHere(sender, sender.getByTestId('combobox-option-plex:55854'));
   const localVideo = sender.locator('.video-player video');

@@ -40,7 +40,7 @@ const music = {...fixtures.activities['media.playback'].valid,primary:false};
 const video = {...music,id:'video',parentId:'w',payload:{...music.payload,sessionId:'video'}};
 const studio = {...fixtures.activities['piano.studio'].valid,contexts:[{schema:'future',version:1,payload:{}}]};
 function house(store,activities,devices=[{id:'tv',state:'playing'}]) {
-  return <MantineProvider><FleetContext.Provider value={{store,devices,activities,connected:true}}>
+  return <MantineProvider><FleetContext.Provider value={{store,devices,activities,connection:'connected',registry:{loaded:true},statesSettled:true}}>
     <FleetIndicator/><FleetView/>
   </FleetContext.Provider></MantineProvider>;
 }

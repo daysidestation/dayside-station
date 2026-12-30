@@ -3,9 +3,8 @@ import { PlexContentFacts } from './plexContentFacts.mjs';
 import imageSize from 'image-size';
 import { plexFileVersion } from './plexFileVersion.mjs';
 import { plexMediaFacts, plexDefaultKind } from './plexMediaFacts.mjs';
+import { plexRows } from './plexRows.mjs';
 import { libraryKindsMap, configuredLibraryKind, kindFromLabels, kindLabelIn } from '../../../domain/media/mediaKinds.mjs';
-import { ListableItem } from "../../../domain/capabilities/Listable.mjs";
-import { PlayableItem } from "../../../domain/capabilities/Playable.mjs";
 import { ContentCategory } from "../../../domain/value-objects/ContentCategory.mjs";
 import { PlexGenreSearch } from "./PlexGenreSearch.mjs";
 import { singularize } from "../../../domain/services/RelevanceScoringService.mjs";
@@ -357,7 +356,7 @@ function recentlyAddedCollection(item) {
   if (item.type === 'track' && item.parentRatingKey) {
     return { key: item.parentRatingKey, type: 'album', title: item.parentTitle, thumb: item.parentThumb || item.thumb };
   }
-  return { key: item.ratingKey, type: item.type, title: item.title, thumb: plexArtPath(item) };
+  return { ...item, key: item.ratingKey, thumb: plexArtPath(item) };
 }
 
 /**
@@ -925,7 +924,7 @@ export class PlexAdapter {
       const reportedTotal = Number(container.totalSize);
       const filterTitle = await this.#filterTitle(localId);
 
-      return new ListableItem({
+      return this._rows.listable(null, {
         id: `plex:${localId}`,
         source: 'plex',
         localId,
@@ -1336,7 +1335,7 @@ export class PlexAdapter {
     let localId = entry.fastKey.replace(/^\//, '');
     if (/[?&]decade=/.test(localId) && !/[?&]sort=/.test(localId)) localId += '&sort=year';
     const sectionId = /^library\/sections\/(\d+)\//.exec(localId)?.[1] ?? null;
-    return new ListableItem({
+    return this._rows.listable(entry, {
       id: `plex:${localId}`,
       source: 'plex',
       localId,
@@ -1529,7 +1528,7 @@ export class PlexAdapter {
   _toLibrarySectionItem(section) {
     const localId = `library/sections/${section.key}/all`;
     const thumbPath = section.composite || section.thumb || section.art;
-    return new ListableItem({
+    return this._rows.listable(section, {
       id: `plex:${localId}`,
       source: 'plex',
       localId,
@@ -1617,7 +1616,7 @@ export class PlexAdapter {
 
     const merged = this.#curriculumMerge(item);
     if (merged?.piano) metadata.piano = merged.piano;
-    return new ListableItem({
+    return this._rows.listable(item, {
       id: `plex:${id}`,
       source: 'plex',
       localId: String(id),
@@ -1690,7 +1689,7 @@ export class PlexAdapter {
 
       const mergedC = this.#curriculumMerge(item);
       if (mergedC?.piano) containerMetadata.piano = mergedC.piano;
-      return new ListableItem({
+      return this._rows.listable(item, {
         id: `plex:${item.ratingKey}`,
         source: 'plex',
         localId: String(item.ratingKey),
@@ -1845,7 +1844,7 @@ export class PlexAdapter {
     const directPart = isVideo && canDirectPlayH264(item)
       && typeof partKey === 'string' && partKey.startsWith('/') && !partKey.startsWith('//')
       ? partKey : null;
-    return new PlayableItem({
+    return this._rows.playable(item, {
       id: `plex:${item.ratingKey}`,
       source: 'plex',
       localId: String(item.ratingKey),
@@ -3684,6 +3683,11 @@ export class PlexAdapter {
     return !libraryIds.every((id) => types.has(String(id)) && types.get(String(id)) !== 'show');
   }
 
+  /** Every row is made through this: it says the shape of the picture (plexRows.mjs). */
+  get _rows() {
+    return plexRows({ sectionType: (id) => this.#knownSectionTypes()?.get(id) });
+  }
+
   /** Cached section id -> type, or null while unknown (a refresh starts in the background). */
   #knownSectionTypes() {
     const now = this.#clock();
@@ -3857,7 +3861,7 @@ export class PlexAdapter {
     const thumbnail = thumbPath ? `${this.proxyPath}${thumbPath}` : null;
     const isContainer = ['show', 'artist', 'album', 'collection', 'season'].includes(item.type);
 
-    return new ListableItem({
+    return this._rows.listable(item, {
       id: `plex:${item.ratingKey}`,
       source: 'plex',
       localId: String(item.ratingKey),
@@ -3874,8 +3878,6 @@ export class PlexAdapter {
         category: this.#mapTypeToCategory(item.type),
         year: item.year || null,
         librarySectionTitle: item.librarySectionTitle || null,
-        ...(item.type === 'collection' && this.#knownSectionTypes()?.get(String(item.librarySectionID))
-          ? { librarySectionType: this.#knownSectionTypes().get(String(item.librarySectionID)) } : {}),
         childCount: item.leafCount || item.childCount || 0
       }
     });
@@ -3892,7 +3894,7 @@ export class PlexAdapter {
   }
 
   #genreItem({ localId, title, size, section, synonym = false }) {
-    return new ListableItem({
+    return this._rows.listable(null, {
       id: `plex:${localId}`,
       source: 'plex',
       localId,
@@ -3926,7 +3928,7 @@ export class PlexAdapter {
    */
   _hubResultToTrackItem(item) {
     const thumbPath = item.thumb || item.parentThumb || item.grandparentThumb;
-    return new PlayableItem({
+    return this._rows.playable(item, {
       id: `plex:${item.ratingKey}`,
       source: 'plex',
       localId: String(item.ratingKey),
@@ -3964,7 +3966,7 @@ export class PlexAdapter {
    */
   _hubResultToEpisodeItem(item) {
     const thumbPath = item.thumb || item.grandparentThumb || item.parentThumb;
-    return new PlayableItem({
+    return this._rows.playable(item, {
       id: `plex:${item.ratingKey}`,
       source: 'plex',
       localId: String(item.ratingKey),
@@ -3998,7 +4000,7 @@ export class PlexAdapter {
 
       return playlists
         .filter(p => andFold(p.title).includes(andFold(searchLower)))
-        .map(p => new ListableItem({
+        .map(p => this._rows.listable(p, {
           id: `plex:${p.ratingKey}`,
           source: 'plex',
           title: p.title,
@@ -4066,6 +4068,7 @@ export class PlexAdapter {
           id: match.ratingKey,
           title: match.title,
           type: 'collection',
+          subtype: match.subtype || null,
           thumb: match.thumb || null,
           composite: match.composite || null,
           childCount: match.childCount || null,
@@ -4113,7 +4116,7 @@ export class PlexAdapter {
 
           const matching = collections
             .filter(c => c.title?.toLowerCase().includes(searchLower))
-            .map(c => new ListableItem({
+            .map(c => this._rows.listable({ ...c, type: 'collection', subtype: c.subtype ?? section.type }, {
               id: `plex:${c.ratingKey}`,
               source: 'plex',
               title: c.title,
@@ -4233,7 +4236,7 @@ export class PlexAdapter {
       if (!collection.key) continue;
       const prev = byKey.get(collection.key);
       if (prev && Date.parse(prev.addedAt) >= Date.parse(addedAt)) continue;
-      byKey.set(collection.key, {
+      byKey.set(collection.key, this._rows.plain(collection, {
         id: `plex:${collection.key}`,
         type: collection.type ?? null,
         title: collection.title ?? item.title ?? null,
@@ -4241,7 +4244,7 @@ export class PlexAdapter {
         addedAt,
         latestId: `plex:${item.ratingKey}`,
         latestTitle: item.title ?? null,
-      });
+      }));
     }
     return [...byKey.values()]
       .sort((a, b) => Date.parse(b.addedAt) - Date.parse(a.addedAt))
@@ -4278,13 +4281,13 @@ export class PlexAdapter {
         if (item.type !== 'movie' && item.type !== 'show') continue;
         if (item.type === 'show' && Number(item.viewedLeafCount) > 0) continue;
         if (item.type === 'movie' && (Number(item.viewCount) > 0 || Number(item.viewOffset) > 0)) continue;
-        out.push({
+        out.push(this._rows.plain(item, {
           id: `plex:${item.ratingKey}`,
           type: item.type,
           title: item.title ?? null,
           thumbnail: item.thumb ? `${this.proxyPath}${item.thumb}` : null,
           addedAt: plexAddedAt(item),
-        });
+        }));
       }
     }
     return { items: out, failed: failed.length ? failed : null };
@@ -4336,7 +4339,7 @@ export class PlexAdapter {
             const fullItem = fullMeta?.MediaContainer?.Metadata?.[0];
             const itemLabels = this._extractLabels(fullItem?.Label || item.Label);
 
-            matchingItems.push({
+            matchingItems.push(this._rows.plain(item, {
               id: `plex:${item.ratingKey}`,
               source: 'plex',
               localId: String(item.ratingKey),
@@ -4348,7 +4351,7 @@ export class PlexAdapter {
               matchedLabels: [labelName.toLowerCase()],
               childCount: item.leafCount || item.childCount || 0,
               librarySectionTitle: item.librarySectionTitle || section.title
-            });
+            }));
 
             if (matchingItems.length >= limit) break;
           }

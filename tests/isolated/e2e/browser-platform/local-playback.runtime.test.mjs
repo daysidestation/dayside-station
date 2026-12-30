@@ -86,7 +86,7 @@ test.describe('Feed mini player coarse-pointer controls', () => {
 test('Media Start fresh forgets a Play URL only after a full reset', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 850 });
   await page.routeWebSocket('**/ws', () => {});
-  const playUrl = '/media?play=plex%3A42';
+  const playUrl = '/library?play=plex%3A42';
   const token = () => page.evaluate(() => localStorage.getItem('media-app.url-command-token'));
   await page.goto(playUrl);
   await originalClock(page);

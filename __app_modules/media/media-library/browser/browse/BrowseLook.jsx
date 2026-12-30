@@ -5,11 +5,11 @@
 // page. A row that is a text to sing or read (a hymn) shows its first verse
 // in place of a picture every row shares. The list beside it stays a list of
 // names; nothing here plays.
-import React, { useState } from 'react';
+import React from 'react';
 import { useDebouncedValue } from '@mantine/hooks';
 import { IconChevronRight } from '@tabler/icons-react';
-import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { useContentInfo } from "./useContentInfo.js";
 
 // A verse is shown to this many lines.
@@ -40,30 +40,19 @@ export function lookDetails(row) {
  * @param {string|null} [props.about]  what it is about
  * @param {boolean} [props.container]  it opens as a page of its own rows
  * @param {boolean} [props.shared]     its picture is the one every row (and the header) has
- * @param {React.ComponentType} [props.Icon]   the icon of its kind, shown where a picture will not load
+ * @param {React.ComponentType} [props.Icon]   the icon of its kind, shown until its picture arrives, or where it will not load
  * @param {() => void} props.onOpen
  */
 export function BrowseLook({ row, title, facts, place = null, about = null, container = false, shared = false, Icon = null, onOpen }) {
-  const shape = row?.art?.shape === 'tall' || row?.art?.shape === 'landscape' ? row.art.shape : 'square';
   // Only a text has more to read than its row; wait for the pointer to rest before asking.
   const id = row?.metadata?.textKind ? String(row.id ?? row.itemId ?? '') : null;
   const [settledId] = useDebouncedValue(id, 150);
   const { info } = useContentInfo(settledId && settledId === id ? settledId : null);
   const verse = id && info && String(info.id ?? info.contentId) === id ? firstVerse(info) : null;
   const details = lookDetails(row);
-  const [failed, setFailed] = useState(null);
-  const pictureFailed = !!row?.thumbnail && failed === row.thumbnail;
   return (
     <aside className="browse-look" aria-label={`About ${title}`} data-testid="browse-look">
-      {/* Keyed by its address: the last row's picture never sits over this row's name while this one loads. */}
-      {row?.thumbnail && !shared && !pictureFailed && (
-        <img key={row.thumbnail} className={`browse-look__art browse-look__art--${shape}`} src={normalizeImageUrl(row.thumbnail)} alt=""
-          onError={() => setFailed(row.thumbnail)} />
-      )}
-      {/* A picture that will not load: the icon of its kind, in the picture's place. */}
-      {pictureFailed && !shared && Icon && (
-        <span className={`browse-look__art browse-look__art--${shape} browse-look__art--icon`} data-testid="browse-look-art-missing" aria-hidden="true"><Icon size={40} stroke={1.4} /></span>
-      )}
+      {row?.thumbnail && !shared && <ArtFrame alone item={row} icon={Icon} iconSize={40} className="browse-look__art" testId="browse-look-art" />}
       <div className="browse-look__head">
         {place && <p className="browse-look__place">{place}</p>}
         <h2 className="browse-look__title" data-testid="browse-look-title">{title}</h2>

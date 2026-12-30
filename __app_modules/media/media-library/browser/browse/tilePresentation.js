@@ -1,34 +1,11 @@
 // frontend/src/modules/Media/browse/tilePresentation.js
 // Pure presentation rules for the picture tiles on Home, in browse grids and in
-// search results that use cards. No React, no fetch.
+// search results that use cards. No React, no fetch. The shape of a tile's
+// picture is the server's to say: see artShape.js.
 //
-//   - Art first, aspect by kind: stills (video / episode / clip) are 16:9,
-//     posters (film, show, book, audiobook) 2:3, music (album / playlist /
-//     track) 1:1. An unknown type falls back to 16:9.
 //   - A date-named file ("20261005", "2026-10-05") never shows as a bare date:
 //     it reads "<where it came from> · <short date>".
 //   - Editions of one thing in a row ("Persuasion" ×4) collapse to one tile.
-
-const WIDE = 'wide';
-const POSTER = 'poster';
-const SQUARE = 'square';
-
-const KIND_BY_TYPE = {
-  video: WIDE, episode: WIDE, clip: WIDE, short: WIDE, recording: WIDE, photo: WIDE, slideshow: WIDE,
-  movie: POSTER, film: POSTER, show: POSTER, series: POSTER, season: POSTER, book: POSTER, audiobook: POSTER,
-  album: SQUARE, artist: SQUARE, track: SQUARE, song: SQUARE, playlist: SQUARE, audio: SQUARE, music: SQUARE, podcast: SQUARE,
-};
-
-/** The art's shape for an item's type: 'wide' (16:9), 'poster' (2:3), 'square' (1:1). */
-export function tileKind(item) {
-  const type = String(item?.type ?? item?.mediaType ?? '').toLowerCase();
-  return KIND_BY_TYPE[type] ?? WIDE;
-}
-
-/** The CSS aspect-ratio for a tile kind. */
-export function aspectFor(kind) {
-  return kind === POSTER ? '2 / 3' : kind === SQUARE ? '1 / 1' : '16 / 9';
-}
 
 const COMPACT_DATE = /^(\d{4})(\d{2})(\d{2})(?:[T_-]?\d{4,6})?$/;
 const ISO_DATE = /^(\d{4})[-._](\d{2})[-._](\d{2})(?:[T _-]\d{2}[:._]?\d{2}(?:[:._]?\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;

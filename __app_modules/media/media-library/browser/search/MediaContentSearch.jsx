@@ -12,7 +12,9 @@
 // leave for Plex Web to find an episode id.
 //
 // Scope chips (ScopeChips.jsx, from SearchProvider's context) narrow the
-// search sources via ContentCombobox's searchParams passthrough.
+// search sources via ContentCombobox's searchParams passthrough. They are the
+// first row of the open list, never in the header at rest: there they read as
+// page links (owner ruling 2026-12-29).
 //
 // Task 14 (spec D6): the same ONE tap grammar as SearchMode's mobile list.
 // Row tap already routes through useContentDispatch's dispatch() (leaf ->
@@ -24,11 +26,14 @@
 // leaf ⋯ respectively, wired to the exact same playContainerAsQueue /
 // dispatch plumbing SearchMode uses (Details opens the info view from search).
 import { classifyZoom } from '../../../../../__capabilities/device-dispatch/shared/zoomInvite.mjs';
+import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { usePastedInvite } from './link/usePastedInvite.jsx';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ContentCombobox } from "../../../../../__capabilities/content-catalog/browser/picker.mjs";
 import { useSearchContext } from "./useSearchContext.js";
 import { ScopeChips } from "./ScopeChips.jsx";
+import { useRailEdge } from "./useRailEdge.js";
 import { useContentDispatch } from "./useContentDispatch.js";
 import { containerLaunch } from "../lib/mediaPlayContext.js";
 import { useDestinationInteraction } from "../cast/destinationInteraction.js";
@@ -57,6 +62,7 @@ import "./Search.scss";
 export function MediaContentSearch({ inputRef: suppliedInputRef }) {
   const ownInputRef = useRef(null);
   const inputRef = suppliedInputRef ?? ownInputRef;
+  const railEdge = useRailEdge();
   // How the last pick was made, for the log: Enter in the box, else a tap.
   const viaRef = useRef('tap');
   const [oneShotAction, setOneShotAction] = useState(null);
@@ -266,82 +272,86 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
   return (
     <div data-testid="media-search-bar" className="media-search-bar">
       <ItemDestinationPicker action={oneShotAction} onClose={() => setOneShotAction(null)} />
-      <div className="media-search-controls">
-        <ScopeChips />
-        <div
-          className="media-search-input-wrap"
-          {...invite.handlers}
-          onKeyDownCapture={(e) => {
-            // Alt+↓ in the box opens the destination list (before the
-            // combobox reads ↓ as a move through the results).
-            if (e.key === 'ArrowDown' && e.altKey && e.target?.tagName === 'INPUT') {
-              e.preventDefault();
-              e.stopPropagation();
-              openDestinationList?.();
-              return;
-            }
-            viaRef.current = e.key === 'Enter' ? 'enter' : 'tap';
-          }}
-          onPointerDownCapture={() => { viaRef.current = 'tap'; }}
-          // The words for the link lookup are read in the BUBBLE phase, after
-          // the box's own onChange. Never onInputCapture: a state change there
-          // flushes (a microtask between capture and bubble on a real
-          // keystroke) and re-renders the controlled box with its old value
-          // before its onChange runs, so React sees no change and the key is
-          // lost — "silly" typed left "l" in the box (2026-11-28).
-          onInput={(e) => { if (e.target?.tagName === 'INPUT' && classifyZoom(e.target.value).kind === 'other') setBoxText(e.target.value ?? ''); }}
-        >
-          {invite.result || <ContentCombobox
-            inputRef={inputRef}
-            value=""
-            onChange={handleChange}
-            onPlayAll={handlePlayAll}
-            onMore={handleMore}
-            onAction={({ kind, item }) => handleMore(kind, item)}
-            transformResults={transformResults}
-            // Smart long lists: the first eight (habit-ranked), then Show all N.
-            collapseAt={SEARCH_RESULTS_SHOWN}
-            onShowAll={(counts) => mediaLog.listMoreExpanded({ surface: 'search', ...counts })}
-            resultExtraActions={extraActions}
-            resultRowLabels={rowLabels}
-            // The box names the scope it searches while one other than All is on.
-            placeholder={wholeCatalog || !currentScope?.label ? 'Search the library…' : `Search ${currentScope.label}…`}
-            selectContainers
-            quietErrors
-            searchParams={currentScope?.params ?? ''}
-            // D5: scopes[0] is the catalog-wide ("All") scope by convention
-            // (SearchProvider seeds currentScopeKey from it and resetScope()
-            // returns to it). A scope chip is the person's choice, so an empty
-            // scoped search is offered the wider search ("Search everything")
-            // rather than widened for them (2026-11-27). scopeKey/scopeLabel
-            // are for observability and for naming the scope.
-            fallbackSearchParams={scopes[0]?.params ?? ''}
-            widenOnEmpty="offer"
-            crossScopeOnEmpty
-            describeCrossScope={describeCrossScope}
-            crossScopeTitle={crossScopeHeading}
-            onSearchTextChange={onSearchTextChange}
-            idle={idle}
-            scopeKey={currentScopeKey}
-            scopeLabel={currentScope?.label ?? null}
-            logApp="media"
-            dropdownClassName="media-search-dropdown"
-            appResults
-            allowFreeform={false}
-            retainQueryOnEscape
-            // The box keeps its words and results when the list closes for any
-            // reason (clicking away, opening a result): going back to the same
-            // search is the common case. ✕ clears it.
-            retainQueryOnClose
-            // No retainPlayableSelection: picking a playable row OPENS it (its
-            // detail page), so the list closes like any navigation does.
-            // No scope reset on close: the kept query keeps its scope too, so the
-            // results shown on reopen are the ones it found.
-            // A one-shot Play on… / Add on… picker is a destination choice made FOR this search: its
-            // modal takes focus, which must not read as leaving the search (FIND.1a/AC5).
-            destinationInteractionActive={destinationInteractionActive || oneShotAction !== null}
-          />}
-        </div>
+      <div
+        className="media-search-input-wrap"
+        {...invite.handlers}
+        onKeyDownCapture={(e) => {
+          // Alt+↓ in the box opens the destination list (before the
+          // combobox reads ↓ as a move through the results).
+          if (e.key === 'ArrowDown' && e.altKey && e.target?.tagName === 'INPUT') {
+            e.preventDefault();
+            e.stopPropagation();
+            openDestinationList?.();
+            return;
+          }
+          viaRef.current = e.key === 'Enter' ? 'enter' : 'tap';
+        }}
+        onPointerDownCapture={() => { viaRef.current = 'tap'; }}
+        // The words for the link lookup are read in the BUBBLE phase, after
+        // the box's own onChange. Never onInputCapture: a state change there
+        // flushes (a microtask between capture and bubble on a real
+        // keystroke) and re-renders the controlled box with its old value
+        // before its onChange runs, so React sees no change and the key is
+        // lost — "silly" typed left "l" in the box (2026-11-28).
+        onInput={(e) => { if (e.target?.tagName === 'INPUT' && classifyZoom(e.target.value).kind === 'other') setBoxText(e.target.value ?? ''); }}
+      >
+        {invite.result || <ContentCombobox
+          inputRef={inputRef}
+          value=""
+          onChange={handleChange}
+          onPlayAll={handlePlayAll}
+          onMore={handleMore}
+          onAction={({ kind, item }) => handleMore(kind, item)}
+          transformResults={transformResults}
+          // Smart long lists: the first eight (habit-ranked), then Show all N.
+          collapseAt={SEARCH_RESULTS_SHOWN}
+          onShowAll={(counts) => mediaLog.listMoreExpanded({ surface: 'search', ...counts })}
+          resultExtraActions={extraActions}
+          resultRowLabels={rowLabels}
+          renderArt={(item, Icon) => <ArtFrame item={item.thumbnail || !item.imageUrl ? item : { ...item, thumbnail: item.imageUrl }} icon={Icon} iconSize={16} />}
+          // Always square: a source that answers later must not resize the rows on screen.
+          renderArtSet={(items, rows) => <ArtCollection frame="square" items={items} className="media-search-art">{rows}</ArtCollection>}
+          // The box names the scope it searches while one other than All is on.
+          placeholder={wholeCatalog || !currentScope?.label ? 'Search the library…' : `Search ${currentScope.label}…`}
+          selectContainers
+          quietErrors
+          searchParams={currentScope?.params ?? ''}
+          // D5: scopes[0] is the catalog-wide ("All") scope by convention
+          // (SearchProvider seeds currentScopeKey from it and resetScope()
+          // returns to it). A scope chip is the person's choice, so an empty
+          // scoped search is offered the wider search ("Search everything")
+          // rather than widened for them (2026-11-27). scopeKey/scopeLabel
+          // are for observability and for naming the scope.
+          fallbackSearchParams={scopes[0]?.params ?? ''}
+          widenOnEmpty="offer"
+          crossScopeOnEmpty
+          describeCrossScope={describeCrossScope}
+          crossScopeTitle={crossScopeHeading}
+          onSearchTextChange={onSearchTextChange}
+          idle={idle}
+          scopeKey={currentScopeKey}
+          scopeLabel={currentScope?.label ?? null}
+          logApp="media"
+          dropdownClassName="media-search-dropdown"
+          dropdownLeft={railEdge}
+          // The filters belong to the search: they show with it, above what it finds.
+          dropdownHeader={<ScopeChips />}
+          boxTag={wholeCatalog ? null : currentScope?.label ?? null}
+          appResults
+          allowFreeform={false}
+          retainQueryOnEscape
+          // The box keeps its words and results when the list closes for any
+          // reason (clicking away, opening a result): going back to the same
+          // search is the common case. ✕ clears it.
+          retainQueryOnClose
+          // No retainPlayableSelection: picking a playable row OPENS it (its
+          // detail page), so the list closes like any navigation does.
+          // No scope reset on close: the kept query keeps its scope too, so the
+          // results shown on reopen are the ones it found.
+          // A one-shot Play on… / Add on… picker is a destination choice made FOR this search: its
+          // modal takes focus, which must not read as leaving the search (FIND.1a/AC5).
+          destinationInteractionActive={destinationInteractionActive || oneShotAction !== null}
+        />}
       </div>
     </div>
   );

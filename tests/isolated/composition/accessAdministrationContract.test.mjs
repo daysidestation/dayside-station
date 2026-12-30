@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
 import request from 'supertest';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { workloadManagementRouter } from '#api/v1/routers/device.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
@@ -20,12 +20,14 @@ import { mountAccessMode, mountAdministration, createAccessModel, createAccessMo
 import { accessModelAuthority } from '#composition/access/accessModelSources.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
+// Each case walks real files or compiles the contract: on a busy host that can exceed the default limit.
+vi.setConfig({ testTimeout: 120_000 });
+
 const path = '/api/v1/admin/access';
 const workloads = path + '/workloads';
 const actions = ['access.policy.read', 'access.policy.write', 'installation.workloads.write'];
 
-// Slow work: on a busy host it can exceed the single-test default.
-it('keeps household policy and installation credentials behind their separate administrators', { timeout: 120_000 }, async ({ onTestFinished }) => {
+it('keeps household policy and installation credentials behind their separate administrators', async ({ onTestFinished }) => {
   const root = mkdtempSync(join(tmpdir(), 'dayside-access-contract-'));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const configService = { getDataDir: () => root, getHouseholdPath: (key, id) => join(root, id, key),

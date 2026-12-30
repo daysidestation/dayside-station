@@ -21,6 +21,7 @@ import { parseDeviceTopic, PLAYBACK_STATE_TOPIC, ARCADE_SESSIONS_TOPIC, HOMELINE
 import { LIVE_CHESS_TOPIC } from '#shared-contracts/games/liveChess.mjs';
 import {
   buildDeviceStateBroadcast,
+  buildDeviceStateReplayComplete,
   validateCommandEnvelope,
 } from '#shared-contracts/media/envelopes.mjs';
 import { createBroadcastLogWindow } from './broadcastLogWindow.mjs';
@@ -784,6 +785,24 @@ export class WebSocketEventBus {
       for (const deviceId of this.#livenessService.knownDeviceIds()) {
         this.#maybeReplayDeviceState(client, `device-state:${deviceId}`);
       }
+    }
+    this.#endDeviceStateReplay(client, topicList);
+  }
+
+  /**
+   * Tell the client that asked for screens by name that everything known about
+   * them has been sent. A wildcard client named none, so it is told nothing.
+   * @private
+   */
+  #endDeviceStateReplay(client, topicList) {
+    if (typeof this.#livenessService?.getLastSnapshot !== 'function') return;
+    const topics = topicList.filter(topic => parseDeviceTopic(topic)?.kind === 'device-state');
+    if (!topics.length || client.ws?.readyState !== client.ws?.OPEN) return;
+    try {
+      client.ws.send(JSON.stringify(buildDeviceStateReplayComplete({ topics })));
+      this.#logger.debug?.('eventbus.replay.complete', { topics: topics.length });
+    } catch (err) {
+      this.#logger.warn?.('eventbus.replay.complete_error', { error: err?.message });
     }
   }
 

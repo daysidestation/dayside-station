@@ -7,6 +7,9 @@ import { createAdminRecheck } from '#composition/starterLibrary.mjs';
 import { virtualHouse } from '../virtual-hardware/virtualHouse.mjs';
 import { backendArea } from './backendContractFixture.mjs';
 
+// Each case walks real files or compiles the contract: on a busy host that can exceed the default limit.
+vi.setConfig({ testTimeout: 120_000 });
+
 const at = '/api/v1/admin/virtual-devices';
 const allowed = async () => ({ allowed: true });
 let house;

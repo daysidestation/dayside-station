@@ -19,7 +19,7 @@ test.describe('LibraryApp — typing in search while playback is active', () => 
   test('every typed letter stays in the idle desktop box', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/library');
-    const input = page.getByRole('textbox', { name: 'Search media…' });
+    const input = page.getByRole('textbox', { name: 'Search the library…' });
     await input.click();
     await input.pressSequentially('silly symphony', { delay: 40 });
     await expect(input).toHaveValue('silly symphony');
@@ -36,7 +36,7 @@ test.describe('LibraryApp — typing in search while playback is active', () => 
     await expect(toggle).toHaveAttribute('aria-label', /pause/i, { timeout: 30000 });
 
     // Type with real key events; Backspace must delete a character.
-    const input = page.getByRole('textbox', { name: 'Search media…' });
+    const input = page.getByRole('textbox', { name: 'Search the library…' });
     await input.fill('');
     await input.click();
     await input.pressSequentially('abcd');

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { overlayOpener } from './overlayOpener.js';
 
 // Transfer the return target if another overlay replaces this one in the same commit.
 let pendingFocusReturn = null;
@@ -16,7 +17,7 @@ export function useOverlayFocusReturn(open, returnFocusRef, getFallbackFocusTarg
     const canInherit = previous?.ref || previous?.opener?.isConnected || previousFallback;
     const target = !returnFocusRef && canInherit
       ? { ...previous, fallback: previousFallback ? previous.fallback : fallback }
-      : { ref: returnFocusRef, opener: document.activeElement, fallback };
+      : { ref: returnFocusRef, opener: overlayOpener(), fallback };
     pendingFocusReturn = null;
     return () => {
       const request = { target };

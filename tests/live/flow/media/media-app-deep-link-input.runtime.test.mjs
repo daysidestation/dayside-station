@@ -13,7 +13,7 @@ test.describe('LibraryApp — deep-link content-ID input', () => {
     await markFirstUseDone(context);
     await page.addInitScript(() => { try { localStorage.removeItem('media-app.session'); } catch {} });
     await page.goto('/library');
-    const search = page.getByRole('textbox', { name: 'Search media…' });
+    const search = page.getByRole('textbox', { name: 'Search the library…' });
     await expect(search).toBeVisible({ timeout: 30000 });
     await search.fill('plex:12345');
     await expect(search).toHaveValue('plex:12345');

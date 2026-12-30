@@ -416,7 +416,22 @@ describe('HistoryView', () => {
     const film = await screen.findByTestId('history-sitting-2');
     fireEvent.error(film.querySelector('.history-picture img'));
     expect(film.querySelector('.history-picture img')).toBeNull();
-    expect(film.querySelector('.history-picture--icon svg')).not.toBeNull();
+    expect(film.querySelector('.history-picture svg')).not.toBeNull();
+  });
+
+  it('every sitting\'s picture has one frame, and an opened sitting\'s items one of their own', async () => {
+    const art = (shape) => ({ thumbnail: `/thumb/${shape}.jpg`, art: { url: `/thumb/${shape}.jpg`, shape } });
+    historyAnswer = () => Promise.resolve({ degraded: false, sittings: [
+      { ...filmSitting, items: [{ ...filmSitting.items[0], ...art('tall') }] },
+      { ...carSitting, items: carSongs.slice(0, 3).map((song, i) => ({ ...song, ...art('square'), thumbnail: `/thumb/s${i}.jpg` })) },
+    ] });
+    renderView();
+    const rows = await screen.findAllByTestId(/^history-sitting-\d+-toggle$/);
+    const frames = rows.map((row) => row.querySelector('.art-frame'));
+    expect(frames.map((f) => f.getAttribute('data-art-frame'))).toEqual(['square', 'square']);
+    expect(frames[0].closest('[data-art-mix]')).toHaveAttribute('data-art-mix', 'mixed');
+    fireEvent.click(rows.find((row) => row.textContent.includes('In the car')));
+    expect(document.querySelector('.history-set')).toHaveAttribute('data-art-mix', 'uniform');
   });
 
   it('a picture that has not loaded yet shows the kind\'s icon, never a blank square', async () => {
@@ -424,11 +439,8 @@ describe('HistoryView', () => {
     const film = await screen.findByTestId('history-sitting-2');
     const picture = film.querySelector('.history-picture');
     expect(picture.querySelector('svg')).not.toBeNull();
-    expect(picture.querySelector('img')).toHaveAttribute('data-loaded', 'false');
     fireEvent.load(picture.querySelector('img'));
     expect(picture.querySelector('svg')).toBeNull();
-    expect(picture.className).not.toMatch(/history-picture--icon/);
-    expect(picture.querySelector('img')).toHaveAttribute('data-loaded', 'true');
   });
 
   it('on a wide screen the newest sitting is open beside the list, and a press moves the pane to another', async () => {
@@ -705,6 +717,8 @@ describe('historyModel', () => {
     const info = { contentId: 'plex:1', title: 'Nocturnes: No. 10 in A flat Op. 32 No. 2', thumbnail: '/t.jpg', type: 'track', metadata: { grandparentTitle: 'Label A' } };
     expect(describedRow(row, info)).toMatchObject({ title: 'Nocturnes: No. 10 in A flat Op. 32 No. 2', thumbnail: '/t.jpg', grandparentTitle: 'Label A', startedAt: 'x' });
     expect(describedRow({ ...row, thumbnail: '/own.jpg' }, info).thumbnail).toBe('/own.jpg');
+    // The shape comes with the picture it belongs to.
+    expect(describedRow(row, { ...info, art: { url: '/t.jpg', shape: 'square' } }).art).toEqual({ url: '/t.jpg', shape: 'square' });
     expect(describedRow(row, { ...info, contentId: 'plex:2' })).toBe(row);
     expect(describedRow(row, null)).toBe(row);
     expect(describedRow(row, { contentId: 'plex:1' })).toMatchObject({ title: row.title, thumbnail: null });

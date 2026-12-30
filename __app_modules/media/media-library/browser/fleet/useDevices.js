@@ -9,10 +9,12 @@ function filterPlaybackSurfaces(rawDevices) {
 }
 
 export function useDevices() {
-  const { devices: roster, loading, error, refresh } = useDeviceConfig({
+  const { devices: roster, loading: reading, hasResult, error, refresh } = useDeviceConfig({
     retryTransient: false,
     clearDataOnError: true,
   });
+  // Re-reading a list it already has is not loading: the rows stay as they are.
+  const loading = reading && !hasResult;
   const devices = useMemo(() => filterPlaybackSurfaces(roster), [roster]);
   // Socket recovery and visibility callbacks also call this without awaiting it.
   const refreshDevices = useCallback(async () => {

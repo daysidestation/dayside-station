@@ -185,3 +185,14 @@ describe('ResultRow — PLAY.5a/AC3 press and hold Play Next', () => {
     expect(onAction).toHaveBeenCalledWith({ kind: 'playFirst', item: leafItem });
   });
 });
+
+describe('ResultRow — picture', () => {
+  it('shows the picture its caller drew, a sign in its place when given one, and never a letter', () => {
+    const { rerender } = renderWithProvider(<ResultRow item={leafItem} onTap={() => {}} art={<i data-testid="drawn" />} />);
+    expect(screen.getByTestId('drawn')).toBeInTheDocument();
+    rerender(<MantineProvider><ResultRow item={leafItem} onTap={() => {}} art={<i data-testid="drawn" />} leading={<b>3</b>} /></MantineProvider>);
+    expect(screen.queryByTestId('drawn')).toBeNull();
+    rerender(<MantineProvider><ResultRow item={leafItem} onTap={() => {}} /></MantineProvider>);
+    expect(screen.getByTestId('result-row-plex:1').textContent).toBe('Bluey');
+  });
+});

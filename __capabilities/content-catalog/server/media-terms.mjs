@@ -9,6 +9,6 @@ export {
 export { TERM_KEYS, termsFor, termsRow, renderOrdinal, validateTermsOverride } from './domain/media/mediaTerms.mjs';
 export { describeMedia, positionOf } from './domain/media/describeMedia.mjs';
 export { launchSource, credit, treeNode, buildRelations, splitMakerNames, isCompilationOwner } from './domain/media/mediaRelations.mjs';
-export { artOf, shapeFromSize } from './domain/media/mediaArt.mjs';
+export { artOf, shapeFromSize, withArt } from './domain/media/mediaArt.mjs';
 // The Library's shelf kinds laid over play_on_demand.library_kinds (media/library.yml).
 export { playOnDemandWithShelfKinds, mediaLibraryKinds } from './domain/library/library.mjs';

@@ -74,6 +74,32 @@ it. Two relays pass it on under their own names:
 Neither carries `reason`, an amount or a delivery ID. A message means "read again", and a burst repeats it. Economy
 trims the ID and publishes nothing for a blank one, so readers can compare it with their roster as is.
 
+## End of a device-state replay
+
+Subscribing to `device-state:<deviceId>` replays that screen's last known state.
+A screen the server has never heard from has nothing to replay, so the server
+then says that it has finished:
+
+```json
+{
+  "type": "device-state:replay-complete",
+  "topics": ["device-state:den-tv", "device-state:study-speaker"],
+  "ts": "2026-12-29T17:00:00.000Z"
+}
+```
+
+- `topics` holds every `device-state` topic named in that one subscribe, whether
+  or not it had a state to replay.
+- It goes only to the client that subscribed, after the replayed states and
+  before the `bus_ack`. A client that subscribes with `*` named no screens and
+  does not get it.
+- It is a direct reply: a `type` and no `topic`. Listen with
+  `subscribeLocalType` (`onReplayComplete` in the Library's `net/ws.js`). A
+  client that does not know it needs no change.
+- A server that replays nothing (no liveness service, or scoped live updates)
+  does not send it, and an older server does not know it. Always pair it with a
+  time limit.
+
 ## In the browser
 
 Use the shared connection. Never open a second WebSocket to `/ws`.

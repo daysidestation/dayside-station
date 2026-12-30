@@ -18,6 +18,9 @@ let origin;
 
 beforeAll(async () => {
   vite = await createViteServer({ root: frontendRoot, appType: 'custom', server: { middlewareMode: true, fs: { allow: [repoRoot] } } });
+  // Nothing edits the fixture while it is served. A watcher that is still open when this worker stops aborts the whole
+  // run (exit 134, no summary), so a close that overruns could not be reported. `watch: null` loses to the config's own.
+  await vite.watcher.close();
   server = http.createServer((request, response) => {
     if (request.url === '/dismiss-stack-browser-fixture.html') {
       response.writeHead(200, { 'content-type': 'text/html' });
@@ -52,9 +55,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await browser?.close();
-  await new Promise(resolve => server?.close(resolve));
+  if (server) await new Promise(resolve => server.close(resolve));
   await vite?.close();
-});
+}, 60000); // Playwright gives a browser 30 s to leave before it ends it. On a busy machine that is needed.
 
 describe('DismissStackProvider native Escape dispatch', () => {
   it('allows a trusted target handler to prevent default before considering dismissal', async () => {

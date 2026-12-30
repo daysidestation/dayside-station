@@ -228,6 +228,7 @@ describe('ScreenPlaybackService.playedEarlier', () => {
     expect(deviceId).toBe('browser:old');
     expect(items.map((i) => i.contentId)).toEqual(['plex:2', 'plex:1']);
     expect(items[0]).toEqual({
+      art: { url: '/thumb/plex:2', shape: 'landscape' },
       contentId: 'plex:2', startedAt: at(10), localTime: 'l2', title: 'Title plex:2', thumbnail: '/thumb/plex:2', type: 'episode',
       parentTitle: 'S1', grandparentTitle: 'Show', parentId: 'plex:20', grandparentId: null, playedOn: 'browser:old', origin: routine,
     });

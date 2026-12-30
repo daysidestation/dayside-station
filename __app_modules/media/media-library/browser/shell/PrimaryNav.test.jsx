@@ -1,6 +1,6 @@
 // frontend/src/modules/Media/shell/PrimaryNav.test.jsx
-// Primary Devices navigation must remain navigation, not a second fleet
-// summary. The shared HouseIndicator is the one visible playback count.
+// The house is summed up once at each width: by the header's indicator on a
+// tablet and up, and by a mark on the bottom bar's Devices on a phone.
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -12,7 +12,8 @@ vi.mock("./NavProvider.jsx", () => ({
   useNav: () => ({ ...navState, goToArea: goToAreaMock }),
 }));
 
-let fleetSummary = { active: 0, total: 0 };
+const nothingOn = { playing: 0, paused: 0, onNow: 0, onBefore: 0 };
+let fleetSummary = nothingOn;
 vi.mock("../fleet/useFleetSummary.js", () => ({
   useFleetSummary: () => fleetSummary,
 }));
@@ -26,20 +27,41 @@ function renderWithMantine(ui) {
 beforeEach(() => {
   vi.clearAllMocks();
   navState = { view: 'home', area: 'home' };
-  fleetSummary = { active: 0, total: 0 };
+  fleetSummary = nothingOn;
 });
 
 describe('PrimaryNav', () => {
-  it('does not duplicate the shared house summary on the Devices tab', () => {
-    fleetSummary = { active: 2, total: 5 };
+  const devicesTab = (summary) => {
+    fleetSummary = { ...nothingOn, ...summary };
     renderWithMantine(<TabBar />);
-    expect(screen.queryByTestId('app-tab-fleet-badge')).not.toBeInTheDocument();
+    return screen.getByTestId('app-tab-fleet');
+  };
+  const mark = () => screen.queryByTestId('app-tab-fleet-mark');
+
+  it('the phone bar marks nothing on Devices while nothing is on', () => {
+    expect(devicesTab({})).toHaveAccessibleName('Devices');
+    expect(mark()).toBeNull();
   });
 
-  it('does not expose count badges from the rail either', () => {
-    fleetSummary = { active: 3, total: 5 };
+  it.each([
+    ['playing', { playing: 1, onNow: 1 }, 'Devices (1 playing)', 'playing'],
+    ['playing and paused', { playing: 2, paused: 1, onNow: 3 }, 'Devices (2 playing, 1 paused)', 'playing'],
+    ['paused', { paused: 1, onNow: 1 }, 'Devices (1 paused)', 'on'],
+    ['in use', { onNow: 2 }, 'Devices (2 in use)', 'on'],
+    ['in use, one of them old', { onNow: 1, onBefore: 1 }, 'Devices (1 in use)', 'on'],
+    ['only old activity', { onBefore: 2 }, 'Devices (2 in use, out of date)', 'old'],
+    ['paused beside old activity', { paused: 1, onNow: 1, onBefore: 1 }, 'Devices (1 paused)', 'on'],
+  ])('the phone bar marks Devices: %s', (_case, summary, name, state) => {
+    expect(devicesTab(summary)).toHaveAccessibleName(name);
+    expect(mark()).toHaveAttribute('data-state', state);
+    // Drawn on the icon, out of the flow, so the bar keeps its size.
+    expect(mark().parentElement).toHaveClass('media-nav-icon-wrap');
+  });
+
+  it('the rail has no mark: the header beside it says what is on', () => {
+    fleetSummary = { ...nothingOn, playing: 3, onNow: 3 };
     renderWithMantine(<NavRail />);
-    expect(screen.queryByTestId('app-nav-fleet-badge')).not.toBeInTheDocument();
+    expect(screen.getByTestId('app-nav-fleet')).toHaveAccessibleName('Devices');
   });
 
   it.each([

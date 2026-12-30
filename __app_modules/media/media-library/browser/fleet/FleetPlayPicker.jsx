@@ -8,8 +8,9 @@
 // No raw source ids render: titles via displayTitle, context via
 // resultSubtitle, device names via deviceName.
 import React, { useCallback, useMemo, useState } from 'react';
-import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { useClickOutside } from '@mantine/hooks';
+import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { useDevice } from "./useDevice.js";
 import { deviceName } from "./deviceDisplay.js";
 import { useLiveSearch } from "../search/useLiveSearch.js";
@@ -49,6 +50,8 @@ function sentenceCase(phrase) {
 }
 
 const OUTSIDE_EVENTS = ['pointerdown'];
+
+const pictured = (row) => ({ ...row, id: row.id ?? row.itemId, thumbnail: thumbnailSrc(row) });
 
 export function FleetPlayPicker({ deviceId, sourceId = deviceId, displayName, onClose, openerRef }) {
   const { device, entry } = useDevice(sourceId);
@@ -155,7 +158,7 @@ export function FleetPlayPicker({ deviceId, sourceId = deviceId, displayName, on
         </div>
       )}
       {hasResults && (
-        <ul className="fleet-play-results">
+        <ArtCollection as="ul" className="fleet-play-results" items={playableResults.map(pictured)}>
           <TopMoreList
             items={playableResults}
             n={SEARCH_RESULTS_SHOWN}
@@ -168,7 +171,6 @@ export function FleetPlayPicker({ deviceId, sourceId = deviceId, displayName, on
             onExpand={(counts) => mediaLog.listMoreExpanded({ surface: 'devices-play-search', ...counts })}
             renderItem={(row) => {
             const id = row.id ?? row.itemId;
-            const thumb = thumbnailSrc(row);
             const subtitle = resultSubtitle(row);
             return (
               <li key={id}>
@@ -178,15 +180,7 @@ export function FleetPlayPicker({ deviceId, sourceId = deviceId, displayName, on
                   className="fleet-play-result"
                   onClick={() => playRow(row)}
                 >
-                  {thumb && (
-                    <img
-                      className="fleet-play-thumb"
-                      src={normalizeImageUrl(thumb)}
-                      alt=""
-                      loading="lazy"
-                      onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
-                    />
-                  )}
+                  <ArtFrame item={pictured(row)} />
                   <span className="fleet-play-result-text">
                     <span className="fleet-play-result-title">{displayTitle(row)}</span>
                     {subtitle && <span className="fleet-play-result-subtitle">{subtitle}</span>}
@@ -196,7 +190,7 @@ export function FleetPlayPicker({ deviceId, sourceId = deviceId, displayName, on
             );
           }}
           />
-        </ul>
+        </ArtCollection>
       )}
       {/* An everything search: libraries that did not answer are one quiet
           line under the results, never a row per source above them. */}

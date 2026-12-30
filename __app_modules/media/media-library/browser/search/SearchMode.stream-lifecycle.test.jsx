@@ -19,6 +19,7 @@ vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => {
 });
 vi.mock("../../../../../frontend/src/lib/logging/singleton.js", () => ({ getChildLogger: () => ({ info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() }) }));
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
+  normalizeImageUrl: (url) => url,
   DaysideAPI: vi.fn(async (path) => (path === 'api/v1/media/config'
     ? { searchScopes: [
       { key: 'all', label: 'All', params: 'capability=listable&scope=kids' },
@@ -105,6 +106,23 @@ describe('SearchMode streaming lifecycle', () => {
     expect(MockEventSource.instances[1].url).toContain('source=abs');
     expect(MockEventSource.instances[1].url).toContain('scope=kids');
     expect(screen.getByText('Arrival')).toBeInTheDocument();
+  });
+
+  it('every cover is square from the first answer: a later source of another shape resizes none', async () => {
+    render(<Harness />);
+    await issueSearch();
+    const stream = MockEventSource.instances[0];
+    const row = (id, type, shape) => ({ id, title: `Arrival ${id}`, source: 'plex', type, thumbnail: `/${id}.jpg`, art: { url: `/${id}.jpg`, shape } });
+    const frames = () => [...screen.getByTestId('search-mode-results').querySelectorAll('.art-frame')].map((el) => el.getAttribute('data-art-frame'));
+    act(() => { stream.simulateMessage({ event: 'results', source: 'plex', items: [row('plex:1', 'movie', 'tall'), row('plex:2', 'movie', 'tall')], pending: ['abs'] }); });
+    await screen.findByText('Arrival plex:1');
+    expect(frames()).toEqual(['square', 'square']);
+    act(() => {
+      stream.simulateMessage({ event: 'results', source: 'abs', items: [row('plex:3', 'album', 'square')], pending: [] });
+      stream.simulateMessage({ event: 'complete' });
+    });
+    await screen.findByText('Arrival plex:3');
+    expect(frames()).toEqual(['square', 'square', 'square']);
   });
 
   it('waits for the leading rows, then draws them first with the rest under headings, and does not move them', async () => {

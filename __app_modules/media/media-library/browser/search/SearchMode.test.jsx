@@ -104,6 +104,7 @@ let scopeConfig = [
   { key: 'ambient', label: 'Ambient', params: 'source=plex&plex.libraryId=9' },
 ];
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
+  normalizeImageUrl: (url) => url,
   DaysideAPI: vi.fn(async (path) => (path === 'api/v1/media/config' ? { searchScopes: scopeConfig } : {})),
 }));
 
@@ -374,13 +375,15 @@ describe('SearchMode', () => {
     expect(screen.getByTestId('search-mode')).toBeInTheDocument();
   });
 
-  it('mounts ScopeChips and the compact destination control in the input row', async () => {
+  it('gives the box its row, then the filters, then a line that says where things play', async () => {
     render(<Harness />);
     await screen.findByTestId('search-mode');
     expect(screen.getByTestId('scope-chips')).toBeInTheDocument();
     const chip = screen.getByTestId('search-destination-chip');
-    expect(chip.closest('.search-mode-header')).toContainElement(screen.getByTestId('search-mode-input'));
-    expect(chip).toHaveTextContent('This device');
+    const header = screen.getByTestId('search-mode-input').closest('.search-mode-header');
+    expect(header).not.toContainElement(chip);
+    expect(screen.getByTestId('scope-chips').compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(chip).toHaveTextContent('Plays on This browser');
     expect(screen.queryByTestId('destination-line')).toBeNull();
     expect(screen.queryByTestId('search-learned-where')).toBeNull();
   });
@@ -419,12 +422,12 @@ describe('SearchMode', () => {
     );
     const input = await screen.findByTestId('search-mode-input');
     const chip = () => screen.getByTestId('search-destination-chip');
-    expect(chip()).toHaveTextContent('This device');
+    expect(chip()).toHaveTextContent('This browser');
     expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(true);
-    expect(chip()).toHaveTextContent('This device');
+    expect(chip()).toHaveTextContent('This browser');
     act(() => { fireEvent.click(chip()); });
     expect(screen.getByTestId('dest-list')).toBeInTheDocument();
-    expect(chip()).toHaveTextContent('This device');
+    expect(chip()).toHaveTextContent('This browser');
     expect(screen.getByTestId('search-mode')).toBeInTheDocument();
   });
 
