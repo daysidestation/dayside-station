@@ -83,7 +83,7 @@ export function PeekPanel({ deviceId }) {
   const ctl = useSessionController({ deviceId });
   const realSnap = ctl.snapshot;
   const { device, entry } = useDevice(deviceId);
-  const { push, pop, backDestination } = useNav();
+  const { push, pop, backDestination, nameEntry } = useNav();
   const visit = useRef(null);
   useLayoutEffect(() => {
     visit.current = {};
@@ -189,6 +189,8 @@ export function PeekPanel({ deviceId }) {
   }, [noteStop]);
 
   const name = deviceName(device, deviceId);
+  const knownName = device ? name : null;
+  useEffect(() => { nameEntry?.(knownName); }, [nameEntry, knownName]);
   // Nothing on: the hero says what this screen last played.
   const lastPlayed = useLastPlayed(shownItem ? null : deviceId);
   const lastOn = shownItem ? null : lastPlayed;
@@ -264,7 +266,7 @@ export function PeekPanel({ deviceId }) {
     <div data-testid="peek-panel" className={`peek-panel${hasQueue && !liveOnly ? '' : ' peek-panel--noqueue'}`}>
       <div className="peek-top">
         <PlainButton data-testid="peek-back" className="np-back-btn" onClick={() => pop()}>
-          <UiIcon name="back" /> {backDestination ?? 'Home'}
+          <UiIcon name="back" /> {backDestination}
         </PlainButton>
         <div className="peek-top-end">
           <PeekZoom key={deviceId} deviceId={deviceId} name={name} />

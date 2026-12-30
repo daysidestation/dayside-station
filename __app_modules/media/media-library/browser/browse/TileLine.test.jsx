@@ -94,11 +94,12 @@ describe('the covers of a section', () => {
 describe('TileGrid', () => {
   it('shows every item: the lead apart, the rest as rows, with the count and the way back', () => {
     const onBack = vi.fn();
-    render(<MantineProvider><TileGrid id="carry-on" title="Carry on" tiles={tiles(4)} onBack={onBack} /></MantineProvider>);
+    render(<MantineProvider><TileGrid id="carry-on" title="Carry on" tiles={tiles(4)} onBack={onBack} backTo="Devices" /></MantineProvider>);
     const grid = screen.getByTestId('home-grid-carry-on');
     expect(grid.querySelector('.home-grid-lead')).toContainElement(screen.getByTestId('t-0'));
     expect(grid.querySelector('.home-grid-rows').children).toHaveLength(3);
     expect(within(grid).getByLabelText('4 items')).toHaveTextContent('4');
+    expect(screen.getByTestId('home-section-back')).toHaveTextContent('Devices');
     fireEvent.click(screen.getByTestId('home-section-back'));
     expect(onBack).toHaveBeenCalledTimes(1);
   });

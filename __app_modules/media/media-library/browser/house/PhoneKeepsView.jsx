@@ -123,10 +123,12 @@ const dayOf = (iso) => (iso ? clockTime(iso).replace(/,? \d{1,2}:\d{2}.*$/, '') 
 export function PhoneKeepsView({ deviceId }) {
   const { phones, views, run, refresh } = usePhoneKeeps();
   useWatchPhoneKeeps(null, { always: true });
-  const { pop, push, backDestination } = useNav();
+  const { pop, push, backDestination, nameEntry } = useNav();
   const phone = phones.find((p) => p.id === deviceId) ?? { id: deviceId, name: deviceId };
   const view = views[deviceId];
   const page = phonePage(phone, view);
+  const knownName = phones.find((p) => p.id === deviceId)?.name;
+  useEffect(() => { nameEntry?.(knownName); }, [nameEntry, knownName]);
   useEffect(() => { mediaLog.phoneKeepsPageShown?.({ deviceId }); }, [deviceId]);
   // A wide window has room for the house's devices beside the phone; the way back heads that list.
   const devices = useKeepsDevices();
@@ -137,7 +139,7 @@ export function PhoneKeepsView({ deviceId }) {
   const back = (
     <Button variant="subtle" color="gray" size="compact-sm" className="keeps-back house-action" leftSection={<IconArrowLeft size={16} aria-hidden />}
       data-testid="phone-keeps-back" onClick={() => pop()}>
-      {backDestination ?? 'Devices'}
+      {backDestination}
     </Button>
   );
   const head = (status) => (

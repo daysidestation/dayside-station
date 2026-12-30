@@ -280,7 +280,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
             className="np-back-btn"
             onClick={() => pop()}
           >
-            <UiIcon name="back" /> {backDestination ?? 'Home'}
+            <UiIcon name="back" /> {backDestination}
           </PlainButton>
         </div>
       )}

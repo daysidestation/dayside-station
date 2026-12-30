@@ -55,6 +55,15 @@ beforeEach(() => {
 });
 
 describe('Browse index pages', () => {
+  it('the root has no trail, and no trail starts at another menu page', async () => {
+    const { unmount } = show({ path: '' });
+    await screen.findByTestId('browse-featured');
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+    unmount();
+    show({ path: 'singalong/hymn', label: 'Hymns', breadcrumbs: [{ path: '', label: 'Library' }] });
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent(/^Library\/Hymns$/);
+  });
+
   it('the root is "Library": the featured source first with its libraries by kind, each with a count', async () => {
     show({ path: '' });
     expect(await screen.findByTestId('browse-page-title')).toHaveTextContent('Library');

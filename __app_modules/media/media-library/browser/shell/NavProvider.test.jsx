@@ -121,18 +121,31 @@ describe('NavProvider area and browser-history contract', () => {
     replaceHistory.mockRestore();
   });
 
-  it('maps every nested media surface to its primary area', () => {
+  it('lights the last menu page on the trail, whatever is opened from it', () => {
     render(<NavProvider><Probe /></NavProvider>);
-    expect(probe()).toHaveAttribute('data-area', 'home');
-
     act(() => nav().push('detail', { contentId: 'plex:arrival' }));
-    expect(probe()).toHaveAttribute('data-area', 'browse');
-
-    act(() => nav().push('nowPlaying'));
+    expect(probe()).toHaveAttribute('data-area', 'home');
+    act(() => nav().push('peek', { deviceId: 'tv-1' }));
     expect(probe()).toHaveAttribute('data-area', 'home');
 
-    act(() => nav().push('peek', { deviceId: 'tv-1' }));
+    act(() => nav().goToArea('fleet'));
+    act(() => nav().push('nowPlaying'));
+    act(() => nav().push('detail', { contentId: 'plex:arrival' }));
     expect(probe()).toHaveAttribute('data-area', 'fleet');
+  });
+
+  it.each([
+    ['view=detail&contentId=plex:1', 'browse', 'Browse'],
+    ['view=peek&deviceId=tv-1', 'fleet', 'Devices'],
+    ['view=screens', 'fleet', 'Devices'],
+    ['view=nowPlaying', 'home', 'Home'],
+  ])('a page opened by a link (%s) lights its own entry, and Back goes there', (query, area, name) => {
+    window.history.replaceState(null, '', `/media?${query}`);
+    render(<NavProvider><Probe /></NavProvider>);
+    expect(probe()).toHaveAttribute('data-area', area);
+    expect(probe()).toHaveAttribute('data-back-destination', name);
+    act(() => nav().pop());
+    expect(nav()).toMatchObject({ view: area, area, backDestination: null });
   });
 
   it('reselecting Browse returns to its top without another Back stop', async () => {
@@ -250,26 +263,30 @@ describe('NavProvider area and browser-history contract', () => {
   });
 
   it.each([
-    ['Home', 'browse', { path: '' }, 'Home'],
-    ['Browse', 'detail', { contentId: 'plex:arrival' }, 'Browse'],
-    ['Devices', 'nowPlaying', {}, 'Devices'],
-  ])('names %s as the actual prior area', (origin, destination, params, label) => {
+    ['Home', 'home', {}],
+    ['Browse', 'browse', { path: '' }],
+    ['Devices', 'fleet', {}],
+    ['Now playing', 'nowPlaying', {}],
+    ['Movies', 'browse', { path: 'plex/1', label: 'Movies' }],
+    ['Back', 'browse', { path: 'plex/1' }],
+    ['Back', 'detail', { contentId: 'plex:2' }],
+  ])('Back names the page before by its own title: %s', (title, view, params) => {
     render(<NavProvider><Probe /></NavProvider>);
-    if (origin === 'Browse') act(() => nav().push('browse', { path: '' }));
-    if (origin === 'Devices') act(() => nav().push('fleet'));
-    act(() => nav().push(destination, params));
-    expect(probe()).toHaveAttribute('data-back-destination', label);
+    act(() => nav().push(view, params));
+    act(() => nav().push('detail', { contentId: 'plex:arrival' }));
+    expect(probe()).toHaveAttribute('data-back-destination', title);
   });
 
-  it('falls back from a depth-one detail link to Home without leaving media', () => {
-    window.history.replaceState(null, '', '/media?view=detail&contentId=plex:arrival');
+  it('a page can say its own title once it knows it, for the page opened from it', () => {
     render(<NavProvider><Probe /></NavProvider>);
-
-    act(() => nav().pop());
-
-    expect(probe()).toHaveAttribute('data-view', 'home');
-    expect(location.pathname).toBe('/media');
-    expect(location.search).toBe('');
+    act(() => nav().push('detail', { contentId: 'plex:1' }));
+    const entries = window.history.length;
+    act(() => nav().nameEntry('Arrival'));
+    expect(window.history.length).toBe(entries);
+    act(() => nav().nameEntry('Something later'));
+    act(() => nav().push('peek', { deviceId: 'tv-1' }));
+    expect(probe()).toHaveAttribute('data-back-destination', 'Arrival');
+    expect(window.history.state.mediaNavStack[1].params).toEqual({ contentId: 'plex:1', label: 'Arrival' });
   });
 
   it('normalizes an unknown view URL to canonical Home state and URL', () => {

@@ -149,10 +149,9 @@ test.describe('LibraryApp — browse lifecycle', () => {
     await expect(page.getByTestId('browse-row-demo:p51')).toBeVisible({ timeout: 10000 });
   });
 
-  test('clicking Home crumb returns to the home view', async ({ page }) => {
+  test('the root has no trail', async ({ page }) => {
     await page.route('**/api/v1/list/**', route => json(route, []));
     await openBrowse(page);
-    await page.getByTestId('browse-crumb-home').click();
-    await expect(page.getByTestId('home-view')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(0);
   });
 });

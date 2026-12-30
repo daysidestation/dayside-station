@@ -191,7 +191,8 @@ export function HomeView({ section = null }) {
   // The tile's ▶ names its screen, the same words the detail page's Play uses.
   const playLabelFor = (item, title) => labelsFor(item, { verb: `Play ${title}` }).sentence;
   const { startingOnFor } = useStartingOn();
-  const { push, pop, goToArea } = useNav();
+  const { push, pop, goToArea, backDestination, nameEntry } = useNav();
+  useEffect(() => { if (section) nameEntry?.(SECTION_TITLES[section]); }, [nameEntry, section]);
 
   const carryById = useMemo(() => new Map((carryOn.data?.items ?? []).map(entry => [entry.contentId, entry])), [carryOn.data]);
   const nowOn = useMemo(() => (carryOn.data?.nowOn ?? []).filter(entry => entry?.deviceId && entry.deviceId !== deviceId), [carryOn.data, deviceId]);
@@ -292,7 +293,7 @@ export function HomeView({ section = null }) {
     const back = () => (typeof pop === 'function' ? pop() : goToArea('home'));
     let body;
     if (section === 'picks' && pickItems.length) {
-      body = <PicksLine items={pickItems} expanded onSurprise={surprise} onBack={back}
+      body = <PicksLine items={pickItems} expanded onSurprise={surprise} onBack={back} backTo={backDestination}
         tileFor={(item, position) => tileFor('picks', item, null, position, { large: position === 0 })} />;
     } else if (section === 'favourites' && !favouriteItems.length) {
       // Nothing saved yet: say how a favourite is made, and offer what the
@@ -312,7 +313,7 @@ export function HomeView({ section = null }) {
       ].map(group => ({ ...group, rows: offered.map(([rowId, raw], position) => ({ rowId, raw, position })).filter(row => row.rowId === group.id) }))
         .filter(group => group.rows.length);
       body = (
-        <TileGrid id="favourites" title="Favourites" tiles={[]} onBack={back} empty={(
+        <TileGrid id="favourites" title="Favourites" tiles={[]} onBack={back} backTo={backDestination} empty={(
           <div className="home-empty" data-testid="home-favourites-empty" data-offers={offers.length}>
             <Callout icon={IconHeart} className="home-empty-note"
               action={<Button density="compact" variant="primary" data-testid="home-favourites-browse" onClick={() => goToArea('browse')}>Browse the library</Button>}>
@@ -351,7 +352,7 @@ export function HomeView({ section = null }) {
         tiles = tilesFor(section, items, { firstLarge: true });
       }
       body = (
-        <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tiles} labels={labels} onBack={back}
+        <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tiles} labels={labels} onBack={back} backTo={backDestination}
           empty={(
             <StateMessage state="empty" className="home-empty-state" data-testid="home-section-empty"
               title={section === 'carry-on' ? 'Nothing to carry on' : 'No picks today'}

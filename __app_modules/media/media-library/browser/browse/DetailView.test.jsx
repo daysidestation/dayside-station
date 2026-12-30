@@ -9,6 +9,7 @@ const queuePlayNow = vi.fn();
 const pop = vi.fn();
 const navPush = vi.fn();
 let backDestination = 'Browse';
+const nameEntry = vi.fn();
 let contentState;
 const apiMock = vi.fn(() => Promise.resolve({ items: [] }));
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ normalizeImageUrl: (url) => url, DaysideAPI: (...args) => apiMock(...args) }));
@@ -28,7 +29,7 @@ vi.mock("../controller/useSessionController.js", () => ({
 let readOn;
 vi.mock("../habits/useReadDestination.js", () => ({ useReadDestination: () => readOn }));
 vi.mock("../cast/CastButton.jsx", () => ({ CastButton: () => null }));
-vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ pop, push: navPush, backDestination }) }));
+vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ pop, push: navPush, backDestination, nameEntry }) }));
 vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (target, key) => { if (!(key in target)) target[key] = vi.fn(); return target[key]; } });
   return { default: stub, mediaLog: stub };
@@ -358,6 +359,10 @@ describe('DetailView Play Now', () => {
       pickMore(testId);
       expect(dispatchLeafVerb).toHaveBeenLastCalledWith(verb, 'plex:685088', expect.objectContaining({ title: 'Episode 3' }), { entry: { point: 'details' } });
     }
+  });
+  it('says its title for the page opened from it', () => {
+    render(<MantineProvider><DetailView contentId="plex:685088" /></MantineProvider>);
+    expect(nameEntry).toHaveBeenCalledWith('Episode 3');
   });
   it('shows a Back destination and uses the route pop seam', () => {
     backDestination = 'Home';

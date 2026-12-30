@@ -162,12 +162,12 @@ describe('Browse Detail browser history', () => {
     DaysideAPI.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
     act(() => window.history.back());
     await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(2));
-    const home = await screen.findByTestId('browse-crumb-home');
-    home.focus();
+    const crumb = await screen.findByTestId('browse-crumb-current');
+    crumb.focus();
     await act(async () => finishRead({ items: [{ id: 'plex:e1', title: 'Episode 1', itemType: 'item' }], total: 1 }));
 
     await waitFor(() => expect(screen.getByTestId('browse-row-plex:e1')).toBeTruthy());
-    expect(home).toHaveFocus();
+    expect(crumb).toHaveFocus();
   });
 
   // Omitting currentPatch from either Detail entrypoint must lose the live

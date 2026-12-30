@@ -247,7 +247,7 @@ export function BrowseView({
   const shelfRows = useMemo(() => [...items, ...(featuredLibraries ?? [])], [items, featuredLibraries]);
   const summaries = useShelfSummaries(shelfRows);
   const [oneShot, setOneShot] = useState(null);
-  const { push, replace } = useNav();
+  const { push, replace, nameEntry } = useNav();
   const { dispatchLeafVerb, playContainerAsQueue, addContainerToQueue } = useContentDispatch();
   const { extraActions, runHousehold } = useHouseholdResultActions();
   const { labelsFor, destinationFor } = usePlayDestination();
@@ -309,6 +309,9 @@ export function BrowseView({
     : isSources ? 'Other sources'
     : segments.length === 1 ? (sourceLabel(segments[0]) ?? segments[0]) : '…');
 
+  const pageTitle = isRoot || crumbLabel === '…' ? null : crumbLabel;
+  useEffect(() => { nameEntry?.(pageTitle); }, [nameEntry, pageTitle]);
+
   // The header item: the page's info once read, else the tapped row it was
   // opened from. Root/category levels have neither, so no header there.
   const headerItem = useMemo(() => {
@@ -317,6 +320,7 @@ export function BrowseView({
     return headerWorthy(base) ? base : null;
   }, [pageId, pageInfo, containerItem]);
   const isContainerView = !!headerItem;
+  const titled = !isContainerView && segments.length < 2;
   // A source's own page ("Sing-along"): its title line, then the header's row
   // of controls for the whole source (Play, Shuffle, More), which its row on
   // an index page then need not carry. The source is the row it was opened
@@ -666,17 +670,10 @@ export function BrowseView({
   return (
     <Stack role="region" aria-label="Browse results" {...regionProps} data-testid="browse-view" className="browse-view" gap="md">
       {/* A page with its own title line (the root, a source) does not repeat its name in the trail. */}
-      <nav className={`browse-breadcrumb${!isContainerView && segments.length < 2 ? ' browse-breadcrumb--titled' : ''}${isRoot ? ' browse-breadcrumb--root' : ''}`} aria-label="Breadcrumb">
-        <PlainButton
-          data-testid="browse-crumb-home"
-          className="browse-crumb browse-crumb--home"
-          onClick={() => replace('home', {})}
-        >
-          Home
-        </PlainButton>
+      {(trail.length > 0 || !titled) && <nav className="browse-breadcrumb" aria-label="Breadcrumb">
         {trail.map((crumb, index) => (
           <React.Fragment key={`${crumb.path}-${index}`}>
-            <span className="browse-crumb-sep" aria-hidden="true">/</span>
+            {index > 0 && <span className="browse-crumb-sep" aria-hidden="true">/</span>}
             <PlainButton
               className="browse-crumb"
               data-testid={`browse-crumb-parent-${index}`}
@@ -688,19 +685,19 @@ export function BrowseView({
             </PlainButton>
           </React.Fragment>
         ))}
-        <span className="browse-crumb-sep browse-crumb-sep--current" aria-hidden="true">/</span>
+        {trail.length > 0 && !titled && <span className="browse-crumb-sep" aria-hidden="true">/</span>}
         {/* The current page is a link too: it goes to the top of this page. */}
-        <PlainButton
+        {!titled && <PlainButton
           className="browse-crumb browse-crumb--current"
           aria-current="page"
           data-testid="browse-crumb-current"
           onClick={() => { const host = findScrollHost(rootRef.current); if (host) host.scrollTop = 0; }}
         >
           {crumbLabel}
-        </PlainButton>
-      </nav>
+        </PlainButton>}
+      </nav>}
 
-      {!isContainerView && segments.length < 2 && (
+      {titled && (
         <div className={`browse-page-head${!isRoot && !isSources ? ' browse-page-head--ruled' : ''}`}>
           <Title order={1} className="browse-page-title" data-testid="browse-page-title">{isRoot ? 'Library' : crumbLabel}</Title>
           {isSources && !loading && !error && items.length > (featuredRow ? 1 : 0) && (

@@ -1624,11 +1624,10 @@ remain generic filesystem media.
   that hold something ("Live TV, Sing-along, Read-along, …", in the curated
   order of `shelfModel.ROOT_ORDER`). It is a link to their page; Back from
   that page returns focus to the line. A household with no featured source
-  gets that page's table as the root, with no line to open. On a phone the
-  root has no breadcrumb (it would be the one word "Home", which the tab bar
-  has).
+  gets that page's table as the root, with no line to open. The root
+  has no breadcrumb: the menu shows where it is.
 - **Other sources is a page of its own** (`/library?view=browse&path=sources`;
-  `shelfModel.OTHER_SOURCES_PATH`, a path no source goes by), under Home /
+  `shelfModel.OTHER_SOURCES_PATH`, a path no source goes by), under
   Library, titled "Other sources" with how many there are. It reads the root's
   list and leaves the featured source out. It is one table in bands by what a
   source is for (`shelfModel.groupSources`): **Watch and listen** (Live TV),
@@ -1742,7 +1741,7 @@ remain generic filesystem media.
     its rows. A letter opens its own
     page (`…/firstCharacter/<letter>`, a list like any other: the header, then
     **M (271)** over the letter's titles, the index still there with its
-    letter marked, the breadcrumb Home / Movies / M). From the whole library
+    letter marked, the breadcrumb Movies / M). From the whole library
     it is a new history entry; from one letter to the next it replaces the
     entry, so Back returns to the whole library in one step. In the whole
     list each letter is named, over a rule, above its first row
@@ -1794,7 +1793,7 @@ remain generic filesystem media.
 - **An author's or artist's page lists by kind**: "Books (14)", "Albums (9)",
   natural order within each, ten shown then "More (k)" (`TopMoreList`), empty
   kinds left out.
-- **Breadcrumb**: Home / the trail you took, or for a page opened by its
+- **Breadcrumb**: the trail you took, or for a page opened by its
   address the content's own parents (`ancestorsOf`). Every part is a link (the
   current page's goes to its top). The root's part reads **Library**. A page
   with its own title line (the root, a source) leaves its own name out of the
@@ -2333,9 +2332,7 @@ search.
 **Alignment details.** Tile titles reserve two lines so every meta line in a row
 sits on one baseline; the gear rides the header's right edge whether or not the
 house indicator shows; the Devices lines share one left edge for names and, on a phone, one right edge for rooms and way-in marks; Browse names a
-source by its human name ("Movies & TV", not `plex`) and shows a single Home
-crumb (an extra Back crumb appears only when Back would land somewhere other
-than Home); a row without artwork shows the sign of its kind.
+source by its human name ("Movies & TV", not `plex`) and its trail never starts at another menu page; a row without artwork shows the sign of its kind.
 
 **One destination, one title.** The header's destination control (beside the
 search box; in the phone's one-row header and its search sheet) is the only place the
@@ -3619,6 +3616,12 @@ Rules of the navigation model:
 
 - In-app navigation is a **stack** (push/pop) mirrored to the URL, so the
   browser Back button, sharing a URL, and refreshing all do the right thing.
+- **The lit entry is the last menu page on the trail**, so an item opened from
+  Home keeps Home lit. A page opened by a link lights the entry it belongs to,
+  and its Back goes to that entry's page.
+- **A Back button names the page before by that page's own title** ("Movies",
+  "Kitchen display", "Arrival"). A page opened by its id says its title once it
+  has read it (`nameEntry`); until then the button reads "Back".
 - **Browser Back closes what is open first.** The dismiss stack sits outside
   `NavProvider`, which asks it on each Back: an open list, menu or dialog
   closes and the page keeps its history entry; the next Back leaves the page.

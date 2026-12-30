@@ -61,7 +61,7 @@ for (const [surface, viewport] of surfaces) {
 
     await openDetail(page, surface);
     await expect(primary(page, surface, 'browse')).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByTestId('detail-back')).toHaveText(/^\s*Browse$/);
+    await expect(page.getByTestId('detail-back')).toHaveText(/^\s*Movies$/);
     await page.getByTestId('detail-back').click();
     await expect(page.getByTestId('browse-view')).toBeVisible();
     await expect(page).toHaveURL(/view=browse.*path=plex%2Flibrary%2Fsections%2F6%2Fall/);
@@ -77,7 +77,7 @@ for (const [surface, viewport] of surfaces) {
 
     await primary(page, surface, 'browse').click();
     await startLocalPlaybackFromBrowse(page, surface);
-    await expect(primary(page, surface, 'home')).toHaveAttribute('aria-current', 'page');
+    await expect(primary(page, surface, 'browse')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('now-playing-back')).toHaveText(/^\s*Browse$/);
     await page.getByTestId('now-playing-back').click();
     await expect(page.getByTestId('browse-view')).toBeVisible();
@@ -143,17 +143,18 @@ for (const [surface, viewport] of surfaces.filter(([surface]) => surface !== 'ph
 }
 
 for (const [surface, viewport] of surfaces) {
-  test(`[RELY.10a] ${surface}: depth-one and unknown URLs normalize to Home`, async ({ page }) => {
+  test(`[RELY.10a] ${surface}: a page opened by its link goes back to its own menu page, and an unknown one shows Home`, async ({ page }) => {
     await page.addInitScript(() => { try { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); } catch {} });
     await page.setViewportSize(viewport);
     await page.goto('/library?view=detail&contentId=plex:55854');
     await expect(page.getByTestId('detail-back')).toBeVisible({ timeout: 30000 });
+    await expect(page.getByTestId('detail-back')).toHaveText(/^\s*Browse$/);
     await page.getByTestId('detail-back').click();
-    await expect(page.getByTestId('home-view')).toBeVisible();
-    await expect(page).toHaveURL(/\/media$/);
+    await expect(page.getByTestId('browse-view')).toBeVisible();
+    await expect(page).toHaveURL(/\/library\?view=browse$/);
 
     await page.goto('/library?view=nope');
     await expect(page.getByTestId('home-view')).toBeVisible();
-    await expect(page).toHaveURL(/\/media$/);
+    await expect(page).toHaveURL(/\/library$/);
   });
 }

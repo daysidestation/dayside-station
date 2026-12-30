@@ -12,10 +12,9 @@ import mediaLog from "../logging/mediaLog.js";
 
 import { NavContext } from "./navContext.js";
 
-// Canvas owns these view names. Keeping their primary-area ownership here
-// makes navigation controls and visible Back labels consume one history model.
-// eslint-disable-next-line react-refresh/only-export-components -- primary area metadata must be consumed by shell controls alongside the Provider
-export const AREA_FOR_VIEW = Object.freeze({
+// Canvas owns these view names. This is the area a page belongs to when a link
+// opens it: with a menu page on the trail, that page's area wins (areaOf).
+const AREA_FOR_VIEW = Object.freeze({
   home: 'home',
   // One start-page section opened whole (its See all).
   'home-section': 'home',
@@ -41,6 +40,26 @@ const AREA_TOP = Object.freeze({
   browse: { view: 'browse', params: { path: '' } },
   fleet: { view: 'fleet', params: {} },
 });
+
+// The menu pages' own views.
+const AREA_ROOTS = Object.freeze({ home: 'home', browse: 'browse', fleet: 'fleet' });
+
+/** The entry to light: the last menu page on the trail, else the page's own area. */
+function areaOf(stack) {
+  const root = stack.findLast((entry) => AREA_ROOTS[entry.view]);
+  return root ? AREA_ROOTS[root.view] : AREA_FOR_VIEW[stack.at(-1).view];
+}
+
+const VIEW_TITLES = Object.freeze({
+  home: 'Home', history: 'History', fleet: 'Devices', nowPlaying: 'Now playing', screens: 'Screens', routines: 'Routines',
+});
+
+/** A page's title, for the Back button of the page opened from it. "Back" while nobody has said it. */
+function placeTitle({ view, params }) {
+  if (params?.label) return params.label;
+  if (view === 'browse' && !params?.path) return AREA_LABEL.browse;
+  return VIEW_TITLES[view] ?? 'Back';
+}
 
 function normalizeEntry(entry) {
   if (!entry || !AREA_FOR_VIEW[entry.view]) return { view: 'home', params: {} };
@@ -84,6 +103,16 @@ function syncHistory(stack, method) {
 function withoutPlace(entry) {
   const { scrollTop, focusedId, loadedCount, ...params } = entry.params ?? {};
   return { ...entry, params };
+}
+
+/** Whether an entry is a menu page itself, as its menu entry opens it. */
+function isTopOf(area, entry) {
+  const top = AREA_TOP[area];
+  return entry.view === top.view && JSON.stringify(withoutPlace(entry).params) === JSON.stringify(top.params);
+}
+
+function topEntryOf(area) {
+  return { view: AREA_TOP[area].view, params: { ...AREA_TOP[area].params } };
 }
 
 export function NavProvider({ children }) {
@@ -161,20 +190,18 @@ export function NavProvider({ children }) {
           window.history.back();
         }
         else {
-          const fallback = [{ view: 'home', params: {} }];
+          const fallback = [topEntryOf(areaOf(next))];
           syncHistory(fallback, 'replace');
           setStack(fallback);
         }
         return;
       }
 
-      const top = AREA_TOP[intent.area];
-      const currentArea = AREA_FOR_VIEW[next.at(-1)?.view] ?? 'home';
-      if (!top || currentArea === intent.area) {
+      if (!AREA_TOP[intent.area] || areaOf(next) === intent.area) {
         setStack(next);
         return;
       }
-      const replayed = [...next, { view: top.view, params: { ...top.params } }];
+      const replayed = [...next, topEntryOf(intent.area)];
       syncHistory(replayed, 'push');
       setStack(replayed);
     };
@@ -219,17 +246,15 @@ export function NavProvider({ children }) {
   }, []);
 
   const goToArea = useCallback((area) => {
-    const top = AREA_TOP[area];
-    if (!top) return;
+    if (!AREA_TOP[area]) return;
     if (traversalPendingRef.current) {
       latestIntentRef.current = { kind: 'area', area };
       return;
     }
     setArrival({ how: 'fresh' });
     setStack((prev) => {
-      const currentArea = AREA_FOR_VIEW[prev.at(-1)?.view] ?? 'home';
-      if (currentArea !== area) {
-        const next = [...prev, { view: top.view, params: { ...top.params } }];
+      if (areaOf(prev) !== area) {
+        const next = [...prev, topEntryOf(area)];
         syncHistory(next, 'push');
         return next;
       }
@@ -237,12 +262,7 @@ export function NavProvider({ children }) {
       // Re-selection must land on an existing canonical top entry when one
       // exists. Traversing the browser entry (instead of replaceState) means
       // one Back reaches the actual prior area, with no duplicate area stop.
-      const targetIndex = prev.findLastIndex((entry) => {
-        // Browse viewport snapshots belong to the entry, not its route
-        // identity. Preserve them while recognizing the original area root.
-        return entry.view === top.view
-          && JSON.stringify(withoutPlace(entry).params) === JSON.stringify(top.params);
-      });
+      const targetIndex = prev.findLastIndex((entry) => isTopOf(area, entry));
       if (targetIndex >= 0 && targetIndex < prev.length - 1) {
         if (traversalPendingRef.current) return prev;
         traversalPendingRef.current = 'area';
@@ -256,7 +276,7 @@ export function NavProvider({ children }) {
 
       // A depth-one deep link has no in-app canonical top to traverse to.
       // Replace it in place so it does not manufacture a Back stop.
-      const next = [...prev.slice(0, -1), { view: top.view, params: { ...top.params } }];
+      const next = [...prev.slice(0, -1), topEntryOf(area)];
       syncHistory(next, 'replace');
       return next;
     });
@@ -274,11 +294,12 @@ export function NavProvider({ children }) {
       window.history.back();
       return;
     }
-    // No in-app history (deep-linked entry): fall back to home.
+    // No in-app history (deep-linked entry): go to the lit entry's page.
     setArrival({ how: 'fresh' });
     setStack((prev) => {
-      if (prev.length <= 1 && prev[0]?.view === 'home') return prev;
-      const next = [{ view: 'home', params: {} }];
+      const area = areaOf(prev);
+      if (prev.length === 1 && isTopOf(area, prev[0])) return prev;
+      const next = [topEntryOf(area)];
       syncHistory(next, 'replace');
       return next;
     });
@@ -304,13 +325,23 @@ export function NavProvider({ children }) {
     window.history.back();
   }, []);
 
+  // A page opened by its id alone learns its title from its own data, and says it here for the pages opened from it.
+  const nameEntry = useCallback((label) => {
+    const shown = stackRef.current;
+    const top = shown.at(-1);
+    if (!label || top.params.label || traversalPendingRef.current) return;
+    const next = [...shown.slice(0, -1), { ...top, params: { ...top.params, label } }];
+    syncHistory(next, 'replace');
+    setStack(next);
+  }, []);
+
   const current = stack[stack.length - 1];
-  const area = AREA_FOR_VIEW[current.view];
+  const area = areaOf(stack);
   const previous = stack.at(-2);
-  const backDestination = previous ? AREA_LABEL[AREA_FOR_VIEW[previous.view]] : null;
+  const backDestination = previous ? placeTitle(previous) : isTopOf(area, current) ? null : AREA_LABEL[area];
   const value = useMemo(
-    () => ({ view: current.view, params: current.params, depth: stack.length, area, arrival, backDestination, push, goToArea, pop, replace, leaveOverlayEntry }),
-    [current, stack.length, area, arrival, backDestination, push, goToArea, pop, replace, leaveOverlayEntry]
+    () => ({ view: current.view, params: current.params, depth: stack.length, area, arrival, backDestination, push, goToArea, pop, replace, nameEntry, leaveOverlayEntry }),
+    [current, stack.length, area, arrival, backDestination, push, goToArea, pop, replace, nameEntry, leaveOverlayEntry]
   );
 
   return <NavContext.Provider value={value}>{children}</NavContext.Provider>;
