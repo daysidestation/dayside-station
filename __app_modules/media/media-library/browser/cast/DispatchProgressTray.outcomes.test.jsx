@@ -260,6 +260,13 @@ describe('DispatchProgressTray outcomes', () => {
     expect(screen.getByTestId('dispatch-row-g2')).toHaveTextContent('Now playing Nova');
   });
 
+  it('a queue with nothing left in it says that, and names no title', () => {
+    outcomes.set('g3', record({ attemptId: 'g3', dispatchId: 'g3', targetId: 'local', deviceId: 'local', distance: 'here', kind: 'playback', phase: 'failed', reason: 'missing-all', item: { contentId: 'plex:1', title: 'Arrival' }, title: 'Arrival', command: { kind: 'playNow', item: { contentId: 'plex:1' } } }));
+    render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+    expect(screen.getByTestId('dispatch-row-g3')).toHaveTextContent('Nothing in the queue is in the Library any more');
+    expect(screen.getByTestId('dispatch-row-g3')).not.toHaveTextContent('Arrival');
+  });
+
   it('RELY.5a: a library outage holds with one "Library unavailable" notice', () => {
     outcomes.set('l1', record({ attemptId: 'l1', dispatchId: 'l1', targetId: 'local', deviceId: 'local', distance: 'here', kind: 'playback', phase: 'library-unavailable', reason: 'source-unavailable', item: { contentId: 'plex:2', title: 'Nova' }, title: 'Nova', command: { kind: 'playNow', item: { contentId: 'plex:2' } } }));
     render(<MantineProvider><DispatchProgressTray /></MantineProvider>);

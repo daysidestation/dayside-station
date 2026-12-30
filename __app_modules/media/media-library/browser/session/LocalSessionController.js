@@ -671,6 +671,15 @@ export function createLocalSessionController({
     position.set(0);
   };
 
+  // Titles of this queue the Library was found not to have. No advance lands on one; it is tried again when a
+  // person asks for it or the queue is replaced.
+  const QUALITY_REASONS = new Set(['manual-quality', 'recovery-quality']);
+  const missing = new Set();
+  const isMissing = (item) => missing.has(item?.contentId);
+  const pickNext = (snapshot, reason) => pickNextQueueItem(snapshot, { reason, passOver: isMissing });
+  store.onTransition((_prev, _next, action) => {
+    if (action?.type === 'RESET' || (action?.type === 'ADOPT_SNAPSHOT' && !QUALITY_REASONS.has(action.reason))) missing.clear();
+  });
   // Shared by the player (ended/error/stall → `{ playerDriven: true }`) and
   // by the skipNext command (→ its captured `opOrigin`). The distinction is
   // made explicit here, at the call site, rather than inferred from whatever
@@ -681,7 +690,7 @@ export function createLocalSessionController({
   // entries without loading them.
   const FAILURE_REASONS = new Set(['item-error', 'source-unavailable', 'stall-auto-advance']);
   const advance = (reason, { playerDriven = false, opOrigin } = {}) => {
-    let next = pickNextQueueItem(snap(), { reason });
+    let next = pickNext(snap(), reason);
     const failed = FAILURE_REASONS.has(reason) ? snap().currentItem : null;
     if (failed?.contentId && snap().config.repeat !== 'one') {
       let skipped = 0;
@@ -690,7 +699,7 @@ export function createLocalSessionController({
         seen.add(next.queueItemId);
         store.replace(qOps.consumeExecutionVisit(snap(), next.queueItemId), { type: 'REPLACE_SNAPSHOT', __playerDriven: true });
         skipped += 1;
-        next = pickNextQueueItem(snap(), { reason });
+        next = pickNext(snap(), reason);
       }
       if (next && next.contentId === failed.contentId) next = null;
       if (skipped) mediaLog.playbackDuplicateSkipped({ sessionId: snap().sessionId, contentId: failed.contentId, skipped });
@@ -709,7 +718,7 @@ export function createLocalSessionController({
       });
       return;
     }
-    const repeatsCurrent = snap().config.repeat === 'one' && reason !== 'skip-next';
+    const repeatsCurrent = snap().config.repeat === 'one' && reason !== 'skip-next' && !isMissing(snap().currentItem);
     moveCurrentTo(next, {
       consumeExecutionOrder: !repeatsCurrent,
       preserveExecutionOrder: repeatsCurrent,
@@ -718,9 +727,9 @@ export function createLocalSessionController({
   };
 
   const advanceBack = () => {
-    const prevIdx = Math.max(-1, snap().queue.currentIndex - 1);
-    if (prevIdx < 0) return;
-    moveCurrentTo(snap().queue.items[prevIdx]);
+    const { items, currentIndex } = snap().queue;
+    const previous = items.slice(0, Math.max(0, currentIndex)).findLast((item) => !isMissing(item));
+    if (previous) moveCurrentTo(previous);
   };
 
   const setConfig = (patch) => {
@@ -820,7 +829,11 @@ export function createLocalSessionController({
   const enqueue = (op, input, opts) => {
     beginAction();
     const opOrigin = pendingOrigin;
-    const apply = enqueueAppliers[op];
+    const apply = (inputs, ...rest) => {
+      if (op === 'playNow' && opts?.clearRest) missing.clear();
+      for (const { contentId } of inputs.filter(Boolean)) missing.delete(contentId);
+      return enqueueAppliers[op](inputs, ...rest);
+    };
     const context = { contentId: input?.contentId };
     if (!isContainerInput(input)) {
       return apply([input], opts, context, opOrigin);
@@ -860,7 +873,7 @@ export function createLocalSessionController({
     const repeatOne = s.config?.repeat === 'one';
     // Repeat one replays the item; only an explicit stop request overrides it.
     if (repeatOne && !controls.hasAtEndSleep() && !controls.stopsAfterCurrent()) return false;
-    const next = repeatOne ? current : pickNextQueueItem(s, { reason: 'item-ended' });
+    const next = repeatOne ? current : pickNext(s, 'item-ended');
     const finishedId = current.queueItemId;
     const stillFinished = () => snap().queue.items[snap().queue.currentIndex]?.queueItemId === finishedId;
     // Set when advance/restartQueue re-selected an item: the same queueItemId
@@ -881,7 +894,7 @@ export function createLocalSessionController({
       stop: holdEnded,
       finish: () => { if (stillFinished()) holdEnded(); },
       restartQueue: () => {
-        const first = snap().queue.items[0];
+        const first = snap().queue.items.find((item) => !isMissing(item));
         if (!first) return false;
         moved = true;
         moveCurrentTo(first, { playerDriven: true });
@@ -1086,8 +1099,9 @@ export function createLocalSessionController({
         if (wasCurrent) {
           // Removing the playing item: its successor takes over cleanly, or
           // playback stops when nothing is left.
-          const successor = next.queue.items[next.queue.currentIndex];
-          if (successor) moveCurrentTo(successor, { preserveExecutionOrder: true });
+          const following = next.queue.items[next.queue.currentIndex];
+          const successor = following && isMissing(following) ? pickNext(next, 'skip-next') : following;
+          if (successor) moveCurrentTo(successor, { preserveExecutionOrder: successor === following });
           else { player.pause(); store.dispatch({ type: 'STOP' }); position.set(0); }
         }
       },
@@ -1101,6 +1115,7 @@ export function createLocalSessionController({
       jump: (queueItemId) => {
         beginAction();
         controls?.noteCommand('queue');
+        missing.delete(snap().queue.items.find((item) => item.queueItemId === queueItemId)?.contentId);
         // A tap on a queue row picks that entry; the queue did not reach it.
         const next = qOps.jump(qOps.markInitiation(snap(), queueItemId, 'picked'), queueItemId);
         logQueueMutation('jump', next, { queueItemId });
@@ -1320,15 +1335,17 @@ export function createLocalSessionController({
       controller.transport.stop();
       raiseProblem(failed, 'lookup-failed');
     },
-    // The Library no longer has it: no wait or retry brings it, so the queue goes on.
+    // The Library no longer has it: no wait or retry brings it, so the queue goes on to one it has, or stops.
     onPlayerMissing: (contentId) => {
       const gone = snap().currentItem;
       if (!gone || gone.contentId !== contentId) return;
       clearSourceWaitTimer();
+      missing.add(contentId);
       mediaLog.playbackError({ sessionId: snap().sessionId, contentId, error: 'not in the library', code: 'missing' });
       store.dispatch({ type: 'ITEM_ERROR', error: 'not in the library', code: 'missing', __playerDriven: true });
       advance('item-error', { playerDriven: true });
-      raiseProblem(gone, 'missing');
+      const { items } = snap().queue;
+      raiseProblem(gone, items.length > 1 && items.every(isMissing) ? 'missing-all' : 'missing');
     },
     onPlayerHeld: (event) => holdFailure(event),
     onPlayerError: ({ message, code } = {}) => {

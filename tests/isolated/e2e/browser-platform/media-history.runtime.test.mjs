@@ -102,3 +102,23 @@ test('an item that is gone, played here: the page says so at once', async ({ pag
   await expect(notice).toContainText("Sample film 2 isn't in the Library any more");
   await expect(notice).not.toContainText(/\b(404|[A-Z]+_[A-Z_]+)\b/);
 });
+
+test('a queue on repeat whose titles are all gone tries each once, stops and says so', async ({ page }) => {
+  const queue = ['a', 'b', 'c'].map((id) => ({ queueItemId: `q-${id}`, contentId: `plex:${id}`, title: `Sample ${id}`, format: 'video', priority: 'queue' }));
+  const now = new Date().toISOString();
+  const saved = { 'media-app.session': JSON.stringify({ schemaVersion: 1, sessionId: 's1', updatedAt: now, wasPlayingOnUnload: false,
+    snapshot: { sessionId: 's1', state: 'paused', currentItem: queue[0], position: 0, queue: { items: queue, currentIndex: 0, upNextCount: 0 },
+      config: { shuffle: false, repeat: 'all', shader: null, volume: 50, playbackRate: 1 }, meta: { ownerId: 'x1', updatedAt: now } } }) };
+  const loads = [];
+  await openHeld(page, { name: 'gone-round', width: 390, url: '/library', saved, answer: ({ pathname }) => {
+    const gone = /\/(play|info|queue|list)\/plex(?:\/|:|%3A)([abc])(\/|$)/.exec(pathname);
+    if (gone?.[1] === 'play') loads.push(gone[2]);
+    return gone ? { status: 404 } : undefined;
+  } });
+  await page.getByTestId('media-mini-player').getByRole('button', { name: /^(Play|Resume)/ }).first().click();
+  await expect(page.getByTestId('media-outcome-anchor')).toContainText('Nothing in the queue is in the Library any more');
+  const tried = loads.length;
+  await page.waitForTimeout(3000);
+  expect(loads.length).toBe(tried);
+  expect(new Set(loads)).toEqual(new Set(['a', 'b', 'c']));
+});

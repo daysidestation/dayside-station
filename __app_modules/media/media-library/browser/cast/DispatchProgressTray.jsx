@@ -157,6 +157,7 @@ function localCopy(d, phase, name) {
         secondary: d.replacement?.title ? `Now playing ${d.replacement.title}` : 'Nothing else is queued.',
       };
     }
+    if (d.reason === 'missing-all') return { primary: 'Nothing in the queue is in the Library any more', secondary: null };
     if (d.reason === 'missing') {
       return {
         primary: `${title} isn't in the Library any more`,
