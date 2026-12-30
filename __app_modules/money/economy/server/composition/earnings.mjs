@@ -100,7 +100,8 @@ export function cachedSheetRewards({ weeks, config, logger = console }) {
  * gate observed. Each one drops every kept board and the minute-shared
  * achievement copy. Writers that announce nothing call `onEvidenceChanged`
  * through `createEvidenceChangedHook`; the 60 s backstop is only a backstop.
- * Wide on purpose: these arrive a few times an hour.
+ * Wide on purpose: most arrive a few times an hour. The routine ones of a
+ * workout come every few seconds; `createRewardsNotifier` spaces out what they tell.
  */
 export const REWARDS_BOARD_EVIDENCE_TOPICS = Object.freeze([
   'economy.coins-changed',
@@ -137,13 +138,47 @@ export function rewardInvalidation(eventBus) {
   return () => eventBus?.broadcast?.('economy-rewards', { type: 'changed' });
 }
 
+// What a workout under way changes again and again: each autosave, and each rider's rings as a state gate.
+const ROUTINE_EVIDENCE = new Set(['state-gates', 'fitness.session-saved']);
+const ROUTINE_NOTIFY_MS = 30_000;
+
+/**
+ * Tells the screens that rewards changed. Each telling makes every screen that
+ * shows rewards compute the board anew, which reads each learner's school day:
+ * a workout with several riders sent ten a minute and the station stood still
+ * for seconds. Routine evidence is therefore told at once, then at most every
+ * `holdMs`, with the last change always told; anything else is told at once.
+ * The kept boards are dropped on every fact, so a read is never old.
+ * @returns {{notify: (source?: string) => void, stop: () => void}}
+ */
+export function createRewardsNotifier({ notify, holdMs = ROUTINE_NOTIFY_MS, now = () => Date.now() }) {
+  let toldAt = -Infinity;
+  let timer = null;
+  const tell = () => {
+    clearTimeout(timer);
+    timer = null;
+    toldAt = now();
+    notify?.();
+  };
+  return {
+    notify(source) {
+      const wait = ROUTINE_EVIDENCE.has(source) ? toldAt + holdMs - now() : 0;
+      if (wait <= 0) return tell();
+      if (timer) return;
+      timer = setTimeout(tell, wait);
+      timer.unref?.();
+    },
+    stop() { clearTimeout(timer); timer = null; },
+  };
+}
+
 export function watchRewardsBoardEvidence({ eventBus, rewardsBoard, preview, notify, logger = NO_LOG }) {
   if (typeof eventBus?.subscribe !== 'function') return { stop() {} };
   const unsubscribers = REWARDS_BOARD_EVIDENCE_TOPICS.map((topic) => eventBus.subscribe(topic, () => {
     try {
       preview?.invalidateAchievements?.();
       rewardsBoard?.invalidate?.(topic);
-      notify?.();
+      notify?.(topic);
     } catch (err) {
       logger.warn?.('economy.gems.invalidate-failed', { topic, error: err?.message ?? String(err) });
     }
@@ -282,7 +317,9 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
     const rewardEvents = createRewardEvents({ economy: economyApi.economyService, board: rewardsBoard,
       contestResults: economyApi.contestResults, config: economyApi.configProjection, clock, onChanged: rewardInvalidation(eventBus) });
     economyApi.useRewardEvents?.(rewardEvents);
-    const evidenceWatch = watchRewardsBoardEvidence({ eventBus, notify: rewardEvents.notify, rewardsBoard, preview: earningsPreview, logger: rootLogger.child({ module: 'economy-rewards-board' }) });
+    const notifier = createRewardsNotifier({ notify: rewardEvents.notify });
+    const watch = watchRewardsBoardEvidence({ eventBus, notify: notifier.notify, rewardsBoard, preview: earningsPreview, logger: rootLogger.child({ module: 'economy-rewards-board' }) });
+    const evidenceWatch = { stop() { watch.stop(); notifier.stop(); } };
     // What one workout was worth (the fitness coin ceremony) and the week's
     // standings (the fitness home cards, with their Move gems off the board).
     // Read-only over the same preview.
@@ -307,7 +344,7 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
     const onEvidenceChanged = (source) => {
       earningsPreview.invalidateAchievements();
       rewardsBoard.invalidate(source ?? 'evidence-changed');
-      rewardEvents.notify();
+      notifier.notify(source);
     };
     return { router, earningsPreview, payoutService, weekCloseService, workoutEarnings, rewardsBoard, evidenceWatch, onEvidenceChanged };
 }

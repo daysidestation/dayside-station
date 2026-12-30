@@ -48,6 +48,7 @@ const pendingRow = (studyDay, today) => ({ ...dayVerdict({ studyDay, today }), s
 export class TermVerdictService {
   #completion; #cache; #periods; #window; #timezone; #clock; #logger; #freshMs; #stages;
   #queues = new Map();
+  #backfilling = new Set();
   #householdSchedule = null;
   #makeupPolicy = () => DEFAULT_MAKEUP_POLICY;
   #changedAt = new Map(); // learnerId -> ms of the last completion input (see `invalidate`)
@@ -332,13 +333,24 @@ export class TermVerdictService {
       const landed = () => owned.forEach((live) => this.#forgetLive(live));
       this.#enqueue(learnerId, () => this.#merge(learnerId, term.termId, fresh)).then(landed, landed);
     }
+    // Several previews can see the same gap before the first batch lands.
+    // Serializing those jobs alone still replays and rewrites the whole term.
     if (stale.length) {
-      // Fires on every read that sees a stale row; the rebuild's own failure
-      // line is what matters, so this is debug (17K info lines a week before).
-      this.#logger.debug?.('school.term-verdicts.backfill-queued', { learnerId, termId: term.termId, days: stale.length });
-      this.#enqueue(learnerId, () => this.#rebuildDays(learnerId, term, stale, { today })).catch((err) => {
-        this.#logger.warn?.('school.term-verdicts.backfill-failed', { learnerId, error: err?.message ?? String(err) });
-      });
+      const key = day => JSON.stringify([learnerId, term.termId, today, changedAt, day]);
+      const missing = stale.filter(day => !this.#backfilling.has(key(day)));
+      if (missing.length) {
+        for (const day of missing) this.#backfilling.add(key(day));
+        this.#logger.debug?.('school.term-verdicts.backfill-queued', { learnerId, termId: term.termId, days: missing.length });
+        this.#enqueue(learnerId, async () => {
+          try {
+            await this.#rebuildDays(learnerId, term, missing, { today });
+          } catch (err) {
+            this.#logger.warn?.('school.term-verdicts.backfill-failed', { learnerId, error: err?.message ?? String(err) });
+          } finally {
+            for (const day of missing) this.#backfilling.delete(key(day));
+          }
+        });
+      }
     }
     return this.#present({ term, today, rows: this.#withMakeup(rows, today), detail });
   }

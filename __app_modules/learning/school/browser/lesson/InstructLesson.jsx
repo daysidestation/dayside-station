@@ -80,7 +80,7 @@ function Slides({ view, direct, name }) {
   </>;
 }
 
-export default function InstructLesson({ view, direct, name, busy, finish, presentationHost, paused }) {
+export default function InstructLesson({ view, teaching, watching, direct, name, busy, finish, presentationHost, paused }) {
   const [reference, setReference] = useState(false);
   const lesson = useRef();
   if (!view || view.kind === 'unavailable') return <p role="alert">Lesson unavailable. Check the material or resume in School.</p>;
@@ -92,6 +92,8 @@ export default function InstructLesson({ view, direct, name, busy, finish, prese
     {!direct && <p className="school-instruction__why" role="status">
       {paused ? 'Lesson paused. Resume it to use these controls.' : 'Watching only. The person directing this lesson has the controls.'}
     </p>}
+    {watching && view.kind === 'guided' && <p role="status">Watching · {view.sitting.stage} · Step {view.sitting.revision}</p>}
+    {teaching?.preview && <p role="status">Example · {teaching.preview.operation} {String(teaching.preview.value ?? '')}</p>}
     <fieldset ref={lesson} disabled={!direct || busy || reference}>
       {view.kind === 'room' && <Slides {...{ view, direct, name }} />}
       {view.kind === 'cards' && <Practice key={view.card?.id} {...{ view, direct, name }} />}

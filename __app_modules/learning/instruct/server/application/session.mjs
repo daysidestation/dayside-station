@@ -1,3 +1,4 @@
+import { teachingChange, teachingView } from '../domain/Teaching.mjs';
 import { ReconcileSession } from './usecases/ReconcileSession.mjs';
 import { awaitReceipt } from './ports/IResultReceipts.mjs';
 import { ResumeAssignment } from './usecases/ResumeAssignment.mjs';
@@ -246,6 +247,8 @@ export class Sessions {
     await stream({ ...media, ...description(session), ...(handoff && { handoff }), ...view, name: access.name, revision, cursor, instructions: activity.config.instructions,
       cue: cueText(activity, cursor.cue), next: next && cueText(plan.activities[next.activity], next.cue),
       ...(provider?.project && { provider: activity.provider, activity: native, started: Boolean(resume) }),
+      ...(native && session.state === 'active' && native.kind !== 'unavailable' &&
+        teachingView(provider, activity, lease?.expiresAt > this.clock() ? owner : null, profileOf(ctx) === session.participantId)),
       slotId: activity.slotId, pending: Boolean(session.pending),
       control: mine ? 'mine' : lease ? 'busy' : 'available',
       canDirect: Boolean(direction), local: local(session, ctx.identity) });
@@ -579,6 +582,40 @@ export class Sessions {
     const activity = session.plan.activities[index];
     const run = session.runs[index];
     const provider = this.providers.get(activity.provider);
+    const turn = owner.teaching?.turn ?? 'learner';
+    if (turn === 'demonstrator' && action !== 'activity') return conflict;
+    if (action === 'activity' && (command.input?.type === 'teaching' || command.input?.type === 'preview' || turn === 'demonstrator')) {
+      if (!provider || !run.resumeRef || session.state !== 'active' || ctx.observationOnly) return denied;
+      const overlay = teachingChange(provider, activity, owner.teaching, command.input);
+      if (!overlay || !await allowed() || !valid()) return denied;
+      // A handoff discards the example but cannot make this problem fresh.
+      // Persist only its revision, never the demonstration or a receipt.
+      if (command.input?.move === 'demonstrate' && Number.isSafeInteger(run.providerRevision)
+          && run.demonstratedRevision !== run.providerRevision) {
+        const marked = structuredClone(session);
+        marked.runs[index].demonstratedRevision = run.providerRevision;
+        if (await this.store.save(marked, session, async () => await allowed() && valid()) === false || !valid()) return denied;
+      }
+      // When a learner has a separate screen, let them acquire direction
+      // normally. A shared screen stays connected to its existing driver.
+      if (command.input?.move === 'your-turn' && profileOf(ctx) !== session.participantId) {
+        const learner = [...this.observers].find(o => o.sessionId === sessionId && !o.ctx.observationOnly
+          && profileOf(o.ctx) === session.participantId && current(o.ctx));
+        if (learner && await this.authorize(learner.ctx, session, true) && current(learner.ctx) && valid()) {
+          this.release(sessionId);
+          await this.publish(session);
+          return { ...accepted, revision };
+        }
+        if (!valid()) return denied;
+      }
+      owner.teaching = overlay;
+      // A stream of notes should not grow the tap journal. A repeated note
+      // with an old sequence is already rejected by the direction lease.
+      if (command.input.type === 'teaching') owner.taps.set(id, hash);
+      owner.lease = { ...owner.lease, sequence };
+      await this.publish(session);
+      return { ...accepted, revision };
+    }
     if (!provider || (action === 'activity' && (!run.resumeRef || !provider.accepts?.(command.input)))) return denied;
     const clip = provider.requiredClip?.(activity.config, activity.cues, command.input);
     if (clip && (!await this.clips.verify(ctx.identity, clip, 'overlay') || !valid())) return denied;
@@ -608,6 +645,8 @@ export class Sessions {
     const dispatch = async () => {
       try {
         return await provider.dispatch(opened.handle, {
+          actorId: ctx.identity.actor.id, turn: 'learner',
+          demonstrated: Number.isSafeInteger(run.providerRevision) && run.demonstratedRevision === run.providerRevision,
           action, input: command.input, ...(clip && { resource: clip.resource }), idempotencyKey: pending.key,
           expectedRevision: run.providerRevision, cursor: session.cursor, current: activeHandle, authorized: allowed,
           leaving: transition(session, action).cursor.activity !== index || action === 'finish',
@@ -670,6 +709,7 @@ export class Sessions {
     }
     this.oversight?.advanced(next);
     const lease = this.leases.get(sessionId);
+    if (lease) delete lease.teaching;
     if (lease && (next.state !== 'active' || next.cursor.activity !== cursor.activity)) {
       lease.contribution = null;
       lease.contributionToken = null;

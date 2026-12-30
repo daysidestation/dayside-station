@@ -209,3 +209,16 @@ it('bounds failed reconnects, allows a manual retry and offers a way back after 
   sockets.at(-1).receive(snapshot);
   expect(screen.getByRole('button', { name: 'Take control' })).toBeTruthy();
 });
+
+it('shows only supported teaching moves and uses the current direction lease', () => {
+  const { sockets: [socket] } = fixture();
+  const teaching = { moves: ['demonstrate', 'clear'], turn: 'learner' };
+  socket.receive({ ...snapshot, teaching });
+  click('Take control');
+  socket.receive({ ...snapshot, teaching, control: 'mine' });
+  socket.receive({ type: 'acquire', status: 'accepted', generation: 'lease' });
+  expect(screen.queryByRole('button', { name: 'Watch' })).toBeNull();
+  click('Demonstrate');
+  expect(socket.frames.at(-1)).toMatchObject({ type: 'direct', action: 'activity', generation: 'lease',
+    input: { type: 'teaching', move: 'demonstrate' } });
+});

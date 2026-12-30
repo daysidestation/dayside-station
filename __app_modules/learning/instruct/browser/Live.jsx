@@ -160,6 +160,10 @@ function Prepare({ api, assignment, learner, deny }) {
 }
 
 function Room({ api, sessionId, assignmentId }) {
+  // Owned by this room, never published. Keep unfinished local work when
+  // the socket reconnects or another screen temporarily takes direction.
+  const localDraft = useRef(null);
+  const [sendingPreview, setSendingPreview] = useState(false);
   const [attempt, reconnect] = useState(0);
   const [previewing, setPreviewing] = useState(false);
   const [voice, setVoice] = useState(false);
@@ -225,6 +229,7 @@ function Room({ api, sessionId, assignmentId }) {
           stopping = false;
           awaitingCompletion = false;
         }
+        setSendingPreview(false);
         setBusy(waiting > 0);
         if (frame.status !== 'accepted') {
           // A refused command changed nothing. Stay connected, so a call in
@@ -263,6 +268,7 @@ function Room({ api, sessionId, assignmentId }) {
           sentAt = Date.now();
           awaitingCompletion = action === 'finish' || action === 'refresh';
         }
+        setSendingPreview(input?.type === 'preview');
         ++waiting;
         sent.push(acquiring || action === 'offer' || action === 'redeem' || contributing || action === 'refresh' ? action : 'direct');
         stopping = stop;
@@ -299,6 +305,7 @@ function Room({ api, sessionId, assignmentId }) {
   const directing = canDirect && control === 'mine';
   const button = (action, text) => <Button key={action} density="compact" variant={action === 'finish' ? 'secondary' : 'primary'}
     disabled={busy || (Boolean(snapshot.presentation) && !requestsDirection(action))
+      || (snapshot.teaching?.turn === 'demonstrator' && !requestsDirection(action))
       || (snapshot.activity?.blocksNavigation && ['finish', 'next'].includes(action))}
     onClick={() => send.current?.(action)}>{text}</Button>;
   return <section className="instruct-library">
@@ -313,7 +320,7 @@ function Room({ api, sessionId, assignmentId }) {
       {next && !snapshot.cues && <p>Next · {next}</p>}
       {call}
       {provider && state !== 'completed' && state !== 'ready' && (snapshot.started
-        ? <Activity key={snapshot.slotId} {...{ snapshot, provider, send, directing, setCueHost, voice }} busy={busy || Boolean(snapshot.presentation)} />
+        ? <Activity key={snapshot.slotId} {...{ snapshot, provider, send, directing, setCueHost, voice, sendingPreview, localDraft }} busy={busy || Boolean(snapshot.presentation)} />
         : directing && !pending && state === 'active' && button('repeat', 'Begin activity'))}
       {snapshot.cues && directing && <CueControls key={'cues:' + snapshot.slotId} {...{ snapshot, busy, send, cueHost, setPreviewing }} findClips={api.findClips} />}
       {snapshot.presentation?.args && <Overlay key={'overlay:' + snapshot.presentation.index} live={snapshot.presentation} cueHost={cueHost} setOverlayHost={setOverlayHost}
@@ -342,9 +349,10 @@ function Room({ api, sessionId, assignmentId }) {
   </section>;
 }
 
-function Activity({ snapshot, provider, send, busy, directing, setCueHost, voice }) {
+function Activity({ snapshot, provider, send, busy, directing, setCueHost, voice, sendingPreview, localDraft }) {
   const handle = useRef();
-  const { sessionId, slotId, name, activity, state, pending } = snapshot;
+  const { sessionId, slotId, name, activity, state, pending, teaching } = snapshot;
+  const [watching, watch] = useState(false);
   const active = directing && state === 'active' && !pending;
   useLayoutEffect(() => {
     if (!active) return;
@@ -353,8 +361,26 @@ function Activity({ snapshot, provider, send, busy, directing, setCueHost, voice
     return () => { provider.close(opened); handle.current = null; };
   }, [active, provider, send, sessionId, slotId]);
   if (!activity) return null;
+  const demonstrating = teaching?.turn === 'demonstrator';
+  const moves = teaching?.moves ?? [];
+  const move = (key, label) => active && moves.includes(key) && (
+    <Button density="compact" disabled={busy} onClick={() => send.current?.('activity', { type: 'teaching', move: key })}>
+      {label}
+    </Button>
+  );
   return <Suspense fallback={<Waiting label="activity" placeholder={LessonShape} />}>
-    <provider.Lesson view={activity} name={name} busy={busy} presentationHost={setCueHost}
+    {teaching && <nav aria-label="Teaching controls">
+      {demonstrating && <span role="status">Demonstration · No credit</span>}
+      {!demonstrating && move('demonstrate', 'Demonstrate')}
+      {demonstrating && move('your-turn', 'Your turn')}
+      {demonstrating && move('clear', 'Clear')}
+      {moves.includes('watch') && <Button density="compact" variant="secondary" aria-pressed={watching}
+        onClick={() => watch(value => !value)}>{watching ? 'Stop watching' : 'Watch'}</Button>}
+      {demonstrating && !active && teaching.participant && snapshot.local && snapshot.canDirect &&
+        <Button density="compact" disabled={busy} onClick={() => send.current?.('takeover')}>Take my turn</Button>}
+    </nav>}
+    <provider.Lesson view={activity} draft={localDraft} draftKey={JSON.stringify([sessionId, slotId, snapshot.participantId])} sendingPreview={sendingPreview} teaching={teaching} watching={watching}
+      preview={active && teaching ? input => send.current?.('activity', input) : undefined} name={name} busy={busy} presentationHost={setCueHost}
       paused={state === 'paused'} presenting={Boolean(snapshot.presentation)} narrating={voice}
       contribute={(input, { withdraw = false } = {}) => send.current?.('contribute', input, {
         slotId, contributionToken: activity.contributionToken, withdraw,

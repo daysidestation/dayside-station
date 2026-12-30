@@ -23,7 +23,7 @@
  */
 import path from 'path';
 import {
-  loadYaml,
+  loadYaml, fileSignature, resolveYamlPath,
   saveYaml,
   saveYamlToPathAtomic,
   listYamlFiles,
@@ -41,6 +41,24 @@ import { ILoopManifestSource } from '../application/ports/ILoopManifestSource.mj
 import { DirectoryLoopManifestSource } from './DirectoryLoopManifestSource.mjs';
 
 export class YamlPianoStudioDatastore extends ILoopManifestSource {
+  // The desk scans more files than fit in the general YAML cache. Keep
+  // practice local to this store so a scan cannot evict unrelated data.
+  #practice = new Map();
+  #practiceRecord(base) {
+    const file = resolveYamlPath(base);
+    if (!file) return {};
+    const signature = fileSignature(file);
+    const cached = this.#practice.get(file);
+    if (signature && cached?.signature === signature) return structuredClone(cached.record);
+    const record = loadYaml(base) || {};
+    if (signature) {
+      this.#practice.set(file, { signature, record });
+      if (this.#practice.size > 256) this.#practice.delete(this.#practice.keys().next().value);
+      return structuredClone(record);
+    }
+    return record;
+  }
+
   #configService;
   #userService;
   #logger;
@@ -207,7 +225,7 @@ export class YamlPianoStudioDatastore extends ILoopManifestSource {
     const dir = this.#userPianoDir(userId, 'practice');
     if (!dir) return [];
     return listYamlFiles(dir).flatMap((scoreKey) => {
-      try { return [{ scoreKey, record: loadYaml(path.join(dir, scoreKey)) || {} }]; } catch (error) {
+      try { return [{ scoreKey, record: this.#practiceRecord(path.join(dir, scoreKey)) }]; } catch (error) {
         if (strict && error?.name !== 'YAMLException') throw error;
         this.#logger?.warn?.('piano.practice.unreadable', { userId, scoreKey, error: error.message });
         return [];

@@ -92,22 +92,26 @@ function localMoment(date, time, timezone) {
 
 function schedule(node, context) {
   const now = moment.tz(context.now, context.timezone);
-  const windows = [];
+  // Visit local dates in order, starting yesterday for overnight windows.
+  // Once we find an active window or the next opening, later dates cannot
+  // change this decision. Resolve each boundary in its own local timezone.
   for (let offset = -1; offset <= 8; offset += 1) {
     const day = now.clone().startOf('day').add(offset, 'day');
     if (!node.days.includes(DAYS[day.day()])) continue;
     const date = day.format('YYYY-MM-DD');
     const start = localMoment(date, node.start, context.timezone);
+    if (start.valueOf() > context.now) {
+      return result('unsatisfied', [{ code: 'OUTSIDE_SCHEDULE' }], {
+        boundary: { at: start.valueOf(), kind: 'schedule' },
+      });
+    }
     let end = localMoment(date, node.end, context.timezone);
     if (!end.isAfter(start)) end = end.add(1, 'day');
-    windows.push({ start: start.valueOf(), end: end.valueOf() });
+    if (context.now < end.valueOf()) {
+      return result('satisfied', [], { boundary: { at: end.valueOf(), kind: 'schedule' } });
+    }
   }
-  const active = windows.find(window => context.now >= window.start && context.now < window.end);
-  const nextStart = windows.filter(window => window.start > context.now).sort((a, b) => a.start - b.start)[0];
-  const at = active?.end ?? nextStart?.start ?? null;
-  return result(active ? 'satisfied' : 'unsatisfied', active ? [] : [{ code: 'OUTSIDE_SCHEDULE' }], {
-    boundary: at == null ? null : { at, kind: 'schedule' },
-  });
+  return result('unsatisfied', [{ code: 'OUTSIDE_SCHEDULE' }]);
 }
 
 function count(node, context, evaluateNode) {

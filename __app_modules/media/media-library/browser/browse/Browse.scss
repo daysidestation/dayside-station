@@ -214,7 +214,11 @@ $support: 0.82;
   }
   // A library's latest arrivals, then the whole of it.
   .browse-recent, .browse-all { display: flex; flex-direction: column; gap: var(--mantine-spacing-xs); }
-  .browse-recent { padding-bottom: var(--mantine-spacing-md); }
+  .browse-recent {
+    padding-bottom: var(--mantine-spacing-md);
+    &:empty:not([data-reserved]) { display: none; }
+    &[data-outcome="loading"], &[data-outcome="failed"] { min-height: 448px; }
+  }
   .browse-recent .browse-section-title, .browse-all .browse-section-title { margin: 0; }
 
   // ---- A wide listing: the rows, and a look at one of them ---------------------------
