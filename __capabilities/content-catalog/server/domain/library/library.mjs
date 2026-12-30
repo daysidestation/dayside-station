@@ -33,7 +33,7 @@ export const COVER_COUNT = 4;
  * libraries; `youtube:` has no listing of its own.
  */
 export const LIBRARY_DISCOVERY = Object.freeze({
-  children: Object.freeze(['plex', 'abs', 'komga', 'singalong', 'readalong']),
+  children: Object.freeze(['plex', 'abs', 'komga', 'singalong', 'readalong', 'starter']),
   selfCategories: Object.freeze(['gallery']),
 });
 
@@ -367,6 +367,8 @@ export function librariesFromRoot(source, rootItems) {
   for (const item of Array.isArray(rootItems) ? rootItems : []) {
     if (!item?.id || !text(item.title)) continue;
     if (item.itemType && item.itemType !== 'container') continue;
+    // The installed catalog mixes library roots with individual shows and albums.
+    if (source === 'starter' && item.metadata?.type !== 'library') continue;
     const section = source === 'plex' && item.metadata?.sectionId != null ? String(item.metadata.sectionId) : null;
     const id = section ? `plex:${section}` : canonicalLibraryId(item.id);
     if (id && id.startsWith(`${source}:`)) out.push({ id, title: item.title.trim(), item });

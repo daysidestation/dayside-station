@@ -59,3 +59,17 @@ For a local preview, download each original from its `reviewCandidate.source`, v
 Check the order and playback of both folders through the files provider. After a signed installation, the equivalent album references are `starter:album-birthday` and `starter:album-fitness`. If the household uses Immich, import the same originals, create the two albums, then change the slideshow references to `immich:album:<id>` after checking the order. The Immich proxy only forwards requests to a configured server. Local previews require no server credentials. Remove only files that still match the inventory and keep any household edits.
 
 For additions, record the exact source page, photographer, license, original link and checksum. Inspect the image and embedded metadata for faces, names, private locations and other rights concerns. A search filter alone cannot establish permission. Keep original photographs out of Git.
+
+### Browse an installed album
+
+The Library discovers **Photos** under **Other** when the installed catalog contains available photos. To put it in a named group, add this shelf under that group's `shelves` in the household media library configuration.
+
+```yaml
+- key: photos
+  title: Photo Albums
+  word: Memories
+  from: ["starter:photos"]
+  levels: [album, photo]
+```
+
+Use `starter:photos` as the list query to return albums. Use an album ID as the next query to list its photos or to start its slideshow. The content source reads only the installed edition and its current review state. To use the household's Immich albums instead, change `from` to `["immich:"]`. Both sources use `IContentSource`. The Immich HTTP proxy handles credentials only for an actual Immich server.
