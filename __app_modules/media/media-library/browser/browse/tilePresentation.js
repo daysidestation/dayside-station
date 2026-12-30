@@ -53,6 +53,11 @@ export function presentTitle(raw, options = {}) {
   return source ? `${source} · ${when}` : when;
 }
 
+/** What a tile is called: its title, else the show or container it is in, else null: then nobody could tell what it is. */
+export function tileName(raw) {
+  return [presentTitle(raw), usefulParent(raw), raw?.parentTitle].map((name) => String(name ?? '').trim()).find(Boolean) ?? null;
+}
+
 /** Same thing, whatever its punctuation, accents or case ("Persuasion", "PERSUASION!"). */
 export function normalizeTitle(title) {
   return String(title ?? '')

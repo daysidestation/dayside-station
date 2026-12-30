@@ -1040,7 +1040,9 @@ with no picture shows the sign for its kind, never a letter. From the top:
 2. **Carry on** (job 2), absent when empty (`GET
    /suggestions?deviceId=<this device>`, its `carry-on` row, already
    qualified and ranked by the server; see Carry on below). A favourite the
-   household is partway through is here, not under Favourites. The first item
+   household is partway through is here, not under Favourites. Something with no
+   name of its own goes by its show or container; with none of these it is not offered,
+   here or in any section, and the next one takes its row. The first item
    is the lead (large, with the filled button); each says how much is left and on which screen, a series' next
    episode, or, when screens hold different spots, both ("12 m on Kid's
    tablet · 1 h 20 m on Living Room TV"). Playing a TV episode from here (its

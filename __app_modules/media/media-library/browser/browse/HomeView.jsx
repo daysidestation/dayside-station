@@ -37,7 +37,7 @@ import { AREA_LABEL } from "../shell/navContext.js";
 import mediaLog from "../logging/mediaLog.js";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { HomeTile } from "./HomeTile.jsx";
-import { collapseEditions, editionsLabel, presentTitle, progressPercent } from "./tilePresentation.js";
+import { collapseEditions, editionsLabel, progressPercent, tileName } from "./tilePresentation.js";
 import { TileLine, TileGrid } from "./TileLine.jsx";
 import { PicksLine } from "./PicksLine.jsx";
 import { OccasionTiles, occasionsPath } from "./OccasionTiles.jsx";
@@ -84,6 +84,13 @@ export const SECTION_ORDER = Object.freeze(['now-on', 'carry-on', 'occasions', '
 // Sections that open whole under See all (the `home-section` view).
 const EXPANDABLE = new Set(['carry-on', 'picks', 'favourites']);
 const SECTION_TITLES = Object.freeze({ 'carry-on': 'Carry on', picks: 'Something for now', favourites: 'Favourites' });
+
+/** Says once per answer how many of a section's items had no name to show. */
+function logNameless(rows) {
+  const dropped = (Array.isArray(rows) ? rows : []).filter(row => EXPANDABLE.has(row?.id))
+    .map(row => [row.id, (row.items ?? []).filter(raw => !tileName(raw)).length]).filter(([, count]) => count);
+  if (dropped.length) mediaLog.homeNamelessDropped({ sections: Object.fromEntries(dropped) });
+}
 
 /**
  * The ONE muted meta line under a tile: the most useful fact. Carry on is
@@ -208,10 +215,11 @@ export function HomeView({ section = null }) {
   const [expectNowOn] = useState(() => hadNowOn.read());
   useEffect(() => { if (carryOn.data) hadNowOn.write(nowOn.length ? '1' : '0'); }, [carryOn.data, nowOn.length]);
   const rows = Array.isArray(suggestions.data?.rows) ? suggestions.data.rows.filter(row => row?.items?.length) : [];
-  const rowItems = (id) => rows.find(row => row.id === id)?.items ?? [];
+  // Something with no name is not offered: nobody could tell what it is.
+  const rowItems = (id) => (rows.find(row => row.id === id)?.items ?? []).filter(tileName);
   const carryItems = rowItems('carry-on');
   const favouriteItems = rowItems('favourites');
-  const pickItems = Array.isArray(picks.data?.items) ? picks.data.items : [];
+  const pickItems = (Array.isArray(picks.data?.items) ? picks.data.items : []).filter(tileName);
   const areas = useMemo(() => findAreas(config.data?.searchScopes), [config.data]);
 
   const shownKey = `${suggestions.data?.generatedAt ?? ''}|${picks.data?.date ?? ''}`;
@@ -228,6 +236,8 @@ export function HomeView({ section = null }) {
       nowOn: nowOn.length, carryOn: carryItems.length, picks: pickItems.length, favourites: favouriteItems.length, areas: areas.length,
     });
   }, [section, suggestions.data, shownKey, deviceId, nowOn.length, carryItems.length, pickItems.length, favouriteItems.length, areas.length]);
+  useEffect(() => { logNameless(suggestions.data?.rows); }, [suggestions.data]);
+  useEffect(() => { logNameless([{ id: 'picks', items: picks.data?.items }]); }, [picks.data]);
   useEffect(() => {
     for (const [name, resource] of [['suggestions', suggestions], ['carry-on', carryOn]]) {
       if (resource.error) mediaLog.householdLoadFailed({ section: name, error: resource.error.message });
@@ -247,7 +257,7 @@ export function HomeView({ section = null }) {
     if (!item) return null;
     // Where the tap was, for the play's context (media tech doc, "The item channel").
     const entryPoint = { point: 'home', section: rowId, position };
-    const title = presentTitle(raw) ?? item.title ?? 'Untitled';
+    const title = tileName(raw);
     const entry = carryById.get(item.id) ?? null;
     const favourite = favourites.has(item.id);
     const testId = tileTestId(rowId, item.id);

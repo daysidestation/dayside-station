@@ -180,6 +180,7 @@ export const mediaLog = {
   // Household media memory on the start page and item menus (batch A:
   // FIND.7a/9a/10a/11a/12a/13a, PLAY.4a).
   homeShown:              info('home.shown'),
+  homeNamelessDropped:    warn('home.nameless-dropped'),
   // A tile's editions opened.
   tileEditionOpened:      info('home.tile-edition-opened'),
   // Start page by job (2026-12-01): a line's See all, the line's fit when it

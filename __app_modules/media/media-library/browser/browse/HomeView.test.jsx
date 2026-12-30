@@ -37,6 +37,7 @@ vi.mock("../logging/mediaLog.js", () => {
 });
 
 import { HomeView, tileMeta, tileContext, tileWhen, SECTION_ORDER, SECTION_LIMIT } from "./HomeView.jsx";
+import mediaLog from "../logging/mediaLog.js";
 import { createFleetStore } from "../fleet/fleetStore.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
@@ -659,6 +660,41 @@ describe('HomeView: covers shown together share one frame', () => {
     expect(rows[0].closest('[data-art-mix]')).toHaveAttribute('data-art-mix', 'mixed');
     expect(rows.map((f) => f.getAttribute('data-art-frame'))).toEqual(['square', 'square', 'square']);
     expect(frameOf('plex:lead')).toHaveAttribute('data-art-frame', 'tall');
+  });
+});
+
+describe('HomeView: something with no name', () => {
+  const nameless = (id, more = {}) => ({ id, kind: 'item', type: 'movie', title: null, reason: 'unfinished', playhead: 60, duration: 600, ...more });
+  const film = (n) => ({ ...nameless(`plex:n${n}`), title: `Film ${n}` });
+  const offering = (items) => ({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g2', empty: false, rows: [{ id: 'carry-on', title: 'Carry on', items }] } });
+  const names = () => within(screen.getByTestId('home-row-carry-on')).getAllByRole('button', { name: /^Open / }).map((b) => b.getAttribute('aria-label'));
+
+  it('is not offered, and the section still fills its rows', async () => {
+    routes(offering([nameless('plex:a'), film(1), film(2), nameless('plex:b', { title: '  ' }), film(3), film(4), film(5), film(6)]));
+    mediaLog.homeNamelessDropped.mockClear();
+    renderHome();
+    await screen.findByTestId('home-row-carry-on');
+    expect(names()).toEqual([1, 2, 3, 4, 5].map((n) => `Open Film ${n}`));
+    expect(document.body).not.toHaveTextContent(/Untitled/);
+    expect(mediaLog.homeNamelessDropped).toHaveBeenCalledTimes(1);
+    expect(mediaLog.homeNamelessDropped).toHaveBeenCalledWith({ sections: { 'carry-on': 2 } });
+  });
+
+  it('goes by its series where that has a name', async () => {
+    routes(offering([nameless('plex:a', { type: 'episode', grandparentTitle: 'Harbor Lane' })]));
+    renderHome();
+    await screen.findByTestId('home-row-carry-on');
+    expect(names()).toEqual(['Open Harbor Lane']);
+  });
+
+  it('leaves no heading over an empty section, and opened whole it says there is nothing', async () => {
+    routes(offering([nameless('plex:a')]));
+    const start = renderHome();
+    await screen.findByTestId('home-tile-picks-plex:700');
+    expect(screen.queryByTestId('home-row-carry-on')).toBeNull();
+    start.unmount();
+    renderHome({ section: 'carry-on' });
+    expect(await screen.findByTestId('home-section-empty')).toHaveTextContent('Nothing to carry on');
   });
 });
 
