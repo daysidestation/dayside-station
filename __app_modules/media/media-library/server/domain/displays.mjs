@@ -31,13 +31,14 @@ const DAY_MS = 86400000;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** A date as its calendar day: {year, num}, num a day number as seasonCalendar counts. */
-function dayOf(date) {
+export function dayOf(date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date))) throw new Error(`displays: "${date}" is not a YYYY-MM-DD date`);
   const year = Number(date.slice(0, 4));
   return { year, num: anchorDay(date.slice(5), year) };
 }
 
-const dateOf = (num) => new Date(num * DAY_MS).toISOString().slice(0, 10);
+/** A day number as its date. */
+export const dateOf = (num) => new Date(num * DAY_MS).toISOString().slice(0, 10);
 
 /** The first of each id, in order. */
 function uniqueById(list) {
@@ -48,6 +49,9 @@ function uniqueById(list) {
     return true;
   });
 }
+
+/** Words that stand where a tab's id does in the addresses of On display. */
+export const NOT_TAB_IDS = Object.freeze(['shelf', 'arrange']);
 
 /**
  * The household's file as the other rules need it. It is edited by hand: whatever
@@ -94,6 +98,7 @@ export function readableDisplays({ tabs = null, displays = [] }) {
     return [{ ...entry, id, query, turn, name: text('name') ?? id, note: text('note'), pins: ids('pins'), leaveOut: ids('leaveOut') }];
   });
   const tab = one('tab', ({ entry, id, say, text, ids }) => {
+    if (NOT_TAB_IDS.includes(id)) say(`id: "${id}" is a word of the page's own addresses, so choose another`);
     const hidden = entry.hidden ?? false;
     if (typeof hidden !== 'boolean') say('hidden: not true or false, so it is hidden');
     return [{ ...entry, id, name: text('name') ?? id, hidden: hidden !== false, displays: ids('displays') }];
@@ -134,7 +139,7 @@ export function pageOrder(displays, date) {
 }
 
 /** The one tab of a household that names none: it holds every display. */
-const ONLY_TAB = Object.freeze({ id: 'all', name: 'On display' });
+export const ONLY_TAB = Object.freeze({ id: 'all', name: 'On display' });
 
 /**
  * The tabs of a date, in the order given: not hidden, up, and with a display that
@@ -224,8 +229,8 @@ export function orderMark(titles) {
  * faces out once per page, on the upper shelf. A shelf with none is left out.
  * @param {{displays: Object[], titles: Map<string, Object[]>, date: string, max?: number}} input
  *   `titles`: display id → its whole `shelfOrder`
- * @returns {{shelves: Array<{id, name, note, total, titles: Object[]}>, problems: Array<{id, message}>}}
- *   `total` counts the whole display, not only what faces out
+ * @returns {{shelves: Array<{id, name, note, rows, total, titles: Object[]}>, problems: Array<{id, message}>}}
+ *   `total` counts the whole display, not only what faces out; `rows`: 1 or 2
  */
 export function arrangePage({ displays, titles, date, max = FACING_OUT_MAX }) {
   const { displays: up, problems } = pageOrder(displays, date);
@@ -233,10 +238,11 @@ export function arrangePage({ displays, titles, date, max = FACING_OUT_MAX }) {
   const shelves = [];
   for (const display of up) {
     const all = titles.get(display.id) ?? [];
-    const facing = all.filter(({ id }) => !out.has(id)).slice(0, max);
+    const rows = display.rows === 2 ? 2 : 1;
+    const facing = all.filter(({ id }) => !out.has(id)).slice(0, max * rows);
     if (!facing.length) continue;
     for (const { id } of facing) out.add(id);
-    shelves.push({ id: display.id, name: display.name ?? display.id, note: noteOf(display, date), total: all.length, titles: facing });
+    shelves.push({ id: display.id, name: display.name ?? display.id, note: noteOf(display, date), rows, total: all.length, titles: facing });
   }
   return { shelves, problems };
 }

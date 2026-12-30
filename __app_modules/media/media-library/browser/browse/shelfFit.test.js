@@ -58,6 +58,15 @@ describe('layShelves', () => {
     expect(sizes([full, few, full, full])).toEqual(['big', 'half', 'half', 'full']);
     expect(sizes([full, few])).toEqual(['big', 'full']);
   });
+  it('two rows: the second starts where the first ends, and is never higher', () => {
+    const [one, two, short, none] = [row(24, 'tall'), row(24, 'tall'), row(6, 'tall'), row(3, 'tall')].map((ratios) => layShelves([ratios], 780, [2])[0].rows);
+    expect(one).toEqual(two);
+    expect(one.map(({ from, count }) => [from, count])).toEqual([[0, one[0].count], [one[0].count, one[0].count]]);
+    expect(short[1].count).toBe(6 - short[0].count);
+    expect(short[1].height).toBeLessThanOrEqual(short[0].height);
+    expect(none).toHaveLength(1);
+    expect(layShelves([row(24, 'tall')], 780)[0].rows).toHaveLength(1);
+  });
   it('narrower, each has its own row', () => {
     for (const width of [328, 780]) expect(sizes([few, full, full], width)).toEqual(['big', 'full', 'full']);
   });

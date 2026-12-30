@@ -1,0 +1,274 @@
+// browse/Arrange.scss
+// Arrange: the list of tabs, and beside it on a computer the display that is chosen.
+@use "../../../../../frontend/src/styles/breakpoints" as *;
+
+// Room under the last row, so a notice never covers what cannot be scrolled out from under it.
+.arrange-view { padding-bottom: 180px; }
+.arrange-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  margin-bottom: 4px;
+}
+.arrange-facts {
+  color: var(--media-muted);
+  font-size: 0.875rem;
+  &[data-problem] { color: var(--ds-danger); }
+}
+// The list, and beside it the chosen display, which stays in sight while the list goes by.
+.arrange-parts {
+  min-width: 0;
+  @include tablet-up { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); align-items: start; gap: 40px; }
+  @media (min-width: 1200px) { grid-template-columns: 380px minmax(0, 1fr); gap: 64px; }
+}
+
+// ---- The tabs ----
+.arrange-tabs, .arrange-displays, .arrange-others { margin: 0; padding: 0; list-style: none; }
+.arrange-tab { border-bottom: 1px solid var(--media-line); background: var(--media-ink); }
+.arrange-tab__head { display: flex; align-items: center; gap: 10px; }
+.arrange-tab__open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 56px;
+  color: var(--media-text);
+  text-align: left;
+  .arrange-facts { flex: none; margin-left: auto; }
+  svg { flex: none; color: var(--ds-text-low); }
+}
+.arrange-tab__name {
+  min-width: 0;
+  overflow: hidden;
+  font: 600 1.0625rem/1.35 var(--ds-font-heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.arrange-tab__in { padding-bottom: 8px; @include tablet-up { padding-left: 28px; } }
+.arrange-tab__set { display: grid; gap: 6px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--media-line); }
+.arrange-tab__acts { display: flex; flex-wrap: wrap; gap: 0 20px; > :last-child { margin-left: auto; } }
+[data-dragging] { position: relative; z-index: 2; opacity: 0.85; }
+
+.arrange-grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  min-height: 44px;
+  color: var(--ds-text-low);
+  cursor: grab;
+  touch-action: none;
+  &:hover { color: var(--media-text); }
+  &:disabled { cursor: default; opacity: 0.4; }
+}
+
+// ---- The displays of a tab ----
+.arrange-display {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 3px;
+  background: var(--media-ink);
+  &[data-selected] { background: var(--media-surface); }
+}
+.arrange-display__open {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 90px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 60px;
+  color: var(--media-text);
+  text-align: left;
+}
+.arrange-display__words { display: grid; min-width: 0; > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+@media (hover: hover) {
+  button.arrange-display__open:hover .arrange-display__name, .arrange-tab__open:hover .arrange-tab__name {
+    text-decoration: underline;
+    text-decoration-color: var(--ds-text-low);
+    text-underline-offset: 3px;
+  }
+}
+.arrange-minis {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 44px;
+  overflow: hidden;
+  border-bottom: 2px solid var(--media-line);
+  > span { flex: none; height: 42px; background: var(--media-surface); }
+  img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: bottom; }
+}
+.arrange-more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--media-muted);
+  &:hover { color: var(--media-text); }
+}
+.arrange-menu-note { display: block; color: var(--media-muted); font-size: 0.8125rem; }
+
+// ---- Words that act, and fields ----
+.arrange-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--media-muted);
+  font-weight: 500;
+  &:hover { color: var(--media-text); }
+  &[aria-disabled='true'] { color: var(--ds-text-low); cursor: default; opacity: 0.6; }
+}
+.arrange-tab__in > .arrange-act { color: var(--media-text); }
+.arrange-add-tab { margin-top: 14px; .ds-touch__label { display: inline-flex; align-items: center; gap: 8px; } }
+
+.arrange-field { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.arrange-field[data-wide] { align-items: flex-start; > .arrange-field__name { padding-top: 12px; } }
+.arrange-field__name { flex: none; width: 80px; color: var(--media-muted); font-size: 0.875rem; }
+.arrange-field__held { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.arrange-field__why { flex-basis: 100%; color: var(--ds-danger); font-size: 0.875rem; }
+.arrange-input, .arrange-select.ds-select {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--media-control-line);
+  border-radius: 3px;
+  background: var(--media-surface);
+  color: var(--media-text);
+  font: inherit;
+  font-size: 1rem;
+}
+.arrange-input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  max-width: 320px;
+  &:focus-visible { outline: 2px solid var(--media-accent); outline-offset: 1px; }
+}
+.arrange-day { display: inline-flex; align-items: center; gap: 6px; }
+.arrange-day__name { min-width: 2.4em; color: var(--media-muted); font-size: 0.875rem; }
+
+// ---- One display ----
+// Where the column is narrow the boxes take its whole width, two beside each other.
+.arrange-field--checks { @media (max-width: 1199px) { flex-wrap: wrap; gap: 0; > .arrange-field__name { flex-basis: 100%; } > .arrange-checks { flex-basis: 100%; } } }
+.arrange-settings { min-width: 0; @include tablet-up { position: sticky; top: 0; } }
+.arrange-settings__name { margin: 0; color: var(--media-text); font: 650 1.25rem/1.3 var(--ds-font-heading); overflow-wrap: anywhere; }
+.arrange-settings__parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px 48px;
+  margin-top: 14px;
+  @media (min-width: 1200px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.arrange-settings__fields { display: grid; align-content: start; gap: 6px; }
+.arrange-field__none { padding-top: 12px; }
+.arrange-fill { flex: 1; min-width: 0; .arrange-field__none { display: block; } }
+.arrange-add-titles { color: var(--media-text); }
+.arrange-lines { margin: 0; padding: 0; list-style: none; }
+.arrange-lines > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  border-bottom: 1px solid var(--media-line);
+  > :first-child { flex: 1; }
+  .arrange-facts { white-space: normal; }
+}
+.arrange-checks {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+  min-width: 0;
+  label { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; cursor: pointer; }
+  input { flex: none; width: 18px; height: 18px; accent-color: var(--media-accent); }
+  span { min-width: 0; overflow-wrap: anywhere; }
+}
+
+.arrange-titles {
+  min-width: 0;
+  h3 { margin: 0 0 4px; font-size: 1rem; font-weight: 500; }
+  h3 + p { margin: 0 0 4px; }
+  ul { margin: 0; padding: 0; list-style: none; }
+  ul ~ h3 { margin-top: 24px; }
+}
+.arrange-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  border-bottom: 1px solid var(--media-line);
+  background: var(--media-ink);
+  > .arrange-display__words { flex: 1; }
+  > .arrange-more + .arrange-more { margin-left: -10px; }
+}
+.arrange-title__at { flex: none; min-width: 2ch; color: var(--media-muted); font-size: 0.875rem; font-variant-numeric: tabular-nums; text-align: right; }
+.arrange-title__cover {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  img { display: block; object-fit: contain; }
+}
+.arrange-pin[aria-pressed='true'] { color: var(--media-text); }
+.arrange-left-out > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--media-line);
+  > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  > button { flex: none; }
+}
+
+// ---- What is added in a sheet ----
+.arrange-new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding-bottom: 14px;
+  > label { flex-basis: 100%; color: var(--media-muted); font-size: 0.875rem; }
+  > .arrange-input { flex: 1; width: auto; }
+}
+.arrange-others { border-top: 1px solid var(--media-line); padding-top: 6px; }
+
+// ---- Add titles from ----
+.arrange-input.arrange-find { max-width: none; margin-bottom: 8px; }
+.arrange-rule-open { display: flex; flex-wrap: wrap; width: 100%; color: var(--media-text); .arrange-facts { font-weight: 400; } }
+.arrange-found {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  > li, > li > button:first-child { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 60px; }
+  > li > button:first-child { flex: 1; color: var(--media-text); text-align: left; &:disabled { cursor: default; opacity: 0.6; } }
+  > li + li { border-top: 1px solid var(--media-line); }
+  .arrange-display__words { flex: 1; }
+}
+.arrange-from { display: grid; margin: 0 0 6px; font: 600 1.0625rem/1.35 var(--ds-font-heading); .arrange-facts { font-family: var(--ds-font-family); font-weight: 400; } }
+.arrange-ratings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 0 12px;
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+  legend { padding: 0; color: var(--media-muted); font-size: 0.875rem; }
+  label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+  input { flex: none; width: 18px; height: 18px; accent-color: var(--media-accent); }
+}
+.arrange-rule__end { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--media-line); > :first-child { flex: 1; } }
+
+// ---- Put on display ----
+.arrange-put {
+  > li, > li > button:first-child { min-height: 48px; }
+  .arrange-display__words { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 12px; }
+}
+.arrange-put-new { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--media-line); .arrange-new { padding-bottom: 6px; } }

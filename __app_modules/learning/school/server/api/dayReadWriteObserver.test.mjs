@@ -20,7 +20,7 @@ describe('dayReadWriteObserver', () => {
   it('a successful write to a learner\'s path drops that learner once the response is finished', () => {
     const { index, observe } = observer();
     run(observe, { method: 'PUT', path: '/lifecycle/learners/kid%201/assignments' });
-    expect(index.invalidate).toHaveBeenCalledWith('kid 1');
+    expect(index.invalidate).toHaveBeenCalledWith('kid 1', expect.stringMatching(/^[A-Z]+ \//));
     expect(index.invalidateAll).not.toHaveBeenCalled();
   });
 

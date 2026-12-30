@@ -26,6 +26,7 @@ import { MediaPicksService } from "../application/MediaPicksService.mjs";
 import { MediaSurfaceConfigService } from "../application/MediaSurfaceConfigService.mjs";
 import { YamlMediaPicksDayDatastore } from "../adapters/persistence/YamlMediaPicksDayDatastore.mjs";
 import { DisplaysService } from "../application/DisplaysService.mjs";
+import { DisplayArrangementService } from "../application/DisplayArrangementService.mjs";
 import { YamlDisplaysDatastore } from "../adapters/persistence/YamlDisplaysDatastore.mjs";
 
 /**
@@ -73,6 +74,7 @@ export function plexLibraryIdsFromScopes(scopes) {
  * @param {Object} [deps.householdMediaMemory] - HouseholdMediaMemoryService (display fields, now playing)
  * @param {Object|null} [deps.queryTitles] - the catalog's createQueryTitles (On display)
  * @param {Object|null} [deps.callerContent] - the catalog's createCallerContent; without it there is no On display
+ * @param {(req: Object) => Promise<boolean>} [deps.mayArrange] - whether a caller may arrange what is on display
  * @param {{getRecentlyAdded?: Function, getUnwatched?: Function}|null} [deps.plexAdapter] - the library picks draw from
  * @param {Function} [deps.nowLocal] - local `YYYY-MM-DD HH:mm:ss` (the date seeds the day's picks)
  * @param {Object} deps.logger
@@ -92,6 +94,7 @@ export function createMediaHouseModule({
   householdMediaMemory = null,
   queryTitles = null,
   callerContent = null,
+  mayArrange = undefined,
   plexAdapter = null,
   nowLocal = null,
   logger,
@@ -202,14 +205,19 @@ export function createMediaHouseModule({
     });
   }
 
-  const displays = queryTitles && callerContent && nowLocal && typeof configService.getHouseholdPath === 'function'
+  const displaysStore = typeof configService.getHouseholdPath === 'function' ? new YamlDisplaysDatastore({ configService }) : null;
+  const displays = queryTitles && callerContent && nowLocal && displaysStore
     ? new DisplaysService({
-      store: new YamlDisplaysDatastore({ configService }), queries: queryTitles, callerContent, nowLocal, logger: log('media-displays'),
+      store: displaysStore, queries: queryTitles, callerContent, nowLocal, logger: log('media-displays'),
     })
     : null;
 
+  const arrangement = displays && typeof queryTitles.saveLines === 'function'
+    ? new DisplayArrangementService({ store: displaysStore, queries: queryTitles, displays, limited: () => callerContent.limited(), logger: log('media-displays') })
+    : null;
+
   const router = createMediaHouseRouter({
-    screenRegistry, routineCatalog, routineHistory, screenPlayback, suggestions, picks, displays,
+    screenRegistry, routineCatalog, routineHistory, screenPlayback, suggestions, picks, displays, arrangement, mayArrange,
     householdExists: typeof configService.householdExists === 'function' ? (h) => configService.householdExists(h) : null,
     logger: log('media-house-api'),
   });

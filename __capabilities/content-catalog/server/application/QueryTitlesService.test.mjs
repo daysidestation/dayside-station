@@ -55,7 +55,7 @@ describe('QueryTitlesService: the lines', () => {
         { id: 'films:2', title: 'Described films:2', type: 'movie', parentTitle: null, art: { url: '/films:2.jpg', shape: 'tall' }, facts: {} },
         { id: 'films:1', title: 'Described films:1', type: 'movie', parentTitle: null, art: { url: '/films:1.jpg', shape: 'tall' }, facts: {} },
       ],
-      lines: [{ type: 'titles', count: 2 }], missing: [], failed: [],
+      lines: [{ type: 'titles', count: 2, ids: ['films:2', 'films:1'] }], missing: [], failed: [],
     });
   });
 
@@ -170,7 +170,7 @@ describe('QueryTitlesService: the lines', () => {
     });
     const answer = await service.titlesOf('sample');
     expect(ids(answer)).toEqual(['films:3', 'films:1', 'films:2']);
-    expect(answer.lines).toEqual([{ type: 'titles', count: 1 }, { type: 'list', count: 2 }, { type: 'list', count: 2 }]);
+    expect(answer.lines.map(({ type, count }) => ({ type, count }))).toEqual([{ type: 'titles', count: 1 }, { type: 'list', count: 2 }, { type: 'list', count: 2 }]);
   });
 
   it('describe: ids alone, for a display\'s pins', async () => {

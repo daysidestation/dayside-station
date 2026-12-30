@@ -9,11 +9,12 @@ import { ChapterList, useChapters } from '../../../../../__capabilities/playback
 // stays. "Play here" and "Play on…" are rows of that list, not buttons.
 import React, { useRef, useState } from 'react';
 import { Text, Button, Group, Menu, Switch } from '@mantine/core';
-import { IconChevronDown, IconPlayerSkipBack, IconPlayerPlayFilled, IconPlayerTrackNext, IconRowInsertTop, IconPlaylistAdd, IconCast, IconRotate, IconDots, IconArrowsShuffle, IconPlaylist, IconPhoto, IconAdjustments, IconHeart, IconHeartFilled, IconEye, IconEyeOff } from '@tabler/icons-react';
+import { IconCarouselHorizontal, IconChevronDown, IconPlayerSkipBack, IconPlayerPlayFilled, IconPlayerTrackNext, IconRowInsertTop, IconPlaylistAdd, IconCast, IconRotate, IconDots, IconArrowsShuffle, IconPlaylist, IconPhoto, IconAdjustments, IconHeart, IconHeartFilled, IconEye, IconEyeOff } from '@tabler/icons-react';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { askKind, useContentDispatch } from "../search/useContentDispatch.js";
 import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
+import { usePutOnDisplay } from './PutOnDisplay.jsx';
 import { useFavourites } from "../household/useHousehold.js";
 import { itemMenuEntries, menuItemKind, MENU_LABELS, resumeLabel } from "../actions/itemMenuTable.js";
 import { resumePlan } from "../household/householdModel.js";
@@ -40,12 +41,12 @@ import { offersShuffle } from "../../../../../__capabilities/content-catalog/bro
 const MORE_TEST_ID = {
   fromStart: 'detail-from-start', shuffle: 'detail-shuffle', playNext: 'detail-play-next', playFirst: 'detail-up-next', add: 'detail-add',
   addOn: 'detail-add-on', showBrieflyOn: 'detail-show-briefly', quality: 'detail-quality',
-  favourite: 'detail-favourite', unfavourite: 'detail-favourite', watched: 'detail-watched', unwatched: 'detail-unwatched',
+  favourite: 'detail-favourite', unfavourite: 'detail-favourite', putOnDisplay: 'detail-put-on-display', watched: 'detail-watched', unwatched: 'detail-unwatched',
 };
 const MORE_ICON = {
   fromStart: IconPlayerSkipBack, shuffle: IconArrowsShuffle, playNext: IconPlayerTrackNext, playFirst: IconRowInsertTop, add: IconPlaylistAdd,
   addOn: IconPlaylist, showBrieflyOn: IconPhoto, quality: IconAdjustments,
-  favourite: IconHeart, unfavourite: IconHeartFilled, watched: IconEye, unwatched: IconEyeOff,
+  favourite: IconHeart, unfavourite: IconHeartFilled, putOnDisplay: IconCarouselHorizontal, watched: IconEye, unwatched: IconEyeOff,
 };
 
 // "720p" / "Custom" beside Quality… when this item has an override.
@@ -166,6 +167,7 @@ function PlayActionRow({
     return shuffle ? playContainerAsQueue(contentId, item, { ...from, shuffle: true }) : playContainerAsQueue(contentId, item, from);
   };
   const { run, overlays } = useItemVerbs();
+  const putOnDisplay = usePutOnDisplay();
   const phoneKeeps = usePhoneKeeps();
   const { destinationFor, labelsFor } = usePlayDestination();
   const favourites = useFavourites();
@@ -324,13 +326,14 @@ function PlayActionRow({
             quality: !!quality && supportsQualityOverrides(item),
             keep: keep.entries,
             resumable,
+            displayable: putOnDisplay.offers(item),
           })}
           qualitySummary={qualitySummary(quality, item)}
           playNextHold={playNextHold}
           onPick={(kind) => {
             if (kind === 'quality') { quality.openForItem(item); return; }
             if (phoneKeeps.run(kind, item)) return;
-            if (kind === 'favourite' || kind === 'unfavourite' || kind === 'watched' || kind === 'unwatched') { run(kind, item); return; }
+            if (kind === 'favourite' || kind === 'unfavourite' || kind === 'watched' || kind === 'unwatched' || kind === 'putOnDisplay') { run(kind, item); return; }
             stopPreview();
             if (kind === 'addOn' || kind === 'showBrieflyOn') { setOneShot({ kind, item, ...from }); return; }
             if (kind === 'fromStart') {

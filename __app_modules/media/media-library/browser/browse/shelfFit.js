@@ -49,6 +49,18 @@ export function fitRow(ratios, { width, gap, usual }) {
   return { count: best.count, height: full ? trim(best.height) : usual * GROW, full };
 }
 
+/**
+ * The rows of one shelf, one or two. The second is no higher than the first: one that is
+ * not full stays short, and does not grow to fill the page.
+ */
+export function fitShelf(ratios, { width, gap, usual, rows = 1 }) {
+  const { count, height } = fitRow(ratios, { width, gap, usual });
+  const first = { from: 0, count, height };
+  if (rows < 2 || count >= ratios.length) return [first];
+  const second = fitRow(ratios.slice(count), { width, gap, usual });
+  return [first, { from: count, count: second.count, height: Math.min(second.height, height) }];
+}
+
 /** Every title of an opened shelf in rows, each full but the last. */
 export function fitRows(ratios, { width, gap, usual }) {
   const rows = [];
@@ -75,14 +87,14 @@ export function fitRows(ratios, { width, gap, usual }) {
  * side by side and one full, in turn. One with too few titles for a full row stands
  * beside the next. Without room for two, each has its own row.
  * @param {number[][]} shelves - the ratios of each shelf's titles
- * @returns {Array<{size: 'big'|'full'|'half', width: number, count: number, height: number}>}
+ * @param {number[]} [rows] - how many rows each has, 1 or 2
+ * @returns {Array<{size: 'big'|'full'|'half', width: number, rows: Array<{from: number, count: number, height: number}>}>}
  */
-export function layShelves(shelves, width) {
+export function layShelves(shelves, width, rows = []) {
   const { gap, big, usual, columns, between } = sizesFor(width);
   const place = (size, i) => {
     const own = size === 'half' ? (width - between) / 2 : width;
-    const { count, height } = fitRow(shelves[i], { width: own, gap, usual: size === 'big' ? big : usual });
-    return { size, width: own, count, height };
+    return { size, width: own, rows: fitShelf(shelves[i], { width: own, gap, usual: size === 'big' ? big : usual, rows: rows[i] }) };
   };
   const placed = [];
   let turn = 'big';

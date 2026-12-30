@@ -153,3 +153,14 @@ describe('itemMenuEntries: a queue row ⋯ (Now Playing ruling 2026-11-27)', () 
       .toEqual(['playNow', 'moveUp', 'remove', '|', 'details']);
   });
 });
+
+describe('Put on display', () => {
+  it('stands beside the favourite on every item menu for who may, reading too, and never on a queue row', () => {
+    for (const [surface, kind] of [['row', 'leaf'], ['tile', 'collection'], ['detail', 'leaf'], ['tile', 'pages'], ['row', 'unplayable']]) {
+      expect(kinds(itemMenuEntries({ surface, kind }))).not.toContain('putOnDisplay');
+      const found = kinds(itemMenuEntries({ surface, kind, displayable: true }));
+      expect(found[found.indexOf('favourite') + 1]).toBe('putOnDisplay');
+    }
+    expect(kinds(itemMenuEntries({ surface: 'queue', household: false, displayable: true, queue: {} }))).not.toContain('putOnDisplay');
+  });
+});
