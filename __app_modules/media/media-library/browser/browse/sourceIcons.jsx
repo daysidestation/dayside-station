@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  IconApps, IconBook, IconBrandYoutube, IconBroadcast, IconDeviceGamepad2, IconDeviceTv, IconFile, IconFileText,
+  IconApps, IconBook, IconBrandYoutube, IconBroadcast, IconCalendarWeek, IconDeviceGamepad2, IconDeviceTv, IconFile, IconFileText,
   IconFolder, IconLibrary, IconList, IconMicrophone, IconMovie, IconMusic,
   IconPalette, IconPhoto, IconSearch, IconVideo, IconWorld,
 } from '@tabler/icons-react';
@@ -16,6 +16,9 @@ const SOURCE_ICONS = {
   singalong: IconMicrophone, readalong: IconBook, app: IconApps, retroarch: IconDeviceGamepad2, art: IconPalette,
 };
 
+// A household list, by its kind.
+const LIST_ICONS = { menu: IconList, program: IconList, watchlist: IconList, list: IconList, agenda: IconCalendarWeek, query: IconSearch };
+
 export function sourceIconComponent(row) {
   const id = String(row?.id ?? row?.itemId ?? '');
   const root = /^([\w-]+):$/.exec(id);
@@ -25,7 +28,7 @@ export function sourceIconComponent(row) {
   const type = String(row?.type ?? row?.mediaType ?? row?.metadata?.type ?? '').toLowerCase();
   if (/track|audio|album|song|music/.test(type)) return IconMusic;
   if (/video|episode|movie|clip/.test(type)) return IconMovie;
-  return IconFile;
+  return LIST_ICONS[type] ?? LIST_ICONS[id.split(':')[0]] ?? IconFile;
 }
 
 export function sourceIconFor(row) {
