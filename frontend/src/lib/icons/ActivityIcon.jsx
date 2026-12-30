@@ -15,7 +15,7 @@ const ART = {
   'card-goal': school.flashcards, 'story-read': school.audio, 'cards-mastered': school.words,
   'piano-practice': school.piano, 'piano-whole-piece': piano.sheetMusic, 'chess-level': piano.chess,
   'checkers-level': piano.checkers, 'connect-four-level': piano.connectFour,
-  'tiles-2048-score': piano.tiles, 'invaders-score': piano.invaders,
+  'tiles-2048-score': piano.tiles, 'tetris-score': piano.tetris, 'invaders-score': piano.invaders,
 };
 const DRAWN = { race: IconBike, 'glider-score': IconPlane, 'reflex-streak': IconBallTennis,
   'debrief-week': IconMicrophone, 'piano-certifications': IconMedal };
