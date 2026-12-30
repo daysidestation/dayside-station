@@ -41,6 +41,8 @@ const SHELF_KEY = /^[a-z0-9][a-z0-9_-]*$/i;
 const PLEX_SECTION = /^plex:(?:library\/sections\/)?(\d+)(?:\/all)?\/?$/;
 const PLEX_ITEM = /^plex:item:(\d+)$/;
 const LEADING_ARTICLE = /^(the|a|an)\s+/i;
+const SHELF_TITLES = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+const SHELF_IDS = new Intl.Collator();
 const DEFAULT_TAKE = 60;
 const MAX_TAKE = 200;
 
@@ -422,9 +424,11 @@ export function sortTitle(item) {
 
 /** A shelf's items from several sources as one list, by title. */
 export function sortShelfItems(items) {
-  return [...items].sort((a, b) =>
-    sortTitle(a).localeCompare(sortTitle(b), undefined, { sensitivity: 'base', numeric: true })
-    || String(a?.id ?? '').localeCompare(String(b?.id ?? '')));
+  // Leave missing entries unwrapped so Array.sort still puts them last.
+  const keyed = Array.from(items, (item) => item === undefined ? undefined : { item, title: sortTitle(item) });
+  keyed.sort((a, b) => SHELF_TITLES.compare(a.title, b.title)
+    || SHELF_IDS.compare(String(a.item?.id ?? ''), String(b.item?.id ?? '')));
+  return keyed.map((entry) => entry?.item);
 }
 
 /**
