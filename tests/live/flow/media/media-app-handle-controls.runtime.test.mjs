@@ -305,7 +305,7 @@ test('STEER.13b/AC1 — a screen at the end of an episode shows the countdown on
   await receiver.context.close();
 });
 
-test('STEER.1b/AC7 — Add to this queue opens the one search pointed at that screen, adds once, and the aim stays', async ({ browser, request }) => {
+test('STEER.1b/AC7 — Add to <screen>’s queue opens the one search pointed at that screen, adds once, and the aim stays', async ({ browser, request }) => {
   const receiver = await openReceiver(browser, request, A);
   await resetControls(request, A);
   await startOn(request, A, DISCLOSURE);
@@ -313,7 +313,8 @@ test('STEER.1b/AC7 — Add to this queue opens the one search pointed at that sc
     const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
     const page = await context.newPage();
     await openRemote(page, A, viewport);
-    const aimBefore = await page.getByTestId('aim-label').first().textContent();
+    const aim = () => page.evaluate(() => JSON.parse(localStorage.getItem('media-app.cast-target') ?? 'null')?.targetIds ?? []);
+    const aimBefore = await aim();
     await page.getByTestId('peek-add-to-queue').click();
     const searchMode = page.getByTestId('search-mode');
     await expect(searchMode).toBeVisible();
@@ -328,7 +329,7 @@ test('STEER.1b/AC7 — Add to this queue opens the one search pointed at that sc
     await expect.poll(async () => (await receiverState(request, A))?.queue?.items?.filter((it) => it.contentId === EP_KEEPY).length, { timeout: 30000 })
       .toBe(label === 'phone' ? 1 : 2);
     expect((await receiverState(request, A)).currentItem.contentId).toBe(DISCLOSURE);
-    await expect(page.getByTestId('aim-label').first()).toHaveText(aimBefore);
+    expect(await aim()).toEqual(aimBefore);
     await context.close();
   }
   await stopReceiver(request, A);

@@ -47,8 +47,6 @@ import { useSearchLauncher } from "./SearchLauncherContext.js";
 import { LineUpOffer } from "./LineUpOffer.jsx";
 import { MoveToMenu } from "./MoveToMenu.jsx";
 import { StartedByLine } from "../house/RowExtras.jsx";
-import { GlobalAimLabel } from "../cast/AimLabel.jsx";
-import { useCastTarget } from "../cast/useCastTarget.js";
 import { TopMoreMenu } from '@/lib/ui/TopMore.jsx';
 import { rankScreens, screenCanTop, SCREEN_TOP_N } from "../fleet/screenRanking.js";
 import { liveRank } from "../fleet/browserLiveness.js";
@@ -173,8 +171,6 @@ export function PeekPanel({ deviceId }) {
     mediaLog.peekSwitched({ from: deviceId, to: toId });
     push('peek', { deviceId: toId });
   };
-  const { targetIds: aimIds = [] } = useCastTarget() ?? {};
-  const aimIsThisScreen = aimIds.length === 1 && aimIds[0] === deviceId;
   const queueRef = useRef(null);
   const searchLauncher = useSearchLauncher();
   const { queueKeptCount, noteStop } = useRemoteStopFeedback(deviceId, realSnap, entry);
@@ -418,28 +414,22 @@ export function PeekPanel({ deviceId }) {
         {waiting ? !wasIdle && (answer.outcome === 'failed' ? <div className="ds-slot__held" aria-hidden="true"><QueueShape /></div>
           : <DataSlot name="the queue" outcome="loading" placeholder={QueueShape} />)
           : <QueuePanel target={{ deviceId }} availability={availability} showPlayedEarlier={false} />}
-        {/* Adding to this screen's queue, and (only when it is somewhere else,
-            peek UX 2026-11-27) where this device's own next Play goes: on
-            another screen's page "Playing on <aim>" read as where THIS screen's
-            item plays (2026-12-01), so it is named as the next Play. */}
-        {!waiting && (searchLauncher || !aimIsThisScreen) && (
+        {/* Only this device is named here: where this page's own plays go is said by the header, and
+            beside this button it read as where the button adds. */}
+        {!waiting && searchLauncher && (
           <div className="peek-add">
-            {searchLauncher && (
-              <Button
-                data-testid="peek-add-to-queue"
-                className={`session-controls-btn peek-add-btn${hasQueue ? '' : ' peek-add-btn--lead'}`}
-                variant={hasQueue ? 'subtle' : 'filled'}
-                color={hasQueue ? 'gray' : undefined}
-                size="sm"
-                leftSection={<IconPlaylistAdd size={16} />}
-                disabled={availability.available === false}
-                onClick={() => searchLauncher.openAddToQueue({ deviceId, name })}
-              >
-                Add to this queue
-              </Button>
-            )}
-            {/* A screen that cannot be added to has enough said about it already. */}
-            {!aimIsThisScreen && availability.available !== false && <GlobalAimLabel prefix="Your next Play goes to" />}
+            <Button
+              data-testid="peek-add-to-queue"
+              className={`session-controls-btn peek-add-btn${hasQueue ? '' : ' peek-add-btn--lead'}`}
+              variant={hasQueue ? 'subtle' : 'filled'}
+              color={hasQueue ? 'gray' : undefined}
+              size="sm"
+              leftSection={<IconPlaylistAdd size={16} />}
+              disabled={availability.available === false}
+              onClick={() => searchLauncher.openAddToQueue({ deviceId, name })}
+            >
+              {`Add to ${name}’s queue`}
+            </Button>
           </div>
         )}
       </section>

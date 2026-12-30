@@ -4,7 +4,7 @@ import { createHomeAssistantCaller } from '../../../_lib/media-ha-caller.mjs';
 import { resetHouseholdAt } from './lib/household.mjs';
 import {
   A, B, A_NAME, B_NAME, ITEM, VIEWPORTS, call, receiverState, openReceiver, startOn, stopReceiver, resetControls,
-  newAppPage, gotoMedia, warmMedia, openRemote, expectStarted,
+  newAppPage, gotoMedia, warmMedia, expectStarted,
 } from './lib/receivers.mjs';
 import { goArea, openSearch, resultRow, playResult, detailVerb, openDetailMore } from './lib/search.mjs';
 import { aimAt, aimLabel } from './lib/aim.mjs';
@@ -253,17 +253,17 @@ test('[PLAY.2a/AC3][PLAY.7a/AC2] the confirmation of a whole-collection start or
 
 test('[PLAY.1a/AC4][PLACE.5a/AC3][PLACE.5a/AC4] when the aimed screen is busy with someone else\'s playback the aim says so before I tap; the tap itself never stops to ask; a routine\'s playback counts too, my own does not', async ({ browser, request, baseURL }) => {
   const { page, done } = await setup(browser, request);
-  // The aim's full label (name, "Busy — started from …") is on the screen's
-  // Remote; details lead with PLAY and the search box chip names the screen.
-  // Read on B's Remote: A's own Remote does not repeat an aim at itself
-  // (its Started by line says who started it), peek UX 2026-11-27.
-  const remoteAim = async () => {
-    await openRemote(page, B, vp);
-    const panel = page.getByTestId('peek-panel');
-    await expect(panel.getByTestId('aim-label')).toContainText(A_NAME, { timeout: 30000 });
-    return panel.getByTestId('aim-busy-origin');
+  // The aim's full label (name, "Busy — started from …") is under Now Playing
+  // on a phone; the search box chip names the screen everywhere.
+  const fullAim = async () => {
+    await page.setViewportSize(VIEWPORTS.phone);
+    await gotoMedia(page, '/library?view=nowPlaying');
+    const line = page.getByTestId('destination-line');
+    await expect(line.getByTestId('aim-label')).toContainText(A_NAME, { timeout: 30000 });
+    return line.getByTestId('aim-busy-origin');
   };
   const openDetails = async () => {
+    await page.setViewportSize(vp);
     await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ITEM.ARRIVAL)}`);
     await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
     await expect(page.getByTestId('search-destination-chip')).toContainText(A_NAME);
@@ -271,7 +271,7 @@ test('[PLAY.1a/AC4][PLACE.5a/AC3][PLACE.5a/AC4] when the aimed screen is busy wi
   // Another device started it (header names the sender): busy, named.
   const other = await openReceiver(browser, request, B);
   await startOn(request, A, ITEM.DISCLOSURE, { asDevice: B });
-  let aimBusy = await remoteAim();
+  let aimBusy = await fullAim();
   await expect(aimBusy).toContainText(B_NAME, { timeout: 30000 });
   await expect(aimBusy).toContainText('Busy');
   // The tap never stops to ask: no confirmation dialog, it simply plays.
@@ -286,7 +286,7 @@ test('[PLAY.1a/AC4][PLACE.5a/AC3][PLACE.5a/AC4] when the aimed screen is busy wi
   await stopReceiver(request, A);
   expect((await ha.load(A, { play: ITEM.DISCLOSURE, routine })).status).toBe(200);
   await expect.poll(() => currentId(request), { timeout: 120000 }).toBe(ITEM.DISCLOSURE);
-  aimBusy = await remoteAim();
+  aimBusy = await fullAim();
   await expect(aimBusy).toContainText(routine, { timeout: 30000 });
 
   // Mine is not "someone else's": started from this very browser, the label does not say busy.
@@ -294,7 +294,7 @@ test('[PLAY.1a/AC4][PLACE.5a/AC3][PLACE.5a/AC4] when the aimed screen is busy wi
   await openDetails();
   await page.getByTestId('detail-play-now').click();
   await expect.poll(() => currentId(request), { timeout: 120000 }).toBe(ITEM.ARRIVAL);
-  aimBusy = await remoteAim();
+  aimBusy = await fullAim();
   await expect(aimBusy).toHaveCount(0);
   await other.context.close();
   await done();

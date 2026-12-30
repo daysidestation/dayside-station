@@ -556,7 +556,7 @@ send, words })`; adopting another control is that call plus its tolerance.
   same notes — so a speaker that can't show a note is still covered. For
   10 s, **Put it back** restores the item, its spot and its queue, from the
   screen or from any Remote.
-- **Add to this queue** (a screen's Remote) opens the one search pointed at
+- **Add to <screen>’s queue** (a screen's Remote) opens the one search pointed at
   that screen for a single addition; the aim does not change.
 - **Switch screen** (a screen's Remote, top of the controls) lists every other
   screen: one tap moves the Remote to it. The aim is never changed by
@@ -3571,11 +3571,10 @@ A Remote names its screen once, in the header (name, then room, then
 state line is the state alone ("Playing", "Paused"). A screen with nothing on
 says "Nothing playing right now" and, under it, what it last played and when
 ("Last on", `shell/PeekLastOn.jsx`, the first row of its Played earlier read)
-with that picture; its **Add to this queue** is then the page's one filled
-button. A reachable screen with nothing on shows no "controls are unavailable"
-line (the disabled transport says it), the end-of-queue and sleep controls
-appear once the screen has reported a session, and a screen that cannot be
-added to shows no "Your next Play goes to" line. Played earlier reads
+with that picture; its **Add to <screen>’s queue** is then the page's one filled
+button. The Remote names no other device: where this page's own plays go is said by the header alone. A reachable screen with nothing on shows no "controls are unavailable"
+line (the disabled transport says it), and the end-of-queue and sleep controls
+appear once the screen has reported a session. Played earlier reads
 titles, never ids (`householdModel.readableTitle`: a row whose title is its own
 id reads as its show or album, else "Untitled <kind>"). Hidden screen-reader
 text (`.media-sr-only`) is `user-select: none`, so a copy of the page carries

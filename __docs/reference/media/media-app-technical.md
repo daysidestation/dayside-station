@@ -3136,7 +3136,7 @@ read at send time, so screens name the device in notes.
 `appliedAs: "add"`), resolved by its `queue` step and read as
 "Added X to the queue on Y · Nth in line" (no "Add only" wording; the setting reads "Queue what others send", `controller/addOnlyCopy.js`).
 
-**Add to this queue.** `SearchLauncherContext.openAddToQueue({ deviceId, name })`
+**Add to <screen>’s queue.** `SearchLauncherContext.openAddToQueue({ deviceId, name })`
 (provided by the shell) opens `SearchMode` with `addTo`: every pick is
 `useContentDispatch().addToScreen(deviceId, id, item)` — an `add` item action
 to that one screen — and the surface closes. The aim is not read or written.
@@ -4673,7 +4673,7 @@ Screen session controls (component `ScreenSessionControls` / `ScreenSessionContr
 | `session-controls.sleep-timer` / `.countdown` / `.end-of-queue` | info | This device's controls changed state (set, fading, stopped, cleared; countdown started/ended; similar added / nothing similar / stopped after current). | `target`, `state`, `mode`, `minutes`, `code`, `count` |
 | `session-controls.natural-end` | info | This device's natural end was consulted. | `contentId`, `nextContentId`, `decision` (`session-controls` \| `advance`) |
 | `media-session.bound` / `.unavailable` / `.action` / `.failed` | info/warn | Lock-screen / system controls for local playback. | `actions`, `action`, `seekTime`, `error` |
-| `add-to-queue.opened` / `.closed` | info | Add to this queue opened from a Remote / closed (`added` \| `dismissed`). | `deviceId`, `reason`, `contentId` |
+| `add-to-queue.opened` / `.closed` | info | Add to <screen>’s queue opened from a Remote / closed (`added` \| `dismissed`). | `deviceId`, `reason`, `contentId` |
 | `line-up.requested` / `.failed` | info/warn | Line up with another screen. | `target`, `withId`, `contentId`, `seconds` |
 | `aim.drift-warned` | info | Several screens chosen in one or neighbouring rooms (or the registry was unreadable). | `targetIds`, `rooms`, `neighbouringRooms`, `state` |
 | `screen-move.initiated` / `.succeeded` / `.failed` | info/warn | Move to… between screens / to this device. | `sourceId`, `destinationId`, `operationId`, `path`, `status`, `reason`, `sourceStopped` |

@@ -64,15 +64,12 @@ for (const [label, vp] of Object.entries(VIEWPORTS)) {
 }
 
 test('[PLACE.1a/AC2] the aim reads as the screen\'s name and room, "This browser · name", or a list or count of screens', async ({ browser }) => {
-  const vp = VIEWPORTS.laptop;
   // The full aim label (name and room, This browser with its name, a list or a
-  // count) is on a screen's Remote; details lead with PLAY and the search box
-  // chip names one destination.
-  // Read on another screen's Remote: a Remote does not repeat an aim at the
-  // very screen it steers (its header already names it), peek UX 2026-11-27.
-  const remoteAim = async (pg, viewport, steer = B) => {
-    await openRemote(pg, steer, viewport);
-    return pg.getByTestId('peek-panel').getByTestId('aim-label');
+  // count) is under Now Playing on a phone. A Remote names only its own screen.
+  const vp = VIEWPORTS.phone;
+  const fullAim = async (pg) => {
+    await gotoMedia(pg, '/library?view=nowPlaying');
+    return pg.getByTestId('destination-line').getByTestId('aim-label');
   };
   // This browser, named: it knows its own name.
   const named = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
@@ -80,7 +77,7 @@ test('[PLACE.1a/AC2] the aim reads as the screen\'s name and room, "This browser
   const namedPage = await named.newPage();
   await gotoMedia(namedPage);
   await aimHere(namedPage);
-  let label = await remoteAim(namedPage, vp);
+  let label = await fullAim(namedPage);
   await expect(label).toContainText('This browser');
   await expect(label).toContainText("Dad's phone");
   await named.close();
@@ -89,12 +86,11 @@ test('[PLACE.1a/AC2] the aim reads as the screen\'s name and room, "This browser
   await gotoMedia(page);
   // One screen: its name and its room.
   await setAim(page, vp, [A]);
-  label = await remoteAim(page, vp);
+  label = await fullAim(page);
   await expect(label).toContainText(`${A_NAME} · `);
-  // ...and on A's own Remote the aim is not repeated under the hero.
-  await openRemote(page, A, vp);
+  await openRemote(page, B, vp);
   await expect(page.getByTestId('peek-panel').getByTestId('aim-label')).toHaveCount(0);
-  label = await remoteAim(page, vp);
+  label = await fullAim(page);
   // (the room is the screen's configured location: "Virtual browser" for the fixture screens)
   await expect(label).toContainText('Virtual browser');
   await context.close();
@@ -104,11 +100,11 @@ test('[PLACE.1a/AC2] the aim reads as the screen\'s name and room, "This browser
   const phone = await newAppPage(browser, pvp);
   await gotoMedia(phone.page);
   await setAim(phone.page, pvp, [A, B]);
-  label = await remoteAim(phone.page, pvp);
+  label = await fullAim(phone.page);
   await expect(label).toContainText(`${A_NAME} + ${B_NAME}`);
   await gotoMedia(phone.page);
   await setAim(phone.page, pvp, [SCRIPTED.POWER, SCRIPTED.SPEAKER], { add: true });
-  label = await remoteAim(phone.page, pvp);
+  label = await fullAim(phone.page);
   await expect(label).toContainText('4 screens');
   await phone.context.close();
 });

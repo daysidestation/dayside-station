@@ -46,7 +46,7 @@ These apply to every requirement. When a requirement and a principle seem to con
 
 | ID | Principle | Traces |
 |---|---|---|
-| **PR-1** | **One aim.** Where new content plays is decided by exactly one setting per device, the aim, and no control ignores it. With nothing aimed, a play goes to the screen this browser last chose for that kind of thing (films, music), or here. Every play names where it goes before it is pressed ("▶ Office Screen", "Play here"). The only other exceptions are explicit one-off actions that name their screen: Play on…, Play here, Add to queue on…, Move to…, and Add to this queue. | PLACE.1a, T1 |
+| **PR-1** | **One aim.** Where new content plays is decided by exactly one setting per device, the aim, and no control ignores it. With nothing aimed, a play goes to the screen this browser last chose for that kind of thing (films, music), or here. Every play names where it goes before it is pressed ("▶ Office Screen", "Play here"). The only other exceptions are explicit one-off actions that name their screen: Play on…, Play here, Add to queue on…, Move to…, and Add to <screen>’s queue. | PLACE.1a, T1 |
 | **PR-2** | **One verb set.** Play, Shuffle, Play next, Add to queue, Play on… and Move to… mean the same thing on every item, on every surface, at every device size. | PLAY.1a, Q9, R28 |
 | **PR-3** | **Looking is not watching.** Searching, tapping and previewing never start anything. A tap opens: a playable item's detail page (art, facts, where anyone got to), a collection's list. Playing is one deliberate ▶, on the row, on the tile's art or on the detail page, and it names where it plays (PR-1). Cameras and single photos show on this device. Why: when a tap played at the aim, three of four such plays were abandoned or moved to a TV within a minute (a week of logs, 2026-11). | FIND.8b, Q2, R8, R10 |
 | **PR-4** | **Steering is not aiming.** Controlling a screen never changes the aim, and changing the aim never changes what is being controlled. | STEER.1b, T2 |
@@ -161,7 +161,7 @@ The redesign deliberately reversed or extended these rules of the earlier spec.
 | RQ-STEER-19 | The end of every queue MUST offer stop, repeat, or keep similar things playing, with the current choice shown. Automatically added items are marked as such. | P1 | STEER.13a · R20 |
 | RQ-STEER-20 | At the end of an episode, the next one MUST start after a visible, cancellable countdown. "Stop after this one" MUST be settable during an episode, from this device or a Remote. | P1 | STEER.13b · R20 |
 | RQ-STEER-21 | When a device pauses, stops, replaces or moves another screen's playback, that screen MUST show a note naming the change, where it came from, and Put it back. Volume changes produce no note, and repeated notes are grouped. A screen that can't show notes records them on its house-view row. | P1 | STEER.1b, RELY.4b · Q7, R30 · PR-8 |
-| RQ-STEER-22 | While steering another screen, Add to this queue MUST open the one search pointed at that screen, for that addition only, without changing the aim. | P1 | STEER.1b · R23 |
+| RQ-STEER-22 | While steering another screen, Add to <screen>’s queue MUST open the one search pointed at that screen, for that addition only, without changing the aim. | P1 | STEER.1b · R23 |
 
 ### 5.5 HOUSE — see the house
 

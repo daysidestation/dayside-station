@@ -3,6 +3,7 @@ import { readNavFromSearch } from '../lib/urlParams.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
+import { SearchLauncherContext } from './SearchLauncherContext.js';
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { documentOf } from "../fleet/openDocument.js";
 import { readingActivity } from "../fleet/openDocument.testkit.js";
@@ -212,23 +213,22 @@ describe('PeekPanel with a document open on the screen', () => {
 });
 
 describe('PeekPanel shared target controls', () => {
-  it('keeps the persisted local aim while steering the Office screen; the state reads as a word (the screen is named in the header)', () => {
+  it.each([['this browser', []], ['the device itself', ['tv-1']], ['another device', ['den-tv']]])('names only its own device: nothing of where the next play goes, with %s chosen, and that stays as it was', (_, targetIds) => {
     localStorage.setItem('media-app.cast-target', JSON.stringify({
-      mode: 'transfer', targetIds: [], activityAt: Date.now(), exemptionStartedAt: null,
+      mode: 'transfer', targetIds, activityAt: Date.now(), exemptionStartedAt: null,
     }));
-    renderPeekPanel();
-    expect(screen.getByTestId('aim-label')).toHaveTextContent('Your next Play goes to This browser');
-    expect(screen.getByTestId('aim-label')).not.toHaveTextContent('Office TV');
-    expect(screen.getByTestId('peek-panel').querySelector('.peek-status')).toHaveTextContent(/^Playing$/);
+    render(<PeekTestProviders extraDevices={[{ id: 'den-tv', name: 'Den TV' }]} />);
+    const page = screen.getByTestId('peek-panel');
+    expect(page).not.toHaveTextContent(/next play|Playing on/i);
+    expect(page.querySelector('.peek-status')).toHaveTextContent(/^Playing$/);
+    expect(JSON.parse(localStorage.getItem('media-app.cast-target')).targetIds).toEqual(targetIds);
   });
 
-  it('an aim at the steered screen itself is not repeated under the hero (peek UX 2026-11-27)', () => {
-    localStorage.setItem('media-app.cast-target', JSON.stringify({
-      mode: 'transfer', targetIds: ['tv-1'], activityAt: Date.now(), exemptionStartedAt: null,
-    }));
-    renderPeekPanel();
-    expect(screen.queryByTestId('aim-label')).toBeNull();
-    expect(JSON.parse(localStorage.getItem('media-app.cast-target')).targetIds).toEqual(['tv-1']);
+  it('the add button names the device it adds to', () => {
+    const openAddToQueue = vi.fn();
+    render(<SearchLauncherContext.Provider value={{ openAddToQueue }}><PeekTestProviders /></SearchLauncherContext.Provider>);
+    fireEvent.click(screen.getByRole('button', { name: /^Add to .+’s queue$/ }));
+    expect(openAddToQueue).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'tv-1' }));
   });
 
   it('HOUSE.5a/AC2: shows who started what plays in the controls header, and nothing when nothing plays', () => {
