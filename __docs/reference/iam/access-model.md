@@ -256,6 +256,12 @@ Use `id` to open an operation page only when it is present. A missing
 declaration has no operation ID. Compare the full count with the list length
 to see how many rows are omitted.
 
+For surveyed routes, `selectorCount` counts affected inventory identities.
+The `selectors` array lists up to 100 of them, each with `surfaceId`, `variant`,
+`owner` and the matching Admin `id` when available. A route with several
+affected selectors has no single top-level ID. Actions reports a partial
+review when identities are unresolved or either list is incomplete.
+
 The declaration check matches surface, channel, mounted operation and selector
 variant using the same inventory as the [contract check](api-contracts.md).
 It reads all owner declarations, including those awaiting activation. The

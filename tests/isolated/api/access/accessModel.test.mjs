@@ -639,10 +639,10 @@ describe('what the judge cannot speak for', () => {
     const unchecked = uncheckedRoutes(survey, null, declarations);
     const result = model({ unchecked }).summary().unchecked;
     expect(result.withoutRule).toBe(2);
-    expect(result.withoutRuleRoutes).toEqual([{ id: 'thing.read', method: 'GET', path: '/api/v1/thing' },
+    expect(result.withoutRuleRoutes.map(({ id, method, path }) => ({ id, method, path }))).toEqual([{ id: 'thing.read', method: 'GET', path: '/api/v1/thing' },
       { id: null, method: 'HEAD', path: '/api/v1/thing' }]);
     expect(result.undeclared).toBe(3);
-    expect(result.undeclaredRoutes).toEqual([{ id: null, method: 'HEAD', path: '/api/v1/thing' },
+    expect(result.undeclaredRoutes.map(({ id, method, path }) => ({ id, method, path }))).toEqual([{ id: null, method: 'HEAD', path: '/api/v1/thing' },
       { id: null, method: 'POST', path: '/choose' }, { id: null, method: 'POST', path: '/other' }]);
     expect(result.reasons).not.toHaveProperty('undeclared');
     for (const partial of [uncheckedRoutes({ ...survey, opaque: [{ reason: 'unknown' }] }, null, declarations),
@@ -652,6 +652,21 @@ describe('what the judge cannot speak for', () => {
       });
     }
     expect(model().summary().unchecked).toMatchObject({ withoutRuleRoutes: null, undeclaredRoutes: null });
+  });
+
+  it('preserves every affected selector under a shared mounted route', () => {
+    const route = { channel: 'http', surfaceId: 'unattributed-http', operation: 'POST /pick', owner: 'fixture',
+      variants: ['one', 'two', 'three', 'four'] };
+    const survey = { mounted: [route], opaque: [], routes: new Map([[{}, [route]]]), rules: { ruleFor: () => null } };
+    const operations = ['one', 'two'].map(variant => ({ ...route, variant, operationId: 'fixture.pick' }));
+    const result = model({ unchecked: uncheckedRoutes(survey, null, [{ operations }]) }).summary().unchecked;
+    expect(result).toMatchObject({ withoutRule: 1, undeclared: 1 });
+    const selectors = ['four', 'one', 'three', 'two'].map(variant => ({
+      surfaceId: route.surfaceId, variant, owner: 'fixture', id: ['one', 'two'].includes(variant) ? 'fixture.pick~' + variant : null,
+    }));
+    expect(result.withoutRuleRoutes).toEqual([{ method: 'POST', path: '/pick', id: null, selectorCount: 4, selectors }]);
+    expect(result.undeclaredRoutes).toEqual([{ method: 'POST', path: '/pick', id: null, selectorCount: 2,
+      selectors: selectors.filter(row => !row.id) }]);
   });
 
   it('bounds the lists independently of the full totals and distinguishes a measured zero', () => {

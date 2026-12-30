@@ -44,20 +44,44 @@ export function readContractManifests(owners = [...new Set(installedContracts.ow
 export const liveState = ({ record, liveEnforced = false }) => (
   liveEnforced ? 'enforced' : record?.warn === true ? 'judged' : 'open');
 
-// Match the contract check by surface, channel, mounted operation and variant.
-// A route with any missing selector is listed once. An unmounted declaration
-// says nothing about this server, and an incomplete survey cannot prove zero.
-function missingDeclarations(survey, manifests, surfaces, declared) {
-  const unknown = undeclaredReason => ({ undeclared: null, undeclaredRoutes: null, undeclaredReason });
-  if (!survey.mounted?.length || survey.opaque?.length !== 0) return unknown('incomplete_route_survey');
-  if (!manifests || manifests.some(row => row.invalid)) return unknown('contracts_unavailable');
+// Keep the route counts used by Warnings, but retain the inventory identities
+// behind each route so Actions can distinguish selectors on the same mount.
+function routeReports(observed, declared, fallback) {
+  return [...(fallback ?? observed).keys()].sort().slice(0, API_LIST_LIMIT).map(operation => {
+    const api = httpApi(operation, fallback?.get(operation));
+    const matches = observed.get(operation);
+    if (!api || !matches?.length) return api;
+    const selectors = matches.slice(0, API_LIST_LIMIT).map(row => {
+      const entry = declared.get(operationKey(row));
+      const id = entry?.operationId && entry.operationId + (entry.variant ? '~' + entry.variant : '');
+      return { surfaceId: row.surfaceId ?? null, variant: row.variant, owner: row.owner,
+        id: row.ambiguous ? null : httpApi(operation, id).id };
+    });
+    return { ...api, id: matches.length === 1 ? selectors[0].id : null, selectorCount: matches.length, selectors };
+  }).filter(Boolean);
+}
+
+function surveyDetails(survey, manifests, surfaces, declared, withoutRule) {
+  const missing = new Map();
+  const unruled = new Map();
+  const result = undeclaredReason => ({
+    withoutRuleRoutes: routeReports(unruled, declared, withoutRule),
+    ...(undeclaredReason ? { undeclared: null, undeclaredRoutes: null, undeclaredReason }
+      : { undeclared: missing.size, undeclaredRoutes: routeReports(missing, declared) }),
+  });
+  if (!survey.mounted?.length) return result('incomplete_route_survey');
+  if (!manifests || manifests.some(row => row.invalid)) return result('contracts_unavailable');
   const { rows, issues } = inventory({ mounted: survey.mounted, registrations: { surfaces, contracts: [...declared.values()] } });
-  if (issues.some(issue => issue.code === 'opaque')) return unknown('incomplete_route_survey');
-  const missing = new Set();
+  const add = (map, row) => {
+    if (!map.has(row.operation)) map.set(row.operation, []);
+    map.get(row.operation).push(row);
+  };
   for (const row of rows) {
-    if (row.channel === 'http' && row.observed && !declared.has(operationKey(row))) missing.add(row.operation);
+    if (row.channel !== 'http' || !row.observed) continue;
+    if (!declared.has(operationKey(row))) add(missing, row);
+    if (row.surfaceId === 'unattributed-http' && withoutRule.has(row.operation)) add(unruled, row);
   }
-  return { undeclared: missing.size, undeclaredRoutes: [...missing].sort().slice(0, API_LIST_LIMIT).map(route => httpApi(route)).filter(Boolean) };
+  return result(survey.opaque?.length !== 0 || issues.some(issue => issue.code === 'opaque') ? 'incomplete_route_survey' : null);
 }
 
 /** The routes warning mode marks unchecked, and those with no rule or declaration. */
@@ -86,8 +110,7 @@ export function uncheckedRoutes(survey, nativeWarningFor, manifests = null, surf
   const unique = [...new Set(operations)].sort();
   return {
     routes: unique.length, operations: unique, withoutRule: withoutRule.size,
-    withoutRuleRoutes: [...withoutRule.keys()].sort().slice(0, API_LIST_LIMIT).map(route => httpApi(route, withoutRule.get(route))).filter(Boolean),
-    ...missingDeclarations(survey, manifests, surfaces, declared),
+    ...surveyDetails(survey, manifests, surfaces, declared, withoutRule),
   };
 }
 

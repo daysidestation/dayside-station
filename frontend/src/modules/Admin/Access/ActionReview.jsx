@@ -32,11 +32,18 @@ function reviewRows(catalog, model) {
     if (survey?.[cause] !== reports.length) partial = true;
     for (const report of reports) {
       const operation = report.method + ' ' + report.path;
-      const row = indexed.get(report.id) ?? orphaned.get(operation) ?? {
-        id: report.id, operation, group: 'unknown', scope: 'unknown', channel: 'http', issues: [],
-      };
-      if (!row.issues.includes(cause)) row.issues.push(cause);
-      if (!indexed.has(report.id)) orphaned.set(operation, row);
+      const selectors = report.selectors?.length ? report.selectors : [report];
+      if (!report.selectorCount || report.selectorCount !== selectors.length) partial = true;
+      for (const selector of selectors) {
+        const key = JSON.stringify([operation, selector.surfaceId, selector.variant, selector.id]);
+        const known = indexed.get(selector.id);
+        if (!known || !selector.surfaceId || known.operation !== operation) partial = true;
+        const row = known ?? orphaned.get(key) ?? {
+          ...selector, operation, group: 'unknown', scope: 'unknown', channel: 'http', issues: [],
+        };
+        if (!row.issues.includes(cause)) row.issues.push(cause);
+        if (!known) orphaned.set(key, row);
+      }
     }
   }
   return { rows, orphaned: [...orphaned.values()], partial };
@@ -89,7 +96,7 @@ function ReviewList({ catalog, model, params, update, retry }) {
         <UnstyledButton unstyled disabled={start + pageSize >= matches.length} onClick={() => update({ page: page + 1 })}>{CATALOG_REVIEW.next}</UnstyledButton>
       </div>
       {matches.slice(start, start + pageSize).map((row, index) => <article key={start + index} data-variant={row.id}>
-        <div><strong>{CATALOG_REVIEW.variant}</strong> <code>{row.id || CATALOG_REVIEW.unknown}</code><br /><code>{row.operation}</code></div>
+        <div><strong>{CATALOG_REVIEW.variant}</strong> <code>{row.id || CATALOG_REVIEW.unknown}{row.surfaceId && ' · ' + row.surfaceId}{row.variant && '~' + row.variant}</code><br /><code>{row.operation}</code></div>
         <div>{domains[row.group]} · {CATALOG_REVIEW.scopes[row.scope]} · {row.access}<br />
           {CATALOG_REVIEW.owner} <code>{row.owner || CATALOG_REVIEW.unknown}</code></div>
         {row.issues.map(cause => <div className="access-catalog-review__issue" key={cause}>

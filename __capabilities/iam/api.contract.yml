@@ -1306,6 +1306,18 @@ components:
         id: {type: [string, 'null'], maxLength: 160, description: Operation page ID when known}
         method: {type: string, pattern: '^([A-Z][A-Z-]{0,15}|\*)$'}
         path: {type: string, pattern: '^/', maxLength: 512, description: Mounted HTTP route pattern}
+        selectorCount: {type: integer, minimum: 1, description: Number of affected inventory identities on the route}
+        selectors:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [surfaceId, variant, owner, id]
+            properties:
+              surfaceId: {type: [string, 'null']}
+              variant: {type: string}
+              owner: {type: [string, 'null']}
+              id: {type: [string, 'null'], maxLength: 160}
     IamCountedApis:
       type: array
       maxItems: 100

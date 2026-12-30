@@ -1311,3 +1311,21 @@ it('shows variant discrepancies with the declaring owner and withholds details a
   await waitFor(() => expect(document.querySelector('.access-catalog-review')).toBeNull());
   expect(document.body.textContent).not.toContain(entry.owner);
 });
+
+it('keeps two unresolved selectors on one route distinct and flags the partial review', async () => {
+  for (const row of fixture.entries) row.owner = 'fixture';
+  const selectors = ['first', 'second'].map(variant => ({ surfaceId: 'http.fixture', owner: 'fixture', variant, id: null }));
+  const route = { id: null, method: 'POST', path: '/pick', selectorCount: 2, selectors };
+  fixture.model.unchecked = { routes: 1, withoutRule: 1, undeclared: 1, undeclaredRoutes: [route], withoutRuleRoutes: [route] };
+  await open();
+  fireEvent.click(button(/Review domains/));
+  fireEvent.click(button(/^Discrepancies/));
+  const panel = document.querySelector('.access-catalog-review');
+  expect(panel.textContent).toContain('Partial review');
+  for (const selector of selectors) {
+    const article = within(panel).getByText(new RegExp('~' + selector.variant)).closest('article');
+    expect(article.textContent).toContain('No warning rule');
+    expect(article.textContent).toContain('Undeclared route');
+  }
+  expect(within(panel).getAllByText('POST /pick')).toHaveLength(2);
+});
