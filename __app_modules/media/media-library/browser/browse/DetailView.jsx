@@ -54,7 +54,7 @@ import { useFleetContext } from "../fleet/useFleetContext.js";
 import { readingOf } from "../lib/reading.js";
 import { GoToLinks, ClampedSummary } from "./HeaderParts.jsx";
 import { goToOf, pathFor, placeLine } from "./browseHeaderModel.js";
-import { DetailContents, DetailFacts } from "./DetailAside.jsx";
+import { DetailContents, DetailFacts, OtherIssues, seriesOf } from "./DetailAside.jsx";
 import { detailFacts } from "./detailFacts.js";
 import { NotFoundView } from "../shell/NotFoundView.jsx";
 import "./Browse.scss";
@@ -130,13 +130,17 @@ export function DetailView({ contentId, focusPlay = false }) {
     // the facts line then leaves out a track's artist and album.
     const place = placeLine(detailItem, { showLinked: true });
     const { tree, credits } = (detailItem.terms && detailItem.relations) || {};
-    const facts = resultSubtitle(detailItem, { context: !(tree?.length || credits?.length) });
+    const said = resultSubtitle(detailItem, { context: !(tree?.length || credits?.length) });
+    // "Issue 69" has said that it is an issue.
+    const facts = said && place?.split(' · ').some((part) => part.startsWith(`${said} `)) ? null : said;
     const description = info.description || info.metadata?.summary || null;
     const keep = phoneKeeps.forItem(detailItem);
     // One tap to each thing this item is in, and to a maker with a page.
     const { links, person } = goToOf(detailItem);
 
     const tagline = info.metadata?.tagline || null;
+    // Something to read has the others of its series beside it.
+    const series = readingOf(detailItem) === 'pages' ? seriesOf(detailItem) : null;
 
     body = (
       <div className="detail-layout">
@@ -200,8 +204,12 @@ export function DetailView({ contentId, focusPlay = false }) {
           {collection && <DetailFacts item={detailItem} />}
         </div>
         {/* Beside the words: a collection's first rows; for a single item, its facts as a table. */}
-        {!collection && detailFacts(detailItem).length > 0 && (
-          <aside className="detail-aside"><DetailFacts item={detailItem} table /></aside>
+        {!collection && (series || detailFacts(detailItem).length > 0) && (
+          <aside className="detail-aside">
+            <DetailFacts item={detailItem} table />
+            {series && <OtherIssues item={detailItem} contentId={contentId} onOpen={(row) => push('item', { contentId: row.id })}
+              onOpenAll={() => push('catalog', { path: pathFor(series.contentId), label: series.title })} />}
+          </aside>
         )}
         {collection && (
           <aside className="detail-aside">

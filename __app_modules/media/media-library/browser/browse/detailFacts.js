@@ -36,6 +36,15 @@ function addedOn(value) {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+/** "Oct 1, 2026" for a day, the year alone for a year. A day is the same day everywhere. */
+function publishedOn(value) {
+  const text = String(value ?? '');
+  if (/^\d{4}$/.test(text)) return text;
+  const date = /^\d{4}-\d{2}-\d{2}/.test(text) ? new Date(`${text.slice(0, 10)}T00:00:00Z`) : null;
+  if (!date || Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+}
+
 /**
  * @returns {Array<{key: string, label: string, value: string}>}
  */
@@ -47,6 +56,10 @@ export function detailFacts(item) {
   const subtitles = unique(streams.filter((s) => s.streamType === 3).map((s) => s.language || s.languageTag || null));
   const score = Number(m.rating);
   const facts = [
+    ['author', 'Author', item.mediaType === 'document' && m.author ? String(m.author) : ''],
+    ['published', 'Published', publishedOn(m.releaseDate) ?? ''],
+    ['pages', 'Pages', m.pageCount > 0 ? Number(m.pageCount).toLocaleString('en-US') : ''],
+    ['publisher', 'Publisher', m.publisher ? String(m.publisher) : ''],
     ['genre', listOf(m.genres).length > 1 ? 'Genres' : 'Genre', listOf(m.genres).slice(0, 3).join(', ')],
     ['rated', 'Rated', m.contentRating ? String(m.contentRating) : ''],
     ['audio', 'Audio', audio.slice(0, 4).join(', ')],
@@ -61,7 +74,7 @@ export function detailFacts(item) {
 }
 
 // The facts that say something without their label, in the order they are said.
-const BRIEF = ['genre', 'rated', 'picture', 'score', 'studio'];
+const BRIEF = ['author', 'published', 'publisher', 'genre', 'rated', 'picture', 'score', 'studio'];
 
 /**
  * One line for the folded facts (a phone): "1080p · 9.1 out of 10 · TS Productions".
@@ -84,4 +97,13 @@ export function contentsHeading(item, rows) {
   }
   const units = item?.terms?.units;
   return typeof units === 'string' && units && types.size <= 1 ? units.charAt(0).toUpperCase() + units.slice(1) : 'Inside';
+}
+
+/** Up to `count` rows of a series around one of them, in the series' order, without it. */
+export function nearestOthers(rows, id, count) {
+  const list = listOf(rows);
+  const at = list.findIndex((row) => row.id === id);
+  const others = list.filter((row) => row.id !== id);
+  const start = Math.max(0, Math.min(at - Math.floor(count / 2), others.length - count));
+  return others.slice(start, start + count);
 }

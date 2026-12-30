@@ -984,13 +984,6 @@
   }
 }
 
-// Read and Continue reading in one cell, as wide as the longer: the place comes after the button is drawn.
-.detail-read-label {
-  display: inline-grid;
-  > span { grid-area: 1 / 1; }
-  .detail-play-label-spare { visibility: hidden; }
-}
-
 // Pause, and the way to the device it plays on: a long name takes a second line.
 .detail-playing-on .mantine-Button-root {
   height: auto;

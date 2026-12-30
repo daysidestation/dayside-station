@@ -2041,8 +2041,15 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
 - **The summary** is clamped to six lines with **Show more**. A summary that
   runs over by three lines or fewer is shown whole instead
   (`HeaderParts.ClampedSummary`, also in the Catalog header).
+- **The cover** (`shared/OwnCover.jsx`) is whole and in its own proportions, with no frame around it. Its room is
+  kept by the shape the server says, so nothing moves when it comes. Where its source draws it larger than on a
+  shelf (Komga, Audiobookshelf), the info names those sizes (`art.sizes`) and the browser takes the one this screen
+  needs; if that fails, the shelf's picture stands in.
+- **Something to read** (an issue, a comic, an ebook) says its series and number, links the series, and has its day,
+  pages, publisher or author under Details. Under those, for an issue, are the five beside it in its series, and
+  **See all N**.
 - **The facts** (`browse/detailFacts.js`) are label and value pairs, a pair
-  only for what the info carries: Genres, Rated, Audio ("Français 5.1,
+  only for what the info carries: Author (something to read), Published, Pages, Publisher, Genres, Rated, Audio ("Français 5.1,
   English commentary"), Subtitles, Picture ("1080p"), Score ("9.1 out of
   10"), Studio, Collection, Added. For a single item they are a table in the
   third column, one fact a line under the heading **Details**
@@ -2102,7 +2109,7 @@ The **layout in use at that width** picks the frame, never the section:
 | Shown together, in a column or a row | One size for all. A uniform set takes its frame from its one shape; a mixed set, or one with no art, is square. |
 | A listing's grid of covers | One size for all: the shape most of the first page has (`coverFrameOf`). |
 | Search results | Always square: sources answer one after another, and a later one never resizes the covers already drawn. |
-| One large cover alone (a lead, a header, an item's page, what is playing) | Its own shape, in a box of a set height (`alone`). A shape that arrives after the picture is not taken if it would resize the box. |
+| One large cover alone (a lead, a header, what is playing) | Its own shape, in a box of a set height (`alone`). An item's own page has its own rule: The cover, above. A shape that arrives after the picture is not taken if it would resize the box. |
 
 In every frame:
 
@@ -2302,7 +2309,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer: it shows a row the listing already holds.
 
 **Item page** (`browse/DetailView.jsx`, `browse/ItemActionRow.jsx`, `browse/DetailAside.jsx`)
-- Art shape: the page's own picture stands alone; the contents list is an `ArtCollection` with one frame.
+- Art shape: the page's own picture stands alone in its own proportions (`OwnCover.jsx`); the contents list is an `ArtCollection` with one frame.
 - Presence: a page with no title reads as its show or album, else "Untitled" and its kind (`readableTitle`), never its id. A contents row with no picture shows its kind's icon (`DetailAside.jsx:82-84`); facts, progress and summary are each conditional.
 - Length: contents rows are cut with an ellipsis (`Browse.scss:830-831`); the title wraps.
 - Count: no contents, no section (`DetailAside.jsx:62`); the first rows, then "See all N" (`DetailAside.jsx:68-73`).

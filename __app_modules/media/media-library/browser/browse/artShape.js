@@ -8,6 +8,9 @@ export const ART_SHAPES = ['landscape', 'square', 'tall'];
 /** The address of an item's picture, or null when it has none. */
 export function artUrlOf(item) { return item?.thumbnail || item?.art?.url || null; }
 
+/** The larger pictures an item's own page may take, `[{ width, url }]`; none where its source draws one size. */
+export const artSizesOf = (item) => (Array.isArray(item?.art?.sizes) ? item.art.sizes : []);
+
 /** The shape of an item's art as the server said it; null when it said none (never a guess by type). */
 export function artShapeOf(item) {
   const shape = item?.art?.shape === 'vertical' ? 'tall' : item?.art?.shape;

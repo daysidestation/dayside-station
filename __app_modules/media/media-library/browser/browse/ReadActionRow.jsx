@@ -27,12 +27,7 @@ export function ReadActionRow({ item, contentId, entry = null, pendingResume = f
   // The place is read after the button is drawn: it has the wider words' room from the start.
   const [waitedFor, setWaitedFor] = useState(null);
   if (pendingResume && waitedFor !== contentId) setWaitedFor(contentId);
-  const words = waitedFor !== contentId ? label : (
-    <span className="detail-read-label">
-      <span>{label}</span>
-      <span className="detail-play-label-spare" aria-hidden="true">{label.startsWith(verb) ? label.replace(verb, resumeVerb) : label}</span>
-    </span>
-  );
+  const roomFor = waitedFor === contentId && label.startsWith(verb) ? label.replace(verb, resumeVerb) : null;
   const here = () => push('read', { contentId, ...(item.title ? { label: item.title } : {}) });
   const choose = () => run('playOn', own);
   return (
@@ -40,7 +35,7 @@ export function ReadActionRow({ item, contentId, entry = null, pendingResume = f
       {reading === 'closed' && <Text size="sm" data-testid="detail-closed-book">{closedReason(item)}</Text>}
       <ActionRow className="detail-actions" data-testid="detail-read-row"
         main={reading === 'pages' && (
-          <MainAction ref={playRef} data-testid="detail-read" label={words} icon={elsewhere || asks ? 'cast' : 'notebook'}
+          <MainAction ref={playRef} data-testid="detail-read" label={label} roomFor={roomFor} icon={elsewhere || asks ? 'cast' : 'notebook'}
             onKeyDown={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }}
             onClick={() => (asks ? choose() : elsewhere ? send({ contentId }, item.title) : here())}
             othersLabel="Other ways to read" others={[

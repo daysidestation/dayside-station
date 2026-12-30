@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { briefFacts, contentsHeading, detailFacts } from './detailFacts.js';
+import { briefFacts, contentsHeading, detailFacts, nearestOthers } from './detailFacts.js';
 
 const film = {
   id: 'plex:1', type: 'movie',
@@ -25,6 +25,14 @@ describe('detailFacts', () => {
       ['Collection', 'Example Collection'],
       ['Added', 'Nov 6, 2026'],
     ]);
+  });
+
+  it('something to read says who wrote it, when it came out, its pages and its publisher', () => {
+    const issue = { type: 'issue', mediaType: 'document', metadata: { releaseDate: '2026-10-01', pageCount: 52, publisher: 'Sample Press' } };
+    expect(detailFacts(issue).map((fact) => [fact.label, fact.value])).toEqual([['Published', 'Oct 1, 2026'], ['Pages', '52'], ['Publisher', 'Sample Press']]);
+    expect(briefFacts(detailFacts(issue))).toBe('Oct 1, 2026 · Sample Press');
+    const ebook = { type: 'ebook', mediaType: 'document', metadata: { author: 'Ada Quill', releaseDate: '1965' } };
+    expect(detailFacts(ebook).map((fact) => [fact.label, fact.value])).toEqual([['Author', 'Ada Quill'], ['Published', '1965']]);
   });
 
   it('a show names its genres and rating; a library is not a collection', () => {
@@ -59,4 +67,13 @@ describe('briefFacts', () => {
     expect(briefFacts([{ key: 'added', label: 'Added', value: 'Nov 6, 2026' }])).toBe('Added Nov 6, 2026');
     expect(briefFacts([])).toBe('');
   });
+});
+
+describe('nearestOthers', () => {
+  const rows = Array.from({ length: 9 }, (_, i) => ({ id: `komga:${i}` }));
+  const ids = (id) => nearestOthers(rows, id, 4).map((row) => row.id.slice(6)).join('');
+  it('the ones around it, in the order of the series, never itself', () => {
+    expect([ids('komga:4'), ids('komga:8'), ids('komga:0')]).toEqual(['2356', '4567', '1234']);
+  });
+  it('with itself not among them, the first ones', () => { expect(ids('komga:x')).toBe('0123'); });
 });

@@ -17,3 +17,14 @@ it('reads expanded book markers through the track port in milliseconds', async (
   get.mockRejectedValueOnce(new Error('offline'));
   await expect(adapter.getTrackChapters('book')).rejects.toThrow('offline');
 });
+
+it.each([
+  ['an ebook', { ebookFile: { ebookFormat: 'epub' } }],
+  ['an audiobook', { audioFiles: [{ ino: '1' }] }],
+])('the page of %s has its cover in sizes a sharp screen can use, and its summary without markup', async (_what, media) => {
+  const get = vi.fn().mockResolvedValue({ data: { id: 'b1', media: { ...media, metadata: { title: 'A Novel', authorName: 'Ada Quill', publisher: 'Sample Press', publishedYear: '1965', description: '<p>One long <b>day</b>.</p>' } } } });
+  const item = await new AudiobookshelfAdapter({ host: 'https://example.org', token: 'test' }, { httpClient: { get } }).getItem('abs:b1');
+  expect(item.thumbnail).toBe('/api/v1/proxy/abs/items/b1/cover');
+  expect(item.metadata.artSizes).toEqual([800, 1200].map((width) => ({ width, url: `/api/v1/proxy/abs/items/b1/cover?width=${width}` })));
+  expect(item.metadata).toMatchObject({ summary: 'One long day.', publisher: 'Sample Press', releaseDate: '1965' });
+});
