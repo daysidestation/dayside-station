@@ -1,11 +1,14 @@
+import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { useMemo, useEffect, useRef } from 'react';
-import { Stack, Paper, Title, Text, Group, Button, Stepper, Alert, Anchor } from '@mantine/core';
+import { Stack, Paper, Title, Text, Group, Button, Alert, Anchor } from '@mantine/core';
 import { Link } from 'react-router-dom';
 import { IconCheck, IconArrowRight, IconArrowLeft, IconAlertCircle } from '@tabler/icons-react';
 import { useCeremony } from "../../hooks/useCeremony.js";
 import { UnitIntention } from "./UnitIntention.jsx";
 import { UnitCapture } from "./UnitCapture.jsx";
 import { CycleRetro } from "./CycleRetro.jsx";
+import { EraVision, SeasonAlignment } from './LongReview.jsx';
+import './CeremonyFlow.scss';
 import { PhaseReview } from "./PhaseReview.jsx";
 import { ErrorState, useRetryRegion } from '@/lib/ui';
 import { LoadingState } from "../../components/index.js";
@@ -25,9 +28,12 @@ const CEREMONY_COMPONENTS = {
   unit_capture: UnitCapture,
   cycle_retro: CycleRetro,
   phase_review: PhaseReview,
+  season_alignment: SeasonAlignment,
+  era_vision: EraVision,
 };
 
 export function CeremonyFlow({ type, username, onComplete }) {
+  const { enabled } = useLifeFeatures();
   const logger = useMemo(() => getLogger().child({ component: 'ceremony-flow' }), []);
   const ceremony = useCeremony(type, username);
   const { content, loading, error, submitError, step, nextStep, prevStep, submit, submitting, completed } = ceremony;
@@ -39,8 +45,8 @@ export function CeremonyFlow({ type, username, onComplete }) {
   );
 
   const steps = useMemo(() => CEREMONY_STEPS[type] || ['Step 1', 'Step 2', 'Confirm'], [type]);
-  const implemented = type in CEREMONY_COMPONENTS;
-  const CeremonyComponent = CEREMONY_COMPONENTS[type];
+  const implemented = Object.hasOwn(CEREMONY_COMPONENTS, type);
+  const CeremonyComponent = implemented && CEREMONY_COMPONENTS[type];
 
   // `completed` is read through a ref in the cleanup rather than listed as a
   // dependency: this effect must log 'started' exactly once per mount, and
@@ -72,11 +78,11 @@ export function CeremonyFlow({ type, username, onComplete }) {
         <Paper p="xl" withBorder>
           <Stack align="center" gap="md">
             <Title order={4}>You don&apos;t have a life plan yet</Title>
-            <Text c="dimmed">Ceremonies work against your plan — create one first.</Text>
-            <Button component={Link} to="/life/coach">Talk to your coach</Button>
-            <Anchor component={Link} to="/life/plan" size="sm" c="dimmed">
+            <Text c="dimmed">Create a life plan to start your first check-in.</Text>
+            {enabled('coach') && <Button component={Link} to="/life/coach">Talk to your coach</Button>}
+            {enabled('purpose') && <Anchor component={Link} to="/life/plan" size="sm" c="dimmed">
               See the plan page
-            </Anchor>
+            </Anchor>}
           </Stack>
         </Paper>,
       );
@@ -94,7 +100,7 @@ export function CeremonyFlow({ type, username, onComplete }) {
             {type.replace(/_/g, ' ')} recorded for period {content?.periodId}
           </Text>
           {onComplete && (
-            <Button onClick={onComplete}>Return to Dashboard</Button>
+            <Button onClick={onComplete}>Done</Button>
           )}
         </Stack>
       </Paper>,
@@ -104,33 +110,31 @@ export function CeremonyFlow({ type, username, onComplete }) {
   const isLastStep = step >= steps.length - 1;
 
   return region(
-    <Stack gap="md">
-      <Title order={4} tt="capitalize">{type.replace(/_/g, ' ')}</Title>
-
+    <div className="life-ceremony">
+      <div className="life-row">
+        <h2>{type.split('_').map(part => part[0]?.toUpperCase() + part.slice(1)).join(' ')}</h2>
+        {content?.periodId && <span className="life-muted">{content.periodId}</span>}
+      </div>
       {implemented && (
-        <Stepper active={step} size="sm">
+        <ol className="life-ceremony__steps life-rule" aria-label="Check-in steps" aria-live="polite">
           {steps.map((label, i) => (
-            <Stepper.Step key={i} label={label} />
+            <li key={label} aria-current={i === step ? 'step' : undefined}>{i + 1}. {label}</li>
           ))}
-        </Stepper>
+        </ol>
       )}
 
-      <Paper p="md" withBorder>
-        <fieldset disabled={submitting} style={{ border: 0, margin: 0, minWidth: 0, padding: 0 }}>
-          {CeremonyComponent ? (
-            <CeremonyComponent
-              step={step}
-              content={content}
-              responses={ceremony.responses}
-              setResponse={ceremony.setResponse}
-            />
-          ) : (
-            <Text c="dimmed">
-              This ceremony is coming soon — completing it is disabled so it stays on your schedule.
-            </Text>
-          )}
-        </fieldset>
-      </Paper>
+      <fieldset disabled={submitting} aria-label={steps[step]}>
+        {CeremonyComponent ? (
+          <CeremonyComponent
+            step={step}
+            content={content}
+            responses={ceremony.responses}
+            setResponse={ceremony.setResponse}
+          />
+        ) : (
+          <Text c="dimmed">This check-in is unavailable.</Text>
+        )}
+      </fieldset>
 
       {/* Submit failures stay inline so the form (and the user's typed
           responses) remain mounted and Complete can simply be retried. */}
@@ -170,6 +174,6 @@ export function CeremonyFlow({ type, username, onComplete }) {
           )}
         </Group>
       )}
-    </Stack>,
+    </div>,
   );
 }

@@ -125,25 +125,28 @@ function formatDuration(seconds) {
   return hours ? `${hours} hr ${minutes % 60} min` : `${minutes} min`;
 }
 
-export function DayLocation({ date, username }) {
+export function DayLocation({ date, username, standalone = false }) {
   const path = username && `/api/v1/life/log/${encodeURIComponent(username)}/${encodeURIComponent(date)}/location`;
   const { data, loading, error, reload } = useApiResource(path, {
     label: 'location history', dedupe: false, retryTransient: false,
   });
-  if (!path || [401, 403, 404].includes(error?.status)) return null;
+  if (!path || [401, 403, 404].includes(error?.status)) {
+    return standalone ? <p role="status" className="life-muted">Location history is private. Choose your own profile with location history enabled.</p> : null;
+  }
   if (loading) return <p role="status">Loading location history…</p>;
   if (error) return <p>Location history unavailable. <Button density="compact" variant="secondary" onClick={reload}>Retry</Button></p>;
-  if (!data) return null;
+  if (!data) return standalone ? <p role="status">No map available for this date.</p> : null;
 
-  const { routes, waypoints, mapUnavailable, timezone } = data;
+  const { routes = [], waypoints = [], mapUnavailable, timezone } = data;
   const hasMap = !mapUnavailable && (routes.some(segment => segment.length) || waypoints.length > 0);
+  if (!standalone && !mapUnavailable && !hasMap) return null;
   const arrival = new Intl.DateTimeFormat(undefined, { timeStyle: 'short', timeZone: timezone });
   return (
     <section className="life-day-location" aria-label="Location history">
-      <h2>Movement</h2>
+      {!standalone && <h3>Movement</h3>}
       {hasMap && <MovementMap routes={routes} waypoints={waypoints} />}
       {mapUnavailable && <p>Movement map unavailable <Button density="compact" variant="secondary" onClick={reload}>Retry</Button></p>}
-      {!mapUnavailable && !hasMap && <p>No movement recorded.</p>}
+      {!mapUnavailable && !hasMap && <p className="life-muted">No movement recorded.{standalone && ' Choose a different date to see places and routes.'}</p>}
       {waypoints.length > 0 && (
         <>
           <h3>Places visited</h3>

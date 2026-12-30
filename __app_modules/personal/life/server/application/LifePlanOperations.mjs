@@ -1,4 +1,6 @@
 import { CEREMONY_CADENCE_MAP, CEREMONY_TIMING, ceremonyEnabled } from '../domain/services/CeremonyDueResolver.mjs';
+import { goalTrackingSettings, setGoalCheckIn } from '../domain/value-objects/GoalTracking.mjs';
+import { Goal } from '../domain/entities/Goal.mjs';
 
 const RECURRENCE = {
   day: 'FREQ=DAILY', week: 'FREQ=WEEKLY', month: 'FREQ=MONTHLY',
@@ -54,10 +56,32 @@ export class LifePlanOperations {
   updateSection(username, section, data) {
     const plan = this.plans.load(username);
     if (!plan) return { kind: 'missing-plan' };
+    if (section === 'goalTracking') {
+      if (typeof data?.goalId !== 'string' || !data.goalId.trim()) return { kind: 'invalid-request' };
+      const goal = plan.getGoalById(data.goalId);
+      if (!goal) return { kind: 'missing-goal' };
+      const settings = Object.hasOwn(data, 'tracking');
+      const fields = settings ? ['goalId', 'tracking'] : ['goalId', 'date', 'done'];
+      if (Object.keys(data).some(key => !fields.includes(key))) return { kind: 'invalid-request' };
+      const next = settings
+        ? goalTrackingSettings(data.tracking, goal.tracking)
+        : setGoalCheckIn(goal.tracking, data.date, data.done);
+      if (!next) return { kind: 'invalid-request' };
+      if (next !== goal.tracking) {
+        goal.tracking = next;
+        this.plans.save(username, plan);
+      }
+      return { kind: 'updated' };
+    }
     // Own fields only: an inherited name (__proto__, constructor, a method)
     // would otherwise reach Object.assign and rewrite the plan class itself.
     if (!Object.hasOwn(plan, section) || plan[section] === undefined) return { kind: 'unknown-section' };
-    if (Array.isArray(plan[section])) plan[section] = data;
+    if (section === 'goals') {
+      // Legacy section edits must not inject or overwrite a goal's check-in history.
+      if (!Array.isArray(data) || data.some(item => typeof item?.id !== 'string')) return { kind: 'invalid-request' };
+      const tracking = new Map(plan.goals.map(goal => [goal.id, goal.tracking]));
+      plan.goals = data.map(item => new Goal({ ...item, tracking: tracking.get(item.id) }));
+    } else if (Array.isArray(plan[section])) plan[section] = data;
     else if (typeof plan[section] === 'object' && plan[section] !== null) Object.assign(plan[section], data);
     else plan[section] = data;
     this.plans.save(username, plan);
