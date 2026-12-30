@@ -24,4 +24,26 @@ experiences:
         activityId: instruct
       - path: /school/teacher-next/*
         activityId: instruct
+  - id: visit
+    label: Visit
+    feature: null
+    launch:
+      data: self
+      key: visit
+      order: 1
+      param:
+        name: device
+      appContainer: true
+      entry:
+        file: ./browser/visit-screen.mjs
+        exported: default
+      placeholder:
+        file: ./browser/visit-shape.mjs
+        exported: default
+      modes:
+        - standalone
+        - agenda
+        - remote
+      requires: []
+      optional: []
 features: []

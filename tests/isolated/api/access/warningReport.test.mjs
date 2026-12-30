@@ -11,6 +11,66 @@ const nobody = { route: 'GET /api/v1/things', permission: 'things.read', reason:
 const summary = (time, values) => ({ at: at(time), checked: '10', wouldRefuse: '1', unchecked: '0', failed: '0', kinds: '2', listIsFull: 'false', ...values });
 
 describe('the report of what enforcement would refuse', () => {
+  const statuses = {
+    alreadyRefused: '0', alreadyRefused401: '0', alreadyRefused403: '0', alreadyRefused409: '0',
+    alreadyRefusedOther4xx: '0', alreadyRefused5xx: '0',
+  };
+  const first = summary('10:00:00', { ...statuses, alreadyRefused: '3', alreadyRefused401: '1', alreadyRefused409: '2' });
+  const second = summary('10:10:00', { ...statuses, alreadyRefused: 7, alreadyRefused403: 2, alreadyRefused409: 1,
+    alreadyRefusedOther4xx: 3, alreadyRefused5xx: 1 });
+
+  it('sums only route replies across windows and distinguishes zero from missing data', () => {
+    const { notJudged } = buildReport({ rows: [screen], summaries: [second, first] });
+    expect(notJudged.alreadyRefused).toBe(10);
+    expect(notJudged.alreadyRefusedByStatus).toEqual({ http401: 1, http403: 2, http409: 3, other4xx: 3, http5xx: 1 });
+    expect(buildReport({ summaries: [summary('10:00:00', statuses)] }).notJudged.alreadyRefusedByStatus)
+      .toEqual({ http401: 0, http403: 0, http409: 0, other4xx: 0, http5xx: 0 });
+    expect(buildReport({}).notJudged.alreadyRefusedByStatus).toBeNull();
+  });
+
+  it('prints known zeros and keeps the total when response codes were not recorded', () => {
+    const print = summaries => reportLines(buildReport({ summaries }), { since: '1h' }).join('\n');
+    const known = print([second]);
+    for (const [code, value] of [['401', 0], ['403', 2], ['409', 1], ['other 4xx', 3], ['5xx', 1]]) {
+      expect(known).toMatch(new RegExp(code + '[^\\n]*?\\b' + value + '\\b', 'i'));
+    }
+    const old = print([summary('10:00:00', { alreadyRefused: 7 })]);
+    expect(old).toMatch(/already refused.*\b7\b/i);
+    expect(old).toMatch(/(?:response|status) codes?.*unavailable/i);
+    expect(print([])).toContain('not counted in this period');
+    for (const incomplete of [old, print([])]) expect(incomplete).not.toMatch(/401|403|409|4xx|5xx/);
+  });
+
+  it('withholds the global breakdown for filtered or incomplete reports', () => {
+    const summaries = [first, second];
+    for (const filter of [{ callerKind: 'person', callerId: 'member-a' }, { matchesCaller: () => true },
+      { operationId: 'things.list' }, { permission: 'things.read' }]) {
+      expect(buildReport({ summaries, filter }).notJudged.alreadyRefusedByStatus).toBeNull();
+    }
+    expect(buildReport({ summaries, truncated: true }).notJudged.alreadyRefusedByStatus).toBeNull();
+    const later = { ...second, at: at('11:30:00') };
+    expect(buildReport({ summaries: [first, later] }).notJudged.alreadyRefusedByStatus).toBeNull();
+  });
+
+  it('requires a complete, safe and coherent breakdown in every summary', () => {
+    const old = summary('10:10:00', { alreadyRefused: '0' });
+    const partial = { ...second };
+    delete partial.alreadyRefused401;
+    const maximum = Number.MAX_SAFE_INTEGER;
+    const large = { ...first, alreadyRefused: maximum, alreadyRefused401: maximum, alreadyRefused409: 0 };
+    const invalid = [old, partial, { ...second, alreadyRefused: undefined }, { ...second, alreadyRefused: '8' },
+      summary('10:10:00', { ...statuses, alreadyRefused: maximum + 1, alreadyRefused403: maximum + 1 }),
+      { ...second, alreadyRefused: '0x7' },
+      ...[null, '', ' ', false, [], -1, '1.5', '0x0', 'NaN', Infinity].map(value => ({ ...second, alreadyRefused401: value }))];
+    for (const row of invalid) {
+      expect(buildReport({ summaries: [first, row] }).notJudged.alreadyRefusedByStatus).toBeNull();
+    }
+    // Opposing errors cancel in the aggregate, but neither window is coherent.
+    const inconsistent = [{ ...first, alreadyRefused: 4 }, { ...second, alreadyRefused: 6 }];
+    expect(buildReport({ summaries: inconsistent }).notJudged.alreadyRefusedByStatus).toBeNull();
+    expect(buildReport({ summaries: [large, second] }).notJudged.alreadyRefusedByStatus).toBeNull();
+  });
+
   it('keeps the full not-judged totals across old summaries, named deltas, live failures and invalid detail', () => {
     const route = { id: 'thing.list~one', method: 'GET', path: '/things/:id', count: 2 };
     const failed = { id: null, method: 'POST', path: '/thing', count: 1 };
@@ -145,7 +205,7 @@ describe('the report of what enforcement would refuse', () => {
       unchecked: [{ at: at('10:10:00'), route: 'POST /api/v1/things/pair', operationId: 'things.pair', count: '2' },
         { at: at('10:20:00'), route: 'POST /api/v1/things/pair', operationId: 'things.pair', count: '3' }, { at: at('10:20:00'), count: '1' }] });
     expect(notJudged).toEqual({
-      checked: 40, unchecked: 6, failed: 1, alreadyRefused: 9, live: null, policyRevision: null, listWasFull: true,
+      checked: 40, unchecked: 6, failed: 1, alreadyRefused: 9, alreadyRefusedByStatus: null, live: null, policyRevision: null, listWasFull: true,
       alreadyRefusedRoutes: [], alreadyRefusedUnlisted: 9, failedRoutes: [], failedUnlisted: 1,
       uncheckedRoutes: [{ route: 'POST /api/v1/things/pair', operationId: 'things.pair', reason: null, count: 5 },
         { route: null, operationId: null, reason: null, count: 1 }],

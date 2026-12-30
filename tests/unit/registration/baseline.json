@@ -1142,6 +1142,13 @@
       "render": "ScreenAppRegistry"
     },
     {
+      "operation": "screen-app:visit",
+      "operationId": "browser.screen.app.visit",
+      "surfaceId": "shared",
+      "action": "browser.shared.view",
+      "render": "ScreenAppRegistry"
+    },
+    {
       "operation": "screen-app:webcam",
       "operationId": "browser.screen.app.webcam",
       "surfaceId": "shared",
@@ -1513,6 +1520,15 @@
       "participantLaunch": null
     },
     {
+      "id": "visit",
+      "label": "Visit",
+      "icon": null,
+      "param": {
+        "name": "device"
+      },
+      "participantLaunch": null
+    },
+    {
       "id": "screen-view",
       "label": "Shared Screen",
       "icon": null,
@@ -1641,6 +1657,7 @@
   "screenIds": [
     "webcam",
     "videocall",
+    "visit",
     "screen-view",
     "gratitude",
     "wrapup",
@@ -1669,6 +1686,12 @@
     },
     "screen-view": {
       "label": "Shared Screen",
+      "param": {
+        "name": "device"
+      }
+    },
+    "visit": {
+      "label": "Visit",
       "param": {
         "name": "device"
       }

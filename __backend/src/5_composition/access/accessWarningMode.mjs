@@ -468,7 +468,7 @@ export function watchRoutes({ routes, judge, warnings, logger, activity = null }
     // The disposable comparison can collect a separate verdict on a matched
     // authorization challenge. Earlier middleware refusals have no layer here.
     if (res.statusCode >= 400) {
-      warnings.skipped?.(route);
+      warnings.skipped?.(route, res.statusCode);
       if (![401, 403].includes(res.statusCode) || !warnings.sampleRefusal) return;
       try {
         const app = appOf(req);

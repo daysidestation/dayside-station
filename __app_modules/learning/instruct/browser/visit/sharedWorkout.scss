@@ -1,0 +1,21 @@
+.visit-workout {
+  container: workout / size; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(12rem, 28%); gap: 1rem; padding: 1rem; box-sizing: border-box;
+  min-width: 0; min-height: 0; height: 100%; overflow: hidden; background: #17181c; color: #f4f4f5;
+  &__now { min-height: 0; display: grid; justify-items: center; align-content: center; text-align: center;
+    h2 { margin: 0; color: inherit; font-size: clamp(1.5rem, 7cqmin, 4.5rem); overflow-wrap: anywhere; }
+    p { margin: 0; min-height: 1.4em; color: #b9bac2; font-size: clamp(1.1rem, 4cqmin, 2.5rem); }
+    strong { font-size: 46cqmin; line-height: 1; font-variant-numeric: tabular-nums; animation: visit-rep .18s ease-out; small { font-size: .3em; color: #a9aab2; } }
+    progress { width: min(80%, 40rem); height: .75rem; accent-color: hsl(145 65% 48%); } }
+  &__count { grid-row: 2; display: flex; justify-content: center; align-items: center; gap: .75rem; }
+  button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-width: 56px; min-height: 56px; padding-inline: 1rem; font: inherit; color: inherit; background: transparent;
+    border: 1px solid #6a6b73; border-radius: 999px; cursor: pointer; &:disabled { opacity: .4; cursor: default; } &:focus-visible { outline: 4px solid hsl(200 100% 60%); outline-offset: 2px; } }
+  &__rep.visit-workout__rep { min-width: 9rem; min-height: 72px; background: hsl(145 65% 42%); border-color: transparent; color: #06170c; svg { width: 2.5rem; height: 2.5rem; } }
+  ol { grid-column: 2; grid-row: 1 / -1; margin: 0; padding: 0; list-style: none; overflow-y: auto; display: grid; align-content: center; gap: .75rem; }
+  ol > li { display: block; padding: .5rem .75rem; border-radius: 12px; border: 1px solid transparent; box-shadow: none; &::before, &::after { content: none; } font-size: clamp(1rem, 3cqmin, 1.75rem); &[aria-current] { border-color: #6a6b73; background: #22242a; }
+    button { min-width: 0; min-height: 44px; justify-content: flex-start; padding-inline: 0; border: 0; border-radius: 6px; font-weight: 700; text-align: start; }
+    span { display: flex; flex-wrap: wrap; gap: .35rem; } i { min-width: 2.2em; padding: .15em .3em; text-align: center; font-style: normal; border-radius: 6px; border: 1px solid #55565c; color: #a9aab2;
+      &[data-done] { background: hsl(145 65% 42%); border-color: transparent; color: #06170c; font-weight: 700; } } }
+  @container workout (max-width: 40rem) { ol { font-size: .9rem; } }
+  @media (prefers-reduced-motion: reduce) { &__now strong { animation: none; } }
+}
+@keyframes visit-rep { from { transform: scale(1.12); } }

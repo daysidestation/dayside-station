@@ -287,11 +287,18 @@ describe('the access model routes', () => {
       line('iam.warning.unchecked', '2030-01-01T11:10:00Z', { route: 'POST /api/v1/thing/pair', reason: 'route_check', count: 2, total: 2 }),
       line('iam.warning.unchecked', '2030-01-01T11:10:00Z', { count: 1, total: 1, reason: 'missed_start' }),
       line('iam.warning.summary', '2030-01-01T11:10:00Z', { checked: 40, wouldRefuse: 6, unchecked: 3, failed: 0, alreadyRefused: 7, live: 'on', policyRevision: 2,
+        alreadyRefused401: '1', alreadyRefused403: 2, alreadyRefused409: 3, alreadyRefusedOther4xx: 1, alreadyRefused5xx: 0,
         alreadyRefusedRoutes: JSON.stringify([{ id: 'thing.list', method: 'GET', path: '/api/v1/thing', count: 5 }]) }),
     ].join('\n') : '') });
     const get = async query => (await client.get('/admin/access/refusals' + query).set('Cookie', administrator).expect(200)).body;
     const all = await get('');
     expect(validReport(all)).toBe(true);
+    const counts = { http401: 1, http403: 2, http409: 3, other4xx: 1, http5xx: 0 };
+    expect(all.notJudged.alreadyRefusedByStatus).toEqual(counts);
+    expect(validReport({ ...all, notJudged: { ...all.notJudged, alreadyRefusedByStatus: { ...counts, http409: -1 } } })).toBe(false);
+    const scoped = await get('?permission=thing.read');
+    expect(scoped.notJudged.alreadyRefusedByStatus).toBeNull();
+    expect(validReport(scoped)).toBe(true);
     expect(validReport({ ...all, notJudged: { ...all.notJudged, failedRoutes: [{ count: -1 }] } })).toBe(false);
     expect(validReport({ ...all, classTotals: undefined })).toBe(false);
     expect(validReport({ ...all, kinds: [{ ...all.kinds[0], classification: 'made_up' }] })).toBe(false);

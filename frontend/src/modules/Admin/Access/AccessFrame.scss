@@ -337,6 +337,16 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .admin-theme[data-mantine-color-scheme='light'] { --access-attention: color-mix(in srgb, var(--mantine-color-yellow-9) 55%, var(--ds-text-high)); }
 .access .mantine-InputWrapper-required { color: var(--ds-danger, var(--access-attention)); }
 .access-apilist { margin-top: 10px; max-width: 62ch; }
+.access-responses {
+  width: 100%;
+  max-width: 44ch;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  text-align: left;
+  th, td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--ds-border); }
+  th { font-weight: 600; }
+  tr > :last-child { text-align: right; padding-right: 0; font-variant-numeric: tabular-nums; }
+}
 .access__figure-unit { font-size: 0.8125rem; font-weight: 400; }
 // A service on a phone: its name, then its call list under it, then when it last called.
 @container (max-width: 560px) {

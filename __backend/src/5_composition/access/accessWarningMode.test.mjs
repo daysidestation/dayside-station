@@ -130,7 +130,7 @@ it('runs the route first, unchanged, and judges it once the answer is out', asyn
   watchRoutes({ routes: new Map([[other, [row]]]), judge, warnings: counted });
   await request(other, 404);
   expect(counted.skipped).toHaveBeenCalledTimes(1);
-  expect(counted.skipped).toHaveBeenCalledWith(row.operation);
+  expect(counted.skipped).toHaveBeenCalledWith(row.operation, 404);
   expect(counted.record).not.toHaveBeenCalled();
   stop();
   expect(layer.handle).toBe(original);
@@ -149,7 +149,7 @@ it('lets a separate observer sample only terminal authorization refusals after t
   watchRoutes({ routes: new Map([[layer, [row]]]), judge, warnings });
   for (const status of [400, 401, 403, 404, 409, 500]) await request(layer, status);
   expect(original).toHaveBeenCalledTimes(6);
-  expect(warnings.skipped).toHaveBeenCalledTimes(6);
+  expect(warnings.skipped.mock.calls).toEqual([400, 401, 403, 404, 409, 500].map(status => [row.operation, status]));
   expect(warnings.record).not.toHaveBeenCalled();
   expect(warnings.sampleRefusal).toHaveBeenCalledTimes(2);
   expect(judge).toHaveBeenCalledTimes(2);
@@ -190,7 +190,7 @@ it('reports the mounted pattern for a refusal and a judge failure without the co
     warnings, judge: () => { throw new Error('private'); } });
   await request(layer, 401);
   await request(layer);
-  expect(warnings.skipped).toHaveBeenCalledWith(mountedOperation);
+  expect(warnings.skipped).toHaveBeenCalledWith(mountedOperation, 401);
   expect(warnings.record).toHaveBeenCalledWith({ effect: 'failed', route: mountedOperation });
 });
 

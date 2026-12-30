@@ -383,6 +383,14 @@ export const WARN = {
   noRule: 'APIs with no reviewed rule', undeclared: 'APIs missing from the contracts', alreadyRefused: 'Already refused by a route', failed: 'Warnings broke on',
   undeclaredNone: 'No API is missing from the contracts.',
   alreadyRefusedMeans: 'Answered 400 or above by the route itself, so warnings did not check them.',
+  responses: {
+    title: 'HTTP responses across the household', status: 'Status', meaning: 'Response', count: 'Requests',
+    unknown: 'The breakdown by HTTP status is unavailable for this period.',
+    labels: {
+      http401: ['401', 'Unauthorized'], http403: ['403', 'Forbidden'], http409: ['409', 'Conflict'],
+      other4xx: ['4xx', 'Other client errors'], http5xx: ['5xx', 'Server errors'],
+    },
+  },
   moreApis: count => `${counted(count, 'more API is', 'more APIs are')} not listed.`,
   unlisted: count => `${counted(count, 'more request is', 'more requests are')} not in this list: on an API past the 100 it holds, counted before the log kept which API, or not sent over HTTP.`,
   figureOf: (label, count) => `${label}: ${Number(count).toLocaleString()}`,
