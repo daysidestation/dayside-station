@@ -806,4 +806,94 @@ describe('a screen that comes back while the list is open', () => {
     await waitFor(() => expect(dispatchToTarget).toHaveBeenCalledTimes(1));
     expect(dispatchToTarget.mock.lastCall[0].targetIds).toEqual(['office-tv']);
   });
+
+  describe('several screens: it comes back unticked, and the button never gains a name by itself', () => {
+    const picker = () => <DispatchTargetPicker source={{ ...sources[0][1] }} verb="Play" />;
+    const [living, office] = both;
+    const row = (device) => screen.getByTestId(`picker-device-${device.id}`);
+    const button = () => screen.getByTestId('picker-submit');
+    const list = async (view, ...devices) => { fleetDevices = devices; view.rerender(picker()); await act(async () => {}); };
+    beforeEach(() => { castTargetState = { targetIds: [living.id, office.id], mode: 'fork' }; });
+
+    it('a remembered pair of which one was away: the press starts only the one that was named', async () => {
+      const view = render(picker());
+      expect(button()).toHaveTextContent('Play on Office TV');
+      await list(view, ...both);
+      expect(row(living)).toHaveAttribute('aria-pressed', 'false');
+      expect(button()).toHaveTextContent(/^Play on Office TV$/);
+      fireEvent.click(button());
+      await waitFor(() => expect(dispatchToTarget).toHaveBeenCalledTimes(1));
+      expect(dispatchToTarget.mock.lastCall[0].targetIds).toEqual([office.id]);
+      // The pair is still what the next chooser opens with.
+      view.unmount();
+      render(picker());
+      for (const device of both) expect(row(device)).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('a remembered one that goes and comes back in the open list is unticked too, also when it was the only one', async () => {
+      fleetDevices = [...both];
+      const view = render(picker());
+      await list(view, office);
+      await list(view, ...both);
+      expect(button()).toHaveTextContent(/^Play on Office TV$/);
+      await list(view);
+      await list(view, ...both);
+      expect(button()).toBeDisabled();
+    });
+
+    it('one ticked here stays ticked while the button named nothing without it', async () => {
+      castTargetState = { targetIds: [], mode: 'fork' };
+      fleetDevices = [...both];
+      const view = render(picker());
+      fireEvent.click(screen.getByTestId('picker-multi-toggle'));
+      fireEvent.click(row(living));
+      await list(view, office);
+      expect(button()).toBeDisabled();
+      await list(view, ...both);
+      expect(button()).toHaveTextContent('Play on Living Room TV');
+    });
+
+    it('one ticked here is unticked once something was named without it', async () => {
+      castTargetState = { targetIds: [], mode: 'fork' };
+      fleetDevices = [...both];
+      const view = render(picker());
+      fireEvent.click(screen.getByTestId('picker-multi-toggle'));
+      fireEvent.click(row(living));
+      fireEvent.click(row(office));
+      await list(view, office);
+      expect(button()).toHaveTextContent('Play on Office TV');
+      await list(view, ...both);
+      expect(button()).toHaveTextContent(/^Play on Office TV$/);
+      fireEvent.click(row(office));
+      fireEvent.click(row(living));
+      await list(view, office);
+      fireEvent.click(row(office));
+      fireEvent.click(row(office));
+      await list(view, ...both);
+      expect(button()).toBeDisabled();
+    });
+
+    it('two ticked here go together: the one that comes back first is named without the other', async () => {
+      castTargetState = { targetIds: [], mode: 'fork' };
+      fleetDevices = [...both];
+      const view = render(picker());
+      fireEvent.click(screen.getByTestId('picker-multi-toggle'));
+      fireEvent.click(row(living));
+      fireEvent.click(row(office));
+      await list(view);
+      await list(view, office);
+      await list(view, ...both);
+      expect(button()).toHaveTextContent(/^Play on Office TV$/);
+    });
+
+    it('a remembered aim that goes away does not tick this device in its place', async () => {
+      const aim = () => <DispatchTargetPicker intent="destination" />;
+      castTargetState = { targetIds: [living.id], mode: 'fork' };
+      fleetDevices = [...both];
+      const view = render(aim());
+      fleetDevices = [office];
+      view.rerender(aim());
+      expect(screen.getByTestId('picker-this-device')).toHaveAttribute('aria-pressed', 'false');
+    });
+  });
 });

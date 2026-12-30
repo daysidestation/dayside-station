@@ -75,6 +75,8 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
     [audioOutputsDisabled, audioOnlyIds],
   );
   const [selectedRaw, setSelected] = useState(() => new Set(defaultTargets));
+  // Ticked by a press in this chooser, not remembered from another time.
+  const [pressed, setPressed] = useState(() => new Set());
   const [multi, setMulti] = useState(() => defaultTargets.length > 1 && !game);
   // A play, queue or show source has no session to move, so it can only ever fork.
   const noSnapshotSource = !!(source?.play || source?.queue || source?.show) && !(source?.getSnapshot || source?.snapshot);
@@ -152,6 +154,16 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   // is gone) is not ticked, not counted and not sent to.
   const offeredIds = [...devices, ...audioOutputs].map((device) => device.id).filter((id) => !isBlockedId(id));
   const offeredKey = offeredIds.join('\n');
+  // A tick lasts only while its device is listed: the button must never gain a name between reading and pressing. One
+  // that goes keeps its tick only when it was pressed here and nothing else is named meanwhile. A list that is not
+  // read yet has lost nobody.
+  const [listed, setListed] = useState('');
+  if (listed !== offeredKey) {
+    setListed(offeredKey);
+    const named = offeredIds.filter((id) => selectedRaw.has(id));
+    const kept = offeredIds.length && named.length ? named : [...selectedRaw].filter((id) => pressed.has(id));
+    setSelected(new Set(kept));
+  }
   const selected = useMemo(() => new Set(offeredIds.filter((id) => selectedRaw.has(id))), [selectedRaw, offeredKey]); // eslint-disable-line react-hooks/exhaustive-deps -- offeredKey names offeredIds
   const moveSupported = hasMoveSnapshot && selected.size === 1;
   const moveUnavailable = selected.size > 0 && moveBlockedFor(selected.size);
@@ -199,6 +211,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   // toggles that screen into the selection the confirm button sends.
   const select = useCallback((id) => {
     if (isBlockedId(id)) return;
+    setPressed((prev) => new Set(prev).add(id));
     if (multi) {
       setPendingId(null);
       setSelected((prev) => {
@@ -383,7 +396,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   hereRef.current = playHere;
 
   return {
-    devices, audioOutputs, audioOutputsDisabled, kind, selected, aimed: selectedRaw.size > 0, multi, mode, asksKeepOrStop, canSubmit, localPlaying, hasPotentialContent, moveSupported, moveUnavailable, dispatchError,
+    devices, audioOutputs, audioOutputsDisabled, kind, selected, aimed: defaultTargets.length > 0 || selectedRaw.size > 0, multi, mode, asksKeepOrStop, canSubmit, localPlaying, hasPotentialContent, moveSupported, moveUnavailable, dispatchError,
     usualIds, here, pendingId, localNow, canTop,
     select, toggleMulti, setMode, submit, playHere, confirmReplace, cancelReplace,
   };

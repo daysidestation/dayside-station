@@ -43,13 +43,14 @@ describe('a game that was refused', () => {
     expect(screen.queryByTestId('dispatch-elsewhere-to-hall-tv')).toBeNull();
   });
 
-  it.each(['UNSUPPORTED', 'OUTSIDE_SCHEDULE', 'PLAY_TIME_NEEDED', 'NOT_ELIGIBLE', 'PLAYER_NOT_YOURS', 'GAME_OWNED', 'NO_COPY'])('%s: the same try gets the same answer, so there is no Retry', (code) => {
+  it.each(['UNSUPPORTED', 'PLAYER_UNKNOWN', 'PLAYER_NOT_YOURS', 'GAME_OWNED', 'BAD_START', 'CONTENT_NOT_FOUND', 'NO_COPY'])('%s: the same try gets the same answer, so there is no Retry', (code) => {
     show({ code, said: 'No' });
     expect(screen.queryByTestId('dispatch-retry-g')).toBeNull();
     expect(screen.getByTestId('dispatch-dismiss-g')).toBeTruthy();
   });
 
-  it.each(['GAME_OPENING', 'SCHEDULE_UNREADABLE', 'CORE_FAILED'])('%s can go better the next time: Retry', (code) => {
+  it.each(['GAME_OPENING', 'SCHEDULE_UNREADABLE', 'CORE_FAILED', 'SAVE_UNREADABLE', 'PLAY_TIME_NEEDED', 'NOT_ELIGIBLE', 'OUTSIDE_SCHEDULE', 'ROM_REFUSED',
+    'SUPERVISION_APPROVAL_REQUIRED', 'SUPERVISION_ENFORCEMENT_UNAVAILABLE', 'SUPERVISION_BLOCKED'])('%s can go better the next time: Retry', (code) => {
     show({ code, said: 'Try again in a moment' });
     fireEvent.click(screen.getByTestId('dispatch-retry-g'));
     expect(retry).toHaveBeenCalledWith('g');

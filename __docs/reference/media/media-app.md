@@ -1219,8 +1219,9 @@ runs them, and says that they are left out when another screen does and this one
 does not. What is on a screen is asked about before it is replaced, in its row; when
 only the server knows of it, the tray asks with **Replace it**. A refusal, and why a
 game did not start, are said in the server's words, whole, on a phone too. **Retry**
-is there only when another try can go better: not for play hours, play time or
-somebody else's game (`cast/refusedSends.js`). A refusal about the player or the
+is there whenever another try can go better: time is earned, somebody signs in or
+approves, the hours begin. It is missing only for somebody else's game and for what
+the screen can never do (`cast/refusedSends.js`). A refusal about the player or the
 game itself offers no other screen either.
 
 **Whose game.** When the dialog opens it reads the saved games of that title
@@ -1243,7 +1244,10 @@ Then the screens. With a screen already named, by "Pick for" or as the aim, the
 heading says it ("Whose game, on Den TV?") and the choice sends the game there.
 The screen is fixed by that press: one that comes into the list afterwards is
 offered, and nothing goes there until its row is pressed. This holds for every
-send from the list (`sendTo` in `cast/useDispatchTargetPicker.js`);
+send from the list (`sendTo` in `cast/useDispatchTargetPicker.js`), and for
+several screens at once: a remembered screen that comes back into the open list is
+not ticked, and one ticked in this list stays so only if the button named nothing
+without it meanwhile. The next list opens with the remembered screens again;
 **Another screen…** shows the list instead, except under "Pick for". What that
 screen shows is still asked about. What a dialog sends for a pick closes the
 search, as a row's own ▶ does. On a phone the search covers the handle, so what did
