@@ -37,7 +37,7 @@ export function displaysAnswer(id, search, { onDisplay = false } = {}) {
     const [tab, , held] = TABS.find(([each]) => each === query.get('tab')) ?? TABS[0];
     return [{
       date, pending: false, tab, tabs: TABS.map(([each, name]) => ({ id: each, name })),
-      displays: held.map((each) => SHELVES.find((one) => one.id === each)).map(({ held: all, ...rest }) => ({ ...rest, total: all.length, titles: all.slice(0, 12) })),
+      displays: held.map((each) => SHELVES.find((one) => one.id === each)).map(({ held: all, ...rest }) => ({ ...rest, rows: 1, total: all.length, titles: all.slice(0, 12) })),
       mayArrange: true,
     }, 200];
   }

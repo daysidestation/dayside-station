@@ -10,7 +10,7 @@ import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { invalidateApiResources, patchApiResource, peekApiResource, readApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import mediaLog from '../logging/mediaLog.js';
 import { displaysPath } from './displaysMemory.js';
-import { isAdded, tabsBody, undoOf, whyNot } from './arrangeEdits.js';
+import { isAdded, settingsBody, tabsBody, undoOf, whyNot } from './arrangeEdits.js';
 
 const TABS = 'api/v1/media/display-tabs';
 const UNDO = `${TABS}/undo`;
@@ -115,10 +115,32 @@ export class Arranging {
     return all;
   }
 
+  /** A display's settings as they are at `revision`: what is held, or read again. */
+  async #settings({ id, take }, revision) {
+    const path = this.#visit.settingsPath(id, take);
+    const held = peekApiResource(path);
+    const settings = held?.revision === revision && !held.pending ? held : await fresh(path);
+    if (settings.pending) throw refusal('CANNOT_CHECK', 'Something could not be read just now');
+    return settings;
+  }
+
+  /** One display. The list's revision is sent: it is what the person saw and changed. */
+  async #display(edit, revision) {
+    const settings = await this.#settings(edit, revision);
+    const body = settingsBody(settings, edit.apply(settings));
+    if (!body) return null;
+    const { empty, ...answer } = await DaysideAPI(one(edit.id), { revision, ...body, take: edit.take }, 'PUT');
+    const path = this.#visit.settingsPath(edit.id, edit.take);
+    show(path, answer);
+    invalidateApiResources((other) => other !== path && other.startsWith(`${one(edit.id)}/settings?`));
+    return this.#listed(answer);
+  }
+
   /** @returns {Promise<Object|null>} the server's answer; null when there was nothing left to change */
   async #save(edit) {
     const all = await this.#list();
     const { revision } = all;
+    if (edit.kind === 'display') return this.#display(edit, revision);
     if (edit.kind === 'make') return this.#listed(await DaysideAPI(DISPLAYS, { revision, ...edit.body }, 'POST'));
     let answer;
     if (edit.kind === 'undo') answer = await DaysideAPI(UNDO, { revision: edit.revision }, 'POST');
@@ -148,10 +170,14 @@ export class Arranging {
       await fresh(this.#visit.arrangePath).catch(() => null);
     }
     const all = peekApiResource(this.#visit.arrangePath);
-    const next = all && edit.apply(all);
+    const next = all && (edit.over ?? edit.apply)(all);
     const gone = Boolean(error?.gone || !next);
     // The answer to an earlier try was lost on the way.
     if (error?.status === 409 && edit.kind === 'tabs' && next && !tabsBody(all, next)) return null;
+    if (error?.status === 409 && edit.kind === 'display' && next) {
+      const settings = await this.#settings(edit, all.revision).catch(() => null);
+      if (settings && !settingsBody(settings, edit.apply(settings))) return null;
+    }
     if (error?.status === 409 && edit.kind === 'delete' && !next) return null;
     if (error?.status === 409 && edit === this.#unanswered && isAdded(edit, error.body?.changed)) return null;
     return { edit, gone: gone || edit.kind === 'undo' && error?.status >= 400 && error.status < 500, why: whyNot(error) };

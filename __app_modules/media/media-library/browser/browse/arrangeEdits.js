@@ -70,6 +70,56 @@ export const deleteDisplay = (display) => ({
 });
 export const undoOf = ({ revision, say }) => ({ kind: 'undo', revision, say, apply: (all) => all });
 
+// ---- One display's settings ----
+/** `change`: of the settings; `seen`: of the display in the list, for what shows there too. */
+const onDisplay = (id, say, change, seen = null) => ({
+  kind: 'display', id, say,
+  apply: (settings) => inOrder({ ...settings, ...change(settings) }),
+  over: (all) => (all.displays.some((each) => each.id === id) ? (seen ? { ...all, displays: all.displays.map((each) => (each.id === id ? { ...each, ...seen } : each)) } : all) : null),
+});
+/** The pinned titles first, in their order, as the server puts them. */
+function inOrder(settings) {
+  const { pins, titles } = settings;
+  const byId = new Map(titles.map((title) => [title.id, title]));
+  return { ...settings, titles: [...pins.flatMap((id) => byId.get(id) ?? []), ...titles.filter(({ id }) => !pins.includes(id))] };
+}
+const nameOf = (title) => title.title ?? 'Untitled';
+
+export const renameDisplay = ({ id, name }, next) => onDisplay(id, `Renamed ${name} to ${next}`, () => ({ name: next }), { name: next });
+export const setTurn = ({ id, name }, turn) => onDisplay(id, `${name} ${{ never: 'keeps its order', daily: 'changes every day', weekly: 'changes every Monday' }[turn]}`, () => ({ turn }));
+export const setRows = ({ id, name }, rows) => onDisplay(id, `${name} has ${rows === 2 ? 'two rows' : 'one row'}`, () => ({ rows }));
+export function showDisplay({ id, name }, up) {
+  const when = { up, now: true, until: null, from: null };
+  return onDisplay(id, `${name} ${whenOf({ up })}`, () => when, when);
+}
+export const takeLine = ({ id }, { line }, name) => onDisplay(id, `Took out ${name}`, ({ lines }) => ({ lines: lines.filter((each) => !same(each.line, line)) }));
+
+export const pinTitle = ({ id }, title) => onDisplay(id, `${nameOf(title)} stays at the front`, ({ pins }) => ({ pins: pins.includes(title.id) ? pins : [...pins, title.id] }));
+export const unpinTitle = ({ id }, title) => onDisplay(id, `${nameOf(title)} no longer stays at the front`, ({ pins }) => ({ pins: pins.filter((each) => each !== title.id) }));
+/** What stands above a title that was put somewhere has to stay there too, so all of it is pinned. */
+export const moveTitle = ({ id }, title, from, to) => onDisplay(id, `Moved ${nameOf(title)} ${way(from, to)}`, ({ titles, pins }) => {
+  const at = titles.findIndex((each) => each.id === title.id);
+  if (at < 0) return {};
+  const ids = moved(titles.map((each) => each.id), at, to);
+  const last = Math.max(clamp(to, ids.length - 1), ids.findLastIndex((each) => pins.includes(each)));
+  // Pins of titles further on than those read, or that nothing holds just now, are kept.
+  return { pins: [...ids.slice(0, last + 1), ...pins.filter((each) => !ids.includes(each))] };
+});
+export const leaveOut = ({ id }, title) => onDisplay(id, `Took out ${nameOf(title)}`, ({ titles, pins, leaveOut: out, total }) => ({
+  titles: titles.filter((each) => each.id !== title.id), pins: pins.filter((each) => each !== title.id),
+  total: titles.some((each) => each.id === title.id) ? total - 1 : total,
+  leaveOut: out.some((each) => each.id === title.id) ? out : [...out, { id: title.id, title: title.title }],
+}));
+export const putBack = ({ id }, title) => onDisplay(id, `Put back ${nameOf(title)}`, ({ leaveOut: out }) => ({ leaveOut: out.filter((each) => each.id !== title.id) }));
+
+const sent = ({ name, up, turn, rows, pins, leaveOut: out, lines }) => ({ name, up, turn, rows, pins, leaveOut: out.map(({ id }) => id), lines: lines.map(({ line }) => line) });
+/** What to send for one display: only what differs. Null when nothing does. */
+export function settingsBody(was, now) {
+  const [old, next] = [sent(was), sent(now)];
+  const keys = Object.keys(next).filter((key) => !same(old[key], next[key]));
+  return keys.length ? Object.fromEntries(keys.map((key) => [key, next[key]])) : null;
+}
+
 /** What to send for the whole list: of each tab only what differs. Null when nothing does. */
 export function tabsBody(was, now) {
   const before = new Map(was.tabs.map((tab) => [tab.id, tab]));
@@ -97,7 +147,7 @@ export const isAdded = ({ adds, name }, changed) => Boolean(adds && changed?.som
 /** Why a change could not be saved, for the notice. */
 export function whyNot(error) {
   const { status, body, gone } = error ?? {};
-  if (gone) return 'It is not there any more.';
+  if (gone || body?.code === 'DISPLAY_NOT_FOUND' || body?.code === 'TAB_NOT_FOUND') return 'It is not there any more.';
   if (body?.code === 'ARRANGEMENT_CHANGED') return whatChanged(body.changed);
   if (body?.code === 'NOTHING_TO_UNDO') return 'It is too late to undo it.';
   if (body?.code === 'DISPLAYS_UNREADABLE' || body?.code === 'CANNOT_CHECK' || body?.code === 'HALF_SAVED' || body?.code === 'INVALID_ARRANGEMENT' || body?.code === 'INVALID_LINE') return `${body.error}.`;

@@ -6,9 +6,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 
 const api = vi.hoisted(() => vi.fn());
 const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), pop: vi.fn(), goToArea: vi.fn(), nameEntry: vi.fn(), backDestination: 'On display' }));
+const open = vi.hoisted(() => vi.fn());
 const compact = vi.hoisted(() => ({ is: false }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({ ...(await original()), DaysideAPI: api }));
 vi.mock('../shell/NavProvider.jsx', () => ({ useNav: () => nav }));
+vi.mock('../household/useItemVerbs.jsx', () => ({ useItemVerbs: () => ({ run: open }), isCollection: () => false }));
 vi.mock('@/lib/ui/useCompactViewport.js', () => ({ useCompactViewport: () => compact.is }));
 
 import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
@@ -20,10 +22,10 @@ import { ArrangeView } from './ArrangeView.jsx';
 let server;
 let visits = 0;
 let visit;
-const view = (tab) => <MantineProvider><DisplaysContext.Provider value={{ shown: true, visit }}><ArrangeView tab={tab} /></DisplaysContext.Provider></MantineProvider>;
-async function arrange(tab = 'one') {
-  const page = render(view(tab));
-  nav.replace.mockImplementation((_, { tab: next }) => page.rerender(view(next)));
+const view = (tab, display = null) => <MantineProvider><DisplaysContext.Provider value={{ shown: true, visit }}><ArrangeView tab={tab} display={display} /></DisplaysContext.Provider></MantineProvider>;
+async function arrange(tab = 'one', display = null) {
+  const page = render(view(tab, display));
+  nav.replace.mockImplementation((_, next) => page.rerender(view(next.tab, next.display)));
   await screen.findByRole('heading', { level: 1, name: 'Arrange' });
   await screen.findByRole('button', { name: /^One 3 displays/ });
   return page;
@@ -104,7 +106,7 @@ describe('the tabs', () => {
 
   it('is shown always, on certain dates or not at all', async () => {
     await arrange();
-    const shown = () => screen.getByLabelText('Shown');
+    const shown = () => within(screen.getByRole('group', { name: 'The tab One' })).getByLabelText('Shown');
     fireEvent.change(shown(), { target: { value: 'dates' } });
     await within(notice()).findByText('One is shown on certain dates');
     expect(server.tabs()[0]).toMatchObject({ up: { from: '01-05', to: '02-05' }, hidden: false });
@@ -182,7 +184,7 @@ describe('what stands on a tab', () => {
 
   it('has grips on a computer only', async () => {
     const page = await arrange();
-    expect(screen.getAllByRole('button', { name: /^Drag/ })).toHaveLength(7);
+    expect(within(screen.getByTestId('arrange-view').querySelector('.arrange-list')).getAllByRole('button', { name: /^Drag/ })).toHaveLength(7);
     page.unmount();
     compact.is = true;
     await arrange();
@@ -268,13 +270,13 @@ describe('what cannot be saved', () => {
       throw Object.assign(new Error('lost'), { restart: true });
     });
     press(open);
-    fireEvent.change(screen.getByLabelText(label), { target: { value: 'Five' } });
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(label), { target: { value: 'Five' } });
     press(action);
     await within(notice()).findByRole('alert');
     press('Try again');
     await waitFor(() => expect(screen.getByText('Changes save as you go')).toBeInTheDocument());
     expect([...server.tabs(), ...server.displays()].filter(({ name }) => name === 'Five')).toHaveLength(1);
-    expect(screen.getAllByText('Five')).toHaveLength(1);
+    expect(within(document.querySelector('.arrange-list')).getAllByText('Five')).toHaveLength(1);
   });
 
   it('outlasts the page: back on Arrange it is still there', async () => {
@@ -296,6 +298,156 @@ describe('what cannot be saved', () => {
     expect(await within(notice()).findByRole('alert')).toHaveTextContent('Not undone: Moved One down. It is too late to undo it.');
     press('Leave it');
     expect(within(notice()).queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('one display', () => {
+  const settings = () => screen.getByTestId('arrange-settings');
+  const titles = () => [...settings().querySelectorAll('.arrange-title .arrange-display__name')].map((name) => name.textContent);
+  const show = async (display = 'a') => { const page = await arrange('one', display); await within(settings()).findByLabelText('Name'); return page; };
+  const last = () => server.log.at(-1);
+  const pinned = (name) => within(settings()).getByRole('button', { name: `Keep ${name} at the front` }).getAttribute('aria-pressed');
+
+  it('beside the list is the first of the open tab, or the one chosen, as it looks now', async () => {
+    await arrange();
+    expect(await within(settings()).findByRole('heading', { level: 2, name: 'Display A' })).toBeInTheDocument();
+    fireEvent.click(await within(settings()).findByRole('button', { name: 'Title a1' }));
+    expect(open).toHaveBeenCalledWith('details', expect.objectContaining({ id: 'plex:a1' }), { via: 'display' });
+    press(/^Display B/);
+    expect(nav.replace).toHaveBeenLastCalledWith('arrange', { tab: 'one', display: 'b' }, { keepPlace: true });
+    await waitFor(() => expect(titles()[0]).toBe('Title b1'));
+    expect(titles()).toHaveLength(6);
+    press('Show all 9');
+    expect(titles()).toHaveLength(9);
+  });
+
+  it('on a phone it is a page of its own', async () => {
+    compact.is = true;
+    await arrange();
+    expect(screen.queryByTestId('arrange-settings')).toBeNull();
+    press(/^Display B/);
+    expect(nav.push).toHaveBeenCalledWith('arrange', { tab: 'one', display: 'b' });
+    render(view('one', 'b'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Display B' })).toBeInTheDocument();
+    expect(nav.nameEntry).toHaveBeenLastCalledWith('Display B');
+  });
+
+  it('without a tab in the address, the one it stands on is open', async () => {
+    render(view(null, 'c'));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Display C' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^One/ }).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('its name, how often it changes, its rows and dates are saved one by one, only what differs', async () => {
+    await show();
+    fireEvent.keyDown(type('Name', 'Winter'), { key: 'Enter' });
+    expect(standing()[0]).toBe('Winter');
+    await within(notice()).findByText('Renamed Display A to Winter');
+    expect(last()).toEqual(['PUT', 'displays/a', { revision: 'r1', name: 'Winter', take: 60 }]);
+    fireEvent.change(screen.getByLabelText('Changes'), { target: { value: 'weekly' } });
+    await within(notice()).findByText('Winter changes every Monday');
+    expect(last()[2]).toEqual({ revision: 'r2', turn: 'weekly', take: 60 });
+    fireEvent.change(screen.getByLabelText('Rows'), { target: { value: '2' } });
+    await within(notice()).findByText('Winter has two rows');
+    expect(last()[2]).toEqual({ revision: 'r3', rows: 2, take: 60 });
+    fireEvent.change(within(settings()).getByLabelText('Shown'), { target: { value: 'dates' } });
+    await within(notice()).findByText('Winter is shown on certain dates');
+    expect(last()[2]).toEqual({ revision: 'r4', up: { from: '01-05', to: '02-05' }, take: 60 });
+    press('Undo');
+    await within(notice()).findByText('Undone');
+    await waitFor(() => expect(within(settings()).getByLabelText('Shown')).toHaveValue('always'));
+  });
+
+  it('is put on tabs and taken off, and says what fills it', async () => {
+    await show();
+    const on = within(settings()).getByRole('group', { name: 'On tabs' });
+    expect(within(on).getAllByRole('checkbox').map(({ checked }) => checked)).toEqual([true, false, false, false]);
+    fireEvent.click(within(on).getByRole('checkbox', { name: 'Two' }));
+    await within(notice()).findByText('Put Display A on Two');
+    expect(server.tabs()[1].displays).toEqual(['b', 'a']);
+    fireEvent.click(within(on).getByRole('checkbox', { name: 'One' }));
+    await waitFor(() => expect(server.tabs()[0].displays).toEqual(['b', 'c']));
+    expect(within(settings()).getByText('Everything in the chosen lists · 9 titles')).toBeInTheDocument();
+    press('Take out List a');
+    await within(notice()).findByText('Took out List a');
+    expect(last()[2]).toMatchObject({ lines: [], take: 60 });
+    expect(within(settings()).getByText('Only the titles pinned here')).toBeInTheDocument();
+  });
+
+  it('a title moves, and all above it stays where the person sees it', async () => {
+    await show();
+    await inMenu('Title a5', 'Move up');
+    expect(titles()).toEqual(['a1', 'a2', 'a3', 'a5', 'a4', 'a6'].map((id) => `Title ${id}`));
+    await within(notice()).findByText('Moved Title a5 up');
+    expect(last()[2]).toEqual({ revision: 'r1', pins: ['a1', 'a2', 'a3', 'a5'].map((id) => `plex:${id}`), take: 60 });
+    await inMenu('Title a1', 'Move down');
+    await within(notice()).findByText('Moved Title a1 down');
+    expect(last()[2].pins).toEqual(['a2', 'a1', 'a3', 'a5'].map((id) => `plex:${id}`));
+  });
+
+  it('moved past the six shown, all are shown', async () => {
+    await show();
+    await inMenu('Title a6', 'Move down');
+    expect(titles().slice(5)).toEqual(['Title a7', 'Title a6', 'Title a8', 'Title a9']);
+  });
+
+  it('a title is pinned after the others that are, and let go', async () => {
+    await show();
+    expect([pinned('Title a2'), pinned('Title a6')]).toEqual(['true', 'false']);
+    press('Keep Title a6 at the front');
+    expect([titles()[2], pinned('Title a6')]).toEqual(['Title a6', 'true']);
+    await within(notice()).findByText('Title a6 stays at the front');
+    expect(last()[2].pins).toEqual(['plex:a1', 'plex:a2', 'plex:a6']);
+    press('Keep Title a1 at the front');
+    await waitFor(() => expect(last()[2].pins).toEqual(['plex:a2', 'plex:a6']));
+  });
+
+  it('a title is taken out and put back', async () => {
+    await show();
+    await inMenu('Title a1', /^Take out of this display/);
+    expect(titles()[0]).toBe('Title a2');
+    await within(notice()).findByText('Took out Title a1');
+    expect(last()[2]).toEqual({ revision: 'r1', pins: ['plex:a2'], leaveOut: ['plex:aout', 'plex:a1'], take: 60 });
+    press('Put Title a1 back');
+    await within(notice()).findByText('Put back Title a1');
+    expect([last()[2].leaveOut, screen.queryByRole('button', { name: 'Put Title a1 back' })]).toEqual([['plex:aout'], null]);
+  });
+
+  it('a title only its pin held is pinned again when it is put back', async () => {
+    await show();
+    api.mockImplementation(async (...sent) => {
+      const answer = await server.answer(...sent);
+      return sent[2] === 'PUT' && !sent[1].pins ? { ...answer, total: answer.total - 1, titles: answer.titles.filter(({ id }) => id !== 'plex:aout') } : answer;
+    });
+    press('Put Title aout back');
+    await waitFor(() => expect(last()[2].pins).toEqual(['plex:a1', 'plex:a2', 'plex:aout']));
+  });
+
+  it('two changes at once are both saved, each on the one before', async () => {
+    await show();
+    press('Keep Title a4 at the front');
+    press('Keep Title a5 at the front');
+    await within(notice()).findByText('Title a5 stays at the front');
+    expect(server.displays()[0].pins).toEqual(['a1', 'a2', 'a4', 'a5'].map((id) => `plex:${id}`));
+  });
+
+  it('somebody else changed it: said, shown, and tried again on theirs', async () => {
+    await show();
+    server.elsewhere((was) => ({ ...was, displays: was.displays.map((each) => (each.id === 'a' ? { ...each, pins: ['plex:a3'], titles: [each.titles[2], ...each.titles.filter((_, i) => i !== 2)] } : each)) }), [{ display: 'a', name: 'Display A', how: 'changed' }]);
+    press('Keep Title a6 at the front');
+    expect(await within(notice()).findByRole('alert')).toHaveTextContent('Somebody else changed this in the meantime: Display A has changed.');
+    await waitFor(() => expect(titles().slice(0, 2)).toEqual(['Title a3', 'Title a6']));
+    press('Try again');
+    await within(notice()).findByText('Title a6 stays at the front');
+    expect(server.displays()[0].pins).toEqual(['plex:a3', 'plex:a6']);
+  });
+
+  it('it was deleted by somebody else: there is only dropping it', async () => {
+    await show();
+    server.elsewhere((was) => ({ tabs: was.tabs.map((tab) => ({ ...tab, displays: tab.displays.filter((id) => id !== 'a') })), displays: was.displays.slice(1) }), [{ display: 'a', name: 'Display A', how: 'gone' }]);
+    fireEvent.change(screen.getByLabelText('Rows'), { target: { value: '2' } });
+    expect(await within(notice()).findByRole('alert')).toHaveTextContent('Display A is gone');
+    expect(within(notice()).queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 });
 

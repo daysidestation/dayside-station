@@ -41,7 +41,7 @@ function Page({ tab: addressed }) {
     if (!page?.tab) return;
     visit.keepTab(page.tab);
     if (page.pending) return;
-    visit.keepShapes(page.tab, page.displays.map(({ titles }) => frameCodes(titles)), page.tabs.map(({ id }) => id));
+    visit.keepShapes(page.tab, page.displays.map(({ titles, rows }) => frameCodes(titles, rows)), page.tabs.map(({ id }) => id));
   }, [page, visit]);
   const shownTab = page?.tab ?? null;
   useEffect(() => { if (shownTab) mediaLog.displaysShown({ tab: shownTab }); }, [shownTab]);

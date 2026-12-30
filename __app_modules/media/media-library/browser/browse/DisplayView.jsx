@@ -9,6 +9,8 @@ import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { StateMessage } from '@/lib/ui/states.jsx';
 import { PlainButton } from '../shared/PlainButton.jsx';
 import { useNav } from '../shell/NavProvider.jsx';
+import { arrangeAt } from './arrangeAddress.js';
+import { ArrangeButton } from './DisplayTabs.jsx';
 import { CoverRows, CoverRowsShape, howMany } from './CoverShelf.jsx';
 import { useDisplaysVisit } from './DisplaysProvider.jsx';
 import { useDisplayTitles } from './useDisplays.js';
@@ -41,7 +43,7 @@ function MoreTitles({ more, onNear }) {
 }
 
 function Opened({ visit, id }) {
-  const { pop, backDestination, nameEntry, goToArea } = useNav();
+  const { pop, push, backDestination, nameEntry, goToArea } = useNav();
   const { shelf, titles, outcome, gone, refreshFailed, retry, hasMore, more, loadMore } = useDisplayTitles(visit, id);
   const openTitle = useOpenTitle();
   const name = shelf?.name ?? visit.nameOf(id);
@@ -61,7 +63,10 @@ function Opened({ visit, id }) {
         </StateMessage>
       ) : (
         <>
-          <h1 className="display-view__title">{name ?? <SkeletonText width="12ch" />}</h1>
+          <div className="display-view__head">
+            <h1 className="display-view__title">{name ?? <SkeletonText width="12ch" />}</h1>
+            {visit.mayArrange() && <ArrangeButton onClick={() => push(...arrangeAt(null, id))} />}
+          </div>
           <p className="display-view__about">{shelf ? aboutShelf(shelf) : <SkeletonText width="24ch" />}</p>
           <DataSlot name={name ?? 'this shelf'} outcome={outcome} placeholder={CoverRowsShape} onRetry={retry} refreshFailed={refreshFailed}>
             {titles && (

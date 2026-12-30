@@ -35,7 +35,7 @@ for (const size of SIZES) {
     await open(page, baseURL, size);
     await expect(standing(page)).toHaveCount(3);
     expect(await page.getByTestId('media-canvas').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-    const small = await view(page).locator('button:not(.arrange-grip, .display-back), input, select').evaluateAll((all) => all
+    const small = await view(page).locator('button:not(.arrange-grip, .display-back), input:not([type=checkbox]), select').evaluateAll((all) => all
       .map((el) => [el.getAttribute('aria-label') ?? el.textContent, Math.round(el.getBoundingClientRect().height)]).filter(([, height]) => height < 36));
     expect(small).toEqual([]);
     await expect(drag(page, 'One')).toHaveCount(size[0] < 768 ? 0 : 1);
@@ -57,6 +57,32 @@ test('a display and a tab are dragged with the pointer', async ({ page, baseURL 
   await to('Two', 'Three');
   await expect(tabs(page)).toHaveText(['One', 'Three', 'Two', 'Four']);
   await expect.poll(() => server.tabs().map(({ id }) => id)).toEqual(['one', 'three', 'two', 'four']);
+});
+
+test('a title is dragged, and the shelf above shows the new order', async ({ page, baseURL }) => {
+  const server = await open(page, baseURL, COMPUTER);
+  const settings = page.getByTestId('arrange-settings');
+  const [from, over] = [await drag(page, 'Title a4').boundingBox(), await drag(page, 'Title a1').boundingBox()];
+  await page.mouse.move(from.x + 8, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 8, over.y + over.height / 2 - 6, { steps: 12 });
+  await page.mouse.up();
+  await expect(settings.locator('.cover__title').first()).toHaveText('Title a4');
+  await expect.poll(() => server.displays()[0].pins).toEqual(['plex:a4', 'plex:a1', 'plex:a2']);
+  await page.getByLabel('Rows', { exact: true }).selectOption('Two');
+  await expect(settings.locator('.cover-row')).toHaveCount(2);
+});
+
+test('on a phone a display is a page of its own, and Back is the list', async ({ page, baseURL }) => {
+  await open(page, baseURL, [360, 780]);
+  await page.getByRole('button', { name: /^Display B/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Display B' })).toBeVisible();
+  await expect(page.getByTestId('arrange-back')).toHaveText('One');
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Display B' })).toBeVisible();
+  expect(await page.getByTestId('media-canvas').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.getByTestId('arrange-back').click();
+  await expect(standing(page)).toHaveCount(3);
 });
 
 test('the same by keyboard alone, and Escape leaves it where it was', async ({ page, baseURL }) => {

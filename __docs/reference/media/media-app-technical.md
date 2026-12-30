@@ -1817,7 +1817,7 @@ handed one page's displays, their titles and the local date.
 | Page order | the order given |
 | Order on a shelf | `pins`, held by the query or not; then the rest without `leaveOut`. A pin wins over `leaveOut` |
 | `turn` | `never` keeps the query's order; `daily` and `weekly` (from Monday) reorder it. Each title's place comes from the display, the period and its own id, so every screen agrees, and a title that comes or goes during the week moves no other |
-| Facing out | at most **12** a shelf; a title faces out once per page, on the upper shelf. On another tab it can face out again |
+| Facing out | at most **12** a shelf, **24** with `rows: 2`; a title faces out once per page, on the upper shelf. On another tab it can face out again |
 | Empty | a shelf with nothing to face out is left out |
 | Note | the display's `note`, else "Until 6 January", else "Changes every Monday" or "Changes every day" |
 
@@ -1869,6 +1869,7 @@ displays:
     query: display-winter   # content/lists/queries/display-winter.yml
     up: { from: "12-01", to: "02-28" }
     turn: weekly            # never | daily | weekly
+    rows: 2                 # 1 (as without it) or 2
     pins: ["plex:10011"]
     leaveOut: ["plex:10012"]
 ```
@@ -1887,7 +1888,7 @@ display: `tab: null` and empty lists, `pending: false`.
 
 ```json
 { "date": "2026-01-05", "pending": false, "tab": "main", "tabs": [ { "id": "main", "name": "Main" } ],
-  "displays": [ { "id": "winter", "name": "Winter films", "note": "Until 28 February", "total": 30,
+  "displays": [ { "id": "winter", "name": "Winter films", "note": "Until 28 February", "rows": 1, "total": 30,
     "titles": [ { "id": "plex:10011", "title": "…", "type": "movie", "parentTitle": null, "art": { "url": "…", "shape": "tall" } } ] } ],
   "mayArrange": true }
 ```
@@ -2017,7 +2018,7 @@ come from the server. A cover opens the title's page and never plays.
 
 | Part | How |
 |---|---|
-| Covers (`CoverShelf.jsx`, `shelfFit.js`) | Whole, in one of three frames (2:3, 1:1, 16:9) by `art.shape`; without one, the frame most of its shelf has. No picture is measured. One height a shelf: as many covers as come nearest the usual height, then the height that fills the row. With too few for that, up to 1.3 times the usual height |
+| Covers (`CoverShelf.jsx`, `shelfFit.js`) | Whole, in one of three frames (2:3, 1:1, 16:9) by `art.shape`; without one, the frame most of its shelf has. No picture is measured. One height a shelf: as many covers as come nearest the usual height, then the height that fills the row. With too few for that, up to 1.3 times the usual height. A second row is no higher than the first, and may stay short |
 | Shelves on a page | The first is large, the second full. From 1080 px of page: then two side by side and one full, in turn; one too short for a full row stands beside the next |
 | Tabs (`DisplayTabs.jsx`) | A tab list for keyboard and screen reader; arrow keys open a tab. A switch replaces the address, so Back leaves the page. The row stays at the top; on a phone it takes the place of the name. With one tab there is no row |
 | Remembered on the device (`displaysMemory.js`, `media.displays`) | For one person: whether anything was on display, the tabs' ids, the tab last open today, and the frames on each tab. No title |
@@ -2029,12 +2030,14 @@ come from the server. A cover opens the title's page and never plays.
 | Order of reading (`useDisplays.js`) | The open tab and the covers within 200 px of the screen; then the other tabs' answers one by one; then, when the browser is idle and not told to save data, the covers of their first shelves. A tab someone points at goes first |
 | An opened shelf | 60 titles at a time, 800 px before the end. A last row that is not full waits for the next page. After `ORDER_CHANGED` it starts again from the first page. Back finds every page it had |
 
-**Arrange** (`browser/browse/ArrangeView.jsx`, address `?view=arrange&tab=`). Opened by the pencil at the end
-of the row of tabs, for who may (`mayArrange`).
+**Arrange** (`browser/browse/ArrangeView.jsx`, address `?view=arrange&tab=&display=`). Opened by the pencil at the end
+of the row of tabs or beside an opened shelf's name, for who may (`mayArrange`).
 
 | Part | How |
 |---|---|
 | Tabs (`ArrangeTabs.jsx`) | All of them, hidden and out of date too, one open in its place. Which one is in the address (`arrangeAddress.js`) |
+| One display (`DisplaySettings.jsx`) | Beside the list from 768 px, the first of the open tab when none is chosen; on a phone a page of its own. The shelf as it looks now, then name, what fills it, how often it changes, rows, dates, tabs and titles. Only what differs is sent |
+| Titles | The first 6, then all, up to 1000. Pinned ones first. Moving a title pins it and all above it, since only pins hold a place. One taken out goes to `leaveOut`; put back, it is pinned when nothing else holds it |
 | Order | Move up and Move down everywhere; from 768 px also grips to drag, by pointer or with space and the arrow keys (`ArrangeOrder.jsx`) |
 | Saving (`arranging.js`) | Each change at once, one after another, each from the newest `revision`. It is on the page from the start; the header says "Saving…" until it is saved. Then a notice with Undo |
 | Not saved | The change stays on the page and the notice says why, with Try again and Drop this change. Later changes wait for it. It outlasts the page, and is told on On display too; the browser asks before the window closes on it |

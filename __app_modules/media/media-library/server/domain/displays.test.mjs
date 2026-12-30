@@ -223,6 +223,11 @@ describe('arrangePage: one tab', () => {
     expect(page.shelves[0].titles).toHaveLength(FACING_OUT_MAX);
   });
 
+  it('a display of two rows faces out twice as many; anything but 2 is one row', () => {
+    const at = (rows) => { const [shelf] = arrangePage({ displays: [{ ...a, rows }], titles: new Map([['a', many('x', 30)]]), date: '2026-12-29' }).shelves; return [shelf.rows, shelf.titles.length]; };
+    expect([2, 1, undefined, 3, 'two'].map(at)).toEqual([[2, 24], ...Array(4).fill([1, 12])]);
+  });
+
   it('a title faces out once: the upper shelf keeps it, the lower takes its next one', () => {
     const lower = many('y', 14);
     const page = arrangePage({ displays: [a, b], titles: new Map([['a', [lower[0], title('x:1')]], ['b', lower]]), date: '2026-12-29' });

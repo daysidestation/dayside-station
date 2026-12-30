@@ -229,8 +229,8 @@ export function orderMark(titles) {
  * faces out once per page, on the upper shelf. A shelf with none is left out.
  * @param {{displays: Object[], titles: Map<string, Object[]>, date: string, max?: number}} input
  *   `titles`: display id → its whole `shelfOrder`
- * @returns {{shelves: Array<{id, name, note, total, titles: Object[]}>, problems: Array<{id, message}>}}
- *   `total` counts the whole display, not only what faces out
+ * @returns {{shelves: Array<{id, name, note, rows, total, titles: Object[]}>, problems: Array<{id, message}>}}
+ *   `total` counts the whole display, not only what faces out; `rows`: 1 or 2
  */
 export function arrangePage({ displays, titles, date, max = FACING_OUT_MAX }) {
   const { displays: up, problems } = pageOrder(displays, date);
@@ -238,10 +238,11 @@ export function arrangePage({ displays, titles, date, max = FACING_OUT_MAX }) {
   const shelves = [];
   for (const display of up) {
     const all = titles.get(display.id) ?? [];
-    const facing = all.filter(({ id }) => !out.has(id)).slice(0, max);
+    const rows = display.rows === 2 ? 2 : 1;
+    const facing = all.filter(({ id }) => !out.has(id)).slice(0, max * rows);
     if (!facing.length) continue;
     for (const { id } of facing) out.add(id);
-    shelves.push({ id: display.id, name: display.name ?? display.id, note: noteOf(display, date), total: all.length, titles: facing });
+    shelves.push({ id: display.id, name: display.name ?? display.id, note: noteOf(display, date), rows, total: all.length, titles: facing });
   }
   return { shelves, problems };
 }

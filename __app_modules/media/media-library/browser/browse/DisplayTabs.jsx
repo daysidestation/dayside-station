@@ -17,6 +17,15 @@ function markEdges(row) {
   row.toggleAttribute('data-more-after', row.scrollLeft < row.scrollWidth - row.clientWidth - EDGE_PX);
 }
 
+/** The way to Arrange, for who may. */
+export function ArrangeButton({ onClick }) {
+  return (
+    <PlainButton className="display-arrange" data-testid="display-arrange" aria-label="Arrange" onClick={onClick}>
+      <IconPencil size={20} stroke={1.6} aria-hidden /><span aria-hidden="true">Arrange</span>
+    </PlainButton>
+  );
+}
+
 /**
  * @param {{tabs: Array<{id: string, name: string}>, open: string|null, expected?: number, onReach?: (id: string) => void, onArrange?: (() => void)|null}} props
  *   `expected`: how many tabs there were last time, while they are not known. `onArrange`: only for who may. Stands inside a Mantine `Tabs`.
@@ -63,11 +72,7 @@ export function DisplayTabs({ tabs, open, expected = 0, onReach, onArrange = nul
           {Array.from({ length: expected }, (_, i) => <span key={i} className="display-tab"><SkeletonText width="5em" /></span>)}
         </div>
       )}
-      {onArrange && (
-        <PlainButton className="display-arrange" data-testid="display-arrange" aria-label="Arrange" onClick={onArrange}>
-          <IconPencil size={20} stroke={1.6} aria-hidden /><span aria-hidden="true">Arrange</span>
-        </PlainButton>
-      )}
+      {onArrange && <ArrangeButton onClick={onArrange} />}
     </div>
   );
 }

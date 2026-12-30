@@ -139,7 +139,7 @@ function OpenTab({ tab, all, at, today, wide, selected, onDisplay, run, onRemove
         </OrderList>
       )}
       <AddDisplay tab={tab} displays={all.displays} run={run} onMade={onDisplay} />
-      <div className="arrange-tab__set">
+      <div className="arrange-tab__set" role="group" aria-label={`The tab ${tab.name}`}>
         <NameField label="Tab name" value={tab.name} onSave={(name) => run(renameTab(tab, name))} />
         <ShownField up={tab.up} hidden={tab.hidden} mayHide today={today} onSave={(when) => run(showTab(tab, when))} />
       </div>

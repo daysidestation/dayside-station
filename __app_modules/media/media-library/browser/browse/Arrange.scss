@@ -16,7 +16,12 @@
   font-size: 0.875rem;
   &[data-problem] { color: var(--ds-danger); }
 }
-.arrange-parts { min-width: 0; @include tablet-up { max-width: 640px; } }
+// The list, and beside it the chosen display, which stays in sight while the list goes by.
+.arrange-parts {
+  min-width: 0;
+  @include tablet-up { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); align-items: start; gap: 40px; }
+  @media (min-width: 1200px) { grid-template-columns: 380px minmax(0, 1fr); gap: 64px; }
+}
 
 // ---- The tabs ----
 .arrange-tabs, .arrange-displays, .arrange-others { margin: 0; padding: 0; list-style: none; }
@@ -147,6 +152,78 @@
 }
 .arrange-day { display: inline-flex; align-items: center; gap: 6px; }
 .arrange-day__name { min-width: 2.4em; color: var(--media-muted); font-size: 0.875rem; }
+
+// ---- One display ----
+// Where the column is narrow the boxes take its whole width, two beside each other.
+.arrange-field--checks { @media (max-width: 1199px) { flex-wrap: wrap; gap: 0; > .arrange-field__name { flex-basis: 100%; } > .arrange-checks { flex-basis: 100%; } } }
+.arrange-settings { min-width: 0; @include tablet-up { position: sticky; top: 0; } }
+.arrange-settings__name { margin: 0; color: var(--media-text); font: 650 1.25rem/1.3 var(--ds-font-heading); overflow-wrap: anywhere; }
+.arrange-settings__parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px 48px;
+  margin-top: 14px;
+  @media (min-width: 1200px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.arrange-settings__fields { display: grid; align-content: start; gap: 6px; }
+.arrange-field__none { padding-top: 12px; }
+.arrange-lines { flex: 1; margin: 0; padding: 0; list-style: none; }
+.arrange-lines > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  border-bottom: 1px solid var(--media-line);
+  > :first-child { flex: 1; }
+  .arrange-facts { white-space: normal; }
+}
+.arrange-checks {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+  min-width: 0;
+  label { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; cursor: pointer; }
+  input { flex: none; width: 18px; height: 18px; accent-color: var(--media-accent); }
+  span { min-width: 0; overflow-wrap: anywhere; }
+}
+
+.arrange-titles {
+  min-width: 0;
+  h3 { margin: 0 0 4px; color: var(--media-muted); font-size: 0.875rem; font-weight: 400; }
+  ul { margin: 0; padding: 0; list-style: none; }
+  ul ~ h3 { margin-top: 24px; }
+}
+.arrange-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  border-bottom: 1px solid var(--media-line);
+  background: var(--media-ink);
+  > .arrange-display__words { flex: 1; }
+  > .arrange-more + .arrange-more { margin-left: -10px; }
+}
+.arrange-title__at { flex: none; min-width: 2ch; color: var(--media-muted); font-size: 0.875rem; font-variant-numeric: tabular-nums; text-align: right; }
+.arrange-title__cover {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  img { display: block; object-fit: contain; }
+}
+.arrange-pin[aria-pressed='true'] { color: var(--media-text); }
+.arrange-left-out > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--media-line);
+  > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  > button { flex: none; }
+}
 
 // ---- What is added in a sheet ----
 .arrange-new {

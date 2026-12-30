@@ -1,7 +1,7 @@
 // browse/ArrangeView.jsx
-// Arrange: the tabs of On display and what stands on each (media-app-technical.md §2.9c).
+// Arrange: the tabs of On display, what stands on each, and one display's own settings (media-app-technical.md §2.9c).
 // Every change is saved at once and can be undone; one that is not saved says so and stays
-// on the page (arranging.js). Which tab is open is in the address.
+// on the page (arranging.js). Which tab is open, and which display is chosen, is in the address.
 import React, { useEffect, useState } from 'react';
 import { IconChevronLeft } from '@tabler/icons-react';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
@@ -13,6 +13,8 @@ import mediaLog from '../logging/mediaLog.js';
 import { arrangeAt } from './arrangeAddress.js';
 import { ArrangeNotices } from './ArrangeNotices.jsx';
 import { ArrangeTabs } from './ArrangeTabs.jsx';
+import { DisplaySettings } from './DisplaySettings.jsx';
+import { isUnnamed } from './arrangeEdits.js';
 import { useDisplaysVisit } from './DisplaysProvider.jsx';
 import { useArrangement, useArranging } from './useArrange.js';
 import './Arrange.scss';
@@ -23,48 +25,61 @@ const ListShape = () => (
   </div>
 );
 
-function Page({ visit, tab }) {
-  const { pop, replace, backDestination, nameEntry } = useNav();
+function Page({ visit, tab, display }) {
+  const { pop, push, replace, backDestination, nameEntry } = useNav();
   const wide = !useCompactViewport();
   const { edits, problem, run } = useArranging(visit);
   const { all, outcome, refreshFailed, retry } = useArrangement(visit, edits);
   useEffect(() => { mediaLog.arrangeOpened({}); }, []);
 
-  // The address names the tab last open; all may be closed under it.
+  // The address names the tab last open; all may be closed under it. Without a tab it is the one the display is on.
   const [closed, setClosed] = useState(false);
-  const open = (!closed && all?.tabs.find(({ id }) => (tab ? id === tab : true))) || null;
+  const named = all?.displays.find(({ id }) => id === display) ?? null;
+  const at = all?.tabs.find(({ id, displays }) => (tab ? id === tab : !named || displays.includes(named.id))) ?? null;
+  const open = closed ? null : at;
   const openTab = (id) => {
     setClosed(id === null);
     if (id !== null && id !== tab) replace(...arrangeAt(id), { keepPlace: true });
   };
-  const openName = open?.name;
-  useEffect(() => { if (openName) nameEntry?.(openName); }, [openName, nameEntry]);
+  // With room for both, a display is always beside the list; without, it is a page of its own.
+  const chosen = named ?? (wide ? all?.displays.find(({ id }) => id === at?.displays[0]) : null) ?? null;
+  const alone = Boolean(chosen && !wide);
+  const choose = (id) => (wide ? replace(...arrangeAt(at?.id, id), { keepPlace: true }) : push(...arrangeAt(at?.id, id)));
+
+  const entryName = alone ? chosen.name : at?.name;
+  useEffect(() => { if (entryName) nameEntry?.(entryName); }, [entryName, nameEntry]);
   const state = problem ? 'Not saved' : edits.length ? 'Saving…' : 'Changes save as you go';
+  const facts = <span className="arrange-facts" data-problem={problem ? '' : undefined}>{state}</span>;
+  const settings = chosen && !isUnnamed(chosen.id) && (
+    <DisplaySettings key={chosen.id} visit={visit} display={chosen} all={all} edits={edits} wide={wide} run={run} as={alone ? 'h1' : 'h2'} beside={alone ? facts : null} />
+  );
   return (
     <div className="arrange-view" data-testid="arrange-view">
       <PlainButton className="display-back" data-testid="arrange-back" onClick={pop}>
         <IconChevronLeft size={18} stroke={1.6} aria-hidden />{backDestination}
       </PlainButton>
-      <div className="arrange-head">
-        <h1 className="display-view__title">Arrange</h1>
-        <span className="arrange-facts" data-problem={problem ? '' : undefined}>{state}</span>
-      </div>
-      <DataSlot name="the tabs" outcome={outcome} placeholder={ListShape} onRetry={retry} refreshFailed={refreshFailed}>
-        {all && (
-          <div className="arrange-parts">
-            <ArrangeTabs all={all} open={open?.id ?? null} wide={wide} run={run} onOpen={openTab} />
-          </div>
-        )}
-      </DataSlot>
+      {alone ? settings : (
+        <>
+          <div className="arrange-head"><h1 className="display-view__title">Arrange</h1>{facts}</div>
+          <DataSlot name="the tabs" outcome={outcome} placeholder={ListShape} onRetry={retry} refreshFailed={refreshFailed}>
+            {all && (
+              <div className="arrange-parts">
+                <ArrangeTabs all={all} open={open?.id ?? null} onOpen={openTab} wide={wide} selected={chosen?.id ?? null} onDisplay={choose} run={run} />
+                {settings}
+              </div>
+            )}
+          </DataSlot>
+        </>
+      )}
       <ArrangeNotices visit={visit} />
     </div>
   );
 }
 
-/** @param {{tab?: string|null}} props - the open tab in the address */
-export function ArrangeView({ tab = null }) {
+/** @param {{tab?: string|null, display?: string|null}} props - the open tab and the chosen display in the address */
+export function ArrangeView({ tab = null, display = null }) {
   const { visit } = useDisplaysVisit();
-  return <Page key={`${visit.key} ${visit.person}`} visit={visit} tab={tab} />;
+  return <Page key={`${visit.key} ${visit.person}`} visit={visit} tab={tab} display={display} />;
 }
 
 export default ArrangeView;

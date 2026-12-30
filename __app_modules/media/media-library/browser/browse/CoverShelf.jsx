@@ -10,7 +10,7 @@ import { sizedPlexImage } from '@/lib/plexImage.js';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { PlainButton } from '../shared/PlainButton.jsx';
 import { artUrlOf } from './artShape.js';
-import { RATIO, fitRows, framesOf, layShelves, sizesFor } from './shelfFit.js';
+import { RATIO, fitRows, fitShelf, framesOf, layShelves, sizesFor } from './shelfFit.js';
 import './Displays.scss';
 
 const NEAR_PX = 200;
@@ -18,16 +18,18 @@ const NEAR_PX = 200;
 const ANY_WIDTH = 328;
 const CODE = Object.freeze({ t: 'tall', s: 'square', l: 'landscape' });
 
-/** The frames of some titles as letters (`tts`), to remember the size of a page by. */
-export const frameCodes = (titles) => framesOf(titles).map((frame) => frame[0]).join('');
-const framesFrom = (codes) => [...codes].map((code) => CODE[code] ?? 'tall');
+/** The frames of some titles as letters (`tts`, `2tts` in two rows), to remember the size of a page by. */
+export const frameCodes = (titles, rows = 1) => `${rows === 2 ? '2' : ''}${framesOf(titles).map((frame) => frame[0]).join('')}`;
+const framesFrom = (codes) => [...codes.replace(/^2/, '')].map((code) => CODE[code] ?? 'tall');
+const rowsFrom = (codes) => (codes.startsWith('2') ? 2 : 1);
+const rowsOf = ({ rows }) => rows ?? 1;
 
 /** The address of a cover in about the size it is drawn. */
 export const coverUrl = (title, frame, height) => normalizeImageUrl(sizedPlexImage(artUrlOf(title), RATIO[frame] * height, height));
 
 // A film's parent is the library it is in, which says nothing beside the film.
 const ALONE = new Set(['movie', 'film', 'show']);
-const underTitle = ({ type, parentTitle, title }) => (parentTitle && parentTitle !== title && !ALONE.has(type) ? parentTitle : null);
+export const underTitle = ({ type, parentTitle, title }) => (parentTitle && parentTitle !== title && !ALONE.has(type) ? parentTitle : null);
 
 /** An element's inner width, known before the first paint and kept up to date. */
 export function useWidth() {
@@ -122,14 +124,30 @@ export const shelfFacts = ({ note, total }) => [note, howMany(total)].filter(Boo
 /** The pictures a tab opens with: those of its first shelf, as they are drawn on a page this wide. */
 export function coversAtOnce(shelves, width) {
   const frames = shelves.map(({ titles }) => framesOf(titles));
-  const [first] = layShelves(frames.map((shelf) => shelf.map((frame) => RATIO[frame])), width || ANY_WIDTH);
-  return first ? shelves[0].titles.slice(0, first.count).map((title, i) => coverUrl(title, frames[0][i], first.height)).filter(Boolean) : [];
+  const [first] = layShelves(frames.map((shelf) => shelf.map((frame) => RATIO[frame])), width || ANY_WIDTH, shelves.map(rowsOf));
+  return (first?.rows ?? []).flatMap(({ from, count, height }) => shelves[0].titles.slice(from, from + count).map((title, i) => coverUrl(title, frames[0][from + i], height))).filter(Boolean);
 }
 
-function useShelves(frames) {
+function useShelves(frames, rows) {
   const [ref, width] = useWidth();
-  const placed = useMemo(() => layShelves(frames.map((shelf) => shelf.map((frame) => RATIO[frame])), width), [frames, width]);
+  const placed = useMemo(() => layShelves(frames.map((shelf) => shelf.map((frame) => RATIO[frame])), width, rows), [frames, rows, width]);
   return { ref, placed, gap: sizesFor(width).gap };
+}
+
+/** A shelf's covers in its row or two. */
+function ShelfRows({ rows, titles, frames, gap, onTitle }) {
+  return rows.map(({ from, count, height }) => (
+    <CoverRow key={from} from={from} titles={titles.slice(from, from + count)} frames={frames.slice(from, from + count)} height={height} gap={gap} onTitle={onTitle} />
+  ));
+}
+
+/** One shelf by itself, as wide as where it stands. */
+export function OneShelf({ titles, rows, onTitle }) {
+  const [ref, width] = useWidth();
+  const frames = useMemo(() => framesOf(titles), [titles]);
+  const { gap, usual } = sizesFor(width);
+  const placed = useMemo(() => fitShelf(frames.map((frame) => RATIO[frame]), { width, gap, usual, rows }), [frames, gap, rows, usual, width]);
+  return <div className="display-one" ref={ref}><ShelfRows rows={placed} titles={titles} frames={frames} gap={gap} onTitle={onTitle} /></div>;
 }
 
 /**
@@ -138,7 +156,8 @@ function useShelves(frames) {
  */
 export function DisplayShelves({ shelves, onShelf, onTitle }) {
   const frames = useMemo(() => shelves.map(({ titles }) => framesOf(titles)), [shelves]);
-  const { ref, placed, gap } = useShelves(frames);
+  const rows = useMemo(() => shelves.map(rowsOf), [shelves]);
+  const { ref, placed, gap } = useShelves(frames, rows);
   return (
     <div className="display-shelves" ref={ref}>
       {shelves.map((shelf, i) => (
@@ -150,7 +169,7 @@ export function DisplayShelves({ shelves, onShelf, onTitle }) {
               <IconChevronRight size={18} stroke={1.6} aria-hidden />
             </PlainButton>
           </h2>
-          <CoverRow titles={shelf.titles.slice(0, placed[i].count)} frames={frames[i]} height={placed[i].height} gap={gap}
+          <ShelfRows rows={placed[i].rows} titles={shelf.titles} frames={frames[i]} gap={gap}
             onTitle={(title, position) => onTitle(title, position, shelf)} />
         </section>
       ))}
@@ -161,13 +180,14 @@ export function DisplayShelves({ shelves, onShelf, onTitle }) {
 /** The same shelves while they are on their way. `shapes`: the frames of each, as `frameCodes`. */
 export function ShelvesShape({ shapes }) {
   const frames = useMemo(() => shapes.map(framesFrom), [shapes]);
-  const { ref, placed, gap } = useShelves(frames);
+  const rows = useMemo(() => shapes.map(rowsFrom), [shapes]);
+  const { ref, placed, gap } = useShelves(frames, rows);
   return (
     <div className="display-shelves" ref={ref} aria-hidden="true">
       {frames.map((each, i) => (
         <div key={i} className="display-shelf" data-size={placed[i].size}>
           <div className="display-shelf__head"><span className="display-shelf__open"><span className="display-shelf__name"><SkeletonText width="16ch" /></span></span></div>
-          <RowShape frames={each.slice(0, placed[i].count)} height={placed[i].height} gap={gap} />
+          {placed[i].rows.map(({ from, count, height }) => <RowShape key={from} frames={each.slice(from, from + count)} height={height} gap={gap} />)}
         </div>
       ))}
     </div>

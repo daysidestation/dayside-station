@@ -76,13 +76,14 @@ describe('a shelf', () => {
 
 describe('the shape', () => {
   it('has the heights and widths of the shelves it stands for, and takes no focus', () => {
-    const shelves = [shelf('a', [title(1), title(2, 'square'), ...talls(3, 10)]), shelf('b', talls(20, 2)), shelf('c', talls(30, 12))];
+    const shelves = [shelf('a', [title(1), title(2, 'square'), ...talls(3, 10)]), shelf('b', talls(20, 2)), { ...shelf('c', talls(30, 24)), rows: 2 }];
     const frames = (root) => [...root.querySelectorAll('[data-frame]')].map(({ style, parentElement }) => [style.height, parentElement.closest('li').style.width]);
     const { container, unmount } = draw(shelves);
     const real = frames(container);
     unmount();
-    const shape = render(<ShelvesShape shapes={shelves.map((one) => frameCodes(one.titles))} />).container;
+    const shape = render(<ShelvesShape shapes={shelves.map((one) => frameCodes(one.titles, one.rows))} />).container;
     expect(frames(shape)).toEqual(real);
+    expect(shape.querySelectorAll('.cover-row')).toHaveLength(4);
     expect(shape.querySelectorAll('button, a, [tabindex]')).toHaveLength(0);
     expect(shape.firstChild).toHaveAttribute('aria-hidden', 'true');
   });

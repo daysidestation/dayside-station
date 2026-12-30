@@ -58,7 +58,7 @@ describe('a tab', () => {
     const { facts, ...drawn } = film(1);
     expect(await service.page()).toEqual({
       date: '2026-12-10', pending: false, tab: 'first', tabs: [{ id: 'first', name: 'First' }, { id: 'both', name: 'Both' }],
-      displays: [{ id: 'a', name: 'Shelf A', note: null, total: 2, titles: [drawn, { ...drawn, id: 'films:2', title: 'Film 2', art: { url: '/2.jpg', shape: 'tall' } }] }],
+      displays: [{ id: 'a', name: 'Shelf A', note: null, rows: 1, total: 2, titles: [drawn, { ...drawn, id: 'films:2', title: 'Film 2', art: { url: '/2.jpg', shape: 'tall' } }] }],
     });
     const both = await service.page({ tab: 'both' });
     expect([both.tab, both.displays.map(ids)]).toEqual(['both', [['films:1', 'films:2'], ['films:3']]]);
