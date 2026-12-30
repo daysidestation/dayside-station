@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { stringify } from 'yaml';
 import { inventoryOwnerIndex } from './api-inventory.mjs';
-import { expandContractManifest } from '#composition/access/contractManifest.mjs';
+import { expandContractManifest, documentationDecisions } from '#composition/access/contractManifest.mjs';
 
 function containedDirectory(root, ownerDir) {
   const directory = realpathSync(resolve(root, ownerDir));
@@ -33,6 +33,7 @@ function proposalOperation(owner, row, sharedActions) {
     surfaceId, channel, operation, variant, action: null,
     operationId: proposedId(owner, row), access: 'unresolved',
     reason: `Review permission (${binding ?? 'unresolved'}), resolver, scope, defaultRoles, effects and access: unresolved.${variant ? ' Selector location and field: unresolved.' : ''}`
+      + ' Decide ' + documentationDecisions.join(', ') + ' for this variant.'
       + (sharedActions.has(binding) ? ' Observed across owner roots. Review one canonical permission, sharedWith and permissionRef with both owners.' : ''),
     ...(variant ? { selector: { in: channel === 'http' ? 'body' : 'payload', name: 'unresolved', value: variant } } : {}),
     ...(channel === 'http' ? { http: { responses: { default: { description: 'unresolved' } } } } : {}),
@@ -100,7 +101,11 @@ export function scaffoldApiContract({ owner, mode = 'dry-run', inventory, root =
     const { errors } = expandContractManifest(proposal);
     if (errors.length) throw new Error(`Invalid scaffold proposal for ${ownerDir}: ${errors.join(', ')}`);
     const files = {
-      'api.contract.yml': '# Proposal only. Review unresolved decisions before registration.\n' + stringify(proposal),
+      'api.contract.yml': '# Proposal only. Review unresolved decisions before registration.\n'
+        + '# publication.visibility (published, internal or withheld). Explain exclusions with publication.reason.\n'
+        + '# stability (stable, experimental or deprecated). Choose sandbox.support with an adapter or a reason.\n'
+        + '# documentation needs resource, group, title and summary. Link guide and related IDs where applicable.\n'
+        + stringify(proposal),
       'api.contract.test.mjs': proposalTests(operations),
     };
     const sources = [...new Set(rows.map(row => row.source ?? null))].sort();

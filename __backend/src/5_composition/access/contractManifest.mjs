@@ -1,6 +1,10 @@
 import Ajv from 'ajv';
 import schema from './apiContract.schema.json' with { type: 'json' };
 
+// Required for new variants by the documentation debt check. Installed and
+// historical manifests can omit a decision, but supplied values must validate.
+export const documentationDecisions = Object.freeze(['publication', 'stability', 'sandbox', 'documentation']);
+
 const validate = new Ajv({ allErrors: true, strict: false, ownProperties: true }).compile(schema);
 // A permission's position in the file says little, so its errors also carry its ID.
 const errors = manifest => validate.errors.map(({ instancePath, message }) => {
