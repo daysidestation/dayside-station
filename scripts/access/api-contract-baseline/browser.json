@@ -54,6 +54,7 @@
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:bank","variant":"","operationId":"browser.screen.app.bank"},
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:controllers","variant":"","operationId":"browser.screen.app.controllers"},
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:family-selector","variant":"","operationId":"browser.screen.app.family.selector"},
+      {"surfaceId":"shared","channel":"spa","operation":"screen-app:game","variant":"","operationId":"browser.screen.app.game"},
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:glympse","variant":"","operationId":"browser.screen.app.glympse"},
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:gratitude","variant":"","operationId":"browser.screen.app.gratitude"},
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:keycode","variant":"","operationId":"browser.screen.app.keycode"},

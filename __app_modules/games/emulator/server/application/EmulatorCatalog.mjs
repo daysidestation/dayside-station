@@ -14,10 +14,12 @@ function isFiniteNumber(n) {
  * @param {object} cfg     Emulator config ({ defaults, games, users, systems })
  * @param {string} gameId  Game id to resolve
  * @param {string|null} userId  Optional user id for per-user overlay
+ * @param {string|null} [system] The game's system. Two systems may use one game id;
+ *   without it the first game with the id is taken.
  * @returns {object|null} Resolved game rules, or null if the game is unknown.
  */
-export function resolveGameRules(cfg, gameId, userId) {
-  const game = cfg?.games?.find((g) => g.id === gameId);
+export function resolveGameRules(cfg, gameId, userId, system = null) {
+  const game = cfg?.games?.find((g) => g.id === gameId && (!system || g.system === system));
   if (!game) return null;
 
   let merged = {
@@ -59,6 +61,8 @@ export function resolveGameRules(cfg, gameId, userId) {
     saveOwner: game.saveOwner ?? null,
     // Per-game EJS_core override (null ⇒ use the system core).
     core: game.core ?? null,
+    // The same game in the household catalog (`<console>/<game>`), if a manifest says so.
+    catalogId: game.catalogId ?? null,
     watches: game.watches ?? null,
     hooks: game.hooks ?? null,
     states: game.states ?? null,
@@ -102,7 +106,7 @@ export function buildCatalog(cfg, logger = NOOP_LOGGER) {
       continue;
     }
 
-    const resolved = resolveGameRules(cfg, game.id, null);
+    const resolved = resolveGameRules(cfg, game.id, null, game.system);
     if (!resolved) continue;
 
     if (resolved.governance?.mode === 'credit' && !isFiniteNumber(resolved.governance?.earn_rate)) {

@@ -301,11 +301,12 @@ export const nothingLinedUp = (snapshot, itemIntent) => Boolean(snapshot) && !sn
  * `moreItems`, Stop is a button, not a menu of one. `compact` is one row for
  * a small window: volume, transport, the rest; no Previous or Next while
  * there is nowhere to go. `idleAction`: what to do while nothing is lined up.
+ * `volumeOnly`: what is on has no player to work (an app with controls of its own), and the screen still has its volume.
  */
 export function TransportBar({
   target, snapshot: snapshotOverride = null, onCommand = null, pendingActions = {}, targetLabel = null,
   availability = null, lead = null, playOn = null, moreItems = null, settingsItems = null, trailing = null,
-  seekReason = true, compact = false, idleAction = null,
+  seekReason = true, compact = false, idleAction = null, volumeOnly = false,
 }) {
   const coarse = useCoarsePointer();
   const session = useSessionController(target);
@@ -508,7 +509,7 @@ export function TransportBar({
   return (
     <div className="np-transport" data-testid="np-transport">
       {targetLabel && <span className="media-sr-only" data-testid="np-target-label">{targetLabel}</span>}
-      <div className={`np-bar${lead ? ' np-bar--lead' : ''}${hasPlayableItem ? '' : ' np-bar--idle'}${compact ? ' np-bar--compact' : ''}`}>
+      {volumeOnly ? <div className="np-bar"><div className="np-bar-end">{volumeControl}</div></div> : <div className={`np-bar${lead ? ' np-bar--lead' : ''}${hasPlayableItem ? '' : ' np-bar--idle'}${compact ? ' np-bar--compact' : ''}`}>
         {compact && <div className="np-bar-start">{volumeControl}</div>}
         {lead && <div className="np-bar-lead">{lead}</div>}
         {idle ? (
@@ -680,10 +681,10 @@ export function TransportBar({
           )}
           {trailing}
         </div>
-      </div>
+      </div>}
 
       {/* The seek bar says it itself where one is shown (seekReason=false): never twice. */}
-      {(seekReason || isLive) && !!currentItem && !canSeek && (
+      {!volumeOnly && (seekReason || isLive) && !!currentItem && !canSeek && (
         <div className="np-control-unavailable" role="status">{seekUnavailableReason}</div>
       )}
       {/* A reachable screen with nothing on needs no reason: its status says
@@ -713,7 +714,7 @@ export function TransportBar({
       {/* A screen's speed gap: the pending cue is announced (the label already
           shows the asked rate); the words after a gap closes unmet show, unless
           a command failure already says why. */}
-      {showSpeed && rateCue && (
+      {showSpeed && !volumeOnly && rateCue && (
         <span className="media-sr-only" role="status" data-testid="np-rate-cue">{rateCue}</span>
       )}
       {showSpeed && !commandFeedback && rateWords && (

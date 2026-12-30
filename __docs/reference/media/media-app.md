@@ -914,7 +914,8 @@ screens it paused. The same three sit in the handle's house menu (the house
 icon on the mini player). The outcome names how many screens were reached and
 lists every screen that wasn't ("Not paused: Office (not reachable)"); an
 offline screen is not sent anything, and one that doesn't answer within 8 s
-counts as not reached. The two house pages below open from the gear.
+counts as not reached. Stop all never ends a game: it says what it left ("Left on: Tetris on
+Office TV"), with **Save and stop** beside it. The two house pages below open from the gear.
 
 **Rename or remove devices** (RQ-HOUSE-08): every screen the household named, as one row each:
 an icon for its kind (green while it is online), its name, its room and when it
@@ -1227,6 +1228,54 @@ from it (⋯ > Play on > Office, Play here, a move) ends it too. So does closing
 search, or going to any other page. ✕ ends it and keeps the words. "Plays on"
 is not changed, and the pick teaches no habit. The shell holds the device, in
 memory only. Logged as `pick-for.opened` and `pick-for.closed`.
+
+**A game goes to a screen.** A game is a kind of its own (`cast/gameTargets.js`),
+known by its id or type, and never a video, a queue item or something that opens
+on this page. Its ▶ on a row, a tile or its own page opens one dialog
+(`cast/GameSend.jsx` in `actions/ItemDestinationPicker.jsx`), and so does Play on….
+The dialog holds the same device list as every other send, with only the screens
+that say they run the game's system (`capabilities.games`, `gb:web`). Speakers,
+phones, screens that said nothing and this page are not in it, and it goes to one
+screen. A game with no copy for screens says so. The aim and the learned screen
+name the ▶ only when that screen can run it; otherwise it reads **Play on…**. A
+console opens as its list and has no ▶. "Pick for Den TV" keeps games when Den TV
+runs them, and says that they are left out when another screen does and this one
+does not. What is on a screen is asked about before it is replaced, in its row; when
+only the server knows of it, the tray asks with **Replace it**. A refusal, and why a
+game did not start, are said in the server's words, whole, on a phone too. **Retry**
+is there whenever another try can go better: time is earned, somebody signs in or
+approves, the hours begin. It is missing only for somebody else's game and for what
+the screen can never do (`cast/refusedSends.js`). A refusal about the player or the
+game itself offers no other screen either.
+
+**Whose game.** When the dialog opens it reads the saved games of that title
+(`GET emulator/games/:system/:gameId/players`, never from a kept answer) and
+`cast/gamePlayers.js` decides:
+
+- The read failed: Retry, and nothing is sent.
+- The game cannot save here: "This game keeps no progress here: nothing is
+  saved." over the list of screens. It is sent as nobody's.
+- It is one person's game and the sender may not start it: it says whose it is.
+- There is a saved game, one that cannot be read included, or the game is one
+  person's: "Whose game?", with a line for each saved game (whose, when and
+  where it was last played, what is kept, and **Open on Den TV now** when the
+  station knows that it is), the sender's own first and focused,
+  then **New game for…** ("Their saved game is kept.") and **Just play**
+  ("Nothing is saved.").
+- No saved game: it begins the sender's own, by name.
+
+Then the screens. With a screen already named, by "Pick for" or as the aim, the
+heading says it ("Whose game, on Den TV?") and the choice sends the game there.
+The screen is fixed by that press: one that comes into the list afterwards is
+offered, and nothing goes there until its row is pressed. This holds for every
+send from the list (`sendTo` in `cast/useDispatchTargetPicker.js`), and for
+several screens at once: a remembered screen that comes back into the open list is
+not ticked, and one ticked in this list stays so only if the button named nothing
+without it meanwhile. The next list opens with the remembered screens again;
+**Another screen…** shows the list instead, except under "Pick for". What that
+screen shows is still asked about. What a dialog sends for a pick closes the
+search, as a row's own ▶ does. On a phone the search covers the handle, so what did
+not start is also said at its foot (`DispatchProgressTray failedOnly`).
 
 **A press always opens the list and never changes anything by itself.** The
 whole control is one target; a click, a tap or ↓ on it opens the destination
@@ -2267,7 +2316,7 @@ Paths are under `B/` unless they start elsewhere.
 - Length: contents rows are cut with an ellipsis (`Browse.scss:830-831`); the title wraps.
 - Count: no contents, no section (`DetailAside.jsx:62`); the first rows, then "See all N" (`DetailAside.jsx:68-73`).
 - Outcome, A4: Play is a spinner over its label until the resume read answers (`ItemActionRow.jsx:228`). The page and its contents list hold their own shapes while they are read and after a failure, with Retry (`DetailShape`, `DetailContentsShape`).
-- Kind: something to read gets Read and "Read on…", and its place is "Page n of m"; every kind takes its verb and its line from `shared/itemVerbs.js`.
+- Kind: something to read gets Read and "Read on…", and its place is "Page n of m"; every kind takes its verb and its line from `shared/itemVerbs.js`. A game gets "Play on <screen>" or "Play on…" (`GameActionRow.jsx`).
 - Input: all buttons; ▾ also opens with the Down key (`ItemActionRow.jsx:268-272`).
 - Target ability: the ▾ list leaves out screens that cannot take the item (`search/DestinationList.jsx:67`); Play's main part asks when the aim cannot take it.
 - Viewer, E4: none.
@@ -2278,7 +2327,7 @@ Paths are under `B/` unless they start elsewhere.
 - Length: one line with an ellipsis (`shell/MediaShell.scss:772-796`).
 - Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:475-479`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
 - Outcome: results are shown as they arrive, and the leading rows go above them when they come. Skeleton rows while nothing is found yet; after a failure with nothing found, a line with Retry over the rows' room.
-- Kind: something to read has no ▶ (`search/useRowLabels.js`); every other row takes its verb from `shared/itemVerbs.js`.
+- Kind: something to read has no ▶, nor has a console; a game's ▶ opens the dialog that asks where (`search/useRowLabels.js`). Every row takes its verb from `shared/itemVerbs.js`.
 - Input: Up and Down move through results (`ContentCombobox.jsx:571-573`, `SearchMode.jsx:595`); row actions are buttons.
 - Target ability; Viewer, E4: none.
 
@@ -2320,7 +2369,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence, B1; Outcome, B1: the same status words as the Plays-on list. A failed send has its note (`DispatchTargetPicker.jsx:460`).
 - Length: ellipsis on name and meta (`cast/Cast.scss:206,226`).
 - Count: "No screens are available." (`DispatchTargetPicker.jsx:369-371`); the first few, then More (`:377-384`); speakers fold under a counted line (`:318`).
-- Kind: a document goes only to screens that show pages (`useDispatchTargetPicker.js:61-62,134-141`).
+- Kind: a document goes only to screens that show pages, and a game only to one that runs its system (`useDispatchTargetPicker.js`).
 - Input: rows and the footer are buttons.
 - Target ability: `canPlayOn` per screen (`useDispatchTargetPicker.js:140-142`); speakers are disabled for a film (`DispatchTargetPicker.jsx:293-300`).
 - Viewer, E4: none.

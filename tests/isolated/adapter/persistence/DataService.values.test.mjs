@@ -32,6 +32,21 @@ describe.each(['user', 'household', 'system'])('SD05.4: %s strict reads and atom
     expect(data[scope].readStrict('flags/off')).toBe(false);
   });
 
+  it('an unchanged file is parsed once, a caller may edit its copy, and any later write is seen', () => {
+    data[scope].writeAtomic('flags/kept', { rows: [1] });
+    const file = data[scope].resolvePath('flags/kept');
+    const read = vi.spyOn(fs, 'readFileSync');
+    const first = data[scope].readStrict('flags/kept');
+    first.rows.push(2);
+    expect(data[scope].readStrict('flags/kept')).toEqual({ rows: [1] });
+    expect(read.mock.calls.filter(([path]) => path === file)).toHaveLength(1);
+    // By another process, in place.
+    fs.writeFileSync(file, 'rows: [1, 2, 3]\n');
+    expect(data[scope].readStrict('flags/kept')).toEqual({ rows: [1, 2, 3] });
+    fs.rmSync(file);
+    expect(data[scope].readStrictEntry('flags/kept')).toEqual({ found: false, value: null });
+  });
+
   it('a replaced file whose folder could not be flushed counts as written, and can be told apart', () => {
     expect(data[scope].writeAtomicResult('flags/two', { n: 1 })).toBe('saved');
     const open = fs.openSync;

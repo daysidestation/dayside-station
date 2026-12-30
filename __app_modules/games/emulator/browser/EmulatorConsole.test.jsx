@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import React from 'react';
-import { render, act, within, screen, fireEvent } from '@testing-library/react';
+import { render, act, within, screen, fireEvent, cleanup } from '@testing-library/react';
+import { ScreenVolumeContext } from '../../../../frontend/src/lib/volume/ScreenVolumeContext.js';
+import { logVolumeFromLevel } from '../../../../__capabilities/playback/browser/volume/touchVolumeModel.js';
+import { createAudioMixer } from './audio/AudioMixer.js';
 import { EmulatorConsole } from "./EmulatorConsole.jsx";
 import { computeScreenBox } from "./screenBoxGeometry.js";
 
@@ -64,7 +67,7 @@ function makeFactories() {
     engine,
     mixer,
     session,
-    factories: { createEngine, createMixer, createSession, createClip },
+    factories: { createEngine, createMixer, createSession, createClip, checkGameFile: async () => {} },
   };
 }
 
@@ -569,6 +572,21 @@ describe('EmulatorConsole', () => {
       expect(h.container.querySelector('.emulator-error-retry')).toBeTruthy();
     });
 
+    it.each([
+      ['no first frame', (h) => h.engine.confirmFirstFrame.mockResolvedValue(false), 'CORE_FAILED', 'The game did not start'],
+      ['a core that throws', (h) => h.session.start.mockRejectedValue(new Error('abort(12)')), 'CORE_FAILED', 'The game did not start'],
+      ['a game file that is gone', (h) => h.session.start.mockRejectedValue(Object.assign(new Error('x'), { startFailure: 'NO_COPY' })), 'NO_COPY', 'This game is not on this server'],
+      ['a game file that is refused', (h) => h.session.start.mockRejectedValue(Object.assign(new Error('x'), { startFailure: 'ROM_REFUSED' })), 'ROM_REFUSED', 'This screen is not allowed to open this game'],
+    ])('%s is told to the host by its code, and said in words', async (_what, breakIt, code, title) => {
+      const onStartFailed = vi.fn();
+      const h = renderConsole({ props: { onStartFailed } });
+      breakIt(h);
+      await act(async () => {});
+      expect(onStartFailed.mock.calls).toEqual([[code]]);
+      expect(h.container.querySelector('.emulator-error-overlay').textContent).toContain(title);
+      expect(h.container.querySelector('.emulator-error-overlay').textContent).not.toContain('abort');
+    });
+
     it('Retry clears the error and re-boots the session', async () => {
       const h = renderConsole();
       h.engine.confirmFirstFrame.mockResolvedValue(false);
@@ -637,6 +655,14 @@ describe('EmulatorConsole', () => {
       expect(speaker).toBeTruthy();
       act(() => speaker.click());
       expect(mixer.setBusVolume).toHaveBeenLastCalledWith('game', 0.75);
+    });
+
+    it('starts a browser with no volume of its own at the default level, never muted', async () => {
+      window.localStorage.removeItem('emulator:volume-level');
+      const { mixer } = renderConsole({ props: { game: gameWithPresentation } });
+      await act(async () => {});
+      expect(mixer.setBusVolume.mock.calls[0][0]).toBe('game');
+      expect(mixer.setBusVolume.mock.calls[0][1]).toBeGreaterThan(0.1);
     });
 
     it('routes an exit hotspot to onExit', async () => {
@@ -826,5 +852,58 @@ describe('EmulatorConsole picture shader vs canvas grid', () => {
     h.engine.applyShader = vi.fn(() => true);
     await act(async () => {});
     expect(h.engine.applyShader).not.toHaveBeenCalled();
+  });
+});
+
+describe('the game under the screen volume', () => {
+  const LEVEL = 'emulator:volume-level';
+  const master = (effectiveMaster, muted = false) => ({ effectiveMaster, muted });
+  const heard = [];
+  let boot;
+  function mount(volume, props = {}) {
+    const made = makeFactories();
+    made.engine.setVolume = vi.fn((v) => heard.push(v));
+    made.factories.createMixer = (deps) => createAudioMixer(deps);
+    const element = (now) => (
+      <ScreenVolumeContext.Provider value={now}>
+        <EmulatorConsole game={baseGame} engineConfig={baseEngineConfig} governanceGate={makeGate()} factories={made.factories} followsScreenVolume {...props} />
+      </ScreenVolumeContext.Provider>
+    );
+    const view = render(element(volume));
+    boot = () => made.factories.createSession.mock.calls[0][0].engineConfig.volume;
+    return { ...view, turn: (now) => view.rerender(element(now)) };
+  }
+  const own = (level) => logVolumeFromLevel(level);
+  beforeEach(() => { heard.length = 0; window.localStorage.removeItem(LEVEL); });
+
+  it('starts at 70 when no level is saved, multiplied by the screen', async () => {
+    mount(master(0.5)); await act(async () => {});
+    expect(boot()).toBeCloseTo(own(70) * 0.5, 6);
+    expect(heard.at(-1)).toBeCloseTo(own(70) * 0.5, 6);
+    expect(Math.max(...heard)).toBeCloseTo(own(70) * 0.5, 6);
+  });
+  it('keeps a low level of its own', async () => {
+    window.localStorage.setItem(LEVEL, '20');
+    mount(master(0.5)); await act(async () => {});
+    expect(boot()).toBeCloseTo(own(20) * 0.5, 6);
+    expect(heard.at(-1)).toBeCloseTo(own(20) * 0.5, 6);
+  });
+  it('makes no sound on a muted screen, from the first sample', async () => {
+    mount(master(0.5, true)); await act(async () => {});
+    expect(boot()).toBe(0);
+    expect(heard.every((v) => v === 0)).toBe(true);
+  });
+  it('follows the screen while it plays', async () => {
+    const view = mount(master(1)); await act(async () => {});
+    view.turn(master(0.25)); expect(heard.at(-1)).toBeCloseTo(own(70) * 0.25, 6);
+    view.turn(master(0.25, true)); expect(heard.at(-1)).toBe(0);
+    view.turn(master(1)); expect(heard.at(-1)).toBeCloseTo(own(70), 6);
+  });
+  it('leaves a host alone that does not follow the screen, and one with its own starting level', async () => {
+    mount(master(0.5, true), { followsScreenVolume: false }); await act(async () => {});
+    expect(boot()).toBeCloseTo(own(70), 6);
+    cleanup(); heard.length = 0;
+    mount(master(1), { startLevel: 0 }); await act(async () => {});
+    expect(boot()).toBe(0);
   });
 });

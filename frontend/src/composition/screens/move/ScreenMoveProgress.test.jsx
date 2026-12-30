@@ -132,6 +132,16 @@ describe('the receiving screen', () => {
     expect(card().querySelector('.screen-move-card__backdrop')).toBeNull();
   });
 
+  it('a game with no picture has a glyph of its own, not the video one', () => {
+    render(<Screen ws={fakeWs()} />);
+    getPlayerQueueOpRegistry().register(() => {});
+    act(() => { getActionBus().emit('media:queue-op', { ...MOVE, title: undefined, thumbnail: undefined, format: 'game' }); });
+    const glyph = card().querySelector('.screen-move-card__plain svg');
+    expect(glyph).toBeTruthy();
+    // The video glyph is a frame with a play arrow.
+    expect(glyph.innerHTML).not.toContain('M20 17l11 7-11 7z');
+  });
+
   it('on an idle screen the card covers the fresh Player while it starts', () => {
     const view = render(<Screen ws={fakeWs()} />);
     act(() => { getActionBus().emit('media:queue-op', MOVE); });

@@ -10,7 +10,7 @@ import { launchDefinitions } from '../../../shared/registration/generated/catalo
 
 it('has no lost or double-owned registrations', async () => {
   expect(await observe()).toEqual(baseline)
-  expect(new Set(SCREEN_APP_IDS).size).toBe(17)
+  expect(new Set(SCREEN_APP_IDS).size).toBe(18)
   expect(FEATURES.map(x => x.id)).toEqual(baseline.features.map(x => x.id))
   expect(SCREEN_APP_DEFINITIONS).toEqual(baseline.definitions)
   expect(APP_REGISTRY).toBe(launches)

@@ -1,4 +1,5 @@
 import { itemWindow, rendererSeek } from '../../../../shared/contracts/media/effectiveSession.mjs';
+import { formatOf } from '../../../../shared/contracts/media/itemFormat.mjs';
 import { useClipDetails } from './hooks/useClipDetails.js';
 import { createClipPrebuffer, isOwnFileVideo } from './lib/clipPrebuffer.js';
 import { fetchMediaInfo } from './lib/api.js';
@@ -162,12 +163,14 @@ async function resolveQueueCommand(contentId, { clearRest, containerAware = fals
   return { info };
 }
 
-/** What a hand-off already says about its item (title, thumbnail), before any fetch. */
+/** What a hand-off already says about its item (title, thumbnail, what it is), before any fetch. */
 function handoffInfo(payload, contentId) {
   const item = payload.item && typeof payload.item === 'object' ? payload.item : {};
   const title = [item.title, payload.title].find(v => typeof v === 'string' && v.trim());
   const thumbnail = [item.thumbnail, item.image, payload.thumbnail].find(v => typeof v === 'string' && v.trim());
-  return { contentId, ...(title ? { title } : {}), ...(thumbnail ? { thumbnail } : {}) };
+  const format = item.format ?? payload.format;
+  const type = item.type ?? item.metadata?.type;
+  return { contentId, ...(title ? { title } : {}), ...(thumbnail ? { thumbnail } : {}), ...(format ? { format } : {}), ...(type ? { type } : {}) };
 }
 
 const entryGuidCache = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
@@ -2946,7 +2949,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
   }, [props.onOpenPlaybackQuality]);
   const applyQualityToCurrent = useCallback((quality, { reason = 'manual-quality', target } = {}) => {
     const item = { ...effectiveMeta, contentId: effectiveMeta.contentId ?? effectiveMeta.assetId,
-      format: effectiveMeta.format ?? 'video' };
+      format: formatOf(effectiveMeta) };
     const ownedQueue = queueSnapshot.items.length ? queueSnapshot : {
       items: [{ ...item, queueItemId: currentMediaGuid, priority: 'queue' }], currentIndex: 0,
       upNextCount: 0, executionOrder: [currentMediaGuid],
@@ -3415,7 +3418,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
       }
       // Only a native video or audio renderer applies a rate: a readalong or
       // singalong scroller, an image, an app or an embed would ignore it.
-      if (!hasNativePlaybackRenderer(format ?? mediaType ?? 'video')) {
+      if (!hasNativePlaybackRenderer(format ?? mediaType ?? formatOf(effectiveMeta))) {
         playbackLog('remote-rate-refused', { reason: 'renderer', format: format ?? mediaType ?? null, value: payload.value }, { level: 'info' });
         return fail('RATE_UNSUPPORTED', "Playback speed can't change for this item");
       }

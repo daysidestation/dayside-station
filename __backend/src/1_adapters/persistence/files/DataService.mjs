@@ -28,7 +28,7 @@ import {
   fileExists,
   fileSignature,
   loadYamlFromPath,
-  readYamlFromPath,
+  readYamlFromPathCached,
   saveYamlToPath,
   saveYamlToPathAtomic,
   getStats,
@@ -75,9 +75,11 @@ const writeYamlFile = (absolutePath, data) => {
 
 const safeStatSync = (p) => getStats(p);
 
+// Accounts, sessions and access rules are read at every request; parsing the
+// sessions again each time held up the server (event-loop stall, 2026-12-30).
 function readStrictYamlEntry(fullPath) {
   try {
-    return { found: true, value: readYamlFromPath(fullPath) };
+    return { found: true, value: readYamlFromPathCached(fullPath) };
   } catch (error) {
     if (error?.code === 'ENOENT') return { found: false, value: null };
     throw error;

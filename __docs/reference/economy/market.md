@@ -379,7 +379,7 @@ ledger only when the market abstains.
 |---|---|---|
 | `null` | abstains: the market config is invalid, the market is not `live`, or the session is unpaid and `market.arcade.unpaid: allow` | yes |
 | `{ grantedMs: 0, grantRef: 'unpaid' }` | no paid time on this device (`unpaid: stop`): the game is stopped | no |
-| `{ grantedMs: null }` | unlimited: an admin, family time, or a self-metered grant | no |
+| `{ grantedMs: null }` | unlimited: a parent (by the household's member list, see [Identity](#identity-intents-and-the-reader)), family time, or a self-metered grant | no |
 | `{ grantedMs: <ms> }` | the sitting's ceiling for this session | no |
 | throws (the market store cannot be read, a report is refused) | a failure, not abstention: the arcade skips this check (`arcade.budget.grant_unavailable`) and asks again on the next one | no |
 
@@ -422,7 +422,11 @@ intent per person; `identity.intent_ttl_ms` (fallback 60 s).
 Parents act with a confirmed `identify` intent opened for that parent by name
 (`parentIntentId`, good for 10 minutes); an identify-anyone intent is never a
 parent's proof, and a parent scan elsewhere proves nothing. Parents are
-`market.parents` or, by fallback, the fitness `users.admin` list. A child may
+`market.parents` or, by fallback, the fitness `users.admin` list. That list decides
+who may act as a parent at the bank, who gets no printed statement, and who is left
+out of the children's lists. It does not decide whose arcade play is unlimited: that
+is the household's answer ([who counts as a parent](../iam/README.md#starting-a-game-for-someone-else)),
+the same as for the play hours and the meter. A child may
 open only the kid actions (cash-in is opened by `/parent/cash-in`, which stamps
 the parent on the intent server-side). Two scans of one intent run it once.
 Bare HTTP calls cannot move value; `POST grants` bills only the confirmed

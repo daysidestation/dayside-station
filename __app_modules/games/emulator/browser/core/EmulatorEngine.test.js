@@ -701,9 +701,10 @@ it('rejects a late boot after destruction and pauses the abandoned instance', as
   let resolve;
   const pending = new Promise(done => { resolve = done; });
   const instance = makeFakeInstance();
-  const engine = createEmulatorEngine({ load: () => pending, win: makeFakeWin() });
+  const load = vi.fn(() => pending);
+  const engine = createEmulatorEngine({ load, win: makeFakeWin() });
   const boot = engine.boot({ mount: '#m', romUrl: 'old-rom', pathtodata: '/engine/' });
-  await Promise.resolve(); engine.destroy(); resolve(instance);
+  await vi.waitFor(() => expect(load).toHaveBeenCalled()); engine.destroy(); resolve(instance);
   await expect(boot).rejects.toThrow(/cancel/i);
   expect(engine.isReady()).toBe(false); expect(instance.pause).toHaveBeenCalled();
 });

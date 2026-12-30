@@ -3,6 +3,7 @@ import { FilesystemEmulatorCheckpointRepository } from './FilesystemEmulatorChec
 import { assertLegacySaveWritable, withEmulatorSaveLock } from './emulatorSaveLock.mjs';
 import {
   fileExists,
+  getFileStats,
   getStats,
   listDirs,
   readDirectory,
@@ -82,6 +83,16 @@ export class FilesystemEmulatorSaveRepository extends IEmulatorSaveRepository {
       assertLegacySaveWritable(this.#emulationDir, key);
       return removeFileAsync(target, { force: true });
     });
+  }
+
+  describeUnversioned(key) {
+    const describe = (file) => {
+      try {
+        const { size, mtime } = getFileStats(file);
+        return { bytes: size, writtenAt: mtime.toISOString() };
+      } catch (err) { if (err.code === 'ENOENT') return null; throw err; }
+    };
+    return { snapshot: describe(this.#statePath({ ...key, slot: 'auto' })), battery: describe(this.#savePath(key)) };
   }
 
   async #materialize(artifact) {

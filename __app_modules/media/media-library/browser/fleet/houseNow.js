@@ -2,6 +2,7 @@
 // button all read it from here, so they tell one story.
 import { isPlayerOfAnother, isScreenItself } from '../../../../../shared/contracts/device-activity/registry.mjs';
 import { activityTitle } from '../../../../../shared/contracts/device-activity/title.mjs';
+import { isGame } from '../cast/gameTargets.js';
 import { readableTitle } from '../household/householdModel.js';
 
 const ACTIVE = new Set(['playing', 'paused', 'buffering', 'stalled']);
@@ -21,6 +22,17 @@ export function playingItem(snap, activity) {
   const read = activity && activity.revision !== 0 && activity.contactOnly !== true;
   if (read && !item) return null;
   return item && reported?.contentId === item.contentId ? { ...reported, ...item } : item ?? reported;
+}
+
+/**
+ * The game a device has on, or null. `activityId` is null when the device tells no activity of it.
+ * @returns {{ title: string, activityId: string|null, contentId: string|null }|null}
+ */
+export function gameOn(activity, entry) {
+  const row = shownActivities(activity).find(({ schema }) => schema === 'game.session');
+  if (row) return { title: activityTitle(row), activityId: row.id, contentId: row.payload.gameId ?? null };
+  const item = entry?.offline ? null : entry?.snapshot?.currentItem;
+  return isGame(item) ? { title: readableTitle(item), activityId: null, contentId: item.contentId ?? null } : null;
 }
 
 /** A document is open and its player only holds it, so the "paused" it reports is not the device's. */

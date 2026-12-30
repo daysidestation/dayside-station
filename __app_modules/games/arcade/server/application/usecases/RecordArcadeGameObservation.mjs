@@ -16,9 +16,18 @@ import { ArcadeGameSessionState } from "../../domain/value-objects/ArcadeGameSes
  * value, which keeps this use case free of "is it really gone?" heuristics.
  */
 export class RecordArcadeGameObservation {
-  #sessions; #announcer; #newSessionId; #trustedGapMs; #logger;
+  #sessions; #announcer; #newSessionId; #trustedGapMs; #startFor; #onStartFailed; #onClosed; #onSeen; #logger;
 
-  constructor({ sessions, announcer = null, newSessionId, trustedGapMs, logger = console }) {
+  /**
+   * @param {Function} [deps.startFor] ({deviceId, surface, contentId, loadId}) -> {startedBy, player} | null:
+   *   who started this game there, as the server recorded it. `startedBy` null: somebody unknown did.
+   * @param {Function} [deps.onStartFailed] ({deviceId, contentId, code}) -> void|Promise: a game did not start there.
+   *   `code` is one of `gameStartFailures.mjs`.
+   * @param {Function} [deps.onClosed] ({deviceId, sendId, why}) -> void|Promise: a game that was sent there was
+   *   closed. `why` is one of `gameCloseReasons.mjs`.
+   * @param {Function} [deps.onSeen] ({deviceId, contentId, at}) -> void: that screen shows this game, at that time (ms).
+   */
+  constructor({ sessions, announcer = null, newSessionId, trustedGapMs, startFor = () => null, onStartFailed = () => {}, onClosed = () => {}, onSeen = () => {}, logger = console }) {
     if (!sessions) throw new Error('RecordArcadeGameObservation requires a sessions repository');
     if (typeof newSessionId !== 'function') throw new Error('RecordArcadeGameObservation requires newSessionId()');
     if (!Number.isFinite(trustedGapMs) || trustedGapMs <= 0) {
@@ -28,6 +37,10 @@ export class RecordArcadeGameObservation {
     this.#announcer = announcer;
     this.#newSessionId = newSessionId;
     this.#trustedGapMs = trustedGapMs;
+    this.#startFor = startFor;
+    this.#onStartFailed = onStartFailed;
+    this.#onClosed = onClosed;
+    this.#onSeen = onSeen;
     this.#logger = logger;
   }
 
@@ -35,14 +48,16 @@ export class RecordArcadeGameObservation {
    * @param {Object} input
    * @param {string} input.deviceId
    * @param {string} input.surface        Kind of play surface, never a vendor name.
-   * @param {string|null} [input.userId]  Who the time belongs to.
+   * @param {string|null} [input.userId]  Who the surface says is playing. They pay only when no start is on record.
    * @param {string|null} [input.grantRef] The authorisation this play is charged against.
-   * @param {Object} input.observation    { state, observedAt, confidenceMs, content }
+   * @param {Object} input.observation    { state, observedAt, confidenceMs, content }, and `failure: { code }`
+   *   beside `loaded: false` when a game did not start: it opens no session and bills nothing. `closed: { sendId, why }`
+   *   beside `loaded: false` when a game that was sent there was closed, and not merely reloaded.
    */
   async execute({ deviceId, surface, userId = null, grantRef = null, observation }) {
     const {
       state, observedAt, confidenceMs = 0, content = null,
-      loadId = null, loadedAt = null, controllers = null,
+      loadId = null, loadedAt = null, controllers = null, failure = null, closed = null,
     } = observation || {};
     // Compatibility for the original observation shape. New producers must say
     // whether a game is loaded; an identified game was necessarily loaded.
@@ -58,6 +73,14 @@ export class RecordArcadeGameObservation {
       (loadId && session.loadId && loadId !== session.loadId)
       || (!loadId && !session.loadId && nowPlayingId && openContentId && nowPlayingId !== openContentId)
     ));
+
+    // Word of an earlier load that is gone, late because the server could not be reached then: it says nothing of
+    // the load that is there now.
+    if (loaded === false && session?.loadedAt && loadedAt && Date.parse(session.loadedAt) !== Date.parse(loadedAt)) {
+      if (closed) await this.#closed({ deviceId, sendId: closed.sendId, why: closed.why });
+      return { ...result, session };
+    }
+    if (loaded === true && nowPlayingId) this.#seen({ deviceId, contentId: nowPlayingId, at: Date.parse(observedAt) });
 
     // Nothing is loaded any more, or a different game is: the old session is
     // over. Content identity changing is a real end plus a real start, so time
@@ -80,6 +103,13 @@ export class RecordArcadeGameObservation {
       session = null;
     }
 
+    if (loaded === false && closed) await this.#closed({ deviceId, sendId: closed.sendId, why: closed.why });
+
+    if (loaded === false && failure) {
+      await this.#startFailed({ deviceId, contentId: nowPlayingId, code: failure.code });
+      return result;
+    }
+
     // An unknown play state can neither open nor bill a session. It remains
     // inert while load state is also unknown, but a definitive unload or load
     // switch above still closes the old session.
@@ -96,13 +126,23 @@ export class RecordArcadeGameObservation {
       // Only a confirmed PLAYING observation may open a session (FR-1): a game
       // that is merely loaded, or paused at a menu, has not started.
       if (state !== ArcadeGameSessionState.PLAYING || loaded !== true) return result;
+      const id = this.#newSessionId();
       session = ArcadeGameSession.open({
-        id: this.#newSessionId(), deviceId, surface, userId, content, loadId, loadedAt, grantRef,
-        trustedGapMs: this.#trustedGapMs,
+        id, deviceId, surface, content, loadId, loadedAt, grantRef, trustedGapMs: this.#trustedGapMs,
+        ...await this.#paidBefore({ deviceId, loadId, loadedAt })
+          ?? this.#whoPays({ sessionId: id, deviceId, surface, contentId: nowPlayingId, loadId, userId }),
       });
     } else {
       const contentAttribution = session.attributeContent(content);
-      const userAttribution = session.attributeUser(userId);
+      // Asked again while nobody pays: once the title is known, or when the surface names a player.
+      const { userId: payer, participants } = !session.userId && (contentAttribution.attributed || userId)
+        ? this.#whoPays({
+          sessionId: contentAttribution.attributed ? session.id : null, deviceId, surface,
+          contentId: session.content?.contentId ?? null, loadId: session.loadId ?? loadId, userId,
+        })
+        : { userId: null, participants: [] };
+      const userAttribution = session.attributeUser(payer);
+      participants.forEach((person) => session.addParticipant(person));
       const loadAttribution = session.attributeLoad({ loadId, loadedAt });
       if (contentAttribution.attributed || userAttribution.attributed || loadAttribution.attributed) {
         this.#logger.info?.('arcade.session.attributed', {
@@ -121,7 +161,7 @@ export class RecordArcadeGameObservation {
 
     if (folded.started) {
       this.#logger.info?.('arcade.session.started', {
-        sessionId: session.id, deviceId, surface, userId,
+        sessionId: session.id, deviceId, surface, userId: session.userId,
         contentId: nowPlayingId, grantRef, startedAt: session.startedAt,
         confidenceMs: session.confidenceMs,
       });
@@ -141,6 +181,50 @@ export class RecordArcadeGameObservation {
     }
 
     return result;
+  }
+
+  /** Whoever listens must not cost the page its answer. */
+  async #startFailed(failed) {
+    this.#logger.warn?.('arcade.game.start_failed', failed);
+    try { await this.#onStartFailed(failed); }
+    catch (error) { this.#logger.warn?.('arcade.game.start_failed_unheard', { ...failed, error: error.message }); }
+  }
+
+  #seen(shown) {
+    try { this.#onSeen(shown); }
+    catch (error) { this.#logger.warn?.('arcade.game.seen_unheard', { ...shown, error: error.message }); }
+  }
+
+  async #closed(closed) {
+    this.#logger.info?.('arcade.game.closed', closed);
+    try { await this.#onClosed(closed); }
+    catch (error) { this.#logger.warn?.('arcade.game.close_unheard', { ...closed, error: error.message }); }
+  }
+
+  /**
+   * A session closed while its game ran on (a restart, a long blind spot) goes on under the same payer. It is the
+   * same load when id and time both match: a page counts its launches from one again after a reload.
+   */
+  async #paidBefore({ deviceId, loadId, loadedAt }) {
+    if (!loadId || !loadedAt) return null;
+    const last = await this.#sessions.findCurrentForDevice(deviceId);
+    if (!last?.userId || last.loadId !== loadId || Date.parse(last.loadedAt) !== Date.parse(loadedAt)) return null;
+    return { userId: last.userId, participants: last.participants };
+  }
+
+  /**
+   * Whoever started the game pays, by the server's own record; the surface's word counts only without one.
+   * A start by somebody unknown is charged to nobody, and logged when `sessionId` is given. So is a game not yet
+   * known, whoever the surface names: a payer never changes, and the record may name another once it is.
+   */
+  #whoPays({ sessionId, deviceId, surface, contentId, loadId, userId }) {
+    if (!contentId) return { userId: null, participants: [] };
+    const start = this.#startFor({ deviceId, surface, contentId, loadId });
+    if (!start) return { userId, participants: [] };
+    if (!start.startedBy && sessionId) {
+      this.#logger.info?.('arcade.session.payer_unknown', { sessionId, deviceId, contentId });
+    }
+    return { userId: start.startedBy, participants: start.player ? [start.player] : [] };
   }
 
   async #announce(kind, session, observation) {

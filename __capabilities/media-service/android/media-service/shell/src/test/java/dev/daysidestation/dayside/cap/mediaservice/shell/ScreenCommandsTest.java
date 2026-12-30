@@ -106,6 +106,8 @@ public class ScreenCommandsTest {
 
     @Test public void aCommandsLineSaysWhatTheScreenAnswered() throws Exception {
         assertEquals("", ScreenPlayer.commandLine(new JSONObject("{\"ok\":true,\"status\":200,\"accepted\":true}"), "Office"));
+        assertEquals("The save is still there", ScreenPlayer.commandLine(
+                new JSONObject("{\"ok\":true,\"status\":200,\"accepted\":true,\"note\":\"The save is still there\"}"), "Office"));
         assertEquals("Not confirmed by Office", ScreenPlayer.commandLine(
                 new JSONObject("{\"ok\":true,\"status\":502,\"accepted\":false,\"code\":\"DEVICE_REFUSED\"}"), "Office"));
         assertEquals("Office is off", ScreenPlayer.commandLine(

@@ -127,6 +127,22 @@ describe('Player: remote playback rate', () => {
     expect(events).toEqual([expect.objectContaining({ name: 'command-handler-error', code: 'RATE_UNSUPPORTED', error: "Playback speed can't change for this item" })]);
   });
 
+  // A moved game swaps in before /play answers: it is a game from the first frame.
+  it.each([
+    ['its format', { contentId: 'x:1', item: { format: 'game' } }],
+    ['its type', { contentId: 'x:2', item: { type: 'game' } }],
+    ['its id alone', { contentId: 'retroarch:gb/sample-usa' }],
+  ])('a game moved here is a game by %s, before anything is fetched', async (_name, payload) => {
+    const ref = React.createRef();
+    render(<Player ref={ref} play={fresh(6)} clear={() => {}} />);
+    await waitFor(() => expect(state.frame).toBeTruthy());
+    act(() => { getPlayerQueueOpRegistry().dispatch({ op: 'play-now', moveId: 'move-1', startSeconds: '0', ...payload }); });
+    await waitFor(() => expect(state.frame.contentId).toBe(payload.contentId));
+    expect(ref.current.getQueueSnapshot().items.find(item => item.contentId === payload.contentId).format).toBe('game');
+    setRate(1.5);
+    expect(events).toEqual([expect.objectContaining({ code: 'RATE_UNSUPPORTED' })]);
+  });
+
   it('refuses a rate off the contract (a bad value never reaches the element)', async () => {
     const ref = React.createRef();
     const item = fresh(2);

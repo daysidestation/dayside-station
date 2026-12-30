@@ -30,6 +30,12 @@ describe.each(IMPLEMENTATIONS)('controller conformance: %s', (_name, make) => {
     expect(snap.config).toHaveProperty('volume');
   });
 
+  it('a game known by its id queues as a game', () => {
+    const c = make();
+    c.queue.add({ contentId: 'retroarch:gb/sample-usa', title: 'Sample' });
+    expect(c.getSnapshot().queue.items.at(-1).format).toBe('game');
+  });
+
   it('subscribe fires on queue mutation and returns an unsubscriber', () => {
     const c = make();
     const sub = vi.fn();

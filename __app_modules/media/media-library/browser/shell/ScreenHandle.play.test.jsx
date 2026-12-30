@@ -113,6 +113,19 @@ describe('ScreenHandle follows a PLAY to a screen (addendum item 1)', () => {
 });
 
 describe('ScreenHandle says why a start failed, with a way out (addendum item 3)', () => {
+  it('a refusal that another try cannot change has no Retry', () => {
+    mount(record({ phase: 'failed', status: 'failed', failedStep: 'load', code: 'UNSUPPORTED', said: 'Cannot run Game Boy games' }));
+    expect(screen.getByText(/Cannot run Game Boy games/)).toBeInTheDocument();
+    expect(screen.queryByTestId('screen-handle-retry')).toBeNull();
+    expect(screen.getByTestId('screen-handle-dismiss')).toBeInTheDocument();
+  });
+
+  it('a refusal that somebody can lift has Retry', () => {
+    mount(record({ phase: 'failed', status: 'failed', failedStep: 'load', code: 'PLAY_TIME_NEEDED', said: 'No game time on this screen yet' }));
+    fireEvent.click(screen.getByTestId('screen-handle-retry'));
+    expect(ctx.retry).toHaveBeenCalledWith('a1');
+  });
+
   it('"<screen> didn\'t start" with the reason, Retry and Play here', () => {
     mount(record({ phase: 'not-sent', status: 'failed', failedStep: 'power' }));
     expect(screen.getByTestId('screen-handle-state')).toHaveTextContent("Office Screen didn't start · The TV did not turn on");

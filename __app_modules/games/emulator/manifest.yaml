@@ -23,6 +23,28 @@ experiences:
         - remote
       requires: []
       optional: []
+  - id: game
+    label: Game
+    feature: emulator
+    launch:
+      data: self
+      placeholder:
+        file: ./browser/screen/ScreenGameShape.jsx
+        exported: ScreenGameShape
+      key: game
+      order: 15
+      browserOrder: 16
+      appContainer: true
+      param:
+        name: game
+      entry:
+        file: ./browser/screen.mjs
+        exported: ScreenGame
+      modes:
+        - standalone
+        - remote
+      requires: []
+      optional: []
 features:
   - order: 15
     id: emulator

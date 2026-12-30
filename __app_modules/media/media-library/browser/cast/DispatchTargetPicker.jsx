@@ -261,12 +261,12 @@ function Note({ testId, children, tone = 'plain' }) {
   );
 }
 
-export function DispatchTargetPicker({ source, onComplete, autoFocus = true, verb = 'Cast', intent = 'dispatch', heading = null, why: givenWhy = null }) {
+export function DispatchTargetPicker({ source, onComplete, autoFocus = true, verb = 'Cast', intent = 'dispatch', heading = null, sendTo = null, why: givenWhy = null }) {
   const {
     devices, audioOutputs, audioOutputsDisabled, kind, selected, aimed, multi, mode, asksKeepOrStop, canSubmit, localPlaying, moveUnavailable, dispatchError,
     usualIds, here, pendingId, why: learnedWhy, localNow, canTop,
     select, toggleMulti, setMode, submit, playHere, confirmReplace,
-  } = useDispatchTargetPicker({ source, onComplete, intent });
+  } = useDispatchTargetPicker({ source, onComplete, intent, sendTo });
   // The reason this list was opened for, when whoever opened it had one.
   const why = givenWhy ?? learnedWhy;
 
@@ -294,7 +294,9 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
   const showsStopSwitch = (hasMoveSnapshot || asksKeepOrStop) && pickable.length > 0 && !isDestination && !source?.brief;
   const moveNeedsOne = hasMoveSnapshot && multi && mode === 'transfer' && selectedDevices.length > 1;
   const ctaLabel = isDestination ? `Set destination: ${targetLabel}` : `${verbOn(verb)} ${targetLabel}`;
-  const hasFooter = pickable.length > 1 || multi;
+  // A game opens on one screen.
+  const offersSeveral = pickable.length > 1 && kind !== 'game';
+  const hasFooter = offersSeveral || multi;
   const usualOrChosen = new Set([...selected, ...aimIds, ...usualIds, ...(pendingId ? [pendingId] : [])]);
   const speakersAutoOpen = audioOutputs.some((d) => usualOrChosen.has(d.id) || usualOrChosen.has(d.fleetId));
 
@@ -304,7 +306,7 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
       {why && !hasMoveSnapshot && !isDestination && <Note testId="picker-why">{why}</Note>}
       {pickable.length === 0 && (
         <div data-testid="picker-no-devices" className="cast-picker__empty">
-          {isDestination ? 'No other screens are available.' : 'No screens are available.'}
+          {isDestination ? 'No other screens are available.' : kind === 'game' ? 'No screen here runs this game.' : 'No screens are available.'}
         </div>
       )}
       <div className="cast-picker__list" role="group" aria-label="Screens">
@@ -397,7 +399,7 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
       {dispatchError && <Note testId="picker-dispatch-failed" tone="error">{dispatchError}</Note>}
       {hasFooter && (
         <div className="cast-picker__footer">
-          {pickable.length > 1 && (
+          {offersSeveral && (
             <PlainButton
               data-testid="picker-multi-toggle"
               className="cast-picker__multi"

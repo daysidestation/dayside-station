@@ -7,6 +7,7 @@ import { createEmulatorRouter } from "./emulator.mjs";
 import { buildCatalog, resolveGameRules } from "../application/EmulatorCatalog.mjs";
 import { EmulatorLibraryService } from "../application/EmulatorLibraryService.mjs";
 import { EmulatorAccessPolicy, createPlayerVerification } from "../application/EmulatorAccessPolicy.mjs";
+import { createSentGames } from "../application/sentGames.mjs";
 import { createHmac } from 'node:crypto';
 import { createRomTickets as makeTickets } from "../application/romTickets.mjs";
 
@@ -120,12 +121,15 @@ function makeApp(overrides = {}) {
 
   // Who is calling. Default: the garage screen, with every player's
   // fingerprint freshly verified there — the Fitness arcade as it plays today.
-  const { caller = { screen: 'garage-tv' }, verified = () => true, ...depOverrides } = routerOverrides;
+  const { caller = { screen: 'garage-tv' }, verified = () => true, sentGames = null, mayStartFor, fromHome = () => true, ...depOverrides } = routerOverrides;
   const verification = { isVerified: (u) => verified(u), recordPlay: vi.fn(), recordScan: vi.fn() };
   const access = new EmulatorAccessPolicy({
     verification,
     effectScreens: () => ['garage-tv'],
     identityScreens: () => ['garage-tv'],
+    sentGames,
+    mayStartFor,
+    fromHome,
   });
   const deps = {
     logger: NOOP_LOGGER,
@@ -138,7 +142,9 @@ function makeApp(overrides = {}) {
   const app = express();
   app.use((req, _res, next) => {
     if (caller?.user) req.user = { sub: caller.user };
+    if (caller?.openAtHome) req.openAtHome = true;
     if (caller?.screen) req.screen = { id: caller.screen };
+    if (caller?.device) Object.assign(req, { deviceId: caller.device, deviceIdSource: 'header' });
     next();
   });
   app.use('/api/v1/emulator', createEmulatorRouter(deps));
@@ -165,6 +171,43 @@ describe('createEmulatorRouter', () => {
       const { app } = makeApp({ loadConfig: () => ({ ...makeCfg(), input: null }) });
       const res = await request(app).get('/api/v1/emulator/input/report-decoders');
       expect(res.body).toEqual({ decoders: [] });
+    });
+  });
+
+  describe('GET /games/:system/:gameId/players', () => {
+    const url = '/api/v1/emulator/games/gb/example-quest/players';
+    const answer = { saveMode: 'battery', savesHere: true, ownedBy: null, mayJustPlay: true,
+      players: [{ id: 'child-a', name: 'Child A', avatar: { kind: 'user-avatar', userId: 'child-a' }, mine: true, lastPlayedAt: null, lastDevice: null, has: null }],
+      mayStartNewFor: [{ id: 'child-a', name: 'Child A', avatar: { kind: 'user-avatar', userId: 'child-a' } }] };
+    const ask = (caller, execute = vi.fn(async () => answer)) => ({ execute, response: request(makeApp({ caller, startablePlayers: { execute } }).app).get(url) });
+
+    it('answers a signed-in person for themselves, with the pictures as addresses', async () => {
+      const { execute, response } = ask({ user: 'child-a' });
+      const { status, body, headers } = await response;
+      expect(status).toBe(200);
+      expect(execute).toHaveBeenCalledWith({ senderId: 'child-a', atHome: false, system: 'gb', gameId: 'example-quest' });
+      expect(headers['cache-control']).toContain('no-store');
+      const avatar = '/api/v1/static/users/child-a';
+      expect(body).toEqual({ ...answer, players: [{ ...answer.players[0], avatar }], mayStartNewFor: [{ ...answer.mayStartNewFor[0], avatar }] });
+    });
+
+    it.each([['nobody', null], ['a screen without a person', { screen: 'garage-tv' }], ['nobody at home', { openAtHome: true }]])('answers %s, and refuses nobody for not being signed in', async (_who, caller) => {
+      const { execute, response } = ask(caller);
+      expect((await response).status).toBe(200);
+      expect(execute).toHaveBeenCalledWith({ senderId: null, atHome: caller?.openAtHome === true, system: 'gb', gameId: 'example-quest' });
+    });
+
+    it('a game that is not there is 404, a name that is no id 400', async () => {
+      const missing = vi.fn(async () => { throw Object.assign(new Error('Unknown emulator game'), { code: 'ENOENT' }); });
+      expect(await ask({ user: 'child-a' }, missing).response).toMatchObject({ status: 404, body: { error: 'not found' } });
+      const { app } = makeApp({ caller: { user: 'child-a' }, startablePlayers: { execute: missing } });
+      expect((await request(app).get('/api/v1/emulator/games/gb/bad$name/players')).status).toBe(400);
+    });
+
+    it('says so when the members cannot be read, and never answers with an empty list', async () => {
+      const unread = vi.fn(async () => { throw Object.assign(new Error('unread'), { code: 'EMEMBERSUNAVAILABLE' }); });
+      expect(await ask({ user: 'child-a' }, unread).response).toMatchObject({ status: 503,
+        body: { ok: false, code: 'unavailable', error: 'Whose game you may start cannot be read just now' } });
     });
   });
 
@@ -727,7 +770,7 @@ describe('createEmulatorRouter', () => {
       const { app } = makeApp({ caller: null, romTickets: tickets() });
       const res = await request(app).get('/api/v1/emulator/library');
       expect(res.status).toBe(200);
-      expect(res.body.viewer).toEqual({ userId: null, screen: null, admitted: false });
+      expect(res.body.viewer).toEqual({ userId: null, screen: null, admitted: false, sent: null, names: {} });
       expect(res.body.games[0].romUrl).toBe('/api/v1/emulator/rom/gb/example-quest');
     });
 
@@ -735,7 +778,7 @@ describe('createEmulatorRouter', () => {
       const romTickets = tickets();
       const { app } = makeApp({ romTickets });
       const lib = await request(app).get('/api/v1/emulator/library');
-      expect(lib.body.viewer).toEqual({ userId: null, screen: 'garage-tv', admitted: true });
+      expect(lib.body.viewer).toEqual({ userId: null, screen: 'garage-tv', admitted: true, sent: null, names: {} });
       const romUrl = lib.body.games[0].romUrl;
       expect(romUrl).toMatch(/^\/api\/v1\/emulator\/rom\/gb\/example-quest\?t=\d+\.[A-Za-z0-9_-]{43}$/);
       // EmulatorJS's own fetch: no header, no cookie.
@@ -821,8 +864,123 @@ describe('createEmulatorRouter', () => {
       const { app } = makeApp({ caller: { screen: 'livingroom-tv' } });
       const res = await request(app).put('/api/v1/emulator/save/gb/example-quest?user=user_5')
         .set('Content-Type', 'application/octet-stream').send(Buffer.from([1]));
-      expect(res.status).toBe(403);
-      expect(res.body.code).toBe('identity_not_verified');
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('game_not_sent');
+    });
+
+    describe('a game sent to a screen', () => {
+      const send = (rest = {}) => ({ sendId: 'send-1', screenId: 'office-tv', system: 'gb', gameId: 'example-quest',
+        catalogId: 'gb/example-quest-usa', player: 'child-a', startedBy: 'adult-a', start: 'resume', ...rest });
+      function house(...sends) {
+        const file = { grants: [] };
+        const sentGames = createSentGames({ store: { read: () => [], write: (grants) => { file.grants = structuredClone(grants); } } });
+        sends.forEach(sentGames.record);
+        const as = (caller, rest = {}) => makeApp({ caller, sentGames, verified: () => false, mayStartFor: (sender, player) => sender === 'adult-a' && player === 'child-a', ...rest });
+        return { as, file };
+      }
+      const put = (app, game, user) => request(app).put(`/api/v1/emulator/save/gb/${game}?user=${user}`)
+        .set('Content-Type', 'application/octet-stream').send(Buffer.from([1]));
+
+      it('the screen writes and reads that player\'s saves for that game', async () => {
+        const { app, verification } = house(send()).as({ screen: 'office-tv' });
+        expect((await put(app, 'example-quest', 'child-a')).status).toBe(200);
+        expect((await request(app).get('/api/v1/emulator/save/gb/example-quest?user=child-a')).body).toEqual(Buffer.from([1]));
+        expect(verification.recordPlay).not.toHaveBeenCalled();
+      });
+
+      it('refuses another game, player and screen, and a refusal leaves the stored grants alone', async () => {
+        const { as, file } = house(send());
+        const before = structuredClone(file.grants);
+        const { app, store } = as({ screen: 'office-tv' });
+        expect((await put(app, 'other-quest', 'child-a')).body.code).toBe('game_not_sent');
+        expect((await put(app, 'example-quest', 'child-b')).body.code).toBe('game_not_sent');
+        expect((await put(as({ screen: 'den-tv' }).app, 'example-quest', 'child-a')).body.code).toBe('game_not_sent');
+        expect((await request(app).get('/api/v1/emulator/save/gb/example-quest?user=child-b')).status).toBe(409);
+        expect(store.size).toBe(0);
+        expect(file.grants).toEqual(before);
+      });
+
+      it.each([[true, 'other-quest'], [false, 'example-quest']])('a refusal logs whether the screen was certain: %s', async (certain, game) => {
+        const logger = { warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() };
+        const { app } = house(send()).as({ screen: 'office-tv' }, { logger, fromHome: () => certain });
+        expect((await put(app, game, 'child-a')).status).toBe(409);
+        expect(logger.warn).toHaveBeenCalledWith('emulator.access.refused', expect.objectContaining({ screen: 'office-tv', screenCertain: certain }));
+      });
+
+      it('a parent writes their child\'s save, a sibling does not', async () => {
+        const { as } = house();
+        expect((await put(as({ user: 'adult-a' }).app, 'example-quest', 'child-a')).status).toBe(200);
+        expect((await put(as({ user: 'child-b' }).app, 'example-quest', 'child-a')).body.code).toBe('save_identity_mismatch');
+      });
+
+      it('the library tells each screen at home what was sent to it, whoever is signed in there', async () => {
+        const { as } = house(send(), send({ sendId: 'send-2', screenId: 'browser:one', player: null }));
+        const sentTo = async (caller) => (await request(as(caller).app).get('/api/v1/emulator/library')).body.viewer.sent;
+        expect(await sentTo({ screen: 'office-tv' })).toEqual({ sendId: 'send-1', system: 'gb', gameId: 'example-quest', player: 'child-a', startedBy: 'adult-a', start: 'resume' });
+        expect(await sentTo({ screen: 'den-tv' })).toBeNull();
+        expect(await sentTo({ user: 'adult-a', device: 'browser:one' })).toMatchObject({ sendId: 'send-2', player: null });
+        expect(await sentTo({ user: 'adult-b', device: 'browser:one' })).toMatchObject({ sendId: 'send-2' });
+        expect(await sentTo({ user: 'adult-b', device: 'den-tv' })).toBeNull();
+      });
+    });
+
+    describe('GET /games/:system/:gameId/start', () => {
+      const url = '/api/v1/emulator/games/gb/example-quest/start';
+      const closed = Object.assign(new Error('closed'), { status: 409, code: 'OUTSIDE_SCHEDULE', details: { opensAgain: 'today at 3:00 PM' } });
+      const send = { sendId: 'send-1', screenId: 'office-tv', system: 'gb', gameId: 'example-quest', catalogId: 'gb/example-quest-usa', player: 'child-a', startedBy: 'adult-a', start: 'resume' };
+
+      it('asks the start check for this game, for whoever makes the request', async () => {
+        const startCheck = vi.fn(async () => {});
+        const res = await request(makeApp({ caller: { screen: 'office-tv' }, startCheck }).app).get(url);
+        expect(res.body).toEqual({ allowed: true });
+        expect(res.headers['cache-control']).toBe('no-store');
+        expect(startCheck).toHaveBeenCalledWith(expect.objectContaining({ screen: { id: 'office-tv' } }), { contentId: 'arcade:gb/example-quest' });
+      });
+
+      it('says why not, and when games open again', async () => {
+        const refused = async (error) => (await request(makeApp({ caller: { screen: 'office-tv' }, startCheck: async () => { throw error; } }).app).get(url)).body;
+        expect(await refused(closed)).toEqual({ allowed: false, code: 'OUTSIDE_SCHEDULE', opensAgain: 'today at 3:00 PM' });
+        expect(await refused(Object.assign(new Error('x'), { status: 409, code: 'SCHEDULE_UNREADABLE' }))).toEqual({ allowed: false, code: 'SCHEDULE_UNREADABLE', opensAgain: null });
+      });
+
+      it('does not ask again for the game that was sent to this screen, until it is closed', async () => {
+        const sentGames = createSentGames();
+        sentGames.record(send);
+        const ask = async (caller, game = 'example-quest') => (await request(makeApp({ caller, sentGames, startCheck: async () => { throw closed; } }).app).get(url.replace('example-quest', game))).body.allowed;
+        expect(await ask({ screen: 'office-tv' })).toBe(true);
+        expect(await ask({ screen: 'office-tv' }, 'other-quest')).toBe(false);
+        expect(await ask({ screen: 'den-tv' })).toBe(false);
+        sentGames.close({ sendId: 'send-1', deviceId: 'office-tv', why: 'player' });
+        expect(await ask({ screen: 'office-tv' })).toBe(false);
+      });
+
+      it('a late send opens, whoever is signed in on the screen', async () => {
+        const sentGames = createSentGames();
+        sentGames.record(send);
+        const ask = async (fromHome) => (await request(makeApp({ caller: { user: 'child-b', device: 'fleet:office-tv' }, sentGames, fromHome: () => fromHome,
+          startCheck: async () => { throw closed; } }).app).get(url)).body.allowed;
+        expect([await ask(true), await ask(false)]).toEqual([true, false]);
+      });
+
+      it('a reload goes on with what was being played there', async () => {
+        const wasPlaying = vi.fn(async ({ deviceId, contentId }) => deviceId === 'office-tv' && contentId === 'arcade:gb/example-quest');
+        const ask = async (caller, game = 'example-quest') => (await request(makeApp({ caller, wasPlaying, startCheck: async () => { throw closed; } }).app)
+          .get(url.replace('example-quest', game))).body.allowed;
+        expect([await ask({ screen: 'office-tv' }), await ask({ user: 'child-b', device: 'fleet:office-tv' }), await ask({ screen: 'den-tv' }), await ask({ screen: 'office-tv' }, 'other-quest')])
+          .toEqual([true, true, false, false]);
+        await ask({ user: 'child-b', device: 'browser:one' });
+        expect(wasPlaying).toHaveBeenLastCalledWith({ deviceId: 'browser-one', contentId: 'arcade:gb/example-quest' });
+      });
+
+      it('answers no page the server does not know, and hides a fault', async () => {
+        const startCheck = vi.fn(async () => { throw new Error('disk on fire'); });
+        expect((await request(makeApp({ caller: null, startCheck }).app).get(url)).status).toBe(401);
+        expect((await request(makeApp({ startCheck }).app).get(url.replace('example-quest', 'bad$name'))).status).toBe(400);
+        expect(startCheck).not.toHaveBeenCalled();
+        const broken = await request(makeApp({ startCheck }).app).get(url);
+        expect(broken.status).toBe(500);
+        expect(JSON.stringify(broken.body)).not.toContain('fire');
+      });
     });
 
     it('checkpoints follow the same rule as saves', async () => {

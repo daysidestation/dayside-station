@@ -2,7 +2,9 @@ import { createEmulatorCheckpointRouter } from './emulatorCheckpoint.mjs';
 import { sendInternalError } from '#api/utils/internalError.mjs';
 import express from 'express';
 import { safeSegment } from '#system/utils/safePathSegment.mjs';
+import { playedGameId } from '#shared/contracts/media/itemFormat.mjs';
 import { splatPath } from '#api/utils/wildcard.mjs';
+import { presentPublicResources } from '#api/v1/presenters/publicResourceRefs.mjs';
 
 const NOOP_LOGGER = { warn() {}, info() {}, debug() {}, error() {} };
 const REFUSAL_TEXT = {
@@ -10,6 +12,7 @@ const REFUSAL_TEXT = {
   effects_not_granted: 'This screen does not run household effects',
   identity_required: 'Sign in to save progress',
   identity_not_verified: 'Scan a fingerprint to save as this player',
+  game_not_sent: 'To save here, send this game to this screen',
   save_identity_mismatch: 'You can only save your own progress',
   player_required: 'Which player is this?',
 };
@@ -75,6 +78,12 @@ function sendBinary(res, resource, { range, cache = true } = {}) {
  * @param {object}   [deps.logger]
  * @param {object} deps.emulatorResources  Endpoint-shaped application operations.
  * @param {object} deps.emulatorLibrary    Semantic public-library service.
+ * @param {object} [deps.startablePlayers] ListStartablePlayers: whose saved games the caller may start.
+ * @param {(req: object, start: {contentId: string}) => Promise<void>} [deps.startCheck] May this page open this game
+ *   by hand now? Rejects with { status: 403, code, details } (LaunchService). Absent: always.
+ * @param {(play: {deviceId: string, contentId: string}) => Promise<boolean>} [deps.wasPlaying] Was this game being
+ *   played on that screen a moment ago, and not ended? `deviceId` is the id the page meters with.
+ * @param {(memberId: string) => string|null} [deps.personName] The name people see for a member.
  * @param {function} [deps.publishBtPair]  ({ requestId, durationMs }) => void — broadcasts the bt.pair.request bus topic the garage bridge listens for. Default: warn no-op.
  * @param {function} [deps.makeRequestId]  () => string — injectable for deterministic tests. Default: incrementing counter.
  * @param {object} deps.access  EmulatorAccessPolicy: who may fetch ROMs, run effects and touch saves.
@@ -86,6 +95,10 @@ export function createEmulatorRouter({
   emulatorResources,
   emulatorLibrary,
   checkpointService,
+  startablePlayers = null,
+  startCheck = async () => {},
+  wasPlaying = async () => false,
+  personName = (id) => id,
   effectService = null,
   publishBtPair = () => { logger.warn('emulator.bt_pair.no_publisher', {}); },
   makeRequestId = (() => { let n = 0; return () => `btpair-${++n}`; })(),
@@ -101,7 +114,7 @@ export function createEmulatorRouter({
   function refuse(req, res, { status, code }, route, extra = {}) {
     const caller = access.callerOf(req);
     logger.warn('emulator.access.refused', {
-      route, code, status, user: caller.userId, screen: caller.screenId,
+      route, code, status, user: caller.userId, screen: caller.screenId, screenCertain: caller.screenCertain,
       deviceId: req.deviceId ?? null, deviceIdSource: req.deviceIdSource ?? null, ...extra,
     });
     return res.status(status).json({ ok: false, code, error: REFUSAL_TEXT[code] || code });
@@ -111,16 +124,18 @@ export function createEmulatorRouter({
   );
 
   // The player whose saves a request touches, decided here (see EmulatorAccessPolicy).
-  function saveUserFor(req, res, route, extra) {
+  function saveUserFor(req, res, route, game, extra = {}) {
     const caller = access.callerOf(req);
     const asked = req.query.user == null || req.query.user === '' ? null : String(req.query.user);
     if (asked !== null) {
       try { safeSegment(asked); } catch { res.status(400).json({ error: 'bad request', code: 'ECHECKPOINTINVALID' }); return null; }
     }
-    const verdict = access.saveUser(caller, asked);
-    if (!verdict.ok) { refuse(req, res, verdict, route, extra); return null; }
+    // The checkpoint routes read their body first: a save names the send it was played under.
+    const sendId = typeof req.body?.sendId === 'string' && req.body.sendId ? req.body.sendId : null;
+    const verdict = access.saveUser(caller, asked, game, { sendId });
+    if (!verdict.ok) { refuse(req, res, verdict, route, { ...game, ...extra }); return null; }
     try {
-      return { caller, user: safeSegment(verdict.user) };
+      return { caller, user: safeSegment(verdict.user), grant: verdict.grant, late: verdict.late };
     } catch {
       res.status(400).json({ error: 'bad request' });
       return null;
@@ -130,8 +145,11 @@ export function createEmulatorRouter({
   if (checkpointService) {
     router.use('/checkpoint', createEmulatorCheckpointRouter({
       service: checkpointService, logger,
-      resolveUser: (req, res) => saveUserFor(req, res, 'checkpoint', { path: req.path }),
-      notePlay: (caller, user) => access.notePlay(caller, user),
+      resolveUser: (req, res, game) => {
+        const who = saveUserFor(req, res, 'checkpoint', game, { path: req.path });
+        return who && { ...who, playedBy: access.playedBy(who) };
+      },
+      notePlay: (who, what) => access.notePlay(who, what),
     }));
   }
   router.use(express.json());
@@ -242,7 +260,10 @@ export function createEmulatorRouter({
       const consoles = (library.consoles || []).map((c) => (
         c.logo ? { ...c, logoUrl: `/api/v1/emulator/logo/${c.logo}` } : c
       ));
-      res.json({ ...library, consoles, games, viewer });
+      // Whom the page may have to name: the person in front of it, whose game was sent here, and who sent it.
+      const people = [viewer.userId, viewer.sent?.player, viewer.sent?.startedBy].filter(Boolean);
+      const names = Object.fromEntries(people.map((id) => [id, personName(id)]));
+      res.json({ ...library, consoles, games, viewer: { ...viewer, names } });
     } catch (err) {
       if (/unsafe path segment/.test(err.message)) return res.status(400).json({ error: 'bad request' });
       logger.error('emulator.library.error', { error: err.message });
@@ -449,7 +470,7 @@ export function createEmulatorRouter({
     }
     const who = saveUserFor(req, res, route, { system, gameId });
     if (!who) return null;
-    return { system, gameId, slot, user: who.user, caller: who.caller };
+    return { system, gameId, slot, user: who.user, who };
   }
 
   function readUserBlob(req, res, getResource) {
@@ -482,7 +503,7 @@ export function createEmulatorRouter({
         async *chunks() { yield body; },
       });
       await storeArtifact({ system, gameId, slot, user }, artifact);
-      access.notePlay(key.caller, user);
+      access.notePlay(key.who);
       res.json({ ok: true, bytes: artifact.size });
     } catch (err) {
       if (err.code === 'ECHECKPOINTREQUIRED') {
@@ -561,6 +582,69 @@ export function createEmulatorRouter({
       res.json({ users: emulatorResources.listSaveUsers({ system, gameId }) });
     } catch (err) {
       logger.error('emulator.saves.error', { system, gameId, error: err.message });
+      sendInternalError(res, { error: 'internal error' });
+    }
+  });
+
+  // ---- GET /games/:system/:gameId/start ------------------------------------
+  // May this page start this game now? A game that was sent here was checked when it was sent, and a page that was
+  // reloaded goes on with the play it was in: neither is a new start.
+  async function goesOn({ screenId, deviceId }, system, gameId) {
+    const id = screenId ?? deviceId;
+    if (!id) return false;
+    const { games } = emulatorLibrary.getLibrary();
+    const catalogId = games.find((game) => game.system === system && game.id === gameId)?.catalogId ?? null;
+    return wasPlaying({ deviceId: id.replace(/[^A-Za-z0-9_-]/g, '-'), contentId: playedGameId({ catalogId, system, id: gameId }) });
+  }
+  router.get('/games/:system/:gameId/start', requireAdmitted('start'), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    let system, gameId;
+    try {
+      system = safeSegment(req.params.system);
+      gameId = safeSegment(req.params.gameId);
+    } catch {
+      return res.status(400).json({ error: 'bad request' });
+    }
+    const caller = access.callerOf(req);
+    const { sent } = access.viewer(caller);
+    if (sent?.system === system && sent.gameId === gameId) return res.json({ allowed: true });
+    try {
+      await startCheck(req, { contentId: playedGameId({ system, id: gameId }) });
+      return res.json({ allowed: true });
+    } catch (err) {
+      if (err.status === 409 && err.code) {
+        const again = await goesOn(caller, system, gameId).catch((error) => {
+          logger.warn('emulator.start.last_play_unreadable', { system, gameId, error: error.message });
+          return false;
+        });
+        return res.json(again ? { allowed: true } : { allowed: false, code: err.code, opensAgain: err.details?.opensAgain ?? null });
+      }
+      logger.error('emulator.start.error', { system, gameId, error: err.message });
+      return sendInternalError(res, { error: 'internal error' });
+    }
+  });
+
+  // ---- GET /games/:system/:gameId/players ----------------------------------
+  // Whose saved game of this title the caller may start, and for whom they may begin a new one. Nobody is refused:
+  // someone who may start nobody's gets empty lists.
+  router.get('/games/:system/:gameId/players', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const { userId } = access.callerOf(req);
+    let system, gameId;
+    try {
+      system = safeSegment(req.params.system);
+      gameId = safeSegment(req.params.gameId);
+    } catch {
+      return res.status(400).json({ error: 'bad request' });
+    }
+    try {
+      res.json(presentPublicResources(await startablePlayers.execute({ senderId: userId, atHome: req.openAtHome === true, system, gameId })));
+    } catch (err) {
+      if (err.code === 'ENOENT') return res.status(404).json({ error: 'not found' });
+      if (err.code === 'EMEMBERSUNAVAILABLE') {
+        return res.status(503).json({ ok: false, code: 'unavailable', error: 'Whose game you may start cannot be read just now' });
+      }
+      logger.error('emulator.players.error', { system, gameId, error: err.message });
       sendInternalError(res, { error: 'internal error' });
     }
   });

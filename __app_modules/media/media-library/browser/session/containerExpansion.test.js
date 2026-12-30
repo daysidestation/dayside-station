@@ -89,6 +89,22 @@ describe('expandContainerInput', () => {
     expect(out[0].format).toBe('video');
   });
 
+  it('a console expands into games, never videos', async () => {
+    const fetchImpl = vi.fn(async () => ok({ items: [{ id: 'retroarch:gb/sample-usa', title: 'Sample', itemType: 'leaf', type: 'game' }] }));
+    const out = await expandContainerInput({ contentId: 'retroarch:gb', title: 'Handheld', itemType: 'container' }, { fetchImpl });
+    expect(out.map((i) => i.format)).toEqual(['game']);
+  });
+
+  it('a game known only by its id is a game, whatever format its container has', async () => {
+    const fetchImpl = vi.fn(async () => ok({ items: [
+      { id: 'retroarch:gb/sample-usa', title: 'Sample', itemType: 'leaf' },
+      { id: 'row-2', title: 'Other', itemType: 'leaf', mediaType: 'video', play: { contentId: 'retroarch:gb/other-usa' } },
+      { id: 'x:1', title: 'Clip', itemType: 'leaf' },
+    ] }));
+    const out = await expandContainerInput({ contentId: 'menu:mixed', title: 'Mixed', itemType: 'container', format: 'video' }, { fetchImpl });
+    expect(out.map((i) => i.format)).toEqual(['game', 'game', 'video']);
+  });
+
   it('expands a show whose seasons the list router wraps as themselves unless /expand is asked (defect 14)', async () => {
     const ep = (n) => ({ id: `plex:e${n}`, title: `Ep ${n}`, itemType: 'leaf', type: 'episode', play: { contentId: `plex:e${n}` } });
     const season = (n) => ({ id: `plex:s${n}`, title: `Season ${n}`, itemType: 'container', type: 'show', childCount: 2 });

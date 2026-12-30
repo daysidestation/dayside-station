@@ -23,6 +23,11 @@ export function freshLaunch() {
   return { action: 'fresh', persist: false, userId: null };
 }
 
+/** Boot fresh for a known person in a game that keeps nothing here: they play, and are the one it is counted for. */
+export function unsavedLaunch(userId) {
+  return { action: 'fresh', persist: false, userId };
+}
+
 /** Load an identified user's existing save → resume + persist. */
 export function loadLaunch(userId) {
   return { action: 'resume', persist: true, userId };
@@ -33,4 +38,4 @@ export function claimLaunch(userId) {
   return { action: 'fresh', persist: true, userId };
 }
 
-export default { SAVE_MODES, supportsSave, freshLaunch, loadLaunch, claimLaunch };
+export default { SAVE_MODES, supportsSave, freshLaunch, unsavedLaunch, loadLaunch, claimLaunch };

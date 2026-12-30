@@ -49,6 +49,7 @@ import { parseAutoplayParams, autoplayToAction, AUTOPLAY_ACTIONS } from '../../l
 import { getApp } from '../../lib/appRegistry.js';
 import { bindBackButton, enableGlobalKeyCapture } from '../../lib/kioskBridge.js';
 import getLogger from '../../lib/logging/Logger.js';
+import { reloadPage } from '../../lib/reloadGuard.js';
 import { useInitialActionGate } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
 import { useFleetDeviceIdentity } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
 import { resolveScreenDevice, screenName, startScreenAnnounce, routeScreenId, screenFrame, lockPageScroll, lockTouchZoom, ScreenPreviewFrame } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
@@ -445,7 +446,7 @@ function ScreenSurface({ screenId, configLoad, captureBack }) {
       getLogger().child({ component: 'ScreenRenderer', screenId }).warn('screen.rescue-reload', {
         inputHealthy, presses: RESCUE_PRESSES, windowMs: RESCUE_WINDOW_MS,
       });
-      window.location.reload();
+      void reloadPage();
     },
   }), [screenId, embedded]);
 

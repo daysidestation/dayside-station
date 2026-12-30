@@ -21,8 +21,14 @@ export function stepVolumeLevel(reading, direction) {
 }
 
 export class DeviceFleetControlService {
-  #devices; #configuration; #calls; #volumeBoosts; #scheduler; #boostTimers; #logger;
-  constructor({ devices, configuration, callControl, volumeBoosts = null, scheduler = null, logger = console }) {
+  #devices; #configuration; #calls; #volumeBoosts; #scheduler; #boostTimers; #logger; #activities; #sessions; #newCommandId;
+  /**
+   * @param {object} deps
+   * @param {{ savingControlsOf: (deviceId: string) => { activityId: string, action: string }[] }|null} [deps.activities]
+   * @param {object|null} [deps.sessions]  SessionControlService. With `activities`: what is on a screen is saved before it is turned off
+   */
+  constructor({ devices, configuration, callControl, volumeBoosts = null, scheduler = null, logger = console, activities = null, sessions = null, newCommandId }) {
+    this.#activities = activities; this.#sessions = sessions; this.#newCommandId = newCommandId;
     this.#devices = devices; this.#configuration = configuration; this.#calls = callControl;
     this.#volumeBoosts = volumeBoosts; this.#scheduler = scheduler;
     this.#boostTimers = new Map(); this.#logger = logger;
@@ -65,7 +71,19 @@ export class DeviceFleetControlService {
       await this.#calls.forceEnd(deviceId);
     }
     this.#logger.info?.('device.router.powerOff', { deviceId, display });
-    return { kind: 'ok', result: await device.powerOff(display) };
+    return { kind: 'ok', result: await this.#turnOff(deviceId, device, display) };
+  }
+  /** Off, once the screen has saved what it is asked to (a game), or has had its time for that (`saves`, SessionControlService). */
+  async #turnOff(deviceId, device, display) {
+    for (const control of this.#activities?.savingControlsOf(deviceId) ?? []) {
+      try {
+        const answer = await this.#sessions.activity(deviceId, { ...control, commandId: this.#newCommandId(), saves: true });
+        this.#logger[answer?.ok ? 'info' : 'warn']?.('device.router.powerOff.saved', { deviceId, action: control.action, ok: answer?.ok === true, code: answer?.code });
+      } catch (error) {
+        this.#logger.warn?.('device.router.powerOff.saved', { deviceId, action: control.action, ok: false, error: error?.message });
+      }
+    }
+    return device.powerOff(display);
   }
   /**
    * Power on when off, off when on, decided here from the device's own power
@@ -90,7 +108,7 @@ export class DeviceFleetControlService {
     }
     const action = on ? 'off' : 'on';
     this.#logger.info?.('device.router.toggle', { deviceId, display, action });
-    const result = on ? await device.powerOff(display) : await device.powerOn(display);
+    const result = on ? await this.#turnOff(deviceId, device, display) : await device.powerOn(display);
     return { kind: 'ok', result: { ...result, action } };
   }
   async reboot(deviceId) {

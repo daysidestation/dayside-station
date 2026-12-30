@@ -12,11 +12,16 @@
  * session is still deliberately open rather than abandoned by a crashed tab.
  *
  * Reporting is fire-and-forget. A meter that cannot be reached must never
- * interrupt a child's game, so every failure is swallowed after one log.
+ * interrupt a child's game, so every failure is swallowed after one log. Only
+ * the close of a sent game is said again until it is heard: until then anybody
+ * could open the game again on the sender's time.
  */
 
 const DEFAULT_HEARTBEAT_MS = 10_000;
 const SURFACE = 'browser-emulator';
+/** A close that was not heard is said again this often, for as long as the send could last (`PLAY_WINDOW_MS`). */
+const CLOSE_RETRY_MS = 10_000;
+const CLOSE_TRIES = (2 * 60 * 60 * 1000) / CLOSE_RETRY_MS;
 
 export function createArcadeGameSessionReporter({
   deviceId,
@@ -24,7 +29,9 @@ export function createArcadeGameSessionReporter({
   heartbeatMs = DEFAULT_HEARTBEAT_MS,
   setTimer = setInterval,
   clearTimer = clearInterval,
+  wait = setTimeout,
   getControllers = () => null,
+  getActivityBy = () => null,
   logger = null,
 }) {
   if (!deviceId) throw new Error('createArcadeGameSessionReporter requires deviceId');
@@ -43,6 +50,16 @@ export function createArcadeGameSessionReporter({
     }
   };
 
+  let closeTries = 0;
+  const notHeard = (body, error) => {
+    failed(error);
+    // A refusal is an answer. Too busy, or a sign-in that is being renewed, is not one.
+    const refused = error?.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status);
+    if (!body.observation.closed || refused || closeTries >= CLOSE_TRIES) return;
+    closeTries += 1;
+    wait(() => { queue.push(body); dispatchNext(); }, CLOSE_RETRY_MS);
+  };
+
   // Preserve lifecycle order across the network. Without this, a slow playing
   // request can arrive after unload and reopen a ghost session on the server.
   const dispatchNext = () => {
@@ -53,19 +70,19 @@ export function createArcadeGameSessionReporter({
       if (result && typeof result.then === 'function') {
         inFlight = true;
         Promise.resolve(result)
-          .then(() => { failureReported = false; }, failed)
+          .then(() => { failureReported = false; }, (error) => notHeard(body, error))
           .finally(() => { inFlight = false; dispatchNext(); });
       } else {
         failureReported = false;
         dispatchNext();
       }
     } catch (error) {
-      failed(error);
+      notHeard(body, error);
       dispatchNext();
     }
   };
 
-  const send = (state, { loaded = true } = {}) => {
+  const send = (state, { loaded = true, failure = null, closed = null } = {}) => {
     if (!current) return;
     let controllers = null;
     try {
@@ -80,6 +97,10 @@ export function createArcadeGameSessionReporter({
       observation: {
         state,
         loaded,
+        opened: current.opened,
+        ...(getActivityBy() === 'screen' ? { activityBy: 'screen' } : {}),
+        ...(failure ? { failure } : {}),
+        ...(closed ? { closed } : {}),
         loadId: current.loadId,
         loadedAt: current.loadedAt,
         observedAt: new Date().toISOString(),
@@ -108,9 +129,19 @@ export function createArcadeGameSessionReporter({
         userId, content, loadId,
         loadedAt: loadedAt ?? new Date().toISOString(),
         state,
+        opened: false,
       };
       send(state);
       startHeartbeat();
+    },
+
+    /** This load has something to show: its start card, or its first picture. Said once, then on every beat. */
+    opened() {
+      if (!current || current.opened) return;
+      current.opened = true;
+      send(current.state);
+      // Opened again after a start that failed: the screen is in use while the card waits.
+      if (timer === null) startHeartbeat();
     },
 
     /** Still on screen, not running — a menu, a pause, a lost focus. */
@@ -135,13 +166,30 @@ export function createArcadeGameSessionReporter({
     },
 
     /**
+     * The game did not start. Said once: a game that never opened needs no beats. Playing after all, on a Retry, is
+     * reported as ever.
+     * @param {string} code  one of `gameStartFailures.mjs`
+     * @param {{ content?: object }} [options]  the game, when none was started
+     */
+    startFailed(code, { content = null } = {}) {
+      stopHeartbeat();
+      const before = current;
+      current ??= { userId: null, content, loadId: null, loadedAt: null, state: 'paused', opened: false };
+      current.opened = false;
+      send('paused', { loaded: false, failure: { code } });
+      current = before;
+    },
+
+    /**
      * Nothing is loaded any more. `content: null` is what tells the server the
      * session is over rather than merely paused.
+     * @param {{ sendId: string, why: string }|null} [closed]  the send this was, when the game was closed: a reload ends
+     *   a session and keeps its send
      */
-    ended() {
+    ended(closed = null) {
       if (!current) return;
       stopHeartbeat();
-      send('paused', { loaded: false });
+      send('paused', { loaded: false, closed });
       current = null;
     },
 

@@ -5,7 +5,7 @@
 // item their node played and the session bridge reported nothing for them.
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SinglePlayer } from './SinglePlayer.jsx';
 import { fetchMediaInfo } from '../lib/api.js';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
@@ -19,6 +19,8 @@ vi.mock('../renderers/ReadalongScroller.jsx', () => ({
 vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({ ...await original(), DaysideAPI: vi.fn(async () => ({})) }));
 
 describe('SinglePlayer content renderer wiring', () => {
+  // What one test says is in a queue is not there for the next.
+  beforeEach(() => { DaysideAPI.mockResolvedValue({}); });
   it('draws a photo sent by itself from its queue row, since /play has no picture for one', async () => {
     fetchMediaInfo.mockResolvedValue({ id: 'immich:one', title: 'One', format: 'image', mediaType: 'image' });
     DaysideAPI.mockResolvedValue({ items: [{ id: 'immich:one', contentId: 'immich:one', format: 'image', mediaType: 'image', mediaUrl: '/one.jpg' }] });
@@ -31,6 +33,13 @@ describe('SinglePlayer content renderer wiring', () => {
     expect(await screen.findByText('Minuet')).toBeTruthy();
     expect(container.textContent).toContain('can’t show');
     expect(container.textContent).not.toContain('mediaUrl');
+  });
+  it('says it cannot show a game, and never hands one to the video player', async () => {
+    fetchMediaInfo.mockResolvedValue({ id: 'retroarch:gb/sample-usa', title: 'Sample', format: 'game' });
+    const { container } = render(<SinglePlayer contentId="retroarch:gb/sample-usa" clear={vi.fn()} advance={vi.fn()} />);
+    expect(await screen.findByText('Sample')).toBeTruthy();
+    expect(container.textContent).toContain('can’t show');
+    expect(container.querySelector('video, dash-video, .video-player')).toBeNull();
   });
   it('passes onMediaRef to a readalong renderer', async () => {
     fetchMediaInfo.mockResolvedValue({

@@ -190,8 +190,9 @@ export class ActionCatalog {
   }
 }
 
-const personalActions = ['health', 'nutrition', 'life', 'journalist', 'feed', 'triage']
-  .flatMap(domain => [domain + '.history', domain + '.write']);
+// What every member may do for themselves without a grant from an administrator.
+const personalActions = [...['health', 'nutrition', 'life', 'journalist', 'feed', 'triage']
+  .flatMap(domain => [domain + '.history', domain + '.write']), 'emulator.players.read'];
 
 const browser = { callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
 

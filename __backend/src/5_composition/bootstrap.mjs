@@ -1106,6 +1106,7 @@ export async function createDeviceServices(config) {
  * @param {Function} [config.broadcast] - WebSocket broadcast function
  * @param {Object} [config.sendHubCommand] - Playback hub SendHubCommand; loads for `speaker-*` devices go through it
  * @param {Object} [config.contentCatalog] - Content catalog: which sources hold paged documents
+ * @param {import('#apps/devices/services/GameLoads.mjs').GamePort} [config.games] - Sending games to screens
  * @param {Object} [config.playLedger] - Media play ledger (nowPlaying), a second source of truth before a playback timeout
  * @param {Object} [config.logger] - Logger instance
  * @returns {{ wakeAndLoadService: WakeAndLoadService, hubSpeakerLoad: HubSpeakerLoad }}
@@ -1117,6 +1118,7 @@ export function createWakeAndLoadService(config) {
     sendHubCommand = null, refreshHubStatus = null,
     playLedger = null,
     contentCatalog = null,
+    games = null,
     logger = console,
   } = config;
 
@@ -1168,6 +1170,7 @@ export function createWakeAndLoadService(config) {
         .map((entry) => entry.contentId)
       : null,
     hubSpeakerLoad,
+    games,
     clock: { now: () => Date.now() },
     createDispatchId: crypto.randomUUID,
     scheduler: new NodeApplicationScheduler(),

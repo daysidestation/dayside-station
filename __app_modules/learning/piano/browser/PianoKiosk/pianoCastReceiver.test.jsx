@@ -37,7 +37,7 @@ describe('piano cast receiver', () => {
   const playerUp = (result = true) => { unregister = getPlayerQueueOpRegistry().register((p) => { ops.push(p); return result; }); };
 
   it('advertises only what it handles: play, pause and volume', () => {
-    expect(PIANO_CAST_CAPABILITIES).toEqual({ transport: ['play', 'pause'], queue: [], config: ['volume'], input: [], load: [], reading: [] });
+    expect(PIANO_CAST_CAPABILITIES).toEqual({ transport: ['play', 'pause'], queue: [], config: ['volume'], input: [], load: [], reading: [], games: [] });
   });
 
   it('pauses the foreground player and acks by its outcome, once', async () => {
@@ -124,7 +124,7 @@ describe('piano cast receiver', () => {
     const { unmount } = mount();
     const presence = send.mock.calls.map(([f]) => f).find((f) => f?.topic === `command-handler-presence:${DEVICE}`);
     expect(presence.online).toBe(true);
-    expect(presence.capabilities).toEqual({ transport: ['play', 'pause'], queue: [], config: ['volume'], input: [], load: [], reading: [] });
+    expect(presence.capabilities).toEqual({ transport: ['play', 'pause'], queue: [], config: ['volume'], input: [], load: [], reading: [], games: [] });
     unmount();
   });
 });
