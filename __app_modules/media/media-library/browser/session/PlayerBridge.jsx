@@ -20,7 +20,7 @@
 //  - A terminal Player failure (resilience exhausted) reaches the controller
 //    as a held failure for finite video; audio/continuous terminal policy stays owner-managed.
 //    Recoverable media errors are left to the Player's own resilience.
-import React, { useContext, useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import React, { useContext, useEffect, useLayoutEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { usePlaybackQuality } from '../quality/PlaybackQualityProvider.jsx';
 import { createPortal } from 'react-dom';
 import { Player as Player } from "../playback.mjs";
@@ -609,7 +609,10 @@ export function PlayerBridge({ reportLookupFailure = false }) {
   // effect here could attach it.
   if (!hostNodeRef.current.isConnected) document.body.appendChild(hostNodeRef.current);
 
-  useEffect(() => {
+  // In the commit itself, as is the claim (usePlayerHost): the page that leaves takes
+  // the node out of the document with it, and a browser pauses media that is still out
+  // when that task ends. A passive effect can come a task later.
+  useLayoutEffect(() => {
     const node = hostNodeRef.current;
     const parent = hostEl ?? document.body;
     const hidden = !hostEl;
