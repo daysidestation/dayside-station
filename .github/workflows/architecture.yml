@@ -122,6 +122,14 @@ jobs:
         run: npm run api:contracts:ci -- --inventory /tmp/api-inventory.json
       - name: Verify fleet command authorization in Warn mode
         run: npm run test:file -- --project=installed-access tests/isolated/api/access/warningMode.test.mjs
+      - name: Verify sign-in, sessions and extension pairing
+        if: always()
+        run: >-
+          npm run test:file --
+          tests/isolated/api/access/dispatchPairing.test.mjs
+          tests/isolated/api/access/factorSessions.test.mjs
+          tests/isolated/api/access/mixedBrowserSessions.test.mjs
+          __backend/src/3_applications/auth/AccountFactors.test.mjs
       - name: Measure the warning judge against the enforcing stack
         if: always()
         run: npm run access:differential
