@@ -73,11 +73,14 @@ export class ContentQueryService extends IContentQueryPort {
    */
   #clock;
   #unwatchedCache = new Map();
+  /** () => whether the current caller has content limits: their counts are their own, never kept for others. */
+  #callerLimited;
   /** (id) → the text: container a text item plays in, or null (TextCollectionAdapter.containerOf). */
   #textContainerOf = null;
 
-  constructor({ contentCatalog, mediaProgressMemory = null, prefixAliases = {}, logger = console, aliasResolver = null, adapterTimeoutMs = 3000, sourceTimeoutsMs = {}, deadline = { run: work => work }, clock = () => Date.now(), textContainerOf = null, prioritySources = DEFAULT_PRIORITY_SOURCES, intentJudge = null, topWaitMs = TOP_WAIT_MS, wait = null }) {
+  constructor({ contentCatalog, mediaProgressMemory = null, prefixAliases = {}, logger = console, aliasResolver = null, adapterTimeoutMs = 3000, sourceTimeoutsMs = {}, deadline = { run: work => work }, clock = () => Date.now(), textContainerOf = null, prioritySources = DEFAULT_PRIORITY_SOURCES, intentJudge = null, topWaitMs = TOP_WAIT_MS, wait = null, callerLimited = () => false }) {
     super();
+    this.#callerLimited = callerLimited;
     // The household's own hand-made content (watchlists, programs, menus, saved queries):
     // searched and streamed ahead of every other source, tagged `tier: 'own'`.
     this.#prioritySources = new Set(prioritySources);
@@ -1262,7 +1265,8 @@ export class ContentQueryService extends IContentQueryPort {
    * How many leaves under each container (a show, a season) the household
    * has not finished, from its own progress (`watched` = 90 %), not the media
    * server's view counts. For show and season tiles and rows (2026-11-27).
-   * At most 40 ids per call, four at a time; each answer is kept a minute;
+   * At most 40 ids per call, four at a time; each answer is kept a minute,
+   * except for a caller with content limits, whose counts are read each time;
    * an id that cannot be read is left out.
    * @param {string[]} contentIds
    * @returns {Promise<Record<string, {unwatched: number, total: number}>>}
@@ -1271,10 +1275,11 @@ export class ContentQueryService extends IContentQueryPort {
     const UNWATCHED_TTL_MS = 60_000;
     const ids = [...new Set((contentIds ?? []).filter((id) => /^[\w-]+:.+/.test(String(id ?? ''))))].slice(0, 40);
     const now = this.#clock();
+    const shared = !this.#callerLimited();
     const out = {};
     const pending = [];
     for (const id of ids) {
-      const hit = this.#unwatchedCache.get(id);
+      const hit = shared && this.#unwatchedCache.get(id);
       if (hit && now - hit.at < UNWATCHED_TTL_MS) out[id] = hit.value;
       else pending.push(id);
     }
@@ -1289,8 +1294,10 @@ export class ContentQueryService extends IContentQueryPort {
         if (!Array.isArray(leaves)) return;
         const enriched = await this.#enrichWithWatchState(leaves, source, id);
         const value = { unwatched: enriched.filter((leaf) => !leaf.watched).length, total: enriched.length };
-        if (this.#unwatchedCache.size > 2000) this.#unwatchedCache.clear();
-        this.#unwatchedCache.set(id, { at: this.#clock(), value });
+        if (shared) {
+          if (this.#unwatchedCache.size > 2000) this.#unwatchedCache.clear();
+          this.#unwatchedCache.set(id, { at: this.#clock(), value });
+        }
         out[id] = value;
       } catch (error) {
         this.#logger.warn?.('content-query.unwatched.failed', { contentId: id, error: error.message });
