@@ -39,6 +39,8 @@ export function spentBetween({ nodes, samples = [], timeDeltas = [], startTime }
     const spent = Math.min(clock, to) - Math.max(before, from);
     if (spent <= 0) return;
     const leaf = byId.get(sample).callFrame;
+    // The wait for the tick before the pause began.
+    if (leaf.functionName === '(idle)') return;
     const leafName = leaf.url ? place(leaf) : leaf.functionName;
     itself.set(leafName, (itself.get(leafName) ?? 0) + spent);
     const seen = new Set();
