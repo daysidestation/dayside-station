@@ -27,11 +27,12 @@ import { seedHousehold } from './demo/household.mjs';
 import { seedPersonal } from './demo/personal.mjs';
 import { seedCosts } from './demo/costs.mjs';
 import { seedConversations } from './demo/conversations.mjs';
+import { seedRecorder } from './demo/recorder.mjs';
 import { seedPiano } from './demo/piano.mjs';
 import { seedSchool } from './demo/school.mjs';
 
 /** One writer per area. Each returns the counts it wrote. */
-const AREAS = { finance: seedFinance, fitness: seedFitness, health: seedHealth, piano: seedPiano, school: seedSchool, personal: seedPersonal, conversations: seedConversations, costs: seedCosts, household: seedHousehold, media: seedMedia, screens: seedScreens, games: seedGames, admin: seedAdmin, portraits: seedPortraits };
+const AREAS = { finance: seedFinance, fitness: seedFitness, health: seedHealth, piano: seedPiano, recorder: seedRecorder, school: seedSchool, personal: seedPersonal, conversations: seedConversations, costs: seedCosts, household: seedHousehold, media: seedMedia, screens: seedScreens, games: seedGames, admin: seedAdmin, portraits: seedPortraits };
 
 const MARKER_NAME = 'demo-seed.marker';
 const MARKER_VALUE = 'dayside-demo-seed-v1';

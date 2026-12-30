@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import request from 'supertest';
 import { parse, stringify } from 'yaml';
+import { parseScanCode } from '../../../__backend/src/2_domains/scan/ScanCode.mjs';
 import { VirtualLaserPrinterAdapter } from '../../../__backend/src/1_adapters/hardware/laser-printer/VirtualLaserPrinterAdapter.mjs';
 import { YamlBookRepository } from '../../../__capabilities/book-catalog/server/adapters/persistence/YamlBookRepository.mjs';
 import { YamlAcademicPeriodStore } from '../../../__app_modules/learning/school/server/adapters/persistence/YamlAcademicPeriodStore.mjs';
@@ -136,6 +137,22 @@ describe('demo School', () => {
     school = await openSchool(home);
   }, 120_000);
   afterAll(() => folders.forEach(folder => fs.rmSync(folder, { recursive: true, force: true })));
+
+  it('routes every issued subject token to School', () => {
+    const tokens = path.join(home.dataDir, 'household/school/runtime/tokens');
+    const records = fs.readdirSync(tokens).filter(file => file.endsWith('.yml'))
+      .map(file => ({ file, record: parse(fs.readFileSync(path.join(tokens, file), 'utf8')) }))
+      .filter(({ record }) => record.tokenClass === 'subject_next');
+    expect(records.length).toBeGreaterThan(0);
+    for (const { file, record } of records) {
+      const scan = parseScanCode(record.token);
+      expect(scan.namespace).toBe('school');
+      expect(scan.raw === record.token).toBe(true);
+      expect(file === scan.body + '.yml').toBe(true);
+      expect(school.config.learners).toContain(record.subject.learnerId);
+      expect(home.users.some(user => user.id === record.subject.learnerId)).toBe(true);
+    }
+  });
 
   it('names two adult teachers and the learners', async () => {
     expect(isSchoolConfigured(school.config)).toBe(true);
