@@ -16,6 +16,7 @@ import { videoTapAction, TAP_SKIP_SECONDS } from './videoTapAction.js';
 import { createSkipGovernor, skipTarget } from './skipGovernor.js';
 import { createSeekIntentQueue } from './seekIntentQueue.js';
 import { usePlayerSessionBinding } from "../../../../../../../__capabilities/playback/browser/sessions.mjs";
+import { useStudentVideo } from '../../../studentView.js';
 import Icon from '../../../ui/icons/Icon.jsx';
 import usePauseMediaOnUnmount from './usePauseMediaOnUnmount.js';
 import useABLoop from './useABLoop.js';
@@ -528,6 +529,9 @@ export default function PianoVideoPlayer({ lecture, source, course = null, onBac
     if (work.queue.getTarget() === null && target === ctrl.getCurrentTime()) return;
     work.queue.request({ mediaKey: work, target });
   }, [ctrl.getCurrentTime]);
+
+  // A teacher on the line sees this video and can play, pause and move it.
+  useStudentVideo(mediaEl, { contentId, title }, { play: ctrl.play, pause: ctrl.pause, seek: requestSeek });
 
   const handleRestart = useCallback(() => {
     requestSeek(0);

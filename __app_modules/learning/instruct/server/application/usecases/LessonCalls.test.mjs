@@ -12,15 +12,15 @@ function setup({ effect = 'allow', service = {} } = {}) {
   };
   const iam = { accessService: { authorize: async () => ({ effect, policyRevision: 1 }) }, revision: () => 1, current: () => true };
   const calls = new LessonCalls({ householdId: 'home', clock: () => 1, iam, instructorName: async () => 'Jordan',
-    lessonCalls: { places: () => places, line: () => line } });
+    lessonCalls: { places: () => places, line: () => line, peopleAt: id => (id === 'den' ? [{ id: 'learner', name: 'Alex' }] : []) } });
   return { line, bound: calls.bind({ identity, householdId: 'home' }) };
 }
 const ask = { deviceId: 'den', attemptId: 'a', peerId: 'phone' };
 
 describe('LessonCalls', () => {
-  it('lists only places that take a call', async () => {
-    expect(await setup().bound.places()).toEqual([{ id: 'den', name: 'Den', location: null, answer: 'drop-in', kind: 'piano', busy: false },
-      { id: 'tv', name: 'TV', location: null, answer: 'ask', kind: 'screen', busy: false }]);
+  it('lists only places that take a call, with who is there', async () => {
+    expect(await setup().bound.places()).toEqual([{ id: 'den', name: 'Den', location: null, answer: 'drop-in', kind: 'piano', busy: false, people: [{ id: 'learner', name: 'Alex' }] },
+      { id: 'tv', name: 'TV', location: null, answer: 'ask', kind: 'screen', busy: false, people: [] }]);
   });
   it('reserves with the piano\'s own answer setting and never gives the piano\'s credential to the caller', async () => {
     const { line, bound } = setup();
