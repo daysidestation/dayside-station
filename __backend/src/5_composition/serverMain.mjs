@@ -272,6 +272,7 @@ export async function main() {
   let routeBinding;
   let installedHttpSurfaces;
   let warningInputs;
+  let warningMode;
   let accessModelSources;
   const runtimeSurfaceReaders = new Map();
   const runtimeStartup = createRuntimeStartup();
@@ -296,7 +297,7 @@ export async function main() {
     logger,
     configPaths,
     configExists,
-    accessObservation,
+    accessObservation: { ...accessObservation, watchBrowserEntry: res => warningMode?.watchBrowserEntry(res) },
     clock: harness?.clock ?? systemClock,
     harness,
     demo,
@@ -319,7 +320,7 @@ export async function main() {
   // The access model reads the same route survey warning mode judges by.
   accessModelSources?.setAdvise(capture.advise);
   if (warningInputs) {
-    const warningMode = createWarningMode({ ...warningInputs, advise: capture.advise, logger,
+    warningMode = createWarningMode({ ...warningInputs, advise: capture.advise, logger,
       readMounts: (survey, catalog) => inspectRuntimeSurfaces(survey, runtimeSurfaceReaders, (channel, code) =>
         logger.warn('access.surface.inventory_failed', { channel, code }), catalog),
     });

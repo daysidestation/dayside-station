@@ -1,6 +1,8 @@
 import express from 'express';
 import request from 'supertest';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { createWarningMode } from '#composition/access/accessWarningMode.mjs';
+import { unscopedHousehold } from './_unscopedHousehold.mjs';
 import { createLiveBrowserPolicy } from '#composition/access/liveBrowserPolicy.mjs';
 import { liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
@@ -11,7 +13,7 @@ it('declares the live browser check as middleware with no HTTP operations of its
   expect(httpMiddlewareOperations(liveBrowserAccess({ policy: { enabled: () => false } }))).toEqual([]);
 });
 
-function fixture() {
+function fixture({ watchBrowserEntry, route } = {}) {
   const state = { config: { enabled: true }, sessions: [{ id: 'session', username: 'adult' }], effects: 0, audit: [], auditAvailable: true,
     profile: { household_id: 'home', birthyear: 1980, roles: ['sysadmin'], type: 'owner' } };
   const sessionStore = { list: () => state.sessions, isActive: id => state.sessions.some(row => row.id === id), touch() {} };
@@ -34,12 +36,51 @@ function fixture() {
   app.use((req, res, next) => { req.householdId = 'home'; req.roles = ['sysadmin']; next(); });
   const jwtConfig = { issuer: 'dayside-station', algorithm: 'HS256' };
   app.use(tokenResolver({ jwtSecret: 'fixture', jwtConfig, sessionStore }));
-  app.use(liveBrowserAccess({ policy, appRoutes: { admin: ['extra/*'] } }));
+  app.use(liveBrowserAccess({ policy, appRoutes: { admin: ['extra/*'] }, watchBrowserEntry }));
+  if (route) app.get('/finance/example', (req, res, next) => route.handle(req, res, next));
   app.get('/auth/context', (req, res) => res.json(req.browserAccess ?? {}));
   app.use((req, res) => { state.effects++; res.sendStatus(204); });
   const token = (hid = 'home') => signToken({ sub: 'adult', hid, sid: 'session', roles: ['sysadmin'] }, 'fixture', { ...jwtConfig, expiresIn: '1h' });
   return { state, client: request(app), cookie: 'dayside_session=' + token(), foreign: 'dayside_session=' + token('other') };
 }
+
+it('counts only Admin and Finance entry refusals in HTTP Warn, leaving later errors to the matched route', async ({ onTestFinished }) => {
+  const house = unscopedHousehold({ enabled: false, warn: true });
+  onTestFinished(() => house.remove());
+  const logger = { info: vi.fn(), error: vi.fn() };
+  const route = { handle: (_req, res) => res.sendStatus(409) };
+  const routes = new Map([[route, [{ operation: 'GET /api/v1/finance/example' }]]]);
+  const mode = createWarningMode({ ...house, clock: Date.now, logger, releasePinned: true, liveEnforced: () => false,
+    advise: () => ({ routes, rules: {} }) });
+  onTestFinished(() => mode.close());
+  const { client, cookie, foreign, state } = fixture({ watchBrowserEntry: mode.watchBrowserEntry, route });
+  await client.get('/admin/private-name').set('Cookie', foreign).expect(401);
+  await client.get('/finance/example?household=other').set('Cookie', cookie).expect(403);
+  await client.get('/finance/example').set('Cookie', cookie).expect(409);
+  await client.get('/admin/example').set('Cookie', cookie).expect(204);
+  await client.get('/auth/sessions').expect(401);
+  await client.get('/instruct').expect(401);
+  state.config = null;
+  await client.get('/extra/example').expect(503);
+  await client.get('/auth/context').expect(503);
+
+  // Switching to live updates only flushes HTTP counts. Entry checks still run.
+  house.setSwitch({ enabled: true, warn: true });
+  mode.check();
+  await client.get('/finance/example').expect(503);
+  house.setSwitch({ enabled: false, warn: false });
+  mode.check();
+  await client.get('/admin/example').expect(503);
+  const summaries = logger.info.mock.calls.filter(([event]) => event === 'iam.warning.summary').map(([, value]) => value);
+  expect(summaries).toHaveLength(2);
+  expect(summaries[0]).toMatchObject({ checked: 0, wouldRefuse: 0, alreadyRefused: 4,
+    alreadyRefused401: 1, alreadyRefused403: 1, alreadyRefused409: 1, alreadyRefused5xx: 1 });
+  expect(JSON.parse(summaries[0].alreadyRefusedRoutes)).toEqual([
+    expect.objectContaining({ path: '/api/v1/finance/example', count: 1 }),
+  ]);
+  expect(summaries[1].alreadyRefused).toBe(0);
+  expect(JSON.stringify(summaries)).not.toContain('private-name');
+});
 
 it('changes enforcement in both directions on the same running listener without discarding sessions', async () => {
   const { state, client, cookie } = fixture();
