@@ -43,3 +43,18 @@ The release check fails if any category is absent from the first selection, exce
 - **Periodicals.** Check every contributor, illustration and cover. Review historical content for audience suitability. Preserve issue date, cover, page order and spread orientation. Use the existing books page manifest for offline reading. Keep source PDFs as preparation inputs. Verify page turning and resume without Komga.
 - **Piano.** Distinguish the CC BY introduction from public-domain historical exercises. Verify the original edition, avoid later editorial additions, and document any new instructions. Test lesson progression, keyboard input and score display. A method-book PDF alone does not supply an interactive course.
 - **All categories.** Install from the simulated origin on a fresh station with no household media servers. Confirm credits offline, install again without duplicate downloads, then disable and check that household content and history survive.
+
+## Photo albums
+
+The [photo album proposal](../../__capabilities/starter-library/packs/photo-albums/pack.json) counts against the artwork budget. It groups five birthday photographs and four gym photographs by album and index. The public release still requires a signed rights review for each image.
+
+For a local preview, download each original from its `reviewCandidate.source`, verify its byte count and SHA-256 against the asset, and place it under `media/img/albums/` using the asset's relative path. Keep the manifest outside the media folder. Skip identical files and stop on a conflicting path. Use a fresh destination for testing.
+
+| Album | Local slideshow | Expected photos |
+| --- | --- | ---: |
+| Birthday | `files:img/albums/birthday` | 5 |
+| Fitness | `files:img/albums/fitness` | 4 |
+
+Check the order and playback of both folders through the files provider. If the household uses Immich, import the same originals, create the two albums, then change the slideshow references to `immich:album:<id>` after checking the order. The Immich proxy only forwards requests to a configured server. Local previews require no server credentials. Remove only files that still match the inventory and keep any household edits.
+
+For additions, record the exact source page, photographer, license, original link and checksum. Inspect the image and embedded metadata for faces, names, private locations and other rights concerns. A search filter alone cannot establish permission. Keep original photographs out of Git.
