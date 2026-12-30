@@ -1,4 +1,4 @@
-import { InvalidNote, NoteIdTaken, PageUnreadable, isNewNoteId, isNoteId, webAddress } from '../domain/Note.mjs';
+import { InvalidNote, InvalidPicture, MAX_PICTURE_BYTES, NoteIdTaken, PageUnreadable, isNewNoteId, isNoteId, pictureType, webAddress } from '../domain/Note.mjs';
 
 /**
  * What a person may do with their notes. Checks our own rules, then asks the
@@ -71,6 +71,24 @@ export class NotesService {
 
   async update(id, draft) {
     return this.#notes.updateNote(this.#id(id), this.#draft(draft));
+  }
+
+  /** Keeps a picture, sent as base64, for a note that names its ID. The same ID can be sent again. */
+  async addPicture({ id, data } = {}) {
+    if (!isNewNoteId(id)) throw new InvalidNote('A picture\'s ID is 32 lower-case hexadecimal digits');
+    const bytes = typeof data === 'string' && data.length <= MAX_PICTURE_BYTES * 1.4 ? Buffer.from(data, 'base64') : null;
+    const type = pictureType(bytes);
+    if (!type || bytes.length > MAX_PICTURE_BYTES) throw new InvalidPicture();
+    await this.#notes.savePicture({ id, type, data: bytes });
+    return { id, type };
+  }
+
+  /** `{ type, data }`. What it is comes from its bytes, whatever the store says. */
+  async picture(id) {
+    const { data } = await this.#notes.readPicture(this.#id(id));
+    const type = pictureType(data);
+    if (!type) throw new InvalidPicture();
+    return { type, data };
   }
 
   async trash(id) {

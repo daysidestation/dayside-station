@@ -9,7 +9,7 @@ import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { useScreenSender } from '../search/link/screenSender.js';
 import { SendToScreen } from '../search/link/SendToScreen.jsx';
-import { inDispatch, pageHtml, pageSettings } from '../search/link/sharedPage.js';
+import { carriedAlong, inDispatch, pageHtml, pageSettings } from '../search/link/sharedPage.js';
 import { stationOrigin } from '@/lib/stationAddress.js';
 import { sortShare } from './shareSortApi.js';
 
@@ -55,11 +55,14 @@ function MappingNote({ sent, url, sender: { state, offer } }) {
  * `destinations` are the apps that keep words: { label, icon, title, placeholder, saved, app?: { label, path }, save(entry, id) }, where an entry
  * is `{ text, source, at }` and the answer is null once it is kept, `{ waiting }` when it will be sent later, or a refusal in words;
  * and `takesLinks: false` for one that a page's address means nothing to: it opens empty then. One with a `Page`
- * keeps the page itself, not its address: it draws what it found there and calls `onSave(entry, name)`.
+ * keeps the page itself, not its address: it draws what it found there and calls `onSave(entry, name)`. One with a
+ * `Picture` does the same for a picture taken from a page, which only those are offered.
  * In the phone app nobody is asked to sign in (lib/phoneSignIn.js): a refused save stays as it is, to be sent again.
  * In Dispatch an entry is kept on the computer first, so nobody has to be signed in to save one.
  */
-export function ShareTabs({ proposal, destinations, onSent, onPick }) {
+export function ShareTabs({ proposal, destinations: all, onSent, onPick }) {
+  const pictured = proposal.kind === 'picture';
+  const destinations = pictured ? Object.fromEntries(Object.entries(all).filter(([, { Picture }]) => Picture)) : all;
   const link = proposal.kind === 'link' ? proposal.url : null;
   const sender = useScreenSender(link, proposal.sent, proposal.title);
   // Words taken from a page are a note with that page as its source; nothing has to be guessed.
@@ -145,7 +148,8 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
               rightSection={<IconExternalLink size={16} stroke={1.75} aria-hidden />}>{destination.app.label}</Button>}
           </Group>
           <Text lineClamp={6} style={{ whiteSpace: 'pre-line' }}>{savedTo.shows}</Text>
-        </Stack> : clips ? <destination.Page url={link} title={proposal.title} readPage={pageHtml} saving={state === 'saving'} problem={problem}
+        </Stack> : pictured ? <destination.Picture picture={carriedAlong()} title={proposal.title} source={proposal.source} saving={state === 'saving'} problem={problem}
+          onSave={(entry, name) => save(entry.picture.id, entry, name)} /> : clips ? <destination.Page url={link} title={proposal.title} readPage={pageHtml} saving={state === 'saving'} problem={problem}
           onSave={(entry, name) => save(link, entry, name)} onSignIn={inDispatch() || inPhoneApp() ? null : () => setAskSignIn(true)} /> : <Stack>
           <Textarea aria-label={destination.title} placeholder={destination.placeholder} rows={7} data-autofocus autoFocus
             value={text} readOnly={state === 'saving'} onChange={event => setText(event.currentTarget.value)}

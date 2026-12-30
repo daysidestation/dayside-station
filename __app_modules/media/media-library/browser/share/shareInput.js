@@ -20,7 +20,9 @@ function mapped({ play = [], name = '', cover = '', author = '', length = '', mi
 /** The page that words were taken from, where it is a web address. */
 const from = source => (/^https?:\/\//i.test(source) && URL.canParse(source) ? new URL(source).href : null);
 
-export function shareProposal({ url = '', text = '', title = '', source = '', to = '', now = '', ...rest }) {
+export function shareProposal({ url = '', text = '', title = '', source = '', to = '', now = '', picture = '', ...rest }) {
+  // Dispatch took it from a page and holds it (sharedPage.js). The words here are only the page's.
+  if (picture === '1' && inDispatch()) return { kind: 'picture', text: title.trim() || 'Picture', title: title.trim(), to: 'note', ...(from(source) && { source: from(source) }) };
   const words = [...new Set([title, text, url].map(s => s.trim()).filter(Boolean))].join('\n');
   if (!words) return { kind: 'empty' };
   if (words.length > 16384) return tooLong;
@@ -52,7 +54,7 @@ export function readShare(href) {
     }
     const params = new URLSearchParams(location.hash ? location.hash.slice(1) : location.search);
     const input = { play: params.getAll('play') };
-    for (const field of ['url', 'text', 'title', 'name', 'cover', 'author', 'length', 'missed', 'source', 'to', 'now']) {
+    for (const field of ['url', 'text', 'title', 'name', 'cover', 'author', 'length', 'missed', 'source', 'to', 'now', 'picture']) {
       if (params.getAll(field).length > 1) return invalid;
       input[field] = params.get(field) ?? '';
     }

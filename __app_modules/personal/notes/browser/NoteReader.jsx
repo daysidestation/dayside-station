@@ -1,6 +1,7 @@
 import { useId } from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { NotePicture, isNotePicture } from './NotePicture.jsx';
 import { Button, ErrorState, LoadingState, Select, StateMessage, UiIcon } from '@/lib/ui';
 
 /** The reader's one empty message, centred in the pane, with at most one action and its error line. */
@@ -104,7 +105,8 @@ export default function NoteReader({
             <UiIcon name="external" />Source</a>}
         </p>}
         <div className="notes-reader__markdown">
-          <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml>{note.body}</ReactMarkdown>
+          <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{ img: NotePicture }}
+            urlTransform={(address, key) => (key === 'src' && isNotePicture(address) ? address : defaultUrlTransform(address))}>{note.body}</ReactMarkdown>
         </div>
       </div>
     </article> : <>

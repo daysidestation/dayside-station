@@ -1,5 +1,5 @@
 import { INoteRepository } from '../application/ports/INoteRepository.mjs';
-import { NoteNotFound, NotebooksUnavailable, newestFirst, toNote, toNoteSummary, toNotebook } from '../domain/Note.mjs';
+import { NoteNotFound, NotebooksUnavailable, PictureNotFound, newestFirst, toNote, toNoteSummary, toNotebook } from '../domain/Note.mjs';
 
 /**
  * Notes held in memory, for tests and for trying a screen with no service.
@@ -11,6 +11,7 @@ export class InMemoryNoteRepository extends INoteRepository {
   #books = [];
   #notes = [];
   #trash = [];
+  #pictures = new Map();
   #clock;
   #last = 0;
 
@@ -56,6 +57,14 @@ export class InMemoryNoteRepository extends INoteRepository {
     const note = toNote({ ...before, title, body, notebookId: this.#notebooks ? notebookId : null, updatedAt: this.#clock() });
     this.#notes = this.#notes.map((row) => (row.id === id ? note : row));
     return note;
+  }
+
+  async savePicture({ id, type, data }) { if (!this.#pictures.has(id)) this.#pictures.set(id, { type, data }); }
+
+  async readPicture(id) {
+    const picture = this.#pictures.get(id);
+    if (!picture) throw new PictureNotFound();
+    return picture;
   }
 
   async trashNote(id) {

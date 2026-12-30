@@ -50,3 +50,11 @@ it('takes one named place for a page, and no other', () => {
   expect(read('#url=https%3A%2F%2Fexample.org%2F&to=note')).toMatchObject({ kind: 'link', to: 'note' });
   expect(read('#url=https%3A%2F%2Fexample.org%2F&to=food').to).toBeUndefined();
 });
+
+it('opens on a picture only where Dispatch holds one', async () => {
+  const { hostPage } = await import('../search/link/sharedPage.js');
+  const entry = '#picture=1&title=Messages&source=https%3A%2F%2Fchat.example%2F';
+  expect(read(entry).kind).not.toBe('picture');
+  hostPage({ carried: { data: 'data:,' } });
+  try { expect(read(entry)).toEqual({ kind: 'picture', text: 'Messages', title: 'Messages', to: 'note', source: 'https://chat.example/' }); } finally { hostPage(null); }
+});

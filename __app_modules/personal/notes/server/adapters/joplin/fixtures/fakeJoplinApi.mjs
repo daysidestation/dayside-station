@@ -7,6 +7,7 @@ export function fakeJoplinApi({ token = 'test-token', clock = Date.now } = {}) {
   const folders = [];
   const notes = [];
   const trash = [];
+  const resources = new Map();
   let last = 0;
   const nextId = () => { last += 1; return last.toString(16).padStart(32, '0'); };
   const pick = (row, fields) => Object.fromEntries(fields.split(',').map((field) => [field, row[field] ?? '']));
@@ -19,7 +20,18 @@ export function fakeJoplinApi({ token = 'test-token', clock = Date.now } = {}) {
 
   return async function fetch(url, { method = 'GET', body } = {}) {
     if (url.searchParams.get('token') !== token) return new Response(null, { status: 403 });
-    const [resource, id] = url.pathname.replace(/^\/+/, '').split('/');
+    const [resource, id, part] = url.pathname.replace(/^\/+/, '').split('/');
+    if (resource === 'resources' && method === 'POST') {
+      const props = JSON.parse(body.get('props'));
+      const row = { ...props, id: props.id ?? nextId(), file: await body.get('data').arrayBuffer() };
+      resources.set(row.id, row);
+      return Response.json({ id: row.id, title: row.title, mime: row.mime });
+    }
+    if (resource === 'resources') {
+      const row = resources.get(id);
+      if (!row) return new Response(null, { status: 404 });
+      return part === 'file' ? new Response(row.file) : Response.json(pick(row, url.searchParams.get('fields') ?? 'id,title'));
+    }
     const sent = body ? JSON.parse(body) : {};
     if (resource === 'folders' && method === 'GET') return page(folders, url);
     if (resource === 'folders' && method === 'POST') {

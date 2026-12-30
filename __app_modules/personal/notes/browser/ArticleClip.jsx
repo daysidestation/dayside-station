@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Group, SegmentedControl, Select, Skeleton, Stack, Text, TextInput } from '@mantine/core';
-import { IconArticle, IconBookmark, IconNotebook } from '@tabler/icons-react';
+import { Button, Group, SegmentedControl, Skeleton, Stack, Text, TextInput } from '@mantine/core';
+import { IconArticle, IconBookmark } from '@tabler/icons-react';
 import { daysideApiResponse } from '@/lib/api.mjs';
 import { signPhoneIn } from '@/lib/phoneSignIn.js';
 import getLogger from '@/lib/logging/Logger.js';
+import { ClipNotebook } from './ClipNotebook.jsx';
+import { paragraphs, plain } from './clipWords.js';
 import { useClipNotebooks } from './clipNotebooks.js';
 import './ArticleClip.scss';
 
@@ -24,9 +26,6 @@ async function pageAt(url, readPage) {
 }
 
 const NOTHING = { article: null, bookmark: { title: '', text: '', image: '' } };
-const paragraphs = parts => parts.filter(Boolean).join('\n\n');
-/** What a page says of itself is words here, whatever Markdown is in it. */
-const plain = text => text.replace(/[\\`*_[\]<>#|]/g, '\\$&');
 
 const Format = ({ Icon, children }) => <span className="article-clip__format"><Icon size={16} stroke={1.75} aria-hidden />{children}</span>;
 
@@ -85,9 +84,7 @@ export default function ArticleClip({ url, title, readPage, saving, problem, onS
         { value: 'article', label: <Format Icon={IconArticle}>Article</Format>, disabled: Boolean(found) && !article },
         { value: 'bookmark', label: <Format Icon={IconBookmark}>Bookmark</Format> },
       ]} />
-      <Select aria-label="Notebook" className="article-clip__notebook" data={notebooks.options} value={notebooks.value} onChange={id => notebooks.choose(id ?? '')} allowDeselect={false}
-        searchable={notebooks.options.length > 8} disabled={saving} nothingFoundMessage="No such notebook" maxDropdownHeight={220} comboboxProps={{ position: 'bottom-end', width: 240 }}
-        leftSection={<IconNotebook size={18} stroke={1.75} aria-hidden />} />
+      <ClipNotebook notebooks={notebooks} disabled={saving} />
     </Group>
     <div className="article-clip__page" tabIndex={0} role={found ? 'region' : 'status'} aria-label={!found ? 'Reading the page' : format === 'article' ? 'Article' : 'Bookmark'}>
       {!found ? <><Skeleton height={10} /><Skeleton height={10} /><Skeleton height={10} width="70%" /></>

@@ -22,6 +22,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => menus.get(info.menuItemId)?.run({
   title: tab?.title, url: info.pageUrl, link: info.linkUrl, selection: info.selectionText, tab: tab?.id,
+  picture: info.mediaType === 'image' ? info.srcUrl : undefined, frame: info.frameId, window: tab?.windowId,
 }, context));
 
 chrome.omnibox.setDefaultSuggestion({ description: typed ? 'Save to your notes, or share a link' : 'This build takes no typed text' });

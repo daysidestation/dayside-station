@@ -21,6 +21,7 @@ the same contract suite, `application/ports/tests/INoteRepository.contract.mjs`.
 | `createdAt`, `updatedAt` (milliseconds) | `created_time`, `updated_time` |
 | `sourceUrl`, or null | `source_url` |
 | `labels` | not read yet |
+| a picture, `:/<id>` in a note's body | a resource, named the same way |
 
 Joplin's names stop at the adapter. The HTTP API, the Notes page and Life's
 review use ours. A notebook is optional in the model: `describe()` on a
@@ -38,13 +39,19 @@ it by the listed ID.
 A client may choose the ID of a new note: 32 hex characters, `id` in `POST /api/v1/notes`. It can then send the same note again
 when it never heard the answer, and gets the first one back. An ID with other content answers 409 and says nothing about whose it is.
 
+A note can hold pictures. `POST /api/v1/notes/pictures` takes `{ id, data }`, the ID chosen by the client and the bytes as base64, and keeps it once.
+The note's body then shows it as `![words](:/<id>)`, and `GET /api/v1/notes/pictures/:id` answers it to the notes' owner only. PNG, JPEG, GIF and WebP are
+kept, up to 12 MB, told by their bytes: never SVG or HTML, which could run a script. The Notes app draws them, those that another Joplin client attached too.
+Notes kept in files have each picture in a file of its own, `notes/pictures/<id>.yml`. Trashing a note leaves its pictures.
+
 | Status | When |
 |---|---|
 | 400 | The request is invalid: an ID outside the alphabet, an empty title, a missing text or notebook, or a search that is not text (`invalid_note`) |
 | 401 | Not signed in |
 | 403 | The connected notes belong to another person |
-| 404 | There is no such note (`note_not_found`) |
+| 404 | There is no such note (`note_not_found`) or picture (`picture_not_found`) |
 | 409 | A notebook was asked for and the service has none (`notebooks_unavailable`), or a new note's `id` is taken by one with other content (`note_id_taken`) |
+| 415 | What was sent, or what has that ID, is no picture that Notes keeps (`invalid_picture`) |
 | 502 | Any other failure of the service, with no service named |
 | 503 | Notes are not set up for this person |
 
@@ -135,7 +142,7 @@ may appear in host access logs.
 The [Dayside Dispatch extension](../dispatch/README.md) opens its share window
 for `ds` and any text, and its **Note** tab saves to the Inbox. Its button on a page, or **Save page as article** in the context menu, shows the page's article
 and saves it to the Inbox with a **Source** link ([how](../core/share.md)). With words selected, the button makes a note of them with the
-same link. **Save selected text as note** and **Save selected text and page link as note** open a draft in Notes instead.
+same link. **Save picture as note** keeps the picture itself in the note. **Save selected text as note** and **Save selected text and page link as note** open on the same tab with those words.
 
 ## Save an article with its pictures
 

@@ -91,7 +91,7 @@ const compose = profiles => extensionManifest(resolve({ id: 'browser', platform:
 it.each(every)('gives %s alone the same extension, plus only the access it names', profile => {
   const { optional_permissions, content_scripts, ...shell } = compose([profile])
   expect(shell).toEqual({ manifest_version: 3, name: 'Dayside Dispatch', key: DISPATCH_KEY, version: '0.0.2',
-    description: expect.any(String), permissions: ['activeTab', 'alarms', 'contextMenus', ...(profile.startsWith('share/') ? ['scripting'] : []), 'storage'],
+    description: expect.any(String), permissions: ['activeTab', 'alarms', 'contextMenus', ...(profile.startsWith('computer-activity/') ? [] : ['scripting']), 'storage'],
     optional_host_permissions: ['https://*/*', 'http://*/*'], incognito: 'not_allowed',
     icons, action: { default_icon: icons, default_title: 'Dayside Dispatch', default_popup: 'popup.html' }, omnibox: { keyword: 'ds' },
     background: { service_worker: 'shell-worker.js' }, options_page: 'options.html' })
