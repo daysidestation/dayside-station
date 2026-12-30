@@ -24,10 +24,20 @@ final class CallCapturePolicy {
 
     static boolean serviceRoot(String launch, String current) {
         String origin = OriginPolicy.originOf(launch);
-        String path = path(launch);
+        // The station answers a shortcut's old /media with /library.
+        String path = "/media".equals(path(launch)) ? "/library" : path(launch);
         return origin != null && origin.equals(OriginPolicy.originOf(current)) && path != null
                 && path.equals(path(current)) && ("/health".equals(path) || "/home".equals(path)
-                || "/media".equals(path) || "/life/log".equals(path) || "/call".equals(path));
+                || "/library".equals(path) || "/life/log".equals(path) || "/call".equals(path));
+    }
+
+    /**
+     * Whether Back leaves a service opened by its shortcut, in place of a step back in its history.
+     * The Library's surfaces have entries of their own at the address of the page under them (Search on
+     * Today), and a shortcut starts with an empty history: it is left when nothing is left to step back to.
+     */
+    static boolean backCloses(String launch, String current, boolean canGoBack) {
+        return serviceRoot(launch, current) && !(canGoBack && "/library".equals(path(current)));
     }
 
     private static String path(String url) {

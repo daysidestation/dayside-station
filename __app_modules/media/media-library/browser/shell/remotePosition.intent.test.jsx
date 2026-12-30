@@ -15,7 +15,7 @@ vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
   return { default: stub, mediaLog: stub };
 });
-const nav = { push: vi.fn(), view: 'home', params: {} };
+const nav = { push: vi.fn(), view: 'today', params: {} };
 vi.mock("./NavProvider.jsx", () => ({ useNav: () => nav }));
 
 const world = { store: null, devices: [], identity: {} };
@@ -38,7 +38,6 @@ import { createIntentStore } from "../peek/intent.js";
 import { createRemoteSessionController } from "../peek/RemoteSessionController.js";
 import { PeekContext } from "../peek/PeekContext.js";
 import { FleetView } from "./FleetView.jsx";
-import { PlayingNow } from "../browse/PlayingNow.jsx";
 import { LineUpOffer } from "./LineUpOffer.jsx";
 import { SeekBar } from "./SeekBar.jsx";
 import { createBrowserSessionController } from "../peek/BrowserSessionController.js";
@@ -117,18 +116,6 @@ describe('one position clock on every surface (M16)', () => {
     expect(screen.getByTestId('fleet-card-office')).toHaveTextContent('0:42');
     await act(async () => { vi.advanceTimersByTime(3000); });
     expect(screen.getByTestId('fleet-card-office')).toHaveTextContent('0:42');
-  });
-
-  it("Home Playing now's progress advances each second", async () => {
-    const entries = [{ deviceId: 'office', contentId: 'plex:1', title: 'Bluey' }];
-    render(<Providers><PlayingNow entries={entries} nameFor={() => 'Office'} run={() => {}} favourites={new Set()} /></Providers>);
-    const bar = () => screen.getByTestId('home-now-office').querySelector('[role="progressbar"]');
-    const at = (seconds) => String((100 * seconds) / 600);
-    expect(bar()).toHaveAttribute('aria-valuenow', at(10));
-    await act(async () => { vi.advanceTimersByTime(1000); });
-    expect(bar()).toHaveAttribute('aria-valuenow', at(11));
-    await act(async () => { vi.advanceTimersByTime(2000); });
-    expect(bar()).toHaveAttribute('aria-valuenow', at(13));
   });
 });
 
@@ -268,16 +255,6 @@ describe('a held seek on a paused screen (review fix 5)', () => {
     expect(screen.getByTestId('fleet-card-office')).toHaveTextContent('0:42');
     await act(async () => { ctl.transport.seekAbs(100); });
     expect(screen.getByTestId('fleet-card-office')).toHaveTextContent('1:40');
-  });
-
-  it('Home shows a new held spot at once', async () => {
-    report('office', 'paused', 42, T0);
-    const entries = [{ deviceId: 'office', contentId: 'plex:1', title: 'Bluey' }];
-    render(<Providers><PlayingNow entries={entries} nameFor={() => 'Office'} run={() => {}} favourites={new Set()} /></Providers>);
-    const bar = () => screen.getByTestId('home-now-office').querySelector('[role="progressbar"]');
-    expect(bar()).toHaveAttribute('aria-valuenow', String((100 * 42) / 600));
-    await act(async () => { ctl.transport.seekAbs(100); });
-    expect(bar()).toHaveAttribute('aria-valuenow', String((100 * 100) / 600));
   });
 });
 

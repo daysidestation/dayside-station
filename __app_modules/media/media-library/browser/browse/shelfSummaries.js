@@ -8,20 +8,25 @@
 // or opens the shelf.
 // A shelf already known keeps what is known through a refresh that fails.
 //
-// The shelves of the Catalog's first page are also kept in this browser
-// (`keepShelves`), so the next visit draws them at once and reads behind them.
-// They belong to the person who was signed in: another person, or a sign-out,
-// drops them before anything is drawn (`claimShelves`).
-import { useEffect, useState, useReducer } from 'react';
+// The Catalog's own list of shelves (`OVERVIEW_URL`, catalog/overview.js) is also kept
+// in this browser, so the next visit draws it at once and reads behind it. It belongs
+// to the person who was signed in: another person, a sign-out, or a refusal drops it
+// before anything more is drawn (`useShelvesReader`).
+import { useContext, useEffect, useState, useReducer } from 'react';
+import { PublicAuthContext } from '../../../../../frontend/src/modules/Auth/PublicAuthContext.jsx';
+import { AccessSessionContext } from '../../../../../frontend/src/modules/Auth/useAccessSession.js';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { subscribeToken } from '@/lib/auth.js';
 import mediaLog from "../logging/mediaLog.js";
 import { afterSeen } from "../fleet/useConnection.js";
 import { inTime } from "../shared/waits.jsx";
 import { isShelfRow, summaryOf, summaryUrl } from "./shelfModel.js";
+import { OVERVIEW_URL, overviewOf } from "../catalog/overview.js";
 
 // What a reader hears when the read failed: nothing to show, and that it failed.
 const NO_ANSWER = Object.freeze({ total: 0, samples: [], items: [], folders: false, failed: true });
+
+const valueOf = (url, response) => (url === OVERVIEW_URL ? overviewOf(response) : summaryOf(response));
 
 const FRESH_MS = 5 * 60_000;
 const AT_ONCE = 6;
@@ -41,36 +46,22 @@ const latest = new Map(); // url -> its newest read: an older one that answers l
 let running = 0;
 let era = 0; // one per person: an answer asked for in another era is not taken in
 
-// ---- What this browser remembers of the Catalog's first page.
+// ---- What this browser remembers of the Catalog.
 const KEPT_KEY = 'media-app.catalog-shelves';
-const KEPT_VERSION = 2;
-const SAVE_MS = 400;
-const kept = new Set();
+const KEPT_VERSION = 3;
 let person = null; // whose shelves these are; null: nobody is known, so nothing is kept
-let saveTimer = null;
 
-const brief = ({ id, itemId, title, label, type, itemType, sourceType, thumbnail, metadata }) => ({
-  id, itemId, title, label, type, itemType, sourceType, thumbnail, ...(metadata?.type ? { metadata: { type: metadata.type } } : {}),
-});
-
-function save() {
-  clearTimeout(saveTimer);
-  saveTimer = null;
+function keep(overview) {
   if (person === null) return;
-  const shelves = [...kept].filter((url) => cache.has(url)).map((url) => {
-    const { total, samples, items, folders } = cache.get(url).value ?? {};
-    return [url, { total, samples, items: (items ?? []).map(brief), folders }];
-  });
-  try { localStorage.setItem(KEPT_KEY, JSON.stringify({ version: KEPT_VERSION, person, shelves })); } catch { /* no room or no storage: the next visit waits for the answer */ }
+  try { localStorage.setItem(KEPT_KEY, JSON.stringify({ version: KEPT_VERSION, person, overview })); } catch { /* no room or no storage: the next visit waits for the answer */ }
 }
-function saveSoon(url) { if (kept.has(url) && !saveTimer) saveTimer = setTimeout(save, SAVE_MS); }
 
 /**
  * Says who is reading, before anything is drawn. A new reader drops what the last
- * one saw; then what this same person saw on the last visit is known again. Each
- * such shelf is out of date, so whoever shows one also reads it.
+ * one saw; then what this same person saw on the last visit is known again. It is
+ * out of date, so whoever shows it also reads it.
  */
-export function claimShelves(reader) {
+function claimShelves(reader) {
   if (reader === null || reader === person) return;
   if (person !== null) forgetShelves();
   person = reader;
@@ -78,17 +69,20 @@ export function claimShelves(reader) {
     const saved = JSON.parse(localStorage.getItem(KEPT_KEY));
     if (!saved) return;
     if (saved.version !== KEPT_VERSION || saved.person !== reader) { localStorage.removeItem(KEPT_KEY); return; }
-    for (const [url, value] of saved.shelves) {
-      if (!cache.has(url) && Array.isArray(value?.items) && Array.isArray(value.samples)) cache.set(url, { at: 0, value });
-    }
+    if (!cache.has(OVERVIEW_URL) && Array.isArray(saved.overview?.groups)) cache.set(OVERVIEW_URL, { at: 0, value: saved.overview });
   } catch { /* nothing usable was kept */ }
 }
 
-/** The shelves the next visit should know at once: exactly these. */
-export function keepShelves(urls) {
-  kept.clear();
-  for (const url of urls) kept.add(url);
-  saveSoon(urls[0]);
+/**
+ * Who is reading, as the page's sign-in check confirmed it: the key of a page that shows shelves,
+ * so another reader gets a page of their own with nothing of the last one's in it.
+ */
+export function useShelvesReader() {
+  const account = useContext(PublicAuthContext)?.owner ?? null;
+  const personId = useContext(AccessSessionContext)?.personId ?? null;
+  const reader = account === null && personId === null ? null : JSON.stringify([account, personId]);
+  claimShelves(reader);
+  return reader ?? 'unknown';
 }
 
 // 4xx says something of the request, which stays the same; these two only say "not now".
@@ -112,7 +106,6 @@ function noteFailure(url, status) {
   };
   if (failure.final) {
     cache.delete(url);
-    saveSoon(url);
     failure.until = Date.now() + REFUSED_MS;
     failure.cancel = onceSeenAt(askAgain, failure.until);
     return;
@@ -146,23 +139,13 @@ function failedValue(url) {
   return known ? { ...known, refreshFailed: true } : NO_ANSWER;
 }
 
-/** Takes in a list read elsewhere (the root's own page). */
-export function putShelf(url, response) {
-  clearFailure(url);
-  cache.set(url, { at: Date.now(), value: summaryOf(response) });
-  saveSoon(url);
-}
-
 /** What is known of a shelf now, however old. */
 export const knownShelf = (url) => cache.get(url)?.value ?? null;
 
 /** Drops everything remembered: the reader may no longer see it, or is no longer the one it was read for. */
-export function forgetShelves() {
+function forgetShelves() {
   era += 1;
   person = null;
-  clearTimeout(saveTimer);
-  saveTimer = null;
-  kept.clear();
   cache.clear();
   clearFailures();
   queue.length = 0;
@@ -202,16 +185,18 @@ function pump() {
     // Taken in whenever it comes, also after its time was up and it counted as failed.
     const answer = Promise.resolve().then(() => DaysideAPI(url)).then((response) => {
       if (!current()) return;
-      const value = summaryOf(response);
+      const value = valueOf(url, response);
       clearFailure(url);
       cache.set(url, { at: Date.now(), value });
-      saveSoon(url);
+      if (url === OVERVIEW_URL) keep(value);
       publish(url, value);
     });
     inTime(answer)
       .catch((error) => {
         if (!current()) return;
         mediaLog.shelfSummaryFailed({ url, error: error?.message ?? String(error) });
+        // Someone who may no longer see the Catalog is not shown the remembered one.
+        if (url === OVERVIEW_URL && [401, 403].includes(error?.status)) forgetShelves();
         noteFailure(url, error?.status);
         publish(url, failedValue(url));
       })
@@ -292,8 +277,5 @@ export function resetShelfSummaries() {
   listeners.clear();
   queue.length = 0;
   queued.clear();
-  kept.clear();
-  clearTimeout(saveTimer);
-  saveTimer = null;
   person = null;
 }

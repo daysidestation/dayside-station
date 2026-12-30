@@ -13,7 +13,7 @@ const songs = Array.from({ length: 9 }, (_, i) => ({ id: `plex:${20 + i}`, title
 const album = { title: 'Sample album', type: 'album', itemType: 'container', thumbnail: cover, art: { url: cover, shape: 'square' }, metadata: { type: 'album', year: 2001 } };
 
 // Today as an earlier visit drew it: films, with their posters.
-const posters = (rows, lead = 'tall', context = false) => ({ lead, rows, frame: 'tall', context });
+const posters = (rows, lead = 'tall', context = false) => ({ lead, rows, frame: 'tall', context, lines: 1 });
 const visited = { 'media.home.shapes': JSON.stringify({ 'carry-on': posters(4), picks: posters(5, null), 'picks/all': posters(6, 'tall', true) }) };
 
 for (const width of [360, 1440]) {
@@ -22,7 +22,7 @@ for (const width of [360, 1440]) {
       const info = Promise.withResolvers();
       const place = Promise.withResolvers();
       const probe = await openHeld(page, {
-        name: 'item', width, url: '/library?view=detail&contentId=plex:1',
+        name: 'item', width, url: '/library/item/plex:1',
         answer: ({ pathname }) => {
           if (pathname.endsWith('/info/plex/1')) return info.promise;
           if (pathname.endsWith('/household/carry-on')) return place.promise;
@@ -51,7 +51,7 @@ for (const width of [360, 1440]) {
     test("a collection's first rows arrive in the space held for them", async ({ page }) => {
       const rows = Promise.withResolvers();
       const probe = await openHeld(page, {
-        name: 'item-collection', width, url: '/library?view=detail&contentId=plex:2',
+        name: 'item-collection', width, url: '/library/item/plex:2',
         answer: ({ pathname }) => {
           if (pathname.endsWith('/info/plex/2')) return album;
           if (pathname.includes('/list/plex/2')) return rows.promise;
@@ -73,7 +73,7 @@ for (const width of [360, 1440]) {
     test('History keeps still while it is read', async ({ page }) => {
       const history = Promise.withResolvers();
       const probe = await openHeld(page, {
-        name: 'history', width, url: '/library?view=history',
+        name: 'history', width, url: '/library/history',
         answer: ({ pathname }) => (pathname.endsWith('/household/history') ? history.promise : undefined),
       });
       await expect(page.getByTestId('history-loading')).toBeVisible();
@@ -94,7 +94,7 @@ for (const width of [360, 1440]) {
     test('a device page holds the player, the queue and what played earlier until the device has answered', async ({ page }) => {
       const earlier = Promise.withResolvers();
       const probe = await openHeld(page, {
-        name: 'device', width, url: '/library?view=peek&deviceId=den',
+        name: 'device', width, url: '/library/devices/den',
         answer: ({ pathname }) => {
           if (pathname.endsWith('/device/config')) return { devices: { den: { name: 'Den TV', fleet: true } } };
           if (pathname.endsWith('/played-earlier')) return earlier.promise;
@@ -122,7 +122,7 @@ for (const width of [360, 1440]) {
 
     test('a device that had nothing on last time waits in the layout it had', async ({ page }) => {
       const probe = await openHeld(page, {
-        name: 'device-idle', width, url: '/library?view=peek&deviceId=den', saved: { 'media.device.idle': '["den"]' },
+        name: 'device-idle', width, url: '/library/devices/den', saved: { 'media.device.idle': '["den"]' },
         answer: ({ pathname }) => {
           if (pathname.endsWith('/device/config')) return { devices: { den: { name: 'Den TV', fleet: true } } };
           if (pathname.endsWith('/played-earlier')) return { items: songs.map((song, i) => ({ ...song, contentId: song.id, startedAt: new Date(Date.now() - (i + 1) * 60_000).toISOString() })) };
@@ -146,7 +146,7 @@ for (const width of [360, 1440]) {
     test('Now playing with nothing on holds the space of what played last', async ({ page }) => {
       const earlier = Promise.withResolvers();
       const probe = await openHeld(page, {
-        name: 'now-playing', width, url: '/library?view=nowPlaying',
+        name: 'now-playing', width, url: '/library/devices/here',
         answer: ({ pathname }) => (pathname.endsWith('/played-earlier') ? earlier.promise : undefined),
       });
       await expect(page.getByTestId('played-earlier-loading')).toBeVisible();
@@ -164,52 +164,39 @@ for (const width of [360, 1440]) {
 
     test('Today keeps still while its sections arrive one after the other', async ({ page }) => {
       const held = Object.fromEntries(['suggestions', 'picks', 'occasions'].map((id) => [id, Promise.withResolvers()]));
-      const areas = Promise.withResolvers();
       const probe = await openHeld(page, {
         name: 'today', width, url: '/library', saved: visited,
         answer: ({ pathname }) => {
           const id = Object.keys(held).find((key) => pathname.endsWith(`/media/${key}`));
           if (id) return held[id].promise;
           if (pathname.endsWith('/household/carry-on')) return { nowOn: [], items: [] };
-          if (pathname.endsWith('/media/config')) return areas.promise;
           if (pathname.includes('/list/agenda/')) return { items: [{ id: 'plex:1', title: 'Sample film', type: 'movie' }] };
           return undefined;
         },
       });
-      await expect(page.locator('[data-job="Carry on"][data-outcome="loading"]')).toBeVisible();
+      await expect(page.locator('[data-job="Up next"][data-outcome="loading"]')).toBeVisible();
       await probe.settle();
       await probe.shoot('1-shape');
       const films = Array.from({ length: 8 }, (_, i) => ({ id: `plex:${50 + i}`, kind: 'item', type: 'movie', title: `Sample film ${i + 1}`, thumbnail: poster, art: { url: poster, shape: 'tall' }, playhead: 600, duration: 3000, percent: 20, reason: 'unfinished' }));
-      const marks = ['.home-area--carry .home-row-title', '.home-area--carry .home-line-rows > :nth-child(3)', '.home-area--picks .home-row-title', '.home-area--picks .home-line-cell:nth-child(4)', '.home-area--occasions .home-row-title', '[data-testid="home-row-find"]', '[data-testid="home-browse"]'];
+      const marks = ['[data-testid="home-carry-on-region"] .home-row-title', '[data-testid="home-carry-on-region"] .home-line-rows > :nth-child(3)', '[data-testid="home-picks-region"] .home-row-title', '[data-testid="home-picks-region"] .home-line-cell:nth-child(4)', '[data-testid="home-occasions-region"] .home-row-title'];
       const at = await probe.places(marks);
-      held.suggestions.resolve({ rows: [{ id: 'carry-on', title: 'Carry on', items: films }] });
+      held.suggestions.resolve({ rows: [{ id: 'carry-on', title: 'Up next', items: films }] });
       await expect(page.getByTestId('home-row-carry-on')).toBeVisible();
       await probe.settle();
       probe.expectStill(at, await probe.places(marks));
       held.picks.resolve({ date: '2026-12-01', items: films.map((film, i) => ({ ...film, id: `plex:${70 + i}`, reason: { code: 'unwatched', text: 'Not watched yet' } })) });
       held.occasions.resolve({ occasions: [['early', 'agenda:early'], ['middle', 'agenda:middle'], ['late', 'agenda:late']].map(([id, target]) => ({ id, name: id, mode: 'pick', kind: 'agenda', target })) });
-      const scope = (key, icon) => ({ key, label: `Sample ${key}`, icon, params: `source=${key}` });
-      areas.resolve({ searchScopes: [scope('films', 'video'), scope('songs', 'music'), scope('novels', 'book')] });
       await expect(page.getByTestId('home-row-picks')).toBeVisible();
-      await expect(page.getByTestId('home-find-films')).toBeVisible();
       await probe.settle();
       await probe.shoot('2-loaded');
       probe.expectStill(at, await probe.places(marks));
       await probe.expectNoShift();
     });
 
-    test('Find with no areas set up leaves no gap over the way to the catalog', async ({ page }) => {
-      const probe = await openHeld(page, { name: 'find-empty', width, url: '/library', answer: () => undefined });
-      await expect(page.locator('[data-job="Find"][data-outcome="empty"]')).toBeAttached();
-      await probe.settle();
-      const at = await probe.places(['#home-find-heading', '[data-testid="home-browse"]']);
-      expect(at['[data-testid="home-browse"]'].top - at['#home-find-heading'].top).toBeLessThan(80);
-    });
-
     test('See all keeps still while its section is read', async ({ page }) => {
       const picks = Promise.withResolvers();
       const probe = await openHeld(page, {
-        name: 'see-all', width, url: '/library?view=home-section&section=picks', saved: visited,
+        name: 'see-all', width, url: '/library/today/for-now', saved: visited,
         answer: ({ pathname }) => (pathname.endsWith('/media/picks') ? picks.promise : undefined),
       });
       await expect(page.getByTestId('home-grid-picks-loading')).toBeVisible();
@@ -230,7 +217,7 @@ for (const width of [360, 1440]) {
       const recent = Promise.withResolvers();
       const letters = Promise.withResolvers();
       const probe = await openHeld(page, {
-        name: 'library', width, url: '/library?view=browse&path=plex%2Flibrary%2Fsections%2F6%2Fall',
+        name: 'library', width, url: '/library/catalog/plex/library/sections/6/all',
         answer: ({ pathname }) => {
           if (pathname.includes('/info/plex/library')) return { id: 'plex:library/sections/6/all', title: 'Movies', type: 'movie', itemType: 'container', metadata: { type: 'movie', category: 'container' } };
           if (pathname.includes('firstCharacter')) return letters.promise;
@@ -242,7 +229,7 @@ for (const width of [360, 1440]) {
       await expect(page.getByTestId('browse-view-loading')).toBeVisible();
       await probe.settle();
       await probe.shoot('1-shape');
-      const marks = ['.browse-recent .browse-section-title', '.browse-recent .browse-row:nth-child(3)', '.browse-all .browse-section-title', '.browse-all .browse-row--item', '.browse-all .browse-list--items'];
+      const marks = ['.browse-recent .browse-section-title', '.browse-recent .browse-row:nth-child(3)', '.browse-all .browse-section-title', '.browse-all .browse-row--item', '.browse-all .browse-list--covers'];
       const at = await probe.places(marks);
       const row = (i, extra) => ({ id: `plex:${300 + i}`, title: `Sample film ${i}`, type: 'movie', itemType: 'leaf', duration: 5400, thumbnail: poster, art: { url: poster, shape: 'tall' }, episodeDescription: 'What happens in the film, said in a sentence that runs a little longer than the line it stands on so that it wraps to a second line of the row.', ...extra });
       list.resolve({ items: Array.from({ length: 50 }, (_, i) => row(i)), total: 97 });
@@ -250,9 +237,9 @@ for (const width of [360, 1440]) {
       await probe.settle();
       await probe.shoot('2-rows');
       probe.expectStill(at, await probe.places(marks));
-      recent.resolve({ items: [0, 1, 2, 3].map((i) => row(100 + i)), total: 97 });
+      recent.resolve({ items: Array.from({ length: 14 }, (_, i) => i).map((i) => row(100 + i)), total: 97 });
       letters.resolve({ items: ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((letter) => ({ id: `plex:library/sections/6/firstCharacter/${letter}`, title: letter, size: 3, itemType: 'container' })), total: 27 });
-      await expect(page.getByTestId('browse-letters')).toBeVisible();
+      await expect(page.getByTestId(width > 1100 ? 'browse-letters' : 'browse-letters-open')).toBeVisible();
       await expect(page.getByTestId('browse-recent')).toBeVisible();
       await probe.settle();
       await probe.shoot('3-loaded');
@@ -263,7 +250,7 @@ for (const width of [360, 1440]) {
     test('the house settings keep still while they are read', async ({ page }) => {
       const runs = Promise.withResolvers();
       const probe = await openHeld(page, {
-        name: 'routines', width, url: '/library?view=routines',
+        name: 'routines', width, url: '/library/settings/started-by-itself',
         answer: ({ pathname }) => {
           if (pathname.endsWith('/routines/history')) return runs.promise;
           if (pathname.endsWith('/routines/flags')) return { items: [] };
@@ -286,7 +273,7 @@ for (const width of [360, 1440]) {
     test('the list of devices keeps still while it is read', async ({ page }) => {
       const list = Promise.withResolvers();
       const probe = await openHeld(page, {
-        name: 'devices-admin', width, url: '/library?view=screens',
+        name: 'devices-admin', width, url: '/library/settings/devices',
         answer: ({ pathname }) => (pathname.endsWith('/media/screens') ? list.promise : undefined),
       });
       await expect(page.getByTestId('screen-admin-list').locator('.screens-row').first()).toBeVisible();
@@ -305,14 +292,14 @@ for (const width of [360, 1440]) {
     test('the first visit keeps still while its code and its fonts arrive', async ({ page }) => {
       const fonts = Promise.withResolvers();
       const probe = await openHeld(page, {
-        name: 'first-visit', width, url: '/library?view=browse', slowCode: 250, fonts: fonts.promise,
+        name: 'first-visit', width, url: '/library/catalog', slowCode: 250, fonts: fonts.promise,
         answer: async ({ pathname }) => {
-          if (!pathname.includes('/api/v1/list')) return undefined;
-          if (pathname.replace(/\/$/, '').endsWith('/list')) return { items: ['plex', 'abs', 'komga'].map((id) => ({ id: `${id}:`, title: id, itemType: 'container' })), total: 3 };
-          return { items: ['Movies', 'TV Shows', 'Music'].map((title, i) => ({ id: `plex:library/sections/${i}/all`, title, type: ['movie', 'show', 'artist'][i], itemType: 'container', sourceType: 'librarySection' })), total: 3 };
+          if (!pathname.replace(/\/$/, '').endsWith('/api/v1/library')) return undefined;
+          const shelf = (key, title, at) => ({ key, title, kind: null, count: 120, covers: [], from: [`plex:${at}`] });
+          return { groups: [{ title: 'Watch', shelves: [shelf('films', 'Films', 1), shelf('series', 'Series', 2)] }, { title: 'Listen', shelves: [shelf('music', 'Music', 3)] }] };
         },
       });
-      await expect(page.getByTestId('browse-group-films')).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByTestId('catalog-shelf-films')).toBeVisible({ timeout: 60_000 });
       fonts.resolve();
       await page.waitForTimeout(300);
       await page.evaluate(() => document.fonts.ready);

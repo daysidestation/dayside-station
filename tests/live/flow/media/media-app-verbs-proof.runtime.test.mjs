@@ -10,6 +10,7 @@ import { goArea, openSearch, resultRow, playResult, detailVerb, openDetailMore }
 import { aimAt, aimLabel } from './lib/aim.mjs';
 import { revealBrowseRow } from '../../../_lib/mediaBrowseScroll.mjs';
 import { revealTile } from './lib/home.mjs';
+import { openShelfOf } from './lib/catalog.mjs';
 
 // Added this week in the household seed and never played: one of the day's picks.
 const PICK = 'plex:675677';
@@ -53,7 +54,7 @@ async function searchFor(page, text, id) {
 const trayRow = (page, text) => page.locator('[data-testid^="dispatch-row-"]').filter({ hasText: text });
 
 // ---------------------------------------------------------------------------
-test('[PLAY.1a/AC1][PLAY.1a/AC3][PLACE.1a/AC3] Play now plays at the aim from search, browsing, details, a Carry on tile and a pick, and each confirmation names the item and the screen', async ({ browser, request }) => {
+test('[PLAY.1a/AC1][PLAY.1a/AC3][PLACE.1a/AC3] Play now plays at the aim from search, browsing, details, an Up next tile and a pick, and each confirmation names the item and the screen', async ({ browser, request }) => {
   const { page, done } = await setup(browser, request);
   const playedHere = async () => (await page.locator('video').count()) === 0;
   const expectPlayedAtAim = async (id, title) => {
@@ -71,12 +72,12 @@ test('[PLAY.1a/AC1][PLAY.1a/AC3][PLACE.1a/AC3] Play now plays at the aim from se
   await page.keyboard.press('Escape');
 
   // Details.
-  await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ITEM.HOSPITAL)}`);
+  await gotoMedia(page, `/library/item/${ITEM.HOSPITAL}`);
   await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
   await page.getByTestId('detail-play-now').click();
   await expectPlayedAtAim(ITEM.HOSPITAL, 'Hospital');
 
-  // Home: a Carry on tile and one of the day's picks.
+  // Home: an Up next tile and one of the day's picks.
   await gotoMedia(page, '/library');
   await expect(page.getByTestId('home-row-carry-on')).toBeVisible({ timeout: 60000 });
   await revealTile(page, 'carry-on', `home-tile-carry-on-${ITEM.ARRIVAL}`);
@@ -90,9 +91,8 @@ test('[PLAY.1a/AC1][PLAY.1a/AC3][PLACE.1a/AC3] Play now plays at the aim from se
   // Browsing: a film in the Movies library. The acceptance server streams only
   // its allowlisted titles (BRANCH_ALLOWED_TITLES), so the library's first film
   // can never reach Playing there; Arrival is browsed to instead.
-  await goArea(page, vp, 'browse');
-  await page.getByTestId('browse-open-plex:').click();
-  await page.getByTestId('browse-open-plex:library/sections/6/all').click();
+  await goArea(page, vp, 'catalog');
+  await openShelfOf(page, 'plex:6');
   await expect(await revealBrowseRow(page, `browse-row-${ITEM.ARRIVAL}`)).toBeVisible({ timeout: 40000 });
   // A browse row's ▶ (PLAY; a tap on the row opens its info view).
   const leaf = page.getByTestId(`result-play-all-${ITEM.ARRIVAL}`);
@@ -116,7 +116,7 @@ test('[PLAY.5a/AC1][PLAY.5a/AC2][PLAY.6a/AC1][PLACE.1a/AC3] Play next puts items
   await expectQueue([ITEM.DISCLOSURE, ITEM.ARRIVAL], 'Play next from search');
   await page.keyboard.press('Escape');
 
-  await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ITEM.HOSPITAL)}`);
+  await gotoMedia(page, `/library/item/${ITEM.HOSPITAL}`);
   await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
   await detailVerb(page, 'detail-play-next');
   await expectQueue([ITEM.DISCLOSURE, ITEM.ARRIVAL, ITEM.HOSPITAL], 'Play next from details');
@@ -130,13 +130,12 @@ test('[PLAY.5a/AC1][PLAY.5a/AC2][PLAY.6a/AC1][PLACE.1a/AC3] Play next puts items
   await expectQueue([ITEM.DISCLOSURE, ITEM.ARRIVAL, ITEM.HOSPITAL, PICK], 'Play next from a tile');
 
   // Add (to the end): from details and from a browsed item.
-  await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ITEM.KEEPY)}`);
+  await gotoMedia(page, `/library/item/${ITEM.KEEPY}`);
   await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
   await detailVerb(page, 'detail-add');
   await expectQueue([ITEM.DISCLOSURE, ITEM.ARRIVAL, ITEM.HOSPITAL, PICK, ITEM.KEEPY], 'Add from details');
-  await goArea(page, vp, 'browse');
-  await page.getByTestId('browse-open-plex:').click();
-  await page.locator('[data-testid^="browse-open-plex:library/sections/6/"]').first().click();
+  await goArea(page, vp, 'catalog');
+  await openShelfOf(page, 'plex:6');
   // A browse row's ▶ (PLAY; a tap on the row opens its info view).
   const leaf = page.locator('[data-testid^="result-play-all-plex:"]').first();
   await expect(leaf).toBeVisible({ timeout: 40000 });
@@ -164,17 +163,17 @@ test('[PLAY.2a/AC1][PLAY.2a/AC2][PLAY.2a/AC3][PLAY.3a/AC1][PLAY.3a/AC2][PLAY.3a/
   await page.getByTestId(`result-action-more-${ALBUM}-more`).click();
   await expect(page.getByRole('menuitem', { name: 'Shuffle', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
-  await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ALBUM)}`);
+  await gotoMedia(page, `/library/item/${ALBUM}`);
   await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
   await expect(page.getByTestId('detail-play-now')).toBeVisible();
   await openDetailMore(page);
   await expect(page.getByTestId('detail-shuffle')).toBeVisible();
-  // The album becomes a favourite, so it has a home tile (the seed's favourite
-  // show is in progress and lives in Carry on instead).
+  // The album becomes a favourite, so it has a tile on Favourites (the seed's
+  // favourite show is in progress and lives in Up next instead).
   await page.getByTestId('detail-favourite').click();
-  await gotoMedia(page, '/library');
-  await expect(page.getByTestId('home-row-favourites')).toBeVisible({ timeout: 60000 });
-  const albumTile = await revealTile(page, 'favourites', `home-tile-favourites-${ALBUM}`);
+  await gotoMedia(page, '/library/favourites');
+  const albumTile = page.getByTestId(`home-tile-favourites-${ALBUM}`);
+  await expect(albumTile).toBeVisible({ timeout: 60000 });
   await albumTile.getByRole('button', { name: /More actions for/ }).click();
   // The tile menu leads with four verbs; the rest are behind More (k).
   await page.getByTestId(`home-tile-favourites-${ALBUM}-verb-more-more`).click();
@@ -205,7 +204,7 @@ test('[PLAY.2a/AC1][PLAY.2a/AC2][PLAY.2a/AC3][PLAY.3a/AC1][PLAY.3a/AC2][PLAY.3a/
   snap = await receiverState(request, A);
   expect([...snap.queue.items.map((i) => i.contentId)].sort()).toEqual([...ALBUM_TRACKS].sort());
   // Reading it from the screen's own Remote: shuffle shows as on.
-  await goArea(page, vp, 'fleet');
+  await goArea(page, vp, 'devices');
   await page.getByTestId(`fleet-peek-${A}`).click();
   await expect(page.getByTestId('peek-panel')).toBeVisible({ timeout: 30000 });
   await expect(page.getByTestId('peek-panel').getByRole('button', { name: /shuffle/i }).first()).toHaveAttribute('aria-pressed', 'true');
@@ -229,10 +228,10 @@ test('[PLAY.7a/AC1][PLAY.7a/AC3] a whole collection can be played next or added 
   await expect.poll(() => queueIds(request), { timeout: 90000 }).toEqual([ITEM.DISCLOSURE, ...ALBUM_TRACKS]);
   await page.keyboard.press('Escape');
   // Add: from details, to the end, in order (Hospital first so the tail is distinguishable).
-  await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ITEM.HOSPITAL)}`);
+  await gotoMedia(page, `/library/item/${ITEM.HOSPITAL}`);
   await detailVerb(page, 'detail-add');
   await expect.poll(() => queueIds(request), { timeout: 60000 }).toEqual([ITEM.DISCLOSURE, ...ALBUM_TRACKS, ITEM.HOSPITAL]);
-  await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ALBUM)}`);
+  await gotoMedia(page, `/library/item/${ALBUM}`);
   await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
   await detailVerb(page, 'detail-add');
   await expect.poll(() => queueIds(request), { timeout: 90000 }).toEqual([ITEM.DISCLOSURE, ...ALBUM_TRACKS, ITEM.HOSPITAL, ...ALBUM_TRACKS]);
@@ -264,7 +263,7 @@ test('[PLAY.1a/AC4][PLACE.5a/AC3][PLACE.5a/AC4] when the aimed screen is busy wi
   };
   const openDetails = async () => {
     await page.setViewportSize(vp);
-    await gotoMedia(page, `/library?view=detail&contentId=${encodeURIComponent(ITEM.ARRIVAL)}`);
+    await gotoMedia(page, `/library/item/${ITEM.ARRIVAL}`);
     await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
     await expect(page.getByTestId('search-destination-chip')).toContainText(A_NAME);
   };

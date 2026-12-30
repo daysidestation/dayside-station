@@ -5,9 +5,14 @@ import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
 import { useEnded } from './waits.jsx';
 
-/** A start-page section's heading, as TileLine draws it. */
-export function SectionHead({ title, level = 2 }) {
-  return <div className="home-row-head"><Title order={level} className={`home-row-title${level === 3 ? ' home-row-title--sub' : ''}`}>{title}</Title></div>;
+/** A section's heading, as TileLine draws it. */
+export function SectionHead({ title, note = null }) {
+  return (
+    <>
+      <div className="home-row-head"><Title order={2} className="home-row-title">{title}</Title></div>
+      {note && <p className="home-row-note">{note}</p>}
+    </>
+  );
 }
 
 /**
@@ -39,9 +44,7 @@ export function SectionSlot({ name, resource, items, placeholder, children, clas
     if (outcome !== 'loading' || !reserve) return;
     const hold = () => {
       const { top, height } = element.getBoundingClientRect();
-      // Favourites ends the Find column: one seen in part is held whole, so
-      // History stays below it until navigation.
-      const seen = name === 'Favourites' && top <= window.innerHeight ? height : Math.min(height, window.innerHeight - top);
+      const seen = Math.min(height, window.innerHeight - top);
       if (seen <= (parseFloat(element.style.minHeight) || 0)) return;
       element.style.minHeight = seen + 'px';
       element.dataset.reserved = 'true';
@@ -52,7 +55,7 @@ export function SectionSlot({ name, resource, items, placeholder, children, clas
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', hold, true);
     };
-  }, [name, outcome, region, reserve, keepEmpty]);
+  }, [outcome, region, reserve, keepEmpty]);
   const stands = outcome === 'failed' || (outcome === 'loading' && reserve);
   const stale = Boolean(resource.error) && !resource.revalidating && (outcome === 'loaded' || outcome === 'empty');
   return (

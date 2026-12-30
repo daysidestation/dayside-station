@@ -3,11 +3,12 @@
 // answers are read (displaysMemory.js). The entry is there while something is
 // on display for this person, and for who may arrange it: they put the first thing there. It holds its place from the first paint when it
 // was there last time, so the menu does not move when the answer comes.
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { getUser, subscribeToken } from '@/lib/auth.js';
 import { useApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { useVisibleRefresh } from '../../../../../frontend/src/lib/hooks/useVisibleRefresh.js';
+import { answersAreFor } from '../household/personsAnswers.js';
 import { householdResourceLogger } from '../household/useHousehold.js';
 import { enterArranging } from './arranging.js';
 import { answersKey, displaysVisit } from './displaysMemory.js';
@@ -56,6 +57,9 @@ function DisplaysOf({ person, answers, children }) {
 
 export function DisplaysProvider({ children }) {
   const { person, change } = usePerson();
+  // Before the pages first read, then before anything is painted for the next person.
+  useState(() => answersAreFor(person));
+  useLayoutEffect(() => { answersAreFor(person); }, [person]);
   return <DisplaysOf person={person} answers={answersKey(`${person}|${change}`)}>{children}</DisplaysOf>;
 }
 

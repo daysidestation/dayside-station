@@ -47,11 +47,6 @@ export { useHandOff } from "./cast/useHandOff.js";
 export { SearchProvider } from "./search/SearchProvider.jsx";
 export { useSearchContext } from "./search/useSearchContext.js";
 
-// URL namespaces
-export {
-  NAV_PARAM_KEYS,
-  PLAYBACK_PARAM_KEYS,
-  readNavFromSearch,
-  writeNavToSearch,
-  readPlaybackParams,
-} from "./lib/urlParams.js";
+// Addresses, and the play a link may ask for
+export { fromUrl, toUrl } from "./lib/routes.js";
+export { PLAYBACK_PARAM_KEYS, readPlaybackParams } from "./lib/urlParams.js";

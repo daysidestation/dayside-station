@@ -166,6 +166,8 @@ export function reduceDispatch(state, action) {
         // PLAY.4a: this play continued from a saved spot; its confirmation
         // offers Start over.
         ...(action.startOver === true ? { startOver: true, resumedFrom: action.resumedFrom ?? null } : {}),
+        // What a speaker played when this was sent (speakerStart.js).
+        ...(action.playedBefore ? { playedBefore: action.playedBefore } : {}),
         // Legacy dispatch fields.
         dispatchId,
         deviceId,

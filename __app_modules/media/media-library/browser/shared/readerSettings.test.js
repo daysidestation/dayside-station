@@ -8,8 +8,8 @@ import { ERROR_CODES } from '@shared-contracts/media/errors.mjs';
 import { failureReason, wordsOfReason } from '../cast/castCopy.js';
 
 const BROWSER = join(dirname(fileURLToPath(import.meta.url)), '..');
-// The filter editor, the TV's menu and the screen's surround have sizes of their own.
-const OTHER = /^(?:content-filter|menu|surround|provenance|admin)\//;
+// Linked packages are not ours. The filter editor, the TV's menu and the screen's surround have sizes of their own.
+const OTHER = /^(?:node_modules|content-filter|menu|surround|provenance|admin)\//;
 const styles = readdirSync(BROWSER, { recursive: true }).filter((name) => name.endsWith('.scss') && !OTHER.test(name));
 
 // `clamp(20px, …)` and the like hold the text back as a plain size does; the size after `/` is a line height.
@@ -34,7 +34,7 @@ describe('reader settings', () => {
 describe('less motion', () => {
   const read = (name) => readFileSync(join(BROWSER, name), 'utf8');
   it('no list scrolls smoothly for one who asked for less motion', () => {
-    const scripts = readdirSync(BROWSER, { recursive: true }).filter((name) => /\.jsx?$/.test(name) && !/\.test\./.test(name));
+    const scripts = readdirSync(BROWSER, { recursive: true }).filter((name) => /\.jsx?$/.test(name) && !/^node_modules\/|\.test\./.test(name));
     expect(scripts.filter((name) => /behavior: *['"]smooth['"]/.test(read(name)))).toEqual([]);
   });
   it.each(['menu/Menu.scss', 'menu/PlexViews.scss', 'share/ShareAcknowledgement.scss', 'share/ShareUpgradeFrame.scss', 'shell/MediaShell.scss'])('%s holds still', (name) => {

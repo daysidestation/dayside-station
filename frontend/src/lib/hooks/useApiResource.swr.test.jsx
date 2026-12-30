@@ -4,7 +4,7 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 const apiMock = vi.fn();
 vi.mock('../api.mjs', () => ({ DaysideAPI: (...args) => apiMock(...args) }));
 
-import { useApiResource, resetApiResourceCache, peekApiResource, primeApiResource, invalidateApiResources } from './useApiResource.js';
+import { useApiResource, resetApiResourceCache, peekApiResource, primeApiResource, invalidateApiResources, forgetApiResources } from './useApiResource.js';
 
 // The swr cache is module-level (shared across every hook instance in the
 // process), so tests MUST reset it between cases or an earlier test's cached
@@ -16,6 +16,24 @@ describe('useApiResource swr mode', () => {
   beforeEach(() => {
     apiMock.mockReset();
     resetApiResourceCache();
+  });
+
+  it('forgets matching answers at once: nothing of them is shown or lands later, and mounted readers ask again', async () => {
+    const old = Promise.withResolvers();
+    primeApiResource('/a/1', { of: 'first' });
+    primeApiResource('/b/1', { of: 'first' });
+    apiMock.mockReturnValueOnce(old.promise).mockResolvedValue({ of: 'second' });
+    const { result } = renderHook(() => useApiResource('/a/1', { swr: true }));
+    expect(result.current.data).toEqual({ of: 'first' });
+    let dropped;
+    act(() => { dropped = forgetApiResources((path) => path.startsWith('/a/')); });
+    expect(dropped).toBe(true);
+    expect(result.current).toMatchObject({ data: null, loading: true });
+    expect(peekApiResource('/a/1')).toBeUndefined();
+    expect(peekApiResource('/b/1')).toEqual({ of: 'first' });
+    await act(async () => old.resolve({ of: 'first' }));
+    await waitFor(() => expect(result.current.data).toEqual({ of: 'second' }));
+    expect(peekApiResource('/a/1')).toEqual({ of: 'second' });
   });
 
   it('bounds invalidation to retained snapshots after cache eviction', () => {

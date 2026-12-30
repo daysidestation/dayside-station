@@ -1,3 +1,4 @@
+import { encodeContentId } from '../../../../../frontend/src/lib/contentIdPath.js';
 import { createContentTimeline } from '../lib/recovery/contentTimeline.js';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import PropTypes from 'prop-types';
@@ -454,7 +455,7 @@ export function SinglePlayer(props = {}) {
       if (!isPlayable && effectiveContentId) {
         // This is a collection - fetch first playable item
         try {
-          const { items } = await DaysideAPI(`/api/v1/queue/${effectiveContentId}?limit=1`, {}, 'GET', { signal });
+          const { items } = await DaysideAPI(`/api/v1/queue/${encodeContentId(effectiveContentId)}?limit=1`, {}, 'GET', { signal });
           if (!isCurrent()) return;
           if (items && items.length > 0) {
             const firstItem = items[0];
@@ -565,11 +566,9 @@ export function SinglePlayer(props = {}) {
     }, (error) => {
       if (retired) return;
       // An interactive owner can offer an immediate retry before a renderer
-      // exists. Unattended screens still wait out transient server outages.
-      if (infoErrorRef.current) {
-        infoErrorRef.current(error);
-        return;
-      }
+      // exists; one that answers `false` leaves it to the Player.
+      // Unattended screens still wait out transient server outages.
+      if (infoErrorRef.current && infoErrorRef.current(error) !== false) return;
       if (!error?.transient || Date.now() - startedAt >= INFO_RETRY_MAX_MS) return;
       attempt += 1;
       timer = setTimeout(ask, Math.min(INFO_RETRY_MIN_MS * attempt, INFO_RETRY_STEP_MAX_MS));

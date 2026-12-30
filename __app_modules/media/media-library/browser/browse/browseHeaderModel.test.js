@@ -134,11 +134,11 @@ describe('watch marks (jellyfin study rec 11)', () => {
   const ep = (id, watchProgress, duration = 600) => ({ id, type: 'episode', itemType: 'leaf', watchProgress, duration });
   it('a row is watched at 90 %, partial with the time left before', () => {
     expect(watchState(ep('a', 95))).toEqual({ kind: 'watched' });
-    expect(watchState(ep('b', 50))).toEqual({ kind: 'partial', leftSeconds: 300 });
+    expect(watchState(ep('b', 50))).toEqual({ kind: 'partial', leftSeconds: 300, line: '5 min left' });
     expect(watchState(ep('c', 0))).toBeNull();
     expect(watchState({ itemType: 'container', watchProgress: 100 })).toBeNull();
     expect(watchedSubtitle('Episode · 10 min', { kind: 'watched' })).toBe('Watched · Episode · 10 min');
-    expect(watchedSubtitle('Episode · 10 min', { kind: 'partial', leftSeconds: 300 })).toBe('Episode · 10 min · 5 min left');
+    expect(watchedSubtitle('Episode · 10 min', { kind: 'partial', line: '5 min left' })).toBe('Episode · 10 min · 5 min left');
   });
   it('a season counts the episodes not yet watched, on a complete list only', () => {
     const rows = [ep('a', 95), ep('b', 50), ep('c', 0)];
@@ -151,10 +151,10 @@ describe('watch marks (jellyfin study rec 11)', () => {
 
 describe('show and book pages (2026-11-27 follow-ups)', () => {
   it('an episode row reads E3 · 12 min · 9 min left, never the library name', () => {
-    expect(episodeSubtitle({ itemIndex: 3, duration: 720, watchProgress: 25, metadata: { librarySectionTitle: 'Church Series' } })).toBe('E3 · 12 min · 9 min left');
-    expect(episodeSubtitle({ itemIndex: 2, duration: 720, watchProgress: 100 })).toBe('E2 · 12 min · Watched');
+    expect(episodeSubtitle({ type: 'episode', itemIndex: 3, duration: 720, watchProgress: 25, metadata: { librarySectionTitle: 'Church Series' } })).toBe('E3 · 12 min · 9 min left');
+    expect(episodeSubtitle({ type: 'episode', itemIndex: 2, duration: 720, watchProgress: 100 })).toBe('E2 · 12 min · Watched');
     // a barely started episode does not repeat its length as "left"
-    expect(episodeSubtitle({ itemIndex: 1, duration: 720, watchProgress: 2 })).toBe('E1 · 12 min');
+    expect(episodeSubtitle({ type: 'episode', itemIndex: 1, duration: 720, watchProgress: 2 })).toBe('E1 · 12 min');
   });
   it('a show with no summary borrows its first season\'s', () => {
     expect(headerSummary({ type: 'show', metadata: { summary: '' } }, [{ type: 'season', summary: 'Season text.' }])).toBe('Season text.');

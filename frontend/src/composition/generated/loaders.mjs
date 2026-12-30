@@ -34,6 +34,7 @@ const routes = [
   { path: "/health/*", load: load7 },
   { path: "/life/*", load: load8 },
   { path: "/library", load: load9 },
+  { path: "/library/*", load: load9 },
   { path: "/piano/*", load: load10 },
   { path: "/notes", load: load11 },
   { path: "/showrunner", load: load12 },

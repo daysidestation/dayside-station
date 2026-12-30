@@ -1,8 +1,7 @@
 // frontend/src/modules/Media/session/LocalSessionProvider.jsx
 // Owns the local session: builds the controller from persisted state,
 // attaches side effects (persistence, logging), and mounts the
-// player bridge plus the URL-command / external-control / state-broadcast
-// hooks. Everything below the provider sees only the controller interface.
+// player bridge plus the external-control / state-broadcast hooks. Everything below the provider sees only the controller interface.
 import React, { useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { browserPreference } from "@/lib/browserPreference.js";
 import { LocalSessionContext } from "./LocalSessionContext.js";
@@ -18,7 +17,6 @@ import { useClientIdentity } from "../identity/useClientIdentity.js";
 import { PlayerBridge } from "./PlayerBridge.jsx";
 import { MusicBehindHost } from "./MusicBehindHost.jsx";
 import { useSessionController } from "../controller/useSessionController.js";
-import { clearUrlCommandToken, useUrlCommand } from "../externalControl/useUrlCommand.js";
 import { useExternalControl } from "../externalControl/useExternalControl.js";
 import { usePlaybackStateBroadcast } from "../shared/usePlaybackStateBroadcast.js";
 import { publish } from "../net/ws.js";
@@ -30,7 +28,6 @@ const legacyRecents = browserPreference('media-app.recents', null);
 function SessionSideEffects() {
   const identity = useClientIdentity();
   const { controller, snapshot } = useSessionController('local');
-  useUrlCommand(controller);
   useExternalControl(controller);
   // Lock screen / system media controls for playback here (RQ-STEER-04).
   useMediaSession(controller);
@@ -62,14 +59,9 @@ export function LocalSessionProvider({ children, embedded = false }) {
     const ctl = createLocalSessionController({
       clientId,
       persistedSnapshot,
-      // §11.3: reset clears the session AND the URL-command dedupe token,
-      // so a deep link works again after an explicit reset.
-      clearPersisted: () => {
-        clearPersistedSession();
-        clearUrlCommandToken();
-      },
+      clearPersisted: clearPersistedSession,
     });
-    // Attach side effects synchronously: child effects (URL command,
+    // Attach side effects synchronously: child effects (a link's command,
     // external control) fire before any parent effect could attach, and
     // their first mutations must be persisted/logged too.
     // The browser-only recents list is gone (Home's Recent is the

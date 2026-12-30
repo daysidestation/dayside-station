@@ -18,19 +18,16 @@ export function letterPageOf(path) {
   const match = LETTER.exec(String(path ?? ''));
   if (!match) return null;
   let letter = match[2];
-  try { letter = decodeURIComponent(decodeURIComponent(match[2])); } catch { /* as written */ }
+  try { letter = decodeURIComponent(match[2]); } catch { /* as written */ }
   return { letter, indexPath: `${match[1]}/firstCharacter`, allPath: `${match[1]}/all` };
 }
 
 /**
  * The path of one letter's page. The library's own id for a letter is its
- * encoded form (`plex:%23` for "#"), and a browse path goes into a request
- * address as written, so the letter is encoded once for the id and once more
- * for the address: sent bare, "#" is read as a fragment and the server lists
- * the index again.
+ * encoded form (`plex:%23` for "#"); the request encodes that id again (browsePath.js).
  */
 export function letterPathOf(indexPath, letter) {
-  return `${indexPath}/${encodeURIComponent(encodeURIComponent(letter))}`;
+  return `${indexPath}/${encodeURIComponent(letter)}`;
 }
 
 /** The letters a library files its titles under, for as long as it has not said which of them it has. */

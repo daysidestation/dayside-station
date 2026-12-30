@@ -607,7 +607,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
                 case HISTORY:
                     // Not a kiosk: Back leaves the app once the page history is used up.
                     if ("phone".equals(core.deviceId()) && (errorPage && shortcutLaunch != null
-                            || CallCapturePolicy.serviceRoot(shortcutLaunch, mainUrl))) finishPhoneShortcut();
+                            || CallCapturePolicy.backCloses(shortcutLaunch, mainUrl, web != null && web.canGoBack()))) finishPhoneShortcut();
                     else if (web != null && web.canGoBack()) web.goBack();
                     else if (activity != null) { closedOnPurpose = true; activity.finish(); }
                     return true;

@@ -16,12 +16,14 @@ import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { PeekContext } from "../peek/PeekContext.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { useCastTarget } from "../cast/useCastTarget.js";
+import { isGame } from "../cast/gameTargets.js";
 import mediaLog from "../logging/mediaLog.js";
 
 const RUNNING = new Set(['playing', 'buffering']);
 
 function actionFor(snapshot, asked = null) {
-  if (!snapshot?.currentItem) return null;
+  // A game has no pause.
+  if (!snapshot?.currentItem || isGame(snapshot.currentItem)) return null;
   const state = asked ?? snapshot.state;
   if (RUNNING.has(state)) return 'pause';
   if (state === 'paused') return 'play';

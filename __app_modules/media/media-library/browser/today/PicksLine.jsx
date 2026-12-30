@@ -1,14 +1,17 @@
-// browse/PicksLine.jsx
+// today/PicksLine.jsx
 // Something for now (job 5): today's picks from the household's own library
 // (GET api/v1/media/picks: at most five, the same all day, each with its one
 // reason as its line) and Surprise me, which plays one of them and can be
 // pressed again for another. Surprise me is a plain link at the heading's
-// right: the page's one filled button belongs to Carry on's lead.
+// right: the page's one filled button belongs to Up next's lead.
 import React, { useRef } from 'react';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconArrowsShuffle } from '@tabler/icons-react';
-import { TileLine, TileGrid } from "./TileLine.jsx";
+import { TileLine, TileGrid } from "../browse/TileLine.jsx";
 import mediaLog from "../logging/mediaLog.js";
+
+/** Who chose them, under the heading. */
+export const PICKS_NOTE = 'Picked by the app';
 
 /**
  * Pure: the pick Surprise me plays — any but the one it played last.
@@ -54,7 +57,7 @@ export function PicksLine({ items, tileFor, onSurprise, onSeeAll = null, expande
     </PlainButton>
   );
   if (expanded) return <TileGrid id="picks" title="Something for now" tiles={tiles} action={surprise} onBack={onBack} backTo={backTo} slot={slot} />;
-  return <TileLine id="picks" title="Something for now" tiles={tiles} limit={limit} onSeeAll={onSeeAll} action={surprise} />;
+  return <TileLine id="picks" title="Something for now" tiles={tiles} limit={limit} onSeeAll={onSeeAll} action={surprise} note={PICKS_NOTE} />;
 }
 
 export default PicksLine;

@@ -183,13 +183,12 @@ export const mediaLog = {
   // A tile's editions opened.
   tileEditionOpened:      info('home.tile-edition-opened'),
   // Start page by job (2026-12-01): a line's See all, the line's fit when it
-  // changes, a Find area, Surprise me, the History link, a Playing now control.
+  // changes, Surprise me.
   homeSeeAll:             info('home.see-all'),
   homeLineFit:            debug('home.line-fit'),
   homeTileUntitled:       warn('home.tile-untitled'),
-  homeFindOpened:         info('home.find-opened'),
+  catalogOpened:          info('catalog.opened'),
   homeSurprise:           info('home.surprise'),
-  homePlayingNowCommand:  info('home.playing-now-command'),
   homePicksFailed:        warn('home.picks-failed'),
   // Occasions (job 3): the section drawn, a Start or a Pick pressed, a list
   // that did not resolve (its tile is left out), the read failing (the
@@ -220,6 +219,7 @@ export const mediaLog = {
   // History (job 6): the page read, and a sitting opened to its items.
   historyShown:           info('history.shown'),
   historySittingOpened:   info('history.sitting-opened'),
+  historyFiltered:        info('history.filtered'),
   householdDegradedReload: info('household.degraded-reload'),
   moveHereIgnored:        debug('move-here.ignored'),
   // P0 features (Phase 2a)
@@ -242,6 +242,9 @@ export const mediaLog = {
   // A container page's Shuffle switch (browse/containerShuffle.js).
   browseShuffleToggled:   info('browse.shuffle-toggled'),
   browseSoleSeason:       info('browse.sole-season'),
+  // A shelf of the Catalog: another of its panels; an old address of the library it is made of.
+  shelfPanelOpened:       info('browse.shelf-panel-opened'),
+  browseSectionShelf:     info('browse.section-shelf'),
   browseSummaryExpanded:  info('browse.summary-expanded'),
   // On display (tech doc §2.9c): a tab shown, switched to or not to be read; a shelf or a title opened.
   displaysShown:          info('displays.shown'),

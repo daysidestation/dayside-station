@@ -23,9 +23,9 @@ export function useKeepsDevices() {
 export function KeepsDeviceList({ devices, deviceId, children = null }) {
   const { push, replace } = useNav();
   const open = (device) => {
-    if (deviceKind(device) !== 'phone') push('peek', { deviceId: device.sourceId ?? device.id });
-    else if (replace) replace('phone-keeps', { deviceId: device.id });
-    else push('phone-keeps', { deviceId: device.id });
+    if (deviceKind(device) !== 'phone') push('device', { deviceId: device.sourceId ?? device.id });
+    else if (replace) replace('kept', { deviceId: device.id });
+    else push('kept', { deviceId: device.id });
   };
   return (
     <nav className="keeps-devices" aria-label="Devices" data-testid="phone-keeps-devices">

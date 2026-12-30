@@ -65,7 +65,8 @@ function sittingKey(row, kind) {
  * @param {{gapMs?:number, maxSpanMs?:number, appScreens?:Object<string,string>, includeNotHousehold?:boolean}} [opts]
  * @returns {Array<{deviceId:string, kind:string, surface:string|null, launchedFrom:Object|null, origin:Object|string|null,
  *   audience:string[], startedAt:string, lastStartedAt:string, localTime:string|null, count:number,
- *   items:Array<{contentId,title,kind,parentId,grandparentId,startedAt,localTime}>}>}
+ *   items:Array<{contentId,title,kind,parentId,grandparentId,startedAt,localTime}>, played:string[]}>}
+ *   `played`: the items' ids in the order they played, one that came round again as often as it did;
  *   newest sitting first; `audience` is every household user any of its plays named, in order of first appearance
  */
 export function groupSittings(rows, {
@@ -95,7 +96,7 @@ export function groupSittings(rows, {
         deviceId: row.deviceId, kind, surface: context.surface ?? null,
         launchedFrom: context.launchedFrom ?? null, origin: row.origin ?? null, audience: [],
         startedAt: row.startedAt, lastStartedAt: row.startedAt, localTime: row.localTime ?? null,
-        count: 0, items: [],
+        count: 0, items: [], played: [],
         _firstT: t, _lastT: t, _date: date, _seen: new Set(), _audience: new Set(),
       };
       open.set(key, sitting);
@@ -109,7 +110,14 @@ export function groupSittings(rows, {
       sitting._audience.add(userId);
       sitting.audience.push(userId);
     }
-    if (sitting._seen.has(row.contentId)) continue;
+    // Begun again at once is a restart, not a second play.
+    if (sitting.played.length < SITTING_ITEMS_KEPT && sitting.played.at(-1) !== row.contentId) sitting.played.push(row.contentId);
+    if (sitting._seen.has(row.contentId)) {
+      // Begun again: the item keeps its first start, and says when the last one was.
+      const again = sitting.items.find((item) => item.contentId === row.contentId);
+      if (again) again.lastStartedAt = row.startedAt;
+      continue;
+    }
     sitting._seen.add(row.contentId);
     sitting.count += 1;
     if (sitting.items.length < SITTING_ITEMS_KEPT) {

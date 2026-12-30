@@ -50,6 +50,7 @@
 // tray names with the screen and its progress, then confirms or fails with
 // its own Retry; a local action is a quiet record naming the item "here",
 // carrying its Undo. No branch raises a second, ad-hoc toast.
+import { encodeContentId } from '../../../../../frontend/src/lib/contentIdPath.js';
 import React, { useCallback, useContext, useMemo } from 'react';
 import { useNav } from "../shell/NavProvider.jsx";
 import { useDispatch } from "../cast/useDispatch.js";
@@ -82,7 +83,7 @@ import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
  */
 export async function showQueueFrom(showId, episodeId, { api = DaysideAPI } = {}) {
   try {
-    const answer = await api(`api/v1/queue/${showId}?start=${encodeURIComponent(episodeId)}`);
+    const answer = await api(`api/v1/queue/${encodeContentId(showId)}?start=${encodeURIComponent(episodeId)}`);
     const items = Array.isArray(answer?.items) ? answer.items : [];
     const at = items.findIndex((entry) => entry?.contentId === episodeId);
     if (at < 0) return [];
@@ -189,12 +190,10 @@ export function useContentDispatch() {
     let input = resultToQueueInput({ ...item, id }) ?? { contentId: id, title: item?.title };
     input = { ...input, ...quality?.getOverrides(id) };
     // PLAY.4a: `startAt` is an explicit start the person chose (a screen's
-    // spot, or 0 for the beginning) and rides the item; `resumedFrom` says the
-    // play continues from a saved spot, so its confirmation offers Start over.
+    // spot, or 0 for the beginning) and rides the item. A play that continues
+    // from a saved spot offers Start over with its confirmation.
     if (kind === 'playNow' && Number.isFinite(opts.startAt)) input = { ...input, seconds: opts.startAt, resume: false };
-    const resumedFrom = kind !== 'playNow' ? null
-      : Number.isFinite(opts.startAt) ? (opts.startAt > 0 ? opts.startAt : null)
-        : (Number.isFinite(opts.resumedFrom) && opts.resumedFrom > 0 ? opts.resumedFrom : null);
+    const resumedFrom = kind === 'playNow' && Number.isFinite(opts.startAt) && opts.startAt > 0 ? opts.startAt : null;
     const operationId = createOperationId();
     // `opts.targetIds`: a one-off destination for this action only (Add to
     // this queue, STEER.1b/AC7; Play here) — the aim itself is never read or
@@ -313,8 +312,8 @@ export function useContentDispatch() {
         label: title ?? id,
         containerItem: { ...item, id: item.id ?? id },
       };
-      if (opts.replaceHistoryEntry) push('browse', browseParams, { replaceEntry: true });
-      else push('browse', browseParams);
+      if (opts.replaceHistoryEntry) push('catalog', browseParams, { replaceEntry: true });
+      else push('catalog', browseParams);
       return 'browse';
     }
     // FIND.8b/AC3: a camera or single photo shows on the device in hand,
@@ -340,8 +339,8 @@ export function useContentDispatch() {
     const detailParams = opts.from === 'search'
       ? { contentId: id, focusPlay: true, from: 'search' }
       : { contentId: id };
-    if (opts.replaceHistoryEntry) push('detail', detailParams, { replaceEntry: true });
-    else push('detail', detailParams);
+    if (opts.replaceHistoryEntry) push('item', detailParams, { replaceEntry: true });
+    else push('item', detailParams);
     return 'detail';
   }, [push, targetIds, queue, controller, runAction, confirmLocal, pick]);
 
@@ -355,7 +354,7 @@ export function useContentDispatch() {
     // Something to read is opened, never played or queued: pages in the reader, an ebook on its own page.
     const reading = readingOf(item);
     if (reading) {
-      push(reading === 'pages' ? 'read' : 'detail', { contentId: id });
+      push(reading === 'pages' ? 'read' : 'item', { contentId: id });
       return 'detail';
     }
     // A TV episode played from Carry on, or any item verb's Play of an episode

@@ -347,7 +347,7 @@
 }
 
 // Phone: the room moves to the right of the name and "last seen" under it.
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .screens-col-label,
   .screens-count-hint { display: none; }
   .screens-group-head { display: block; }
@@ -480,7 +480,7 @@
 .routines-marks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; .routines-mark { margin: 0; } }
 .routines-summary-detail { grid-column: 1 / -1; color: var(--ds-text-mid); }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .routines-flags { grid-template-columns: minmax(0, 1fr); }
   .routines-view .routines-run {
     grid-template-columns: 78px minmax(0, 1fr);
@@ -657,7 +657,7 @@ p.keeps-how-brief { padding-top: var(--mantine-spacing-xs); }
 }
 
 // On a phone the library's areas are words on a line or two, not a column of rows.
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .keeps-areas .keeps-items { display: flex; flex-wrap: wrap; gap: 0 var(--mantine-spacing-lg); padding-top: 4px; }
   .keeps-view :is(button, div).keeps-area {
     display: inline-flex;

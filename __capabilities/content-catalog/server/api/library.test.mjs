@@ -44,6 +44,7 @@ const libraryService = {
       return { mode: 'merged', shelf: { key, title: 'Songbook', word: 'Sing', kind: 'songs', from: ['singalong:carols', 'singalong:rounds', 'singalong:lullabies'] },
         items: all.slice((page - 1) * take, page * take), total: all.length, page: { skip: (page - 1) * take, take, page }, unavailable: ['singalong:lullabies'] };
     }
+    if (key === 'plex:12') return { mode: 'unreachable', source: 'plex' };
     return null;
   },
 };
@@ -114,6 +115,12 @@ describe('GET /library/shelf/:key', () => {
     const { body } = await get('/library/shelf/songbook');
     expect(body).not.toHaveProperty('panels');
     expect(body).not.toHaveProperty('panel');
+  });
+
+  it('a shelf whose source could not be read is a 503, never a 404', async () => {
+    const { status, body } = await get('/library/shelf/plex:12');
+    expect(status).toBe(503);
+    expect(body).toMatchObject({ code: 'source_unreachable', source: 'plex' });
   });
 
   it('an unknown shelf is a 404', async () => {

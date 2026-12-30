@@ -26,7 +26,7 @@ import LibraryApp from "../LibraryApp.jsx";
 
 beforeEach(() => {
   localStorage.clear();
-  window.history.replaceState(null, '', '/media?view=fleet');
+  window.history.replaceState(null, '', '/library/devices');
   wsService.ws = { readyState: WebSocket.OPEN, send: vi.fn() };
   wsService.connected = true;
   vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function rects() {
@@ -45,7 +45,7 @@ async function openForDen() {
 async function openArrival() {
   const row = await screen.findByTestId('search-mode-continue-plex:1');
   await act(async () => { fireEvent.click(row); });
-  expect(nav.view).toBe('detail');
+  expect(nav.view).toBe('item');
   expect(screen.queryByTestId('search-mode')).toBeNull();
 }
 
@@ -64,7 +64,7 @@ describe('a search opened for one device', () => {
     await openArrival();
     expect(once()).toHaveTextContent('Den TV');
     await act(async () => { nav.pop(); });
-    await waitFor(() => expect(nav.view).toBe('fleet'));
+    await waitFor(() => expect(nav.view).toBe('devices'));
     expect(within(await screen.findByTestId('search-mode')).getByTestId('search-pick-for')).toBeInTheDocument();
   });
 

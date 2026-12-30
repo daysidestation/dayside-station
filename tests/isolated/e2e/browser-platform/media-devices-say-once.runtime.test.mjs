@@ -26,7 +26,7 @@ test('a change is said once, on the page that made it and on another', async ({ 
   const open = async () => {
     const page = await context.newPage();
     await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: false, house });
-    await page.goto('/library?view=fleet');
+    await page.goto('/library/devices');
     await expect(page.getByTestId('fleet-state-den-tv')).toContainText('Playing');
     await page.waitForTimeout(1500);
     await page.evaluate(listen);
@@ -53,7 +53,7 @@ test('a change is said once, on the page that made it and on another', async ({ 
 test('each step of a start is said once', async ({ page, baseURL }) => {
   const house = createLiveHouse({ 'den-tv': {} });
   await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: false, house });
-  await page.goto(`/library?view=detail&contentId=${encodeURIComponent(CASES[0].contentId)}`);
+  await page.goto(`/library/item/${CASES[0].contentId}`);
   await page.locator('.media-destination-control-name').first().click();
   await page.getByTestId('dest-list-row-den-tv').click();
   await page.evaluate(listen);

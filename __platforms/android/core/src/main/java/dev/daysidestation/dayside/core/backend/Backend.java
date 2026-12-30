@@ -141,8 +141,11 @@ public final class Backend {
         return path;
     }
 
-    /** Path segments of unreserved characters only: no escapes, so nothing can hide a segment. */
-    private static final Pattern PAGE_PATH = Pattern.compile("/|(/[A-Za-z0-9._~-]+)+/?");
+    /** The first segment holds unreserved characters only, so nothing can hide "api". Those after it may hold an id. */
+    private static final Pattern PAGE_PATH =
+            Pattern.compile("/|/[A-Za-z0-9._~-]+(/([A-Za-z0-9._~:!()*-]|%[0-9A-Fa-f]{2})+)*/?");
+    /** An escape that would end or hide a segment, or that no address holds: '/', '\\', '.' and control characters. */
+    private static final Pattern HIDING_ESCAPE = Pattern.compile("%(2[EFef]|5[Cc]|[01][0-9A-Fa-f]|7[Ff])");
     private static final Pattern PAGE_TAIL = Pattern.compile("[A-Za-z0-9._~%&=+:,@/!*()$;?#-]*");
     private static final int PAGE_MAX = 2000;
 
@@ -151,8 +154,10 @@ public final class Backend {
      * IllegalArgumentException. Stricter than {@link #checkedPath}, because a link can
      * come from any app or web page on the device:
      *
-     *  - segments hold letters, digits, '.', '_', '~' and '-' only (no percent escapes,
-     *    no empty, "." or ".." segment), so what is checked is what the server sees;
+     *  - the first segment holds letters, digits, '.', '_', '~' and '-' only. Those after it may
+     *    also hold ':', '!', '(', ')', '*' and percent escapes (the id of an item), but no escape of
+     *    '/', '\\', '.' or a control character. No segment is empty, "." or "..": what is checked
+     *    is what the server sees;
      *  - the first segment is never "api" in any case: opening a page must not be a way
      *    to send a request to an API route from a device the backend trusts;
      *  - an optional query and fragment of URL characters, with no quotes, angle
@@ -167,7 +172,7 @@ public final class Backend {
         }
         String path = raw.substring(0, cut);
         String tail = raw.substring(cut);
-        if (!PAGE_PATH.matcher(path).matches() || !PAGE_TAIL.matcher(tail).matches()) {
+        if (!PAGE_PATH.matcher(path).matches() || HIDING_ESCAPE.matcher(path).find() || !PAGE_TAIL.matcher(tail).matches()) {
             throw new IllegalArgumentException("not a page path");
         }
         for (String segment : path.split("/")) {

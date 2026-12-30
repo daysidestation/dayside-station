@@ -1,3 +1,4 @@
+import { encodeContentId } from '../../../lib/contentIdPath.js';
 import { browserPreference } from '../../../lib/browserPreference.js';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { NativeSelect } from '@mantine/core';
@@ -22,7 +23,7 @@ const screenPreference = browserPreference('dayside.adminPreview.screenId', null
 
 export default function AdminPreviewPlayer({ contentId, action, volume, playbackRate, shuffle, onClose }) {
   const isQueue = action === 'Queue';
-  const queuePath = isQueue && contentId ? `api/v1/queue/${contentId}${shuffle ? '?shuffle=true' : ''}` : null;
+  const queuePath = isQueue && contentId ? `api/v1/queue/${encodeContentId(contentId)}${shuffle ? '?shuffle=true' : ''}` : null;
   const queue = useApiResource(queuePath, { retryTransient: false, label: 'Preview queue' });
   const queueItems = queue.data?.items;
   const [selection, setSelection] = useState(null);

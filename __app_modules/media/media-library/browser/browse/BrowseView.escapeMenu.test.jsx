@@ -25,8 +25,8 @@ beforeEach(() => {
   }));
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   localStorage.clear();
-  window.history.replaceState({ mediaNavStack: [{ view: 'browse', params: { path: 'plex/season-2', label: 'Season 2' } }] },
-    '', '/media?view=browse&path=plex%2Fseason-2');
+  window.history.replaceState({ mediaNavStack: [{ view: 'catalog', params: { path: 'plex/season-2', label: 'Season 2' } }] },
+    '', '/library/catalog/plex/season-2');
   DaysideAPI.mockResolvedValue({ items: [
     { id: 'plex:e1', title: 'Episode 1', type: 'episode', itemType: 'item', index: 1 },
   ], total: 1 });

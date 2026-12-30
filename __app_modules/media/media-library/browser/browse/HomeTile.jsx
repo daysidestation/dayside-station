@@ -15,37 +15,30 @@
 // shape, a row's the one frame of the list it stands in.
 import React, { useEffect } from 'react';
 import { Loader } from '@mantine/core';
+import { Facts } from "../shared/Facts.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
-import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconCast, IconCheck } from '@tabler/icons-react';
+import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconCast, IconCheck, IconDeviceRemote } from '@tabler/icons-react';
 import { untitled } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { tileName } from "./tilePresentation.js";
+import { itemLabels } from "../shared/itemVerbs.js";
 import mediaLog from "../logging/mediaLog.js";
 import { useUnwatchedCount } from "./unwatchedCounts.js";
 import { ItemMenu } from "../household/ItemMenu.jsx";
 import { ArtFrame, useHeldShape, ArtShape } from "../shared/ArtFrame.jsx";
 import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
-import { usePlayingOn } from "../fleet/usePlayingOn.js";
+import { usePlayingOn, wordsOn } from "../fleet/usePlayingOn.js";
 import { useStartingOn } from "../cast/useStartingOn.js";
 import { PlayChoice, DISC_HOLD_MS } from "../search/PlayChoice.jsx";
 
 // How long the disc is held before it asks where to play instead of playing.
 export { DISC_HOLD_MS };
 
-// A meta line's facts ("19 min left · Living Room TV") break only between
-// facts, never inside one.
-function facts(line) {
-  if (typeof line !== 'string' || !line.includes(' · ')) return line;
-  const parts = line.split(' · ');
-  return parts.map((part, i) => (
-    <span key={i} className="home-tile-fact">{part}{i < parts.length - 1 ? ' · ' : ''}</span>
-  ));
-}
 
 export function HomeTile({
   item, title: titleOverride = null, meta = null, chapter = null, size = 'normal', onPicture, pictureLabel,
   onVerb, favourite, watched = null, removable = false, testId, progress = null,
   editions = null, onEdition = null, continueLabel = null,
-  onPlay = null, playLabel = null, playWords = 'Play', playElsewhere = false, onPlayOn = null, playAsks = false,
+  onPlay = null, playLabel = null, playWords = null, playElsewhere = false, onPlayOn = null, playAsks = false,
   layout = 'row', quick = null, context = null, when = null,
 }) {
   const title = titleOverride ?? tileName(item) ?? untitled(item);
@@ -61,7 +54,7 @@ export function HomeTile({
   // Addendum item 5: on a screen now → "On <screen>", the disc pauses (or
   // resumes) it there and the menu opens its controls — never a fresh ▶.
   // Addendum item 6: the disc alone spins while this item's start is in flight.
-  const { playingOnFor, toggle, open } = usePlayingOn();
+  const { playingOnFor, press, open } = usePlayingOn();
   const { isStarting } = useStartingOn();
   const on = item?.id ? playingOnFor(item.id) : null;
   const starting = !!item?.id && isStarting(item.id);
@@ -79,8 +72,8 @@ export function HomeTile({
     .filter((line) => !onLine || line !== `Now on ${on.name}`);
   const verb = (k) => (k === 'openScreen' && on ? open(on) : onVerb?.(k));
   const discLabel = on
-    ? `${on.paused ? 'Resume' : 'Pause'} ${title} on ${on.name}`
-    : (playLabel ?? `Play ${title}`);
+    ? wordsOn(on, title).label
+    : (playLabel ?? itemLabels(item, null, { title }).sentence);
   // The disc plays where it says. A right-click or a long press asks instead:
   // it opens the destination list for this one play and leaves the
   // remembered destination alone. Not offered while the item is on a screen
@@ -88,7 +81,7 @@ export function HomeTile({
   const canChoose = !on && !starting && typeof onPlayOn === 'function';
   const onDiscClick = (event) => {
     event.stopPropagation();
-    if (on) toggle(on, item.id); else onPlay();
+    if (on) press(on, item.id); else onPlay();
   };
   const lead = layout === 'lead';
   const glyph = lead ? 18 : 16;
@@ -114,9 +107,9 @@ export function HomeTile({
         {starting
           ? <Loader size={18} color={lead ? 'dark.9' : 'gray'} aria-hidden />
           : on
-            ? (on.paused ? <IconPlayerPlayFilled size={glyph} aria-hidden /> : <IconPlayerPauseFilled size={glyph} aria-hidden />)
+            ? !on.pauses ? <IconDeviceRemote size={glyph} aria-hidden /> : (on.paused ? <IconPlayerPlayFilled size={glyph} aria-hidden /> : <IconPlayerPauseFilled size={glyph} aria-hidden />)
             : playElsewhere ? <IconCast size={glyph + 2} aria-hidden /> : <IconPlayerPlayFilled size={glyph} aria-hidden />}
-        {lead && <span className="home-tile-play-words">{on ? (on.paused ? 'Resume' : 'Pause') : playWords}</span>}
+        {lead && <span className="home-tile-play-words">{on ? wordsOn(on, title).text : playWords ?? itemLabels(item, null).sentence}</span>}
       </PlainButton>
     </PlayChoice>
   );
@@ -150,11 +143,11 @@ export function HomeTile({
         <div className="home-tile-body">
           {/* The title is a second way to the same action; the picture button is
               the keyboard/AT path, so this one stays out of the tab order. */}
-          {context && <span className="home-tile-context" data-testid={`${testId}-context`}>{facts(context)}</span>}
+          {context && <span className="home-tile-context" data-testid={`${testId}-context`}><Facts line={context} /></span>}
           <span className="home-tile-title" title={title} onClick={onPicture} role="presentation">{title}</span>
           {onLine && <span className="home-tile-line home-tile-line--on" data-testid={`${testId}-on`}>{onLine}</span>}
           {metaLines.map((line, i) => (
-            <span key={i} className="home-tile-line" data-testid={`${testId}-line-${i}`}>{facts(line)}{i === 0 && chapter}</span>
+            <span key={i} className="home-tile-line" data-testid={`${testId}-line-${i}`}><Facts line={line}>{i === 0 && chapter}</Facts></span>
           ))}
           {when && <span className="home-tile-when" data-testid={`${testId}-when`}>{when}</span>}
         </div>
@@ -183,8 +176,8 @@ export function HomeTile({
   );
 }
 
-/** The place of one item before it is known: a row in its list's frame, or a section's lead in `frame`. */
-export function TileShape({ lead = false, frame = 'landscape', context = false, at = 0 }) {
+/** The place of one item before it is known: a row in its list's frame, or a section's lead in `frame`, with `lines` under its name. */
+export function TileShape({ lead = false, frame = 'landscape', context = false, lines = 1, at = 0 }) {
   return (
     <div className={`home-tile ${lead ? `home-tile--large home-tile--${frame} home-tile--as-lead` : 'home-tile--normal home-tile--as-row'}`} aria-hidden="true">
       <span className="home-tile-picture"><ArtShape alone={lead} frame={lead ? frame : null} /></span>
@@ -192,7 +185,7 @@ export function TileShape({ lead = false, frame = 'landscape', context = false, 
         <div className="home-tile-body">
           {context && <span className="home-tile-context"><SkeletonText width="4em" /></span>}
           <span className="home-tile-title"><SkeletonText width={['70%', '55%', '80%', '60%'][at % 4]} /></span>
-          <span className="home-tile-line"><SkeletonText width={['45%', '60%', '40%'][at % 3]} /></span>
+          {Array.from({ length: lines }, (_, i) => <span key={i} className="home-tile-line"><SkeletonText width={['45%', '60%', '40%'][(at + i) % 3]} /></span>)}
         </div>
         {lead && <Skeleton height="44px" width="8em" radius="sm" />}
       </div>

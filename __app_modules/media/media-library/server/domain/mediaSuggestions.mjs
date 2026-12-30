@@ -28,7 +28,7 @@ function keysOf(entry) {
 }
 
 const ROWS = [
-  { id: 'carry-on', title: 'Carry on', field: 'carryOn' },
+  { id: 'carry-on', title: 'Up next', field: 'carryOn' },
   { id: 'favourites', title: 'Favourites', field: 'favourites' },
 ];
 

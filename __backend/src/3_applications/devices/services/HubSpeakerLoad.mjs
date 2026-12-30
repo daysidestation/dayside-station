@@ -78,7 +78,7 @@ import { decodeItemAction } from '#shared-contracts/media/item-action.mjs';
 import { reportedPosition } from '#shared-contracts/media/shapes.mjs';
 import { normalizeCastIntent } from '#shared-contracts/media/castIntent.mjs';
 import {
-  HUB_SPEAKER_ID_PREFIX, speakerRefusalCode, speakerRefusalText, hubPlayableContentId,
+  HUB_SPEAKER_ID_PREFIX, speakerRefusalCode, speakerRefusalText, hubPlayableContentId, isAnotherPlay, whatPlayed,
 } from '#shared-contracts/media/hubSpeaker.mjs';
 
 export { HUB_SPEAKER_ID_PREFIX };
@@ -98,11 +98,6 @@ export const CONFIRM_TIMEOUT_MS = 30000;
  * requested item sounds before then.
  */
 export const LINK_CEILING_MS = 90000;
-
-/** A snapshot's queue item ids, normalized (bare and `plex:` ids are one item). */
-const queueIds = (snapshot) => (Array.isArray(snapshot?.queue?.items)
-  ? snapshot.queue.items.map((item) => hubPlayableContentId(item?.contentId) ?? item?.contentId ?? null).filter(Boolean)
-  : []);
 
 /** The hub lane colour of a speaker device, or null for anything else. */
 export function hubSpeakerColor(deviceId, device) {
@@ -509,38 +504,12 @@ export class HubSpeakerLoad {
     let ended = false; let unsubscribe = null; let cancelTimer = null; let cancelRefresh = null;
     let failed = false; // `not-sounding` was reported; still watched until the ceiling
     let last = null; // the last live snapshot
-    const before = (() => {
-      if (!baseline || baseline.state === 'idle') return null;
-      const ids = queueIds(baseline);
-      const current = hubPlayableContentId(baseline.currentItem?.contentId) ?? baseline.currentItem?.contentId ?? null;
-      return {
-        head: ids[0] ?? null,
-        current,
-        // A real track of the old queue; a playlist ref or lane fallback is not one.
-        track: current && ids.includes(current) ? current : null,
-        position: reportedPosition(baseline),
-      };
-    })();
+    const before = whatPlayed(baseline);
     /**
-     * This snapshot shows the cast's own playlist, not the one already playing.
-     * The queue HEAD is compared, not the whole queue: a playlist that is still
-     * downloading only grows at its end. With no head before (an empty or
-     * failed queue read), the old current item stands in for it. A change of
-     * current item counts only from a real track of the old queue. The same
-     * item restarting (its position went back) counts: the same album cast again.
+     * This snapshot shows the cast's own playlist, not the one already playing (isAnotherPlay). A change of
+     * current item counts too, but only from a real track of the old queue.
      */
-    const fresh = (snapshot, current) => {
-      if (!before) return true;
-      const head = queueIds(snapshot)[0] ?? null;
-      if (before.head !== null) {
-        if (head !== null && head !== before.head) return true;
-      } else if (head !== null && before.current && !before.current.startsWith('playback-hub:') && head !== before.current) {
-        return true;
-      }
-      if (before.track && current !== before.track) return true;
-      return current === before.current && before.position !== null
-        && reportedPosition(snapshot) !== null && snapshot.position < before.position;
-    };
+    const fresh = (snapshot, current) => isAnotherPlay(before, snapshot) || (!!before.track && current !== before.track);
     const watch = {
       dispatchId,
       end: () => {

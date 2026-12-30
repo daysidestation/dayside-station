@@ -15,4 +15,5 @@ experiences:
       exported: default
     routes:
       - path: /library
+      - path: /library/*
 features: []

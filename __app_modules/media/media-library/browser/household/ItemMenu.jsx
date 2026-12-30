@@ -148,7 +148,7 @@ export function ItemMenu({
   const phoneKeeps = usePhoneKeeps();
   const putOnDisplay = usePutOnDisplay();
   // A phone has no room beside the row: the menu is a sheet from the bottom.
-  const phone = useMediaQuery('(max-width: 600px)') ?? false;
+  const phone = useMediaQuery('(max-width: 767px)', false, { getInitialValueInEffect: false });
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetMore, setSheetMore] = useState(false);
   const closeSheet = () => { setSheetOpen(false); setSheetMore(false); };

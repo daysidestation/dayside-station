@@ -603,7 +603,9 @@ export const CONTROL_SPECS = Object.freeze({
     matches: itemMatches,
     words: Object.freeze({
       pending: ({ value, screen }) => (value?.title ? `Starting ${value.title}…` : `Starting the next item on ${screen}…`),
-      contradicted: ({ value, actual, screen }) => (actual?.title ? `${screen} stayed on ${actual.title}`
+      contradicted: ({ value, actual, screen }) => (actual?.title
+        // Past what was asked: another person's Next came too.
+        ? `${screen} ${value?.fromContentId && actual.contentId !== value.fromContentId ? 'went on to' : 'stayed on'} ${actual.title}`
         : `${screen} didn't start ${value?.title ?? 'the next item'}`),
     }),
   }),

@@ -3,7 +3,7 @@
 // and picture is made up, and every answer is given by the test itself.
 //
 // What it holds on purpose:
-// - a Carry on of mixed art shapes (poster, wide, square), among them a programme with a
+// - an Up next of mixed art shapes (poster, wide, square), among them a programme with a
 //   square cover and a saved query with a tall one, which stands whole in a query's square frame;
 // - an item with no art, an item with no title, a 90-character title;
 // - a list of one square cover among four posters (what the den screen played earlier);
@@ -50,7 +50,7 @@ const QUERY = { contentId: 'query:sample-shorts', title: 'Sample Shorts', type: 
 export const CASES = Object.freeze([FILM, PROGRAM, QUERY, EPISODE, ALBUM, NO_ART, NO_TITLE, LONG].map((entry) => withArt(entry)));
 
 const PARTWAY_ON = { 0: 'den-tv', 3: 'playroom-tv' };
-// The server leaves out of Carry on what it cannot name.
+// The server leaves out of Up next what it cannot name.
 const NAMED = CASES.filter((entry) => entry.title);
 const suggestion = (entry) => ({ ...withArt(entry), id: entry.contentId, kind: 'item' });
 const carried = (entry, index) => ({
@@ -58,6 +58,18 @@ const carried = (entry, index) => ({
   // The first two were stopped before their end, each on a device of its own; the rest are only next.
   ...(PARTWAY_ON[index] && { reason: 'unfinished', spots: [{ deviceId: `fleet:${PARTWAY_ON[index]}`, playhead: 600, duration: entry.duration ?? 1800, open: true, lastPlayed: hoursAgo(2 + index * 20) }] }),
 });
+const PICKS = [
+  { ...FILM, contentId: 'plex:121', title: 'Sample Film 2', thumbnail: art('poster', 1), text: 'Not watched yet' },
+  { ...ALBUM, contentId: 'plex:131', title: 'Rain on the Roof', text: 'A favourite, last played 70 days ago' },
+  { ...EPISODE, contentId: 'plex:132', title: 'High Water', thumbnail: art('wide', 4), text: 'Next in Harbour Lights' },
+  { ...LONG, contentId: 'plex:133', text: 'Added this week' },
+  { ...NO_ART, contentId: 'plex:134', title: 'The Quarry', text: 'Not watched yet' },
+].map(({ text, ...entry }) => ({ ...suggestion(entry), reason: { code: 'unwatched', text } }));
+const OCCASIONS = [
+  { id: 'program:sample-mornings', name: 'Sample Mornings', target: 'program:sample-mornings', kind: 'program', mode: 'start', usualScreen: 'fleet:kitchen' },
+  { id: 'menu:sample-films', name: 'Family film night', target: 'menu:sample-films', kind: 'menu', mode: 'pick', usualScreen: 'fleet:den-tv' },
+  { id: 'agenda:sample-evening', name: 'Sunday evening', target: 'agenda:sample-evening', kind: 'agenda', mode: 'pick', usualScreen: 'fleet:den-tv' },
+];
 const row = (entry, extra = {}) => ({
   id: entry.contentId, title: entry.title, type: entry.type, itemType: 'leaf', duration: entry.duration ?? null,
   thumbnail: entry.thumbnail, art: artSaid(entry), ...extra,
@@ -65,6 +77,17 @@ const row = (entry, extra = {}) => ({
 
 const LIBRARY_PATH = 'plex/library/sections/6/all';
 const library = (n, title, type) => ({ id: `plex:library/sections/${n}/all`, title, type, itemType: 'container', sourceType: 'librarySection' });
+// The shelves of the Catalog (`GET /api/v1/library`): `[key, title, count, from]`.
+const shelf = ([key, title, count, from, more]) => ({ key, title, word: null, kind: null, art: null, covers: [], ...(count === null ? {} : { count }), from: [from ?? `plex:item:${key}`], ...more });
+const SHELVES = [
+  ['Your lists', [['playlists', 'Playlists', 14, 'plex:playlists'], ['programs', 'Programs', 6, 'program:']]],
+  ['Watch', [['movies', 'Movies', 3656, 'plex:6', { kind: 'film' }], ['tv', 'TV Shows', 247, 'plex:8', { kind: 'show' }], ['documentaries', 'Documentaries', 312, undefined, { kind: 'film' }], ['stage', 'Stage', 88, undefined, { kind: 'film' }], ['slow-tv', 'Slow TV', null]]],
+  ['Listen', [['music', 'Music', 1204, 'plex:9', { kind: 'music' }], ['audiobooks', 'Audiobooks', 71, undefined, { kind: 'book' }], ['kids-stories', LONG_TITLE, 45], ['ambient', 'Ambient', 19, undefined, { kind: 'music' }]]],
+  ['Read', [['poetry', 'Poetry', 32, 'readalong:poetry', { kind: 'poems', opens: 'text:poem' }], ['books', 'Books', 480, 'komga:lib:a'], ['comics', 'Comics', 96, 'komga:lib:b'], ['magazines', 'Magazines', 8, 'komga:lib:c']]],
+  ['Learn', [['lectures', 'Lectures', 57, undefined, { kind: 'course' }], ['cooking', 'Cooking', 23, undefined, { kind: 'course' }]]],
+].map(([title, shelves]) => ({ title, shelves: shelves.map(shelf) }));
+const MOVIES_SHELF = { shelf: { key: 'movies', title: 'Movies', word: 'Films', kind: 'film', from: ['plex:6'] },
+  panels: [{ key: 'all', title: 'Movies', count: 12 }, { key: 'collections', title: 'Collections', count: 3 }, { key: 'genres', title: 'Genres', count: 35 }, { key: 'decades', title: 'Decades', count: 14 }], panel: 'all' };
 const LIBRARIES = [library(6, 'Movies', 'movie'), library(8, 'TV Shows', 'show'), library(9, 'Music', 'artist')];
 // A library of mostly posters with one wide picture among them, and each awkward case.
 const LIBRARY_ROWS = [
@@ -239,7 +262,7 @@ function activityAnswer(deviceId, query, { signedIn, playing, inUse, longNames, 
  * status when it is not 200], or null when it has no case for the read. Never an empty answer by default: a
  * read the page renamed must be noticed, not fed nothing.
  */
-export function answerFor(pathname, search, { signedIn, playing, inUse = false, longNames = false, onDisplay = false, everyDevice = false, failedStart = null, states = {}, house = null }) {
+export function answerFor(pathname, search, { signedIn, playing, inUse = false, longNames = false, onDisplay = false, fullToday = false, everyDevice = false, failedStart = null, states = {}, house = null }) {
   const path = decodeURIComponent(pathname).replace(/^\/api\/v1\//, '');
   if (path === 'auth/context') {
     return ['shell', { needsSetup: false, browserAccess: signedIn ? { signedIn: true, apps: ['admin', 'finance'] } : { signedIn: false, apps: [] } }];
@@ -260,7 +283,7 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
     return ['activity', { withheld: 0, devices: ids.map((id) => activityAnswer(id, new URLSearchParams(), { signedIn, playing, inUse, longNames, states, house })[1]) }];
   }
   if (path === 'media/suggestions') return ['suggestions', { generatedAt: '2026-01-01T00:00:00.000Z', degraded: false, unresolved: 0, rows: [
-    { id: 'carry-on', title: 'Carry on', items: NAMED.map(suggestion) },
+    { id: 'carry-on', title: 'Up next', items: NAMED.map(suggestion) },
     // The section with one item.
     { id: 'favourites', title: 'Favourites', items: [suggestion(ALBUM)] },
   ] }];
@@ -273,11 +296,14 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
     ],
   }];
   if (path === 'media/household/favourites') return ['other', { items: [{ id: ALBUM.contentId, kind: 'item', title: ALBUM.title, thumbnail: ALBUM.thumbnail, art: artSaid(ALBUM), type: ALBUM.type }] }];
-  // The section with none.
-  if (path === 'media/picks') return ['picks', { date: '2026-01-01', items: [] }];
+  // The sections with none, unless the household has a full day.
+  if (path === 'media/picks') return ['picks', { date: '2026-01-01', items: fullToday ? PICKS : [] }];
   const displays = /^media\/displays(?:\/([^/]+))?$/.exec(path);
   if (displays) return ['displays', ...displaysAnswer(displays[1], search, { onDisplay })];
-  if (path === 'media/occasions') return ['occasions', { occasions: [] }];
+  if (path === 'media/occasions') return ['occasions', { occasions: fullToday ? OCCASIONS : [] }];
+  if (path === 'queue/program/sample-mornings') return ['list', { items: [row(ALBUM, { duration: 900 }), row(EPISODE)], totalDuration: 2400 }];
+  if (path === 'list/menu/sample-films') return ['list', { title: 'Family film night', items: [row(LONG), row(FILM)], total: 2 }];
+  if (path === 'list/agenda/sample-evening') return ['list', { title: 'Sunday evening', items: [row(EPISODE)], total: 1 }];
   if (path === 'media/started-by') return ['other', { screens: [] }];
   if (path === 'media/household/history') {
     const first = hoursAgo(3);
@@ -285,9 +311,13 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
     return ['history', { tz: 'UTC', degraded: false, sittings: [
       sitting('a', 'den-tv', 'Evening in the den', first, [played(FILM, first), played(EPISODE, hoursAgo(2.5)), played(ALBUM, hoursAgo(2))]),
       sitting('b', 'kitchen', LONG_TITLE, second, [played(LONG, second), played(NO_ART, hoursAgo(26)), played(NO_TITLE, hoursAgo(25))]),
+      // The newest play of each: one left near its end, one finished.
+      sitting('d', 'den-tv', FILM.title, hoursAgo(1), [{ ...played(FILM, hoursAgo(1)), place: { playhead: 4800, duration: 5400, finished: false } }]),
+      sitting('e', 'kitchen', EPISODE.title, hoursAgo(2), [{ ...played(EPISODE, hoursAgo(2)), parentIndex: 1, itemIndex: 3, grandparentTitle: EPISODE.grandparentTitle, place: { playhead: 1490, duration: 1500, finished: true } }]),
       sitting('c', 'study-speaker', 'Songs for a Slow Morning', hoursAgo(50), [played(ALBUM, hoursAgo(50))], 'ambient'),
     ] }];
   }
+  if (path === 'library') return ['list', { groups: SHELVES }];
   if (path === 'list/' || path === 'list') return ['list', { items: [
     { id: 'plex:', title: 'plex', itemType: 'container' },
     { id: 'singalong:', title: 'singalong', itemType: 'container' },
@@ -297,13 +327,17 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
   if (path === 'list/plex') return ['list', { items: LIBRARIES, total: LIBRARIES.length }];
   if (path === 'list/singalong') return ['list', { items: [{ id: 'singalong:hymn', title: 'Hymns', itemType: 'container' }], total: 1 }];
   if (path === 'list/files') return ['list', { items: [], total: 0 }];
-  if (path === `list/${LIBRARY_PATH}/expand` || path === `list/${LIBRARY_PATH}`) {
+  if (path === `list/${LIBRARY_PATH}/expand` || path === `list/${LIBRARY_PATH}` || path === 'library/shelf/movies') {
     const query = new URLSearchParams(search);
     const skip = Number(query.get('skip')) || 0;
     const take = Number(query.get('take')) || LIBRARY_ROWS.length;
-    return ['list', { items: LIBRARY_ROWS.slice(skip, skip + take), total: LIBRARY_ROWS.length }];
+    return ['list', { items: LIBRARY_ROWS.slice(skip, skip + take), total: LIBRARY_ROWS.length, ...(path.startsWith('library/') && MOVIES_SHELF) }];
   }
   if (path === 'list/plex/library/sections/6/recentlyAdded') return ['recent', { items: LIBRARY_ROWS.slice(5, 9), total: 4 }];
+  if (path === 'list/plex/library/sections/6/firstCharacter') {
+    const letters = [...new Set(LIBRARY_ROWS.map(({ title }) => title?.[0]?.toUpperCase()).filter(Boolean))].sort();
+    return ['list', { items: letters.map((title) => ({ id: `plex:library/sections/6/firstCharacter/${title}`, title, itemType: 'container' })), total: letters.length }];
+  }
   if (/^list\/plex\/library\/sections\/\d+\//.test(path)) return ['list', { items: [], total: 0 }];
   if (path === `info/${LIBRARY_PATH}`) return ['info', { id: `plex:library/sections/6/all`, title: 'Movies', type: 'movie', itemType: 'container', capabilities: ['listable'] }];
   const item = /^info\/(plex|program|query)\/([\w-]+)$/.exec(path);
@@ -335,6 +369,24 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
 /** The writes a page makes by itself as it opens. Anything else it sends has no answer here. */
 const EXPECTED_WRITES = [/^POST device\/[^/]+\/(activities|prepare)$/, /^POST media\/screens\/announce$/];
 
+/** The way from a page to the house, for `conditions.link`: `down()` cuts the live link and every read, `up()` lets both through again. */
+export function createLink({ isDown = false } = {}) {
+  const open = new Set();
+  const cut = (socket) => socket.close({ code: 1011, reason: 'gone' });
+  const link = {
+    isDown,
+    /** False when the way is cut: the socket is closed at once. */
+    hold(socket) {
+      if (link.isDown) { cut(socket); return false; }
+      open.add(socket);
+      return true;
+    },
+    down() { link.isDown = true; for (const socket of open) cut(socket); open.clear(); },
+    up() { link.isDown = false; },
+  };
+  return link;
+}
+
 /**
  * Answer every request the Library makes from this household, and nothing
  * from anywhere else.
@@ -351,7 +403,7 @@ const EXPECTED_WRITES = [/^POST device\/[^/]+\/(activities|prepare)$/, /^POST me
  * land one at a time. So the page always draws the state before an answer and
  * then the state after it, on a fast machine and on a starved one alike.
  * @param {import('@playwright/test').Page} page
- * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean, onDisplay?: boolean, everyDevice?: boolean, states?: object, failedStart?: string, dropSocket?: boolean, house?: ReturnType<typeof import('./liveHouse.fixture.mjs').createLiveHouse>, answerOrder?: 'planned'|'reversed'}} conditions
+ * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean, onDisplay?: boolean, everyDevice?: boolean, states?: object, failedStart?: string, dropSocket?: boolean, house?: ReturnType<typeof import('./liveHouse.fixture.mjs').createLiveHouse>, link?: ReturnType<typeof createLink>, answerOrder?: 'planned'|'reversed'}} conditions
  */
 export async function serveHousehold(page, origin, conditions) {
   const unanswered = new Set();
@@ -376,6 +428,7 @@ export async function serveHousehold(page, origin, conditions) {
   // a network: a page is drawn before its socket has finished connecting.
   await page.routeWebSocket('**/*', async (socket) => {
     // Once this household has gone away it stays away: a second socket never opens.
+    if (conditions.link && !conditions.link.hold(socket)) return;
     if (delivered.socketClosed) { await page.waitForEvent('close', { timeout: 0 }).catch(() => {}); return; }
     // The station answers a subscribe at once, so subscribes sent together are answered together.
     const heard = [];
@@ -415,6 +468,7 @@ export async function serveHousehold(page, origin, conditions) {
   await page.route('**/api/**', async (route) => {
     const request = route.request();
     const { pathname, search } = new URL(request.url());
+    if (conditions.link?.isDown) return route.abort('internetdisconnected').catch(() => {});
     const path = decodeURIComponent(pathname).replace(/^\/api\/v1\//, '');
     const refuse = () => {
       unanswered.add(`${request.method()} ${decodeURIComponent(pathname)}`);
@@ -447,13 +501,14 @@ export async function serveHousehold(page, origin, conditions) {
  * both at a phone's width while a screen plays, for a page that folds then.
  */
 export const PAGES = Object.freeze([
-  { id: 'devices', name: 'Devices', url: '/library?view=fleet', ready: 'fleet-view', shows: SCREENS.map((screen) => screen.name), covers: 0 },
-  { id: 'today', name: 'Today', url: '/library', ready: 'home-view', shows: ['Today', 'Carry on', FILM.title, NO_ART.title, 'Favourites', ALBUM.title, 'Films'], covers: 5 },
-  { id: 'catalog', name: 'Catalog', url: '/library?view=browse', ready: 'browse-view', shows: ['Catalog', 'Movies', 'TV Shows', 'Music'], covers: 0 },
-  { id: 'catalog-library', name: 'Catalog > a library', url: `/library?view=browse&path=${encodeURIComponent(LIBRARY_PATH)}`, ready: 'browse-view', shows: ['Movies', FILM.title, 'A Wide Picture Among Posters', NO_ART.title, 'Sample Film 7'], covers: 11 },
-  { id: 'item', name: 'Item page', url: `/library?view=detail&contentId=${encodeURIComponent(FILM.contentId)}`, ready: 'detail-view', shows: [FILM.title, 'A made-up film about a kite'], covers: 1 },
-  { id: 'screen', name: 'A device', url: '/library?view=peek&deviceId=den-tv', ready: 'peek-panel', shows: ['Den TV', 'Played earlier', FILM.title, PROGRAM.title, 'Sample Film 2'], covers: 5,
+  { id: 'devices', name: 'Devices', url: '/library/devices', ready: 'fleet-view', shows: SCREENS.map((screen) => screen.name), covers: 0 },
+  { id: 'today', name: 'Today', url: '/library', ready: 'home-view', shows: ['Today', 'Up next', FILM.title, NO_ART.title], covers: 4 },
+  { id: 'catalog', name: 'Catalog', url: '/library/catalog', ready: 'catalog-view', shows: ['Catalog', 'Your lists', 'Favourites', 'Movies', 'TV Shows', 'Music', LONG_TITLE], covers: 0 },
+  { id: 'favourites', name: 'Catalog > Favourites', url: '/library/favourites', ready: 'home-section-view', shows: ['Favourites', ALBUM.title], covers: 1 },
+  { id: 'catalog-shelf', name: 'Catalog > a shelf', url: '/library/catalog/movies', ready: 'browse-view', shows: ['Movies', FILM.title, 'A Wide Picture Among Posters', NO_ART.title, 'Sample Film 7'], covers: 11 },
+  { id: 'item', name: 'Item page', url: `/library/item/${FILM.contentId}`, ready: 'detail-view', shows: [FILM.title, 'A made-up film about a kite'], covers: 1 },
+  { id: 'screen', name: 'A device', url: '/library/devices/den-tv', ready: 'peek-panel', shows: ['Den TV', 'Played earlier', FILM.title, PROGRAM.title, 'Sample Film 2'], covers: 5,
     // On a phone the list is folded while something plays: only what plays has a picture.
     onPhoneWhilePlaying: { shows: ['Den TV', 'Played earlier', FILM.title], covers: 1 } },
-  { id: 'history', name: 'History', url: '/library?view=history', ready: 'history-view', shows: ['History', 'Evening in the den', 'Songs for a Slow Morning'], covers: 3 },
+  { id: 'history', name: 'History', url: '/library/history', ready: 'history-view', shows: ['History', 'Evening in the den', 'Songs for a Slow Morning'], covers: 3 },
 ]);

@@ -31,6 +31,7 @@ import { VolumeControl } from '../shell/TransportBar.jsx';
 import { formatTime } from '../shell/formatTime.js';
 import { useLineRole } from '../shell/spokenFor.js';
 import { ActivityControls } from './ActivityControls.jsx';
+import { isGame } from '../cast/gameTargets.js';
 import { ActivityView, activityPicture } from './ActivityView.jsx';
 import AudienceRow from './AudienceRow.jsx';
 import { deviceLabel } from './deviceDisplay.js';
@@ -80,7 +81,7 @@ function NameButton({ device, name, status, className, last = null, opensPlayer 
       data-testid={`fleet-peek-${id}`}
       className={`fleet-open ${className}`}
       title={opensPlayer ? 'Open what is playing' : `Volume and power for ${name}`}
-      onClick={() => (opensPlayer ? push('nowPlaying', {}) : push('peek', { deviceId: sourceId }))}
+      onClick={() => (opensPlayer ? push('now-playing', {}) : push('device', { deviceId: sourceId }))}
     >
       {children}
       <span className="fleet-titles">
@@ -127,7 +128,7 @@ function CardVolume({ device, name, snap, slider }) {
   if (!slider || !wide || !Number.isFinite(volume) || !setVolume) {
     return (
       <PlainButton className="fleet-act fleet-act--icon" data-testid={`fleet-volume-${id}`} aria-label={label} title={label}
-        onClick={() => push('peek', { deviceId: sourceId })}>
+        onClick={() => push('device', { deviceId: sourceId })}>
         <IconVolume size={20} aria-hidden />
       </PlainButton>
     );
@@ -174,9 +175,13 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
   const rows = shownActivities(told);
   const item = playingItem(snap, told);
   // This page's own player has no remote clock: its last report is carried forward.
-  const position = useDevicePosition(item && !device.isLocal ? sourceId : null, {
+  const clock = useDevicePosition(item && !device.isLocal ? sourceId : null, {
     entry, playing: !!item && snap?.state === 'playing',
   }) ?? (snap?.positionKnown === false ? null : snap?.position ?? null);
+  // Between two items the reports disagree for a moment: a title never stands beside the other one's place.
+  const reported = snap?.currentItem?.contentId;
+  const position = (reported ? reported === item?.contentId : ACTIVE.has(snap?.state)) ? clock
+    : rows.find(({ schema }) => schema === 'media.playback')?.payload.position ?? null;
 
   // The asked play state while its intent is open (every surface shows it).
   const playIntent = useIntent(sourceId, 'playState');
@@ -194,7 +199,7 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
   // What is on says itself what may be done to it. One that says nothing keeps the buttons every player has.
   const offered = offeredActions(activity?.activities, snap?.sessionId);
   const ownEnd = !document && endsItself(activity?.activities, snap?.sessionId);
-  const pauses = !document && (!offered.player || offered.player.includes('play') || offered.player.includes('pause'));
+  const pauses = !document && !isGame(item) && (!offered.player || offered.player.includes('play') || offered.player.includes('pause'));
   const moves = !device.isLocal && ((offered.document ?? offered.player)?.includes('move') ?? true);
   const canMove = !!moveIdentity(snap);
   const [guardStop, stopGuardDialog] = useSlideshowStopGuard({ deviceId: sourceId }, snap ?? null, { available: active });
@@ -289,7 +294,7 @@ export function DeviceRow({ device, state, now, activity, statesKnown, registere
         <AddOnlyNotice deviceId={deviceId} name={name} controls={controls} />
         {!canShowNotes(device) && <RowNotes deviceId={deviceId} name={name} controls={controls} />}
         {deviceKind(device) === 'phone' && (
-          <KeptLink deviceId={deviceId} name={name} onOpen={() => push('phone-keeps', { deviceId })} />
+          <KeptLink deviceId={deviceId} name={name} onOpen={() => push('kept', { deviceId })} />
         )}
         <ActivityControls deviceId={sourceId} activity={activity} />
       </div>

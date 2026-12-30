@@ -312,7 +312,7 @@ export function ScreenAdminView() {
   const [aliasNames, setAliasNames] = useState({});
   const [restoreErrors, setRestoreErrors] = useState({});
   const { pending: restoring, run: runRestore } = useKeyedSubmission();
-  useEffect(() => { houseLog.viewOpened({ view: 'screens' }); }, []);
+  useEffect(() => { houseLog.viewOpened({ view: 'house-devices' }); }, []);
 
   const list = useEnded(dataOutcome({ data: registry?.known || null, loading: registry?.reading, error: registry?.error }), () => registry?.refresh?.(), { limit: LIST_WAIT_MS });
   const screens = registry?.screens ?? [];

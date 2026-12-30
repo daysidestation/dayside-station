@@ -1,3 +1,4 @@
+import { encodeContentId } from './contentIdPath.js';
 import { getToken } from './auth.js';
 import { ownSignIn, stationOrigin } from './stationAddress.js';
 import {readRequestContextHeaders} from './requestContextHeaders.mjs';
@@ -260,7 +261,7 @@ export const ContentDisplayUrl = (contentId) => {
     if (!contentId) return '';
     // If it already contains a colon, it's a compound ID — use directly
     const id = String(contentId).includes(':') ? contentId : `plex/${contentId}`;
-    return `${getBaseUrl()}/api/v1/display/${id}`;
+    return `${getBaseUrl()}/api/v1/display/${encodeContentId(id)}`;
 }
 
 export const DaysideHostPath = () => {

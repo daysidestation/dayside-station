@@ -16,7 +16,7 @@ import { createAckRouter } from "../peek/ackRouter.js";
 import { createIntentStore } from "../peek/intent.js";
 import { createRemoteSessionController } from "../peek/RemoteSessionController.js";
 import { PeekContext } from "../peek/PeekContext.js";
-import { usePlayingOn } from "./usePlayingOn.js";
+import { usePlayingOn, wordsOn } from "./usePlayingOn.js";
 
 const T0 = Date.parse('2026-12-02T12:00:00.000Z');
 let fleetStore; let ackRouter; let http; let intents; let ctl; let n;
@@ -74,5 +74,19 @@ describe('usePlayingOn on the play/pause intent', () => {
     await act(async () => { ackRouter.resolve({ commandId: 'cmd-1', ok: false, error: 'DENIED' }); });
     await expect(outcome).resolves.toMatchObject({ ok: false });
     expect(result.current.playingOnFor('plex:1')).toMatchObject({ paused: false, cue: 'Office is still playing' });
+  });
+});
+
+describe('a game on a device', () => {
+  it('has no pause: its button opens that device', () => {
+    fleetStore.receive({ deviceId: 'office', snapshot: { state: 'playing', currentItem: { contentId: 'retroarch:gba/kite' } }, ts: new Date(T0).toISOString() });
+    const { result } = renderHook(() => usePlayingOn(), { wrapper });
+    const on = result.current.playingOnFor('retroarch:gba/kite');
+    expect(on.pauses).toBe(false);
+    expect(wordsOn(on, 'Kite')).toEqual({ text: 'Open', label: 'Open Office' });
+    act(() => { result.current.press(on, 'retroarch:gba/kite'); });
+    expect(actions()).toEqual([]);
+    fleetStore.receive({ deviceId: 'office', snapshot: { state: 'paused', currentItem: { contentId: 'plex:1' } }, ts: new Date(T0 + 1000).toISOString() });
+    expect(wordsOn(result.current.playingOnFor('plex:1'), 'Arrival')).toEqual({ text: 'Resume', label: 'Resume Arrival on Office' });
   });
 });

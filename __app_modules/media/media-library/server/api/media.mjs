@@ -387,7 +387,7 @@ export function createMediaRouter(config) {
 
   router.get('/household/history', asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
-    res.json(await householdMediaMemory.history({ householdId: resolveHid(req), days: req.query.days, limit: req.query.limit }));
+    res.json(await householdMediaMemory.history({ householdId: resolveHid(req), days: req.query.days, limit: req.query.limit, devices: req.query.devices }));
   }));
 
   router.get('/household/plays', asyncHandler(async (req, res) => {

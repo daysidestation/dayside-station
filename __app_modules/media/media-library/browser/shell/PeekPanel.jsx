@@ -19,6 +19,8 @@ import { browserPreference } from '../../../../../frontend/src/lib/browserPrefer
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useSessionController } from "../controller/useSessionController.js";
 import { usePeek } from "../peek/usePeek.js";
+import { useDeviceMissing } from "../fleet/useDeviceMissing.js";
+import { NotFoundView } from "./NotFoundView.jsx";
 import { useDevice } from "../fleet/useDevice.js";
 import { statusIn } from "../fleet/fleetStatus.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -37,6 +39,7 @@ import { TransportBar, TransportShape, nothingLinedUp } from "./TransportBar.jsx
 import { useOpenDocument } from '../fleet/useOpenDocument.js';
 import { showsDocument } from '../fleet/openDocument.js';
 import { ActivityControls } from "../fleet/ActivityControls.jsx";
+import { isGame } from "../cast/gameTargets.js";
 import { endsItself } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
 import { ReadingControls } from "./ReadingControls.jsx";
 import PageRemote from "./PageRemote.jsx";
@@ -130,7 +133,12 @@ const idleScreens = browserPreference('media.device.idle', [], (raw) => {
   return Array.isArray(saved) ? saved : null;
 });
 
+/** One device's page. A device the house does not have says so. */
 export function PeekPanel({ deviceId }) {
+  return useDeviceMissing(deviceId) ? <NotFoundView /> : <DevicePage deviceId={deviceId} />;
+}
+
+function DevicePage({ deviceId }) {
   const { enterPeek, exitPeek } = usePeek();
   useEffect(() => {
     enterPeek(deviceId);
@@ -151,7 +159,7 @@ export function PeekPanel({ deviceId }) {
     // selected Peek visit still owns navigation until the user leaves it.
     const startedIn = visit.current;
     return () => {
-      if (startedIn && visit.current === startedIn) push('nowPlaying', {});
+      if (startedIn && visit.current === startedIn) push('now-playing', {});
     };
   };
   const fleet = useContext(FleetContext);
@@ -173,7 +181,7 @@ export function PeekPanel({ deviceId }) {
   const switchCanTop = (d) => !onNowIds.includes(d.id) && usedFirst(d);
   const switchTo = (toId) => {
     mediaLog.peekSwitched({ from: deviceId, to: toId });
-    push('peek', { deviceId: toId });
+    push('device', { deviceId: toId });
   };
   const queueRef = useRef(null);
   const searchLauncher = useSearchLauncher();
@@ -263,7 +271,7 @@ export function PeekPanel({ deviceId }) {
   // On a phone with a queue to steer, what played earlier waits under one
   // line: the queue is the list in use. With nothing queued it is the page's
   // list and stays open, as it does in its own column on a wide window.
-  const phone = useMediaQuery('(max-width: 767px)') === true;
+  const phone = useMediaQuery('(max-width: 767px)', false, { getInitialValueInEffect: false }) === true;
   const foldHistory = phone && hasQueue && !liveOnly;
   const [historyOpen, setHistoryOpen] = useState(false);
   useEffect(() => { setHistoryOpen(false); }, [deviceId]);
@@ -283,7 +291,7 @@ export function PeekPanel({ deviceId }) {
 
   // The app on the screen says itself what may be done to it, in the words and by the rule of Devices.
   const activity = fleet?.activities?.get(deviceId) ?? null;
-  const ownEnd = !reading && endsItself(activity?.activities, realSnap?.sessionId);
+  const ownEnd = !reading && (isGame(realSnap?.currentItem) || endsItself(activity?.activities, realSnap?.sessionId));
   const appControls = <div className="fleet-app-controls"><ActivityControls deviceId={deviceId} activity={activity} /></div>;
   // With nothing lined up the bar says so and offers the way to change it; else that stands under the queue.
   const addInBar = !waiting && availability.available !== false && nothingLinedUp(snap, itemIntent);

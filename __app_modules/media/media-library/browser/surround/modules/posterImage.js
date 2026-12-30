@@ -1,3 +1,5 @@
+import { encodeContentId } from '../../../../../../frontend/src/lib/contentIdPath.js';
+
 // A concert poster asked for at the size it is drawn. `/api/v1/display/<id>`
 // redirects to the Plex proxy, which resizes (Plex's own transcoder, cached on
 // its side) when handed `?w=&h=`; without them it serves the ORIGINAL, from
@@ -31,7 +33,7 @@ export function posterRequestSize(boxW, boxH, dpr = 1) {
 export function posterSrc(contentId, size = null) {
   if (!contentId) return null;
   const { w, h } = size || POSTER_FALLBACK_SIZE;
-  return `/api/v1/display/${contentId}?w=${w}&h=${h}`;
+  return `/api/v1/display/${encodeContentId(contentId)}?w=${w}&h=${h}`;
 }
 
 // The size the rail last asked for, so the clip band can warm the NEXT

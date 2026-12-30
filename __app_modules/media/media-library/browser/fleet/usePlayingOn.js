@@ -16,7 +16,7 @@ import { useCallback, useContext, useEffect, useReducer } from 'react';
 import { FleetContext } from "./FleetProvider.jsx";
 import { PeekContext } from "../peek/PeekContext.js";
 import { NavContext } from "../shell/navContext.js";
-import { sameContent } from "../cast/gameTargets.js";
+import { isGame, sameContent } from "../cast/gameTargets.js";
 import { deviceName } from "./deviceDisplay.js";
 import { playStateOf } from "../peek/intentControls.js";
 import { intentCue, intentWords } from "../peek/intent.js";
@@ -29,7 +29,7 @@ const ON_STATES = new Set(['playing', 'paused', 'buffering', 'stalled']);
  * `intentFor(deviceId, control)` (the intent store's view) overlays what was
  * asked: the play/pause intent sets `paused`, an open stop hides the screen.
  * @returns {{ deviceId: string, name: string, state: string, paused: boolean,
- *   cue: string|null, intent: string }|null}
+ *   pauses: boolean, cue: string|null, intent: string }|null} `pauses`: false for a game, which its own page saves and stops
  */
 export function playingOnScreen({ contentId, devices = [], entryFor, localId = null, intentFor = null }) {
   if (!contentId || typeof entryFor !== 'function') return null;
@@ -45,10 +45,17 @@ export function playingOnScreen({ contentId, devices = [], entryFor, localId = n
     const words = stop?.state === 'contradicted' ? intentWords(stop) : (intentWords(play) ?? intentCue(play));
     return {
       deviceId: device.id, name: deviceName(device, device.id), state: snap.state,
-      paused: shown === 'paused', cue: words ?? null, intent: play?.state ?? 'idle',
+      paused: shown === 'paused', pauses: !isGame({ contentId }), cue: words ?? null, intent: play?.state ?? 'idle',
     };
   }
   return null;
+}
+
+/** The words on an item's one button while it is on a device: `text` on it, `label` said. */
+export function wordsOn(on, title) {
+  if (!on.pauses) return { text: 'Open', label: `Open ${on.name}` };
+  const text = on.paused ? 'Resume' : 'Pause';
+  return { text, label: `${text} ${title} on ${on.name}` };
 }
 
 export function usePlayingOn() {
@@ -119,10 +126,13 @@ export function usePlayingOn() {
   /** That screen's full controls. */
   const open = useCallback((on) => {
     mediaLog.playingOnCommand({ deviceId: on.deviceId, action: 'open' });
-    nav?.push?.('peek', { deviceId: on.deviceId });
+    nav?.push?.('device', { deviceId: on.deviceId });
   }, [nav]);
 
-  return { playingOnFor, toggle, stop, startOver, open };
+  /** That one button: `wordsOn` says which it is. */
+  const press = useCallback((on, contentId) => (on.pauses ? toggle(on, contentId) : open(on)), [toggle, open]);
+
+  return { playingOnFor, toggle, press, stop, startOver, open };
 }
 
 export default usePlayingOn;

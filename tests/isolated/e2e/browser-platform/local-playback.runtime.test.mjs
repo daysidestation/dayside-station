@@ -82,42 +82,45 @@ test.describe('Feed mini player coarse-pointer controls', () => {
   });
 });
 
-test('Media Start over forgets a Play URL only after a full reset', async ({ page }) => {
+test('A Play link plays once: a reload, Back and a full Start over do not play it again', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 850 });
   await page.routeWebSocket('**/ws', () => {});
-  const playUrl = '/library?play=plex%3A42';
-  const token = () => page.evaluate(() => localStorage.getItem('media-app.url-command-token'));
-  await page.goto(playUrl);
+  await page.goto('/library/catalog?play=plex%3A42&from=phone');
   await originalClock(page);
-  const originalToken = await token();
-  expect(originalToken).toBe('v2:play=plex:42&queue=&shuffle=&shader=&volume=');
-  const dialog = page.getByRole('dialog', { name: 'Start over in this browser?' });
-  const openReset = async () => {
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByTestId('settings-reset-session').click();
-    await expect(dialog).toBeVisible();
-  };
-  const confirm = dialog.getByRole('button', { name: 'Start over', exact: true });
+  await expect(page).toHaveURL(/\/library\/catalog\?from=phone$/);
+  const sounding = () => page.evaluate(() => [...document.querySelectorAll('audio,video')].some(media => !media.paused));
 
-  await openReset();
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  expect(await token()).toBe(originalToken);
-
-  await openReset();
-  await dialog.getByTestId('start-fresh-playing').uncheck();
-  await confirm.click();
-  await expect(dialog).toBeHidden();
-  expect(await token()).toBe(originalToken);
-
-  await openReset();
-  await confirm.click();
-  await expect(dialog).toBeHidden();
-  expect(await token()).toBeNull();
-  await expect(page).toHaveURL(playUrl);
+  // The session comes back held, as after any reload: nothing starts it.
   await page.reload();
-  await originalClock(page);
-  expect(await token()).toBe(originalToken);
+  await expect(page.getByTestId('mini-player-open-nowplaying')).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(await sounding()).toBe(false);
+
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByTestId('settings-reset-session').click();
+  const dialog = page.getByRole('dialog', { name: 'Start over in this browser?' });
+  await dialog.getByRole('button', { name: 'Start over', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByTestId('app-nav-history').click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/library\/catalog\?from=phone$/);
+  await page.reload();
+  await expect(page.getByTestId('catalog-view')).toBeVisible();
+  await expect(page.getByTestId('mini-player-open-nowplaying')).toHaveCount(0);
+});
+
+test('An address that leads nowhere says so on a hard load and offers the Catalog', async ({ page }) => {
+  await page.routeWebSocket('**/ws', () => {});
+  const asked = `/library/nowhere/${'at-all'.repeat(12)}.html`;
+  for (const width of [360, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(asked);
+    const said = page.getByTestId('not-found');
+    await expect(said).toContainText(asked);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await said.getByRole('button', { name: 'Catalog' }).click();
+    await expect(page).toHaveURL(/\/library\/catalog$/);
+  }
 });
 
 test('Media keeps its audio and saves fresh progress after a refused background write', async ({ page }) => {
@@ -134,7 +137,7 @@ test('Media keeps its audio and saves fresh progress after a refused background 
   // Begin below the logging interval so native startup updates leave it unused.
   const start = 1000;
   await page.clock.setFixedTime(start);
-  await page.goto('/media?play=plex:42');
+  await page.goto('/library?play=plex:42');
   const clock = await originalClock(page);
   const audio = await page.waitForFunction(() => [...document.querySelectorAll('audio')]
     .find(node => node.currentSrc.includes('fixture-audio.wav') && !node.paused));
@@ -179,7 +182,7 @@ for (const app of ['Media', 'Feed']) {
         if (/^(device-control|client-control):/.test(message.topic || '')) commands.push(message);
       });
     });
-    await page.goto(app === 'Media' ? '/media?play=plex:42' : '/feed/scroll');
+    await page.goto(app === 'Media' ? '/library?play=plex:42' : '/feed/scroll');
     if (app === 'Feed') await page.getByRole('button', { name: /^Play / }).first().click();
     const clock = await originalClock(page);
     const initial = await clock();
@@ -574,7 +577,7 @@ test('Feed stops painting its open player sheet while the audio keeps playing in
 
 test('Media holds Now Playing progress while the original audio keeps playing in the background', async ({ page }) => {
   await page.routeWebSocket('**/ws', () => {});
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   const clock = await originalClock(page);
   await page.getByTestId('mini-player-open-nowplaying').click();
   const fill = page.locator('.np-seek-fill');
@@ -601,7 +604,7 @@ test('Media holds Now Playing progress while the original audio keeps playing in
 test('Media hands a disappearing Now Playing destination control to the header on desktop resize', async ({ page }) => {
   await page.setViewportSize({ width: 767, height: 850 });
   await page.routeWebSocket('**/ws', () => {});
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   const clock = await originalClock(page);
   await page.getByTestId('mini-player-open-nowplaying').click();
 
@@ -620,7 +623,7 @@ test('Media hands a disappearing Now Playing destination control to the header o
 test('Media hands an open Now Playing destination picker to the header on desktop resize', async ({ page }) => {
   await page.setViewportSize({ width: 767, height: 850 });
   await page.routeWebSocket('**/ws', () => {});
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   const clock = await originalClock(page);
   await page.getByTestId('mini-player-open-nowplaying').click();
 
@@ -639,7 +642,7 @@ test('Media hands an open Now Playing destination picker to the header on deskto
 test('Media hands picker Close focus to the header when the Now Playing modal disappears', async ({ page }) => {
   await page.setViewportSize({ width: 767, height: 850 });
   await page.routeWebSocket('**/ws', () => {});
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   const clock = await originalClock(page);
   await page.getByTestId('mini-player-open-nowplaying').click();
 
@@ -659,7 +662,7 @@ test('Media hands picker Close focus to the header when the Now Playing modal di
 test('Media keeps unrelated Now Playing focus when the phone destination control disappears', async ({ page }) => {
   await page.setViewportSize({ width: 767, height: 850 });
   await page.routeWebSocket('**/ws', () => {});
-  await page.goto('/media?play=plex%3A42');
+  await page.goto('/library?play=plex%3A42');
   await originalClock(page);
   await page.getByTestId('mini-player-open-nowplaying').click();
 
@@ -693,7 +696,7 @@ test('Media keeps the last paused seek when leaving its app and restores silentl
   });
   await page.routeWebSocket('**/*', () => {});
   await page.clock.install();
-  await page.goto('/media?view=nowPlaying');
+  await page.goto('/library/devices/here');
   const seek = page.getByRole('slider', { name: 'Seek' });
   await expect(seek).toBeVisible();
   const now = await page.evaluate(() => Date.now());
@@ -714,7 +717,7 @@ test('Media keeps the last paused seek when leaving its app and restores silentl
   await navigate('/home');
   await expect(page.getByRole('button', { name: 'Rooms', exact: true })).toBeVisible();
   expect(await diskPosition()).toBe(10);
-  await navigate('/media?view=nowPlaying');
+  await navigate('/library/devices/here');
   await expect(seek).toHaveAttribute('aria-valuenow', '10');
   await expect(page.locator('audio,video')).toHaveCount(0);
   expect(playbackRequests).toEqual([]);

@@ -4,6 +4,7 @@ import { revealBrowseRow } from '../../../_lib/mediaBrowseScroll.mjs';
 import { resetHouseholdAt } from './lib/household.mjs';
 import { aimAt } from './lib/aim.mjs';
 import { playResult, playResultHere } from './lib/search.mjs';
+import { openShelfOf } from './lib/catalog.mjs';
 test.beforeEach(async ({ request, baseURL }) => { await resetHouseholdAt(request, baseURL); });
 
 test.use({ viewport: { width: 1440, height: 900 }, trace: 'retain-on-failure' });
@@ -65,36 +66,21 @@ async function prepareQueuedArrival({ context, sender }) {
   return { receiver, native, search, loads, before: await receiverState(sender) };
 }
 
-async function openPlayNowEntry(sender, entry) {
-  if (entry === 'Browse leaf') {
-    await sender.getByTestId('app-nav-catalog').click();
-    await expect(sender.getByTestId('browse-view')).toBeVisible();
-    await sender.getByTestId('browse-open-plex:').click();
-    await expect(sender.getByTestId('browse-view')).toBeVisible();
-    await sender.getByTestId('browse-open-plex:library/sections/6/all').click();
-    await expect(await revealBrowseRow(sender, 'browse-row-plex:55854')).toBeVisible({ timeout: 30000 });
-    // Arrival is already on the screen, so its row reads "On Acceptance receiver"
-    // (pause/resume) instead of ▶: Play Now is in the row's ⋯ menu.
-    await sender.getByTestId('result-more-plex:55854').click();
-    await sender.getByTestId('result-action-playNow-plex:55854').click();
-  } else {
-    // Arrival is already on the screen, so Home shows it as that screen's
-    // Playing now row (answered by the seeded household backend of the
-    // acceptance server); a fresh start is the row's ⋯ Play Now. The tap is real.
-    await sender.getByTestId('app-nav-catalog').click();
-    await sender.getByTestId('app-nav-today').click();
-    const row = sender.getByTestId('home-now-acceptance-media');
-    await expect(row).toContainText('Arrival', { timeout: 10000 });
-    await row.getByRole('button', { name: /More actions for/ }).click();
-    await sender.getByTestId('home-now-acceptance-media-verb-playNow').click();
-  }
+async function openPlayNowEntry(sender) {
+  await sender.getByTestId('app-nav-catalog').click();
+  await openShelfOf(sender, 'plex:6');
+  await expect(await revealBrowseRow(sender, 'browse-row-plex:55854')).toBeVisible({ timeout: 30000 });
+  // Arrival is already on the screen, so its row reads "On Acceptance receiver"
+  // (pause/resume) instead of ▶: Play Now is in the row's ⋯ menu.
+  await sender.getByTestId('result-more-plex:55854').click();
+  await sender.getByTestId('result-action-playNow-plex:55854').click();
 }
 
-test('Browse and Recent Play Now each starts a fresh receiver visit and retains the queued tail; Detail offers Start over on the same visit', async ({ context, page: sender }) => {
+test('Browse Play Now starts a fresh receiver visit and retains the queued tail; Detail offers Start over on the same visit', async ({ context, page: sender }) => {
   test.setTimeout(300000);
   const { receiver, native, loads } = await prepareQueuedArrival({ context, sender });
 
-  for (const entry of ['Browse leaf', 'Recents']) {
+  for (let time = 0; time < 2; time += 1) {
     const before = await receiverState(sender);
     const beforeOwner = before.snapshot.meta.playbackOwner;
     const startTime = await native.evaluate(video => video.currentTime);
@@ -103,7 +89,7 @@ test('Browse and Recent Play Now each starts a fresh receiver visit and retains 
       .toBe(true);
     const beforeLoadCount = loads.length;
 
-    await openPlayNowEntry(sender, entry);
+    await openPlayNowEntry(sender);
     await expect.poll(() => loads.length, { timeout: 10000 }).toBe(beforeLoadCount + 1);
     const nextLoad = loads.at(-1);
     expect(nextLoad.method()).toBe('GET');
@@ -153,9 +139,7 @@ test('Browse and Recent Play Now each starts a fresh receiver visit and retains 
   await expect.poll(() => video.evaluate(el => !el.paused && el.currentTime > 10), { timeout: 30000 }).toBe(true);
   const beforeLoadCount = loads.length;
   await sender.getByTestId('app-nav-catalog').click();
-  await expect(sender.getByTestId('browse-view')).toBeVisible();
-  await sender.getByTestId('browse-open-plex:').click();
-  await sender.getByTestId('browse-open-plex:library/sections/6/all').click();
+  await openShelfOf(sender, 'plex:6');
   await revealBrowseRow(sender, 'browse-row-plex:55854');
   await sender.getByTestId('browse-open-plex:55854').click();
   await expect(sender.getByTestId('detail-view')).toBeVisible({ timeout: 30000 });

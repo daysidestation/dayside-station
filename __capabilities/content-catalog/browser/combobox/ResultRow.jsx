@@ -29,7 +29,7 @@
 // Media/search/resultRowVerbs.js).
 import React from 'react';
 import { ActionIcon, Button, Menu } from '@mantine/core';
-import { IconPlayerPlay, IconPlayerPause, IconCast, IconDotsVertical } from '@tabler/icons-react';
+import { IconPlayerPlay, IconPlayerPause, IconCast, IconDeviceRemote, IconDotsVertical } from '@tabler/icons-react';
 import { itemName } from "../../../../shared/contracts/media/itemName.mjs";
 import { untitled } from "../lib/kindLabel.js";
 import { isContainer } from "./comboboxMachine.js";
@@ -81,7 +81,7 @@ export function ResultRowActions({
       data-testid={`result-playing-on-${idPart}`}
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => { e.preventDefault(); e.stopPropagation(); playingOn.onToggle?.(); }}
-      leftSection={playingOn.paused ? <IconPlayerPlay size={14} aria-hidden /> : <IconPlayerPause size={14} aria-hidden />}
+      leftSection={playingOn.pauses === false ? <IconDeviceRemote size={14} aria-hidden /> : playingOn.paused ? <IconPlayerPlay size={14} aria-hidden /> : <IconPlayerPause size={14} aria-hidden />}
       title={playingOn.toggleLabel ?? undefined}
       aria-label={playingOn.toggleLabel ?? undefined}
     >

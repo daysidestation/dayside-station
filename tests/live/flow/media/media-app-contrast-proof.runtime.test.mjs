@@ -76,7 +76,7 @@ for (const [label, vp] of Object.entries(VIEWPORTS)) {
     await input.fill('Arrival');
     await check('search: scope chip', '[data-testid="scope-chip-video"]');
     // Details buttons.
-    await gotoMedia(page, '/library?view=detail&contentId=plex%3A55854');
+    await gotoMedia(page, '/library/item/plex:55854');
     await expect(page.getByTestId('detail-view')).toBeVisible({ timeout: 60000 });
     for (const id of ['detail-play-now', 'detail-more']) await check(`details: ${id}`, `[data-testid="${id}"]`);
     // The rest of the verbs are in its More ⋯ menu.

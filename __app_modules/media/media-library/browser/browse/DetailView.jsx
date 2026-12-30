@@ -48,12 +48,16 @@ import { usePhoneKeeps, useWatchPhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 import { KEEP_PROBLEM_STATES } from "../cast/phoneKeeps.js";
 import { ItemActionRow } from "./ItemActionRow.jsx";
 import mediaLog from "../logging/mediaLog.js";
-import { isGame } from "../cast/gameTargets.js";
+import { isGame, sameContent } from "../cast/gameTargets.js";
+import { ActivityControls } from "../fleet/ActivityControls.jsx";
+import { gameOn } from "../fleet/houseNow.js";
+import { useFleetContext } from "../fleet/useFleetContext.js";
 import { readingOf } from "../lib/reading.js";
 import { GoToLinks, ClampedSummary } from "./HeaderParts.jsx";
 import { goToOf, pathFor, placeLine } from "./browseHeaderModel.js";
 import { DetailContents, DetailFacts } from "./DetailAside.jsx";
 import { detailFacts } from "./detailFacts.js";
+import { NotFoundView } from "../shell/NotFoundView.jsx";
 import "./Browse.scss";
 
 trackKeyboardModality();
@@ -71,7 +75,9 @@ export function DetailView({ contentId, focusPlay = false }) {
   const playFocusedRef = useRef(false);
   const { info, loading, error, reload } = useContentInfo(contentId);
   const { pop, push, backDestination, nameEntry } = useNav();
-  useEffect(() => { nameEntry?.(info?.title); }, [nameEntry, info?.title]);
+  // The name the heading shows, also for one without a title of its own.
+  const name = info ? readableTitle({ ...info, contentId }) : null;
+  useEffect(() => { nameEntry?.(name); }, [nameEntry, name]);
   const { nameFor } = useItemVerbs();
   // "Keep on Phone": audio only; the phone reports what it keeps (downloads hardening §H).
   const phoneKeeps = usePhoneKeeps();
@@ -84,7 +90,7 @@ export function DetailView({ contentId, focusPlay = false }) {
   if (info && pendingResume && askedPlace !== contentId) setAskedPlace(contentId);
   const { startingOnFor } = useStartingOn();
   const startingOn = startingOnFor(contentId);
-  // Addendum item 5: already on a screen → "On <screen>", Pause / Open, and
+  // Addendum item 5: already on a screen → "On <screen>", Pause (a game: its own end) / Open, and
   // PLAY is the explicit Start over there (ItemActionRow).
   const { playingOnFor, toggle: toggleOn, open: openOn } = usePlayingOn();
   const on = playingOnFor(contentId);
@@ -137,7 +143,7 @@ export function DetailView({ contentId, focusPlay = false }) {
         <div className="detail-art"><InfoPreview ref={previewRef} item={detailItem} /></div>
         <div className="detail-main">
           <div className="detail-head">
-            <Title order={1} className="detail-title">{readableTitle({ ...info, contentId })}</Title>
+            <Title order={1} className="detail-title">{name}</Title>
             {(place || facts) && (
               <Text size="sm" className="detail-meta">
                 {place && <span data-testid="detail-place">{place}</span>}
@@ -147,7 +153,7 @@ export function DetailView({ contentId, focusPlay = false }) {
             <GoToLinks links={links} person={person} testId="detail"
               onOpen={(to) => {
                 mediaLog.parentOpened({ from: contentId, to: to.contentId, surface: 'detail' });
-                push('browse', { path: pathFor(to.contentId), label: to.title });
+                push('catalog', { path: pathFor(to.contentId), label: to.title });
               }} />
           </div>
           <div className="detail-act">
@@ -158,18 +164,20 @@ export function DetailView({ contentId, focusPlay = false }) {
                 <Text size="sm" c={KEEP_PROBLEM_STATES.has(k.state) ? 'red' : 'dimmed'}
                   role="status" data-testid="detail-kept" data-state={k.state}>{k.line}</Text>
                 <Button size="compact-xs" variant="subtle" data-testid="detail-kept-open"
-                  onClick={() => push('phone-keeps', { deviceId: k.deviceId })}>What's on it</Button>
+                  onClick={() => push('kept', { deviceId: k.deviceId })}>What's on it</Button>
               </Group>
             ))}
             {startingOn && <Text size="sm" data-testid="detail-starting">{startingOn}</Text>}
             {on && !startingOn && (
               <Group gap="sm" className="detail-playing-on" data-testid="detail-playing-on">
                 <Text size="sm" role={onRole} data-testid="detail-playing-on-text">{on.cue ?? `On ${on.name} · ${on.paused ? 'Paused' : 'Playing'}`}</Text>
-                <Button size="compact-md" variant="default" data-testid="detail-on-toggle"
-                  leftSection={on.paused ? <IconPlayerPlayFilled size={14} /> : <IconPlayerPauseFilled size={14} />}
-                  onClick={() => toggleOn(on, contentId)}>
-                  {on.paused ? 'Resume' : 'Pause'}
-                </Button>
+                {isGame(detailItem) ? <GameEnd on={on} contentId={contentId} title={name} /> : (
+                  <Button size="compact-md" variant="default" data-testid="detail-on-toggle"
+                    leftSection={on.paused ? <IconPlayerPlayFilled size={14} /> : <IconPlayerPauseFilled size={14} />}
+                    onClick={() => toggleOn(on, contentId)}>
+                    {on.paused ? 'Resume' : 'Pause'}
+                  </Button>
+                )}
                 <Button size="compact-md" variant="default" data-testid="detail-on-open" leftSection={<IconDeviceRemote size={14} />}
                   onClick={() => openOn(on)}>
                   Open {on.name}
@@ -199,13 +207,17 @@ export function DetailView({ contentId, focusPlay = false }) {
           <aside className="detail-aside">
             <DetailContents item={detailItem} contentId={contentId}
               onOpen={(row) => (isContainer(row)
-                ? push('browse', { path: pathFor(row.id), label: row.title, containerItem: row })
-                : push('detail', { contentId: row.id }))}
-              onOpenAll={() => push('browse', { path: pathFor(contentId), label: info.title, containerItem: detailItem })} />
+                ? push('catalog', { path: pathFor(row.id), label: row.title, containerItem: row })
+                : push('item', { contentId: row.id }))}
+              onOpenAll={() => push('catalog', { path: pathFor(contentId), label: info.title, containerItem: detailItem })} />
           </aside>
         )}
       </div>
     );
+  }
+
+  if (!info && error?.status === 404) {
+    return <Stack component="section" gap="md" aria-label="Item details" data-testid="detail-missing">{back}<NotFoundView /></Stack>;
   }
 
   return (
@@ -217,6 +229,14 @@ export function DetailView({ contentId, focusPlay = false }) {
       </DataSlot>
     </Stack>
   );
+}
+
+/** A game has no Pause: what its screen says ends it, while it is this game that is on there. */
+function GameEnd({ on, contentId, title }) {
+  const activity = useFleetContext()?.activities?.get(on.deviceId);
+  const game = gameOn(activity);
+  if (!game || !sameContent(game.contentId, contentId)) return null;
+  return <ActivityControls deviceId={on.deviceId} activity={activity} only={game.activityId} named={`${title} on ${on.name}`} />;
 }
 
 const SURFACE = { loading: 'detail-loading', failed: 'detail-error-state', empty: 'detail-empty', loaded: 'detail-view' };

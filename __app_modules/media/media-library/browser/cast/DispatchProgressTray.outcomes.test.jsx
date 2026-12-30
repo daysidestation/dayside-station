@@ -104,12 +104,12 @@ describe('DispatchProgressTray outcomes', () => {
     }
   });
 
-  it('a local skip names the failed item, this device and what plays instead', () => {
+  it('a local skip names the failed item, this browser and what plays instead', () => {
     outcomes.set('s1', record({ attemptId: 's1', dispatchId: 's1', targetId: 'local', deviceId: 'local', distance: 'here', kind: 'playback', phase: 'skipped', reason: 'stalled', item: { contentId: 'plex:1', title: 'Arrival' }, title: 'Arrival', replacement: { contentId: 'plex:2', title: 'Nova' } }));
     render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
     const row = screen.getByTestId('dispatch-row-s1');
     expect(row).toHaveTextContent('Arrival');
-    expect(row).toHaveTextContent('this device');
+    expect(row).toHaveTextContent('stopped making progress in this browser');
     expect(row).toHaveTextContent('Now playing Nova');
     expect(row).not.toHaveClass('cast-tray-row--quiet');
     expect(screen.getByTestId('dispatch-retry-s1')).toBeInTheDocument();
@@ -121,6 +121,18 @@ describe('DispatchProgressTray outcomes', () => {
     const live = screen.getByTestId('media-outcome-announcer');
     expect(live).toHaveAttribute('aria-live', 'polite');
     expect(live).toHaveTextContent('may not have started');
+  });
+
+  it('a line that ends in its own mark is told without another', () => {
+    outcomes.set('s1', record({ attemptId: 's1', dispatchId: 's1', targetId: 'speaker-red', deviceId: 'speaker-red', targetName: 'Red speaker', status: 'success', phase: 'sent', title: 'The Lamp Keeper' }));
+    render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+    expect(screen.getByTestId('media-outcome-announcer')).toHaveTextContent(/… The Lamp Keeper$/);
+  });
+
+  it('names the queue once when it could not be cleared', () => {
+    outcomes.set('c1', record({ attemptId: 'c1', dispatchId: 'c1', targetId: 'office-tv', deviceId: 'office-tv', distance: 'direct', kind: 'clear', phase: 'failed', targetName: 'Office TV', item: { title: 'the queue' }, title: 'the queue' }));
+    render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+    expect(document.body.textContent).toContain("Couldn't clear the queue on Office TV");
   });
 
   it('offers Undo on the outcome itself while the undo window is open', () => {
@@ -225,6 +237,17 @@ describe('DispatchProgressTray outcomes', () => {
     expect(screen.getByTestId('dispatch-row-w4')).toHaveTextContent('Waiting for Arrival — the file is being repaired');
   });
 
+  it('the words for a held video are the phone\'s own in the phone app', () => {
+    window.dayside = { deviceId: 'phone' };
+    try {
+      outcomes.set('w5', record({ attemptId: 'w5', dispatchId: 'w5', targetId: 'local', deviceId: 'local', distance: 'here', kind: 'playback', phase: 'waiting', reason: 'source-unavailable', item: { contentId: 'plex:1', title: 'Arrival' }, title: 'Arrival' }));
+      render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+      expect(screen.getByTestId('dispatch-row-w5')).toHaveTextContent('On this phone');
+    } finally {
+      delete window.dayside;
+    }
+  });
+
   it('a remote screen\'s held video names that screen, never "this device"', () => {
     outcomes.set('w2', record({ attemptId: 'w2', dispatchId: 'w2', targetId: 'livingroom-tv', targetName: 'Living Room TV', deviceId: 'livingroom-tv', distance: 'direct', kind: 'playback', phase: 'waiting', reason: 'source-unavailable', item: { contentId: 'plex:1', title: 'Arrival' }, title: 'Arrival', command: { kind: 'playNow', item: { contentId: 'plex:1' } } }));
     render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
@@ -249,6 +272,22 @@ describe('DispatchProgressTray outcomes', () => {
     expect(row).toHaveTextContent('Arrival skipped — file unavailable');
     expect(row).toHaveTextContent('Now playing Nova');
     expect(screen.getByTestId('dispatch-retry-u1')).toBeInTheDocument();
+  });
+
+  it('an item the Library no longer has says so, and what plays instead', () => {
+    const gone = { dispatchId: 'g1', targetId: 'local', deviceId: 'local', distance: 'here', kind: 'playback', reason: 'missing', item: { contentId: 'plex:1', title: 'Arrival' }, title: 'Arrival', command: { kind: 'playNow', item: { contentId: 'plex:1' } } };
+    outcomes.set('g1', record({ ...gone, attemptId: 'g1', phase: 'failed' }));
+    outcomes.set('g2', record({ ...gone, attemptId: 'g2', dispatchId: 'g2', phase: 'skipped', replacement: { contentId: 'plex:2', title: 'Nova' } }));
+    render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+    expect(screen.getByTestId('dispatch-row-g1')).toHaveTextContent("Arrival isn't in the Library any more");
+    expect(screen.getByTestId('dispatch-row-g2')).toHaveTextContent('Now playing Nova');
+  });
+
+  it('a queue with nothing left in it says that, and names no title', () => {
+    outcomes.set('g3', record({ attemptId: 'g3', dispatchId: 'g3', targetId: 'local', deviceId: 'local', distance: 'here', kind: 'playback', phase: 'failed', reason: 'missing-all', item: { contentId: 'plex:1', title: 'Arrival' }, title: 'Arrival', command: { kind: 'playNow', item: { contentId: 'plex:1' } } }));
+    render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+    expect(screen.getByTestId('dispatch-row-g3')).toHaveTextContent('Nothing in the queue is in the Library any more');
+    expect(screen.getByTestId('dispatch-row-g3')).not.toHaveTextContent('Arrival');
   });
 
   it('RELY.5a: a library outage holds with one "Library unavailable" notice', () => {

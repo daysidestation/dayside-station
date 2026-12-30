@@ -1,9 +1,11 @@
 // browse/Browse.scss
 // Browse index pages and the item details page (2026-12-25). Layout and tone
 // only: colours, radii and motion come from the --media-* / Mantine / --ds-*
-// tokens. Three text tones: the text colour for names and what you act on,
-// muted for what supports them, and muted at 82 % for counts and labels
-// (5:1 on the body, where the ramp's own dim step is 4:1).
+// tokens. Two text tones: the text colour for names and what you act on, and
+// muted for what supports them (4.7:1 on the brightest row, so never dimmed
+// further). `$support` is for marks only.
+@use "../theme/sr-only" as *;
+
 $support: 0.82;
 
 .browse-view {
@@ -15,8 +17,37 @@ $support: 0.82;
     gap: 2px var(--mantine-spacing-sm);
   }
   .browse-page-title { font-size: 2.25rem; line-height: 1.2; }
-  @media (max-width: 600px) { .browse-page-title { font-size: 1.75rem; } }
+  @media (max-width: 767px) { .browse-page-title { font-size: 1.75rem; } }
+  // The name with its row of controls beside it, where there is room; under it on a phone.
+  .browse-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mantine-spacing-sm) var(--mantine-spacing-xl); }
+  @media (min-width: 768px) { .browse-top .browse-header--bare { display: block; } }
+  // On a phone a shelf's covers begin as high as they can: one line under the name (Play as wide as
+  // its words, Shuffle, and ⋯ for the rest), and small gaps. A long device name, or large text, takes
+  // a second line; no word is cut.
+  @media (max-width: 767px) {
+    &:has(> .browse-top) { gap: 12px; }
+    > nav:has(.home-back) { margin-bottom: -10px; }
+    .browse-top { row-gap: 6px; }
+    .browse-top .browse-header--bare { padding: 0; margin: 0; row-gap: 0; }
+    .browse-top .browse-header--bare .detail-row-one {
+      gap: 6px;
+      > .detail-play-split.detail-play-split { flex: 0 1 auto; }
+      .detail-play-primary:first-child { padding-inline: 10px; .mantine-Button-section { margin-inline-end: 6px; } }
+      .detail-shuffle-switch { .mantine-Switch-label { padding-inline-start: 8px; } }
+      .detail-more { min-width: 44px; padding: 0; .mantine-Button-label { @include sr-only; } .mantine-Button-section { margin: 0; } }
+    }
+    .browse-recent + .browse-all { margin-top: -10px; }
+    // "All" stands over the first letter: its name is there for a screen reader only.
+    .browse-all .browse-list > .browse-letter:first-child { @include sr-only; }
+  }
   .browse-page-count { color: var(--media-muted); font-size: 0.875rem; }
+
+  // A shelf's panels, on the line its rows start under.
+  .browse-panels {
+    border-bottom: 1px solid var(--media-line);
+    // The first word stands over the rows' left edge.
+    .display-tabs { margin-left: -12px; padding-left: 0; }
+  }
 
   .browse-group-title {
     margin: 0;
@@ -48,7 +79,7 @@ $support: 0.82;
 
   // A poster heading a page of rows is a step smaller than the shared header's:
   // at 200px it stood taller than the words and buttons beside it, over a gap.
-  @media (min-width: 601px) {
+  @media (min-width: 768px) {
     .browse-header:has(.browse-header__art[data-art-frame='tall']) {
       grid-template-columns: 160px minmax(0, 760px);
       .browse-header__art { width: 160px; }
@@ -70,7 +101,6 @@ $support: 0.82;
 
     .result-row-main { gap: var(--mantine-spacing-md); }
     .media-result-title { font-size: 0.9375rem; font-weight: 500; color: var(--media-text); }
-    .media-result-subtitle { opacity: $support; }
     .browse-row-about { display: none; }
     .browse-row-chevron { display: none; }
 
@@ -86,13 +116,13 @@ $support: 0.82;
   // A number in place of a picture every row would share.
   .browse-row--numbered.browse-row--numbered {
     .media-result-thumb--icon { width: 28px; height: 28px; place-items: center end; background: none; }
-    .browse-row-number { color: var(--media-muted); opacity: $support; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
-    .browse-row-note { color: var(--media-muted); opacity: $support; font-size: 0.8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .browse-row-number { color: var(--media-muted); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+    .browse-row-note { color: var(--media-muted); font-size: 0.8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   }
 
   // Wider than a phone: under the name one line of its facts and, running on
   // from them, what it is about, cut at the row's end.
-  @media (min-width: 601px) {
+  @media (min-width: 768px) {
     .browse-row--item.browse-row--item {
       .media-result-subtitle { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .browse-row-about { display: inline; &::before { content: ' · '; } }
@@ -116,7 +146,7 @@ $support: 0.82;
       max-width: none;
     }
   }
-  @media (min-width: 601px) {
+  @media (min-width: 768px) {
     // Its number, its name, its length on the next edge, then its note.
     .browse-row--numbered.browse-row--numbered {
       min-height: 40px;
@@ -127,14 +157,14 @@ $support: 0.82;
     }
   }
   // A phone: a numbered row is one line, its length at the end.
-  @media (max-width: 600px) {
+  @media (max-width: 767px) {
     .browse-row--numbered.browse-row--numbered {
       min-height: 48px;
       .result-row-main { min-height: 48px; }
       .media-result-text { flex-direction: row; align-items: center; gap: var(--mantine-spacing-sm); }
       .media-result-title { flex: 1 1 auto; }
       .media-result-subtitle { display: contents; }
-      .browse-row-facts { order: 3; flex: 0 0 auto; color: var(--media-muted); opacity: $support; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+      .browse-row-facts { order: 3; flex: 0 0 auto; color: var(--media-muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
       .browse-row-note { order: 2; flex: 0 1 auto; }
     }
   }
@@ -146,7 +176,7 @@ $support: 0.82;
     .media-result-text { display: flex; flex-direction: column; align-items: stretch; gap: 2px; max-width: 720px; }
     .media-result-title { flex: none; font-size: 1.125rem; font-weight: 600; }
     .media-result-subtitle { display: contents; }
-    .browse-row-facts { flex: none; color: var(--media-muted); opacity: $support; font-size: 0.8125rem; text-align: left; }
+    .browse-row-facts { flex: none; color: var(--media-muted); font-size: 0.8125rem; text-align: left; }
     .browse-row-about {
       display: -webkit-box;
       -webkit-box-orient: vertical;
@@ -208,6 +238,99 @@ $support: 0.82;
       }
     }
   }
+  // Focus on a mark a finger does not see: it is drawn, for a keyboard or a remote control.
+  @media (hover: none) {
+    .browse-row--item.browse-row--item {
+      .media-result-actions.media-result-actions:has(:focus-visible),
+      .media-result-actions.media-result-actions:has(:focus-visible) [data-testid^='result-more-'] { opacity: 1; pointer-events: auto; }
+    }
+  }
+
+  // ---- A grid of covers, a list of names in columns (coverGrid.js) ----------------------------
+  // As many columns as fit: three on a phone. A cover is whole in the grid's one frame; its name
+  // (two lines are kept for it) and one line of facts stand under it, so every row of the grid is as tall.
+  $cover: 128px;
+  $wide-cover: 200px;
+  $gap: 16px;
+  $most: 14;
+  $most-wide: 8;
+  .browse-covers { container: covers / inline-size; min-width: 0; }
+  .browse-list--covers.browse-list--covers {
+    --cols: 3;
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    gap: 14px 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    &[data-art-frame='landscape'] { --cols: 2; }
+
+    .browse-row--item {
+      display: block;
+      min-width: 0;
+      min-height: 0;
+      padding: 0;
+      background: none;
+      .result-row-main { display: flex; width: 100%; min-height: 0; padding: 0; flex-direction: column; align-items: stretch; gap: 6px; }
+      .art-frame { width: 100%; height: auto; aspect-ratio: 1; }
+      .art-frame[data-art-frame='tall'] { aspect-ratio: 2 / 3; }
+      .art-frame[data-art-frame='landscape'] { aspect-ratio: 16 / 9; }
+      .media-result-text { flex: none; display: block; height: calc(2 * 1.0625rem + 1.125rem); overflow: hidden; }
+      .media-result-title {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-size: 0.8125rem;
+        line-height: 1.0625rem;
+      }
+      .media-result-subtitle { display: block; font-size: 0.75rem; line-height: 1.125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      &:hover .media-result-title { text-decoration: underline; }
+      // The marks lie on the cover's top corner.
+      .media-result-actions.media-result-actions { position: absolute; inset: 4px 4px auto auto; z-index: 1; max-width: calc(100% - 8px); padding: 2px; border-radius: var(--mantine-radius-sm); background: var(--mantine-color-dark-5); }
+    }
+  }
+  // A finger has the ⋮ on every cover; Play is the first of its entries.
+  @media (hover: none) {
+    .browse-list--covers.browse-list--covers .browse-row--item .media-result-actions.media-result-actions {
+      inset: 0 0 auto auto;
+      padding: 0;
+      background: none;
+      opacity: 1;
+      pointer-events: auto;
+      [data-testid^='result-more-'] { position: static; opacity: 1; pointer-events: auto; }
+      // The mark is small on the cover; what a finger can hit is not.
+      [data-testid^='result-more-'] svg { box-sizing: content-box; padding: 4px; border-radius: 50%; color: var(--media-text); background: color-mix(in srgb, var(--mantine-color-dark-7) 72%, transparent); }
+    }
+  }
+  @mixin columns-from($first, $last, $width) {
+    @for $n from $first through $last {
+      @container covers (min-width: #{$n * $width + ($n - 1) * $gap}) { @content($n); }
+    }
+  }
+  @include columns-from(4, $most, $cover) using ($n) { .browse-list--covers.browse-list--covers:not([data-art-frame='landscape']) { --cols: #{$n}; gap: $gap; } }
+  @include columns-from(3, $most-wide, $wide-cover) using ($n) { .browse-list--covers.browse-list--covers[data-art-frame='landscape'] { --cols: #{$n}; gap: $gap; } }
+  // The latest arrivals are one row of the grid: what is past its end is not drawn.
+  .browse-recent .browse-list--covers:not([data-art-frame='landscape']) {
+    .browse-row.browse-row:nth-child(n + 4) { display: none; }
+    @include columns-from(4, $most, $cover) using ($n) { .browse-row.browse-row:nth-child(-n + #{$n}) { display: block; } }
+  }
+  .browse-recent .browse-list--covers[data-art-frame='landscape'] {
+    .browse-row.browse-row:nth-child(n + 3) { display: none; }
+    @include columns-from(3, $most-wide, $wide-cover) using ($n) { .browse-row.browse-row:nth-child(-n + #{$n}) { display: block; } }
+  }
+  // Names: a row is its picture, its name and a line of facts, read across, then down.
+  .browse-list--columns.browse-list--items {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    column-gap: var(--mantine-spacing-xl);
+    max-width: none;
+    .browse-row--item { height: 56px; min-width: 0; }
+  }
+  .browse-list--covers > :not(.browse-row), .browse-list--columns > :not(.browse-row) { grid-column: 1 / -1; }
+
   // A library's latest arrivals, then the whole of it.
   .browse-recent, .browse-all { display: flex; flex-direction: column; gap: var(--mantine-spacing-xs); }
   .browse-recent {
@@ -247,13 +370,19 @@ $support: 0.82;
   }
   // With no look beside them the rows keep their measure and the index stands next to them.
   .browse-listing--plain { grid-template-columns: minmax(0, 760px) 24px; }
-  // Elsewhere: lines of letters over the list, all in view, each large enough for a finger.
-  .browse-letters--lines {
+  .browse-listing--whole { grid-template-columns: minmax(0, 1fr) 24px; }
+  // Elsewhere: one button at the end of the list's name, which opens them all.
+  .browse-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mantine-spacing-sm);
+  }
+  .browse-letters-open.browse-letters-open { flex: 0 0 auto; display: inline-flex; align-items: center; height: 44px; min-height: 44px; margin-right: -12px; padding: 0 12px; font-size: 0.9375rem; }
+  .browse-letters--sheet {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
-    max-width: 760px;
-    padding-bottom: var(--mantine-spacing-xs);
-    .browse-letters__letter { min-height: 44px; font-size: 0.9375rem; }
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+    .browse-letters__letter { min-height: 48px; font-size: 1rem; }
   }
   .browse-letters__letter {
     display: grid;
@@ -300,7 +429,7 @@ $support: 0.82;
     border-radius: var(--mantine-radius-md);
   }
   .browse-look__head { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; }
-  .browse-look__place { color: var(--media-muted); opacity: $support; font-size: 0.8125rem; }
+  .browse-look__place { color: var(--media-muted); font-size: 0.8125rem; }
   .browse-look__title { font-size: 1.5rem; font-weight: 600; line-height: 1.2; color: var(--media-text); overflow-wrap: anywhere; }
   .browse-look__facts { color: var(--media-muted); font-size: 0.875rem; }
   .browse-look__about {
@@ -330,7 +459,7 @@ $support: 0.82;
     margin: 0;
     font-size: 0.8125rem;
     .browse-look__detail { display: contents; }
-    dt { color: var(--media-muted); opacity: $support; }
+    dt { color: var(--media-muted); }
     dd { margin: 0; color: var(--media-muted); overflow-wrap: anywhere; }
   }
   .browse-look__open {
@@ -364,7 +493,6 @@ $support: 0.82;
       flex: 0 0 52px;
       text-align: right;
       color: var(--media-muted);
-      opacity: $support;
       font-size: 0.8125rem;
       white-space: nowrap;
     }
@@ -375,7 +503,6 @@ $support: 0.82;
       text-overflow: ellipsis;
       white-space: nowrap;
       color: var(--media-muted);
-      opacity: $support;
       font-size: 0.8125rem;
     }
     // A library's line: as many whole titles as it has room for. A title that does not fit wraps out of sight with its comma,
@@ -422,7 +549,7 @@ $support: 0.82;
   .browse-shape-row { list-style: none; }
   .browse-row-count > .ds-skeleton-line { width: min-content; margin-left: auto; }
   .browse-row--source .browse-row-count > .ds-skeleton-line { margin-left: 0; }
-  @media (min-width: 1001px) { .browse-row--lead .browse-row-count > .ds-skeleton-line { margin-left: 0; } }
+  @media (min-width: 1000px) { .browse-row--lead .browse-row-count > .ds-skeleton-line { margin-left: 0; } }
 
   // A source leads with its icon, unboxed; its count is words ("704 channels").
   .browse-row--source.browse-row--source {
@@ -459,7 +586,7 @@ $support: 0.82;
   }
   // The folders say what the source holds: it has no line of first titles.
   .browse-source--whole .browse-row-samples.browse-row-samples { display: none; }
-  @media (min-width: 601px) {
+  @media (min-width: 768px) {
     .browse-source--whole {
       display: grid;
       // The row's icon, name and count with their gaps; the folders start where the titles do.
@@ -468,7 +595,7 @@ $support: 0.82;
       .browse-source-first { padding-block: 2px 6px; }
     }
   }
-  @media (min-width: 1001px) {
+  @media (min-width: 1000px) {
     // The bands' names are longer than a kind's ("Watch and listen").
     .browse-groups--sources .browse-group { grid-template-columns: 136px minmax(0, 1fr); }
   }
@@ -476,11 +603,9 @@ $support: 0.82;
   .browse-groups--sources .browse-group + .browse-group:not(.browse-group--empty) { border-top: 0; padding-top: 0; }
 
   // ---- Index layout ---------------------------------------------------------------
-  // The root reads top to bottom: the featured source's libraries, a band per
-  // kind (two columns of bands on a wide screen), then one line that names
-  // the other sources and leads to their page. A source's own page of
-  // libraries is one table, the kind's name beside each band; the other
-  // sources' page is the same, a band per use.
+  // A source's page of libraries: a band per kind (two columns of bands on a wide
+  // screen), then one line that names the other sources and leads to their page.
+  // That page is one table, a band per use, its name beside it.
   .browse-index {
     display: flex;
     flex-direction: column;
@@ -507,7 +632,7 @@ $support: 0.82;
   // The other sources' bands have longer names ("Watch and listen").
 
   // A pointer needs less height than a finger.
-  @media (hover: hover) and (min-width: 601px) {
+  @media (hover: hover) and (min-width: 768px) {
     .browse-row--shelf.browse-row--shelf:not(.browse-row--lead) {
       min-height: 36px;
       .result-row-main { min-height: 36px; }
@@ -516,17 +641,6 @@ $support: 0.82;
     .browse-group-title { padding-top: 9px; }
   }
 
-  // The featured source's own row heads its section: its name, and its count at the end.
-  .browse-featured > .browse-row.browse-row {
-    margin-bottom: var(--mantine-spacing-xs);
-    // A section's name is a label: smaller than the libraries that lead its kinds.
-    .media-result-title { flex: 0 1 auto; font-size: 1rem; font-weight: 600; }
-    .browse-row-count { flex: 1 1 auto; }
-    @media (hover: hover) {
-      &:hover .browse-row-count,
-      &:focus-within .browse-row-count { visibility: hidden; }
-    }
-  }
   .browse-sources-title {
     margin: 0;
     padding-bottom: var(--mantine-spacing-sm);
@@ -579,13 +693,13 @@ $support: 0.82;
   }
 
   // A tablet: the kind's name above its table.
-  @media (max-width: 1000px) {
+  @media (max-width: 999px) {
     .browse-group { grid-template-columns: minmax(0, 1fr); }
     .browse-group-title.browse-group-title { padding-top: 0; }
   }
   // A phone: a library is its name and its count; a source keeps its first
   // titles under its name.
-  @media (max-width: 600px) {
+  @media (max-width: 767px) {
     @include narrow-shelves;
     .browse-row--source.browse-row--source {
       min-height: 56px;
@@ -601,16 +715,15 @@ $support: 0.82;
     .browse-groups--sources .media-result-thumb { display: none; }
     .browse-source-first { display: none; }
     .browse-source--whole .browse-row-samples.browse-row-samples { display: block; }
-    .browse-featured > .browse-row.browse-row .media-result-text { display: flex; }
     .browse-group { padding-block: 6px; }
     .browse-group-title.browse-group-title { padding-top: 4px; padding-bottom: 6px; }
   }
 
-  // ---- The wide root: the whole library on one screen ----------------------------------
+  // ---- A wide page of libraries: all of them on one screen ----------------------------------
   // The kinds fill two columns, each a table of its own under its lead (its
   // name with its count beside it, over its first titles).
-  @media (min-width: 1001px) {
-    .browse-index--featured { gap: var(--mantine-spacing-lg); }
+  @media (min-width: 1000px) {
+    .browse-index--libraries { gap: var(--mantine-spacing-lg); }
     .browse-groups--libraries {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -623,9 +736,7 @@ $support: 0.82;
     }
     // A source's own page of libraries: one rule under its title, the width of
     // the page, in place of a rule over each column.
-    .browse-page-head--ruled:has(+ .browse-index--libraries) { padding-bottom: var(--mantine-spacing-sm); border-bottom: 1px solid var(--media-line); }
-    // With the source's row of controls under the title, the rule is under that row.
-    .browse-header--bare:has(+ .browse-index--libraries) { padding-bottom: var(--mantine-spacing-md); border-bottom: 1px solid var(--media-line); }
+    .browse-top:has(+ .browse-index--libraries) { padding-bottom: var(--mantine-spacing-sm); border-bottom: 1px solid var(--media-line); }
     .browse-index--libraries .browse-column > .browse-group:first-child { border-top: 0; }
     .browse-groups--libraries {
       @include lead-over-titles;
@@ -656,15 +767,9 @@ $support: 0.82;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 0.8125rem;
-    opacity: $support;
   }
-  @media (max-width: 600px) {
-    // The root's bands sit closer than a source page's, so the page ends on the screen it starts on.
-    .browse-index--featured { gap: var(--mantine-spacing-xs); }
-    .browse-featured > .browse-row.browse-row { min-height: 44px; margin-bottom: 4px; }
-    .browse-featured .browse-group { padding-block: 4px; }
-    .browse-featured .browse-row--lead.browse-row--lead .result-row-main { padding-block: 2px; }
-    .browse-featured .browse-group-title.browse-group-title { padding-top: 2px; padding-bottom: 4px; }
+  @media (max-width: 767px) {
+    .browse-index--libraries { gap: var(--mantine-spacing-xs); }
   }
 
   // ---- Sources with nothing in them: one sentence of names, each a link, ends the page ------
@@ -676,7 +781,7 @@ $support: 0.82;
     .browse-group-title { display: inline; padding: 0; font-size: inherit; line-height: inherit; &::after { content: ': '; } }
     // A phone: the band's name, as the bands above have theirs, then the
     // names as a short paragraph under it.
-    @media (max-width: 600px) {
+    @media (max-width: 767px) {
       padding-block: var(--mantine-spacing-sm);
       font-size: 0.875rem;
       line-height: 1.6;
@@ -715,7 +820,30 @@ $support: 0.82;
 .detail-row-shape { display: flex; gap: var(--mantine-spacing-sm); height: 2.75rem; }
 
 // ---- Item details ------------------------------------------------------------------
+// The art small beside the title, everything else underneath across the page.
+@mixin detail-stacked($art) {
+  .detail-layout {
+    grid-template-columns: $art minmax(0, 1fr);
+    grid-template-areas: "art head" "act act" "facts facts" "aside aside";
+    column-gap: var(--mantine-spacing-md);
+    row-gap: var(--mantine-spacing-md);
+  }
+  .detail-layout:has(.detail-facts--table) { grid-template-areas: "art head" "act act" "aside aside"; }
+  .detail-layout:has(.detail-poster-box[data-previewing]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "art" "head" "act" "facts" "aside";
+  }
+  .detail-art { grid-area: art; }
+  .detail-main { display: contents; }
+  .detail-head { grid-area: head; }
+  .detail-act { grid-area: act; }
+  .detail-facts { grid-area: facts; }
+  .detail-aside { grid-area: aside; }
+}
+
 .detail-view {
+  container: item-page / inline-size;
+
   // As on a listing: focus the page put on Play shows its ring from the first key.
   [data-arrival-focus][data-arrival-focus]:focus-visible { outline: none; }
 
@@ -773,7 +901,7 @@ $support: 0.82;
     margin: 0;
 
     .detail-fact { display: flex; gap: 0.4em; min-width: 0; }
-    dt { flex-shrink: 0; color: var(--media-muted); opacity: $support; }
+    dt { flex-shrink: 0; color: var(--media-muted); }
     dd { margin: 0; color: var(--media-muted); overflow-wrap: anywhere; }
   }
 
@@ -823,29 +951,21 @@ $support: 0.82;
   .detail-layout:has(.detail-poster-box[data-previewing]) .detail-aside { grid-column: 1 / -1; }
 
   // Two columns: the facts and the rows go under the words.
-  @media (max-width: 1180px) {
+  @media (max-width: 1199px) {
     .detail-layout { grid-template-columns: 240px minmax(0, 1fr); justify-content: start; }
     .detail-aside { grid-column: 2; }
   }
 
+  // Text so large that it has no room beside the art (by the page's own width in the reader's letters): the same.
+  @container item-page (max-width: 37rem) {
+    @include detail-stacked(160px);
+  }
+
   // A phone: the art small beside the title, everything else underneath.
-  @media (max-width: 700px) {
-    .detail-layout {
-      grid-template-columns: 112px minmax(0, 1fr);
-      grid-template-areas: "art head" "act act" "facts facts" "aside aside";
-      column-gap: var(--mantine-spacing-md);
-      row-gap: var(--mantine-spacing-md);
-    }
-    .detail-layout:has(.detail-poster-box[data-previewing]) {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas: "art" "head" "act" "facts" "aside";
-    }
-    .detail-art { grid-area: art; }
-    .detail-main { display: contents; }
-    .detail-head { grid-area: head; }
-    .detail-act { grid-area: act; }
+  @media (max-width: 767px) {
+    @include detail-stacked(112px);
     // The facts fold into one line: what needs no label, and Details.
-    .detail-facts { grid-area: facts; padding-top: 0; }
+    .detail-facts { padding-top: 0; }
     .detail-facts__toggle {
       display: flex;
       align-items: center;
@@ -861,7 +981,6 @@ $support: 0.82;
     .detail-facts__more { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; color: var(--media-text); font-weight: 600; }
     // The fold line says "Details": the table's own heading is for the wide page.
     .detail-facts__title { display: none; }
-    .detail-layout:has(.detail-facts--table) { grid-template-areas: "art head" "act act" "aside aside"; }
     // A single item's facts, opened: the fold line is the heading and the facts
     // sit two to a line, each label over its value, without rules.
     .detail-facts__brief--open { color: var(--media-text); font-size: 1rem; font-weight: 600; }
@@ -877,8 +996,18 @@ $support: 0.82;
     }
     .detail-facts:not([data-open]) .detail-facts-table { display: none; }
     .detail-facts[data-open] .detail-facts-table { padding-bottom: var(--mantine-spacing-sm); }
-    .detail-aside { grid-area: aside; gap: var(--mantine-spacing-lg); }
+    .detail-aside { gap: var(--mantine-spacing-lg); }
     .detail-title { font-size: 1.5rem; }
     .detail-preview-toggle { align-self: stretch; }
   }
+}
+
+// A line over a shelf that is not all there.
+.browse-incomplete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--media-muted);
+  font-size: 0.9375rem;
 }

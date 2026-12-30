@@ -110,7 +110,7 @@ it('classifies direct links, setup, invitation and development routes from the a
   expect(manifest.opaque).toEqual([]);
   const { classifications } = inspectBuiltBrowserSurfaces(manifest, createBrowserSurfaceCatalog());
   expect(classifications).toMatchObject({ '/setup': 'setup-only', '/invite/:token': 'public',
-    '/library': 'personal', '/media': 'personal',
+    '/library': 'personal', '/library/*': 'personal', '/media': 'personal',
     '/instruct': 'instruct', '/school/teacher/*': 'instruct', '/school/teacher-next/*': 'instruct',
     '/admin/*': 'admin', '/budget': 'finance-household', '/finances': 'finance-household',
     '/settings/sessions': 'personal-settings', '/filter-poc': 'development-only', '*': 'unavailable' });

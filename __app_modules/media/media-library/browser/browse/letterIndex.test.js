@@ -13,8 +13,8 @@ describe('a library\'s jump index', () => {
   });
   it('a letter\'s page names its letter, its index and its library; "#" is written so the server never reads it as a fragment', () => {
     expect(letterPageOf('plex/library/sections/6/firstCharacter/M')).toEqual({ letter: 'M', indexPath: 'plex/library/sections/6/firstCharacter', allPath: 'plex/library/sections/6/all' });
-    expect(letterPathOf('plex/library/sections/6/firstCharacter', '#')).toBe('plex/library/sections/6/firstCharacter/%2523');
-    expect(letterPageOf('plex/library/sections/6/firstCharacter/%2523').letter).toBe('#');
+    expect(letterPathOf('plex/library/sections/6/firstCharacter', '#')).toBe('plex/library/sections/6/firstCharacter/%23');
+    expect(letterPageOf('plex/library/sections/6/firstCharacter/%23').letter).toBe('#');
     expect(letterPageOf(letterPathOf('plex/library/sections/6/firstCharacter', '강')).letter).toBe('강');
     expect(letterPageOf('plex/library/sections/6/all')).toBeNull();
   });

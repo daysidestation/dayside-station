@@ -174,7 +174,7 @@
 .fleet-card-actions .house-action--icon.mantine-Button-root { padding-inline: 0; min-width: 32px; }
 
 // On a phone a card's actions stand on one line.
-@media (max-width: 479px) {
+@media (max-width: 767px) {
   .fleet-view .fleet-card-actions :is(.fleet-act, .mantine-Button-root):not(.fleet-act--main, .fleet-act--second) { padding-inline: 6px; }
   .fleet-card-actions .fleet-act--second, .fleet-card-actions .fleet-act--main { margin-right: 0; }
 }

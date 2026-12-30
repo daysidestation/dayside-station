@@ -32,7 +32,7 @@ const fleet = { devices: [{ id: 'tv', name: 'TV' }], store: {
 function LocalRoute() {
   const [view, push] = React.useState('home');
   return <NavContext.Provider value={{ view, push, pop: vi.fn() }}>
-    {view === 'nowPlaying' ? <NowPlayingView /> : <MiniPlayer />}
+    {view === 'now-playing' ? <NowPlayingView /> : <MiniPlayer />}
   </NavContext.Provider>;
 }
 

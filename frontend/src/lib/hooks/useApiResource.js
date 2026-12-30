@@ -110,6 +110,29 @@ function schedulePersist(path, value) {
   if (!scope.timer) scope.timer = setTimeout(scope.flush, PERSIST_FLUSH_MS);
 }
 
+/**
+ * Drop matching answers because they were given to somebody else: from memory, from
+ * mounted readers at once, and from reads still under way. Mounted readers ask again.
+ * What a persistence store holds is its registration's own to clear (setOwner).
+ * @returns {boolean} whether any answer was held
+ */
+export function forgetApiResources(matches) {
+  let dropped = false;
+  for (const path of swrCache.keys()) {
+    if (!matches(path)) continue;
+    dropped = true;
+    swrCache.delete(path);
+  }
+  for (const path of inFlight.keys()) if (matches(path)) inFlight.delete(path);
+  retirePrefetches(matches);
+  for (const path of activeCacheReads.keys()) if (matches(path)) retireCachedRead(path);
+  if (prefetchBatch) prefetchBatch.queue = prefetchBatch.queue.filter(path => !matches(path));
+  if (isPrefetchIdle()) discardPrefetchBatch();
+  pumpPrefetch();
+  for (const notify of ownerListeners) notify(matches);
+  return dropped;
+}
+
 export function registerResourcePersistence({ store, prefixes, owner, timeoutMs = 400 }) {
   if (!prefixes?.length || prefixes.some(prefix => typeof prefix !== 'string' || !prefix.length)) {
     throw new Error('Resource persistence requires nonempty path prefixes');
@@ -142,20 +165,7 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
     clearTimeout(scope.timer);
     scope.timer = null;
     scope.pending.clear();
-    let dropped = false;
-    for (const path of swrCache.keys()) {
-      if (!scope.matches(path)) continue;
-      dropped = true;
-      swrCache.delete(path);
-    }
-    for (const path of inFlight.keys()) if (scope.matches(path)) inFlight.delete(path);
-    retirePrefetches(scope.matches);
-    for (const path of activeCacheReads.keys()) if (scope.matches(path)) retireCachedRead(path);
-    if (prefetchBatch) prefetchBatch.queue = prefetchBatch.queue.filter(path => !scope.matches(path));
-    if (isPrefetchIdle()) discardPrefetchBatch();
-    pumpPrefetch();
-    for (const notify of ownerListeners) notify(scope.matches);
-    return dropped;
+    return forgetApiResources(scope.matches);
   }
   function setOwner(next) {
     if (!registrations.has(scope) || !next) return false;

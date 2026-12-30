@@ -1,5 +1,5 @@
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
@@ -29,7 +29,7 @@ vi.mock("../controller/useSessionController.js", () => ({
 let readOn;
 vi.mock("../habits/useReadDestination.js", () => ({ useReadDestination: ({ verb = 'Read' } = {}) => ({ ...readOn, label: readOn.label.replace(/^Read/, verb) }) }));
 vi.mock("../cast/CastButton.jsx", () => ({ CastButton: () => null }));
-vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ pop, push: navPush, backDestination, nameEntry }) }));
+vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ view: 'item', params: { contentId: 'plex:404' }, pop, push: navPush, backDestination, nameEntry }) }));
 vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (target, key) => { if (!(key in target)) target[key] = vi.fn(); return target[key]; } });
   return { default: stub, mediaLog: stub };
@@ -117,7 +117,7 @@ describe('DetailView parent chip (browse headers 2026-11-27)', () => {
     expect(chip).toHaveTextContent('Author');
     expect(chip).toHaveTextContent('Mario Livio');
     fireEvent.click(chip);
-    expect(navPush).toHaveBeenCalledWith('browse', { path: 'plex/196996', label: 'Mario Livio' });
+    expect(navPush).toHaveBeenCalledWith('catalog', { path: 'plex/196996', label: 'Mario Livio' });
     expect(mediaLog.parentOpened).toHaveBeenCalledWith({ from: 'plex:505134', to: 'plex:196996', surface: 'detail' });
   });
   it('when ▶ itself asks where, PLAY opens the destination list and plays nothing', async () => {
@@ -191,11 +191,11 @@ describe('DetailView in the server\'s words', () => {
     expect(screen.getByTestId('detail-person')).toHaveTextContent(/^Presenter: Ada Quill & Mara Fenwick$/);
     expect(screen.queryByRole('button', { name: 'Ada Quill' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Course: How to Listen' }));
-    expect(navPush).toHaveBeenLastCalledWith('browse', { path: 'plex/12', label: 'How to Listen' });
+    expect(navPush).toHaveBeenLastCalledWith('catalog', { path: 'plex/12', label: 'How to Listen' });
     fireEvent.click(screen.getByRole('button', { name: 'Show: Great Lessons' }));
-    expect(navPush).toHaveBeenLastCalledWith('browse', { path: 'plex/11', label: 'Great Lessons' });
+    expect(navPush).toHaveBeenLastCalledWith('catalog', { path: 'plex/11', label: 'Great Lessons' });
     fireEvent.click(screen.getByRole('button', { name: 'Mara Fenwick' }));
-    expect(navPush).toHaveBeenLastCalledWith('browse', { path: 'plex/77', label: 'Mara Fenwick' });
+    expect(navPush).toHaveBeenLastCalledWith('catalog', { path: 'plex/77', label: 'Mara Fenwick' });
   });
   it('says a track\'s artist and album once; without relations the facts line still has them', () => {
     const track = { title: 'Lantern', type: 'track', duration: 180, metadata: { type: 'track', artist: 'Ada Quill', album: 'Night Songs' }, terms: { kind: 'music', unit: 'track', collection: 'album', ordinal: 'Track 3 of 12' } };
@@ -472,6 +472,13 @@ describe('DetailView Play Now', () => {
     render(<MantineProvider><DetailView contentId="plex:685088" /></MantineProvider>);
     expect(nameEntry).toHaveBeenCalledWith('Episode 3');
   });
+  it('one without a title goes by the name its heading shows', () => {
+    contentState.info = { type: 'movie' };
+    render(<MantineProvider><DetailView contentId="plex:685088" /></MantineProvider>);
+    const { textContent } = screen.getByRole('heading', { level: 1 });
+    expect(textContent).toMatch(/^Untitled/);
+    expect(nameEntry).toHaveBeenLastCalledWith(textContent);
+  });
   it('shows a Back destination and uses the route pop seam', () => {
     backDestination = 'Today';
     render(<MantineProvider><DetailView contentId="plex:685088" /></MantineProvider>);
@@ -494,6 +501,17 @@ describe('DetailView Play Now', () => {
     expect(pop).toHaveBeenCalledTimes(1);
   });
 
+  it('an item the library does not have says so; a failed read keeps its Retry', () => {
+    contentState = { info: null, loading: false, error: Object.assign(new Error('HTTP 404'), { status: 404 }) };
+    const { unmount } = render(<MantineProvider><DetailView contentId="plex:404" /></MantineProvider>);
+    expect(screen.getByTestId('not-found')).toHaveTextContent('/library/item/plex/404');
+    expect(screen.queryByTestId('detail-error-state')).toBeNull();
+    unmount();
+    contentState = { info: null, loading: false, error: Object.assign(new Error('HTTP 503'), { status: 503 }) };
+    render(<MantineProvider><DetailView contentId="plex:404" /></MantineProvider>);
+    expect(screen.getByTestId('detail-error-state')).toBeInTheDocument();
+    expect(screen.queryByTestId('not-found')).toBeNull();
+  });
   it('waits in the shape of the page, with nothing to focus in it', () => {
     contentState = { info: null, loading: true, error: null, reload: vi.fn() };
     render(<MantineProvider><DetailView contentId="plex:685088" /></MantineProvider>);
@@ -677,6 +695,36 @@ describe('DetailView: already playing is shown; only PLAY spins (addendum 5, 6)'
     pickDestination('local');
     await waitFor(() => expect(dispatchLeafVerb).toHaveBeenLastCalledWith('playNow', 'plex:266151', expect.objectContaining({ id: 'plex:266151' }), { entry: { point: 'details' }, targetIds: [] }));
     expect(transport.restartCurrent).not.toHaveBeenCalled();
+  });
+
+  describe('a game on a screen', () => {
+    const run = (id, gameId) => ({ status: { reachable: true }, activities: [{ id, schema: 'game.session', version: 1, label: 'Sample Game', primary: true, payload: { gameId, title: 'Sample Game' },
+      contexts: [{ schema: 'controls', version: 1, payload: { activityId: id, items: [{ id: 'save-and-stop', label: 'Save and stop', confirm: true, saves: true }] } }] }] });
+    const mountGame = () => render(<MantineProvider><FleetContext.Provider value={fleet}><PeekContext.Provider value={{ getController: () => ({ transport }) }}>
+      <DetailView contentId="retroarch:gb/sample" />
+    </PeekContext.Provider></FleetContext.Provider></MantineProvider>);
+    beforeEach(() => {
+      contentState.info = { title: 'Sample Game', type: 'game' };
+      entries['office-tv'] = { snapshot: { state: 'playing', currentItem: { contentId: 'arcade:gb/sample', title: 'Sample Game' } } };
+    });
+    afterEach(() => { delete fleet.activities; });
+
+    it('offers the end that it takes, by name and for that game only, and no Pause', async () => {
+      fleet.activities = new Map([['office-tv', run('g1', 'arcade:gb/sample')]]);
+      mountGame();
+      expect(screen.getByTestId('detail-playing-on-text')).toHaveTextContent('On Office Screen · Playing');
+      expect(screen.queryByTestId('detail-on-toggle')).toBeNull();
+      expect(screen.getByTestId('detail-on-open')).toHaveTextContent('Open Office Screen');
+      fireEvent.click(screen.getByRole('button', { name: 'Save and stop: Sample Game on Office Screen' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, save and stop: Sample Game on Office Screen' }));
+      await waitFor(() => expect(apiMock).toHaveBeenCalledWith('api/v1/device/office-tv/activity-control', expect.objectContaining({ activityId: 'g1', action: 'save-and-stop', confirmed: true }), 'POST'));
+    });
+
+    it.each([['no activity of it is told', null], ['another game has begun there', run('g2', 'arcade:gb/other')]])('offers only the way to the screen while %s', (_when, activity) => {
+      fleet.activities = new Map(activity ? [['office-tv', activity]] : []);
+      mountGame();
+      expect(within(screen.getByTestId('detail-playing-on')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Open Office Screen']);
+    });
   });
 
   it('a paused item offers Resume', () => {
@@ -887,7 +935,7 @@ describe('DetailView of something to read', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Other ways to read' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Read here' }));
     expect(readOn.choseHere).toHaveBeenCalled();
-    expect(navPush).toHaveBeenCalledWith('read', { contentId: 'komga:b' });
+    expect(navPush).toHaveBeenCalledWith('read', expect.objectContaining({ contentId: 'komga:b' }));
   });
   it('Read asks where while the chosen device is not known, and Read here is under its arrow', () => {
     readOn = { elsewhere: false, asks: true, label: 'Read on…', send: vi.fn(), choseHere: vi.fn() };
@@ -909,7 +957,7 @@ describe('DetailView of something to read', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Another screen…' }));
     expect(screen.getByTestId('picker-open')).toHaveAttribute('data-kind', 'playOn');
     fireEvent.click(screen.getByTestId('detail-read'));
-    expect(navPush).toHaveBeenCalledWith('read', { contentId: 'komga:b' });
+    expect(navPush).toHaveBeenCalledWith('read', expect.objectContaining({ contentId: 'komga:b' }));
   });
   it('says which page a magazine was left at', async () => {
     contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged' };
@@ -922,7 +970,7 @@ describe('DetailView of something to read', () => {
     contentState.info = { title: 'A Novel', type: 'ebook', mediaType: 'document', format: 'readable_flow', metadata: { type: 'ebook', fileFormat: 'epub' } };
     show('abs:e');
     fireEvent.click(screen.getByTestId('detail-read'));
-    expect(navPush).toHaveBeenCalledWith('read', { contentId: 'abs:e' });
+    expect(navPush).toHaveBeenCalledWith('read', expect.objectContaining({ contentId: 'abs:e' }));
     expect(screen.queryByTestId('detail-play-now')).toBeNull();
   });
   it('an ebook in another kind of file says which, and has no Read', () => {

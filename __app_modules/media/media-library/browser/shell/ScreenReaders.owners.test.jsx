@@ -12,7 +12,7 @@ import { createPositionChannel } from '../session/positionChannel.js';
 import { ScreenHandle } from './ScreenHandle.jsx';
 import { SeekBar } from './SeekBar.jsx';
 
-vi.mock('./NavProvider.jsx', () => ({ useNav: () => ({ view: 'home' }) }));
+vi.mock('./NavProvider.jsx', () => ({ useNav: () => ({ view: 'today' }) }));
 
 it('follows only the newly selected screen and its current playback origin', () => {
   const store = createFleetStore();

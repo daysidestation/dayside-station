@@ -173,7 +173,7 @@
   }
 
   // A phone keeps the toolbar on one line: the count, then the three as icons.
-  @media (max-width: 600px) {
+  @media (max-width: 767px) {
     .queue-toolbar { flex-wrap: nowrap; gap: 4px; }
     .queue-toolbar .queue-count { white-space: nowrap; }
     .queue-toolbar .mantine-Button-root { min-width: 44px; min-height: 44px; padding: 0 10px; }

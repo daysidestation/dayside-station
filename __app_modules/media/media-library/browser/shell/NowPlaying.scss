@@ -127,12 +127,12 @@
     .np-queue .played-earlier-row .mantine-ActionIcon-root { color: var(--mantine-color-dark-2); }
     // A phone has no room for the large picture: there the last thing played
     // leads the list instead.
-    @media (max-width: 600px) {
+    @media (max-width: 767px) {
       .np-last-art, .peek-last { display: none; }
       .np-head .np-titles { display: flex; flex-direction: column; }
       .now-playing-title { white-space: normal; }
     }
-    @media (max-width: 600px) { .np-queue .played-earlier-row:first-child {
+    @media (max-width: 767px) { .np-queue .played-earlier-row:first-child {
       margin-bottom: var(--mantine-spacing-xs);
       .played-earlier-name { font-size: var(--mantine-font-size-lg); font-weight: 600; }
       .played-earlier-meta { font-size: var(--mantine-font-size-sm); }
@@ -218,7 +218,7 @@
   min-width: 0;
 }
 
-@media (min-width: 700px) and (max-width: 1099.98px) {
+@media (min-width: 768px) and (max-width: 1099px) {
   .now-playing-view--audio:not(.now-playing-view--expanded) .np-head {
     flex-direction: row;
     align-items: flex-end;
@@ -285,7 +285,7 @@
 }
 
 // ---- Phone (the hero sticks with its transport; the queue scrolls under) ---
-@media (max-width: 600px) {
+@media (max-width: 767px) {
   .now-playing-view:not(.now-playing-view--expanded) {
     .np-hero {
       position: sticky;
@@ -508,7 +508,7 @@
 }
 
 // Phone: the same order, stacked — transport centred, then the settings row.
-@media (max-width: 600px) {
+@media (max-width: 767px) {
   @include np-bar-stacked;
 
   .np-bar,
@@ -888,8 +888,8 @@
   }
 
   // A phone: what went wrong takes the whole first line (it is the point of
-  // the bar); the way out sits on its own line under it.
-  @media (max-width: 30em) {
+  // the bar); the way out sits on its own line under it. A window as narrow for large text is one too.
+  @media (max-width: 767px), (max-width: 30em) {
     &.mini-player--wrap {
       flex-wrap: wrap;
       row-gap: 0;
@@ -1126,7 +1126,7 @@
 
   .queue-empty { padding: 0; }
 
-  @media (max-width: 600px) {
+  @media (max-width: 767px) {
     .peek-layout { gap: var(--mantine-spacing-sm); }
     .peek-queue { gap: 2px; }
     &.peek-panel--noqueue .peek-layout { gap: var(--mantine-spacing-xs); }

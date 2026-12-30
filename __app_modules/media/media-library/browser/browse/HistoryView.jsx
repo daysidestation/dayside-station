@@ -1,11 +1,13 @@
+import { infoUrl } from './browsePath.js';
 import { ResumeChapter } from '../household/ResumeChapter.jsx';
 // History (job 6): what the household played, on every screen, as sittings
 // (GET /api/v1/media/household/history). One list grouped by day, one row per
 // sitting, read down the clock: when it started ("6:36 PM" over "to 6:42"),
 // one picture, its name ("In the car", "Piano lesson · <name>", "Family Home
 // Evening", a show, a film, or the first song of a run of music) and
-// "<screen> · 7 songs". A press opens the sitting: beside the list on a wide
-// screen, in place on a narrow one. Opened, it has Play again, which replays
+// "<screen> · 7 songs", or for one item how far it got. One select shows a single device's.
+// A press opens the sitting: beside the list on a wide
+// screen, in place on a narrow one. Opened, it has Resume or Play again, which replays
 // what the sitting played (historyModel.sittingPlayTarget; an app's or a
 // routine's sitting has none: that app or routine decides what plays next),
 // and its items, eight at a time, each with the usual ⋯ verbs; items that
@@ -19,6 +21,7 @@ import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useEnded } from "../shared/waits.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
+import { Select } from '@/lib/ui/Select.jsx';
 import {
   IconBarbell, IconCalendarEvent, IconCar, IconChevronLeft, IconChevronRight, IconListDetails, IconMovie, IconMusic,
   IconPiano, IconPlayerPlayFilled, IconSchool,
@@ -31,29 +34,27 @@ import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import mediaLog from "../logging/mediaLog.js";
-import { HOUSEHOLD_PATHS } from "../household/householdApi.js";
+import { HOUSEHOLD_PATHS, historyOf } from "../household/householdApi.js";
 import { toItem } from "../household/householdModel.js";
 import { useFavourites, useScreenNamer, householdResourceLogger } from "../household/useHousehold.js";
+import { againLabels, verbsOf } from "../shared/itemVerbs.js";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { ItemMenu } from "../household/ItemMenu.jsx";
+import { thisPage } from "../fleet/thisPage.js";
 import {
   clockLabel, countLabel, describedRow, describedSitting, groupByDay, groupByPart, isMinorSitting, isPlayableSitting, itemFrom, itemTitle,
-  itemWindow, sharedCover, sharedFrom, sittingEnd, sittingMore, sittingPlayTarget,
-  sittingLookupId, sittingScreen, sittingTimes, sittingTitle, sittingWhen, sittingWhereLine,
+  itemWindow, placeWords, playedOn, sharedCover, sharedFrom, sittingEnd, sittingMore, sittingPlayTarget,
+  sittingDevices, sittingLookupId, sittingScreen, sittingTimes, sittingTitle, sittingWhen, sittingWhereLine,
 } from "./historyModel.js";
 import "./History.scss";
 
-const EMPTY_COPY = 'Things played on any screen will show up here.';
+const EMPTY_COPY = 'Things played on any device will show up here.';
+/** "Nothing played on Den TV in the last 14 days."; "on this browser", "on a browser" inside the sentence. */
+const noneOn = (device) => `Nothing played on ${/^(This (browser|phone)|A browser)$/.test(device) ? device[0].toLowerCase() + device.slice(1) : device} in the last 14 days.`;
 // From this width the opened sitting sits beside the list (History.scss uses the same number).
 const WIDE_QUERY = '(min-width: 1100px)';
 // Up to this width a row is a phone's (History.scss uses the same number): an opened sitting's items have no time column.
-const NARROW_QUERY = '(max-width: 480px)';
-
-/** The info read for a content id ("plex:123"), or null for an id with no source. */
-function infoPath(contentId) {
-  const at = contentId.indexOf(':');
-  return at > 0 ? `api/v1/info/${contentId.slice(0, at)}/${contentId.slice(at + 1)}` : null;
-}
+const NARROW_QUERY = '(max-width: 767px)';
 
 const keyOf = (sitting) => sitting.id ?? `${sitting.deviceId}|${sitting.startedAt}`;
 
@@ -95,8 +96,8 @@ function Faces({ audience }) {
 
 function playSitting(target, run, position) {
   const entryPoint = { point: 'history', position };
-  if (target.mode === 'continue') return run('playNow', target.item, { entryPoint });
-  return run('playItems', target.items[0], { items: target.items, entryPoint });
+  if (target.mode === 'continue') return run('playNow', target.item, { entryPoint, start: target.start });
+  return run('playItems', target.items[0], { items: target.items, entryPoint, start: target.start });
 }
 
 /** One played item as the verbs know it, named in words. */
@@ -130,7 +131,7 @@ function useSeen() {
  */
 function useDescribedSitting(sitting, seen) {
   const id = seen ? sittingLookupId(sitting) : null;
-  const { data: info } = useApiResource(id ? infoPath(id) : null, { swr: true });
+  const { data: info } = useApiResource(id ? infoUrl(id) : null, { swr: true });
   return useMemo(() => describedSitting(sitting, info), [sitting, info]);
 }
 
@@ -145,9 +146,9 @@ function useDescribedSitting(sitting, seen) {
  * this is a line of a track list: its number, its name, who it is by when that
  * is not who the rest are by, and its time. No picture.
  */
-function SittingItem({ row: stored, position, sitting, testId, favourites, run, tz, inline, track = null, allFrom = null }) {
+function SittingItem({ row: stored, position, sitting, testId, favourites, run, tz, nameFor, inline, track = null, allFrom = null }) {
   const [ref, seen] = useSeen();
-  const lookup = seen && !stored.thumbnail ? infoPath(stored.contentId) : null;
+  const lookup = seen && !stored.thumbnail ? infoUrl(stored.contentId) : null;
   const { data: info } = useApiResource(lookup, { swr: true });
   const row = useMemo(() => describedRow(stored, info), [stored, info]);
   const named = itemOf(row);
@@ -155,6 +156,11 @@ function SittingItem({ row: stored, position, sitting, testId, favourites, run, 
   const { item, title } = named;
   const itemTestId = `${testId}-item-${position}`;
   const from = itemFrom(row, title);
+  const got = placeWords(row, nameFor);
+  const line = (...parts) => {
+    const said = parts.filter(Boolean).join(' · ');
+    return said ? <span className="history-meta">{said}</span> : null;
+  };
   const time = clockLabel(row.startedAt, tz);
   let main;
   if (track != null) {
@@ -163,7 +169,7 @@ function SittingItem({ row: stored, position, sitting, testId, favourites, run, 
         <span className="history-item-no" aria-hidden>{track}</span>
         <span className="history-text">
           <span className="history-item-name" title={title}>{title}<ResumeChapter row={row} /></span>
-          {from && from !== allFrom ? <span className="history-meta">{from}</span> : null}
+          {line(from !== allFrom && from, got)}
         </span>
         <span className="history-time">{time}</span>
       </>
@@ -175,9 +181,7 @@ function SittingItem({ row: stored, position, sitting, testId, favourites, run, 
         <ArtFrame item={row} icon={kindIcon(sitting)} iconSize={18} className="history-item-thumb" />
         <span className="history-text">
           <span className="history-item-name" title={title}>{title}<ResumeChapter row={row} /></span>
-          {inline
-            ? <span className="history-meta">{[time, from].filter(Boolean).join(' · ')}</span>
-            : (from ? <span className="history-meta">{from}</span> : null)}
+          {line(inline && time, from, got)}
         </span>
       </>
     );
@@ -202,7 +206,7 @@ function SittingItem({ row: stored, position, sitting, testId, favourites, run, 
  * the last began: the page keeps its length and the list is never a wall.
  * `inline`: no time column (a phone); each item's time starts its support line instead.
  */
-function SittingItems({ sitting, testId, favourites, run, tz, inline }) {
+function SittingItems({ sitting, testId, favourites, run, tz, nameFor, inline }) {
   const [start, setStart] = useState(0);
   const all = sitting.items.map((row, position) => ({ row, position })).filter(({ row }) => row?.contentId);
   const shown = itemWindow(sitting, all, start);
@@ -219,7 +223,7 @@ function SittingItems({ sitting, testId, favourites, run, tz, inline }) {
       <ul className="history-items" data-testid={`${testId}-items`} data-tracks={tracks ? 'true' : undefined}>
         {shown.rows.map(({ row, position }, index) => (
           <SittingItem key={`${row.contentId}-${row.startedAt}`} row={row} position={position} sitting={sitting}
-            testId={testId} favourites={favourites} run={run} tz={tz} inline={inline}
+            testId={testId} favourites={favourites} run={run} tz={tz} nameFor={nameFor} inline={inline}
             track={tracks ? shown.start + index + 1 : null} allFrom={allFrom} />
         ))}
       </ul>
@@ -249,10 +253,15 @@ function SittingItems({ sitting, testId, favourites, run, tz, inline }) {
  * items. A sitting of one item has no list to show: its row is already that
  * item, so Details and the ⋯ verbs sit beside Play again.
  */
-function SittingBody({ sitting, position, favourites, run, tz, inline = false, inPlace = false, about = '' }) {
+function SittingBody({ sitting, position, favourites, run, tz, nameFor, inline = false, inPlace = false, about = '' }) {
   const testId = `history-sitting-${position}`;
   const target = isPlayableSitting(sitting) ? sittingPlayTarget(sitting) : null;
+  const resumes = target?.start.startAt > 0;
+  const again = target?.mode === 'queue' ? target.items : [target?.item];
   const targetTitle = target?.mode === 'continue' ? target.item.title : sittingTitle(sitting);
+  const words = !target ? null : resumes
+    ? { short: verbsOf(target.item).resumeVerb, sentence: `${verbsOf(target.item).resumeVerb} ${targetTitle}` }
+    : againLabels(again, targetTitle);
   const rows = sitting.items.filter((row) => row?.contentId);
   const only = rows.length === 1 ? itemOf(rows[0]) : null;
   const onlyPosition = only ? sitting.items.indexOf(rows[0]) : -1;
@@ -262,10 +271,10 @@ function SittingBody({ sitting, position, favourites, run, tz, inline = false, i
       {(target || only) && (
         <div className="history-actions" data-testid={only ? `${testId}-items` : undefined}>
           {target && (
-            <Button density="compact" className="history-play" aria-label={`Play ${targetTitle} again`}
+            <Button density="compact" className="history-play" aria-label={words.sentence}
               data-testid={`${testId}-play`} data-play-mode={target.mode}
               onClick={() => playSitting(target, run, position)}>
-              <IconPlayerPlayFilled size={16} aria-hidden /> Play again
+              <IconPlayerPlayFilled size={16} aria-hidden /> {words.short}
             </Button>
           )}
           {about && !only ? <span className="history-meta" data-testid={`${testId}-about`}>{about}</span> : null}
@@ -286,7 +295,7 @@ function SittingBody({ sitting, position, favourites, run, tz, inline = false, i
           )}
         </div>
       )}
-      {!only && <SittingItems key={keyOf(sitting)} sitting={sitting} testId={testId} favourites={favourites} run={run} tz={tz} inline={inline} />}
+      {!only && <SittingItems key={keyOf(sitting)} sitting={sitting} testId={testId} favourites={favourites} run={run} tz={tz} nameFor={nameFor} inline={inline} />}
     </>
   );
 }
@@ -337,7 +346,7 @@ function SittingRow({ sitting: stored, position, open, wide, narrow, onToggle, n
       </PlainButton>
       {open && !wide && !direct && (
         <div id={bodyId} className="history-open">
-          <SittingBody sitting={sitting} position={position} favourites={favourites} run={run} tz={tz} inline={narrow} inPlace about={about} />
+          <SittingBody sitting={sitting} position={position} favourites={favourites} run={run} tz={tz} nameFor={nameFor} inline={narrow} inPlace about={about} />
         </div>
       )}
     </li>
@@ -368,16 +377,18 @@ function SittingPane({ sitting: stored, position, nameFor, favourites, run, tz }
           <Faces audience={sitting.audience} />
         </div>
       </div>
-      <SittingBody sitting={sitting} position={position} favourites={favourites} run={run} tz={tz} />
+      <SittingBody sitting={sitting} position={position} favourites={favourites} run={run} tz={tz} nameFor={nameFor} />
     </aside>
   );
 }
 
 /** The list before it is read: a day's heading and the first of its sittings. */
 export function HistoryShape() {
+  const narrow = useMediaQuery(NARROW_QUERY, false, { getInitialValueInEffect: false }) === true;
   return (
     <div className="history-day" aria-hidden="true">
       <div className="history-day-head"><Title order={2} component="div" className="history-day-title"><SkeletonText width="4em" /></Title></div>
+      {narrow ? <Title order={3} component="div" className="history-part"><SkeletonText width="5em" /></Title> : null}
       <div className="history-list">
         {SHAPE_ROWS.map(([name, meta], i) => (
           <div key={i} className="history-sitting">
@@ -412,37 +423,67 @@ export function HistoryPaneShape() {
   );
 }
 
+/** One device's plays, or every device's. Its place is kept while the list is read. */
+function DeviceFilter({ devices, value, onChange, pending }) {
+  const listed = value && !devices.includes(value) ? [...devices, value] : devices;
+  if (pending) return <div className="history-filter ds-select" data-density="compact" aria-hidden="true"><SkeletonText width="6em" /></div>;
+  if (listed.length < 2 && !value) return null;
+  return (
+    <Select density="compact" className="history-filter" aria-label="Played on" value={value} onChange={(event) => onChange(event.target.value)}>
+      <option value="">Every device</option>
+      {listed.map((name) => <option key={name} value={name}>{name}</option>)}
+    </Select>
+  );
+}
+
+/** The sittings of an answer, without rows that are none. */
+const sittingsIn = (data) => (Array.isArray(data?.sittings) ? data.sittings.filter((s) => s && typeof s === 'object' && Array.isArray(s.items)) : []);
+
 export function HistoryView() {
   const history = useApiResource(HOUSEHOLD_PATHS.history, {
     swr: true, label: 'media-history', logger: householdResourceLogger,
   });
-  const { data, hasResult, loading, error, reload, revalidating } = history;
   // Cold catalog lookups can leave the first read without pictures: one more read.
   useRetryDegradedResource(history, getDeviceId());
-  const busy = loading || revalidating;
-  const nameFor = useScreenNamer();
+  const namer = useScreenNamer();
+  const nameFor = useMemo(() => playedOn(namer, thisPage().name), [namer]);
+  const [device, setDevice] = useState('');
   const favourites = useFavourites();
   const { run, overlays } = useItemVerbs();
   const [openId, setOpenId] = useState(null);
   const wide = useMediaQuery(WIDE_QUERY, false, { getInitialValueInEffect: false }) === true;
   const narrow = useMediaQuery(NARROW_QUERY, false, { getInitialValueInEffect: false }) === true;
 
-  const sittings = useMemo(
-    () => (Array.isArray(data?.sittings) ? data.sittings.filter((s) => s && typeof s === 'object' && Array.isArray(s.items)) : []),
-    [data],
-  );
+  const everything = useMemo(() => sittingsIn(history.data), [history.data]);
+  const deviceIds = useMemo(() => history.data?.devices ?? everything.map((sitting) => sitting.deviceId), [history.data, everything]);
+  const devices = useMemo(() => sittingDevices(deviceIds, nameFor), [deviceIds, nameFor]);
+  // One device's plays are in what was read, unless there was more than the answer holds: then they are asked for.
+  const asked = device && history.data?.more ? deviceIds.filter((deviceId) => sittingScreen({ deviceId }, nameFor) === device) : [];
+  const ofDevice = useApiResource(asked.length ? historyOf(asked) : null, { swr: true, label: 'media-history', logger: householdResourceLogger });
+  useRetryDegradedResource(ofDevice, getDeviceId());
+  const here = useMemo(() => (device ? everything.filter((sitting) => sittingScreen(sitting, nameFor) === device) : everything), [everything, device, nameFor]);
+  // Until they are read, those the first answer has.
+  const read = asked.length && (ofDevice.hasResult || !here.length) ? ofDevice : history;
+  const { data, hasResult, loading, error, reload, revalidating } = read;
+  const busy = loading || revalidating;
+  const shown = useMemo(() => (read === ofDevice ? sittingsIn(data) : here), [read === ofDevice, data, here]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const invalid = hasResult && !Array.isArray(data?.sittings);
   const readError = error ?? (invalid && !busy ? new Error('The history response did not include a sittings list.') : null);
   // The household's zone: day headings and clock times are the household's, not this browser's.
   const tz = typeof data?.tz === 'string' && data.tz ? data.tz : undefined;
-  const days = useMemo(() => groupByDay(sittings, { tz }), [sittings, tz]);
+  const days = useMemo(() => groupByDay(shown, { tz }), [shown, tz]);
+  const choose = (name) => {
+    mediaLog.historyFiltered({ device: name || null });
+    setDevice(name);
+  };
 
   useEffect(() => {
     if (!hasResult || invalid) return;
     mediaLog.historyShown({
-      sittings: sittings.length,
+      sittings: shown.length,
       days: days.length,
-      kinds: sittings.reduce((acc, s) => ({ ...acc, [s.kind ?? 'unknown']: (acc[s.kind ?? 'unknown'] ?? 0) + 1 }), {}),
+      kinds: shown.reduce((acc, s) => ({ ...acc, [s.kind ?? 'unknown']: (acc[s.kind ?? 'unknown'] ?? 0) + 1 }), {}),
       degraded: data?.degraded === true,
       tz: tz ?? null,
     });
@@ -450,7 +491,7 @@ export function HistoryView() {
 
   // Beside the list there is always a sitting open: the newest until one is chosen,
   // and a press on the open one leaves it open. In place, a second press closes it.
-  const shownId = wide ? (sittings.some((s) => keyOf(s) === openId) ? openId : (days[0]?.sittings[0] ? keyOf(days[0].sittings[0]) : null)) : openId;
+  const shownId = wide ? (shown.some((s) => keyOf(s) === openId) ? openId : (days[0]?.sittings[0] ? keyOf(days[0].sittings[0]) : null)) : openId;
 
   const toggle = useCallback((sitting, position) => {
     setOpenId((current) => {
@@ -464,14 +505,15 @@ export function HistoryView() {
   }, [wide]);
 
   // A phone has no clock column to read down, so a day that ran through several parts
-  // ("Evening", "Afternoon") is headed by them. Elsewhere, and for a short day, one list.
+  // ("Evening", "Afternoon") is headed by them; the newest day always is, so the list's shape
+  // knows it. Elsewhere, and for another short day, one list.
   const dayParts = (day) => {
     const parts = narrow ? groupByPart(day.sittings, tz) : [];
-    return parts.length > 1 ? parts : [{ key: 'all', label: null, sittings: day.sittings }];
+    return parts.length > 1 || (parts[0]?.label && day === days[0]) ? parts : [{ key: 'all', label: null, sittings: day.sittings }];
   };
 
   const { outcome, retry } = useEnded(dataOutcome({
-    data: hasResult && !invalid ? data : null, loading: busy, error: readError, isEmpty: () => sittings.length === 0,
+    data: hasResult && !invalid ? data : null, loading: busy, error: readError, isEmpty: () => shown.length === 0,
   }), reload);
   const stale = Boolean(readError) && !busy && hasResult && !invalid;
   let body = null;
@@ -515,11 +557,14 @@ export function HistoryView() {
 
   return (
     <div className="history-view" data-testid="history-view">
-      <ArtCollection className="history-main" items={sittings.map(pictured)}>
-        <Title order={1} className="history-title">History</Title>
+      <ArtCollection className="history-main" items={shown.map(pictured)}>
+        <div className="history-head">
+          <Title order={1} className="history-title">History</Title>
+          <DeviceFilter devices={devices} value={device} onChange={choose} pending={outcome === 'loading' && !device} />
+        </div>
         <DataSlot name="history" outcome={outcome} placeholder={HistoryShape} onRetry={retry} refreshFailed={stale}
           className="history-days" data-testid={outcome === 'loading' ? 'history-loading' : outcome === 'failed' || stale ? 'history-error' : 'history-days'}
-          empty={<p className="history-empty" data-testid="history-empty">{EMPTY_COPY}</p>}>
+          empty={<p className="history-empty" data-testid="history-empty">{device ? noneOn(device) : EMPTY_COPY}</p>}>
           {body}
         </DataSlot>
       </ArtCollection>

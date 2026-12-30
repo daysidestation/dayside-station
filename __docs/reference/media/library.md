@@ -134,19 +134,21 @@ pages. Every other surface gets every shelf.
   "groups": [
     { "title": "Watch", "shelves": [
       { "key": "movies", "title": "Movies", "word": "Films", "kind": "film",
-        "art": "/api/v1/static/img/library/shelves/movies.png", "covers": [], "count": 412 },
+        "art": "/api/v1/static/img/library/shelves/movies.png", "covers": [], "from": ["plex:6"], "count": 412 },
       { "key": "documentaries", "title": "Documentaries", "word": "True", "kind": "film",
-        "art": null, "covers": ["/api/v1/display/plex/9004", "/api/v1/display/plex/9005"], "count": 76 }
+        "art": null, "covers": ["/api/v1/display/plex/9004", "/api/v1/display/plex/9005"], "from": ["plex:12", "plex:13"], "count": 76 }
     ] },
     { "title": "Other", "shelves": [
       { "key": "plex:9", "title": "Radio Plays", "word": null, "kind": "music",
-        "art": null, "covers": ["/api/v1/display/plex/9009"], "count": 38 }
+        "art": null, "covers": ["/api/v1/display/plex/9009"], "from": ["plex:9"], "count": 38 }
     ] }
   ]
 }
 ```
 
 - `covers` is empty when `art` is set, or when a source failed.
+- `from` is what the shelf is made of, each id in its one spelling (`plex:<section>`). The web app
+  lists the whole answer as its Catalog, and reads `from` to turn an old address with a section number into the shelf's own.
 - `count` is how many items the shelf holds, summed over its sources; it is left
   out when any source could not say.
 
@@ -161,7 +163,8 @@ Other are kept for ten minutes.
 What is kept is the household's, read without anyone's content limits. Each answer has
 only what its caller may see (`createCallerContent`, see
 [content sources](../content/content-sources.md)): covers, panels, items and the Other
-libraries. A caller with limits gets no `count` on a tile and `null` on the `all` panel,
+libraries. They are not told of a shelf with nothing on it they may see, nor of one that could
+not be checked, and a group with none left is left out. A caller with limits gets no `count` on a tile and `null` on the `all` panel,
 since the household's count would say how much is hidden.
 
 ## `GET /api/v1/library/shelf/<key>?panel=&page=&take=`
@@ -172,6 +175,9 @@ tapping through goes to the existing per-source endpoints (`/list/<id>`,
 `/play/<id>`, `/queue/<id>`). `page` counts from 1; `take` defaults to 60 and is
 held to 200. `skip` is read as the list route reads it when `page` is not given.
 `<key>` is a shelf key or an Other tile's key. An unknown key is a 404.
+While the settings, or the source an Other tile's key names, cannot be read, nobody can say whether there is such a
+shelf: that is a 503 (`source_unreachable`), which the app offers to try again. The Library says "That isn’t in the
+Library" only for a 404.
 
 **Panels**: a shelf drawn from Plex sections also answers `panels`, the views
 the phone swipes between, and `panel`, the one this answer holds. In order, each
@@ -264,7 +270,9 @@ in number order, each song carrying its number as `itemIndex`.
 
 `unavailable` names the sources that failed or timed out (8 s each); it is left
 out when every source answered. A one-source shelf whose source fails answers
-this merged form with no items and `unavailable: [<id>]`.
+this merged form with no items and `unavailable: [<id>]`. The page of the shelf then
+says that it couldn't be read, never that it is empty; with only some sources
+missing it shows the rest under "Part of this shelf couldn’t be read". Both have Retry.
 
 ## Logs
 

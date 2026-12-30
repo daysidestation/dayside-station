@@ -158,6 +158,22 @@ describe('carry on (FIND.10a, PLAY.4a)', () => {
     expect(items).toEqual([expect.objectContaining({ contentId: 'plex:21', reason: 'next-episode', after: 'plex:12', title: 'S2E1', grandparentTitle: 'Bluey' })]);
   });
 
+  it('says of a next episode where the one before it was watched: its record, else its newest play, else nothing', async () => {
+    const watched = (over) => P('plex:12', { playhead: 1400, duration: 1400, lastPlayed: '2026-10-02 18:00:00', completedAt: '2026-10-02 18:00:00', ...over });
+    const tv = { deviceId: 'fleet:livingroom-tv', kind: 'screen', screenId: 'livingroom-tv' };
+    const playedOn = async (record, rows = null) => {
+      const { deps } = build({ records: [record] });
+      const playLedger = rows && { plays: vi.fn(async () => rows) };
+      const [item] = (await new HouseholdMediaMemoryService({ ...deps, ...(playLedger && { playLedger }) }).carryOn({})).items;
+      expect(item).toMatchObject({ contentId: 'plex:21', reason: 'next-episode', afterPlayedAt: '2026-10-02 18:00:00' });
+      return item.playedOn;
+    };
+    const play = (deviceId) => ({ startedAt: '2026-10-02T17:30:00.000Z', localTime: '2026-10-02 17:30:00', deviceId, contentId: 'plex:12', origin: null });
+    expect(await playedOn(watched({ lastDevice: 'fleet:livingroom-tv' }), [play('browser:kid')])).toEqual(tv);
+    expect(await playedOn(watched(), [play('fleet:livingroom-tv')])).toEqual(tv);
+    expect(await playedOn(watched())).toBeNull();
+  });
+
   it('offers the next episode when the library itself counts the last one as finished, and until then the episode', async () => {
     const at = (minPercent, playhead) => {
       const { deps } = build({ records: [P('plex:11', { playhead, duration: 1400, lastPlayed: '2026-10-02 18:00:00' })] });
@@ -981,6 +997,127 @@ describe('history in sittings (Phase 5)', () => {
     expect((await plain.history({})).tz).toBe(null);
   });
 
+  describe('how far it got', () => {
+    const film = (hour, contentId = 'plex:film') => song(0, { deviceId: `fleet:test-${hour}`, contentId, kind: 'movie', startedAt: `2026-12-01T${hour}:00:00.000Z`, localTime: null });
+    const record = (localId, progress) => ({ namespaceId: 'plex', progress: { contentId: `plex:${localId}`, lastPlayed: '2026-12-01 09:00:00', ...progress } });
+    const placesOf = async (rows, records, extra = {}) => {
+      const { service, deps } = withLedger(rows, extra);
+      deps.progressMemory.listAllProgress = typeof records === 'function' ? records : vi.fn(async () => records);
+      const answer = await service.history({});
+      return { ...answer, places: answer.sittings.map((s) => [s.startedAt.slice(11, 13), s.items.map((i) => i.place ?? null)]) };
+    };
+
+    it('the newest play of an item carries its saved place, an older one does not, and one with no record has none', async () => {
+      const { places } = await placesOf([film('17'), film('15'), film('16', 'plex:doc')], [record('film', { playhead: 1200, duration: 3000 })]);
+      expect(places).toEqual([['17', [{ playhead: 1200, duration: 3000, finished: false }]], ['16', [null]], ['15', [null]]]);
+    });
+
+    it('a play begun again in the same sitting is the newest: another device in between does not get its place', async () => {
+      const at = (deviceId, clock) => ({ ...film('15'), deviceId, startedAt: `2026-12-01T${clock}:00.000Z` });
+      const { sittings } = await placesOf([at('fleet:test-tv', '15:00'), at('fleet:test-kitchen', '15:20'), at('fleet:test-tv', '15:40')], [record('film', { playhead: 1200, duration: 3000 })]);
+      expect(sittings.map((s) => [s.deviceId, s.items[0].place?.playhead ?? null])).toEqual([['fleet:test-tv', 1200], ['fleet:test-kitchen', null]]);
+    });
+
+    it('an item that is on a device now says so on its newest play only', async () => {
+      const nowPlaying = { list: async () => [{ deviceId: 'fleet:test-17', contentId: 'plex:film', state: 'playing' }, { deviceId: 'fleet:test-16', contentId: 'plex:doc', state: 'paused' }] };
+      const { sittings } = await placesOf([film('17'), film('16', 'plex:doc'), film('15')], [record('film', { playhead: 1200, duration: 3000 })], { nowPlaying });
+      expect(sittings.map((s) => s.items[0].now ?? null)).toEqual(['playing', 'paused', null]);
+    });
+
+    it('says so on the row of the device it is on, not on a newer row of another', async () => {
+      const nowPlaying = { list: async () => [{ deviceId: 'fleet:test-15', contentId: 'plex:film', state: 'playing' }] };
+      const { sittings } = await placesOf([film('17'), film('15')], [record('film', { playhead: 1200, duration: 3000 })], { nowPlaying });
+      expect(sittings.map((s) => [s.deviceId, s.items[0].now ?? null])).toEqual([['fleet:test-17', null], ['fleet:test-15', 'playing']]);
+    });
+
+    it.each([['audio', 80], ['video', 0]])('a talk left at 1:20 of 15:00 goes on where a play of it does (%s)', async (mediaType, playhead) => {
+      const { service, deps } = withLedger([film('17', 'plex:talk')].map((row) => ({ ...row, kind: 'talk' })));
+      deps.progressMemory.listAllProgress = vi.fn(async () => [record('talk', { playhead: 80, duration: 900 })]);
+      deps.contentCatalog.getItem = vi.fn(async (_r, id) => ({ id, title: 'A talk', type: 'talk', mediaType, metadata: { type: 'talk' } }));
+      expect((await service.history({})).sittings[0].items[0].place).toEqual({ playhead, duration: 900, finished: false });
+    });
+
+    it('is finished by the rule carry on uses', async () => {
+      const records = [record('film', { playhead: 2990, duration: 3000 })];
+      const { places } = await placesOf([film('17')], records);
+      expect(places[0][1]).toEqual([{ playhead: 2990, duration: 3000, finished: true }]);
+    });
+
+    it('40:00 on one device, then 20 seconds here: the place is the 40:00, and says whose it is', async () => {
+      const spots = {
+        'fleet:den-tv': { playhead: 2400, duration: 6000, lastPlayed: '2026-12-01 08:00:00' },
+        'fleet:test-17': { playhead: 20, duration: 6000, lastPlayed: '2026-12-01 09:00:00' },
+      };
+      const { places } = await placesOf([film('17')], [record('film', { playhead: 20, duration: 6000, spots, lastDevice: 'fleet:test-17' })]);
+      expect(places[0][1]).toEqual([{ playhead: 2400, duration: 6000, finished: false, deviceId: 'fleet:den-tv' }]);
+    });
+
+    it('a short look is no place: the item starts at its beginning', async () => {
+      const { places } = await placesOf([film('17')], [record('film', { playhead: 20, duration: 6000 })]);
+      expect(places[0][1]).toEqual([{ playhead: 0, duration: 6000, finished: false }]);
+    });
+
+    it('an item kept in two namespaces, finished in the newer one, is finished whichever is listed last', async () => {
+      const done = record('film', { playhead: 2990, duration: 3000, lastPlayed: '2026-11-30 20:00:00', completedAt: '2026-11-30 20:00:00' });
+      const old = { ...record('film', { playhead: 600, duration: 3000, lastPlayed: '2026-11-20 20:00:00' }), namespaceId: 'watchlist' };
+      for (const records of [[done, old], [old, done]]) {
+        const { places } = await placesOf([film('17')], records);
+        expect(places[0][1]).toEqual([{ playhead: 2990, duration: 3000, finished: true }]);
+      }
+    });
+
+    it('a song has none: a song starts at its start, as in carry on', async () => {
+      const { places } = await placesOf([song(0)], [record('song0', { playhead: 60, duration: 200 })]);
+      expect(places[0][1]).toEqual([null]);
+    });
+
+    it('saved places that cannot be read leave the history whole and say it is not', async () => {
+      const { sittings, places, degraded } = await placesOf([film('17')], async () => { throw new Error('disk'); });
+      expect(sittings).toHaveLength(1);
+      expect(places[0][1]).toEqual([null]);
+      expect(degraded).toBe(true);
+    });
+  });
+
+  it('says the order things were played in when one came round again; a restart is no second play', async () => {
+    const order = async (...ids) => (await withLedger(ids.map((id, i) => song(i * 5, { contentId: `plex:${id}`, kind: 'episode' }))).service.history({})).sittings[0].played;
+    expect(await order('a', 'b', 'a')).toEqual(['plex:a', 'plex:b', 'plex:a']);
+    expect(await order('a', 'a', 'b')).toBeUndefined();
+  });
+
+  it('an episode says its season and its number', async () => {
+    const { service } = withLedger([song(0, { contentId: 'plex:21', kind: 'episode' })]);
+    expect((await service.history({})).sittings[0].items[0]).toMatchObject({ parentIndex: 2, itemIndex: 1 });
+  });
+
+  it('names every device of the window, says when there is more than it sent, and answers for some devices only', async () => {
+    const plays = Array.from({ length: 80 }, (_, i) => song(0, { deviceId: 'fleet:test-tv', contentId: `plex:v${i}`, kind: 'movie', context: null, localTime: null, startedAt: new Date(NOW - i * 7_200_000).toISOString() }));
+    const old = (deviceId, days) => song(0, { deviceId, contentId: 'plex:film', kind: 'movie', context: null, localTime: null, startedAt: new Date(NOW - days * 86_400_000).toISOString() });
+    const { service } = withLedger([...plays, old('fleet:test-kitchen', 10), old('browser:test-one', 11)]);
+    const all = await service.history({ limit: 60 });
+    expect(all.sittings).toHaveLength(60);
+    expect(all.more).toBe(true);
+    expect(all.devices).toEqual(['fleet:test-tv', 'fleet:test-kitchen', 'browser:test-one']);
+    const some = await service.history({ limit: 60, devices: 'fleet:test-kitchen,browser:test-one' });
+    expect(some.sittings.map((s) => s.deviceId)).toEqual(['fleet:test-kitchen', 'browser:test-one']);
+    expect(some).toMatchObject({ more: false, devices: all.devices });
+  });
+
+  it('two people on one device are both named', async () => {
+    const people = { 'user-a': { name: 'Person A' }, 'user-b': { name: 'Person B' } };
+    const { service } = withLedger([song(0, { deviceId: 'fleet:test-tv', contentId: 'plex:film', kind: 'movie', context: { surface: 'fitness', audience: ['user-a'] } }),
+      song(5, { deviceId: 'fleet:test-tv', contentId: 'plex:doc', kind: 'movie', context: { surface: 'fitness', audience: ['user-b', 'user-a'] } })], { householdMember: (id) => people[id] ?? null });
+    const [sitting, ...rest] = (await service.history({})).sittings;
+    expect(rest).toEqual([]);
+    expect(sitting).toMatchObject({ label: 'Workout · Person A & Person B', audience: [{ id: 'user-a', name: 'Person A' }, { id: 'user-b', name: 'Person B' }] });
+  });
+
+  it('an item that is gone from its source keeps the name it was played under', async () => {
+    const { service } = withLedger([song(0, { contentId: 'plex:gone', title: 'A film that was here', kind: 'movie', deviceId: 'fleet:test-tv', context: null })]);
+    const [sitting] = (await service.history({})).sittings;
+    expect(sitting).toMatchObject({ label: 'A film that was here', items: [{ contentId: 'plex:gone', title: 'A film that was here', thumbnail: null }] });
+  });
+
   it('describes the newest sittings first and each item once', async () => {
     const { service, deps } = withLedger([
       song(0, { deviceId: 'fleet:test-old', contentId: 'plex:11', localTime: '2026-12-01 07:00:00', startedAt: '2026-12-01T15:00:00.000Z' }),
@@ -1019,6 +1156,6 @@ describe('history in sittings (Phase 5)', () => {
     const { service, playLedger } = withLedger(rows);
     expect((await service.history({ days: '400', limit: '2' })).sittings).toHaveLength(2);
     expect(playLedger.plays).toHaveBeenLastCalledWith(expect.objectContaining({ from: new Date(NOW - 90 * 86_400_000).toISOString() }));
-    expect(await build().service.history({})).toEqual({ sittings: [], tz: null, degraded: false });
+    expect(await build().service.history({})).toEqual({ sittings: [], devices: [], more: false, tz: null, degraded: false });
   });
 });

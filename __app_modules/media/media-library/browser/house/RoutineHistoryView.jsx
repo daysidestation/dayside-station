@@ -112,7 +112,7 @@ export function RoutineHistoryView({ api = defaultApi }) {
   const flags = useRoutineSection(readFlags, 'flags');
   const { regionProps: historyRegion, retry: retryHistory } = useRetryRegion(history.reload, history.loading);
   const { regionProps: flagsRegion, retry: retryFlags } = useRetryRegion(flags.reload, flags.loading);
-  useEffect(() => { houseLog.viewOpened({ view: 'routines' }); }, []);
+  useEffect(() => { houseLog.viewOpened({ view: 'started-by-itself' }); }, []);
   const [expectFlags] = useState(() => hadFlags.read());
   useEffect(() => { if (flags.data) hadFlags.write(flags.data.length ? '1' : '0'); }, [flags.data]);
   const flagsStale = !!flags.error && !flags.loading;

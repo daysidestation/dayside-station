@@ -2,10 +2,11 @@
 // its top, and Back puts a page where it was left.
 import React from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MantineProvider } from '@mantine/core';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const { page } = vi.hoisted(() => ({ page: (name) => () => <div data-testid={`page-${name}`} /> }));
-vi.mock("../browse/HomeView.jsx", () => ({ HomeView: page('home') }));
+vi.mock("../today/TodayView.jsx", () => ({ TodayView: page('home') }));
 vi.mock("../browse/HistoryView.jsx", () => ({ HistoryView: page('history') }));
 vi.mock("../browse/BrowseView.jsx", () => ({ BrowseView: page('browse') }));
 vi.mock("../browse/DetailView.jsx", () => ({ DetailView: page('detail') }));
@@ -28,18 +29,25 @@ const canvas = () => screen.getByTestId('media-canvas');
 const scrollTo = (top) => { canvas().scrollTop = top; fireEvent.scroll(canvas()); };
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/media');
+  window.history.replaceState(null, '', '/library');
   render(<NavProvider><Probe /><Canvas /></NavProvider>);
 });
 
 it('opens a page at its top, and Back returns to where the page before was left', async () => {
   scrollTo(300);
-  act(() => nav.push('detail', { contentId: 'plex:1' }));
+  act(() => nav.push('item', { contentId: 'plex:1' }));
   expect(canvas().scrollTop).toBe(0);
   scrollTo(120);
   act(() => nav.pop());
   await waitFor(() => expect(screen.getByTestId('page-home')).toBeInTheDocument());
   expect(canvas().scrollTop).toBe(300);
+});
+
+it.each(['/library/nowhere', '/library?view=nope'])('%s is a page that says so', (address) => {
+  window.history.replaceState(null, '', address);
+  cleanup();
+  render(<MantineProvider><NavProvider><Canvas /></NavProvider></MantineProvider>);
+  expect(screen.getByTestId('not-found')).toHaveTextContent(address);
 });
 
 it('pressing the lit entry again goes to the top of its page', () => {

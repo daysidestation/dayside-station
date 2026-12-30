@@ -8,7 +8,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // The last says why a device's controls wait, which is another question.
 const OWNERS = ['fleet/deviceStatus.js', 'shell/stateCopy.js', 'fleet/deviceDisplay.js'];
 const files = readdirSync(ROOT, { recursive: true }).map(String)
-  .filter((file) => /\.(jsx?|mjs)$/.test(file) && !/\.test\.|\.fixture\./.test(file) && !OWNERS.includes(file));
+  .filter((file) => !file.includes('node_modules') && /\.(jsx?|mjs)$/.test(file) && !/\.test\.|\.fixture\./.test(file) && !OWNERS.includes(file));
 const code = (file) => readFileSync(join(ROOT, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
 
 // A state in words, as a string or as text on the page.

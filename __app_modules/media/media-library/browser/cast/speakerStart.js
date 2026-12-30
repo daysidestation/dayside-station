@@ -7,7 +7,8 @@
 // app follows the speaker's own fleet snapshot (HubFleetBridge) instead:
 //
 //   sent, not yet playing          → "Starting on <name>…"
-//   the snapshot reads playing     → confirmed (the handle shows its session)
+//   the snapshot plays what was sent → confirmed (the handle shows its session);
+//                                     the song from before still playing is not
 //   120 s after the send, not playing → "Didn't connect" (never retried here;
 //                                     Retry is the person's)
 //   playing after that             → confirmed after all
@@ -18,7 +19,7 @@
 //
 // Spec: ops:docs/superpowers/specs/2026-12-01-cast-to-hub-speaker-design.md §3.
 import { outcomePhase } from './dispatchReducer.js';
-import { HUB_SPEAKER_ID_PREFIX } from '../../../../../shared/contracts/media/hubSpeaker.mjs';
+import { HUB_SPEAKER_ID_PREFIX, hubPlayableContentId, isAnotherPlay } from '../../../../../shared/contracts/media/hubSpeaker.mjs';
 
 export { HUB_SPEAKER_ID_PREFIX };
 export const SPEAKER_CONNECT_TIMEOUT_MS = 120_000; // a cold bulb took 44 s on 2026-12-11; the old 60 s left no room for a retry or two
@@ -48,6 +49,20 @@ function readsPlaying(entry) {
   return entry.snapshot?.state === 'playing';
 }
 
+/** Playing, and by this start: what was sent, or a play that began after it. Not what `playedBefore` (hubSpeaker.mjs) goes on with. */
+function playsOurs(record, entry) {
+  if (!readsPlaying(entry)) return false;
+  const { snapshot } = entry;
+  if (snapshot.lane?.dispatchId && snapshot.lane.dispatchId !== record.attemptId) return false;
+  if (snapshot.lane?.dispatchId && snapshot.lane.dispatchPhase === 'started') return true;
+  const before = record.playedBefore ?? null;
+  if (!before) return true;
+  const id = (contentId) => hubPlayableContentId(contentId) ?? contentId ?? null;
+  const current = id(snapshot.currentItem?.contentId);
+  if (snapshot.currentItem?.queueItemId && current === id(record.item?.contentId)) return true;
+  return isAnotherPlay(before, snapshot);
+}
+
 /** When a waiting speaker start reads "Didn't connect" (ms epoch), or null. */
 export function speakerStartDueAt(record) {
   if (!isSpeakerStart(record) || (record.phase ?? outcomePhase(record)) !== 'sent') return null;
@@ -67,13 +82,11 @@ export function speakerStartResolution(record, entry, nowMs) {
   if (!isSpeakerStart(record)) return null;
   const phase = record.phase ?? outcomePhase(record);
   if (phase === 'sent') {
-    // Any play reported after the hub took ours: the hub plays one thing per
-    // speaker, and it reports the track, not the playlist that was sent.
-    if (readsPlaying(entry)) return 'confirmed';
+    if (playsOurs(record, entry)) return 'confirmed';
     const due = speakerStartDueAt(record);
     return due !== null && nowMs >= due ? 'timeout' : null;
   }
-  if (phase === 'unconfirmed' && record.reason === SPEAKER_DID_NOT_CONNECT && readsPlaying(entry)) return 'confirmed';
+  if (phase === 'unconfirmed' && record.reason === SPEAKER_DID_NOT_CONNECT && playsOurs(record, entry)) return 'confirmed';
   return null;
 }
 

@@ -218,6 +218,7 @@
     }
   }
 }
+.display-tab__count { color: var(--media-muted); font-size: 0.8125rem; font-weight: 400; font-variant-numeric: tabular-nums; }
 .display-view__head { display: flex; align-items: center; gap: 12px; }
 // Only for who may arrange: a pencil at the end of the row, with its word where there is room.
 .display-arrange {

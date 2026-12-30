@@ -841,6 +841,13 @@
       "render": "SetupCheck>PhoneServiceAuth"
     },
     {
+      "operation": "/library/*",
+      "operationId": "browser.library.splat",
+      "surfaceId": "personal",
+      "action": "browser.personal.view",
+      "render": "SetupCheck>PhoneServiceAuth"
+    },
+    {
       "operation": "/life/*",
       "operationId": "browser.life.splat",
       "surfaceId": "personal",

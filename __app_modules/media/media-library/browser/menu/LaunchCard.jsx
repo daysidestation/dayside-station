@@ -1,3 +1,4 @@
+import { encodeContentId } from '../../../../../frontend/src/lib/contentIdPath.js';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
@@ -82,7 +83,7 @@ const LaunchCard = ({ launch, title, thumbnail, metadata, onClose }) => {
     function startGame() {
       // If the kiosk bridge is available, try to launch via intent (no ADB needed)
       if (isKioskBridgeAvailable()) {
-        return fetch(`/api/v1/launch/intent/${launch.contentId}${deviceId ? `?device=${encodeURIComponent(deviceId)}` : ''}`, { headers: { 'X-Dayside-Device': getDeviceId() } })
+        return fetch(`/api/v1/launch/intent/${encodeContentId(launch.contentId)}${deviceId ? `?device=${encodeURIComponent(deviceId)}` : ''}`, { headers: { 'X-Dayside-Device': getDeviceId() } })
           // A refusal (409 by the house's rules, 403 by supervision) is an answer, not a missing intent: never fall through to a second launch path.
           .then(r => r.ok ? r.json() : ([403, 409].includes(r.status) ? r.json().then(d => Promise.reject(d)) : null))
           .then(intentData => {

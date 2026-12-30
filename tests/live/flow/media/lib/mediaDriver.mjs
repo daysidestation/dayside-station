@@ -3,7 +3,7 @@ import { expect } from '@playwright/test';
 import { aimHere } from './aim.mjs';
 import { answerSpotChooser } from './search.mjs';
 
-export async function freshPage(page, path = '/media') {
+export async function freshPage(page, path = '/library') {
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('cleared')) { localStorage.clear(); sessionStorage.setItem('cleared', '1'); }
   });

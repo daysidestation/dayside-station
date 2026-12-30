@@ -138,7 +138,7 @@ describe('ItemMenu reads from the one menu table', () => {
 describe('ItemMenu on a phone: a bottom sheet named for the item', () => {
   function openOnPhone(props) {
     vi.stubGlobal('matchMedia', (query) => Object.assign(new EventTarget(), {
-      matches: /max-width: 600px/.test(query), media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
+      matches: /max-width: 767px/.test(query), media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
     }));
     const onVerb = vi.fn();
     const onRow = vi.fn();

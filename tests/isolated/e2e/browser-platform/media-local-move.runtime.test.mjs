@@ -70,7 +70,7 @@ for (const { entry, accepted, leaveRemote } of [
     });
 
     try {
-      await page.goto('/media?view=fleet');
+      await page.goto('/library/devices');
       const peek = page.getByTestId('fleet-peek-fixture');
       await expect(peek).toBeVisible();
       await expect.poll(() => Boolean(socket)).toBe(true);
@@ -107,7 +107,7 @@ for (const { entry, accepted, leaveRemote } of [
         if (leaveRemote === 'browse') {
           const primary = page.getByRole('navigation', { name: 'Primary' });
           await primary.getByRole('button', { name: 'Catalog', exact: true }).click();
-          replacementUrl = /\/library\?view=browse$/;
+          replacementUrl = /\/library\/catalog$/;
         } else {
           const switchScreen = async id => {
             await page.getByTestId('peek-switch').click();
@@ -116,7 +116,7 @@ for (const { entry, accepted, leaveRemote } of [
           await switchScreen('spare');
           await expect(page.getByRole('heading', { name: 'Spare screen', exact: true })).toBeVisible();
           await switchScreen('fixture');
-          replacementUrl = /\/library\?view=peek&deviceId=fixture$/;
+          replacementUrl = /\/library\/devices\/fixture$/;
         }
         await expect(page).toHaveURL(replacementUrl);
         if (leaveRemote === 'switch-back') {
