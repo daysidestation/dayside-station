@@ -13,3 +13,7 @@ it('offers only the screens that declare how they take a visit', () => {
   ]);
 });
 it('opens the visit page of that screen', () => expect(visitCallKind.view('den-tv')).toEqual({ open: 'visit/den-tv' }));
+
+it('opens at the everyday volume and is not turned down, so the ring and the voice are heard', () => {
+  expect(visitCallKind).toMatchObject({ holdsVolume: false, keepsVolume: false });
+});

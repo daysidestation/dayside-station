@@ -125,9 +125,9 @@ const moving = (page, label) => page.getByLabel(label, { exact: true }).evaluate
 test('it rings with the camera off, then both see each other, and read a book together', async ({}, info) => {
   const teacher = await visit()
   await expect(tv.getByRole('alertdialog', { name: 'Jordan is calling' })).toBeVisible({ timeout: 20000 })
-  await expect(teacher.getByText('Ringing', { exact: true })).toBeVisible({ timeout: 20000 })
+  await expect(teacher.getByText('Ringing. Someone there must press Answer')).toBeVisible({ timeout: 20000 })
   expect(await tv.evaluate(() => window.opened)).toBe(0)
-  await expect(teacher.getByRole('button', { name: 'Read', exact: true })).toHaveCount(0)
+  await expect(teacher.getByRole('button', { name: 'Read', exact: true })).toBeEnabled()
   await tv.screenshot({ path: info.outputPath('ring.png') })
   // Answer has the focus: a television remote needs one press.
   await tv.keyboard.press('Enter')

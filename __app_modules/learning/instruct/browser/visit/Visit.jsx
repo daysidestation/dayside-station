@@ -72,7 +72,7 @@ export function Visit({ place, calls, books, lineup, onDone, onDenied }) {
   return <section className="visit" aria-label={'Visit to ' + place.name}>
     <header>
       <h3>{place.name}</h3>
-      <span role="status">{caller.reconnecting ? 'Reconnecting' : talking ? 'On the line' : live ? 'Ringing' : caller.answered ? 'Connecting' : 'Opening the screen'}</span>
+      <span role="status">{caller.reconnecting ? 'Reconnecting' : talking ? 'On the line' : live ? 'Ringing. Someone there must press Answer' : caller.answered ? 'Connecting' : 'Opening the screen'}</span>
       <Level label="Their sound here" value={hear} onChange={setHear} />
       <Level label="Your voice there" value={voiceThere ?? 100} disabled={!talking || voiceThere === null}
         onChange={voice => { setMoved(voice); sendMessage({ type: 'set', voice }); }} />
@@ -102,7 +102,7 @@ export function Visit({ place, calls, books, lineup, onDone, onDenied }) {
           <figcaption>{place.name}{talking && !there.camera && ' · camera off'}{talking && !there.mic && ' · microphone off'}</figcaption></figure>
         {camera && <figure><Face stream={camera} label="Your camera" mirrored /><figcaption>You</figcaption></figure>}
       </div>
-      <Lineup books={books} lineup={lineup} openId={activity?.id} onOpen={talking ? open : undefined} />
+      <Lineup books={books} lineup={lineup} openId={activity?.id} onOpen={open} />
     </div>
     <Voice stream={caller.remoteStream} level={hear} onBlocked={() => logger.warn('visit.voice-blocked', { callId: caller.callId })} />
   </section>;
