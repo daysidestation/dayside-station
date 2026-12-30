@@ -125,9 +125,17 @@ describe('judgeCollection', () => {
     expect(verdict.failures[0].stretched).toBeGreaterThan(ART_TOLERANCE);
   });
 
-  it('fails a container that declares uniform but holds more than one natural shape', () => {
+  it('passes a uniform container with one box, a picture of another shape whole in it', () => {
     const images = [drawn(poster, 100, 150, 'contain'), drawn(wide, 100, 150, 'contain')];
-    expect(codes(judgeCollection({ mix: 'uniform', images }))).toEqual(['uniform-holds-mixed']);
+    expect(judgeCollection({ mix: 'uniform', images })).toMatchObject({ ok: true, naturalShapes: 2, boxShapes: 1, failures: [] });
+  });
+
+  it('still fails a uniform container that crops that picture, and one whose boxes differ', () => {
+    const cropped = judgeCollection({ mix: 'uniform', images: [drawn(poster, 100, 150, 'cover'), drawn(wide, 100, 150, 'cover')] });
+    expect(codes(cropped)).toEqual(['distorted-undeclared']);
+    expect(cropped.failures[0]).toMatchObject({ image: 1 });
+    const unequal = judgeCollection({ mix: 'uniform', images: [drawn(poster, 100, 150, 'contain'), drawn(wide, 160, 90, 'contain')] });
+    expect(codes(unequal)).toEqual(['boxes-differ-undeclared']);
   });
 
   it('fails a picture that did not load: a broken cover is not an absent one', () => {
