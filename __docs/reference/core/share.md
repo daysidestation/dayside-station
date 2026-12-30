@@ -10,54 +10,9 @@ locally to the same chooser. If the station is restarting or out of reach, the
 [restart page](restart-page.md) waits there with the shared text still in the address. A web app manifest cannot change a site's own
 sharing menu.
 
-For Chromium, select `platform: chromium` and `variant: extension` in the existing device record.
-Omitting the variant also selects the extension. Sharing is one feature of the
-[Dayside Dispatch extension](../../../__platforms/chromium/shell/README.md). Use `share/share` for the toolbar
-and context menus only, or `share/youtube` to include those and the YouTube panel on
-www.youtube.com and music.youtube.com. Add other features to the same `profiles` list.
-
-Run from the repository root with Node, zip and unzip installed, and the web app's packages (`npm ci --prefix frontend`), which
-Dispatch's screens are built from. Set ID to the device ID,
-DEVICES to the private inventory directory and OUT to a private output directory outside Git.
-
-```sh
-node tools/cli/device.cli.mjs build "$ID" --devices "$DEVICES" --out "$OUT"
-```
-
-Use the target's `current.json` under OUT to locate the verified `extension.zip`.
-Compare its SHA-256 with the printed digest. Extract it to an empty folder.
-Open `chrome://extensions`, enable Developer mode, choose
-**Load unpacked**, and select that folder. Enter the HTTPS origin of your station
-in the extension options, where Chrome asks once to allow that address. Reload any already-open YouTube tab. The toolbar button opens the share view
-for the current page in a popout under the button, or in a
-separate window when the person prefers that in Settings. Typing `ds`, a space and words in the address bar saves them as a note at once;
-the same view opens to say so, with a link to Notes. A link typed there opens the view and asks where it goes, as everywhere else. The context menu shares a link, selected text or the page. With words selected in the page, the toolbar button shares those words
-instead of the page, and the note keeps the page as its source. Apart from those typed words, nothing is sent or saved until the person confirms.
-**Play now** takes over from the page: the screen starts where the page's video had got to, and the page's video pauses once the
-screen has taken it. The extension reads this from the browser's own player element, so no site needs rules of its own
-(`page-media.js`). It starts at the beginning instead when the page has hardly begun or is all but over, when its video has
-another length than the one the station found (an advertisement, another clip), or when Chrome does not let it see the
-player, as in a frame from another site.
-While a screen plays what is being shared, the page shows that screen’s controls in place of the send buttons, also when it is opened again later. A magazine or a photo gets its pages, with zoom and page turns; a film or a song gets the player’s controls ([Pages and photos](../media/media-app-technical.md)).
-YouTube's custom menu button reads the copy field when clicked, including a
-checked **Start at**. If YouTube changes its markup, use the toolbar or context
-menu instead. The extension stores the station's address, your menu choices and any [sites you taught it](../../guides/teach-dispatch-a-site.md).
-
-### Dispatch without a connection
-
-Dispatch's screens are part of the extension (`frontend/src/dispatch`). They open without the station and only exchange data
-with it, through its API.
-
-- **Everything saved goes into the outbox first**, on the computer, and from there to the station. When the station answers, that
-  takes no longer than saving did. When it does not, the entry stays and is sent every minute until it arrives, also with the
-  popout closed. The number on the button says how many are waiting; the outbox button in the popout lists them.
-- **Nothing arrives twice.** Each entry keeps one ID, and the station takes an ID once. A journal entry and a meal keep the time they were written.
-- **A screen is not started late.** A video waits two minutes for the station. After that it stays in the outbox until someone presses **Play**.
-- **An entry belongs to the person it was written as.** It is never sent as somebody else. **Unpair** empties the outbox, and says first when something in it was not sent.
-- It holds 200 entries or 20 MB, for four weeks. What the station refuses stays there with the reason.
-- With no station, the screens of the last lookup are offered, and an article is still read from its tab.
-
-It signs in by its own [pairing](prepared-builds.md), or as whoever is signed in to the station in that browser.
+[Dayside Dispatch](../dispatch/README.md), the browser extension, opens the same screens for the page a person is on: installing it,
+pairing it, its outbox and its settings are described there. YouTube's own share panel gets an item from it, which reads the panel's
+copy field when pressed, a checked **Start at** included.
 
 ### Share your screen
 

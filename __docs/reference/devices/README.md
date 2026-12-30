@@ -33,7 +33,7 @@ The platform package supplies the shell and the build.
 | Build an Android phone, tablet or TV app | [Android](../../../__platforms/android/README.md) |
 | Find or build an ESP32 board | [ESP32 boards](../../../__platforms/esp32/README.md) |
 | Inspect a selection before building | [Platform commands](../../../__platforms/README.md#inspect-a-selection) |
-| Work on Dayside Dispatch, the one browser extension | [Extension shell](../../../__platforms/chromium/shell/README.md) |
+| Install, use or change Dayside Dispatch, the one browser extension | [Dayside Dispatch](../dispatch/README.md) |
 | Build the Mac menu bar app | [Mac app](../../../__platforms/macos/README.md) |
 | See how its journal and food commands save | [Quick input request](../core/quick-input.md#request) |
 
