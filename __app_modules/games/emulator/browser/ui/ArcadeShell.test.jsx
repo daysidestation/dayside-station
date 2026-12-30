@@ -257,7 +257,7 @@ describe('Arcade rewards', () => {
   });
   it('keeps shared Arcade standings and balances read only', () => {
     show(37, { shared: true });
-    expect(screen.getByLabelText('37 Silver')).toBeTruthy();
+    expect(screen.getByLabelText('37 Silver').textContent.trim()).toBe('37');
     expect(DaysideAPI).not.toHaveBeenCalled();
   });
 });
