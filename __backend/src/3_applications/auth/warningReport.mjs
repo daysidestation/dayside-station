@@ -263,7 +263,7 @@ export function reportLines(report, { since }) {
   for (const caller of report.callers) {
     lines.push('', `${who(caller)}: ${plural(caller.count, 'request')}, ${plural(caller.kinds, 'kind')}`);
     for (const kind of report.kinds.filter(row => row.callerKind === caller.callerKind && row.callerId === caller.callerId)) {
-      const review = kind.reason === 'device_review_pending' ? 'The device contract is waiting for its review. ' : '';
+      const review = kind.reason === 'device_review_pending' ? 'The screen contract is waiting for its review. ' : '';
       lines.push(`  ${String(kind.count).padStart(6)}  ${kind.route}`,
         `          ${kind.reason}${kind.permission ? ' · ' + kind.permission : ''}${kind.operationId ? ' · ' + kind.operationId : ''}`
           + `${kind.roles ? ' · roles ' + kind.roles : ''}${kind.screenArea ? ' · area ' + kind.screenArea : ''}`

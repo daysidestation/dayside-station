@@ -733,11 +733,13 @@ describe('per-screen activity reads', () => {
   });
   const refuse = { ok: false, status: 403 };
   const flush = (ms = 0) => act(async () => vi.advanceTimersByTimeAsync(ms));
-  function run(get, devices = [tv]) {
+  const ALL = '/api/v1/device/activities';
+  function run(get, devices = [tv], all = null) {
     vi.useFakeTimers();
     const reads = [];
     vi.stubGlobal('fetch', url => {
       const { pathname, searchParams } = new URL(url);
+      if (pathname === ALL) { if (all) { reads.push(['all']); return all(); } return Promise.resolve({ ok: false, status: 404 }); }
       const id = decodeURIComponent(pathname.split('/').at(-2));
       const detail = searchParams.get('view') === 'detail';
       reads.push([id, detail, searchParams.get('since')]);
@@ -816,16 +818,73 @@ describe('per-screen activity reads', () => {
     } finally { unmount(); vi.restoreAllMocks(); }
   });
 
-  it('says nobody is signed in, apart from a refusal, until a read is let through', async () => {
-    let out = true;
-    const { result, unmount } = run(async (id) => (id === tv.id && out ? { ok: false, status: 401 } : snapshot(id)), [tv, peer]);
-    await flush();
-    expect([...result.current.access.signedOut]).toEqual([tv.id]);
+  const out = { ok: false, status: 401 };
+  const summaries = (...ids) => ({ ok: true, json: async () => ({ withheld: 0, devices: ids.map((id) => ({ deviceId: id, version: 1, revision: 7, activities: [] })) }) });
+
+  it('one 401 marks the page signed out and stops the other reads: nothing repeats on a timer', async () => {
+    const { result, reads, unmount } = run(async () => out, [tv, peer, { id: 'screen-c' }], async () => out);
+    await flush(30 * 60_000);
+    expect(reads).toEqual([['all']]);
+    expect(result.current.access.state).toBe('signed-out');
     expect(result.current.access.denied.size).toBe(0);
-    out = false;
-    await flush(60_000);
-    expect(result.current.access.signedOut.size).toBe(0);
-    expect(result.current.frames.has(tv.id)).toBe(true);
+    unmount();
+  });
+
+  it('a 401 for one screen ends the reads of all', async () => {
+    const { result, reads, unmount } = run(async () => out, [tv, peer, { id: 'screen-c' }, { id: 'screen-d' }]);
+    await flush(30 * 60_000);
+    expect(reads).toHaveLength(3);
+    expect(result.current.access.state).toBe('signed-out');
+    unmount();
+  });
+
+  it.each([
+    ['a sign-in', async () => act(async () => notifySessionChange()), 0],
+    ['a tap', async (access) => act(async () => access.retry()), 0],
+    ['coming back after a minute', async () => act(async () => window.dispatchEvent(new Event('focus'))), 60_000],
+  ])('signed out, it asks again after %s', async (_how, again, wait) => {
+    let answer = out;
+    const { result, reads, unmount } = run(async (id) => snapshot(id), [tv, peer], async () => answer);
+    await flush();
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(reads).toHaveLength(1);
+    answer = summaries(tv.id, peer.id);
+    await flush(wait);
+    await again(result.current.access);
+    await flush();
+    expect(result.current.access.state).toBe('signed-in');
+    expect(result.current.frames.size).toBe(2);
+    unmount();
+  });
+
+  it('signed out, rows that come and go ask nothing', async () => {
+    const { reads, rerender, unmount } = run(async () => out, [tv, peer], async () => out);
+    await flush();
+    rerender({ devices: [tv, peer, { id: 'screen-c' }], connected: true, clientId: 'viewer' });
+    await flush();
+    expect(reads).toHaveLength(1);
+    rerender({ devices: [tv, peer], connected: false, clientId: 'viewer' });
+    rerender({ devices: [tv, peer], connected: true, clientId: 'viewer' });
+    await flush();
+    expect(reads).toHaveLength(2);
+    unmount();
+  });
+
+  it('reads summaries in one request, then each screen\'s rows', async () => {
+    const { result, reads, unmount } = run(async (id) => snapshot(id), [tv, peer], async () => summaries(tv.id, peer.id));
+    await flush();
+    expect(reads).toEqual([['all'], [tv.id, true, null], [peer.id, true, null]]);
+    expect(result.current.access.state).toBe('signed-in');
+    expect(result.current.frames.size).toBe(2);
+    unmount();
+  });
+
+  it('a read of all that hangs holds the single ones back for two seconds at most', async () => {
+    const { result, reads, unmount } = run(async (id) => snapshot(id), [tv, peer], () => new Promise(() => {}));
+    await flush(1_999);
+    expect(reads).toHaveLength(1);
+    await flush(1);
+    expect(result.current.frames.size).toBe(2);
     unmount();
   });
 
@@ -898,6 +957,7 @@ describe('per-screen activity reads', () => {
     const releases = [];
     const { reads, unmount } = run(() => new Promise(resolve => releases.push(resolve)),
       [tv, peer, { id: 'screen-c' }, { id: 'screen-d' }, { id: 'screen-e' }]);
+    await flush();
     expect(reads).toHaveLength(3);
     await act(async () => releases[0](refuse));
     expect(reads).toHaveLength(4);
@@ -912,11 +972,13 @@ describe('per-screen activity reads', () => {
     const ids = ['a', 'b', 'c', 'd', 'e'].map(id => ({ id: `screen-${id}` }));
     const reads = [];
     vi.stubGlobal('fetch', url => {
+      if (new URL(url).pathname === ALL) return Promise.resolve({ ok: false, status: 404 });
       const id = decodeURIComponent(new URL(url).pathname.split('/').at(-2));
       reads.push(id);
       return id === 'screen-e' ? Promise.resolve(snapshot(id)) : new Promise(() => {});
     });
     const view = renderHook(() => useFleetActivities(ids, true, { store }));
+    await flush();
     expect(reads).toEqual(['screen-a', 'screen-b', 'screen-c']);
     let stopWatching;
     await act(async () => { stopWatching = store.watch('screen-e'); });
@@ -935,9 +997,10 @@ describe('per-screen activity reads', () => {
   it('a read that never answers is a failed one: the slot is free again and the read is ended', async () => {
     const signals = [];
     vi.useFakeTimers();
-    vi.stubGlobal('fetch', (url, options) => { signals.push(options.signal); return new Promise(() => {}); });
+    vi.stubGlobal('fetch', (url, options) => { if (new URL(url).pathname === ALL) return Promise.resolve({ ok: false, status: 404 }); signals.push(options.signal); return new Promise(() => {}); });
     const four = ['a', 'b', 'c', 'd'].map(id => ({ id: `screen-${id}` }));
     const view = renderHook(() => useFleetActivities(four, true, {}));
+    await flush();
     await flush(TIMING.ACTIVITY_READ_TIMEOUT_MS - 1);
     expect(signals).toHaveLength(3);
     await flush(1);

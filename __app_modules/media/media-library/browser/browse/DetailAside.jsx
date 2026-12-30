@@ -112,7 +112,7 @@ function ContentsRows({ item, items, total, onOpen, onOpenAll }) {
               <PlainButton className="detail-contents__row" data-testid={`detail-contents-row-${id}`} onClick={() => onOpen({ ...row, id })}>
                 <ArtFrame item={{ ...row, id }} iconSize={22} />
                 <span className="detail-contents__text">
-                  <span className="detail-contents__name">{row.title}</span>
+                  <span className="detail-contents__name" title={row.title}>{row.title}</span>
                   {subtitle && <span className="detail-contents__sub">{subtitle}</span>}
                 </span>
                 {isContainer(row) && <IconChevronRight size={16} aria-hidden className="detail-contents__chevron" />}

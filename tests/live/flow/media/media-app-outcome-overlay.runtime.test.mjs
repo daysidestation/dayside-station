@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { playArrivalHere } from './lib/mediaDriver.mjs';
 
 // Owner rule (PR-6 / RELY.1a): an outcome notice never takes page space or
@@ -27,9 +26,6 @@ for (const [size, viewport] of SIZES) {
       await page.addInitScript(() => {
         if (!sessionStorage.getItem('cleared')) { localStorage.clear(); sessionStorage.setItem('cleared', '1'); }
       });
-      // A fresh browser opens the first-use naming card, a real overlay that on a
-      // phone sits over the notice's Undo; this journey is about the notice, not naming.
-      await markFirstUseDone(page);
       await page.goto('/library');
       // Aims here, searches, opens the info view and presses PLAY (a row only opens it).
       await playArrivalHere(page);

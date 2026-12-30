@@ -1,9 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { stopControl } from './lib/playerBar.mjs';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { aimAt, aimHere, aimLabel } from './lib/aim.mjs';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 
 test.use({ viewport: { width: 1440, height: 900 }, trace: 'retain-on-failure' });
 

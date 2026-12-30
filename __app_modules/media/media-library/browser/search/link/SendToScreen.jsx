@@ -7,7 +7,7 @@ import { describeBusy, pickerRowState } from '../../cast/castCopy.js';
 import { lastScreen, offeredScreen, rememberScreen } from '../../cast/lastScreen.js';
 import { metaLine } from '../../cast/PickerRow.jsx';
 import { ScreenMenu, SplitPlay } from '../../cast/SplitPlay.jsx';
-import { deviceLocation } from '../../fleet/deviceDisplay.js';
+import { deviceLocation, placeBeside } from '../../fleet/deviceDisplay.js';
 import { deviceRowIcon } from '../../fleet/deviceIcon.js';
 import { FleetContext } from '../../fleet/FleetProvider.jsx';
 import { PlainButton } from '../../shared/PlainButton.jsx';
@@ -209,11 +209,9 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
   const actions = offer.actions?.map(one => ({ ...one, Icon: ICON_FOR[one.label] ?? ACTION_ICONS[one.value] })) ?? JOIN;
   const choices = offer.screens.map(screen => {
     const device = deviceOf(screen), status = pickerRowState({ entry: reports.get(screen.deviceId) ?? null, device });
-    const room = deviceLocation(device);
     const doing = device ? status.text : '';
     return { ...screen, Icon: deviceRowIcon(device), status: status.tone === 'idle' ? '' : doing, disabled: status.disabled, holds: remotes.includes(screen),
-      // A room that the name already says is not said again.
-      meta: metaLine(offer.actions ? screen.name.includes(room) ? '' : room : screen.label, doing) };
+      meta: metaLine(offer.actions ? placeBeside(screen.name, deviceLocation(device)) : screen.label, doing) };
   });
   const free = choices.filter(({ holds: has }) => !has);
   const to = free.find(({ id }) => id === picked) ?? offeredScreen(free, chosen);

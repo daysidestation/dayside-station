@@ -4,7 +4,6 @@ import { shellAnswer } from './appShell.fixture.mjs';
 for (const width of [360, 768, 1100, 1280, 1440]) {
   test(`Find keeps its position while Occasions fills at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
     await page.routeWebSocket('**/*', () => {});
     const release = Promise.withResolvers();
     const last = Promise.withResolvers();
@@ -46,7 +45,6 @@ for (const width of [360, 1440]) {
     test(`Playing now takes room only after a visit that had it (${before}) at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.addInitScript(had => {
-        localStorage.setItem('media-app.first-use-done', 'done');
         if (had) localStorage.setItem('media.home.now-on', '1');
       }, before);
       await page.routeWebSocket('**/*', () => {});

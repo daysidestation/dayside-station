@@ -114,7 +114,7 @@ describe('DispatchTargetPicker / useDispatchTargetPicker', () => {
   });
 
   describe('rows: one shape for every screen', () => {
-    it('reads "Room · status" on every row, with a status even for a screen that never reported', () => {
+    it('reads its status on every row, after the room when the name does not say it, with a status even for a screen that never reported', () => {
       fleetDevices = [
         { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', location: 'Living Room' },
         { id: 'office-tv', name: 'Office Screen', type: 'linux-pc', location: 'Office' },
@@ -125,8 +125,8 @@ describe('DispatchTargetPicker / useDispatchTargetPicker', () => {
         'yellow-room-tablet': { offline: true, snapshot: { state: 'idle' } },
       };
       render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
-      expect(screen.getByTestId('picker-device-status-livingroom-tv')).toHaveTextContent('Living Room · Ready');
-      expect(screen.getByTestId('picker-device-status-office-tv')).toHaveTextContent('Office · Ready');
+      expect(screen.getByTestId('picker-device-status-livingroom-tv')).toHaveTextContent(/^Ready$/);
+      expect(screen.getByTestId('picker-device-status-office-tv')).toHaveTextContent(/^Ready$/);
       expect(screen.getByTestId('picker-device-status-yellow-room-tablet')).toHaveTextContent('Yellow Room · Asleep');
     });
 
@@ -577,7 +577,7 @@ describe('picker states (addendum item 2)', () => {
     fleetDevices = [{ id: 'office-tv', name: 'Office Screen', location: 'Office' }];
     fleetEntries = { 'office-tv': { offline: true } };
     render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
-    expect(screen.getByTestId('picker-device-status-office-tv')).toHaveTextContent('Office · Asleep');
+    expect(screen.getByTestId('picker-device-status-office-tv')).toHaveTextContent(/^Asleep$/);
     expect(screen.getByTestId('picker-device-office-tv')).not.toBeDisabled();
   });
 

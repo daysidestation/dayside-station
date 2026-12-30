@@ -51,6 +51,7 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
       listsStore: new YamlHouseholdMediaListsDatastore({ configService }),
       contentCatalog: contentServices.contentCatalog,
       markContentWatched: contentServices.markContentWatched,
+      completionRules: contentServices.completionRules ?? null,
       // Fleet device-state first, then play/log sessions — the only live view
       // of browsers and kiosks.
       nowPlaying: new CompositeNowPlayingReader([

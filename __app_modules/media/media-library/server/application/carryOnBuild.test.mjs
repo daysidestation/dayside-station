@@ -231,6 +231,48 @@ describe('a catalog that hangs', () => {
   });
 });
 
+describe('an item nobody can name yet', () => {
+  const slow = (id) => (id === 'plex:b' ? never() : Promise.resolve(film(id)));
+  it('an entry whose lookup timed out is left out and counted as unresolved', async () => {
+    const { service } = build({ getItem: (_r, id) => slow(id), over: { describeTimeoutMs: 30 } });
+    const answer = await service.carryOn({});
+    expect(ids(answer)).toEqual(['plex:a']);
+    expect(answer).toMatchObject({ unresolved: 1, degraded: true });
+  });
+
+  it('is a row again when its lookup has answered', async () => {
+    let arrive;
+    const { service } = build({ over: { describeTimeoutMs: 30 }, getItem: (_r, id) => (id === 'plex:b' ? new Promise((resolve) => { arrive = resolve; }) : Promise.resolve(film(id))) });
+    await service.carryOn({});
+    arrive(film('plex:b'));
+    await settle();
+    const later = await service.carryOn({});
+    expect(ids(later)).toEqual(['plex:a', 'plex:b']);
+    expect(later).toMatchObject({ unresolved: 0, degraded: false });
+  });
+
+  it('the title the ledger wrote of its play is enough to show it', async () => {
+    const plays = async () => [{ contentId: 'plex:b', title: 'Written film', kind: 'movie', startedAt: '2026-10-01T20:00:00Z' }];
+    const known = await build({ getItem: (_r, id) => slow(id), plays, over: { describeTimeoutMs: 30 } }).service.carryOn({});
+    expect(known.items.map((item) => item.title)).toEqual(['Film plex:a', 'Written film']);
+    expect(known.unresolved).toBe(0);
+  });
+
+  it('one the library no longer has is left out and not waited for', async () => {
+    const { service } = build({ getItem: async (_r, id) => (id === 'plex:b' ? null : film(id)) });
+    const answer = await service.carryOn({});
+    expect(ids(answer)).toEqual(['plex:a']);
+    expect(answer).toMatchObject({ unresolved: 0, degraded: false });
+  });
+
+  it('one the rules leave out anyway is not counted, nor are more than there is room for', async () => {
+    const records = [row('plex:a', 2), row('plex:b', 1, { playhead: 7190 }), row('plex:c', 1), row('plex:d', 1)];
+    const { service } = build({ records, getItem: (_r, id) => (id === 'plex:a' ? Promise.resolve(film(id)) : never()), over: { describeTimeoutMs: 30 } });
+    expect((await service.carryOn({})).unresolved).toBe(2);
+    expect((await service.carryOn({ limit: 2 })).unresolved).toBe(1);
+  });
+});
+
 describe('a source that cannot be read', () => {
   it('keeps what it last said, whether the read fails or comes back empty, and says to ask again', async () => {
     const { service, deps, state } = build();

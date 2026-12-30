@@ -34,7 +34,7 @@ const fleetDevices = [
     id: 'playroom-tablet',
     type: 'android-tablet',
     name: 'Playroom Tablet',
-    location: 'Playroom',
+    location: 'Upstairs',
     icon: '📱',
     fleet: true,
     content_control: { provider: 'dayside-android' },
@@ -43,7 +43,7 @@ const fleetDevices = [
     id: 'livingroom-tv',
     type: 'shield-tv',
     name: 'Living Room TV',
-    location: 'Living Room',
+    location: 'Downstairs',
     icon: '📺',
     fleet: true,
     content_control: { provider: 'dayside-android' },
@@ -215,7 +215,7 @@ describe('ContentCombobox result actions — real focus ownership', () => {
 
     // Cycle 1: in single-select a tap on the row is the choice.
     pointerActivate(screen.getByTestId('destination-line'));
-    const playroom = await roomLine('Playroom');
+    const playroom = await roomLine('Upstairs');
     expect(input).toHaveValue('bluey');
     pointerActivate(playroom);
     await waitFor(() => expect(screen.queryByTestId('destination-sheet')).toBeNull());
@@ -225,7 +225,7 @@ describe('ContentCombobox result actions — real focus ownership', () => {
     // Cycle 2: several screens — the nested line toggles, the submit sends.
     pointerActivate(screen.getByTestId('destination-line'));
     pointerActivate(await screen.findByTestId('picker-multi-toggle'));
-    pointerActivate(await roomLine('Living Room'));
+    pointerActivate(await roomLine('Downstairs'));
     await waitFor(() => expect(input).toHaveValue('bluey'));
     expect(screen.getByTestId('result-more-plex:leaf-1')).toBeInTheDocument();
     pointerActivate(screen.getByTestId('picker-submit'));

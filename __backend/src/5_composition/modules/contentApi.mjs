@@ -173,6 +173,7 @@ export function createApiRouters(config) {
       lessonSittingLog,
       legitJudgements,
       markContentWatched,
+      completionRules,
       recordPlaybackProgress,
       // Read-only: where a direct play would start (the provenance intro asks
       // before play whether a title starts from the top).

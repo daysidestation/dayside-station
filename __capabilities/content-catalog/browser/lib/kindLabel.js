@@ -5,12 +5,18 @@
 // a Film. An item without words (a search row, an older answer, a kind the server could
 // not name) is labelled by its type and its library: an audiobook library's track is an
 // Audiobook, its album a Book and its artist an Author; a music track is a Song.
-// Shared by the search dropdown rows (ContentCombobox), Media's result subtitles and
-// the Browse headers.
+// The one place a kind gets its word: every page, row and list reads it here. A kind that
+// is not known has no word, and nothing is printed for it.
 
 const FIXED = Object.freeze({
-  movie: 'Film', episode: 'Episode', show: 'TV Show', series: 'TV Show', season: 'Season',
-  collection: 'Collection', playlist: 'Playlist', book: 'Book', audiobook: 'Audiobook',
+  movie: 'Film', episode: 'Episode', show: 'TV Show', series: 'TV Show', season: 'Season', video: 'Video', clip: 'Clip',
+  track: 'Song', album: 'Album', artist: 'Artist', audio: 'Audio',
+  book: 'Book', audiobook: 'Audiobook', chapter: 'Chapter', author: 'Author',
+  issue: 'Issue', ebook: 'Ebook', document: 'Document',
+  collection: 'Collection', playlist: 'Playlist', watchlist: 'Watchlist', program: 'Program', menu: 'Menu', query: 'Collection',
+  library: 'Library', genre: 'Genre', decade: 'Decade', channel: 'Channel', course: 'Course', folder: 'Folder',
+  poem: 'Poem', talk: 'Talk', hymn: 'Hymn', scripture: 'Scripture', conference: 'Conference',
+  photo: 'Photo', image: 'Image', person: 'Person', game: 'Game', console: 'Console',
 });
 
 /** Containers whatever `itemType` says (Plex playlists are listed as leaves). */
@@ -26,6 +32,9 @@ function typeOf(item) {
 }
 
 const capitalize = (word) => word.charAt(0).toUpperCase() + word.slice(1);
+const plural = (word) => (word.endsWith('s') ? word : `${word}s`);
+/** What a library is named for: its kind's word in the plural ("Movies", "Tracks"). */
+const NAMED = new Map([...Object.values(FIXED).map((word) => [plural(word).toLowerCase(), word]), ['movies', 'Film'], ['movie', 'Film'], ['tracks', 'Song']]);
 const isWord = (value) => typeof value === 'string' && value.trim() !== '';
 
 /**
@@ -82,20 +91,58 @@ export function isBook(item) {
   return terms ? terms.kind === 'book' : isBookLibrary(item);
 }
 
+/** The server's word, but for the two things that have another name where it sends none: "TV Show" and "Song". */
+function spoken(word, { kind }) {
+  if (kind === 'show' && word === 'show') return FIXED.show;
+  if (kind === 'music' && word === 'track') return FIXED.track;
+  return capitalize(word);
+}
+
+/** An item's kind in one word ("Album"), or null for one that is not known. */
 export function kindLabel(item) {
   const type = typeOf(item);
   const terms = type === 'library' ? null : wordsOf(item);
   if (terms) {
     if (type === 'movie') return 'Film';
     const word = isHolder(item) ? collectionWord(item, terms) : PICTURE_TYPES.has(type) ? null : terms.unit;
-    if (isWord(word)) return capitalize(word.trim());
+    if (isWord(word)) return spoken(word.trim(), terms);
   }
   if (!type) return null;
   const book = isBookLibrary(item);
-  if (type === 'track') return book ? 'Audiobook' : 'Song';
-  if (type === 'album') return book ? 'Book' : 'Album';
-  if (type === 'artist') return book ? 'Author' : 'Artist';
-  return FIXED[type] ?? capitalize(type);
+  if (book && type === 'track') return 'Audiobook';
+  if (book && type === 'album') return 'Book';
+  if (book && type === 'artist') return 'Author';
+  // Something to read is a series of issues, never of episodes.
+  if (type === 'series' && item?.mediaType === 'document') return 'Series';
+  return Object.hasOwn(FIXED, type) ? FIXED[type] : null;
+}
+
+/** What a row says an item is: an episode by its place ("S2 E4") where that is known, else its kind. */
+export function kindWord(item) {
+  const label = kindLabel(item);
+  if (label !== FIXED.episode) return label;
+  const { ordinal } = wordsOf(item) ?? {};
+  if (/^S\d+ E\d+$/.test(ordinal ?? '')) return ordinal;
+  const [season, episode] = [item.parentIndex ?? item.metadata?.parentIndex, item.itemIndex ?? item.metadata?.itemIndex];
+  return Number.isInteger(season) && Number.isInteger(episode) ? `S${season} E${episode}` : label;
+}
+
+/** A kind's word for counting, `[one, many]`: "song", "songs". Null for a kind that is not known. */
+export function kindNouns(item) {
+  const label = kindLabel(item);
+  if (!label) return null;
+  const one = label.startsWith('TV ') ? `TV ${label.slice(3).toLowerCase()}` : label.toLowerCase();
+  return [one, plural(one)];
+}
+
+/** What an item that nothing names is called: "Untitled film", or "Untitled". */
+export function untitled(item) {
+  return ['Untitled', kindNouns(item)?.[0]].filter(Boolean).join(' ');
+}
+
+/** The kind a library is named for ("Movies" is "Film"), or null for a name of its own ("News"). */
+export function kindNamed(name) {
+  return NAMED.get(String(name).trim().toLowerCase()) ?? null;
 }
 
 /**

@@ -1223,7 +1223,7 @@ names no household) and answers **501** when its service is not wired.
 | Id | Screen | Source of name/room |
 |---|---|---|
 | `fleet:<devices.yml key>` | a configured TV, kiosk, tablet or speaker — devices with `content_control`, a `fleet` lane, a `plex` client or a playback type | `devices.yml` `name` / `location` (read-only; optional `short_name` for chips, e.g. `name: Piano Tablet`, `short_name: Piano`); an app rename or room change is an **override stored in the registry**, never a `devices.yml` write |
-| `browser:<clientId>` | a browser running the app | registered the first time it announces itself (or publishes `playback_state`); the registry name is then authoritative |
+| `browser:<clientId>` | a browser running the app | registered when it has a name or plays (an idle tab's `playback_state` frame only refreshes `lastSeen`); the registry name is then authoritative. One nobody named is dropped 24 h after its last play (rules below) |
 | `screen:<slug>` | a screen added by hand | the registry |
 
 Bare devices.yml keys are accepted wherever a screen id is (`livingroom-tv`
@@ -1232,6 +1232,18 @@ Bare devices.yml keys are accepted wherever a screen id is (`livingroom-tv`
 **Stored** at `household[-{id}]/media/screens.yml` (`{ screens: {<id>: …},
 aliases: {<duplicate id>: {into, mergedAt}}, adjacency?: {<room>: [<neighbouring rooms>]} }`;
 `adjacency` is optional and read symmetrically, rooms matched case-insensitively), written only through the app.
+
+**Dropped by itself.** While it writes for another screen, the registry drops a browser nobody named whose
+last play (its own `playedAt`, or the play ledger's) is more than 24 h ago. It keeps one that has a room, was
+merged with another, is named by a routine, was put back, is online or was heard from in the last 15 min, or
+has no known play. Nothing is dropped (`media.screens.unnamed_kept`, with `why`) when the ledger cannot be
+read (`plays-unread`), when one pass would take more than a fifth of the list and more than two
+(`too-many`: likelier a clock that jumped), or when the copy fails (`copy-failed`); nor in the first 15 min
+after a start. The whole entry goes first to `screens-removed.yml` beside the registry (`{ removed: [{id, name,
+lastSeen, removedAt, reason, entry}] }`); each one is logged as `media.screens.unnamed_forgotten`.
+**To put one back**, take its `id` from that file and call `POST /api/v1/media/screens/<id>/restore`: the entry
+returns as it stood, with `restoredAt`, and is not dropped again.
+
 An announce from a known screen refreshes an in-memory `lastSeen` and
 persists it at most every 10 min. `lastSeen` also comes from fleet
 `device-state` heartbeats (online/offline) and each screen's newest play-ledger
@@ -1346,7 +1358,7 @@ dialog showed the routines of both screens (`GET /screens/:id/routines`),
 and retires likewise. Client events: `house.registry-loaded|failed`,
 `house.screen-announced`, `house.announce-failed`, `house.screen-renamed`,
 `house.rename-conflict`, `house.room-set`, `house.room-neighbours-set`, `house.screen-added|merged|unmerged|retired|restored`,
-`house.admin-action-failed`, `house.first-use-shown|named|skipped`.
+`house.admin-action-failed`, `house.first-use-shown|skipped`.
 
 ### 2.6 Routines
 
@@ -2144,7 +2156,8 @@ How the Media frontend consumes §2.4–2.9 (`__app_modules/media/media-library/
   and `play/log` sends it as `origin` (`session/playOrigin.js`); this device's own default origin is
   never sent.
 
-Log events (frontend, `mediaLog`): `home.shown` (`sections`, counts), `home.see-all`
+Log events (frontend, `mediaLog`): `home.shown` (`sections`, counts), `home.tile-untitled`
+(warn: a tile came without a name), `home.see-all`
 (`section`, `shown`, `hidden`), `home.line-fit` (debug), `home.find-opened` (`area`, `kind`),
 `home.surprise` (`contentId`, `reason`), `home.playing-now-command`
 (`deviceId`, `action`), `home.picks-failed` (and the section shows "Couldn't load picks for
@@ -4391,7 +4404,11 @@ do. The web app's pages say those words:
 
 - **Kind** (`kindLabel`, `__capabilities/content-catalog/browser/lib/kindLabel.js`): a
   playable item is its `unit` ("Lesson"), a container its `collection` ("Course", "Poem
-  collection"), a movie "Film". A still picture stays an Image.
+  collection"), a movie "Film". A still picture stays an Image. It is the one place a kind gets its
+  word, also without the server's: a show is a "TV Show" and a track a "Song" either way, and a
+  kind it does not know has no word, so nothing is printed. `kindWord` is what a row says: an
+  episode by its place ("S2 E4") where that is known. `kindNouns` is the word for counting
+  ("3 songs" in History), `kindNamed` reads a library named for a kind ("Movies" is "Film").
 - **Counts** (`unitWords`, `browseHeaderModel.headerFacts`): "31 lessons"; a show's
   rows are counted in its `parent` word ("3 courses"). A source's collection, and a text
   page above its kind's collections (all poem collections, a volume), count items.
@@ -5019,7 +5036,7 @@ backend and never reads a real household's data. About seven minutes.
 | Right edges | Today, Catalog and the item page with the long names, at every width. Fails when a button or a label reaches past the right edge of a box around it or of the window. Measured on the page as it loaded, then with the list of devices open, where a title of 90 characters is playing. Text cut with an ellipsis ends where its box ends; what scrolls sideways is left out. |
 
 Every result row carries its conditions: commit, width, signed in or out,
-whether the first-use card was showing, whether something was playing, and
+whether the line that asks for a name was showing, whether something was playing, and
 whether the "lost touch with the house" warning was drawn and for how long.
 The conditions in a row are observed, not copied from the plan: signed in is
 the auth answer the page received; the card and playing are read from the
@@ -5031,15 +5048,15 @@ The sample household's socket never closes on a measured load, so a "lost
 touch" warning drawn on any of them is false. It is its own failure, beside the layout-shift score: the
 row's verdict says `lost touch`, and the summary and the done rule count it.
 
-| Condition set | Signed in | First-use card | Something playing |
+| Condition set | Signed in | Asked for a name | Something playing |
 |---|---|---|---|
-| `signed-out` | no | answered | no |
-| `signed-in` | yes | answered | no |
-| `as-audited` | no | showing | no |
-| `screen-playing` | yes | answered | one screen plays a film |
-| `signed-out-reversed` | no | answered | no |
-| `signed-in-reversed` | yes | answered | no, but a lesson is open on one screen |
-| `long-names` | yes | answered | one screen plays the 90-character title |
+| `signed-out` | no | no | no |
+| `signed-in` | yes | no | no |
+| `as-audited` | no | yes | no |
+| `screen-playing` | yes | no | one screen plays a film |
+| `signed-out-reversed` | no | no | no |
+| `signed-in-reversed` | yes | no | no, but a lesson is open on one screen |
+| `long-names` | yes | no | one screen plays the 90-character title |
 
 The two reversed sets load Devices, Today and Catalog only, with the data
 answers arriving in the opposite order (13.5). Their rows say `reversed` under

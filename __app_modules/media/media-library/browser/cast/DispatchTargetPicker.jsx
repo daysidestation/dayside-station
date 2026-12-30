@@ -31,7 +31,7 @@ import { reportedVolume } from '@shared-contracts/media/shapes.mjs';
 import { useDispatchTargetPicker, HERE_ID } from "./useDispatchTargetPicker.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { useFleetContext } from "../fleet/useFleetContext.js";
-import { deviceName, deviceLocation, isMachineDeviceLabel } from "../fleet/deviceDisplay.js";
+import { deviceName, isMachineDeviceLabel, nameAndPlace } from "../fleet/deviceDisplay.js";
 import { PickerRow, metaLine } from "./PickerRow.jsx";
 import { deviceRowIcon } from "../fleet/deviceIcon.js";
 import { pickerRowState, describeBusy } from "./castCopy.js";
@@ -136,13 +136,14 @@ function DeviceRow({ device, pressed, showCheck, usual, pending, verb, onSelect,
   const snap = entry?.offline ? null : entry?.snapshot;
   const showVolume = aimed && !status.busy && !!snap?.currentItem && ACTIVE_STATES.has(snap.state) && reportedVolume(snap.config) !== null;
   const Icon = deviceRowIcon(device);
+  const { name, place } = nameAndPlace(device);
   return (
     <PickerRow
       testId={`picker-device-${device.id}`}
       statusTestId={`picker-device-status-${device.id}`}
       Icon={Icon}
-      name={deviceName(device)}
-      meta={soundOnly ? metaLine(deviceLocation(device), SOUND_ONLY_REASON) : metaLine(deviceLocation(device), status.text)}
+      name={name}
+      meta={metaLine(place, soundOnly ? SOUND_ONLY_REASON : status.text)}
       metaTone={soundOnly ? 'off' : status.tone}
       soundOnly={soundOnly}
       usual={usual}
@@ -158,7 +159,7 @@ function DeviceRow({ device, pressed, showCheck, usual, pending, verb, onSelect,
       playingThis={status.playingThis}
       // Choosing a destination never sends, so nothing there is pointless to pick.
       disabled={status.disabled && !chooseOnly}
-      trailing={showVolume ? <RowVolume deviceId={device.id} name={deviceName(device)} volume={snap.config.volume} /> : null}
+      trailing={showVolume ? <RowVolume deviceId={device.id} name={name} volume={snap.config.volume} /> : null}
     />
   );
 }

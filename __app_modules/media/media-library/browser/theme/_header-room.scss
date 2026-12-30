@@ -4,5 +4,7 @@
 //
 // A page of 900 px at the usual text size: below it the house indicator counts.
 $header-compact: 53rem;
+// A page of 920 px: below it "Plays on" gives its room to the device's name.
+$header-name-only: 54.5rem;
 // Large text only: the brand is its mark, and the box takes what is left.
 $header-large-text: 40rem;

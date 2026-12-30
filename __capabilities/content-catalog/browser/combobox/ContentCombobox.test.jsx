@@ -173,7 +173,7 @@ describe('ContentCombobox (hook wiring)', () => {
     expect(dropdown.classList.contains('media-search-dropdown')).toBe(expected);
   });
 
-  // The phone's Media search says "TV Show" (resultPresentation TYPE_LABELS);
+  // The phone's Media search says "TV Show";
   // the dock's dropdown used to capitalise the raw type to "Show". Plex's
   // 2026-09-29 scan added "Frozen Planet" (a show) to the Frozen results and
   // FIND.2a's dock journey caught the two surfaces disagreeing.

@@ -21,7 +21,6 @@ import { useMergedRef } from '@mantine/hooks';
 import { IconChevronDown, IconHelpCircle } from '@tabler/icons-react';
 import { CastTargetContext } from "../cast/CastTargetProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
-import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { deviceRowIcon } from "../fleet/deviceIcon.js";
 import { thisPage } from "../fleet/thisPage.js";
@@ -130,7 +129,6 @@ export function DestinationControl({
 } = {}) {
   const aim = useContext(CastTargetContext);
   const fleet = useContext(FleetContext);
-  const identity = useContext(ClientIdentityContext);
   const interaction = useDestinationInteraction();
   const { current, pick: choose } = useDestination();
   const [ownOpen, setOwnOpen] = useState(false);
@@ -197,10 +195,6 @@ export function DestinationControl({
         e.preventDefault();
         e.stopPropagation();
         setOpen(true);
-      }}
-      onClick={() => {
-        // Reaching for the destination answers the naming prompt anchored here.
-        if (identity?.firstUse) identity.completeFirstUse?.('skipped');
       }}
     >
       <DestinationIcon current={current} />

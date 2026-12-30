@@ -11,7 +11,7 @@ import { Button, Menu } from '@mantine/core';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { IconArrowForwardUp } from '@tabler/icons-react';
 import { useFleetContext } from "../fleet/useFleetContext.js";
-import { deviceName, deviceLocation } from "../fleet/deviceDisplay.js";
+import { deviceName, nameWithPlace } from "../fleet/deviceDisplay.js";
 import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
@@ -63,7 +63,7 @@ export function MoveToMenu({ sourceId, available = true, title = null, captureLo
   // Addendum item 7: the heading and the order come from the one menu table.
   const menu = moveMenuEntries(choices.map((device) => ({
     id: device.id,
-    label: `${deviceName(device, device.id)}${deviceLocation(device) ? ` · ${deviceLocation(device)}` : ''}`,
+    label: nameWithPlace(device, device.id),
   })), thisPage().name);
 
   const move = async (destinationId) => {

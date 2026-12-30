@@ -1,14 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { resetHouseholdAt } from './lib/household.mjs';
 import { aimAt, aimHere } from './lib/aim.mjs';
 
-test.beforeEach(async ({ context }) => { await markFirstUseDone(context); });
 test.beforeEach(async ({ request, baseURL }) => { await resetHouseholdAt(request, baseURL); });
 
 test.describe('LibraryApp — Resume and Recents on Home', () => {
   test('Home has no duplicate Resume card; the handle is the one place to resume', async ({ page }) => {
-    await page.addInitScript(() => { if (!sessionStorage.getItem('cleared')) { (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })(); sessionStorage.setItem('cleared', '1'); } });
+    await page.addInitScript(() => { if (!sessionStorage.getItem('cleared')) { localStorage.clear(); sessionStorage.setItem('cleared', '1'); } });
     await page.goto('/library');
     // Play, then pause, to leave a paused session (ordinary input only).
     const search = page.getByRole('textbox', { name: 'Search the library…' });
@@ -119,7 +117,7 @@ test.describe('LibraryApp — paused restore after reload', () => {
     test(`[RELY.7a] a ${label} saved session is discarded safely`, async ({ page }) => {
       await page.addInitScript((value) => {
         if (!sessionStorage.getItem('seeded')) {
-          (() => { const k = 'media-app.first-use-done'; const v = localStorage.getItem(k); localStorage.clear(); if (v) localStorage.setItem(k, v); })();
+          localStorage.clear();
           localStorage.setItem('media-app.session', value);
           sessionStorage.setItem('seeded', '1');
         }

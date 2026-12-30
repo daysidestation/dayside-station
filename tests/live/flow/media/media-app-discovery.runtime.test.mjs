@@ -1,6 +1,5 @@
 // tests/live/flow/media/media-app-discovery.runtime.test.mjs
 import { test, expect } from '@playwright/test';
-import { markFirstUseDone } from './lib/firstUse.mjs';
 import { searchFor } from './lib/mediaDriver.mjs';
 import { aimHere } from './lib/aim.mjs';
 import { answerSpotChooser, openRowMenuAll } from './lib/search.mjs';
@@ -20,7 +19,6 @@ async function contentIdOf(option) {
 
 test.describe('LibraryApp — P2 discovery', () => {
   test.beforeEach(async ({ page, context }) => {
-    await markFirstUseDone(context);
     await page.goto('/library');
     await page.evaluate(() => {
       localStorage.clear();

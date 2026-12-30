@@ -63,8 +63,9 @@ export function createDayReadWriteObserver({ index } = {}) {
     res.on('finish', () => {
       if (res.statusCode >= 400) return;
       const learnerId = learnerOf(path);
-      if (learnerId) index.invalidate(learnerId);
-      else index.invalidateAll();
+      const cause = `${req.method} ${path}`;
+      if (learnerId) index.invalidate(learnerId, cause);
+      else index.invalidateAll(cause);
     });
     return next();
   };

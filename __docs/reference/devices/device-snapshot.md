@@ -68,13 +68,13 @@ A 400 indicates malformed protocol or request parameters. Check revisions, repor
 
 ## Read
 
-All [routes](../../../__backend/src/4_api/v1/routers/device.mjs) below use GET under `/api/v1/device`. Treat responses as private and uncached.
+All [routes](../../../__backend/src/4_api/v1/routers/deviceActivities.mjs) below use GET under `/api/v1/device`. Treat responses as private and uncached.
 
 A browser screen sends a change half a second after it happens, together with any others made meanwhile, and its full report every five seconds. A report in which only a running clock with its `sampledAt` moved is left to the five-second one: viewers carry the clock on by themselves. A clock that was moved by more than two seconds, a seek, is sent as a change.
 
 | Path | Result and UTF-8 JSON budget |
 | --- | --- |
-| `/activities?version=1` | Object with `devices` array of permitted summaries known to Station. No polling cursor or configured-roster guarantee. |
+| `/activities?version=1` | Object with a `devices` array of the summaries this caller may see, one per device, and `withheld`: how many were left out. No polling cursor or configured-roster guarantee. |
 | `/:deviceId/activities?version=1` | Summary, 8 KiB per device. Append `&since=N` to wait up to five seconds if unchanged. Even a timeout can return the same revision. |
 | Same path plus `&view=detail&revision=N` | Visible activities, primary first, 32 KiB per page. |
 | Same path plus `&view=extended&revision=N` | Visible queue `items` in place of `activities`, 128 KiB per page. Each item includes its `activityId`. |
