@@ -30,11 +30,11 @@ export function resultReviews({ store, terms, preview, isParent, clock, changed 
       return (await pending()).map(({ key, ...item }) => item);
     },
     async decide(id, { actor, person, approve, note }) {
-      if (!actor || !person || !isParent(person)) refuse('REVIEW_FORBIDDEN', 'A signed-in parent must decide.');
+      if (!actor || !person || !isParent(person)) refuse('NOT_PARENT', 'A signed-in parent must decide.');
       if (typeof approve !== 'boolean') refuse('BAD_REQUEST', 'Choose approve or decline.');
       const row = (await pending()).find(item => item.id === id);
       if (!row) refuse('STALE_PREVIEW', 'This result is no longer waiting.');
-      if ([actor, person].includes(row.person)) refuse('REVIEW_FORBIDDEN', 'Someone else must decide.');
+      if ([actor, person].includes(row.person)) refuse('NOT_PARENT', 'Someone else must decide.');
       const state = approve ? 'approved' : 'declined';
       await store.updateState(collection, current => {
         const now = clock();

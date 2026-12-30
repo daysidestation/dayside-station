@@ -114,19 +114,25 @@ export function createEconomyRouter({ economyService, bankService = null, bankSe
   if (bankService) {
     router.get('/users/:userId/bank', asyncHandler(async (req, res) => {
       if (req.screen?.shared) return res.sendStatus(403);
-      if (req.accessEnforced === false && !req.accessData) {
-        const reader = await req.rewardReader?.('/economy/users/:userId/bank', []);
-        if (!reader?.actor || (reader.self && reader.self !== req.params.userId)) return res.sendStatus(403);
+      const open = req.accessEnforced === false && !req.accessData;
+      let bankScope;
+      if (open) {
+        try {
+          bankScope = await readRewardScope(req, { operation: '/economy/users/:userId/bank',
+            action: 'economy.history', displayLearners: await displayLearners() });
+        } catch (error) {
+          if ([401, 403].includes(error.status)) return res.sendStatus(error.status);
+          throw error;
+        }
       }
       const bank = await bankService.bank(req.params.userId);
       res.set('Cache-Control', 'no-store');
-      const open = req.accessEnforced === false && !req.accessData;
       if (!bankSettlement || bank.mode !== 'live' || (!open && req.accessData?.projectionId !== 'economy.history.response')) {
         return res.json(bank);
       }
       let settlement = null;
       try {
-        const scope = await readRewardScope(req, { operation: '/economy/users/:userId/bank', action: 'economy.history',
+        const scope = bankScope ?? await readRewardScope(req, { operation: '/economy/users/:userId/bank', action: 'economy.history',
           displayLearners: open ? await displayLearners() : [] });
         settlement = await bankSettlement({ scope, learnerId: req.params.userId });
       } catch (error) {

@@ -74,7 +74,9 @@ Before enforcement (Off and Warn), the station cookie and current room
 grants limit a paired screen to its assigned areas. It may show roster
 Silver, standings and selected goal progress. A signed-in administrator may
 read household rewards and a verified learner may read their own. Anonymous
-unpaired requests are refused. The Bank needs a separate personal session.
+unpaired requests outside the trusted home network are refused. Inside
+the home, pages without station cookies retain the household access
+described in [warning mode](warning-mode.md). Station grants exclude the Bank.
 See [weekly rewards](../economy/rewards.md#result-sign-off).
 
 In Enforce the registered rules apply.

@@ -25,8 +25,8 @@ export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read
     contexts = reader.areas;
     actions = ['room.view'];
     fields = ['identity', 'silver', 'standings', 'progress'];
-  } else if (open && reader.actor) {
-    actor = { kind: 'account', id: reader.actor };
+  } else if (open && (reader.home || reader.actor)) {
+    if (reader.actor) actor = { kind: 'account', id: reader.actor };
     subjects = reader.self ? displayLearners.filter(id => id === reader.self) : displayLearners;
     if (reader.self && !subjects.length) deny();
     contexts = rewards ? ['earnings', 'fitness', 'school', 'piano', 'arcade'] : ['earnings'];

@@ -181,7 +181,7 @@ it('refuses unpaired browsers and limits the paired page to its areas before enf
   const browser = withoutEnforcement(false).api;
   await browser.get('/earnings/rewards').expect(401);
   await browser.get('/economy/events').expect(401);
-  await browser.get('/economy/users/kid/bank').expect(403);
+  await browser.get('/economy/users/kid/bank').expect(401);
   const { api, seen } = withoutEnforcement(false, { screen: 'den', areas: ['fitness', 'school'] });
   await api.get('/economy/events?context=piano').expect(403);
   await api.get('/economy/users/kid/bank').expect(403);

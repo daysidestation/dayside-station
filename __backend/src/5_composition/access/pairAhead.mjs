@@ -85,6 +85,10 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
     home: () => markHttpMiddleware((req, _res, next) => {
       req.rewardReader = async (path, subjects) => {
         if (crossSite(req) || (req.user?.hid && req.user.hid !== householdId)) return null;
+        // A station cookie opts into the screen's grants even on the LAN.
+        // Never fall back to household access for an invalid or revoked key.
+        const pairedPage = (req.get('Cookie') ?? '').split(';').some(c => c.trim().startsWith(COOKIE));
+        if (!pairedPage && req.openAtHome) return { home: true };
         if (administers(req) && !req.screen) return { actor: req.user.sub };
         const identity = req.authIdentity;
         if (!req.screen && identity?.session && identity.householdId === householdId && identity.membership?.storageKey) {

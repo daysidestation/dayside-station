@@ -198,8 +198,10 @@ projection as an estimate. There is no nested `rewards` response. See
 In [Off or Warn](../iam/access-mode.md), a paired display can show roster
 Silver, standings and the selected learner's goal progress in the areas
 granted to that screen. The station cookie is verified on each read.
-A device name or a household network address alone cannot open rewards.
-The Bank and Gold history require a personal session. Enforce continues to
+A device name alone cannot prove pairing. The trusted home network keeps
+its ordinary household access for pages without a station cookie. Outside
+that network an anonymous unpaired page is refused. A station cookie
+alone never opens the Bank or Gold history. Enforce continues to
 use the registered projections.
 
 ### Result sign-off

@@ -316,7 +316,8 @@ it('checks the paired page and area for reward reads even at home, including rev
   const { credentialId } = (await den.ask()).paired;
   const { body: session } = await den.open(credentialId);
   user = null;
-  app.use(ahead.home());
+  const atHome = restarted('the station secret', { fromHome: req => req.get('X-Test-Home') === 'yes' });
+  app.use(atHome.home());
   app.use((req, res, next) => { req.accessEnforced = false; next(); });
   let seen;
   app.use('/economy', createEconomyRouter({ economyService: {}, displayLearners: () => ['pat'],
@@ -325,6 +326,8 @@ it('checks the paired page and area for reward reads even at home, including rev
     .set({ Host: 'station.example', 'X-Forwarded-Proto': 'https' });
   const cookie = '__Host-dayside_station=' + session.credential;
   await read().expect(401);
+  await read().set('X-Test-Home', 'yes').expect(200);
+  await read('fitness').set({ 'X-Test-Home': 'yes', Cookie: cookie }).expect(403);
   await read().set('X-Device-Id', 'fleet:den').expect(401);
   await read().set('Cookie', cookie).expect(200);
   expect(seen).toMatchObject({ screen: 'den', contexts: ['piano'], subjects: ['pat'],
