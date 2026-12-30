@@ -1783,9 +1783,9 @@ calls made, the error), `.rebuild-skipped` (no gateway), `.fresh` (debug),
 `browser/browse/OccasionTiles.test.jsx`, `browser/browse/HomeView.test.jsx`.
 
 
-### 2.9c On display: the rules
+### 2.9c On display: the rules and the titles
 
-**Rules only** (2026-12-29); no route or page uses them yet. Shelves of titles
+**Rules and titles only** (2026-12-29); no route or page uses them yet. Shelves of titles
 facing out. A *display* is a saved query plus how it is shown; a *tab* is a
 named, ordered list of displays, and each tab is a page of its own.
 `__app_modules/media/media-library/server/domain/displays.mjs` is pure: it is
@@ -1804,7 +1804,40 @@ handed one page's displays, their titles and the local date.
 `arrangePage` leaves titles out of a lower shelf only for that page. Keep a
 display's whole `shelfOrder` and arrange each tab from it, not the twelve.
 
-**Verified by:** `__app_modules/media/media-library/server/domain/displays.test.mjs`.
+**What a query holds.** `createQueryTitles` (content catalog
+`composition/installation.mjs`) makes a `QueryTitlesService`. `titlesOf(name)`
+answers a saved query's `titles`, `list`, `newest` and `films` lines
+([Content configuration](../content/content-configuration.md#saved-queries)),
+each title once; null when there is no such query. `describe(ids)` does the same
+for ids alone, such as pins.
+
+```json
+{ "title": "Sample shelf",
+  "titles": [ { "id": "plex:10011", "title": "…", "type": "movie", "parentTitle": null, "art": { "url": "…", "shape": "tall" } } ],
+  "lines": [ { "type": "list", "count": 30 } ],
+  "missing": [],
+  "failed": [ { "type": "newest", "id": "komga:series:a", "source": "komga", "reason": "timeout" } ] }
+```
+
+- `failed` names what could not be read: `timeout`, `unreachable`, or
+  `unsupported` for a line it does not know. The other lines still answer.
+- `missing` holds ids their source says it does not have. An empty list is in
+  neither.
+- A list entry with no picture and no type (a menu's) is described by id through
+  `describeMany` and keeps the menu's own name.
+- Limits: **8 s** a build, **5 s** a read, **4** reads at once per source. A slow
+  source holds up no other.
+- Lists are read with the gateway's `readList`, which throws when a source cannot
+  be read and answers null for a list that is gone; `getList` answers `[]` for both.
+
+Log events: `content.query_titles.incomplete`, `plex.films.cut` (warn),
+`content.query_titles.built`, `.read_failed` (debug).
+
+**Verified by:** `__app_modules/media/media-library/server/domain/displays.test.mjs`,
+`__capabilities/content-catalog/server/application/QueryTitlesService.test.mjs`,
+`__capabilities/content-catalog/server/composition/installation.queryTitles.test.mjs`,
+`__capabilities/content-catalog/server/adapters/RegistryContentCatalogGateway.readList.test.mjs`,
+`__capabilities/content-catalog/server/adapters/providers/plex/PlexAdapter.films.test.mjs`.
 
 ### 2.10 Client use — start page, item verbs, Played earlier
 

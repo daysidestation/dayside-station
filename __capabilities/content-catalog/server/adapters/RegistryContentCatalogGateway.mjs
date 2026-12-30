@@ -64,7 +64,7 @@ function siblingItem(item, sourceOverride = null) {
 /** A source's definite "no such item": not found, or an id that cannot name one. */
 function isNotFoundError(error) {
   if (error?.code === 'not_found' || error?.code === 'invalid_id') return true;
-  return error?.status === 404 || error?.statusCode === 404;
+  return error?.status === 404 || error?.statusCode === 404 || error?.response?.status === 404;
 }
 
 export class RegistryContentCatalogGateway extends IContentCatalogGateway {
@@ -255,6 +255,24 @@ export class RegistryContentCatalogGateway extends IContentCatalogGateway {
     if (typeof source?.getList !== 'function') return [];
     const ref = contentRef ?? resolution.localId;
     return source.acceptsListContext === true ? source.getList(ref, context) : source.getList(ref);
+  }
+
+  /**
+   * getList for a caller that must not take "could not be read" for "nothing in it": throws when the source cannot be
+   * read, null when it has no such list. A source whose getList answers [] on a failure declares `reportsListFailure`
+   * and is asked with `{ strict: true }`.
+   */
+  async readList(resolution, contentRef = null) {
+    const source = this.#source(resolution);
+    if (typeof source?.getList !== 'function') return null;
+    const ref = contentRef ?? resolution.localId;
+    if (source.reportsListFailure !== true) return (await source.getList(ref)) ?? null;
+    try {
+      return await source.getList(ref, { strict: true });
+    } catch (error) {
+      if (isNotFoundError(error)) return null;
+      throw error;
+    }
   }
 
   async getListPage(resolution, contentRef = null, page) {

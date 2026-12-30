@@ -34,6 +34,8 @@ function takingTurns(lists) {
 }
 
 export class AudiobookshelfAdapter {
+  /** getList(id, { strict: true }) throws where it otherwise answers [] for a failure. */
+  reportsListFailure = true;
   #client;
   #proxyPath;
   #librariesCache = null;
@@ -217,9 +219,10 @@ export class AudiobookshelfAdapter {
   /**
    * Get list of items
    * @param {string} id - Empty for libraries, lib:xyz for items, author: for authors
+   * @param {{strict?: boolean}} [opts] - `strict`: throw a failure in place of []
    * @returns {Promise<ListableItem[]>}
    */
-  async getList(id) {
+  async getList(id, { strict = false } = {}) {
     try {
       const localId = this.#stripPrefix(id);
 
@@ -271,6 +274,7 @@ export class AudiobookshelfAdapter {
       return [];
     } catch (err) {
       console.error('[AudiobookshelfAdapter] getList error:', err.message);
+      if (strict) throw err;
       return [];
     }
   }

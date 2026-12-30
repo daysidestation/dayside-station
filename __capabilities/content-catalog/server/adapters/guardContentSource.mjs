@@ -6,7 +6,7 @@
  * Only results that leave the source are checked. A source's calls to its own
  * methods stay unfiltered, so lookups such as an item's parents keep working.
  */
-const listReads = new Set(['getList', 'resolvePlayables', 'search', 'resolveSiblings']);
+const listReads = new Set(['getList', 'getFilms', 'resolvePlayables', 'search', 'resolveSiblings']);
 const itemReads = new Set(['getItem', 'getMetadata']);
 
 /**

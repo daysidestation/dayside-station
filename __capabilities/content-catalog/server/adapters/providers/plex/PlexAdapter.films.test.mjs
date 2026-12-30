@@ -1,0 +1,58 @@
+import { describe, it, expect, vi } from 'vitest';
+import { PlexAdapter } from './PlexAdapter.mjs';
+
+const NOW = Date.parse('2026-12-29T12:00:00Z');
+const DAY = 86400;
+const seen = (daysAgo) => ({ viewCount: 1, lastViewedAt: NOW / 1000 - daysAgo * DAY });
+
+function adapter(answer) {
+  const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
+  const plex = new PlexAdapter({ host: 'http://plex.test:32400', token: 't', logger }, { httpClient: { get: vi.fn() }, logger, clock: () => NOW });
+  plex.client.getContainer = vi.fn(async (path) => {
+    if (path === '/library/sections') return { MediaContainer: { Directory: [] } };
+    if (answer instanceof Error) throw answer;
+    return { MediaContainer: { librarySectionID: 6, totalSize: answer.length, Metadata: answer } };
+  });
+  const asked = () => new URL(plex.client.getContainer.mock.calls.map(([path]) => path).find((path) => path.includes('/all')), 'http://plex.test');
+  return { plex, logger, asked };
+}
+const film = (n, extra) => ({ ratingKey: String(n), type: 'movie', title: `Sample ${n}`, thumb: `/t/${n}`, contentRating: 'PG', ...extra });
+
+describe('PlexAdapter.getFilms', () => {
+  it('asks for films last played before then, with these ratings, longest ago first', async () => {
+    const { plex, asked } = adapter([film(1, seen(900)), film(2, seen(400))]);
+    const { items } = await plex.getFilms({ libraryId: 6, notPlayedFor: 365, ratings: ['G', 'PG', 'TV-Y7 & up'] });
+    expect(items.map(({ id, title, thumbnail }) => [id, title, thumbnail])).toEqual([
+      ['plex:1', 'Sample 1', '/api/v1/proxy/plex/t/1'], ['plex:2', 'Sample 2', '/api/v1/proxy/plex/t/2'],
+    ]);
+    expect(asked().pathname).toBe('/library/sections/6/all');
+    expect(Object.fromEntries(asked().searchParams)).toMatchObject({
+      type: '1', 'lastViewedAt<': String(NOW / 1000 - 365 * DAY), 'viewCount>': '1', contentRating: 'G,PG,TV-Y7 & up', sort: 'lastViewedAt:asc',
+    });
+  });
+
+  it('drops what Plex answers beyond the rule: never played, played since, another rating', async () => {
+    const { plex } = adapter([film(1, seen(900)), film(2), film(3, seen(10)), film(4, { ...seen(900), contentRating: 'R' }), film(5, { ...seen(900), contentRating: undefined })]);
+    const { items } = await plex.getFilms({ libraryId: '6', notPlayedFor: 365, ratings: ['G', 'PG'] });
+    expect(items.map(({ id }) => id)).toEqual(['plex:1']);
+  });
+
+  it('without a rule, every film of the library by title', async () => {
+    const { plex, asked } = adapter([film(1), film(2, { contentRating: 'R' })]);
+    expect((await plex.getFilms({ libraryId: 6 })).items).toHaveLength(2);
+    expect([...asked().searchParams.keys()].some((key) => /lastViewedAt|contentRating|viewCount/.test(key))).toBe(false);
+  });
+
+  it('throws when Plex cannot be read, and for a library or a rule it cannot use', async () => {
+    await expect(adapter(new Error('down')).plex.getFilms({ libraryId: 6 })).rejects.toThrow('down');
+    await expect(adapter([]).plex.getFilms({ libraryId: '6/x' })).rejects.toThrow(/library/);
+    await expect(adapter([]).plex.getFilms({ libraryId: 6, notPlayedFor: 'long' })).rejects.toThrow(/notPlayedFor/);
+  });
+
+  it('says so when the library holds more than it reads', async () => {
+    const { plex, logger } = adapter([film(1), film(2)]);
+    plex.client.getContainer = vi.fn(async () => ({ MediaContainer: { totalSize: 9, Metadata: [film(1), film(2)] } }));
+    await plex.getFilms({ libraryId: 6, limit: 2 });
+    expect(logger.warn).toHaveBeenCalledWith('plex.films.cut', { libraryId: '6', read: 2, total: 9 });
+  });
+});
