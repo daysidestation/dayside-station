@@ -101,7 +101,7 @@ The redesign deliberately reversed or extended these rules of the earlier spec.
 | RQ-FIND-15 | Any item in recent, carry on or suggestions MUST be removable from the household list in one step. It then disappears from suggestions on every screen, with undo. | P1 | FIND.13a · R15 |
 | RQ-FIND-16 | The start page MUST offer suggestions drawn from favourites, unfinished items and a few picks from the household's library, each with its reason. What usually plays at this hour and what was added lately MUST NOT be rows of their own. It MUST never suggest anything that is playing anywhere. A household with nothing played yet MUST be led into browsing. | P2 | FIND.7a, RELY.14a · R15, R16, R50 |
 | RQ-FIND-17 | Every screen's queue MUST offer a Played earlier list, newest first, with picture, title, time played and the full verb set. | P2 | FIND.11a · R40 |
-| RQ-FIND-18 | On display MUST show titles chosen by saved queries that draw from the catalog. A query MAY be fixed (titles named one by one, or a list) or dynamic (the newest, or films by a rule), and a display MAY be for the house or for one person. | P1 | FIND.5a · ruling of 2026-12-29 |
+| RQ-FIND-18 | On display MUST show titles chosen by saved queries that draw from the catalog. A query MAY be fixed (titles named one by one, or a list) or dynamic (the newest, or films by a rule), and a display MAY be for the house or for one person. One for a person MUST be shown to that person only, on a device where they are signed in themselves. | P1 | FIND.5a · ruling of 2026-12-29 |
 | RQ-FIND-19 | Displays MUST stand in tabs, and all of it MUST be configurable in the app: the tabs and their order, each display's name, query, titles, dates and turn. A display or a tab MAY be up for a season only. One with nothing to show for the person looking MUST be left out, and On display MUST leave the menu when nothing is up. | P1 | FIND.5a · ruling of 2026-12-29 |
 | RQ-FIND-20 | A cover MUST be shown whole, never cropped. Its shape MUST be one of three (tall, wide, square), taken from what the item is and never from measuring the picture. Covers stacked together MUST share one frame size. | P1 | FIND.1a, FIND.5a · ruling of 2026-12-29 |
 
@@ -411,19 +411,26 @@ These replace what this document and [`media-app.md`](./media-app.md) said befor
 | Aim | One destination in the top bar, which stays until it is changed. A row's play is an icon and does not repeat the device (the ruling of 2026-12-01 stands). | PR-1, RQ-FIND-09, RQ-PLACE-01 to 03 |
 | Menu | Today, On display, Catalog, Devices, History, and Search on the phone. The gear never takes a row of its own. | §2, RQ-FIND-01 |
 | Devices | "Play something on" stays. Status is muted text under the name, the name opens the device's page, and the magnifier opens the one search with the device filled in. | RQ-HOUSE-03 |
-| On display | Queries that draw from the catalog, for the house and for a person, fixed and dynamic, with seasons, hidden when empty, in tabs, all configurable. | RQ-FIND-18, RQ-FIND-19 |
+| On display | Queries that draw from the catalog, for the house and for a person, fixed and dynamic, with seasons, hidden when empty, in tabs, all configurable. | RQ-FIND-18, RQ-FIND-19; what is only for one person, §10.2 |
 | Covers | Whole, never cropped. Three shapes by what the item is, without measuring. One frame size where they are stacked. | RQ-FIND-20 |
 | Status | One rule. "Ready" is never said of a device that has not been heard from. | PR-10, RQ-PLACE-06 |
 | Volume | Unknown is drawn apart from zero. | RQ-STEER-09 |
 | Addresses | Real paths under `/library`. Both old forms are read for ever. | RQ-RELY-16 |
 | Games | A type of their own. Who may send one, load a save and stop it. | §2, RQ-PLACE-15 to 18, RQ-STEER-23 |
 
-Not built yet: a display for one person. The displays are the household's, and a person sees those that their content
-limits leave something of.
-
 ### 10.2 Decided by the builders, not yet confirmed by the owner
 
 What the code does on 2026-12-30.
+
+**Displays for one person.** Someone signed in on a device of their own can make displays and tabs "Only for me".
+
+- Nobody else is told of them: no other member, no administrator, and no parent of a child's.
+- They stand behind the household's displays on a tab, and a tab of their own behind the household's tabs.
+- They are left out where the server does not know from the sign-in itself who is there, such as on a shared screen.
+  There Arrange and Put on display do not offer them either.
+- Whether a display or tab is for everyone or for one person is chosen when it is made and does not change.
+- When the household tab one stands on is removed, hidden or out of season, it is not shown. Its owner finds it in
+  Arrange under "Not on a tab now".
 
 **Row actions on touch.** A row in the search shows its ▶ and ⋯. A title's row in the Catalog shows neither: a tap opens
 the item's page, which has every action, and a long press opens the menu. If the title is on a device, that and its Pause
