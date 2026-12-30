@@ -24,7 +24,7 @@ export function LibraryGroups({ groups, renderRow, shape = false }) {
         <div key={column[0].key} className="browse-column">
           {column.map((group) => (
             <section key={group.key} className="browse-group" aria-label={group.label ?? undefined} data-testid={named(`browse-group-${group.key}`)}>
-              {group.label && <Text component="h3" className="browse-group-title">{group.label}</Text>}
+              {group.label && <Text component="h2" className="browse-group-title">{group.label}</Text>}
               <ul className="browse-list browse-group-list">
                 {group.items.map((row, at) => renderRow(row, { lead: row === group.lead, at }))}
               </ul>

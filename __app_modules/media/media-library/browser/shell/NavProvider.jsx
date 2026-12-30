@@ -61,13 +61,14 @@ function areaOf(stack) {
 const VIEW_TITLES = Object.freeze({
   today: AREA_LABEL.today, displays: AREA_LABEL.display, history: AREA_LABEL.history, devices: AREA_LABEL.devices, 'now-playing': 'Now playing',
   arrange: 'Arrange', 'house-devices': 'Rename or remove devices', 'started-by-itself': 'What started by itself',
+  'not-found': 'Not in the Library',
 });
 
-/** A page's title, for the Back button of the page opened from it. "Back" while nobody has said it. */
+/** A page's title, for the window and the Back button of the page opened from it. Null while nobody has said it. */
 function placeTitle({ view, params }) {
   if (params?.label) return params.label;
   if (view === 'catalog' && !params?.path && !params?.shelf) return AREA_LABEL.catalog;
-  return VIEW_TITLES[view] ?? 'Back';
+  return VIEW_TITLES[view] ?? null;
 }
 
 const isPage = (entry) => Object.hasOwn(AREA_FOR_VIEW, entry?.view ?? '');
@@ -354,10 +355,11 @@ export function NavProvider({ children }) {
   const current = stack[stack.length - 1];
   const area = areaOf(stack);
   const previous = stack.at(-2);
-  const backDestination = previous ? placeTitle(previous) : isTopOf(area, current) ? null : AREA_LABEL[area];
+  const backDestination = previous ? placeTitle(previous) ?? 'Back' : isTopOf(area, current) ? null : AREA_LABEL[area];
+  const pageName = placeTitle(current);
   const value = useMemo(
-    () => ({ view: current.view, params: current.params, depth: stack.length, area, arrival, backDestination, push, goToArea, pop, replace, nameEntry, leaveOverlayEntry }),
-    [current, stack.length, area, arrival, backDestination, push, goToArea, pop, replace, nameEntry, leaveOverlayEntry]
+    () => ({ view: current.view, params: current.params, depth: stack.length, area, arrival, pageName, backDestination, push, goToArea, pop, replace, nameEntry, leaveOverlayEntry }),
+    [current, stack.length, area, arrival, pageName, backDestination, push, goToArea, pop, replace, nameEntry, leaveOverlayEntry]
   );
 
   return <NavContext.Provider value={value}>{children}</NavContext.Provider>;

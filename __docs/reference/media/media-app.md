@@ -3743,7 +3743,11 @@ NF-A11Y, NF-DEV):
 - **Large text.** At 200 % text nothing is clipped or overlapped: the dock
   grows taller (on a phone still one row, the brand and the device's name on
   two lines each), the seek bar keeps its track and puts a reason on its own
-  line, the handle's controls stay on screen.
+  line, the handle's controls stay on screen. History shows every name whole, and the page of an item
+  puts its art small beside the title and the rest across the page once the words have no room beside it.
+- **Page names.** The window's title starts with the page's name ("Movies · Dayside Library"), also after Back
+  (`shell/PageName.jsx`), and a change of page is said once to a screen reader.
+- **Contrast.** Facts on a row are at least 4.5:1, also on a row that is raised or stepped back.
 - **Reduced motion.** Under `prefers-reduced-motion` the shell, menus, dialogs
   and the search dropdown stop animating (spinners keep turning).
 - **Contrast** of text and confirmations is at least 4.5:1; the aim line is

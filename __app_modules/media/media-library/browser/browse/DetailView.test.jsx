@@ -898,7 +898,7 @@ describe('DetailView of something to read', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Other ways to read' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Read here' }));
     expect(readOn.choseHere).toHaveBeenCalled();
-    expect(navPush).toHaveBeenCalledWith('read', { contentId: 'komga:b' });
+    expect(navPush).toHaveBeenCalledWith('read', expect.objectContaining({ contentId: 'komga:b' }));
   });
   it('Read asks where while the chosen device is not known, and Read here is under its arrow', () => {
     readOn = { elsewhere: false, asks: true, label: 'Read on…', send: vi.fn(), choseHere: vi.fn() };
@@ -920,7 +920,7 @@ describe('DetailView of something to read', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Another screen…' }));
     expect(screen.getByTestId('picker-open')).toHaveAttribute('data-kind', 'playOn');
     fireEvent.click(screen.getByTestId('detail-read'));
-    expect(navPush).toHaveBeenCalledWith('read', { contentId: 'komga:b' });
+    expect(navPush).toHaveBeenCalledWith('read', expect.objectContaining({ contentId: 'komga:b' }));
   });
   it('says which page a magazine was left at', async () => {
     contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged' };
@@ -933,7 +933,7 @@ describe('DetailView of something to read', () => {
     contentState.info = { title: 'A Novel', type: 'ebook', mediaType: 'document', format: 'readable_flow', metadata: { type: 'ebook', fileFormat: 'epub' } };
     show('abs:e');
     fireEvent.click(screen.getByTestId('detail-read'));
-    expect(navPush).toHaveBeenCalledWith('read', { contentId: 'abs:e' });
+    expect(navPush).toHaveBeenCalledWith('read', expect.objectContaining({ contentId: 'abs:e' }));
     expect(screen.queryByTestId('detail-play-now')).toBeNull();
   });
   it('an ebook in another kind of file says which, and has no Read', () => {

@@ -33,7 +33,7 @@ export function ReadActionRow({ item, contentId, entry = null, pendingResume = f
       <span className="detail-play-label-spare" aria-hidden="true">{label.startsWith(verb) ? label.replace(verb, resumeVerb) : label}</span>
     </span>
   );
-  const here = () => push('read', { contentId });
+  const here = () => push('read', { contentId, ...(item.title ? { label: item.title } : {}) });
   const choose = () => run('playOn', own);
   return (
     <>

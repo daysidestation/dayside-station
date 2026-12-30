@@ -3,8 +3,8 @@
 // WIDE_QUERY), in place below that. Layout only; colours from the --media-*
 // aliases. Three text sizes: the page and pane titles, names, and support
 // (times, where, counts), in three tones. A sitting's row is at least 44px
-// tall, and so is every pressable line on a phone. Names and support lines wrap
-// to two lines rather than cut.
+// tall, and so is every pressable line on a phone. Names are shown whole;
+// support lines keep to two lines.
 .history-view {
   --history-time-w: 4.5rem;
   --history-support: 0.875rem;
@@ -187,15 +187,15 @@
     min-width: 0;
   }
 
+  // A name is never cut, however large the letters. A support line keeps to two lines.
   .history-name,
   .history-item-name,
+  .history-meta { display: block; overflow-wrap: anywhere; text-wrap: pretty; }
   .history-meta {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
-    overflow-wrap: anywhere;
-    text-wrap: pretty;
   }
 
   .history-name {
@@ -314,6 +314,13 @@
     .history-item-name { flex: 0 1 auto; }
     .history-meta { flex: 1 1 0; }
     .history-time { flex: 0 0 auto; }
+  }
+
+  // In letters so large that a line holds a word or two, a track's name goes on to the next.
+  .history-item { container-type: inline-size; }
+  @container (max-width: 17.9rem) {
+    .history-item-main .history-text.history-text { flex-direction: column; align-items: stretch; gap: 0; }
+    .history-item-main .history-item-name.history-item-name { white-space: normal; }
   }
 
   // Under a long sitting's eight items: on to the next eight ("9–16 of 35 songs"), back
@@ -441,8 +448,8 @@
 // lighter grey name beside a cover of the same size.
 // Times and support lines are the dimmest tone. The name has the row's full
 // width; the support line ends in the time the sitting started, and when it
-// ended is in the opened sitting, where each item has its own time. A closed
-// row's name keeps to two lines; the open one shows it whole.
+// ended is in the opened sitting, where each item has its own time.
+// Every name is shown whole.
 @media (max-width: 767px) {
   .history-view {
     --history-time-w: 4rem;
@@ -473,7 +480,6 @@
     }
 
     .history-sitting[data-size='minor'] .history-sitting-main { padding: 3px 0; min-height: 44px; }
-    .history-sitting[data-open='true'] .history-name { display: block; }
     .history-actions { gap: var(--mantine-spacing-sm); }
 
     // The open sitting's ground reaches past the row's edges, so its picture keeps the list's left edge.
@@ -493,7 +499,6 @@
     .history-item-main { gap: var(--mantine-spacing-sm); padding: 4px 0; }
     .history-set { --art-size: 36px; }
     .history-item-thumb { margin: 0; }
-    .history-item-name,
     .history-item .history-meta { -webkit-line-clamp: 1; }
 
     // A track list's numbers stand in the picture column, under the sitting's cover,
