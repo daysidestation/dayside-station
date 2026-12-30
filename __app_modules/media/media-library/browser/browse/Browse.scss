@@ -870,3 +870,13 @@ $support: 0.82;
     .detail-preview-toggle { align-self: stretch; }
   }
 }
+
+// A line over a shelf that is not all there.
+.browse-incomplete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--media-muted);
+  font-size: 0.9375rem;
+}

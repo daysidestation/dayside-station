@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useUrlCommand } from "./useUrlCommand.js";
+import { setSessionUser } from '@/lib/auth.js';
 import { createLocalSessionController } from '../session/LocalSessionController.js';
 
 // A deep link is a play picked by following it.
@@ -14,8 +15,13 @@ function follow(controller, address, state = null, { recordLocal, ...options } =
 }
 
 function makeController() {
+  const heard = new Set();
+  let snapshot = { state: 'idle', currentItem: null, queue: { items: [] } };
   return {
-    snapshot: { state: 'idle', currentItem: null },
+    getSnapshot: () => snapshot,
+    subscribe: (fn) => { heard.add(fn); return () => heard.delete(fn); },
+    /** What the player says next. */
+    tell: (next) => { snapshot = { queue: { items: [] }, ...next }; for (const fn of [...heard]) fn(snapshot); },
     queue: { playNow: vi.fn(), add: vi.fn() },
     config: { setShuffle: vi.fn(), setShader: vi.fn(), setVolume: vi.fn() },
   };
@@ -66,66 +72,90 @@ describe('useUrlCommand', () => {
     expect(location.search).toBe('');
   });
 
-  describe('on a phone that is signed out', () => {
+  describe('refused because the phone is not signed in', () => {
     const signInNeeded = () => window.dispatchEvent(new Event('dayside:phone-sign-in-needed'));
-    const reload = (controller) => renderHook(() => useUrlCommand(controller));
     const PLAY = [{ contentId: 'plex:1', maxResolution: '720', playContext: LINK }, { clearRest: true }];
-    beforeEach(() => { sessionStorage.clear(); vi.useFakeTimers({ toFake: ['Date'] }); });
-    afterEach(() => vi.useRealTimers());
+    const as = (sub) => setSessionUser(sub ? { sub } : null);
+    beforeEach(() => { sessionStorage.clear(); as(null); vi.useFakeTimers({ toFake: ['Date'] }); });
+    afterEach(() => { as(null); vi.useRealTimers(); });
 
-    /** The link was followed, the server asked for a sign-in, and the page went away. */
-    const refused = () => {
-      const { unmount } = follow(makeController(), '?play=plex:1&maxResolution=720');
-      signInNeeded();
+    /** The link was followed; `then` is what happens before the page goes away. */
+    const leave = (then) => {
+      const ctl = makeController();
+      const { unmount } = follow(ctl, '?play=plex:1&maxResolution=720');
+      then(ctl);
       unmount();
       window.history.replaceState({ mediaNavStack: [{ view: 'today', params: {} }] }, '', '/library');
     };
+    /** The page loaded again, with this person signed in: what it played. */
+    const again = (sub) => {
+      as(sub);
+      const ctl = makeController();
+      renderHook(() => useUrlCommand(ctl)).unmount();
+      return ctl.queue.playNow.mock.calls;
+    };
 
-    it('runs over the reload the sign-in makes, and never again', () => {
-      refused();
-      const after = makeController();
-      const { unmount } = reload(after);
-      expect(after.queue.playNow).toHaveBeenCalledExactlyOnceWith(...PLAY);
-      // Refused once more: it was kept once already.
-      signInNeeded();
-      unmount();
-      const later = makeController();
-      reload(later);
-      expect(later.queue.playNow).not.toHaveBeenCalled();
+    it('runs after the sign-in, once', () => {
+      leave(signInNeeded);
+      expect(again('ada')).toEqual([PLAY]);
+      expect(again('ada')).toEqual([]);
     });
 
-    it('is given up after a few minutes', () => {
-      refused();
+    it('waits while nobody has signed in yet, and is given up after a few minutes', () => {
+      leave(signInNeeded);
+      expect(again(null)).toEqual([]);
+      expect(again('ada')).toEqual([PLAY]);
+      leave(signInNeeded);
       vi.advanceTimersByTime(6 * 60_000);
-      const after = makeController();
-      reload(after);
-      expect(after.queue.playNow).not.toHaveBeenCalled();
+      expect(again('ada')).toEqual([]);
       expect(sessionStorage.length).toBe(0);
     });
 
-    it('is not kept when the sign-in ran out long after it played, nor when nobody asked for one', () => {
-      const { unmount } = follow(makeController(), '?play=plex:1');
-      vi.advanceTimersByTime(6 * 60_000);
+    it('is not kept once it started', () => {
+      leave((ctl) => { ctl.tell({ state: 'loading', currentItem: { contentId: 'plex:1' } }); ctl.tell({ state: 'playing', currentItem: { contentId: 'plex:1' } }); signInNeeded(); });
+      expect(again('ada')).toEqual([]);
+    });
+
+    it.each([
+      ['stopped', { state: 'idle', currentItem: null }],
+      ['replaced by something else', { state: 'loading', currentItem: { contentId: 'plex:2' } }],
+      ['given up for another reason', { state: 'error', currentItem: { contentId: 'plex:1' } }],
+    ])('is not kept once it was %s', (_how, snapshot) => {
+      leave((ctl) => { ctl.tell({ state: 'loading', currentItem: { contentId: 'plex:1' } }); ctl.tell(snapshot); signInNeeded(); });
+      expect(again('ada')).toEqual([]);
+    });
+
+    it('one that only adds to the queue is done when it is in it', () => {
+      const ctl = makeController();
+      const { unmount } = follow(ctl, '?queue=plex:7');
+      ctl.tell({ state: 'idle', currentItem: null, queue: { items: [{ contentId: 'plex:7' }] } });
       signInNeeded();
       unmount();
-      window.history.replaceState(null, '', '/library');
-      const after = makeController();
-      const next = reload(after);
-      next.unmount();
-      follow(makeController(), '?play=plex:1').unmount();
-      window.history.replaceState(null, '', '/library');
-      reload(after);
-      expect(after.queue.playNow).not.toHaveBeenCalled();
+      expect(sessionStorage.length).toBe(0);
+    });
+
+    it('goes to the person whose sign-in ran out, and to nobody else, then or later', () => {
+      as('ada');
+      leave(signInNeeded);
+      expect(again('ada')).toEqual([PLAY]);
+      as('ada');
+      leave(signInNeeded);
+      expect(again('bob')).toEqual([]);
+      expect(again('ada')).toEqual([]);
+    });
+
+    it('is not kept when nobody asked for a sign-in', () => {
+      leave(() => {});
+      expect(again('ada')).toEqual([]);
     });
 
     it('gives way to a link followed since', () => {
-      refused();
-      const after = makeController();
-      follow(after, '?play=plex:2').unmount();
-      expect(after.queue.playNow).toHaveBeenCalledExactlyOnceWith({ contentId: 'plex:2', playContext: LINK }, { clearRest: true });
+      leave(signInNeeded);
+      const ctl = makeController();
+      follow(ctl, '?play=plex:2').unmount();
+      expect(ctl.queue.playNow).toHaveBeenCalledExactlyOnceWith({ contentId: 'plex:2', playContext: LINK }, { clearRest: true });
       window.history.replaceState(null, '', '/library');
-      reload(after);
-      expect(after.queue.playNow).toHaveBeenCalledTimes(1);
+      expect(again('ada')).toEqual([]);
     });
   });
 

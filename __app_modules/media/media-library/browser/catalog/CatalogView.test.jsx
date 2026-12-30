@@ -109,9 +109,12 @@ describe('the Catalog while it waits', () => {
     DaysideAPI.mockRejectedValue(new Error('down'));
     show();
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the catalog');
+    // The household's own list needs none of the shelves.
+    expect(screen.getByTestId('catalog-shelf-favourites')).toBeVisible();
     DaysideAPI.mockResolvedValue(OVERVIEW);
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByTestId('catalog-shelf-movies')).toBeInTheDocument();
+    expect(screen.getAllByTestId('catalog-shelf-favourites')).toHaveLength(1);
   });
 
   describe('on a later visit', () => {

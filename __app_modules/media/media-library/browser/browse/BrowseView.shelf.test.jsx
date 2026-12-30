@@ -3,7 +3,7 @@
 // address with a library's section number in it, which ends at the shelf.
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { Canvas } from '../shell/Canvas.jsx';
 import { NavProvider } from '../shell/NavProvider.jsx';
@@ -54,6 +54,32 @@ function open(address) {
 const path = () => window.location.pathname;
 
 describe('a shelf', () => {
+  const MIXED = { key: 'mixed', title: 'Mixed', word: null, kind: null, from: ['plex:7', 'plex:8'] };
+  const mixed = (items, unavailable) => ({ items, total: items.length, shelf: MIXED, unavailable });
+
+  it('that could not be read says so and never that it is empty, with Retry', async () => {
+    answers['api/v1/library/shelf/mixed?take=50'] = mixed([], ['plex:7', 'plex:8']);
+    open('/library/catalog/mixed');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load this list');
+    expect(screen.queryByTestId('browse-empty')).toBeNull();
+    expect(screen.getByTestId('browse-page-title')).toHaveTextContent('Mixed');
+    answers['api/v1/library/shelf/mixed?take=50'] = mixed([film(1)], []);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Film 1')).toBeInTheDocument();
+  });
+
+  it('with a source missing shows the rest and says that something is missing, with Retry', async () => {
+    answers['api/v1/library/shelf/mixed?take=50'] = mixed([film(1)], ['plex:8']);
+    open('/library/catalog/mixed');
+    expect(await screen.findByText('Film 1')).toBeInTheDocument();
+    const notice = screen.getByTestId('browse-incomplete');
+    expect(notice).toHaveTextContent('Part of this shelf couldn’t be read');
+    answers['api/v1/library/shelf/mixed?take=50'] = mixed([film(1), film(2)], []);
+    fireEvent.click(within(notice).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Film 2')).toBeInTheDocument();
+    expect(screen.queryByTestId('browse-incomplete')).toBeNull();
+  });
+
   it('opens by its key: its name, the way back to the Catalog, and what the server puts first', async () => {
     open('/library/catalog/movies');
     expect(await screen.findByTestId('browse-page-title')).toHaveTextContent('Movies');

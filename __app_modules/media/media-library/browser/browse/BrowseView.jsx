@@ -296,7 +296,7 @@ function BrowsePage({
   const shelfTile = shelf ? shelfByKey(knownShelf(OVERVIEW_URL), shelf) : null;
   const panels = shelfFacts?.panels ?? NO_ITEMS;
   const openPanel = (list.shelf ? list.panel : null) ?? panel ?? shelfFacts?.panel ?? null;
-  const { items: rawItems, total, loading, error, loadingMore = false, appendError, loadMore, reload, answered } = list;
+  const { items: rawItems, total, loading, error, loadingMore = false, appendError, loadMore, reload, answered, incomplete } = list;
   const items = useMemo(() => {
     // A shelf's rows are in the order the server chose for it.
     const rows = shelf ? rawItems : dedupeSourceRows(naturalBrowseOrder(rawItems));
@@ -841,6 +841,13 @@ function BrowsePage({
 
       {!loading && !error && items.length === 0 && (
         <StateMessage state="empty" data-testid="browse-empty" className="browse-empty" title="Nothing here yet" />
+      )}
+
+      {incomplete && (
+        <div className="browse-incomplete" role="status" data-testid="browse-incomplete">
+          <span>Part of this shelf couldn’t be read</span>
+          <Button density="compact" variant="secondary" onClick={retry}>Retry</Button>
+        </div>
       )}
 
       {(loading || error) && (

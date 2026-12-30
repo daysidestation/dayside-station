@@ -966,8 +966,8 @@ a phone) says how to keep something: **Keeping something on <phone>**, three
 numbered steps (choose it from an item's menu; the phone picks it up, at once
 when the app is open and within 15 minutes when it is closed; it downloads and
 shows here), and **Music and books in the library**, the library's music and
-book areas from the search scopes (`browse/findAreas.js`), each opening in
-Catalog or the search narrowed to it, then **Browse the catalog**; on a phone
+book shelves of the Catalog (`house/PhoneKeepsView.jsx`), each opening on its
+own page, then **Browse the catalog**; on a phone
 the areas are words on a line or two, and a phone that lists something says
 the how-to in two sentences instead of three steps (the list above shows the
 rest). While there is nothing to list (the first read, a phone never seen,
@@ -2169,10 +2169,10 @@ Paths are under `B/` unless they start elsewhere.
 - Presence: a shelf whose size the server could not say has no number; it never reads 0.
 - Length: a long name is cut with an ellipsis; the count keeps its room.
 - Count: every shelf is drawn, with no paging; a kind with none has no heading.
-- Outcome: loading holds the page itself (`CatalogShape`): headings, rows and counts by the classes of the real ones. A failure keeps that space with Retry.
+- Outcome: loading holds the page itself (`CatalogShape`): headings, rows and counts by the classes of the real ones. A failure keeps that space with Retry, and Favourites stays under it.
 - Later visits: the browser keeps the last answer (`browse/shelfSummaries.js`, `localStorage`) and draws it at once while it reads again. A failed refresh leaves it with "Couldn't refresh the catalog" and Retry; it belongs to the person who was signed in, so a sign-out, another person, or a 401 or 403 removes it before anything is drawn.
 - Input: each row is a button; nothing plays and nothing is sent.
-- Viewer, E4: the shelves are the household's, whatever the viewer may open.
+- Viewer: a person with content limits gets no count, and no name of a shelf with nothing they may see (library.md).
 
 **Catalog · library listing** (`browse/BrowseView.jsx`)
 - Art shape: each list is an `ArtCollection`, one frame for all its rows; a page that loads more keeps the frame it began with (`hold`).
@@ -3809,8 +3809,9 @@ Rules of the navigation model:
   `shader`, `volume`) say what to do there. Neither writes over the other.
 - A play in an address runs **once** and leaves the address, so a reload, Back or
   the address passed on never plays it again; following the link again does. One that cannot
-  run says so in the outcome tray. When the phone app turns out to be signed out, the play is kept
-  over the reload the sign-in makes: once, and for at most five minutes. Unknown parameters are ignored and logged, and stay.
+  run says so in the outcome tray. When the phone app turns out to be signed out
+  before the play has started, it is kept for the next sign-in: once, for at most five minutes, and only
+  for the person whose sign-in ran out when there was one. Unknown parameters are ignored and logged, and stay.
 - Remote-dispatch parameters (e.g. `device=`) are deliberately **not** part of
   the URL contract; external remote dispatch uses the Device API.
 - `/media/channels/*` belongs to the separate livestream-admin app.

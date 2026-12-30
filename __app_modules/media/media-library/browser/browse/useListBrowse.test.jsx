@@ -101,6 +101,18 @@ describe('useListBrowse', () => {
     expect(result.current.items).toEqual([]);
   });
 
+  it('says which sources of a shelf did not answer; with none of them left it is a failed read, not an empty shelf', async () => {
+    apiMock.mockResolvedValueOnce({ items: [{ id: '1' }], total: 1, shelf: { key: 'films' }, unavailable: ['plex:7'] });
+    const some = renderHook(() => useListBrowse('', { shelf: 'films' }));
+    await waitFor(() => expect(some.result.current.items).toHaveLength(1));
+    expect(some.result.current).toMatchObject({ incomplete: true, error: null });
+    apiMock.mockResolvedValueOnce({ items: [], total: 0, shelf: { key: 'films' }, unavailable: ['plex:7'] });
+    const none = renderHook(() => useListBrowse('', { shelf: 'films' }));
+    await waitFor(() => expect(none.result.current.loading).toBe(false));
+    expect(none.result.current.error).toBeTruthy();
+    expect(none.result.current).toMatchObject({ answered: false, incomplete: false, shelf: { key: 'films' } });
+  });
+
   it('does not append an old path page after navigation', async () => {
     const oldPageTwo = deferred();
     const newPageOne = deferred();

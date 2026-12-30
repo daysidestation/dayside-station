@@ -11,7 +11,8 @@
  *
  * What is kept is the household's, read without anyone's content limits; what an
  * answer takes from it is checked for the caller first (`callerContent`). A caller
- * with limits is told no shelf count: it would say how much is hidden.
+ * with limits is told no shelf count: it would say how much is hidden. Nor are they told of
+ * a shelf with nothing on it they may see, or one that could not be checked.
  *
  * @module content-catalog/application/LibraryService
  */
@@ -82,6 +83,7 @@ export class LibraryService {
   #roots = new Map();
   #merged = new Map();
   #panels = new Map();
+  #wholes = new Map();
   #warnedConfig = null;
 
   /**
@@ -175,7 +177,7 @@ export class LibraryService {
     // A readable library can hold thousands: its first page has the covers and the count.
     if ((recent || localId.startsWith('lib:')) && typeof this.#catalog.getListPage === 'function') {
       const page = await this.#catalog.getListPage(resolution, ref, { skip: 0, take: COVERS_KEPT });
-      if (page) return { items: page.items.filter(thumbOf), count: Number.isInteger(page.total) ? page.total : null };
+      if (page) return { first: page.items, items: page.items.filter(thumbOf), count: Number.isInteger(page.total) ? page.total : null };
     }
     const items = listItems(await this.#catalog.getList(resolution, ref));
     // Reuse the full cover probe. A directory of books opens the text browser
@@ -183,7 +185,7 @@ export class LibraryService {
     const books = id === 'readalong:poetry' && items.length > 0
       && items.every(item => item?.itemType === 'container' && poemBook(item.id));
     const opens = books ? (items.length === 1 ? poemBook(items[0].id) : 'text:poem') : null;
-    return { items: items.filter(thumbOf).slice(0, COVERS_KEPT), only: books && items.length === 1 ? items[0] : null, count: items.length, opens };
+    return { first: items.slice(0, COVERS_KEPT), items: items.filter(thumbOf).slice(0, COVERS_KEPT), only: books && items.length === 1 ? items[0] : null, count: items.length, opens };
   }
 
   /** A shelf's covers (newest first, taken in turn from each source) and its size. */
@@ -192,6 +194,32 @@ export class LibraryService {
     const covers = pickCovers(await Promise.all(items.map(async (list) => (await this.#allowed(list)).map(thumbOf))));
     if (!this.#callerContent.limited()) return { covers, count, opens };
     return { covers, count: null, opens: only && !(await this.#allowed([only])).length ? null : opens };
+  }
+
+  /**
+   * Whether the current caller may be told of a configured shelf: there is something on it they may see,
+   * by the check its contents get. One that cannot be checked is not told either. No limits, always.
+   */
+  async #mayName(shelf) {
+    if (!this.#callerContent.limited()) return true;
+    const { first } = await this.#probed(shelf);
+    if ((await this.#allowed(first.flatMap((items) => items ?? []))).length) return true;
+    // Nothing among the first ones: what a longer source holds behind them is read whole, once for everyone.
+    for (const [i, id] of shelf.from.entries()) {
+      if (first[i]?.length !== COVERS_KEPT) continue;
+      const all = await this.#cached(this.#wholes, id, this.#ttl.coversMs, async () => {
+        try {
+          const { source, localId } = sourceAddress(id);
+          return { ok: true, value: listItems(await this.#bounded(
+            () => this.#catalog.getList(this.#resolve(source, localId), `${source}:${localId}`), this.#timeouts.shelfMs, `library whole ${id}`)) };
+        } catch (error) {
+          this.#logger.warn?.('library.source_failed', { shelf: shelf.key, id, error: error?.message, code: error?.code ?? null });
+          return { ok: false, value: [] };
+        }
+      });
+      if ((await this.#allowed(all)).length) return true;
+    }
+    return false;
   }
 
   #probed(shelf) {
@@ -210,7 +238,7 @@ export class LibraryService {
         ? results.reduce((sum, r) => sum + r.count, 0) : null;
       const opens = results.length === 1 ? results[0]?.opens : null;
       const only = results.length === 1 ? results[0]?.only ?? null : null;
-      return { ok, value: { items: ok ? results.map((r) => r.items) : [], count, opens, only } };
+      return { ok, value: { items: ok ? results.map((r) => r.items) : [], first: results.map((r) => r?.first ?? null), count, opens, only } };
     });
   }
 
@@ -272,10 +300,10 @@ export class LibraryService {
     const opensHere = (shelf) => surface !== 'phone' || !shelf.from.every((id) => id.startsWith('komga:'));
     const groups = [...library.groups, ...(others.length ? [{ title: OTHER_GROUP_TITLE, shelves: others }] : [])]
       .map((group) => ({ ...group, shelves: group.shelves.filter(opensHere) })).filter((group) => group.shelves.length);
-    const answered = await Promise.all(groups.map(async (group) => ({
+    const answered = (await Promise.all(groups.map(async (group) => ({
       title: group.title,
-      shelves: await Promise.all(group.shelves.map((shelf) => this.#tile(shelf))),
-    })));
+      shelves: (await Promise.all(group.shelves.map(async (shelf) => ((await this.#mayName(shelf)) ? this.#tile(shelf) : null)))).filter(Boolean),
+    })))).filter((group) => group.shelves.length);
     this.#logger.info?.('library.overview', {
       surface, groups: answered.length, shelves: answered.reduce((n, g) => n + g.shelves.length, 0), other: others.length,
     });

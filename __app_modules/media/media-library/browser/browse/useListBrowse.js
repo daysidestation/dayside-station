@@ -8,12 +8,25 @@ import { buildPath, shelfUrl } from "./browsePath.js";
 /** What a shelf says of itself beside its rows: what it is, its panels and the one these rows are. */
 const shelfFacts = ({ shelf = null, panels = null, panel = null } = {}) => ({ shelf, panels, panel });
 
+/**
+ * A first answer as a page. A shelf names the sources that did not answer (`unavailable`): the page is
+ * then `incomplete`, and with nothing from the others either it is a failed read, never an empty shelf.
+ */
+function firstPage(res, items) {
+  const missing = res?.unavailable?.length > 0;
+  return {
+    items, total: typeof res?.total === 'number' ? res.total : 0, ...shelfFacts(res ?? undefined),
+    incomplete: missing && items.length > 0,
+    ...(missing && !items.length ? { error: Object.assign(new Error('No source of this shelf answered'), { transient: true }) } : {}),
+  };
+}
+
 /** A first page a prefetch (browse/prefetchBrowse.js) already holds, fresh. */
 function warmPage(url, attempt) {
   if (attempt !== 0 || !isApiResourceFresh(url)) return null;
   const res = peekApiResource(url);
   if (!res) return null;
-  return { url, attempt, items: Array.isArray(res.items) ? res.items : EMPTY_ITEMS, total: typeof res.total === 'number' ? res.total : 0, ...shelfFacts(res), warm: true };
+  return { url, attempt, ...firstPage(res, Array.isArray(res.items) ? res.items : EMPTY_ITEMS), warm: true };
 }
 
 // A Back restore re-fetches every row the person had scrolled through in one
@@ -71,7 +84,9 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
         more = next?.items?.length > 0;
         if (more) items = items.concat(next.items);
       }
-      setResult({ url: initialUrl, attempt, items, total, ...shelfFacts(res) });
+      const first = firstPage(res, items);
+      if (first.error) mediaLog.loadFailed({ surface: 'browse', path: shelf ?? path, error: first.error.message });
+      setResult({ url: initialUrl, attempt, ...first });
     } catch (err) {
       if (!isCurrent()) return;
       mediaLog.loadFailed({ surface: 'browse', path: shelf ?? path, error: err?.message });
@@ -108,7 +123,7 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   return {
-    items, total, loading: !page, error, answered: Boolean(page) && !error,
+    items, total, loading: !page, error, answered: Boolean(page) && !error, incomplete: page?.incomplete === true,
     loadingMore: Boolean(activeAppend?.loading), appendError: activeAppend?.error ?? null,
     loadMore, reload, ...shelfFacts(page ?? undefined),
   };

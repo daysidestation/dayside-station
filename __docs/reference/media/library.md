@@ -163,7 +163,8 @@ Other are kept for ten minutes.
 What is kept is the household's, read without anyone's content limits. Each answer has
 only what its caller may see (`createCallerContent`, see
 [content sources](../content/content-sources.md)): covers, panels, items and the Other
-libraries. A caller with limits gets no `count` on a tile and `null` on the `all` panel,
+libraries. They are not told of a shelf with nothing on it they may see, nor of one that could
+not be checked, and a group with none left is left out. A caller with limits gets no `count` on a tile and `null` on the `all` panel,
 since the household's count would say how much is hidden.
 
 ## `GET /api/v1/library/shelf/<key>?panel=&page=&take=`
@@ -266,7 +267,9 @@ in number order, each song carrying its number as `itemIndex`.
 
 `unavailable` names the sources that failed or timed out (8 s each); it is left
 out when every source answered. A one-source shelf whose source fails answers
-this merged form with no items and `unavailable: [<id>]`.
+this merged form with no items and `unavailable: [<id>]`. The page of the shelf then
+says that it couldn't be read, never that it is empty; with only some sources
+missing it shows the rest under "Part of this shelf couldn’t be read". Both have Retry.
 
 ## Logs
 

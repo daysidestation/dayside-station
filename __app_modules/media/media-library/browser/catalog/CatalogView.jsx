@@ -75,6 +75,18 @@ function CatalogShape() {
   );
 }
 
+function ShelfRow({ shelf, onOpen, onReach }) {
+  const Icon = shelf.Icon ?? iconOf(shelf);
+  return (
+    <PlainButton className="catalog-row" data-testid={`catalog-shelf-${shelf.key}`} data-catalog-key={shelf.key}
+      onClick={() => onOpen(shelf)} onPointerEnter={() => onReach(shelf)} onFocus={() => onReach(shelf)}>
+      <Icon size={20} stroke={1.6} aria-hidden />
+      <span className="catalog-row__name">{shelf.title}</span>
+      {Number.isInteger(shelf.count) && <>{' '}<span className="catalog-row__count">{shelf.count.toLocaleString('en-US')}</span></>}
+    </PlainButton>
+  );
+}
+
 function Page({ focusedId }) {
   const { push } = useNav();
   const overview = useShelfRows(OVERVIEW_URL);
@@ -112,24 +124,14 @@ function Page({ focusedId }) {
             <section key={title} className="catalog-group" aria-label={title}>
               <h3 className="catalog-group__title">{title}</h3>
               <ul>
-                {shelves.map((shelf) => {
-                  const Icon = shelf.Icon ?? iconOf(shelf);
-                  return (
-                    <li key={shelf.key}>
-                      <PlainButton className="catalog-row" data-testid={`catalog-shelf-${shelf.key}`} data-catalog-key={shelf.key}
-                        onClick={() => open(shelf)} onPointerEnter={() => reach(shelf)} onFocus={() => reach(shelf)}>
-                        <Icon size={20} stroke={1.6} aria-hidden />
-                        <span className="catalog-row__name">{shelf.title}</span>
-                        {Number.isInteger(shelf.count) && <>{' '}<span className="catalog-row__count">{shelf.count.toLocaleString('en-US')}</span></>}
-                      </PlainButton>
-                    </li>
-                  );
-                })}
+                {shelves.map((shelf) => <li key={shelf.key}><ShelfRow shelf={shelf} onOpen={open} onReach={reach} /></li>)}
               </ul>
             </section>
           ))}
         </Rows>
       </DataSlot>
+      {/* The household's own list needs none of the shelves: it stays when they cannot be read. */}
+      {overview.error && <div className="catalog-alone"><ShelfRow shelf={FAVOURITES} onOpen={open} onReach={reach} /></div>}
       <PlainButton className="catalog-row catalog-row--other" data-testid="catalog-other-sources" data-catalog-key={OTHER_SOURCES}
         onClick={() => go(OTHER_SOURCES, 'catalog', { path: OTHER_SOURCES_PATH, label: 'Other sources', breadcrumbs: UP })}>
         <span className="catalog-row__name">Other sources</span><IconChevronRight size={16} aria-hidden />
