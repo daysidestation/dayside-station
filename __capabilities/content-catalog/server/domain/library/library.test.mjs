@@ -145,6 +145,26 @@ describe('covers, sort and paging', () => {
     ]);
     expect(sorted.map((i) => i.id)).toEqual(['x:3', 'x:2', 'x:5', 'x:4', 'x:1']);
   });
+  it('reads each sort title once and breaks equivalent titles by ordinary id order', () => {
+    let reads = 0;
+    const item = (id, title) => ({
+      id,
+      get title() {
+        reads += 1;
+        return title;
+      },
+    });
+    const items = [item('x:2', 'The Café'), item('x:10', 'cafe'), item('x:3', 'An Atlas'), item('x:1', 'Éclair')];
+    const sorted = sortShelfItems(items);
+    expect(sorted.map((item) => item.id)).toEqual(['x:3', 'x:10', 'x:2', 'x:1']);
+    expect(reads).toBe(items.length);
+    expect(items.map((item) => item.id)).toEqual(['x:2', 'x:10', 'x:3', 'x:1']);
+  });
+  it('keeps equal entries in source order and missing entries last', () => {
+    const first = { id: 'same', title: 'The Road' };
+    const second = { id: 'same', title: 'Road' };
+    expect(sortShelfItems([undefined, first, second])).toEqual([first, second, undefined]);
+  });
   it('reads page from 1, or skip, and holds take to 200', () => {
     expect(shelfPage({})).toEqual({ skip: 0, take: 60, page: 1 });
     expect(shelfPage({ page: '3', take: '10' })).toEqual({ skip: 20, take: 10, page: 3 });

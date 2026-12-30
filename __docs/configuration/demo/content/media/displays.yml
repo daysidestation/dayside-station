@@ -10,6 +10,7 @@ tabs:
 displays:
   sampler:
     name: Start here
+    rows: 2
     note: Watch a film, sing along, hear a piano piece or read a poem
     items:
       - type: titles

@@ -1,13 +1,16 @@
 // artSource.mjs — resolves an `art` collection def into normalized candidates.
 // Scans media/img/art/<scope>/<work>/, reads metadata.yaml, classifies aspect,
-// applies the collection predicate. Each candidate exposes loadImage() → Jimp.
+// applies the collection predicate. loadImage() supplies a sample for matte color.
 import path from 'path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import yaml from 'js-yaml';
 import { Jimp } from 'jimp';
 import { isMember } from "../collections.mjs";
 import { getFileStatsAsync, readDirectoryAsync, readTextFromPathAsync, readBinaryFromPathAsync } from '#system/utils/FileIO.mjs';
 
 const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
+const run = promisify(execFile);
 
 // Normalize a raw metadata `crop` into { enabled, top, bottom, left, right } or null.
 // enabled defaults true when a crop object exists; margins are numbers or null.
@@ -31,7 +34,30 @@ const toInt = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : null)
 // Encode each path segment but keep the slashes between them.
 const encodeSegments = (rel) => rel.split('/').map(encodeURIComponent).join('/');
 
-export function createArtSource({ imgBasePath, logger = console }) {
+export function createArtSource({ imgBasePath, logger = console, exec = run }) {
+  // The matte needs only 1,024 pixels. Decode JPEGs at 1/8 resolution outside
+  // the event loop, then average down to a single raw frame.
+  async function loadColorImage({ localPath, folder }) {
+    if (!/\.jpe?g$/i.test(localPath)) return Jimp.read(localPath);
+    const frameBytes = 32 * 32 * 4;
+    try {
+      const { stdout } = await exec('ffmpeg', [
+        '-v', 'error', '-nostdin', '-protocol_whitelist', 'file',
+        '-threads', '1', '-lowres', '3', '-i', localPath,
+        '-filter_threads', '1', '-frames:v', '1', '-vf', 'scale=32:32:flags=area+full_chroma_int',
+        '-threads', '1', '-pix_fmt', 'rgba', '-f', 'rawvideo', 'pipe:1',
+      ], {
+        timeout: 6000, killSignal: 'SIGKILL', maxBuffer: frameBytes, encoding: 'buffer',
+        env: { PATH: process.env.PATH },
+      });
+      if (stdout.length !== frameBytes) throw new Error('Incomplete JPEG color sample');
+      return new Jimp({ width: 32, height: 32, data: stdout });
+    } catch (error) {
+      logger.warn?.('art.color.failed', { id: folder, error: error.killed ? 'timeout' : 'JPEG sampling failed' });
+      return null;
+    }
+  }
+
   // Scope-level scan cache: a collection resolves over one scope directory
   // (art/classic or art/<folder>), and the screensaver re-resolves on EVERY art
   // advance. Scanning 550 work folders (readdir + readMeta + findImageFile each)
@@ -188,7 +214,7 @@ export function createArtSource({ imgBasePath, logger = console }) {
         width: e.meta.width, height: e.meta.height, kind: e.kind,
         meta: projectMeta(e.meta),
         readBytes: () => readBinaryFromPathAsync(e.localPath),
-        loadImage: () => Jimp.read(e.localPath),
+        loadImage: () => loadColorImage(e),
       });
     }
     logger.info?.('art.source.resolved', { scope, key, count: out.length });
