@@ -293,6 +293,12 @@ function carriedEntry(record, open, removed) {
   return { ...baseEntry(atPlace(record, place)), ...(over ? { lastPlace: { playhead, duration, percent, finished, lastPlayed, playedOn } } : {}) };
 }
 
+/** Whether carry on has a row for it, taken as an episode: a place left open that `shows` (the row's own rules) keeps. */
+export function hasCarryOnRow(record, { removed = {}, shows = () => true } = {}) {
+  const open = keptSpotsOf(record, removed);
+  return open.length > 0 && shows({ ...carriedEntry(record, open, removed), type: 'episode' });
+}
+
 /**
  * Recently finished items that carry on has no row for: the starting points
  * for "next episode" (the application layer decides which are episodes, so
@@ -300,13 +306,9 @@ function carriedEntry(record, open, removed) {
  * its own row would show: `shows(entry)`, carry on's rules for that row.
  */
 export function finishedEpisodeCandidates(records, { removed = {}, limit = 8, shows = () => true } = {}) {
-  const hasRow = (record) => {
-    const open = keptSpotsOf(record, removed);
-    return open.length > 0 && shows({ ...carriedEntry(record, open, removed), type: 'episode' });
-  };
   return newestFirst(latestPerContent(records)
     .filter((r) => Number.isFinite(timestampEpoch(r.lastPlayed)))
-    .filter((r) => isSpotFinished(r) && !hasRow(r))
+    .filter((r) => isSpotFinished(r) && !hasCarryOnRow(r, { removed, shows }))
     .filter((r) => !isHiddenByRemoval(removed, r.contentId, r.lastPlayed)))
     .slice(0, Math.max(0, limit));
 }

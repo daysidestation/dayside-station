@@ -131,6 +131,15 @@ describe('carry on (FIND.10a, PLAY.4a)', () => {
     expect(await rows(watched('2026-09-30 18:00:00'))).toEqual([['plex:11', 'unfinished']]);
   });
 
+  it('a next episode with an old place of its own is still offered, one with a place that shows is its own row', async () => {
+    const rows = async (left) => (await build({ records: [
+      P('plex:11', { playhead: 1400, duration: 1400, lastPlayed: '2026-10-01 18:00:00', completedAt: '2026-10-01 18:00:00' }),
+      P('plex:12', { playhead: 700, duration: 1400, lastPlayed: left }),
+    ] }).service.carryOn({})).items.map((i) => [i.contentId, i.reason]);
+    expect(await rows('2023-10-01 18:00:00')).toEqual([['plex:12', 'next-episode']]);
+    expect(await rows('2026-09-30 18:00:00')).toEqual([['plex:12', 'unfinished']]);
+  });
+
   it('offers the next episode of a series, across a season boundary', async () => {
     const { service } = build({ records: [
       P('plex:11', { playhead: 1400, duration: 1400, lastPlayed: '2026-10-01 18:00:00', completedAt: '2026-10-01 18:00:00' }),

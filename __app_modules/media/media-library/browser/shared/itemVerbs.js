@@ -21,8 +21,11 @@ export const ITEM_VERBS = Object.freeze({
   photos: words('View', 'View', 'View', 'count', 'Show'),
   // A game keeps its own saves: there is no place to say.
   game: words('Play', 'Play', 'Play', null),
-  // A kind nobody has named yet is played, as everything was.
-  unknown: PLAY,
+  podcast: LISTEN,
+  // It goes on whether anyone listens or not.
+  radio: words('Listen', 'Listen', 'Listen to', null),
+  // A kind nobody has named yet is played, as everything was; its place could be minutes or pages, so none is said.
+  unknown: words('Play', 'Resume', 'Play', null),
 });
 
 const OF_TYPE = Object.freeze({
@@ -30,8 +33,14 @@ const OF_TYPE = Object.freeze({
   clip: 'clip', video: 'clip', course: 'course', track: 'music', album: 'music', artist: 'music', song: 'music',
   book: 'book', audiobook: 'book', author: 'book', chapter: 'book',
   poem: 'poems', talk: 'talks', conference: 'talks', hymn: 'hymns', scripture: 'scripture',
-  game: 'game', console: 'game',
+  game: 'game', console: 'game', podcast: 'podcast', radio: 'radio',
 });
+// A source that holds one kind of thing, for a row that came without its type.
+const OF_SOURCE = Object.freeze({
+  komga: 'reading', retroarch: 'game', scripture: 'scripture', talk: 'talks', hymn: 'hymns', primary: 'songs',
+  poem: 'poems', poetry: 'poems', podcast: 'podcast', audiobook: 'book', youtube: 'clip',
+});
+const OF_MEDIA = Object.freeze({ video: 'clip', audio: 'music' });
 const READ_TYPES = new Set(['issue', 'ebook', 'document', 'magazine', 'comic']);
 const PHOTO_SOURCES = new Set(['immich', 'familyphotos']);
 const ALIASES = Object.freeze({ books: 'book', movie: 'film', games: 'game' });
@@ -47,11 +56,13 @@ export function verbKindOf(item) {
   if (!item) return 'unknown';
   const type = typeOf(item);
   if (OF_TYPE[type] === 'game') return 'game';
-  if (readingOf(item) || READ_TYPES.has(type)) return 'reading';
   const source = String(item.source ?? String(item.id ?? item.contentId ?? '').split(':')[0]).toLowerCase();
+  if (readingOf(item) || READ_TYPES.has(type) || OF_SOURCE[source] === 'reading') return 'reading';
+  if (type === 'podcast' || type === 'radio') return type;
   if (isShowItem(item) || (PHOTO_SOURCES.has(source) && isContainer(item))) return 'photos';
   return known(wordsOf(item)?.kind) ?? known(item.libraryKind) ?? known(item.metadata?.mediaKind) ?? known(item.metadata?.libraryKind)
-    ?? (isBookLibrary(item) ? 'book' : null) ?? OF_TYPE[type] ?? 'unknown';
+    ?? (isBookLibrary(item) ? 'book' : null) ?? OF_TYPE[type]
+    ?? OF_SOURCE[source] ?? OF_MEDIA[item.mediaType] ?? 'unknown';
 }
 
 export const verbsOf = (item) => ITEM_VERBS[verbKindOf(item)];
@@ -83,7 +94,7 @@ export const whereHeading = (item, title = null) => (title ? `${wordsAt(item, tr
 /** Its place in pages: an issue's own count, or how far through a book whose pages are not counted. */
 function pagesLine({ playhead, duration, percent }) {
   if (duration > 0 && playhead > 0) return `Page ${playhead} of ${duration}`;
-  return percent > 0 ? `${Math.round(percent)} % read` : null;
+  return percent >= 1 ? `${Math.round(percent)} % read` : null;
 }
 
 /**

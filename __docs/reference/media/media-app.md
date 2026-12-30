@@ -1330,9 +1330,11 @@ click opens the list too. Where it goes (`habits/playDestination.js`):
 
 **The verb and the unit come from the kind of thing** (`browser/shared/itemVerbs.js`, one
 table for every surface): a film, a show, music, a talk or a game is **Play**ed, and goes on
-with **Resume**; an audiobook, poems and scripture are **Listen**ed to and go on with
-**Continue**; a magazine, a comic or an ebook is **Read**, then **Continue reading**; photos
-are **View**ed here and **Show**n on a screen. A kind the table does not know is played.
+with **Resume**; an audiobook, a podcast, poems and scripture are **Listen**ed to and go on
+with **Continue**; radio is listened to and has no place to go on from; a magazine, a comic or an ebook is **Read**, then **Continue reading**; photos
+are **View**ed here and **Show**n on a screen. A row that came without its type goes by a
+source that holds one kind of thing (Komga is read); one nobody can name is played, and no
+place is said.
 How far one is comes from the same table (`progressLine`): "44 min left", "Part 3 of 8 · 6 h
 3 min left", "Page 41 of 212"; a game and photos have none. A book whose part is not known
 yet leaves its line empty until the household's lists have answered.
@@ -2899,7 +2901,8 @@ to carry on is correct, and leads with search and Catalog.
   nothing else ends an item: the next episode is offered by the same rule, so
   a series always has one or the other. A place left on another screen holds
   the next episode back only while its own row would show: once it is too old,
-  or was removed, the next episode comes. Forty candidates are read before the cut so
+  or was removed, the next episode comes, even one with such a place of its own.
+  Forty candidates are read before the cut so
   dropped ones do not starve the list.
 - *Never provisional.* An item is a row only once it has a name: from the
   catalog, or as the play ledger wrote it down. The name is its own title (an
