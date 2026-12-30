@@ -76,7 +76,9 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
   const deviceId = bareScreenId(entry.deviceId);
   const screen = nameFor(entry.deviceId) ?? 'another screen';
   const snap = !fleetEntry?.offline ? fleetEntry?.snapshot ?? null : null;
-  const live = Boolean(snap && ON_STATES.has(snap.state) && (!snap.currentItem?.contentId || snap.currentItem.contentId === entry.contentId));
+  // A screen that has begun something else tells that one's place: until the list says so too, none is shown.
+  const own = !snap?.currentItem?.contentId || snap.currentItem.contentId === entry.contentId;
+  const live = Boolean(snap && ON_STATES.has(snap.state) && own);
   const playIntent = useIntent(deviceId, 'playState');
   const stopIntent = useIntent(deviceId, 'stop');
   const paused = (playIntent?.showIntent ? playIntent.value : playStateOf(snap?.state)) === 'paused';
@@ -102,9 +104,9 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
   const clockPosition = useDevicePosition(snap ? deviceId : null, {
     entry: fleetEntry, playing: Boolean(snap && !fleetEntry?.isStale && snap.state === 'playing'),
   });
-  const position_ = Number.isFinite(clockPosition) ? clockPosition
-    : (reportedPosition(snap) ?? (Number.isFinite(entry.position) ? entry.position : null));
-  const duration = snap?.currentItem?.duration ?? snap?.duration ?? entry.duration ?? null;
+  const position_ = own && Number.isFinite(clockPosition) ? clockPosition
+    : ((own ? reportedPosition(snap) : null) ?? (Number.isFinite(entry.position) ? entry.position : null));
+  const duration = (own ? snap?.currentItem?.duration ?? snap?.duration : null) ?? entry.duration ?? null;
   const percent = Number.isFinite(position_) && Number.isFinite(duration) && duration > 0
     ? Math.min(100, Math.max(0, (100 * position_) / duration)) : null;
   const left = percent !== null ? formatLeft(position_, duration) : null;

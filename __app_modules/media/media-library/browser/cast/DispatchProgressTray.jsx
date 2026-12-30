@@ -513,7 +513,7 @@ function AnnouncedText({ d }) {
   const { device } = useDevice(d.distance === 'here' ? null : targetId);
   const phase = rowPhase(d);
   const { primary, secondary } = rowText(d, phase, deviceName(device, targetId), deviceKind(device));
-  return <>{[primary, secondary].filter(Boolean).join('. ')}</>;
+  return <>{[primary, secondary].filter(Boolean).join(/[.…!?]$/.test(primary ?? '') ? ' ' : '. ')}</>;
 }
 
 /**

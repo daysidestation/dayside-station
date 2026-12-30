@@ -243,6 +243,15 @@ describe('HomeView: Playing now', () => {
     expect(push).toHaveBeenCalledWith('peek', { deviceId: 'livingroom-tv' });
   });
 
+  it('never says how long is left of one thing beside the title of another', async () => {
+    // The screen has begun something else; the household's list has not been read again yet.
+    fleetEntries['livingroom-tv'].snapshot.currentItem = { contentId: 'plex:other', title: 'Other', duration: 9000 };
+    renderHome();
+    const row = await screen.findByTestId('home-now-livingroom-tv');
+    expect(row).toHaveTextContent('Playing Thing');
+    expect(within(row).queryByTestId('home-now-livingroom-tv-left')).toBeNull();
+  });
+
   it('a paused screen offers Resume', async () => {
     fleetEntries['livingroom-tv'].snapshot.state = 'paused';
     renderHome();

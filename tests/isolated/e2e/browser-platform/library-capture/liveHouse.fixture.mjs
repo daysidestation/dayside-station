@@ -22,9 +22,10 @@ const whoOf = (origin) => (origin?.name && !/^Browser [0-9a-f]{8}$/i.test(origin
 
 /**
  * @param {Record<string, Start>} devices  what each device is doing to begin with
- * @param {{ ackMs?: number, publishMs?: number, reportMs?: number, startMs?: number }} [times]
+ * @param {{ ackMs?: number, publishMs?: number, reportMs?: number, startMs?: number, lists?: Record<string, { items: object[], startIndex?: number }> }} [options]
+ *   the times; and `lists`, what is in a container that is sent whole, and where its queue starts
  */
-export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs = 5000, startMs = 1500 } = {}) {
+export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs = 5000, startMs = 1500, lists = {} } = {}) {
   const pages = new Set();
   const timers = new Set();
   const changed = new Set();
@@ -62,7 +63,7 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
     return {
       topic: `device-state:${id}`, deviceId: id, ts,
       snapshot: {
-        sessionId: screen.sessionId, state: screen.state, position: positionOf(screen), currentItem: current,
+        sessionId: screen.sessionId, state: screen.state, ...(screen.link && { link: screen.link }), position: positionOf(screen), currentItem: current,
         queue: { items: screen.items, currentIndex: screen.index, upNextCount: 0 },
         config: { shader: null, shuffle: screen.shuffle, repeat: screen.repeat, volume: screen.volume, playbackRate: screen.rate },
         controls: { ...createDefaultSessionControls(), notes: screen.notes.map((note) => ({ ...note, putBack: screen.restore?.noteId === note.id ? { availableUntil: screen.restore.until } : null })) },
@@ -80,7 +81,7 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
     logger: {},
     progressGateway: {
       subscribeWakeProgress: (listener) => { hearStep = listener; return () => {}; },
-      publishStartStatus: (id, status) => tell({ topic: `device-start:${id}`, ...status }),
+      publishStartStatus: (id, status) => tell({ ...status, topic: `device-start:${id}` }),
     },
   });
   starts.start();
@@ -190,6 +191,31 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
     return { status: 200, json: { ok: true, commandId, appliedAt, ...answer } };
   }
 
+  /**
+   * A speaker takes a play at once and sounds it later: until then it goes on with what it played, or is
+   * still being connected (`HubSpeakerLoad.mjs`). It plays a list from the part it was told to start at, or else from where the list's own queue starts.
+   */
+  async function sound(id, query, action) {
+    const screen = screens.get(id);
+    await wait(ackMs);
+    const fault = faults.get(id);
+    if (fault === 'busy') return { status: 200, json: { ok: false, failedStep: 'load', refusal: 'contention', error: 'contention' } };
+    const step = (name, status) => tell({ topic: `homeline:${id}`, type: 'wake-progress', deviceId: id, dispatchId: query.get('dispatchId'), step: name, status });
+    if (!currentOf(screen)) { screen.link = { code: 'absent', detail: 'reconnecting' }; publish(id); }
+    if (fault !== 'never-plays') {
+      after(startMs, () => {
+        const { items: parts, startIndex = 0 } = lists[action.item.contentId] ?? { items: [action.item] };
+        const asked = parts.findIndex(({ contentId }) => contentId === query.get('start'));
+        const index = asked < 0 ? startIndex : asked;
+        screen.link = null;
+        begin(screen, parts, { index, position: Number(query.get('startSeconds')) || 0 });
+        publish(id);
+        step('playback', 'confirmed');
+      });
+    }
+    return { status: 200, json: { ok: true, dispatchId: query.get('dispatchId'), delivery: 'playback-hub', hubAck: 'applied' } };
+  }
+
   /** A start: its steps on the socket, the change once it is ready, and the word that it plays. */
   async function start(id, dispatchId, contentId, change, kind = 'replaced') {
     const screen = screens.get(id);
@@ -226,6 +252,7 @@ export function createLiveHouse(devices, { ackMs = 80, publishMs = 500, reportMs
     commands.push({ at: Date.now(), method, deviceId: id, path: rest, body: body ?? Object.fromEntries(query) });
     if (rest === 'load' && method === 'GET') {
       const action = JSON.parse(query.get('itemAction') ?? 'null') ?? { kind: query.get('queue') ? 'add' : 'playNow', item: { contentId: query.get('play') ?? query.get('queue') } };
+      if (id.startsWith('speaker-')) return sound(id, query, action);
       return start(id, query.get('dispatchId'), action.item?.contentId, (screen) => takeItem(screen, action), ['playNow', 'shuffle'].includes(action.kind) ? 'replaced' : null);
     }
     if (rest === 'load') {

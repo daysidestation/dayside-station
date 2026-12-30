@@ -123,6 +123,12 @@ describe('DispatchProgressTray outcomes', () => {
     expect(live).toHaveTextContent('may not have started');
   });
 
+  it('a line that ends in its own mark is told without another', () => {
+    outcomes.set('s1', record({ attemptId: 's1', dispatchId: 's1', targetId: 'speaker-red', deviceId: 'speaker-red', targetName: 'Red speaker', status: 'success', phase: 'sent', title: 'The Lamp Keeper' }));
+    render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+    expect(screen.getByTestId('media-outcome-announcer')).toHaveTextContent(/… The Lamp Keeper$/);
+  });
+
   it('names the queue once when it could not be cleared', () => {
     outcomes.set('c1', record({ attemptId: 'c1', dispatchId: 'c1', targetId: 'office-tv', deviceId: 'office-tv', distance: 'direct', kind: 'clear', phase: 'failed', targetName: 'Office TV', item: { title: 'the queue' }, title: 'the queue' }));
     render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
