@@ -38,7 +38,7 @@ const artSaid = (entry) => withArt(entry).art;
 const hoursAgo = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
 
 // One entry per case. `title: null` is the item with no title.
-const FILM = { contentId: 'plex:101', title: 'The Paper Kite', type: 'movie', thumbnail: art('poster', 0), duration: 5400 };
+export const FILM = { contentId: 'plex:101', title: 'The Paper Kite', type: 'movie', thumbnail: art('poster', 0), duration: 5400 };
 const EPISODE = { contentId: 'plex:102', title: 'Low Tide', type: 'episode', thumbnail: art('wide', 1), duration: 1500, grandparentTitle: 'Harbour Lights', parentIndex: 1, itemIndex: 3 };
 const ALBUM = { contentId: 'plex:103', title: 'Songs for a Slow Morning', type: 'album', thumbnail: art('square', 2) };
 // The one item with no art. It has no picture at all, which is not the same as a picture that failed.
@@ -253,7 +253,7 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
   ] }];
   if (path === 'media/household/carry-on') return ['carryOn', {
     degraded: false, items: CASES.map(carried),
-    nowOn: playing ? [{ ...withArt(filmOn({ longNames })), deviceId: 'fleet:den-tv', playhead: 620 }] : [],
+    nowOn: playing ? [{ ...withArt(filmOn({ longNames })), deviceId: 'fleet:den-tv', state: 'playing', position: 620 }] : [],
   }];
   if (path === 'media/household/favourites') return ['other', { items: [{ id: ALBUM.contentId, kind: 'item', title: ALBUM.title, thumbnail: ALBUM.thumbnail, art: artSaid(ALBUM), type: ALBUM.type }] }];
   // The section with none.

@@ -123,19 +123,20 @@ const fleetStore = {
   subscribeAll: () => () => {},
 };
 
-function renderHome({ store = fleetStore, registry = SCREENS, devices = DEVICES, outcomes = null, launcher = null, section = null } = {}) {
-  return render(
+function homePage({ store = fleetStore, registry = SCREENS, devices = DEVICES, outcomes = null, launcher = null, section = null, statesSettled } = {}) {
+  return (
     <MantineProvider>
       <SearchLauncherContext.Provider value={launcher}>
         <DispatchContext.Provider value={outcomes ? { outcomes } : null}>
-          <FleetContext.Provider value={{ store, devices, registry }}>
+          <FleetContext.Provider value={{ store, devices, registry, statesSettled }}>
             <HomeView section={section} />
           </FleetContext.Provider>
         </DispatchContext.Provider>
       </SearchLauncherContext.Provider>
-    </MantineProvider>,
+    </MantineProvider>
   );
 }
+const renderHome = (conditions) => render(homePage(conditions));
 
 const sectionIds = () => [...document.querySelectorAll('[data-testid^="home-row-"]')].map(n => n.dataset.testid);
 
@@ -228,6 +229,47 @@ describe('HomeView: sections by job', () => {
 });
 
 describe('HomeView: Playing now', () => {
+  it('holds the page back until it is known whether a screen has something on, for a moment and no longer', async () => {
+    localStorage.removeItem('media.home.now-on');
+    vi.useFakeTimers();
+    try {
+      apiMock.mockImplementation(() => new Promise(() => {}));
+      renderHome();
+      const page = document.querySelector('.home-view--start');
+      expect(page).toHaveAttribute('data-now-on', 'unknown');
+      await act(async () => { vi.advanceTimersByTime(1_000); });
+      expect(page).not.toHaveAttribute('data-now-on');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('draws the page as soon as that is known, and at once where the place is held already', async () => {
+    localStorage.removeItem('media.home.now-on');
+    const { unmount } = renderHome();
+    await screen.findByTestId('home-now-livingroom-tv');
+    expect(document.querySelector('.home-view--start')).not.toHaveAttribute('data-now-on');
+    unmount();
+    resetApiResourceCache();
+    apiMock.mockImplementation(() => new Promise(() => {}));
+    renderHome();
+    expect(document.querySelector('.home-view--start')).not.toHaveAttribute('data-now-on');
+    localStorage.removeItem('media.home.now-on');
+  });
+
+  it('holds the room of the time and the buttons until the screens have answered', async () => {
+    fleetEntries = {};
+    routes({ [CARRY]: { nowPlayingKnown: true, items: [], nowOn: [{ contentId: 'plex:9', title: 'Playing Thing', deviceId: 'fleet:livingroom-tv', state: 'playing', position: null }] } });
+    const { rerender } = renderHome({ statesSettled: false });
+    const row = await screen.findByTestId('home-now-livingroom-tv');
+    const room = row.querySelector('.home-now-room');
+    expect(room).toHaveAttribute('aria-hidden', 'true');
+    expect(room).toHaveTextContent(/Pause.*Stop.*Remote.*Move here/);
+    expect(row.querySelector('.home-now-progress')).not.toBeNull();
+    expect(within(row).queryByRole('button', { name: /Pause|Stop|Remote|Move here/ })).toBeNull();
+    rerender(homePage({ statesSettled: true }));
+    expect(row.querySelector('.home-now-room')).toBeNull();
+    expect(row.querySelector('.home-now-progress')).toBeNull();
+  });
+
   it('a dense row per screen: picture, title, screen with who started it, faces, progress with time left, then the controls', async () => {
     renderHome();
     const row = await screen.findByTestId('home-now-livingroom-tv');

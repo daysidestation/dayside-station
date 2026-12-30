@@ -136,6 +136,32 @@ describe('PeekPanel before the screens have answered', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('draws what played earlier once its place is known: beside a queue to come it would be moved by the answer', () => {
+    state.snapshot = null;
+    state.settled = false;
+    const view = renderPeekPanel();
+    const queue = document.querySelector('.peek-queue');
+    expect(screen.queryByTestId('mock-played-earlier')).toBeNull();
+    state.settled = true;
+    view.rerender(<PeekTestProviders />);
+    expect(screen.getByTestId('mock-played-earlier')).toBeInTheDocument();
+    // The shape of a queue is replaced where it was; it does not travel to where the words go.
+    expect(document.querySelector('.peek-queue')).not.toBe(queue);
+  });
+
+  it('draws what played earlier when the screens never answer, and keeps it through a Retry', () => {
+    vi.useFakeTimers();
+    try {
+      state.snapshot = null;
+      state.settled = false;
+      renderPeekPanel();
+      act(() => { vi.advanceTimersByTime(5_100); });
+      expect(screen.getByTestId('mock-played-earlier')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(screen.getByTestId('mock-played-earlier')).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('waits in the layout a screen with nothing on had last time: no queue, what played earlier beside it', () => {
     state.snapshot = { ...state.snapshot, currentItem: null, state: 'idle', queue: { items: [], currentIndex: 0, upNextCount: 0 } };
     const seen = renderPeekPanel();

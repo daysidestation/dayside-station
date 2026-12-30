@@ -67,7 +67,7 @@ export function appActivity({ appScreen = null, surface = null } = {}) {
   return ACTIVITY[app] ?? `${app.charAt(0).toUpperCase()}${app.slice(1)}`;
 }
 
-function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startingLine, nameFor, run, favourites }) {
+function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startingLine, statesSettled, nameFor, run, favourites }) {
   const { push } = useNav();
   const moveHere = useMoveHere();
   const { toggle, stop } = usePlayingOn();
@@ -116,6 +116,8 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
   const canRemote = steerable && Boolean(fleetEntry?.snapshot);
   const canTransport = steerable && live;
   const canMove = steerable && Boolean(!fleetEntry?.offline && moveIdentity(fleetEntry?.snapshot));
+  // Its first report is still to come: the time left and the buttons have their room already.
+  const awaited = steerable && !snap && !fleetEntry?.offline && statesSettled === false;
   const [guardStop, stopGuardDialog] = useSlideshowStopGuard({ deviceId }, snap, { available: canTransport });
   const on = { deviceId, paused };
   const item = toItem(entry);
@@ -134,7 +136,7 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
         <span id={whereId} className="home-now-line" data-testid={`${testId}-where`}>{where}</span>
         {startingLine
           ? <span className="home-now-line home-now-line--starting" data-testid={`${testId}-starting`}>{startingLine}</span>
-          : percent !== null && (
+          : percent === null ? awaited && <span className="home-now-progress" aria-hidden="true"><span className="home-now-left">{'\u200b'}</span></span> : (
             <span className="home-now-progress">
               <Progress value={percent} size="xs" aria-label={`Progress on ${screen}`} className="home-now-bar" />
               {left && <span className="home-now-left" data-testid={`${testId}-left`}>{left}</span>}
@@ -146,6 +148,7 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
         <AudienceRow audience={audience} deviceId={deviceId} />
       </div>
       <div className="home-now-actions">
+        {awaited && <PlayingNowButtonsRoom />}
         {canTransport && (
           <Button size="sm" variant="default" data-testid={`${testId}-pause`} aria-describedby={describedBy}
             leftSection={paused ? <IconPlayerPlayFilled size={14} aria-hidden /> : <IconPlayerPauseFilled size={14} aria-hidden />}
@@ -181,6 +184,17 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
       </div>
       {stopGuardDialog}
     </li>
+  );
+}
+
+/** The buttons' own widths, so that the row wraps now as it will with them. */
+function PlayingNowButtonsRoom() {
+  return (
+    <span className="home-now-room" aria-hidden="true">
+      {[['Pause', IconPlayerPauseFilled], ['Stop', IconPlayerStopFilled], ['Remote', IconDeviceRemote], ['Move here', IconArrowBarToDown]].map(([label, Icon]) => (
+        <Button key={label} component="span" size="sm" leftSection={<Icon size={14} />}>{label}</Button>
+      ))}
+    </span>
   );
 }
 
@@ -250,6 +264,7 @@ export function PlayingNow({ entries, nameFor, run, favourites, localId = null }
               fleetEntry={store?.getEntry?.(deviceId) ?? null}
               startedBy={startedBy.get(deviceId) ?? null}
               startingLine={startingLine}
+              statesSettled={fleet?.statesSettled}
               nameFor={nameFor}
               run={run}
               favourites={favourites}

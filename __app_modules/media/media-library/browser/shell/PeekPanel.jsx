@@ -268,6 +268,11 @@ export function PeekPanel({ deviceId }) {
     idleScreens.write(JSON.stringify(hasLayout ? others : [...others, deviceId]));
   }, [deviceId, hasLayout, !realSnap]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // What played earlier stands beside a screen with nothing on, and under the controls of any other (on a
+  // phone always under them): until the answer says which, or fails to come, it has no place yet.
+  const historyPlaced = useRef(null);
+  if (!waiting || (wasIdle && !phone) || answer.outcome === 'failed') historyPlaced.current = deviceId;
+
   const pages = hasPages(snap?.currentItem);
   const startedByLine = snap?.currentItem ? <StartedByLine deviceId={deviceId} contentId={snap.currentItem.contentId ?? null} /> : null;
   const moveTo = snap?.currentItem ? (
@@ -406,7 +411,7 @@ export function PeekPanel({ deviceId }) {
         )}
       </section>
 
-      <section className="peek-queue" aria-label="Queue" ref={queueRef} tabIndex={-1}>
+      <section key={waiting ? 'shape' : 'queue'} className="peek-queue" aria-label="Queue" ref={queueRef} tabIndex={-1}>
         {waiting ? !wasIdle && (answer.outcome === 'failed' ? <div className="ds-slot__held" aria-hidden="true"><QueueShape /></div>
           : <DataSlot name="the queue" outcome="loading" placeholder={QueueShape} />)
           : <QueuePanel target={{ deviceId }} availability={availability} showPlayedEarlier={false} />}
@@ -437,8 +442,7 @@ export function PeekPanel({ deviceId }) {
       </section>
       </SessionControlFrame>
 
-      {/* On a phone the list stands under controls not known yet: it comes with them. */}
-      {!(waiting && phone) && <section className={`peek-history${foldHistory ? ' peek-history--folded' : ''}`} aria-label="Played earlier">
+      {historyPlaced.current === deviceId && <section className={`peek-history${foldHistory ? ' peek-history--folded' : ''}`} aria-label="Played earlier">
         {foldHistory && (
           <PlainButton
             data-testid="peek-history-toggle"

@@ -33,6 +33,9 @@
   &:empty:not([data-reserved]) { display: none; }
 }
 
+// Playing now may still come on top: nothing is drawn that it would push down.
+.home-view--start[data-now-on='unknown'] > [data-job] { visibility: hidden; }
+
 // Wide: the jobs side by side. A picture list fills its column from the top
 // (under Playing now, when that is there) to the page's last row; the side
 // column stacks Occasions and Find and the spare height falls under
@@ -403,6 +406,8 @@
   .mantine-Button-root { min-height: 44px; }
   .mantine-ActionIcon-root { color: var(--home-dim); }
 }
+
+.home-now-room { display: contents; visibility: hidden; }
 
 // Find: the library's areas as words, one line per kind.
 .home-find-areas {

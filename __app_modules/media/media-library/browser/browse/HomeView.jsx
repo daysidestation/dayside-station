@@ -32,6 +32,7 @@ import { browserPreference } from "../../../../../frontend/src/lib/browserPrefer
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { SectionSlot, SectionHead } from '../shared/SectionSlot.jsx';
+import { useOverdue } from '../fleet/useConnection.js';
 import { useNav } from "../shell/NavProvider.jsx";
 import { AREA_LABEL } from "../shell/navContext.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -155,6 +156,8 @@ export function tileDay(entry, now = new Date()) {
 // Whether something was playing elsewhere the last time this browser was told. Usually nothing is,
 // so room for Playing now is held only after a visit that had it.
 const hadNowOn = browserPreference('media.home.now-on', false, saved => saved === '1');
+// After any other visit the page is drawn once it is known whether a row comes on top of it, or after this long.
+const NOW_ON_WAIT_MS = 1_000;
 
 const PICKS_PATH = 'api/v1/media/picks';
 const CONFIG_PATH = 'api/v1/media/config';
@@ -197,6 +200,8 @@ export function HomeView({ section = null }) {
   const nowOn = useMemo(() => (carryOn.data?.nowOn ?? []).filter(entry => entry?.deviceId && entry.deviceId !== deviceId), [carryOn.data, deviceId]);
   const [expectNowOn] = useState(() => hadNowOn.read());
   useEffect(() => { if (carryOn.data) hadNowOn.write(nowOn.length ? '1' : '0'); }, [carryOn.data, nowOn.length]);
+  const nowOnUnknown = !expectNowOn && dataOutcome(carryOn) === 'loading';
+  const overdue = useOverdue(nowOnUnknown, 0, NOW_ON_WAIT_MS);
   const rows = Array.isArray(suggestions.data?.rows) ? suggestions.data.rows.filter(row => row?.items?.length) : [];
   const rowItems = (id) => rows.find(row => row.id === id)?.items ?? [];
   const carryItems = rowItems('carry-on');
@@ -414,7 +419,7 @@ export function HomeView({ section = null }) {
   return (
     <div data-testid="home-view" className="home-page">
       <Title order={1} className="home-title">{AREA_LABEL.today}</Title>
-      <div className="home-view home-view--start">
+      <div className="home-view home-view--start" data-now-on={nowOnUnknown && !overdue ? 'unknown' : undefined}>
         <SectionSlot name="Playing now" resource={carryOn} items={nowOn} placeholder={PlayingNowShape} className="home-area--now" reserve={expectNowOn}
           empty={playing}>
           {playing}

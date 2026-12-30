@@ -57,3 +57,19 @@ it('a promise in time keeps its answer; one that never comes is a failure', asyn
   vi.advanceTimersByTime(READ_WAIT_MS);
   await late;
 });
+
+describe('the height a section has shown', () => {
+  const held = async (top, height) => {
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top, height, bottom: top + height });
+    const view = render(<MantineProvider><SectionSlot name="a section" resource={{ loading: true }} items={[]} placeholder={Shape} data-testid="slot" /></MantineProvider>);
+    await pass(50);
+    view.rerender(<MantineProvider><SectionSlot name="a section" resource={{ data: {} }} items={[]} placeholder={Shape} data-testid="slot" /></MantineProvider>);
+    box.mockRestore();
+    return screen.getByTestId('slot').style.minHeight;
+  };
+  const fold = window.innerHeight;
+
+  it('stays when the answer is empty', async () => { expect(await held(100, 200)).toBe('200px'); });
+  it('stays as far as it was seen: what follows does not jump into view', async () => { expect(await held(fold - 80, 200)).toBe('80px'); });
+  it('is given up where it was never seen', async () => { expect(await held(fold + 10, 200)).toBe(''); });
+});
