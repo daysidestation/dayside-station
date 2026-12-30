@@ -105,7 +105,7 @@ function FlashcardRunnerContent({ bank, learning = null, onExit }) {
   const elapsedMs = Date.now() - startedAt;
   const completed = bank.items.length - queue.length;
   useLearningActivity({
-    run: !sessionLost && initialIdentity.current === identityKey && !abandonedRef.current && sessionId,
+    activity: 'flashcard', run: !sessionLost && initialIdentity.current === identityKey && !abandonedRef.current && sessionId,
     courseId: learning?.courseId ?? bank.id, contentId: bank.id,
     learnerId: isGuest ? null : currentUser?.id, phase: queue.length ? 'flashcards' : 'complete',
     current: completed, total: bank.items.length,

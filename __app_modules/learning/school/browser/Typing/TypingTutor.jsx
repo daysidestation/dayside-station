@@ -90,7 +90,7 @@ function TypingExercise({ learnerId = null, onExit = null }) {
   // Read once per finish: the board's picture of today, no server call.
   const measured = result || stats;
   useLearningActivity({
-    run: true, courseId: 'typing', learnerId, phase: finished ? 'complete' : 'typing',
+    activity: 'typing', run: true, courseId: 'typing', learnerId, phase: finished ? 'complete' : 'typing',
     current: finished ? lines.length : lessonIndex + Number(stats.done), total: LESSONS.length,
     metrics: finished || typed.length ? { wordsPerMinute: measured.wpm, accuracyPercent: measured.accuracy } : {},
   });

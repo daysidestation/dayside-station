@@ -175,7 +175,7 @@ function QuizRunnerContent({ bank, mode = 'quiz', workSessionId = null, learning
   }, [status, identityKey, schoolApi]);
 
   useLearningActivity({
-    run: !sessionLost && initialIdentity.current === identityKey && !abandonedRef.current && sessionId,
+    activity: 'quiz', run: !sessionLost && initialIdentity.current === identityKey && !abandonedRef.current && sessionId,
     courseId: learning?.courseId ?? bank.id, contentId: bank.id,
     learnerId: isGuest ? null : currentUser?.id, phase: done ? 'complete' : 'quiz',
     current: done ? bank.items.length : Math.min(bank.items.length, index + Number(Boolean(verdict))),

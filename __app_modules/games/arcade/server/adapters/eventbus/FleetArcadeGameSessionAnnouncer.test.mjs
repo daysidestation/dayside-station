@@ -80,6 +80,23 @@ describe('FleetArcadeGameSessionAnnouncer', () => {
     });
   });
 
+  it('says how long the game has been played, moving only while it is', () => {
+    const rows = [];
+    const a = new FleetArcadeGameSessionAnnouncer({ eventBus: bus, logger: { warn() {} },
+      publishGame: () => ({ replace: ([row]) => rows.push(row), dispose() {} }) });
+    const session = playing(20);
+    const seen = (state, s) => a.observed({ deviceId: session.deviceId, surface: session.surface,
+      observation: { state, loaded: true, cpuDelta: 1, observedAt: at(s) } }, { session });
+    seen('playing', 20);
+    session.observe({ state: ArcadeGameSessionState.PAUSED, observedAt: at(30) });
+    seen('paused', 30);
+    expect(rows.map(row => row.progress)).toEqual([
+      [{ key: 'played', kind: 'elapsed', unit: 'seconds', direction: 'up', current: rows[0].payload.playSeconds, advancing: true, rate: 1 }],
+      [{ key: 'played', kind: 'elapsed', unit: 'seconds', direction: 'up', current: rows[1].payload.playSeconds, advancing: false, rate: 0 }],
+    ]);
+    expect(rows[0].payload.playSeconds).toBe(20);
+  });
+
   it('never throws when the bus rejects a broadcast', async () => {
     const a = new FleetArcadeGameSessionAnnouncer({
       eventBus: { broadcast: () => { throw new Error('bus down'); } }, logger: { warn() {} },

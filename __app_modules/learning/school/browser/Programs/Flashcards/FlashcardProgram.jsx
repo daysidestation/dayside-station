@@ -107,7 +107,7 @@ function FlashcardStudy({ descriptor, onEvent = async () => ({ ok: true }), stud
 
   const sessionSeconds = activeSeconds - (ratings.start ?? 0);
   useLearningActivity({
-    run: deck?.cards?.length && sessionScope === scopeKey && openStatus === 'ready' && (sessionId || scopeKey),
+    activity: 'flashcards', run: deck?.cards?.length && sessionScope === scopeKey && openStatus === 'ready' && (sessionId || scopeKey),
     courseId: descriptor?.learning?.courseId ?? descriptor?.courseId ?? deck?.id,
     contentId: deck?.id, learnerId: descriptor?.userId,
     phase: queue.length ? 'flashcards' : 'complete', current: reviews,
