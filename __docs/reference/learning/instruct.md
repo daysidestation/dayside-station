@@ -65,7 +65,8 @@ already has open:
 | `drop-in` | Opens by itself, with the camera and microphone on |
 | `off` | The screen is not offered |
 
-The screen opens at its everyday volume (`default_volume`, where the device has one). A book or set list can be opened
+The screen opens at its everyday volume (`default_volume`, where the device has one). A television that
+was just turned on takes it a few seconds later. An item from the lineup can be opened
 before anyone answers; it is there when they do. The instructor's own sliders set how loud each voice is on top of that.
 
 ## Call a piano
