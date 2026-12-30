@@ -71,6 +71,16 @@ describe('isShownNow', () => {
     expect(warn).toHaveBeenCalledWith('list.show_when.invalid', expect.any(Object));
   });
 
+  it('goes by the days it knows when another word is none, and warns', () => {
+    const warn = vi.fn();
+    const item = { show_when: { days: ['Saturday', 'Someday'] } };
+    expect(isShownNow(item, at(SAT, warn))).toBe(true);
+    expect(isShownNow(item, at(SUN, warn))).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(isShownNow({ show_when: { days: ['Someday'] } }, at(SUN))).toBe(true);
+    expect(isShownNow({ show_when: { days: [''] } }, at(SUN))).toBe(true);
+  });
+
   it('fails open without a warn callback', () => {
     expect(isShownNow({ show_when: 'garbage' }, at(SAT))).toBe(true);
   });

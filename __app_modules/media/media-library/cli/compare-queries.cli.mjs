@@ -92,8 +92,8 @@ async function main() {
     try { found = await run(); } catch (error) { found = { count: 0, differences: [{ what: 'error', message: error.message }] }; }
     report.push({ kind, name, ...found });
     if (asJson) continue;
-    const { count, differences } = found;
-    console.log(`${differences.length ? 'DIFFERS' : 'same   '}  ${kind}  ${name}  (${count})`);
+    const { count, ms, differences } = found;
+    console.log(`${differences.length ? 'DIFFERS' : 'same   '}  ${kind}  ${name}  (${count})${ms ? `  ${ms.today} ms today, ${ms.model} ms by the model` : ''}`);
     for (const difference of differences) console.log(`         ${JSON.stringify(difference)}`);
   }
   const unlike = report.filter(({ differences }) => differences.length).length;

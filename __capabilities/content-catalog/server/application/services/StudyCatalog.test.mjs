@@ -152,4 +152,10 @@ describe('StudyCatalog', () => {
     rows.reverse();
     await expect(catalog.page('series', 'home', member, options)).rejects.toMatchObject({ status: 400 });
   });
+
+  it('a lesson for some days goes by the day at home, not by the one in UTC', async () => {
+    // `now` is Monday evening at home and already Tuesday in UTC.
+    const { catalog } = setup({ days: course([lesson('tuesday', { days: 'Tuesday' }), lesson('monday', { days: 'Monday' })]) }, { monday: video, tuesday: video });
+    expect((await catalog.page('days', 'home', member)).next).toMatchObject({ uid: 'monday' });
+  });
 });

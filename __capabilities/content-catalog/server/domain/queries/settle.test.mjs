@@ -11,10 +11,10 @@ const ids = (result) => flat(result.nodes).map(({ id }) => id);
 /** Made-up rules, so settle is tried without the real ones. */
 const registers = {
   conditions: {
-    knows: ({ type }) => ['yes', 'no', 'fact'].includes(type),
-    needs: ({ type }) => (type === 'fact' ? [{ fact: 'birthday', subject: 'anna', by: 'household' }] : []),
+    knows: ({ type }) => ['yes', 'no', 'fact', 'factOrNot'].includes(type),
+    needs: ({ type }) => (type.startsWith('fact') ? [{ fact: 'birthday', subject: 'anna', by: 'household' }] : []),
     holds: ({ type, until }, _moment, facts) => ({
-      holds: type === 'yes' || (type === 'fact' && facts({ fact: 'birthday', subject: 'anna', by: 'household' }).done === true),
+      holds: type === 'yes' || (type.startsWith('fact') && facts({ fact: 'birthday', subject: 'anna', by: 'household' }).done === true) || type === 'factOrNot',
       until,
     }),
   },
@@ -244,6 +244,12 @@ describe('settle: what it rests on', () => {
     expect(run(byFact, { choose: 'first' }, down)).toMatchObject({ nodes: [], pending: true });
     expect(run(byFact, { choose: 'first' }, nobody)).toMatchObject({ nodes: [t('b')], pending: false });
     expect(run(byFact, {}, down)).toMatchObject({ nodes: [t('b')], pending: true });
+    // Another condition says no by itself, on either side of it.
+    for (const when of [[{ type: 'no' }, { type: 'fact' }], [{ type: 'fact' }, { type: 'no' }]]) {
+      expect(run([part({ id: 'q:0', when }, [t('a')]), part({ id: 'q:1' }, [t('b')])], { choose: 'first' }, down)).toMatchObject({ nodes: [t('b')], pending: false });
+    }
+    // It stands although the fact failed: what it holds is there, and may not be all.
+    expect(run([part({ id: 'q:0', when: [{ type: 'factOrNot' }] }, [t('a')])], {}, down)).toMatchObject({ nodes: [t('a')], pending: true });
     // A filter that keeps only what is known would leave nothing.
     const strict = { ...registers, titles: { ...registers.titles, keep: (titles, _filter, { factOf }) => titles.filter((title) => factOf('played', title, 'person').known) } };
     const byRule = gathered([part({ id: 'q:0', rule: { keep: [{ type: 'watched' }] } }, [t('a')]), part({ id: 'q:1' }, [t('b')])], { choose: 'first' });

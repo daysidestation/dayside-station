@@ -177,3 +177,67 @@ describe('content limits of the caller', () => {
     expect(() => new QueryAnswers({ gatherer: {}, deadline })).toThrow(/callerContent/);
   });
 });
+
+describe('what whoever asks can wait for one read, a fact and a check', () => {
+  const late = (value) => new Promise((resolve) => { setTimeout(() => resolve(value), 60); });
+  const byFact = { q: { items: [{ type: 'ids', ids: ['a'], rule: { keep: ['watched'] } }] } };
+
+  it('one read', async () => {
+    const slow = async (_entry, _moment, { read }) => {
+      const { value, reason } = await read('slow', () => late([t('a')]));
+      return { nodes: value ?? [], missing: [], failed: reason ? [{ type: 'slow', id: null, source: 'slow', reason }] : [] };
+    };
+    const { answers } = setup({ files: { q: { items: [{ type: 'slow' }] } }, kinds: { slow } });
+    expect((await answers.answer('q', moment, undefined, { limits: { readMs: 20 } })).failed).toMatchObject([{ reason: 'timeout' }]);
+    expect(ids(await answers.answer('q', moment))).toEqual(['a']);
+  });
+
+  it('a fact', async () => {
+    const read = (asks) => late(asks.map((ask) => [ask, { known: true }]));
+    const { answers } = setup({ files: byFact, readers: { played: { read } } });
+    expect((await answers.answer('q', moment, undefined, { limits: { factsMs: 20 } })).pending).toBe(true);
+    expect((await answers.answer('q', moment)).pending).toBe(false);
+  });
+
+  it('a check of content limits; what it did not clear stays hidden', async () => {
+    const callerContent = { limited: () => true, permitted: (rows) => late(rows), unrestricted: (work) => work() };
+    const { answers } = setup({ files: byFact, callerContent });
+    expect(await answers.answer('q', moment, undefined, { limits: { factsMs: 20 } })).toMatchObject({ nodes: [], pending: true });
+    expect(ids(await answers.answer('q', moment))).toEqual(['a']);
+  });
+
+  it('and all of it until a time', async () => {
+    const callerContent = { limited: () => true, permitted: (rows) => late(rows), unrestricted: (work) => work() };
+    const { answers } = setup({ files: byFact, callerContent });
+    expect(await answers.answer('q', moment, undefined, { limits: { until: Date.now() + 20 } })).toMatchObject({ nodes: [], pending: true });
+  });
+});
+
+describe('whose limits hold where', () => {
+  it('two rows of one title with other facts are checked each by its own', async () => {
+    const [open, closed] = [{ labels: [] }, { labels: ['private'] }];
+    const row = (facts) => titleNode({ id: 'a', title: facts.labels.length ? 'Closed' : 'Open', art: { url: null, shape: 'wide' }, facts });
+    for (const rows of [[row(open), row(closed)], [row(closed), row(open)]]) {
+      const callerContent = { limited: () => true, permitted: async (asked) => asked.filter(({ facts }) => !facts.labels.length), unrestricted: (work) => work() };
+      const { answers } = setup({ files: { q: { items: [{ type: 'rows' }] } }, kinds: { rows: async () => ({ nodes: rows, failed: [], missing: [] }) }, callerContent });
+      expect((await answers.answer('q', moment)).nodes.map(({ title }) => title)).toEqual(['Open']);
+    }
+  });
+
+  it('sources and facts are read without the caller\'s, titles are checked with them', async () => {
+    let limited = true;
+    const seen = [];
+    const unrestricted = async (work) => { limited = false; try { return await work(); } finally { limited = true; } };
+    const permitted = async (rows) => { seen.push(['check', limited]); return rows; };
+    const { answers } = setup({
+      files: { q: { items: [{ type: 'some', rule: { keep: ['watched'] } }] } },
+      kinds: { some: async () => { seen.push(['source', limited]); return { nodes: [t('a')], failed: [], missing: [] }; } },
+      readers: { played: { read: async (asks) => { seen.push(['facts', limited]); return asks.map((ask) => [ask, { known: true }]); } } },
+      callerContent: { limited: () => true, permitted, unrestricted },
+    });
+    await answers.answer('q', moment);
+    expect(seen.slice(0, 2)).toEqual([['source', false], ['facts', false]]);
+    expect(seen).toHaveLength(3);
+  });
+});
+

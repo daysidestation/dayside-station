@@ -135,7 +135,7 @@ const contentCatalog = {
     return all ? { items: all.slice(skip, skip + take), total: all.length } : null;
   },
   // A film to look at has nothing here that plays.
-  resolvePlayables: async ({ source }, localId) => (source === 'plex' ? plex.resolvePlayables(localId) : []),
+  resolvePlayables: async ({ source }, localId) => (source === 'plex' ? plex.resolvePlayables(localId) : null),
   findItem: async (_, id) => (id.startsWith('plex:') ? { item: await plex.getItem(id.slice(5)), presence: 'found' } : found(id)),
   progressNamespace: async ({ source }) => source,
 };

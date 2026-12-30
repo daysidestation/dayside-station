@@ -53,28 +53,12 @@ export class PlaybackReadService {
       return this.resolve({ compoundId: next, resume, session, quality, reported });
     }
 
-    // The container's playables, resolved at most once per play: the ordered-work check, the ordered start
-    // and the watchlist pick all read the same list. The promise itself is kept, so a
-    // failed resolve fails every reader with the adapter's own error; the watchlist
-    // pick clears it for one retry before giving up.
-    let playablesOnce = null;
-    const playables = () => (playablesOnce ??= typeof this.contentCatalog.resolvePlayables === 'function'
-      ? Promise.resolve().then(() => this.contentCatalog.resolvePlayables(resolved))
-      : Promise.resolve(null));
-    // A reader that only looks (is it a book?) sees a failed resolve as no playables.
-    const playablesOrNull = async () => {
-      try {
-        const list = await playables();
-        return Array.isArray(list) ? list : null;
-      } catch {
-        return null;
-      }
-    };
+    const list = this.#playablesOf(resolved);
 
     // A book is never shuffled: a random part of it is not a place to start. The
     // queue route already plays an ordered work in order (QueueService); the play
     // route does the same, so Play with shuffle on starts where the listener is.
-    if (shuffle && this.#orderedWork(await playablesOrNull(), 'play.shuffle.ordered_check_failed')) {
+    if (shuffle && this.#orderedWork(await list.looked(), 'play.shuffle.ordered_check_failed')) {
       this.logger.info?.('play.shuffle.ignored_ordered_work', { compoundId });
       shuffle = false;
     }
@@ -82,14 +66,14 @@ export class PlaybackReadService {
     if (shuffle) {
       let selectedItem;
       if (this.contentQueryService) {
-        const list = await playablesOrNull();
-        const result = await this.contentQueryService.resolve(source, localId, { now: this.now() }, { pick: 'random', allowFallback: true }, list ? { playables: list } : {});
+        const parts = await list.looked();
+        const result = await this.contentQueryService.resolve(source, localId, { now: this.now() }, { pick: 'random', allowFallback: true }, parts ? { playables: parts } : {});
         if (!result.items.length) return { kind: 'no_playables' };
         selectedItem = result.items[0];
       } else {
-        const list = await playables();
-        if (!Array.isArray(list) || !list.length) return { kind: 'no_playables' };
-        selectedItem = list[Math.floor(this.random() * list.length)];
+        const parts = await list.read();
+        if (!Array.isArray(parts) || !parts.length) return { kind: 'no_playables' };
+        selectedItem = parts[Math.floor(this.random() * parts.length)];
       }
       return { kind: 'found', body: await this.#response(selectedItem, resolved, { resume, session, quality, reported }) };
     }
@@ -101,64 +85,28 @@ export class PlaybackReadService {
       const containerId = `${source}:${localId}`;
       // Where the play was started from (relations.source): this container, and the
       // picked item's place in it when known.
-      const launchedFrom = (picked, list) => {
-        const at = Array.isArray(list) ? list.findIndex((p) => p?.id === picked?.id) : -1;
+      const launchedFrom = (picked, parts) => {
+        const at = Array.isArray(parts) ? parts.findIndex((p) => p?.id === picked?.id) : -1;
         return {
           kind: item.metadata?.type ?? item.type ?? null, id: containerId, title: item.title ?? null,
-          ...(at >= 0 ? { ordinal: at + 1, count: list.length } : {}),
+          ...(at >= 0 ? { ordinal: at + 1, count: parts.length } : {}),
         };
       };
-      // A book starts where its queue would: the part heard last at its place, and a
-      // finished book from part 1 at 0. The watchlist pick below would take the part
-      // furthest along and replay a finished book's part 1 at its old place.
-      const orderedList = await playablesOrNull();
-      const ordered = await this.#orderedStart(orderedList, source);
-      if (ordered) {
-        this.logger.debug?.('play.ordered_work.start', { compoundId, itemId: ordered.item.id, restarted: ordered.restarted });
-        return {
-          kind: 'found',
-          body: await this.#response(ordered.item, resolved, {
-            // A finished work starts again from the top: part 1's recorded place (near
-            // its end) is not where it starts. Otherwise the part's own watch state and
-            // the play's resume floor decide, as for any play.
-            resume: ordered.restarted ? false : resume,
-            session,
-            quality,
-            reported,
-            containerId,
-            launchedFrom: launchedFrom(ordered.item, orderedList),
-          }),
-        };
-      }
-      let list;
-      if (this.contentQueryService) {
-        try {
-          // `allowFallback`: PLAY a container, never refuse it. The selection
-          // strategy drops watched items, which is right for "what's next" —
-          // and made a season whose every episode was finished answer 404 "No
-          // playable items in container" (2026-09-14, plex:696233, all three
-          // Études at 100%). The fallback relaxes the filters only when they
-          // leave nothing, so an unfinished container still resumes where it was.
-          const resolvedList = await playables();
-          const result = await this.contentQueryService.resolve(source, localId, { now: this.now() }, { allowFallback: true }, Array.isArray(resolvedList) ? { playables: resolvedList } : {});
-          list = result.items;
-        } catch {
-          // A failed resolve gets one more attempt (a transient adapter failure),
-          // then rethrows the adapter's own error, as it always has.
-          playablesOnce = null;
-          list = await playables() || [];
-        }
-      } else list = await playables() || [];
-      if (!list.length) return { kind: 'empty_container' };
+      const start = await this.#startIn(resolved, list);
+      if (!start.item) return { kind: 'empty_container' };
+      if (start.ordered) this.logger.debug?.('play.ordered_work.start', { compoundId, itemId: start.item.id, restarted: start.restarted });
       return {
         kind: 'found',
-        body: await this.#response(list[0], resolved, {
-          resume,
+        body: await this.#response(start.item, resolved, {
+          // A finished work starts again from the top: part 1's recorded place (near
+          // its end) is not where it starts. Otherwise the part's own watch state and
+          // the play's resume floor decide, as for any play.
+          resume: start.restarted ? false : resume,
           session,
           quality,
           reported,
           containerId,
-          launchedFrom: launchedFrom(list[0], orderedList),
+          launchedFrom: launchedFrom(start.item, start.parts),
         }),
       };
     }
@@ -170,6 +118,61 @@ export class PlaybackReadService {
     const qualityOptions = await this.#qualityOptions(item, resolved);
     const body = this.playResponseService.toPlayResponse(item, watchState, { descriptor: start.descriptor, resume, session, quality: start.quality, qualityOptions });
     return { kind: 'found', body: this.#withQualitySource(body, start) };
+  }
+
+  /**
+   * What a play of this title starts with: itself, or the part of a container that is next by
+   * the rule of a play (begun before new). Null when there is none. A program's slot has another
+   * rule: `nextOf` of the list source.
+   * @param {string} contentId
+   * @returns {Promise<Object|null>}
+   */
+  async nextOf(contentId) {
+    const resolved = this.contentIdResolver.resolve(contentId);
+    return resolved ? (await this.#startIn(resolved, this.#playablesOf(resolved))).item : null;
+  }
+
+  /**
+   * A container's playables, resolved at most once per play: the ordered-work check, the ordered
+   * start and the watchlist pick all read the same list. The promise itself is kept, so a failed
+   * resolve fails every reader with the adapter's own error; `again` asks once more. `looked` is
+   * for a reader that only looks (is it a book?): it sees a failed resolve as no playables, null.
+   */
+  #playablesOf(resolved) {
+    let once = null;
+    const read = () => (once ??= typeof this.contentCatalog.resolvePlayables === 'function'
+      ? Promise.resolve().then(() => this.contentCatalog.resolvePlayables(resolved))
+      : Promise.resolve(null));
+    const looked = () => read().then((parts) => (Array.isArray(parts) ? parts : null), () => null);
+    return { read, looked, again: () => { once = null; return read(); } };
+  }
+
+  /** Where a play of a container starts: `{item, parts, ordered, restarted}`; `item` null when it holds nothing. */
+  async #startIn({ source, localId }, list) {
+    // A book starts where its queue would: the part heard last at its place, and a
+    // finished book from part 1 at 0. The watchlist pick below would take the part
+    // furthest along and replay a finished book's part 1 at its old place.
+    const parts = await list.looked();
+    const ordered = await this.#orderedStart(parts, source);
+    if (ordered) return { ...ordered, parts, ordered: true };
+    let picked;
+    if (this.contentQueryService) {
+      try {
+        // `allowFallback`: PLAY a container, never refuse it. The selection
+        // strategy drops watched items, which is right for "what's next",
+        // and made a season whose every episode was finished answer 404 "No
+        // playable items in container". The fallback relaxes the filters only when
+        // they leave nothing, so an unfinished container still resumes where it was.
+        const read = await list.read();
+        const result = await this.contentQueryService.resolve(source, localId, { now: this.now() }, { allowFallback: true }, Array.isArray(read) ? { playables: read } : {});
+        picked = result.items;
+      } catch {
+        // A failed resolve gets one more attempt (a transient adapter failure),
+        // then rethrows the adapter's own error, as it always has.
+        picked = await list.again() || [];
+      }
+    } else picked = await list.read() || [];
+    return { item: picked[0] ?? null, parts, ordered: false, restarted: false };
   }
 
   /**

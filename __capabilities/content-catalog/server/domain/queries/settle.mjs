@@ -65,21 +65,28 @@ function watchedFacts(facts) {
   return { seen, facts: (ask) => { const fact = facts(ask); if (fact.failed) seen.failed = true; return fact; } };
 }
 
-/** Whether an entry stands today: `{holds, because, until, pending}`. */
+/**
+ * Whether an entry stands today: `{holds, because, until, pending}`. `pending`: a fact it goes by
+ * could not be read, and no other condition says no by itself.
+ */
 function conditionsOf(entry, { moment, person, registers }) {
   const because = [];
   const untils = [];
-  const { seen, facts } = watchedFacts(person.facts);
   let holds = true;
+  let refused = false;
+  let unsure = false;
   for (const condition of entry.when ?? []) {
+    const { seen, facts } = watchedFacts(person.facts);
     let said = { holds: false };
     // One nobody knows, or whose words cannot be used, does not hold.
     try { if (knows(registers.conditions, condition)) said = registers.conditions.holds(condition, moment, facts); } catch { /* does not hold */ }
     untils.push(said.until);
     if (said.holds) because.push({ entry: entry.id, type: condition.type, ...(said.until && { until: said.until }) });
     else holds = false;
+    if (seen.failed) unsure = true;
+    else if (!said.holds) refused = true;
   }
-  return { holds, because, until: soonest(untils), pending: seen.failed };
+  return { holds, because, until: soonest(untils), pending: unsure && !refused };
 }
 
 /** The parts a query answers with: of the entries that stand, or of the one it chooses. */

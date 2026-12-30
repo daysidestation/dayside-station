@@ -15,19 +15,18 @@ const firstUnlike = (a, b, same) => {
   return at === undefined ? null : at;
 };
 
-/** A query's queue through the model, with the time a player gives it; `result` with it. */
-export async function queueByModel({ name, answers, play, moment }) {
-  const result = await answers.answer(name, moment, undefined, { limits: play.limits });
-  return { result, ...await play.items(result, moment, { open: 'all' }) };
+/** What `work` answers, and how many milliseconds it took. */
+async function timed(work) {
+  const from = performance.now();
+  return [await work(), Math.round(performance.now() - from)];
 }
 
 /** Differences between a query's queue today and through the model; empty when there are none. */
-export async function compareQueue({ name, adapter, answers, play, moment }) {
-  const old = await adapter.resolvePlayables(`query:${name}`);
-  const { result, ...now } = await queueByModel({ name, answers, play, moment });
+export async function compareQueue({ name, adapter, play, moment }) {
+  const [old, today] = await timed(() => adapter.resolvePlayables(`query:${name}`));
+  const [now, model] = await timed(() => play.play(name, moment));
   const differences = [];
-  const failed = [...result.failed, ...now.failed];
-  if (failed.length) differences.push({ what: 'failed', failed });
+  if (now.failed.length || now.pending) differences.push({ what: 'failed', pending: now.pending, failed: now.failed });
   const place = firstUnlike([...old], now.items, (a, b) => a?.id === b?.id);
   if (place !== null) differences.push({ what: 'ids', place, today: old[place]?.id ?? null, model: now.items[place]?.id ?? null, counts: [old.length, now.items.length] });
   else {
@@ -38,7 +37,7 @@ export async function compareQueue({ name, adapter, answers, play, moment }) {
   }
   if (!isDeepStrictEqual(old.audio ?? null, now.audio)) differences.push({ what: 'audio', today: old.audio ?? null, model: now.audio });
   if (Boolean(old.preserveOrder) !== now.ordered) differences.push({ what: 'ordered', today: Boolean(old.preserveOrder), model: now.ordered });
-  return { count: old.length, cards: now.items.filter(({ id }) => id.startsWith('titlecard:')).length, differences };
+  return { count: old.length, cards: now.items.filter(({ id }) => id.startsWith('titlecard:')).length, ms: { today, model }, differences };
 }
 
 /** Whether a query has only titles to look at, so a shelf can show all of it today. */

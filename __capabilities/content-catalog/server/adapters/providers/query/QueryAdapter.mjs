@@ -2,6 +2,7 @@
 
 import { localDay } from '#shared/calendar/seasonCalendar.mjs';
 import { holdsOnlyTitleLines } from "../../../domain/titleLines.mjs";
+import { daysIn } from "../../../domain/services/dayWords.mjs";
 import { listItemMatchesDay } from "../../../domain/services/ListPlaybackPolicy.mjs";
 import { PlayerKinds, pickOne } from "./PlayerKinds.mjs";
 
@@ -21,6 +22,8 @@ export class QueryAdapter {
   #random;
   #now;
   #timeZone;
+  /** Entries whose `days:` has a word nobody knows, said once each. */
+  #oddDays = new Set();
 
   /**
    * @param {Object} deps
@@ -151,6 +154,12 @@ export class QueryAdapter {
 
       // `days:` (same spelling as program items: Sunday, M, T•Th, weekdays...)
       // keeps an entry out of every other day's queue.
+      const { unknown } = daysIn(entry.days);
+      const said = JSON.stringify([name, i, unknown]);
+      if (unknown.length && !this.#oddDays.has(said)) {
+        this.#oddDays.add(said);
+        console.warn(`[QueryAdapter] ${name}, entry ${i}: no such day: ${unknown.map((word) => JSON.stringify(word)).join(', ')}`);
+      }
       if (!listItemMatchesDay(entry, today)) continue;
       if (entry.audio && !entryAudio) entryAudio = entry.audio;
 

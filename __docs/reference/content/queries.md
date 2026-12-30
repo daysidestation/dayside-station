@@ -152,12 +152,16 @@ the displays do, everything above holds.
   and `until` say which conditions held and when the answer may change, and `dependsOn` what it rests on (`played`),
   also when a source goes by it itself, as fresh videos do.
 - An order drawn for each ask (`random` without `per`) says with `until` that nobody may keep it.
-- A `plex` entry is its title, unopened. What it opens into is the player's: everything that plays (`open: all`) or the
-  one that is next (`open: next`), in `application/queries/QueryPlay.mjs`.
+- A `plex` entry is its title, unopened. What it opens into is the player's (`application/queries/QueryPlay.mjs`):
+  everything that plays, or the one part that is next. Whoever asks gives the rule for "next", and there are two. A
+  program's or watchlist's slot takes a new part of a series before a begun one (`ListAdapter.nextOf`). A play takes a
+  begun one before a new one, and a book where it was heard last (`PlaybackReadService.nextOf`).
 - `QueryAnswers` checks the caller's content limits for all titles at once, between the two steps. A check or a fact that
   could not be read makes the answer `pending`, which is not empty.
-- Whoever asks says how long it can wait. A shelf waits 8 seconds, a player a minute (`PLAY_LIMITS`); a source cut short
-  is in `failed`.
+- Whoever asks says how long it can wait. A shelf reads for 8 seconds. A player has 9 seconds for reading, checking and
+  opening together (`PLAY_MS`), because the browser's player gives a queue up after 10. A source cut short is in `failed`.
+- A player's answer passes `pending` and `failed` on, and names a title that opened to nothing: a source that is down
+  can look like an empty one.
 - A person's limits are applied in `settle`. `failed`, `missing` and a title's `facts` stay on the server.
 
 What it is made of is found by name. To add one, write its handler; nothing else changes.

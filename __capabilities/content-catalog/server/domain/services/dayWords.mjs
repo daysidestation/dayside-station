@@ -2,7 +2,7 @@
  * The words for days that a household writes in `days:`, one list for menus, programs, the
  * queue and queries: full and short names, `M T W Th F`, the presets, several joined by `•`,
  * and in a list the numbers 1 (Monday) to 7. A word nobody knows counts for nothing beside the
- * others, and is named so that whoever wrote it can be told.
+ * others, and is named so that whoever wrote it can be told. An empty word in a list is such a word.
  *
  * @module content-catalog/domain/services/dayWords
  */
@@ -24,8 +24,8 @@ const WORDS = Object.freeze({
   1: ['mon'], 2: ['tue'], 3: ['wed'], 4: ['thu'], 5: ['fri'], 6: ['sat'], 7: ['sun'],
 });
 
-const wordsOf = (days) => (typeof days === 'string' ? days.split('•') : Array.isArray(days) ? days : [])
-  .map((day) => (typeof day === 'string' ? day.trim() : day)).filter((day) => day !== '');
+const wordsOf = (days) => (typeof days === 'string' && days !== '' ? days.split('•') : Array.isArray(days) ? days : [])
+  .map((day) => (typeof day === 'string' ? day.trim() : day));
 
 /**
  * @param {string|Array} days

@@ -25,7 +25,7 @@ import { mediaLibraryKinds } from "../domain/library/library.mjs";
 import { SavedQueryService } from "../application/SavedQueryService.mjs";
 import { QueryTitlesService } from "../application/QueryTitlesService.mjs";
 import { QueryAnswers } from "../application/queries/QueryAnswers.mjs";
-import { PLAY_LIMITS, QueryPlay } from "../application/queries/QueryPlay.mjs";
+import { QueryPlay } from "../application/queries/QueryPlay.mjs";
 import { QueryGatherer } from "../application/queries/QueryGatherer.mjs";
 import { createTitleSources } from "../application/queries/titleSources.mjs";
 import { PlayerKinds } from "../adapters/providers/query/PlayerKinds.mjs";
@@ -236,14 +236,12 @@ export function createQueryAnswers({ queryReading, contentCatalog, callerContent
 }
 
 /**
- * What a player makes of such an answer. With `limits` it waits as somebody who pressed play does;
- * give the same to `answer`.
- * @param {{contentCatalog: Object, contentQueries?: Object, logger?: Object}} deps - `contentQueries`: for `open: next`
+ * Such answers for a player: its titles opened, in the time a player waits.
+ * @param {{answers: Object, contentCatalog: Object, logger?: Object}} deps - `answers`: createQueryAnswers'
  */
-export function createQueryPlay({ contentCatalog, contentQueries, logger = console }) {
+export function createQueryPlay({ answers, contentCatalog, logger = console }) {
   const log = logger.child?.({ module: 'query-play' }) ?? logger;
-  const play = new QueryPlay({ contentCatalog, contentQueries, deadline: new NodePromiseDeadline(), logger: log });
-  return { limits: PLAY_LIMITS, items: (...asked) => play.items(...asked) };
+  return new QueryPlay({ answers, contentCatalog, deadline: new NodePromiseDeadline(), logger: log });
 }
 
 /** For a program that no caller asks: the comparison. */
@@ -257,11 +255,12 @@ export function createQueryReaders({
   registry, savedQueryService, queryReading, prefixAliases = {}, random, now, logger = console,
   contentCatalog = new RegistryContentCatalogGateway({ registry, prefixAliases, logger }),
 }) {
+  const answers = createQueryAnswers({ queryReading, contentCatalog, callerContent: NOBODYS_LIMITS, random, logger });
   return {
     adapter: new QueryAdapter({ ...queryReading, random, now }),
     queryTitles: createQueryTitles({ registry, savedQueryService, contentCatalog, logger }),
-    answers: createQueryAnswers({ queryReading, contentCatalog, callerContent: NOBODYS_LIMITS, random, logger }),
-    play: createQueryPlay({ contentCatalog, logger }),
+    answers,
+    play: createQueryPlay({ answers, contentCatalog, logger }),
   };
 }
 

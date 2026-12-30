@@ -433,9 +433,11 @@ export class ListAdapter {
       this._oddDays.add(said);
       this.logger?.warn?.('list.days.unknown', { words: unknown });
     }
-    const timeZone = this.configService?.getHouseholdTimezone?.(this.householdId);
-    return listItemMatchesDay(item, localDay(this.now(), timeZone).weekday);
+    return listItemMatchesDay(item, localDay(this.now(), this._timeZone()).weekday);
   }
+
+  /** The household's; undefined when nobody says, and then the server's counts. */
+  _timeZone() { return this.configService?.getHouseholdTimezone?.(this.householdId); }
 
   /**
    * @param {string} id - Compound ID like "menu:fhe" or just the prefix "menu:"
@@ -671,6 +673,19 @@ export class ListAdapter {
   }
 
   /**
+   * What a program's or watchlist's slot plays of a title: itself, or the part of a container
+   * that is next by the rule of a slot (of a series, new before begun). Null when there is none.
+   * A play has another rule: PlaybackReadService.nextOf.
+   * @param {string} contentId
+   * @returns {Promise<Object|null>}
+   */
+  async nextOf(contentId) {
+    const resolved = this.registry?.resolve(contentId);
+    if (!resolved?.adapter) return null;
+    return this._getNextPlayableFromChild({ id: contentId, source: contentId.split(':')[0] }, resolved);
+  }
+
+  /**
    * Get the single "next up" playable from a child source.
    * Uses watch state to find: in_progress > unwatched > first
    *
@@ -790,7 +805,7 @@ export class ListAdapter {
 
     return ItemSelectionService.select(
       enriched,
-      { now: this.now() },
+      { now: this.now(), timeZone: this._timeZone() },
       { strategy: strategyName, allowFallback: true, random: Math.random }
     );
   }
