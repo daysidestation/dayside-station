@@ -34,7 +34,7 @@
   flex-direction: column;
   gap: var(--mantine-spacing-md);
   @include bp.mobile-only {
-    h2 { font-size: var(--mantine-h3-font-size); }
+    h2 { font-size: var(--mantine-h4-font-size); }
   }
 }
 // The photo grid and the journal can reserve several screens of space.

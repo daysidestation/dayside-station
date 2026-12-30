@@ -108,7 +108,7 @@ test('hidden Life sections redirect before fetching their data and omit single-i
   expect(reads.filter(path => /\/(triage|life\/log|life\/plan|content\/query|reviews)\//.test(path))).toEqual([]);
 });
 
-for (const width of [390, 1440]) {
+for (const width of [320, 390, 1440]) {
   test('Lifelog holds the week through member and source reads at ' + width + 'px', async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
     await install(page);
@@ -140,12 +140,14 @@ for (const width of [390, 1440]) {
       await expect(main.getByRole('link', { name: /Email/ })).toHaveCount(0);
       await page.evaluate(() => document.fonts.ready);
       const before = await filters.boundingBox();
+      const firstPlaceholder = await pending.locator('.life-day-link').first().boundingBox();
       await filters.focus();
       records.resolve();
       await expect(main.locator('a.life-day-link')).toHaveCount(7);
       await expect(filters).toBeFocused();
       expect(await filters.boundingBox()).toEqual(before);
       const row = main.locator('a.life-day-link').first();
+      expect(Math.abs((await row.boundingBox()).y - firstPlaceholder.y)).toBeLessThanOrEqual(8);
       const table = main.getByRole('table', { name: 'Recorded days' });
       for (const name of ['To-do list', 'Email', 'Check-ins', 'Music log']) {
         await expect(row.getByText(name)).toBeVisible();
