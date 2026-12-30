@@ -70,7 +70,8 @@ describe('the menu entry', () => {
       const { unmount } = render(home());
       expect(screen.getByRole('status')).toHaveTextContent('true');
       await says('false');
-      expect(displaysVisit(JSON.stringify(['ada', null])).on()).toBe(false);
+      // Written just after it is drawn.
+      await waitFor(() => expect(displaysVisit(JSON.stringify(['ada', null])).on()).toBe(false));
       expect(displaysVisit(JSON.stringify(['ada', null])).mayArrange()).toBe(false);
       unmount();
     }

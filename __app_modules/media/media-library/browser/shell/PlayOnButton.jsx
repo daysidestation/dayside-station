@@ -10,10 +10,12 @@ import { IconCast } from '@tabler/icons-react';
 import { FormDialog } from '@/lib/ui/FormDialog.jsx';
 import { DispatchTargetPicker } from "../cast/DispatchTargetPicker.jsx";
 import { pickerHeading } from "../actions/ItemDestinationPicker.jsx";
+import { sendVerbOf } from "../shared/itemVerbs.js";
 import mediaLog from "../logging/mediaLog.js";
 
 export function PlayOnButton({ getSnapshot, onComplete, item, title = null }) {
   const [open, setOpen] = useState(false);
+  const verb = sendVerbOf(item);
   const show = () => {
     setOpen(true);
     mediaLog.nowPlayingPlayOnOpened({ hasTitle: Boolean(title) });
@@ -27,20 +29,20 @@ export function PlayOnButton({ getSnapshot, onComplete, item, title = null }) {
         size="sm"
         radius="xl"
         leftSection={<IconCast size={16} aria-hidden />}
-        aria-label="Play on…"
-        title="Play on…"
+        aria-label={`${verb} on…`}
+        title={`${verb} on…`}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={show}
       >
-        Play on…
+        {verb} on…
       </Button>
-      <FormDialog opened={open} onClose={() => setOpen(false)} title={pickerHeading('Play', title)}>
+      <FormDialog opened={open} onClose={() => setOpen(false)} title={pickerHeading(verb, title)}>
         {open && (
           <div data-testid="handoff-section">
             <DispatchTargetPicker
               source={{ getSnapshot, title, item }}
-              verb="Play"
+              verb={verb}
               autoFocus
               onComplete={result => { setOpen(false); onComplete?.(result); }}
             />

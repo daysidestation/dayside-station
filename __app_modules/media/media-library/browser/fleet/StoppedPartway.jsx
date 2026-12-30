@@ -18,6 +18,7 @@ import { useRetryDegradedResource } from '../household/useRetryDegradedResource.
 import { ArtCollection } from '../shared/ArtCollection.jsx';
 import { ArtFrame } from '../shared/ArtFrame.jsx';
 import { PlainButton } from '../shared/PlainButton.jsx';
+import { verbsOf } from '../shared/itemVerbs.js';
 import { useEnded } from '../shared/waits.jsx';
 import { canonicalFleetId } from './browserLiveness.js';
 import { CardShape, shownName } from './DeviceCards.jsx';
@@ -77,7 +78,7 @@ function PartwayCards({ found, playing }) {
                     entryPoint: { point: 'devices', section: 'stopped-partway', position },
                   })}>
                   <IconPlayerPlayFilled size={16} aria-hidden />
-                  <span>Continue {device.isLocal ? thisPage().here : `on ${shownName(device)}`}</span>
+                  <span>{verbsOf(toItem(entry)).resumeVerb} {device.isLocal ? thisPage().here : `on ${shownName(device)}`}</span>
                 </PlainButton>
               </div>
             </li>

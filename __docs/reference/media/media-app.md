@@ -1327,6 +1327,15 @@ click opens the list too. Where it goes (`habits/playDestination.js`):
    still in the house, can play it, and is not another app's screen;
 4. otherwise a film asks (the list opens) and anything else plays here.
 
+**The verb and the unit come from the kind of thing** (`browser/shared/itemVerbs.js`, one
+table for every surface): a film, a show, music, a talk or a game is **Play**ed, and goes on
+with **Resume**; an audiobook, poems and scripture are **Listen**ed to and go on with
+**Continue**; a magazine, a comic or an ebook is **Read**, then **Continue reading**; photos
+are **View**ed here and **Show**n on a screen. A kind the table does not know is played.
+How far one is comes from the same table (`progressLine`): "44 min left", "Part 3 of 8 · 6 h
+3 min left", "Page 41 of 212"; a game and photos have none. A book whose part is not known
+yet leaves its line empty until the household's lists have answered.
+
 The ⋯ menus' Play Now carry the same words, and offer **Play here** when the
 ▶ goes elsewhere. Shuffle and the queue verbs (Play next, Play first, Add to
 queue) follow the same destination — after "Play on Office Screen", Play next
@@ -2239,7 +2248,7 @@ Paths are under `B/` unless they start elsewhere.
 - Length: contents rows are cut with an ellipsis (`Browse.scss:830-831`); the title wraps.
 - Count: no contents, no section (`DetailAside.jsx:62`); the first rows, then "See all N" (`DetailAside.jsx:68-73`).
 - Outcome, A4: Play is a spinner over its label until the resume read answers (`ItemActionRow.jsx:228`). The page and its contents list hold their own shapes while they are read and after a failure, with Retry (`DetailShape`, `DetailContentsShape`).
-- Kind: something to read gets Read and "Read on…", and its place is "Page n of m" (`ItemActionRow.jsx:120-122`, `ReadActionRow.jsx`, `DetailView.jsx:122-124`).
+- Kind: something to read gets Read and "Read on…", and its place is "Page n of m"; every kind takes its verb and its line from `shared/itemVerbs.js`.
 - Input: all buttons; ▾ also opens with the Down key (`ItemActionRow.jsx:268-272`).
 - Target ability, D2: the ▾ list leaves out screens that cannot take the item (`search/DestinationList.jsx:67`), but Play's main part follows the aim unchecked.
 - Viewer, E4: none.
@@ -2250,7 +2259,7 @@ Paths are under `B/` unless they start elsewhere.
 - Length: one line with an ellipsis (`shell/MediaShell.scss:772-796`).
 - Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:475-479`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
 - Outcome: results are shown as they arrive, and the leading rows go above them when they come. Skeleton rows while nothing is found yet; after a failure with nothing found, a line with Retry over the rows' room.
-- Kind: something to read has no ▶ (`search/useRowLabels.js:88-89`).
+- Kind: something to read has no ▶ (`search/useRowLabels.js`); every other row takes its verb from `shared/itemVerbs.js`.
 - Input: Up and Down move through results (`ContentCombobox.jsx:571-573`, `SearchMode.jsx:595`); row actions are buttons.
 - Target ability, D2; Viewer, E4: none.
 

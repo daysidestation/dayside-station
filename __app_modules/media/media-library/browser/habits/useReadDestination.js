@@ -18,7 +18,8 @@ const NO_AIM = Object.freeze([]);
 
 const onMac = () => /Mac/.test(window.navigator?.platform ?? '');
 
-export function useReadDestination() {
+/** @param {{ verb?: string }} [options] what the button says it does: "Read", or "Continue reading" */
+export function useReadDestination({ verb = 'Read' } = {}) {
   const { dispatchToTarget } = useDispatch();
   const fleet = useContext(FleetContext);
   const pick = usePickFor();
@@ -61,8 +62,8 @@ export function useReadDestination() {
   const choseHere = useCallback(() => recordPlay(DOCUMENT, []), [recordPlay]);
 
   const asks = where === AIM_UNKNOWN;
-  const label = asks ? 'Read on…' : !elsewhere ? 'Read'
-    : where.source === 'own' && onMac() ? 'Read on your Mac' : destinationLabels(where, { verb: 'Read' }).sentence;
+  const label = asks ? `${verb} on…` : !elsewhere ? verb
+    : where.source === 'own' && onMac() ? `${verb} on your Mac` : destinationLabels(where, { verb }).sentence;
   return { elsewhere, asks, label, send, choseHere };
 }
 

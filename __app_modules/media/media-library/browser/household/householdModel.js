@@ -157,6 +157,10 @@ export function toItem(entry) {
   const item = { id, title: entry.title ?? null, thumbnail: entry.thumbnail ?? null, type: entry.type ?? null };
   // The shape of its picture, as the server said it (browse/artShape.js).
   if (entry.art) item.art = entry.art;
+  // What it is, where the server or its library says so (shared/itemVerbs.js).
+  if (entry.terms) item.terms = entry.terms;
+  if (entry.libraryKind) item.libraryKind = entry.libraryKind;
+  if (entry.librarySectionTitle) item.librarySectionTitle = entry.librarySectionTitle;
   if (entry.kind === 'collection') item.itemType = 'container';
   else if (entry.kind === 'item') item.itemType = 'leaf';
   return item;

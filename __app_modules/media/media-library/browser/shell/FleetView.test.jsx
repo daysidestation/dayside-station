@@ -542,7 +542,7 @@ describe('FleetView from 900 px: stopped partway, and what each device last play
     renderFleet();
     const first = within(screen.getByTestId('fleet-partway-plex:1'));
     expect(first.getByText('10 min left · Stopped last night')).toBeInTheDocument();
-    fireEvent.click(first.getByRole('button', { name: 'Continue on Living Room TV' }));
+    fireEvent.click(first.getByRole('button', { name: 'Resume on Living Room TV' }));
     expect(run).toHaveBeenCalledWith('playNow', expect.objectContaining({ id: 'plex:1' }), expect.objectContaining({ targetIds: ['livingroom-tv'], entryPoint: { point: 'devices', section: 'stopped-partway', position: 0 } }));
     expect(document.querySelectorAll('.fleet-act--main')).toHaveLength(1);
     expect(screen.getByTestId('fleet-last-livingroom-tv')).toHaveTextContent('Last: Morning News, Dec 22, 2026 · last night');

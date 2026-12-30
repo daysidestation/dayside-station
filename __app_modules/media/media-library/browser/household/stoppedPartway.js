@@ -1,6 +1,7 @@
 // What was stopped before its end, with the device it was on, and what each device last played: read from the household's
 // carry-on and recent lists. Pure.
-import { formatLeft, parseWhen, readableTitle, resumePlan } from './householdModel.js';
+import { progressLine } from '../shared/itemVerbs.js';
+import { parseWhen, readableTitle, resumePlan } from './householdModel.js';
 
 const clock = (date) => date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const EVENING = 17;
@@ -30,12 +31,12 @@ const idOf = (playedOn) => (typeof playedOn === 'string' ? playedOn : playedOn?.
 /** Where an entry really stopped: a book's own place, else the one a play takes. Null without a known device or length. */
 function placeOf(entry) {
   if (entry.continueListening) {
-    const left = formatLeft(0, entry.remainingSec);
+    const left = progressLine(entry, entry);
     return left ? { deviceId: idOf(entry.playedOn), left, at: entry.lastPlayed, resume: entry } : null;
   }
   const plan = resumePlan(entry);
   const spot = plan.spot ?? plan.spots?.[0];
-  const left = spot && formatLeft(spot.playhead, spot.duration ?? entry.duration);
+  const left = spot && progressLine(entry, { ...entry, playhead: spot.playhead, duration: spot.duration ?? entry.duration });
   if (!left || left === 'almost done') return null;
   return { deviceId: spot.deviceId, left, at: spot.lastPlayed ?? entry.lastPlayed, resume: { ...entry, chosen: spot } };
 }

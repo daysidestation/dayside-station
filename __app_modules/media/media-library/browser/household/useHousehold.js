@@ -62,7 +62,9 @@ export function useHouseholdEntry(contentId) {
   const recent = useApiResource(HOUSEHOLD_PATHS.recent, { swr: true, label: 'media-recent', logger: householdResourceLogger });
   const found = resolveHouseholdEntry(contentId, carryOn, recent);
   const overdue = useOverdue(found.pending, contentId, PLACE_WAIT_MS);
-  return overdue ? resolveHouseholdEntry(contentId, { data: carryOn.data }, { data: recent.data }) : found;
+  // A list still on its way may say more of a book than the one that answered.
+  const settled = !(carryOn.loading && !carryOn.data);
+  return { ...(overdue ? resolveHouseholdEntry(contentId, { data: carryOn.data }, { data: recent.data }) : found), settled };
 }
 
 /** `nameFor(deviceId)` from Fleet's screen registry; this device is "this device". */

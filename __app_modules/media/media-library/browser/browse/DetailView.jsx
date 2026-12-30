@@ -35,7 +35,8 @@ import { ArtShape } from "../shared/ArtFrame.jsx";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { useHouseholdEntry } from "../household/useHousehold.js";
-import { spotsSummary, formatLeft, whereLine, readableTitle } from "../household/householdModel.js";
+import { progressLine } from "../shared/itemVerbs.js";
+import { readableTitle } from "../household/householdModel.js";
 import { useStartingOn } from "../cast/useStartingOn.js";
 import { resultSubtitle } from "../search/resultPresentation.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
@@ -74,7 +75,7 @@ export function DetailView({ contentId, focusPlay = false }) {
   const phoneKeeps = usePhoneKeeps();
   useWatchPhoneKeeps(info ? { id: contentId, ...info } : null);
   const { destinationFor } = usePlayDestination();
-  const { entry, pending: pendingResume } = useHouseholdEntry(contentId);
+  const { entry, pending: pendingResume, settled } = useHouseholdEntry(contentId);
   // Where it stands is a second read. Its line has room from the first paint of a page
   // that waited for it, and keeps it, so the row below never moves.
   const [askedPlace, setAskedPlace] = useState(null);
@@ -114,11 +115,7 @@ export function DetailView({ contentId, focusPlay = false }) {
     const collection = isContainer(detailItem);
     // How far anyone has got, per screen (FIND.8a / PLAY.4a), when the
     // household lists already know this item.
-    // A document's place is a page: the store keeps it as the playhead, of as many pages as the duration.
-    const progress = entry && !entry.finished
-      ? readingOf(detailItem) ? `Page ${entry.playhead} of ${entry.duration}` : (spotsSummary(entry, nameFor)
-        ?? [formatLeft(entry.playhead, entry.duration), whereLine(entry, nameFor)].filter(Boolean).join(' · '))
-      : null;
+    const progress = progressLine(detailItem, entry, { nameFor, settled }) ?? null;
     // FIND.8a/AC2: what kind of thing it is and how long, in words ("Movie · 1 hr 56 min").
     // Lines of their own say where it stands and who made it, once the server has said so:
     // the facts line then leaves out a track's artist and album.
