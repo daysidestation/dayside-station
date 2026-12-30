@@ -63,8 +63,10 @@ The newest progress comes first and has the focus, so A pressed without reading
 loses nothing. The exact moment holds the in-game save of the same capture, so it
 is never the older one; where that is not certain, only the in-game save is
 offered. Both load on this core and version, or the game asks for a recovery
-instead of showing the card. Saved in the same minute, the save's line gives its
-time and does not say that anything is left behind.
+instead of showing the card. The save's line says that anything after it is left
+behind, unless the record says that the save was made in that very capture
+(`batteryIsNew`), at most one autosave before it. Equal times do not say so: a device with a slow clock can give a
+later capture the time of the save.
 
 Every time on the card is when that progress was made. A device without a
 connection keeps its saves and sends them later, so each names when it was
@@ -73,7 +75,7 @@ now (`captureTime`); `createdAt` is the arrival, and only orders the saves. A
 migrated save has the time of its old file. A time nobody knows is left out.
 
 The time beside the in-game save is when the person saved in the game, not when
-the console captured it. The server works it out (`inGameSaveTime`, kept on the
+the console captured it. The server works it out (`inGameSave`, kept on the
 record as `batteryAt`): the capture that first holds other save bytes, once those
 bytes were seen to stay the same. A game that writes to its save memory all the
 time never shows such a time, and the card then gives none.
@@ -359,3 +361,21 @@ launch boots straight to that save.
 Do it while the game is closed: a running console's next autosave would
 conflict with the new head. Confirm with `emulator.progress.restored`, whose
 `artifactHash` should equal the imported battery hash.
+
+## Check on the real cores
+
+The other tests use a stand-in core, and cannot see what a real one leaves out of a
+snapshot. This check is **required** before a release, before a new core build goes live,
+and after any change to saving, restoring or the start card:
+
+```bash
+EMULATOR_ENGINE_ROOT=<a copy of media/emulation/_engine> \
+  npm run test:browser-platform -- emulator-core-moments --project=chromium
+```
+
+It needs `loader.js`, `emulator.min.js`, `emulator.min.css`, `compression/`,
+`localization/` and the six `cores/*.protected-v1.data`; no ROMs and no server data. All
+six tests must pass: each core opens a moment and an in-game save in a new boot. The cores
+are not in the repository, so no automatic run does this. Without the variable the
+browser-platform run prints one line that starts with `SKIPPED: saved games`, and that run
+does not count.

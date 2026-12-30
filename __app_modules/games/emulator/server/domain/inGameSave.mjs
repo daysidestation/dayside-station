@@ -15,12 +15,14 @@ const isSameSave = (a, b) => Boolean(a?.artifacts.battery && b?.artifacts.batter
  * @param {Capture|null|undefined} latest  the save the next one builds on
  * @param {Capture|null|undefined} before  the save before that
  * @param {Capture} next
- * @returns {string|null} ISO time, or null when it cannot be known
+ * @returns {{ batteryAt?: string, batteryIsNew?: true }} `batteryAt`: ISO time, missing when it cannot be known.
+ *   `batteryIsNew`: `next` is the very capture the save was made in, so what followed it is at most the time of one
+ *   autosave. Times cannot say that: a device with a slow clock gives a later capture the same one.
  */
-export function inGameSaveTime(latest, before, next) {
-  if (next.kind !== 'save' || !latest?.artifacts.battery || !next.artifacts.battery) return null;
+export function inGameSave(latest, before, next) {
+  if (next.kind !== 'save' || !latest?.artifacts.battery || !next.artifacts.battery) return {};
   const rested = isSameSave(before, latest);
-  if (!isSameSave(latest, next)) return rested ? progressTime(next) : null;
-  if (latest.batteryAt) return latest.batteryAt;
-  return latest.kind === 'save' && before?.artifacts.battery && !rested ? progressTime(latest) : null;
+  if (!isSameSave(latest, next)) return rested ? { batteryAt: progressTime(next), batteryIsNew: true } : {};
+  if (latest.batteryAt) return { batteryAt: latest.batteryAt };
+  return latest.kind === 'save' && before?.artifacts.battery && !rested ? { batteryAt: progressTime(latest) } : {};
 }

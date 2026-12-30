@@ -12,6 +12,10 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const engine = process.env.EMULATOR_ENGINE_ROOT;
+// Said once, by the run itself and not by each worker. A skipped test in a long list is easy to miss.
+if (!engine && process.env.TEST_WORKER_INDEX === undefined) {
+  console.log('SKIPPED: saved games on the real emulator cores. Required before a release: set EMULATOR_ENGINE_ROOT to a copy of the engine folder.');
+}
 const sources = fileURLToPath(new URL('../../../../__app_modules/games/emulator/browser/core/', import.meta.url));
 const origin = 'https://emulator-cores.example.test';
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');

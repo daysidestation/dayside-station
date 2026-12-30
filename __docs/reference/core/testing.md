@@ -146,6 +146,10 @@ Use `npm run test:browser-platform -- --list` to inspect the suite without start
 a server, or `npm run test:browser-platform -- search-shortcuts --project=chromium`
 to run a single fixture file in Chromium.
 
+The run prints `SKIPPED: saved games on the real emulator cores` when `EMULATOR_ENGINE_ROOT`
+is not set. That check is required before a release: see
+[Check on the real cores](../gaming/emulator-progress.md#check-on-the-real-cores).
+
 ## testDataService
 
 Provides real, meaningful test data from the data mount instead of hardcoded fixtures.

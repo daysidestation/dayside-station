@@ -382,6 +382,18 @@ describe('who played, and the way back to before someone else did', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('knows what was played after the save in the game although a device with a slow clock gives it the same time', async () => {
+    vi.useFakeTimers({ now: Date.parse('2030-01-05T18:00:00.000Z'), toFake: ['Date'] });
+    try {
+      const played = (sitting, capturedAt, battery) => save('user_5', sitting, { capturedAt: `2030-01-05T${capturedAt}:00.000Z`, battery: Buffer.from(battery) });
+      await played('tv', '15:00', 'older'); await played('tv', '15:10', 'older');
+      expect(await played('tv', '16:00', 'newer')).toMatchObject({ batteryIsNew: true, batteryAt: '2030-01-05T16:00:00.000Z' });
+      const slow = await played('phone', '14:30', 'newer');
+      expect(slow).toMatchObject({ capturedAt: '2030-01-05T16:00:00.000Z', batteryAt: '2030-01-05T16:00:00.000Z' });
+      expect(slow).not.toHaveProperty('batteryIsNew');
+    } finally { vi.useRealTimers(); }
+  });
+
   it('a save by nobody known is not the player\'s own', async () => {
     const before = await save('user_5', 'own');
     await save(null, 'unknown', { origin: by(null) });

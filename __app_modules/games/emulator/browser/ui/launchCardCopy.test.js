@@ -5,7 +5,7 @@ import { launchCardCopy, spokenTime } from './launchCardCopy.js';
 const now = new Date(2030, 0, 10, 17, 0);
 const on = (month, day, hour = 16, minute = 40, year = 2030) => new Date(year, month - 1, day, hour, minute).toISOString();
 const today = on(1, 10);
-const save = { id: 'continue', at: on(1, 10, 15, 5) };
+const save = { id: 'continue', at: on(1, 10, 15, 5), leavesPlay: true };
 const moment = { id: 'where-stopped', at: today };
 const mine = { title: 'Sample Game', playerName: 'Child A', isSamePerson: true, lastPlayedAt: today, lastDeviceName: 'Office TV', choices: [moment, save], now };
 const sent = { ...mine, isSamePerson: false, startedByName: 'Adult A' };
@@ -42,8 +42,12 @@ describe('the start card of a person\'s own game', () => {
       ],
     });
   });
-  it('does not say that anything is left behind when both were saved in the same minute', () => {
-    const { choices } = launchCardCopy({ ...mine, choices: [moment, { ...save, at: new Date(2030, 0, 10, 16, 40, 30).toISOString() }] });
+  it('says that play is left behind also when both have the same time: a slow clock gives them that', () => {
+    expect(launchCardCopy({ ...mine, choices: [moment, { ...save, at: today }] }).choices[1].detail)
+      .toBe('Saved in the game today, 4:40 PM. Anything after that save is left behind.');
+  });
+  it('does not say that anything is left behind when the save was made in that very moment', () => {
+    const { choices } = launchCardCopy({ ...mine, choices: [moment, { ...save, at: today, leavesPlay: false }] });
     expect(choices.map(({ detail }) => detail)).toEqual(['Today, 4:40 PM, just as it was left. Nothing is lost.', 'Saved in the game today, 4:40 PM.']);
   });
   it('gives no time for a save dated after the moment that holds it: two clocks wrote them', () => {
@@ -53,7 +57,7 @@ describe('the start card of a person\'s own game', () => {
   it('leaves out what is not known', () => {
     expect(launchCardCopy({ ...mine, lastDeviceName: null }).lines).toEqual(['Last played today, 4:40 PM.']);
     expect(launchCardCopy({ ...mine, lastPlayedAt: on(1, 6) }).lines).toEqual(['Last played Sunday on Office TV.']);
-    const bare = launchCardCopy({ ...mine, lastPlayedAt: null, choices: [{ id: 'where-stopped', at: null }, { id: 'continue', at: null }] });
+    const bare = launchCardCopy({ ...mine, lastPlayedAt: null, choices: [{ id: 'where-stopped', at: null }, { ...save, at: null }] });
     expect(bare.lines).toEqual([]);
     expect(bare.choices.map(({ detail }) => detail)).toEqual([
       'Just as it was left. Nothing is lost.', 'From the last save made in the game. Anything after that save is left behind.']);

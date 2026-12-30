@@ -9,7 +9,7 @@ export const sameProvenance = (a, b) => a?.romHash === b?.romHash && a?.core?.na
   && a?.core?.variant === b?.core?.variant;
 
 /** What a record that puts `source` back keeps of it. `provenance` is the game and core it is put back for. */
-export const putBack = (source, provenance) => ({ capturedAt: progressTime(source) ?? undefined, batteryAt: source.batteryAt,
+export const putBack = (source, provenance) => ({ capturedAt: progressTime(source) ?? undefined, batteryAt: source.batteryAt, batteryIsNew: source.batteryIsNew,
   oneCapture: isOneCapture(source) && sameProvenance(source.provenance, provenance) });
 
 /**

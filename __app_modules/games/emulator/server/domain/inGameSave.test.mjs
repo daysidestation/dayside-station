@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { inGameSaveTime } from './inGameSave.mjs';
+import { inGameSave } from './inGameSave.mjs';
 
 const at = (minute) => `2030-01-05T18:${String(minute).padStart(2, '0')}:00.000Z`;
 const capture = (battery, minute, extra = {}) => ({ kind: 'save', createdAt: at(minute), artifacts: { battery: battery && { hash: battery, bytes: 1 } }, ...extra });
 /** What each capture of a sitting is given, in order. */
-const times = (...captures) => {
+const sitting = (...captures) => {
   const kept = [];
   for (const next of captures) {
-    const batteryAt = inGameSaveTime(kept.at(-1), kept.at(-2), next);
-    kept.push({ ...next, ...(batteryAt ? { batteryAt } : {}) });
+    kept.push({ ...next, ...inGameSave(kept.at(-1), kept.at(-2), next) });
   }
-  return kept.map(({ batteryAt }) => batteryAt ?? null);
+  return kept;
 };
+const times = (...captures) => sitting(...captures).map(({ batteryAt }) => batteryAt ?? null);
 
 describe('when a person last saved inside the game', () => {
   it('is the capture that first holds other save bytes, once the bytes were seen to stay the same', () => {
@@ -34,6 +34,12 @@ describe('when a person last saved inside the game', () => {
   });
   it('is when the device captured it, not when it arrived', () => {
     expect(times(capture('a', 10), capture('a', 11), capture('b', 12, { capturedAt: at(3) }), capture('b', 13, { capturedAt: at(4) }))).toEqual([null, null, at(3), at(3)]);
+  });
+  it('is marked on the capture it was made in, and on no later one, whatever the clocks say', () => {
+    const fresh = (...captures) => sitting(...captures).map(({ batteryIsNew }) => batteryIsNew === true);
+    expect(fresh(capture('a', 0), capture('a', 1), capture('b', 2), capture('b', 2), capture('b', 9))).toEqual([false, false, true, false, false]);
+    // A game that writes there all the time proves nothing.
+    expect(fresh(capture('a', 0), capture('b', 1), capture('c', 2))).toEqual([false, false, false]);
   });
   it('is nothing for a game without one', () => {
     expect(times(capture(null, 0), capture(null, 1))).toEqual([null, null]);

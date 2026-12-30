@@ -38,16 +38,15 @@ function lastPlayed({ lastPlayedAt, lastDeviceName, now }) {
 const minuteOf = (iso) => Math.floor(new Date(iso ?? NaN).getTime() / 60000);
 
 /** `momentAt`: when the exact moment beside the save was kept. It holds that save, so it is never the older one. */
-function saveDetail(at, momentAt, now) {
+function saveDetail({ at, leavesPlay }, momentAt, now) {
   const when = spokenTime(at, { now });
-  if (when && minuteOf(at) === minuteOf(momentAt)) return `Saved in the game ${when}.`;
   // Dated after the moment that holds it: two clocks wrote these times, so neither says when it was.
   const isKnown = when && !(minuteOf(at) > minuteOf(momentAt));
-  return `${isKnown ? `Saved in the game ${when}.` : 'From the last save made in the game.'} Anything after that save is left behind.`;
+  return `${isKnown ? `Saved in the game ${when}.` : 'From the last save made in the game.'}${leavesPlay === false ? '' : ' Anything after that save is left behind.'}`;
 }
 
-function choiceCopy({ id, at }, { only, momentAt, now }) {
-  if (id === 'continue') return { id, label: 'Continue the saved game', detail: saveDetail(at, momentAt, now) };
+function choiceCopy({ id, at, leavesPlay }, { only, momentAt, now }) {
+  if (id === 'continue') return { id, label: 'Continue the saved game', detail: saveDetail({ at, leavesPlay }, momentAt, now) };
   const when = spokenTime(at, { now });
   if (only) return { id, label: 'Continue where you stopped', detail: `${when ? `${capital(when)}. ` : ''}Nothing is lost.` };
   return { id, label: 'Back to the exact moment', detail: `${when ? `${capital(when)}, just` : 'Just'} as it was left. Nothing is lost.` };
@@ -61,7 +60,7 @@ function choiceCopy({ id, at }, { only, momentAt, now }) {
  * @param {boolean} input.isSamePerson     the player started it, or nobody else is known to have
  * @param {string|null} input.lastPlayedAt
  * @param {string|null} input.lastDeviceName
- * @param {Array<{ id: 'continue'|'where-stopped', at: string|null }>} input.choices  `resumeChoices`
+ * @param {Array<{ id: 'continue'|'where-stopped', at: string|null, leavesPlay?: boolean }>} input.choices  `resumeChoices`
  * @param {{ actorName: string|null, at: string|null }|null} input.restorePoint  the way back to before somebody else played,
  *   with the time of what it opens
  * @param {boolean} input.savesHere        false = nothing played here is kept

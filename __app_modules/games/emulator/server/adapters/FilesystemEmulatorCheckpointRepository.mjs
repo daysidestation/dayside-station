@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readBinaryFromPath, readDirectory, writeBinaryAtomic } from '#system/utils/FileIO.mjs';
 import { IEmulatorCheckpointRepository } from '../application/ports/IEmulatorCheckpointRepository.mjs';
 import { captureTime } from '../domain/captureTime.mjs';
-import { inGameSaveTime } from '../domain/inGameSave.mjs';
+import { inGameSave } from '../domain/inGameSave.mjs';
 import { nextRestorePoint } from '../domain/restorePoint.mjs';
 import { putBack } from '../domain/savedGame.mjs';
 import { assertSafeSegment } from './emulatorFileSupport.mjs';
@@ -153,10 +153,10 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
       return null;
     }
   }
-  /** When the person last saved inside the game, or null. A damaged older save costs the time, never this save. */
-  #inGameSaveTime(key, latest, next) {
-    try { return inGameSaveTime(latest, latest?.parent ? this.#record(key, latest.parent) : null, next); }
-    catch (error) { if (error.code !== 'ECHECKPOINTCORRUPT') throw error; return null; }
+  /** What is known of the last save inside the game. A damaged older save costs the time, never this save. */
+  #inGameSave(key, latest, next) {
+    try { return inGameSave(latest, latest?.parent ? this.#record(key, latest.parent) : null, next); }
+    catch (error) { if (error.code !== 'ECHECKPOINTCORRUPT') throw error; return {}; }
   }
   #sealedReference(key, revision) {
     assertSafeSegment(revision);
@@ -288,13 +288,14 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
       // What was moved here or put back keeps the times it had, as far as they are known.
       const capturedAt = kind === 'save' ? captureTime({ claimed: checkpoint.capturedAt, latest: current, now: createdAt })
         : kind !== 'reset' && checkpoint.capturedAt ? captureTime({ claimed: checkpoint.capturedAt, latest: null, now: createdAt }) : null;
-      const batteryAt = kind === 'save' ? this.#inGameSaveTime(key, current, { kind, createdAt, capturedAt, artifacts })
-        : battery && checkpoint.batteryAt;
+      const inGame = kind === 'save' ? this.#inGameSave(key, current, { kind, createdAt, capturedAt, artifacts })
+        : battery ? { batteryAt: checkpoint.batteryAt, batteryIsNew: kind === 'recover' && checkpoint.batteryIsNew } : {};
       const record = { schema: 1, revision: randomUUID(), parent: head, key: identity(key),
         createdAt, kind, captureId, sessionId, sequence,
         provenance: JSON.parse(JSON.stringify(provenance)), artifacts,
         ...(capturedAt ? { capturedAt } : {}),
-        ...(batteryAt ? { batteryAt } : {}),
+        ...(inGame.batteryAt ? { batteryAt: inGame.batteryAt } : {}),
+        ...(inGame.batteryIsNew ? { batteryIsNew: true } : {}),
         ...(kind === 'recover' && checkpoint.oneCapture ? { oneCapture: true } : {}),
         ...(origin ? { origin } : {}),
         ...(restorePoint ? { restorePoint } : {}),
