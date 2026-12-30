@@ -234,6 +234,13 @@ export function meetingBody(req, res, next) {
   return parseMeeting(req, res, error => error ? invalidMeeting(res) : next());
 }
 
+/** A load that was refused: by what the screen takes, or because this game may not be opened there. */
+const LOAD_REFUSALS = new Map([
+  ['UNSUPPORTED', 422], [ERROR_CODES.CONTENT_NOT_FOUND, 422], ['PLAYER_UNKNOWN', 400], ['BAD_START', 400],
+  ['PLAYER_NOT_YOURS', 403], ['GAME_OWNED', 403], ['PLAY_TIME_NEEDED', 403], ['NOT_ELIGIBLE', 403],
+  ['OUTSIDE_SCHEDULE', 403], ['SCHEDULE_UNREADABLE', 403], ['KIOSK_TARGET_NOT_AUTHORIZED', 403],
+]);
+
 const meetingStatuses = new Map([
   ['launched', 200], ['invalid', 400], ['forbidden', 403], ['busy', 409], ['conflict', 409],
   ['not_installed', 422], ['not_allowed', 422], ['refused', 422], ['unavailable', 503], ['unconfirmed', 504],
@@ -278,7 +285,9 @@ export function createDeviceRouter({ meetings, activityService, logger = console
   phoneOtpEnrollment = null, otpRegistry = null, otpTlsProxyIp = null, ambienceRuntime = null,
   // The audio mix capability (createAudioMixModule): its /:deviceId/mix routes,
   // and the direct write a phone's mix command falls back to when the screen is offline.
-  audioMix = null, screenPairs = null, deviceScreens = null, screenGrants, pagesScreen } = {}) {
+  audioMix = null, screenPairs = null, deviceScreens = null, screenGrants, pagesScreen,
+  // (req) => the member who asks, on a device of their own (createSenderOf); null when nobody is known.
+  senderOf = () => null } = {}) {
   const router = express.Router();
   router.get('/:deviceId/meetings/zoom', meetingHandler(meetings));
   router.post('/:deviceId/meetings/zoom', meetingHandler(meetings));
@@ -1346,14 +1355,15 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     // WakeAndLoad stamps, which Add only exempts.
     const loadOrigin = req.deviceIdSource === 'header' && nonEmpty(req.deviceId)
       ? { origin: { kind: 'device', id: req.deviceId } } : {};
-    const result = await dispatchService.load(deviceId, query, loadOrigin);
+    const senderId = senderOf(req);
+    const result = await dispatchService.load(deviceId, query, { ...loadOrigin, ...(senderId && { senderId }) });
     let status = 200; let extra = null;
     if (result.error === 'Device not found') status = 404;
     else if (result.failedStep === 'prewarm' && result.permanent === true) {
       status = 422; extra = { code: ERROR_CODES.CONTENT_NOT_FOUND };
     }
     // The receiver said what it takes and does not take this load (the capability gate, as for any command).
-    else if (result.failedStep === 'load' && result.code === 'UNSUPPORTED') status = 422;
+    else if (result.failedStep === 'load') status = LOAD_REFUSALS.get(result.code) ?? 200;
     return res.status(status).json(extra ? { ...result, ...extra } : result);
   }));
 

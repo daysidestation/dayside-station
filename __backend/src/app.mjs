@@ -47,7 +47,7 @@ import { installAutomotiveRelay } from "../../__app_modules/household/auto/serve
 import {createEconomyEarningsRuntime,createEvidenceChangedHook,startEconomyJobs} from "../../__app_modules/money/economy/server/composition/earnings.mjs";
 import {studyDayFor,isInWindow,dayOffTier as schoolDayOffTier} from "../../__app_modules/learning/school/server/study-calendar.mjs";
 import {createChessRuntime} from "../../__app_modules/games/chess/server/composition/runtime.mjs";
-import {createEmulatorRuntime,emulatorLibraryLinks,emulatorSettingsReader} from "../../__app_modules/games/emulator/server/composition/runtime.mjs";
+import {createEmulatorRuntime,createGameSending,emulatorLibraryLinks,emulatorSettingsReader} from "../../__app_modules/games/emulator/server/composition/runtime.mjs";
 import { createHomeEvents } from "../../__app_modules/household/home/server/composition/events.mjs";
 import { startHomeAmbient } from "../../__app_modules/household/home/server/composition/ambient.mjs";
 import { registerCameraJobs } from "../../__app_modules/household/camera/server/composition/jobs.mjs";
@@ -3650,6 +3650,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     sendFor: emulatorRuntime.sentGames.sendFor,
     onClosed: emulatorRuntime.sentGames.close,
     onSeen: emulatorRuntime.sentGames.seen,
+    onStartFailed: failed => wakeAndLoadService.startFailed(failed),
     logger: rootLogger.child({ module: 'arcade-game-sessions' }),
   });
   await arcadeGameSessionTracking.start();
@@ -3808,6 +3809,13 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     deviceLivenessService,
     playLedger,
     contentCatalog: contentServices.contentCatalog,
+    games: createGameSending({
+      configService, contentCatalog: contentServices.contentCatalog, players: gamePlayers, sentGames: emulatorRuntime.sentGames,
+      // Asked for each send, so after `launch` below exists.
+      authorizeStart: start => launch.launchService.authorizeStart(start),
+      pageOf: id => deviceScreens.pageOf(deviceScreens.placeOf(id)),
+      logger: rootLogger.child({ module: 'game-sending' }),
+    }),
     // Media-app plays to a `speaker-*` device go to the hub's play command.
     sendHubCommand: playbackHubContainer?.sendHubCommand ?? null,
     refreshHubStatus: playbackHubContainer ? () => playbackHubContainer.broadcaster.refreshNow() : null,
@@ -4107,6 +4115,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     readGate: () => languageStudyService.describeGate(),
     deviceServices,
     wakeAndLoadService: mediaHouse.wrapWakeAndLoad(wakeAndLoadService),
+    senderOf: req => launch.senderOf(req),
     ambienceRuntime,
     audioMix,
     sessionControlService,

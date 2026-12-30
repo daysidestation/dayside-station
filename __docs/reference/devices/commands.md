@@ -54,6 +54,39 @@ and timer in its package, and whatever the package's parts found, such as `tv-li
 
 The station logs who asked, for what and how it ended, as `device.command.answered` and `device.command.refused`.
 
+## Sending a game
+
+A game goes to a screen as a load, not as a command of this page:
+
+```
+GET /api/v1/device/<device>/load?display=<game id>&player=<member id>&start=<resume|new>
+```
+
+`player` may be left out (then it is the sender) or be `nobody`. Both `player` and `start` are read only for a game.
+The sender is the signed-in member on a device of their own ([who is asking](../gaming/arcade-game-sessions.md#who-is-asking)),
+never a field of the address. So a screen's own sign-in, a script and Home Assistant can send a game for nobody only.
+
+The station asks in this order, and switches nothing on until all three say yes:
+
+| Question | Refusal |
+|---|---|
+| Does the screen run it? By what the screen says now or, when it is off, said last | 422 `UNSUPPORTED`; 422 `CONTENT_NOT_FOUND` for a game the household does not have |
+| May this person open that player's game? | 400 `PLAYER_UNKNOWN` or `BAD_START`; 403 `PLAYER_NOT_YOURS` or `GAME_OWNED` |
+| May play start there now? | 403, with the code of [the start check](../gaming/arcade-game-sessions.md#before-a-game-starts) |
+
+Only games the web library has are sent, to screens that run them in their page. With parental supervision on, the last
+question refuses every send with `KIOSK_TARGET_NOT_AUTHORIZED`: the sender's page is not the kiosk.
+
+The yes is kept as a [grant](../gaming/emulator-progress.md#games-sent-to-a-screen) for the page that will show the
+game. The screen is told the game and nothing else, as a `display` command or in its page address.
+
+- A screen gets 15 seconds to answer when it opens a game, or has one to save first. Other loads get 4.
+- When it refuses with a code, the load ends there with that code. Its page address is not loaded.
+- The game has started when the screen reports it, also on its start card. A game that did not start is said at once,
+  [in words](../gaming/arcade-game-sessions.md#the-two-surfaces). After 90 seconds without either, the start has timed out.
+- The grant is taken back when the game cannot have opened: a refusal, a screen that was not reached, a start that the
+  screen says failed. After a load that nobody answered it stays, because the game may be open and has to save.
+
 ## The key
 
 A screenshot and a log are not for everyone on the home network, so commands need a signed-in administrator or the

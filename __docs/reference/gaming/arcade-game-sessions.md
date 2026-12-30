@@ -51,7 +51,8 @@ here), `ROM_REFUSED` (this screen may not read it) and `CORE_FAILED` (anything
 else that kept the first picture away). The page sends the code only; the route
 refuses an unknown one and drops any words. Such a report opens no session and
 bills nothing. It is logged as `arcade.game.start_failed` and handed to
-`onStartFailed({ deviceId, contentId, code })`. The heartbeat stops with it, and starts
+`onStartFailed({ deviceId, contentId, code })`, so that whoever
+[sent the game](../devices/commands.md#sending-a-game) reads why. The heartbeat stops with it, and starts
 again when "Try again" puts the start card or the game on the screen.
 
 A page that closes a game which was sent to it says so in its last report, with
@@ -340,7 +341,9 @@ arcade enforcer never tries to stop it.
 Every path that starts a game asks `LaunchService.authorizeStart({contentId,
 deviceId, senderId, accessContext})` first: `POST /api/v1/launch` (ADB) and
 `GET /api/v1/launch/intent/<contentId>?device=<id>` (the kiosk starts the
-intent itself, so without a yes it is never handed over). `senderId` is the
+intent itself, so without a yes it is never handed over), and
+[a game sent to a screen](../devices/commands.md#sending-a-game), for the page that
+will show it. `senderId` is the
 member who asks, when that is known ([who is asking](#who-is-asking)). The first
 refusal wins, and nothing is prepared or launched after one:
 
@@ -411,13 +414,14 @@ both are set, both must allow the start.
 
 ### Who is asking
 
-A page never names a sender. The server knows one in two cases; otherwise the
+A page never names a sender. The server knows one in these cases; otherwise the
 sender is unknown and is bound like a child.
 
 | The start comes from | The sender |
 | --- | --- |
 | A person's own phone or computer, signed in, also for a game opened there | The session's member |
 | A shared screen's own page | Unknown, whoever is signed in there: a session does not prove who is standing at the screen |
+| A game sent to a screen | The member signed in on the device it is sent from, when that is their own |
 | Admin, sent to a tablet | The member signed in on the socket the launch came on |
 
 The page says where it runs in `X-Dayside-Device`. `fleet:<id>` is the person's own

@@ -259,6 +259,7 @@ export function createDeviceApiRouter(config) {
     approverUnlocks: config.approverUnlocks,
     tabletEscape: config.tabletEscape,
     otpTlsProxyIp: process.env.DAYSIDE_OTP_TLS_PROXY_IP,
+    senderOf: config.senderOf,
     ambienceRuntime: config.ambienceRuntime ?? null,
     // The audio mix capability (__capabilities/audio-mix): /device/:id/mix routes
     // and the offline fallback for a phone's mix command.

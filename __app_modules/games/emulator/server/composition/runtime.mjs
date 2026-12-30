@@ -1,5 +1,6 @@
 import { randomUUID, randomBytes, createHash, createHmac } from 'node:crypto';
 import { FilesystemEmulatorCheckpointRepository } from '../adapters/FilesystemEmulatorCheckpointRepository.mjs';
+import { SendGame } from '../application/SendGame.mjs';
 import { EmulatorCheckpointService, savesHere } from '../application/EmulatorCheckpointService.mjs';
 import path from 'node:path';
 import { loadEmulatorConfig } from "../application/loadEmulatorConfig.mjs";
@@ -64,6 +65,14 @@ export function emulatorLibraryLinks({ configService, logger }) {
     }
     return links.get(catalogId) ?? null;
   };
+}
+
+/**
+ * Sending games to screens, for the device load. The console games of the catalog are the ones that can be sent.
+ * @param {object} deps  as SendGame takes them, and `configService` to read the web library
+ */
+export function createGameSending({ configService, logger, ...deps }) {
+  return new SendGame({ ...deps, catalogSource: 'retroarch', libraryLink: emulatorLibraryLinks({ configService, logger }), logger });
 }
 
 /**

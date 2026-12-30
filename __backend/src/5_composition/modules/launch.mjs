@@ -47,5 +47,5 @@ export function createLaunch({
   });
   /** May the page behind this request open this game by hand? Rejects with the refusal. */
   const startCheck = (req, { contentId }) => launchService.authorizeOpened({ contentId, senderId: senderOf(req) });
-  return { launchService, router, startCheck };
+  return { launchService, router, startCheck, senderOf };
 }
