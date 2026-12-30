@@ -1,5 +1,5 @@
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
@@ -677,6 +677,36 @@ describe('DetailView: already playing is shown; only PLAY spins (addendum 5, 6)'
     pickDestination('local');
     await waitFor(() => expect(dispatchLeafVerb).toHaveBeenLastCalledWith('playNow', 'plex:266151', expect.objectContaining({ id: 'plex:266151' }), { entry: { point: 'details' }, targetIds: [] }));
     expect(transport.restartCurrent).not.toHaveBeenCalled();
+  });
+
+  describe('a game on a screen', () => {
+    const run = (id, gameId) => ({ status: { reachable: true }, activities: [{ id, schema: 'game.session', version: 1, label: 'Sample Game', primary: true, payload: { gameId, title: 'Sample Game' },
+      contexts: [{ schema: 'controls', version: 1, payload: { activityId: id, items: [{ id: 'save-and-stop', label: 'Save and stop', confirm: true, saves: true }] } }] }] });
+    const mountGame = () => render(<MantineProvider><FleetContext.Provider value={fleet}><PeekContext.Provider value={{ getController: () => ({ transport }) }}>
+      <DetailView contentId="retroarch:gb/sample" />
+    </PeekContext.Provider></FleetContext.Provider></MantineProvider>);
+    beforeEach(() => {
+      contentState.info = { title: 'Sample Game', type: 'game' };
+      entries['office-tv'] = { snapshot: { state: 'playing', currentItem: { contentId: 'arcade:gb/sample', title: 'Sample Game' } } };
+    });
+    afterEach(() => { delete fleet.activities; });
+
+    it('offers the end that it takes, by name and for that game only, and no Pause', async () => {
+      fleet.activities = new Map([['office-tv', run('g1', 'arcade:gb/sample')]]);
+      mountGame();
+      expect(screen.getByTestId('detail-playing-on-text')).toHaveTextContent('On Office Screen · Playing');
+      expect(screen.queryByTestId('detail-on-toggle')).toBeNull();
+      expect(screen.getByTestId('detail-on-open')).toHaveTextContent('Open Office Screen');
+      fireEvent.click(screen.getByRole('button', { name: 'Save and stop: Sample Game on Office Screen' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, save and stop: Sample Game on Office Screen' }));
+      await waitFor(() => expect(apiMock).toHaveBeenCalledWith('api/v1/device/office-tv/activity-control', expect.objectContaining({ activityId: 'g1', action: 'save-and-stop', confirmed: true }), 'POST'));
+    });
+
+    it.each([['no activity of it is told', null], ['another game has begun there', run('g2', 'arcade:gb/other')]])('offers only the way to the screen while %s', (_when, activity) => {
+      fleet.activities = new Map(activity ? [['office-tv', activity]] : []);
+      mountGame();
+      expect(within(screen.getByTestId('detail-playing-on')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Open Office Screen']);
+    });
   });
 
   it('a paused item offers Resume', () => {

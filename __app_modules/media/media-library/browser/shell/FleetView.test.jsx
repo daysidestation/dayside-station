@@ -128,6 +128,10 @@ describe('FleetView: what a device offers', () => {
     expect(screen.queryByTestId('fleet-stop-office-tv')).toBeNull();
     expect(screen.queryByTestId('fleet-stop-more-office-tv')).toBeNull();
     view.unmount();
+    fleet.activities = new Map();
+    const unread = renderFleet();
+    expect(screen.queryByTestId('fleet-pause-office-tv')).toBeNull();
+    unread.unmount();
     fleet.activities = game([]);
     renderFleet();
     expect(screen.getByTestId('fleet-stop-office-tv')).toBeInTheDocument();

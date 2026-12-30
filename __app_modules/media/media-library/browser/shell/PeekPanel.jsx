@@ -37,6 +37,7 @@ import { TransportBar, TransportShape, nothingLinedUp } from "./TransportBar.jsx
 import { useOpenDocument } from '../fleet/useOpenDocument.js';
 import { showsDocument } from '../fleet/openDocument.js';
 import { ActivityControls } from "../fleet/ActivityControls.jsx";
+import { isGame } from "../cast/gameTargets.js";
 import { endsItself } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
 import { ReadingControls } from "./ReadingControls.jsx";
 import PageRemote from "./PageRemote.jsx";
@@ -283,7 +284,7 @@ export function PeekPanel({ deviceId }) {
 
   // The app on the screen says itself what may be done to it, in the words and by the rule of Devices.
   const activity = fleet?.activities?.get(deviceId) ?? null;
-  const ownEnd = !reading && endsItself(activity?.activities, realSnap?.sessionId);
+  const ownEnd = !reading && (isGame(realSnap?.currentItem) || endsItself(activity?.activities, realSnap?.sessionId));
   const appControls = <div className="fleet-app-controls"><ActivityControls deviceId={deviceId} activity={activity} /></div>;
   // With nothing lined up the bar says so and offers the way to change it; else that stands under the queue.
   const addInBar = !waiting && availability.available !== false && nothingLinedUp(snap, itemIntent);

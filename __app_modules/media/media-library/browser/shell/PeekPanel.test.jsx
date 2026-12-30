@@ -712,14 +712,23 @@ describe('PeekPanel with an app on that says itself how it is ended', () => {
     expect(transport.stop).not.toHaveBeenCalled();
   });
 
+  it('has only the volume for a game while its controls are not read', () => {
+    state.activities = new Map();
+    renderPeekPanel();
+    for (const id of ['np-toggle', 'np-stop', 'np-seekbar']) expect(screen.queryByTestId(id), id).toBeNull();
+    expect(screen.getByTestId('np-volume')).toBeInTheDocument();
+  });
+
   it('keeps the player\'s buttons beside the app\'s own when the app takes both', () => {
     state.activities = says([{ id: 'end', label: 'End workout', confirm: true }], ['pause']);
+    state.snapshot.currentItem = { contentId: 'plex:1', format: 'video', title: 'A film' };
     renderPeekPanel();
     expect(screen.getByRole('button', { name: 'End workout' })).toBeInTheDocument();
     expect(screen.getByTestId('np-toggle')).toBeInTheDocument();
   });
 
   it('keeps the player\'s buttons where the app says nothing about its end', () => {
+    state.snapshot.currentItem = { contentId: 'plex:1', format: 'video', title: 'A film' };
     state.activities = says([]);
     renderPeekPanel();
     expect(screen.getByTestId('np-toggle')).toBeInTheDocument();

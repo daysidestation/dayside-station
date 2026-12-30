@@ -870,7 +870,8 @@ Devices answers two questions: what is playing, and where something could play
 - **Pause all** / **Stop all** stand beside the heading when more than one device
   plays or is paused (or for music that goes on behind a device at rest), and
   **Resume all** after a Pause all. They go to the devices the page counts as playing
-  or paused, and to no other: not to an open book, not to one that is only remembered.
+  or paused, and to no other: not to an open book, not to one that is only remembered. A game is not
+  paused, and Stop all leaves it on and says so.
 
 Each screen adds, beyond state, item and progress:
 
@@ -1531,7 +1532,10 @@ a look reach outside this device):
    tile, on its info view — and offers **Pause** (or **Resume**) there and
    **Open <screen>** (⋯ on rows and tiles, a button on the info view), never a
    fresh ▶. The info view's PLAY becomes the explicit **Start over on
-   <screen>** (restart there). `fleet/usePlayingOn.js`.
+   <screen>** (restart there). `fleet/usePlayingOn.js`. A game takes no pause:
+   its info view offers what the game itself says ends it (**Save and stop**),
+   while that game is the one on there. No remote draws Pause for a game, also
+   before its screen has told what it takes.
 6. **Only the pressed control spins.** The row ▶, tile disc and info-view PLAY
    of the item being started spin (and take no second press; PLAY beside its words) while that
    start is in flight; nothing else on the page waits
@@ -1611,7 +1615,8 @@ running Preview keeps playing until a verb is picked; a pick from the ▾ list
 stops it. On a phone the Play control takes its own full-width line (normal
 height) and More follows.
 8. **Space = play/pause the current session**: the aimed screen's while it
-   plays or is paused, else this device's. It never starts anything, and it
+   plays or is paused, else this device's. A game there is passed
+   over: it takes no pause. It never starts anything, and it
    leaves Space alone in a text field, the search box, and on any control
    Space activates itself (a button, a menu item) (`shell/useSpaceToggle.js`).
 

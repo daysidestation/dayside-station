@@ -39,7 +39,7 @@ function unreachable(device, entry) {
  * A Stop all also reaches a screen that is idle but still has music behind a
  * slideshow (kept after a Stop): those targets are `musicOnly` — only the
  * music is stopped, there is no transport to stop.
- * A Stop all never ends a game: that is for whoever is told that it is `left` on.
+ * A game takes no pause, and a Stop all never ends one: that is for whoever is told that it is `left` on.
  * @returns {{targets: {id,name,musicOnly?}[], missed: {id,name,reason}[], left: {id,deviceId,name,title,activityId,contentId}[]}}  `left`: `id` takes its commands, `deviceId` finds its activities
  */
 export function planQuiet(verb, { devices = [], on = new Map(), getEntry = () => null, localState = null, resumable = null, localMusic = false, activities = null } = {}) {
@@ -58,8 +58,8 @@ export function planQuiet(verb, { devices = [], on = new Map(), getEntry = () =>
     const entry = getEntry(id);
     // A resume targets a remembered screen whatever it reports now.
     const now = on.get(device.id);
-    const game = verb === 'stop' && now?.sure ? gameOn(activities?.get(device.id), entry) : null;
-    if (game) left.push({ id, deviceId: device.id, name, ...game });
+    const game = now?.sure ? gameOn(activities?.get(device.id), entry) : null;
+    if (game && verb === 'stop') left.push({ id, deviceId: device.id, name, ...game });
     if (game || !wanted(now?.sure ? now.kind : null, id)) {
       const keptMusic = verb === 'stop' && !entry?.isStale && !!(entry?.snapshot?.controls?.musicBehind ?? device.snapshot?.controls?.musicBehind);
       if (keptMusic && !unreachable(device, entry)) targets.push({ id, name, musicOnly: true });
