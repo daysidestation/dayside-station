@@ -21,6 +21,8 @@ import { isMediaSearchable } from "../application/services/isMediaSearchable.mjs
 import path from "path";
 import { ContentDiscoveryService } from "../application/services/ContentDiscoveryService.mjs";
 import { ListBrowseService } from "../application/services/ListBrowseService.mjs";
+import { currentContentAccess, runWithContentAccess } from "#system/runtime/contentAccess.mjs";
+import { createCallerContent } from "../adapters/CallerContent.mjs";
 import { LibraryService } from "../application/LibraryService.mjs";
 import { FilesystemLibraryArtLocator } from "../adapters/FilesystemLibraryArtLocator.mjs";
 import { createLibraryRouter } from "../api/library.mjs";
@@ -214,6 +216,9 @@ export function createStudyRouter(options) {
 export { createAdminContentSegmentsRouter } from "../api/admin/contentSegments.mjs";
 export { YamlSurroundSegmentWriter } from "../adapters/persistence/YamlSurroundSegmentWriter.mjs";
 
+// A source that has not said within this long what a person may see shows them nothing.
+const CALLER_CHECK_MS = 4000;
+
 /**
  * The Library page (`/api/v1/library`): the media config's `library` shelves
  * (media/library.yml), read per call so a config reload applies. Shelf art is
@@ -221,12 +226,18 @@ export { YamlSurroundSegmentWriter } from "../adapters/persistence/YamlSurroundS
  */
 export function createLibraryApi({ contentCatalog, listBrowse, mediaDescriber = null, configService, imgBasePath = null, viewerForRequest, logger }) {
   const libraryLogger = logger?.child?.({ module: 'library' }) ?? logger;
+  const deadline = new NodePromiseDeadline();
   const libraryService = new LibraryService({
     contentCatalog,
     listBrowse,
     readMediaConfig: () => configService?.getHouseholdAppConfig?.(null, 'media') ?? null,
     artLocator: imgBasePath ? new FilesystemLibraryArtLocator({ imgBasePath }) : null,
-    deadline: new NodePromiseDeadline(),
+    deadline,
+    callerContent: createCallerContent({
+      registry: contentCatalog.registry, current: currentContentAccess, run: runWithContentAccess,
+      deadline: (work) => deadline.run(work, { timeoutMs: CALLER_CHECK_MS, message: 'content limits check timeout' }),
+      logger: libraryLogger,
+    }),
     logger: libraryLogger,
   });
   return {
