@@ -207,23 +207,45 @@ continues to use the registered projections.
 
 ### Result sign-off
 
-In **Admin → Economy → Earning**, turn on **Parent sign-off** for a Gem
+In **Admin → Economy → Earning**, turn on **Require sign-off** for a Gem
 contest or Pearl goal. The rule field is `requiresApproval: true`.
 New default rules enable it for Reflex Ball. Existing household rules and
 frozen weeks keep their saved settings. When retiring the award, clear the
 setting too.
 
-**Admin → Economy → Waiting** shows the learner, activity, result and week.
-A signed-in household parent with Admin access can approve or decline
-someone else's result, even in Warn. A changed score needs a new decision.
-A waiting score takes no place in standings and consumes no Gem slot.
-A goal can show progress while its payment waits. The selected learner sees
-`review` as `pending`, `approved`, `declined` or `expired` on the applicable
-contest or goal. Other learners' decisions stay private.
+A device can keep counting Reflex Ball hits or jump rope rotations while
+sign-off is on. The count still appears as progress. Sign-off determines
+whether that exact score can earn a reward. A changed score needs a new
+decision.
 
-The deadline is the household Sunday close in weekly terms. At the cutoff,
-unresolved results are excluded. The next eligible approved score can win.
-The market stores final decisions in `state/reward-reviews.yml` with the
+Children use **Bank → Check scores**. A fingerprint opens the list for the
+selected child. A second scan confirms the specific result and decision.
+The Bank accepts one choice from that list, on the same terminal, before
+the original prompt expires. A competing prompt invalidates the list.
+Choosing an avatar alone cannot sign a result. The child can vouch on
+trust, even if they didn't see the attempt.
+
+In this week's rewards, a signed-in adult household member can choose
+**Vouch** or **Ask a parent** beside the learner, activity and score.
+Shared rewards displays offer neither action. Asking a parent marks the result as disputed and
+closes peer review. In Enforce mode, reviewers need explicit grants for
+`economy.reviews.read` and `economy.reviews.write` to see and act on results.
+
+**Admin → Economy → Waiting** shows the learner, activity, score, week and
+who raised a dispute. A signed-in household parent with Admin access can
+approve or decline someone else's result. For a disputed Gem, **Declare
+deadlock** asks the parent to confirm both names. Confirmation excludes
+both people from that contest for that week, including replacement scores.
+Other awards and weeks remain unaffected.
+
+At Sunday close, pending, disputed and declined results take no place in
+the standings and consume no Gem slot. The challenger remains eligible
+unless a parent confirmed a deadlock. Rank the remaining verified scores
+under the existing caps and cooldowns. A verified tie can share one Gem.
+An unresolved Pearl earns nothing. The selected learner's `review` can be
+`pending`, `approved`, `disputed`, `declined`, `disqualified` or `expired`.
+
+The market stores disputes and final decisions in `state/reward-reviews.yml` with the
 week, evidence key, learner, reviewer, account subject, time and optional
 note. The decision changes eligibility. Only regular settlement issues
 currency.
@@ -243,6 +265,11 @@ In School, open your chest and choose **Bank log** to see the Sunday deposit.
 The bank verifies `economy.history` separately for the signed-in learner.
 `GET /api/v1/economy/users/:userId/bank` includes the same current-week
 settlement estimate when available. Shared displays read Silver through the rewards endpoint. They cannot open the bank.
+Piano requests `GET /api/v1/economy/users/:userId/bank?pass=piano.games`
+for its early game lock. In Off or Warn this needs Piano access and a roster
+learner on a paired screen. The response contains only that privilege's
+pass and offers. It excludes the statement, balances and other privileges.
+
 Filtered standings keep the original tie when a holder is visible. If the
 whole result is hidden, the badge reads **Unavailable**.
 

@@ -118,7 +118,14 @@ const areaSamples = {
 };
 const screens = [...SHARED_SCREEN_AREAS.map(screenFor), 'screen-unpaired'];
 const byArea = Object.entries(areaSamples).flatMap(([area, samples]) => samples.flatMap(([method, path, body]) =>
-  screens.map(as => one('area.' + area, as, method, path, body))));
+  screens.map(as => {
+    const row = one('area.' + area, as, method, path, body);
+    // The Bank now refuses a station before it reads a ledger. Require
+    // the independent permission verdict even for a terminal 401 or 403.
+    return path === `/economy/users/${CHILD}/bank`
+      ? { ...row, permissionProbe: 'economy.history', routeTemplate: '/economy/users/:userId/bank' }
+      : row;
+  })));
 
 // Any paired screen, whatever its areas: itself, and never another device.
 const ownScreen = SHARED_SCREEN_AREAS.map(screenFor).flatMap(as => [
@@ -133,7 +140,7 @@ const meantRefused = [
   // A study screen with media, home and piano: money, weight, life history, the wallet.
   ...['screen-media', 'screen-home', 'screen-piano'].flatMap(as => ['/finance/accounts', '/lifelog/weight', '/life/health', `/economy/users/${CHILD}/wallet`]
     .map(path => one('refused', as, 'GET', path))),
-  // A child's bank page opens on the school screen only (the area matrix above has the school screen's own read).
+  // The area matrix above also checks the private Bank on each screen.
   // Any shared screen: the whole device list and the teacher's day.
   ...SHARED_SCREEN_AREAS.map(screenFor).flatMap(as => ['/device', '/school/teacher/day', '/admin/people'].map(path => one('refused', as, 'GET', path))),
 ];

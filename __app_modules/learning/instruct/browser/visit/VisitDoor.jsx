@@ -13,7 +13,7 @@ const join = (deviceId, body) => DaysideAPI(`api/v1/homeline/devices/${encodeURI
  * Lets an instructor visit a page that is always open, such as the gym's. The visit shows over the page, which goes on
  * underneath. `deviceId` is null in any browser that is not a household screen, which then hears no call.
  */
-export function VisitDoor({ deviceId }) {
+export function VisitDoor({ activities, deviceId }) {
   const [lease, setLease] = useState(null);
   const state = useRef({ joining: false, over: null }); state.current.lease = lease;
   const open = useCallback(async body => {
@@ -32,5 +32,5 @@ export function VisitDoor({ deviceId }) {
   }, [deviceId, open]);
   if (!lease) return null;
   const clear = () => { state.current.over = lease.callId; setLease(null); };
-  return createPortal(<Suspense fallback={null}><JoinedVisit key={lease.callId} lease={lease} deviceId={deviceId} settingsOf={deviceId} clear={clear} /></Suspense>, document.body);
+  return createPortal(<Suspense fallback={null}><JoinedVisit key={lease.callId} activities={activities} lease={lease} deviceId={deviceId} settingsOf={deviceId} clear={clear} /></Suspense>, document.body);
 }

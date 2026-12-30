@@ -6,6 +6,7 @@ import { HeldPage } from '../modules/Auth/heldRoute.jsx';
 import { AccessSessionContext } from '../modules/Auth/useAccessSession.js';
 import { createSchoolProvider } from '../../../__app_modules/learning/school/browser/instruction.mjs';
 import { InstructApp, activityProtocol, lessonProtocol, participantProtocol, mediaProtocol, NativeAssignments } from '../../../__app_modules/learning/instruct/browser/InstructApp.jsx';
+import { visitActivities } from './visitActivities.js';
 import WorkspaceShape from '../../../__app_modules/learning/school/browser/teacher-shape.mjs';
 
 const Tutor = lazy(() => import('../../../__app_modules/learning/piano/browser/lesson-call.mjs').then(({ PianoTutor }) => ({ default: PianoTutor })));
@@ -34,20 +35,6 @@ async function submit(path, input, signal, keepalive = false) {
   return response.json();
 }
 
-const book = row => ({ id: row.id, title: row.title, image: row.thumbnail ?? null, from: row.metadata?.parentTitle ?? null,
-  kind: row.itemType === 'container' ? 'series' : 'book' });
-async function shelf(path, signal) {
-  const response = await fetch('/api/v1/' + path, { signal, credentials: 'same-origin' });
-  if (!response.ok) throw new Error('Library unavailable');
-  return (await response.json()).items ?? [];
-}
-/** Books with pages, for reading together. Sheet music is on the same shelf and has its own place at the piano. */
-const books = {
-  search: async (text, signal) => (await shelf('content/query/search?' + new URLSearchParams({ source: 'komga', take: 40, text }), signal))
-    .filter(row => !row.metadata?.labels?.includes('sheet music')).map(book).sort((a, b) => (b.kind === 'series') - (a.kind === 'series')),
-  inside: async (id, signal) => (await shelf('list/' + id.replace(':', '/'), signal)).map(book),
-};
-
 const api = {
   activities: new Map([
     ['school.lesson', createSchoolProvider()],
@@ -74,7 +61,7 @@ const api = {
   assignments: (participantId, signal) => read('assignments?' + new URLSearchParams({ participantId }), signal),
   enrollmentAction: (operation, input, signal) => submit('enrollments/' + operation, input, signal),
   courses: signal => read('courses', signal),
-  books,
+  visitActivities,
   calls: {
     Tutor,
     places: signal => read('calls', signal),

@@ -33,7 +33,7 @@ export const COVER_COUNT = 4;
  * libraries; `youtube:` has no listing of its own.
  */
 export const LIBRARY_DISCOVERY = Object.freeze({
-  children: Object.freeze(['plex', 'abs', 'komga', 'singalong', 'readalong']),
+  children: Object.freeze(['plex', 'abs', 'komga', 'singalong', 'readalong', 'starter']),
   selfCategories: Object.freeze(['gallery']),
 });
 
@@ -41,6 +41,8 @@ const SHELF_KEY = /^[a-z0-9][a-z0-9_-]*$/i;
 const PLEX_SECTION = /^plex:(?:library\/sections\/)?(\d+)(?:\/all)?\/?$/;
 const PLEX_ITEM = /^plex:item:(\d+)$/;
 const LEADING_ARTICLE = /^(the|a|an)\s+/i;
+const SHELF_TITLES = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+const SHELF_IDS = new Intl.Collator();
 const DEFAULT_TAKE = 60;
 const MAX_TAKE = 200;
 
@@ -367,6 +369,8 @@ export function librariesFromRoot(source, rootItems) {
   for (const item of Array.isArray(rootItems) ? rootItems : []) {
     if (!item?.id || !text(item.title)) continue;
     if (item.itemType && item.itemType !== 'container') continue;
+    // The installed catalog mixes library roots with individual shows and albums.
+    if (source === 'starter' && item.metadata?.type !== 'library') continue;
     const section = source === 'plex' && item.metadata?.sectionId != null ? String(item.metadata.sectionId) : null;
     const id = section ? `plex:${section}` : canonicalLibraryId(item.id);
     if (id && id.startsWith(`${source}:`)) out.push({ id, title: item.title.trim(), item });
@@ -420,9 +424,11 @@ export function sortTitle(item) {
 
 /** A shelf's items from several sources as one list, by title. */
 export function sortShelfItems(items) {
-  return [...items].sort((a, b) =>
-    sortTitle(a).localeCompare(sortTitle(b), undefined, { sensitivity: 'base', numeric: true })
-    || String(a?.id ?? '').localeCompare(String(b?.id ?? '')));
+  // Leave missing entries unwrapped so Array.sort still puts them last.
+  const keyed = Array.from(items, (item) => item === undefined ? undefined : { item, title: sortTitle(item) });
+  keyed.sort((a, b) => SHELF_TITLES.compare(a.title, b.title)
+    || SHELF_IDS.compare(String(a.item?.id ?? ''), String(b.item?.id ?? '')));
+  return keyed.map((entry) => entry?.item);
 }
 
 /**

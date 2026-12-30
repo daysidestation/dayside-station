@@ -6,8 +6,8 @@ import { useDeviceConfig } from '../../../../../frontend/src/lib/hooks/useDevice
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { Face, Level, useCallLine, useLevel, Voice } from '../../../../../__capabilities/calling/browser/public.mjs';
 import { useEchoReference, useScreenMedia } from '../../../../../__capabilities/calling/browser/screen-media.mjs';
-import { arrange, follow, LAYOUTS, move, nothingOpen, readVisitMessage } from '../../portable/visit.mjs';
-import { layoutNames, Material, wording } from './Material.jsx';
+import { arrange, follow, LAYOUTS, nothingOpen, visitRules } from '../../portable/visit.mjs';
+import { layoutNames, Material } from './Material.jsx';
 import VisitShape from './VisitShape.jsx';
 import './visitPlace.scss';
 
@@ -18,16 +18,17 @@ const BAR_MS = 5_000;
 const ANSWERED = 'visit.answered'; // survives a reload of this page, which then goes on without asking again
 
 /** The screen's end of a visit. It rings with the camera and microphone off until someone here answers. */
-export default function VisitPlace({ device, clear }) {
+export default function VisitPlace({ activities, device, clear }) {
   if (!device) return <div className="visit-screen"><p role="status">A visit opens on a household screen.</p></div>;
   // On a device with two screens `device` is the device, and this page joins as itself.
   const own = /^fleet:(.+)$/.exec(getDeviceId())?.[1] ?? device;
-  return <JoinedVisit key={device} deviceId={own} settingsOf={device} clear={clear} />;
+  return <JoinedVisit key={device} activities={activities} deviceId={own} settingsOf={device} clear={clear} />;
 }
 
 /** A visit on this screen. `lease` is given when a page that stays open has joined already; it can make the visit small. */
-export function JoinedVisit({ deviceId, settingsOf, clear, lease: given = null }) {
+export function JoinedVisit({ activities, deviceId, settingsOf, clear, lease: given = null }) {
   const logger = useMemo(() => getLogger().child({ component: 'visit-screen', deviceId }), [deviceId]);
+  const { move, readVisitMessage } = useMemo(() => visitRules(activities), [activities]);
   const [session, setSession] = useState(() => given && seat(given));
   const [answered, setAnswered] = useState(() => Boolean(given) && wasAnswered(given));
   const [small, setSmall] = useState(false);
@@ -82,7 +83,7 @@ export function JoinedVisit({ deviceId, settingsOf, clear, lease: given = null }
       const heard = readVisitMessage(raw);
       if (heard?.type === 'shared') { setShared(mine => follow(mine, heard.shared)); setTheirCamera(heard.camera); }
       if (heard?.type === 'set') setVoice(heard.voice);
-    }, [setVoice]) });
+    }, [readVisitMessage, setVoice]) });
   const { live, sendMessage, hangUp } = line;
   latest.current.hangUp = hangUp; latest.current.callId = session?.callId ?? null;
   const withCamera = Boolean(video), withMic = Boolean(audio);
@@ -90,7 +91,8 @@ export function JoinedVisit({ deviceId, settingsOf, clear, lease: given = null }
 
   const { activity, at, lead, layout } = shared;
   const leading = Boolean(activity) && lead === 'learner';
-  const turning = leading && activity.kind === 'book';
+  const offered = activity && activities.get(activity.kind);
+  const turning = leading && Boolean(offered.turnsWithArrows);
   const answer = () => {
     logger.info('visit-screen.answered', { callId: session.callId });
     try { sessionStorage.setItem(ANSWERED, session.callId); } catch { /* storage unavailable */ }
@@ -99,7 +101,7 @@ export function JoinedVisit({ deviceId, settingsOf, clear, lease: given = null }
   const go = next => { setShared(now => move(now, 'learner', activity.key, next)); sendMessage({ type: 'ask', key: activity.key, at: next }); };
   const show = next => { setShared(now => arrange(now, next)); sendMessage({ type: 'ask', layout: next }); };
 
-  // With the book alone on the screen the buttons go away until someone presses something.
+  // With the material alone on the screen the buttons go away until someone presses something.
   const wake = useCallback(() => setAwake(value => (value ? value : true)), []);
   const hides = answered && layout === 'full';
   useEffect(() => {
@@ -115,8 +117,8 @@ export function JoinedVisit({ deviceId, settingsOf, clear, lease: given = null }
   useEffect(() => {
     if (small) return undefined; // the page underneath has its keys back
     const onKey = event => {
-      // The pages of a book turn by themselves with the arrows; the buttons are everything else.
-      const buttons = [...root.current?.querySelectorAll('button:not(:disabled)') ?? []].filter(button => !button.closest('.visit-book'));
+      // Material that takes the arrows itself keeps its own buttons out of this round.
+      const buttons = [...root.current?.querySelectorAll('button:not(:disabled)') ?? []].filter(button => !button.closest(turning ? '.visit-stage' : '[inert]'));
       if (!buttons.length) return;
       const now = buttons.indexOf(document.activeElement);
       const go = index => { event.preventDefault(); event.stopImmediatePropagation(); buttons[(index + buttons.length) % buttons.length].focus(); };
@@ -145,17 +147,17 @@ export function JoinedVisit({ deviceId, settingsOf, clear, lease: given = null }
   </div>;
   return <div className="visit-screen" data-over={given ? '' : undefined} ref={root} data-small={small || undefined} data-layout={activity ? layout : 'faces'} data-awake={!hides || awake || undefined}>
     <ScreenMedia settingsOf={settingsOf} remoteStream={line.remoteStream} onMedia={setMedia} logger={logger} />
-    {activity && layout !== 'faces' && <Material activity={activity} at={at} leading={leading} onMove={go} />}
+    {activity && layout !== 'faces' && <Material offered={offered} activity={activity} at={at} leading={leading} onMove={go} />}
     <div className="visit-screen__faces">
       <figure><Face stream={theirCamera ? line.remoteStream : null} label={name} /><figcaption>{name}</figcaption></figure>
       <figure><Face stream={media.stream} label="Your camera" mirrored /><figcaption>You</figcaption></figure>
     </div>
     <footer>
       <strong>{name}</strong>
-      <span role="status">{line.reconnecting ? 'Reconnecting' : !live ? 'Connecting' : leading ? wording[activity.kind].leading : ''}</span>
+      <span role="status">{line.reconnecting ? 'Reconnecting' : !live ? 'Connecting' : leading ? offered.words.leading : ''}</span>
       {media.problem && <span role="alert">{media.problem}</span>}
       <Level label={`${name}’s voice`} value={voice} onChange={setVoice} />
-      {activity && LAYOUTS.map(key => <button key={key} type="button" aria-pressed={layout === key} onClick={() => show(key)}>{layoutNames(activity)[key]}</button>)}
+      {activity && LAYOUTS.map(key => <button key={key} type="button" aria-pressed={layout === key} onClick={() => show(key)}>{layoutNames(offered)[key]}</button>)}
       {given && <button type="button" onClick={() => setSmall(now => !now)}>{small ? <IconArrowsMaximize aria-hidden="true" /> : <IconArrowsMinimize aria-hidden="true" />}{small ? 'Larger' : 'Smaller'}</button>}
       <button type="button" className="visit-screen__mute" aria-pressed={!micOn} onClick={() => setMicOn(now => !now)}>{withMic ? <IconMicrophone aria-hidden="true" /> : <IconMicrophoneOff aria-hidden="true" />}{micOn ? 'Mute' : 'Unmute'}</button>
       <button type="button" className="visit-screen__leave" onClick={() => leave('closed')}><IconPhoneOff aria-hidden="true" />Leave</button>

@@ -2,11 +2,11 @@
 // the exact operation(s) rechecked against the current station credential.
 export async function readRewardScope(req, options) {
   const reader = req.accessEnforced === false && !req.screenAccess && !req.accessData
-    ? await req.rewardReader?.(options.operation, options.displayLearners) : null;
+    ? await req.rewardReader?.(options.operation, options.displayLearners, options.context) : null;
   return resolveRewardScope(req, options, reader);
 }
 
-export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read', operation = '/earnings/rewards', displayLearners = [] } = {}, reader = null) {
+export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read', operation = '/earnings/rewards', context, displayLearners = [] } = {}, reader = null) {
   const rewards = operation === '/earnings/rewards' || operation === '/economy/events';
   const household = req.householdId;
   const deny = (status = 403) => { throw Object.assign(new Error('Reward access denied'), { status }); };
@@ -29,6 +29,8 @@ export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read
     if (reader.actor) actor = { kind: 'account', id: reader.actor };
     subjects = reader.self ? displayLearners.filter(id => id === reader.self) : displayLearners;
     if (reader.self && !subjects.length) deny();
+    // The board's list says who is shown there. It keeps nobody at home from one person's bank.
+    if (!reader.self && req.params?.userId) subjects = [...new Set([...subjects, req.params.userId])];
     contexts = rewards ? ['earnings', 'fitness', 'school', 'piano', 'arcade'] : ['earnings'];
     actions = [rewards ? 'earnings.history' : action];
     fields = ['identity', 'silver', 'rewards', 'standings'];
@@ -68,6 +70,7 @@ export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read
     if (action === 'earnings.roster.rewards.read' || action === 'economy.history') fields.push('gold');
     if (action === 'economy.history') fields.push('history');
   }
+  if (context && !contexts.includes(context)) deny();
   const peers = subjects;
   for (const input of [req.params, req.query, req.body]) {
     if (!input) continue;

@@ -13,6 +13,7 @@
  * @module adapters/persistence/yaml/YamlHeadlineCacheStore
  */
 
+import { takeTurns } from '#system/utils/takeTurns.mjs';
 import path from 'path';
 import { IHeadlineStore } from "../../../../../__app_modules/media/feed/server/application/ports/IHeadlineStore.mjs";
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
@@ -93,7 +94,9 @@ export class YamlHeadlineCacheStore extends IHeadlineStore {
 
     const cacheDir = path.dirname(dummyPath);
     const files = listFiles(cacheDir).filter(f => f.endsWith('.yml'));
+    const breathe = takeTurns();
     for (const file of files) {
+      await breathe();
       const sourceId = file.replace('.yml', '');
       const data = await this.loadSource(sourceId, username);
       if (data) {

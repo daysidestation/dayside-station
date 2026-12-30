@@ -61,8 +61,11 @@ export function PianoLessonCall({ deviceId, children }) {
       if (!lease?.callId) return;
       logger.info('lesson-call.joined', { callId: lease.callId, rejoined: body?.rejoin === true });
       setRinging(null);
-      // Beside music the call docks at the bottom, so the learner keeps the page they were on.
-      setSmall(Boolean(studentView.getSnapshot()?.musicXml));
+      // Beside music or a video the call docks at the bottom, so the learner keeps the page they were on.
+      const shown = studentView.getSnapshot();
+      setSmall(Boolean(shown?.musicXml) || shown?.kind === 'video');
+      // The teacher has their attention: a video waits, until one of them plays it. A reload keeps what they chose.
+      if (body?.rejoin !== true && shown?.playing && studentView.askVideo({ do: 'pause' })) logger.info('lesson-call.video-paused', { callId: lease.callId, contentId: shown.contentId, position: Math.round(shown.position) });
       setMicOn(true);
       setSession({ ...lease, peerId: lease.tvPeerId, credential: lease.tvCredential, peerRevision: 0 });
       // Someone turned this screen off to play in peace. A lesson needs it, as a touch would.
@@ -121,6 +124,9 @@ export function PianoLessonCall({ deviceId, children }) {
       if (sounding) playGuestNote(message.note, message.velocity);
     } else if (message.type === 'pedal') {
       if (sounding) playGuestPedal(message.value);
+    } else if (message.type === 'video') {
+      const done = studentView.askVideo(message);
+      logger.info('lesson-call.video', { callId: sessionRef.current?.callId, do: message.do, to: message.to ?? null, contentId: message.contentId, done });
     } else if (message.type === 'set') {
       setVoice(message.voice);
     } else if (message.type === 'state') {
@@ -129,7 +135,7 @@ export function PianoLessonCall({ deviceId, children }) {
       theirs.replace(message.held);
       setTeacher(message);
     }
-  }, [playGuestNote, playGuestPedal, release, setVoice, theirs]);
+  }, [logger, playGuestNote, playGuestPedal, release, setVoice, theirs]);
 
   const onEnd = useCallback(reason => {
     logger.info('lesson-call.ended', { callId: sessionRef.current?.callId, reason });

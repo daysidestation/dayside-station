@@ -320,7 +320,7 @@ it('refuses a paired screen no reward read in Warn, and an unproven page from ou
   app.use(deviceResolver(), atHome.home());
   app.use((req, res, next) => { req.accessEnforced = false; next(); });
   let seen;
-  app.use('/economy', createEconomyRouter({ economyService: {}, displayLearners: () => ['pat'], bankService: { bank: () => ({ mode: 'off' }) },
+  app.use('/economy', createEconomyRouter({ economyService: {}, displayLearners: () => ['pat'], bankService: { bank: () => ({ mode: 'off' }), pianoPass: () => ({ pass: {} }) },
     rewardEvents: { read: ({ scope }) => { seen = scope; return { events: [] }; } } }));
   const read = (area = 'piano', method = 'get') => request(app)[method]('/economy/events?context=' + area)
     .set({ Host: 'station.example', 'X-Forwarded-Proto': 'https' });
@@ -348,8 +348,15 @@ it('refuses a paired screen no reward read in Warn, and an unproven page from ou
   await read('piano', 'head').set('Cookie', cookie).expect(200);
   await read('fitness').set('Cookie', cookie).expect(200);
   expect(seen).toMatchObject({ screen: null, contexts: ['fitness'] });
+  // The piano game pass asks for the piano's area itself. A screen without that area reads it as a page at home.
+  const pass = (key = cookie) => bank().query({ pass: 'piano.games' }).set('Cookie', key);
+  await pass().expect(200, { pass: {} });
   user = owner;
-  await manage('revoke', { credentialId, expectedVersion: 1 }).expect(200);
+  await manage('areas', { screenId: 'den', expectedVersion: 1, areas: [{ id: 'fitness', act: false }] }).expect(200);
+  user = null;
+  await pass('__Host-dayside_station=' + (await den.open(credentialId)).body.credential).expect(200, { pass: {} });
+  user = owner;
+  await manage('revoke', { credentialId, expectedVersion: 2 }).expect(200);
   user = null;
   await read().set('Cookie', cookie).expect(401);
   await read().set({ 'X-Test-Home': 'yes', Cookie: cookie }).expect(200);

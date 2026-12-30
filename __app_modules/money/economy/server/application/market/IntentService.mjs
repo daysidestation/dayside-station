@@ -8,17 +8,24 @@
  * Actions: purchase, top-up, transfer, contribute, pool-spend-approve, deposit,
  * deposit-break, buy, sell, cash-out, cash-in, join, remote-start, voucher.
  */
+import { hexId } from '#system/utils/id.mjs';
 import { openIntent, applyScan, nextParty, startCode } from '../../domain/market/intents.mjs';
 import { MarketError } from './MarketLedger.mjs';
 
 const INTENTS = 'intents';
 
+import { isReviewAction } from '../../../portable/reviewActions.mjs';
+
 export class IntentService {
+  // The ID is a short-lived polling credential. Neither it nor the result
+  // belongs in the shared bank, market snapshots, events or diagnostics.
+  #privateIntents = new Map();
+  #reviews;
   #ledger; #market; #money; #savings; #people; #events; #logger; #newId;
 
-  constructor({ ledger, market, money, savings, people, events = null, logger = null, newId = null }) {
+  constructor({ ledger, market, money, savings, people, reviews = null, events = null, logger = null, newId = null }) {
     this.#ledger = ledger; this.#market = market; this.#money = money; this.#savings = savings;
-    this.#people = people; this.#events = events; this.#logger = logger;
+    this.#reviews = reviews; this.#people = people; this.#events = events; this.#logger = logger;
     this.#newId = newId || (() => `intent_${Math.random().toString(36).slice(2, 10)}`);
   }
 
@@ -27,7 +34,20 @@ export class IntentService {
   #store() { return this.#ledger.store; }
 
   intents() { return this.#store().readState(INTENTS); }
-  get(id) { return this.intents()[id] || null; }
+  #liveReviews() {
+    for (const [id, { intent }] of this.#privateIntents) {
+      if (Date.parse(intent.expiresAt) <= this.#now()) this.#privateIntents.delete(id);
+    }
+    return this.#privateIntents;
+  }
+
+  get(id, scope = null) {
+    if (this.#privateIntents.has(id)) {
+      const entry = this.#liveReviews().get(id);
+      return entry?.scope === scope ? entry.intent : null;
+    }
+    return this.intents()[id] || null;
+  }
   open() { return Object.values(this.intents()).filter((i) => i.state === 'open' && Date.parse(i.expiresAt) > this.#now()); }
 
   /**
@@ -35,12 +55,21 @@ export class IntentService {
    * child has pressed "buy". parties defaults to [owner]; transfers add the
    * receiver; a cash-in is confirmed by the child after an admin recorded it.
    */
-  async create({ owner, action, details = {}, quote = null, parties = null, createdByParent = null }) {
+  async create({ owner, action, details = {}, quote = null, parties = null, createdByParent = null, scope = null }) {
     const cfg = this.#cfg();
     // owner '*' (identify only): the next recognized finger claims it.
     if (owner === '*' && action !== 'identify') throw new MarketError('BAD_REQUEST', 'only identify may be for anyone');
     if (owner !== '*' && !this.#people.isKnown(owner)) throw new MarketError('UNKNOWN_PERSON', `unknown person ${owner}`);
-    const id = this.#newId();
+    const review = isReviewAction(action);
+    if (review) {
+      const valid = details?.context === 'earnings' && (action === 'review-list'
+        ? Object.keys(details).length === 1
+        : Object.keys(details).length === 3 && typeof details.id === 'string' && details.id.trim()
+          && ['vouch', 'challenge'].includes(details.action));
+      if (!valid || !scope || !owner || typeof owner !== 'string' || this.#people.parents().includes(owner)
+          || parties || createdByParent || quote) throw new MarketError('BAD_REQUEST', 'Choose a child and a review action.');
+    }
+    const id = review ? `review_${hexId(24)}` : this.#newId();
     let p = parties || [owner];
     if (action === 'transfer') p = [owner, details.to];
     if (action === 'join') p = [details.person || owner];
@@ -50,10 +79,30 @@ export class IntentService {
     if (createdByParent) intent.createdByParent = createdByParent;
     // One open intent per person: a new one replaces any still waiting.
     await this.#store().updateState(INTENTS, (s) => {
+      const prompts = this.#liveReviews();
+      const entry = { intent, scope };
+      // Resolve a single choice and retire its entire list under the same
+      // lock. A failed claim must leave the real terminal's prompt intact.
+      if (action === 'review-result') {
+        const list = [...prompts.values()].find(item => item.scope === scope
+          && item.intent.owner === owner && item.intent.action === 'review-list'
+          && item.intent.state === 'done' && item.intent.details.context === details.context
+          && item.choices.has(details.id));
+        if (!list) throw new MarketError('BAD_REQUEST', 'Scan again to choose a waiting result.');
+        entry.resultId = list.choices.get(details.id);
+        intent.expiresAt = list.intent.expiresAt;
+      }
       for (const v of Object.values(s)) if (v.state === 'open' && v.owner === owner && (owner !== '*' || v.details?.device === details.device)) v.state = 'cancelled';
-      s[id] = intent;
+      for (const { intent: existing } of prompts.values()) {
+        if (existing.owner === owner && (existing.action === 'review-list' || existing.state === 'open')) {
+          prompts.delete(existing.id);
+        }
+      }
+      if (review) prompts.set(id, entry);
+      else s[id] = intent;
       return s;
     });
+    if (review) return intent;
     this.#logger?.info?.('economy.intent.opened', { id, owner, action, parties: p });
     this.#events?.publish?.('economy.intent.opened', { id, owner, action, waitingFor: nextParty(intent) });
     return intent;
@@ -75,7 +124,13 @@ export class IntentService {
     return claimed;
   }
 
-  async cancel(id) {
+  async cancel(id, scope = null) {
+    const review = this.#liveReviews().get(id);
+    if (review) {
+      if (scope !== review.scope) return null;
+      this.#privateIntents.delete(id);
+      return { ...review.intent, result: undefined, state: 'cancelled' };
+    }
     await this.#store().updateState(INTENTS, (s) => { if (s[id]?.state === 'open') s[id].state = 'cancelled'; return s; });
     return this.get(id);
   }
@@ -88,13 +143,16 @@ export class IntentService {
     const nowMs = at ?? this.#now();
     // A named wait beats an "anyone" wait; newest first within each.
     const byNewest = (a, b) => String(b.createdAt).localeCompare(String(a.createdAt));
-    const named = this.open().filter((i) => nextParty(i) === userId).sort(byNewest);
+    const privateWaits = [...this.#liveReviews().values()].map(entry => entry.intent).filter(i => i.state === 'open');
+    const named = [...this.open(), ...privateWaits].filter((i) => nextParty(i) === userId).sort(byNewest);
     const anyone = this.#people.isKnown(userId) ? this.open().filter((i) => nextParty(i) === '*').sort(byNewest) : [];
     const waiting = [...named, ...anyone];
     const parentIds = this.#people.parents();
     const candidate = waiting[0] || (parentIds.includes(userId) ? this.open().find((i) => i.allowParent) : null);
     if (!candidate) return false;
-    this.scan(candidate.id, { person: userId, nowMs }).catch((e) => this.#logger?.warn?.('economy.intent.scan-failed', { id: candidate.id, error: e.message }));
+    this.scan(candidate.id, { person: userId, nowMs }).catch((e) => {
+      if (!isReviewAction(candidate.action)) this.#logger?.warn?.('economy.intent.scan-failed', { id: candidate.id, error: e.message });
+    });
     return true;
   }
 
@@ -105,6 +163,8 @@ export class IntentService {
    * quick scans can never run it twice.
    */
   async scan(id, { person, nowMs = this.#now() }) {
+    const review = this.#privateIntents.get(id);
+    if (review) return this.#scanReview(review, person, nowMs);
     let outcome = null;
     await this.#store().updateState(INTENTS, (s) => {
       const intent = s[id];
@@ -124,6 +184,40 @@ export class IntentService {
     if (result === 'progress') { this.#events?.publish?.('economy.intent.progress', { id, waitingFor: nextParty(next) }); return { result, waitingFor: nextParty(next) }; }
     if (result !== 'confirmed') return { result };
     return this.#execute(next);
+  }
+
+  // Claim the in-memory intent synchronously before awaiting either port.
+  async #scanReview(entry, person, nowMs) {
+    const { intent } = entry;
+    if (!Number.isFinite(nowMs) || nowMs < Date.parse(intent.createdAt)
+        || person !== intent.owner || this.#people.parents().includes(person)) return { result: 'mismatch' };
+    const scan = applyScan(intent, { person, nowMs: Math.max(nowMs, this.#now()) });
+    if (scan.result !== 'confirmed') return { result: scan.result };
+    const next = { ...scan.intent, state: 'running' };
+    entry.intent = next;
+    const { context, action } = intent.details;
+    const reviewer = { actor: person, person, context };
+    try {
+      if (intent.action === 'review-list') {
+        const rows = await this.#reviews.forPeer(reviewer);
+        entry.choices = new Map();
+        next.result = { reviews: rows.map(({ id, learner, activity, score, unit }) => {
+          const token = hexId(24);
+          entry.choices.set(token, id);
+          return { id: token, learner, activity, score, unit };
+        }) };
+      } else {
+        if (!entry.resultId) throw new MarketError('BAD_REQUEST', 'Choose a waiting result.');
+        const { state } = await this.#reviews.peer(entry.resultId, { ...reviewer, action });
+        next.result = { state };
+      }
+      next.state = 'done';
+    } catch (error) {
+      next.state = 'failed';
+      const code = ['FORBIDDEN', 'STALE_PREVIEW', 'BAD_REQUEST'].includes(error?.code) ? error.code : 'ERROR';
+      next.error = { code, message: 'Could not review this result. Check again.' };
+    }
+    return { result: next.state };
   }
 
   async #execute(intent) {
@@ -187,6 +281,7 @@ export class IntentService {
 
   /** Drop finished intents older than a day (housekeeping). */
   async prune() {
+    this.#liveReviews();
     const cutoff = this.#now() - 86400000;
     await this.#store().updateState(INTENTS, (s) => {
       for (const [k, v] of Object.entries(s)) if (v.state !== 'open' && Date.parse(v.createdAt) < cutoff) delete s[k];

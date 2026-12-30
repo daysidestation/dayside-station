@@ -82,6 +82,12 @@ What the learner has open travels as data ([`view.mjs`](../../../__app_modules/l
 the MusicXML once, in parts, then the bars, hands and cursor each time they change. The teacher's page engraves them with
 the learner's own components.
 
+A video travels the same way: which one, whether it plays, where it is and how fast, at every change and every five
+seconds. The teacher's page plays its own copy of the file, always muted (the learner's room has the sound), and jumps
+when it is more than 0.75 seconds apart. It asks the station for the video's `info`, never `play`, so looking does not
+count as watching. The teacher's play, pause and seek go to the learner's player, and the copy follows. A call that
+starts while a video plays pauses it, and it stays paused after the call until somebody plays it.
+
 The tablet's microphone is opened without echo cancellation, noise suppression or gain control. Asking for them puts
 Android in phone-call sound, which moves the page's sound from the Bluetooth speaker to the tablet's own. Instead the
 microphone is turned down while the teacher's voice is heard (`roomMicrophone.js`).
@@ -92,6 +98,9 @@ microphone is turned down while the teacher's voice is heard (`roomMicrophone.js
 |---|---|
 | `lesson-call.speaker` | Whether the sound leaves by the Bluetooth speaker, Android's sound mode and the volume. A warning when it does not |
 | `lesson-call.summary` | The learner's and the teacher's notes, how many came back, how many late and the slowest, the voice level |
+| `lesson-call.video-paused` | The call began and paused this video, and where |
+| `lesson-call.video` | What the teacher asked of the video, and whether it was still open (`done`) |
+| `piano-tutor.video-unavailable` | The teacher's page could not show its copy. The controls still work |
 | `lesson-call.score-sent` | The piece sent to the teacher and its size |
 | `lesson-call.voice-blocked`, `piano-tutor.voice-blocked` | The browser refused to play the other end's voice |
 | `piano-tutor.ended` | Notes sent and heard, views received, all three levels |
@@ -105,14 +114,13 @@ microphone is turned down while the teacher's voice is heard (`roomMicrophone.js
 Only Instruct can place this kind. The screen joins at once but sends nothing until someone answers there: its camera
 and microphone are not opened before that. What is open is shared as a few facts
 ([`visit.mjs`](../../../__app_modules/learning/instruct/portable/visit.mjs)): the material, the place in it, who leads
-and the layout. The place is a page of a book, or the exercise and counts of a set list
-([`workout.mjs`](../../../__app_modules/learning/instruct/portable/workout.mjs)). The instructor's page holds the true copy and sends all of it after every change. The screen asks for a
-page or a layout. Each end draws its own copy of the book from the library, so no picture of a page is sent.
+and the layout. What a place is belongs to the activity: a page, a count, a moment a timer ends. The instructor's page holds the true copy and sends all of it after every change. The screen asks for a
+place or a layout. Each end draws the material itself, so no picture of it is sent.
 
 | Event | Says |
 |---|---|
 | `visit.activity-opened` | What was opened during a visit |
-| `visit.ended` | Things opened, pages turned or repetitions counted, both sound levels and whether anyone answered |
+| `visit.ended` | Things opened, moves made in them, both sound levels and whether anyone answered |
 | `visit-screen.joined`, `visit-screen.answered`, `visit-screen.ended` | The screen's end, with the reason it ended |
 | `visit-screen.media-failed`, `visit-screen.voice-blocked` | The camera did not open, or the browser refused to play the voice |
 

@@ -128,7 +128,7 @@ export function createEconomyApi({ configService, logger = console, clock = () =
   // Late-bound for the same reason as `rewardFor`: null until the runtime binds it.
   let earningsQuote = null;
   const displayLearners = () => earningsQuote?.displayLearners?.() ?? [];
-  const router = createEconomyRouter({ economyService, bankService, displayLearners, logger,
+  const router = createEconomyRouter({ reviews: market.reviews, economyService, bankService, displayLearners, logger,
     bankSettlement: async args => (await rewardsBoard?.view(args))?.settlement ?? null,
     rewardEvents: { read(args) {
       if (!rewardEvents) throw Object.assign(new Error('Rewards unavailable'), { status: 503 });

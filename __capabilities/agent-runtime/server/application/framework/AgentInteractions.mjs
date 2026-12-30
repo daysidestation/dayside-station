@@ -17,7 +17,7 @@ export class AgentInteractions {
       return saved;
     });
   }
-  list(userId) { return Object.values(this.store.load(userId).questions); }
+  list(userId) { return Object.values(this.store.read(userId, state => state.questions)); }
   async answer({ userId, id, expectedVersion, operationId, choiceId, text, dismiss = false }) {
     if (!/^[a-zA-Z0-9_-]{1,128}$/.test(operationId || '')) throw Object.assign(new Error('Operation ID required'), { status: 400 });
     if (text != null && (typeof text !== 'string' || text.length > 4000)) throw Object.assign(new Error('Invalid answer'), { status: 400 });

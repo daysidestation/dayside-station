@@ -14,15 +14,13 @@ export const PianoGameLeave = createContext(null);
 
 export function PianoActivity({ mode, profile, voice, children }) {
   const [id] = useState(mountId);
-  useDeviceActivity(useMemo(() => ({
-    schema: 'app.running', id, foreground: true, label: 'Piano', payload: { appId: 'piano', mode },
-  }), [id, mode]));
   const { id: userId, name } = profile ?? {};
-  const value = useMemo(() => {
-    const person = userId && userId !== 'guest'
-      ? { id: String(userId), role: 'player', ...(name && { name }) } : null;
-    return { parentId: id, voice, ...(person && { audience: { people: [person] } }) };
-  }, [id, userId, name, voice]);
+  const audience = useMemo(() => (userId && userId !== 'guest'
+    ? { people: [{ id: String(userId), role: 'player', ...(name && { name }) }] } : null), [userId, name]);
+  useDeviceActivity(useMemo(() => ({
+    schema: 'app.running', id, foreground: true, label: 'Piano', payload: { appId: 'piano', mode }, ...(audience && { audience }),
+  }), [id, mode, audience]));
+  const value = useMemo(() => ({ parentId: id, voice, ...(audience && { audience }) }), [id, audience, voice]);
   return <PianoContext.Provider value={value}>{children}</PianoContext.Provider>;
 }
 

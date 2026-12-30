@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconArrowBackUp, IconCheck, IconMinus, IconPlus } from '@tabler/icons-react';
-import { choose, countRep, finished, finishSet, reopenSet } from '../../portable/workout.mjs';
+import { choose, countRep, finished, finishSet, reopenSet } from '../../shared/setList.mjs';
+import './sharedSets.scss';
 
 /** One end's view of the set list. Whoever leads counts; the other end shows the same count, large enough to read from a bench. */
-export function SharedWorkout({ activity, at, leading, onMove }) {
+export function SharedSets({ activity, at, leading, onMove }) {
   const { plan } = activity, now = plan[at.item], over = finished(at, plan);
   const latest = useRef({}); latest.current = { at, plan, onMove };
   useEffect(() => {
@@ -18,16 +19,16 @@ export function SharedWorkout({ activity, at, leading, onMove }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [leading]);
   const set = at.done[at.item].length + 1;
-  return <div className="visit-workout" data-leading={leading || undefined}>
-    <div className="visit-workout__now" aria-live="polite">
+  return <div className="visit-sets" data-leading={leading || undefined}>
+    <div className="visit-sets__now" aria-live="polite">
       <h2>{over ? 'All sets done' : now.name}</h2>
       <p>{at.resting ? <>Rest <Clock key={at.done.flat().length} /></> : over ? '' : `Set ${set} of ${Math.max(set, now.sets)}`}</p>
       <strong key={at.count} aria-label={`${at.count} of ${now.reps} repetitions`}>{at.count}<small>/{now.reps}</small></strong>
       <progress max={now.reps} value={Math.min(at.count, now.reps)} aria-hidden="true" />
     </div>
-    {leading && <div className="visit-workout__count">
+    {leading && <div className="visit-sets__count">
       <button type="button" aria-label="One less" disabled={!at.count} onClick={() => onMove(countRep(at, -1))}><IconMinus aria-hidden="true" /></button>
-      <button type="button" className="visit-workout__rep" aria-label="Count one" onClick={() => onMove(countRep(at))}><IconPlus aria-hidden="true" /></button>
+      <button type="button" className="visit-sets__rep" aria-label="Count one" onClick={() => onMove(countRep(at))}><IconPlus aria-hidden="true" /></button>
       <button type="button" disabled={!at.count} onClick={() => onMove(finishSet(at, plan))}><IconCheck aria-hidden="true" />Set done</button>
       <button type="button" aria-label="Open the last set again" disabled={!at.done[at.item].length || at.count > 0} onClick={() => onMove(reopenSet(at))}><IconArrowBackUp aria-hidden="true" /></button>
     </div>}

@@ -64,6 +64,12 @@ export function shellTarget(path, file, role) {
   if (path === '__app_modules/learning/instruct/manifest.yaml' && role === 'entry'
       && file === '@shell/composition/instruct.jsx')
     return 'frontend/src/composition/instruct.jsx';
+  if (path === '__app_modules/learning/instruct/manifest.yaml' && role === 'launch.entry'
+      && file === '@shell/composition/visitScreen.jsx')
+    return 'frontend/src/composition/visitScreen.jsx';
+  if (path === '__app_modules/wellness/fitness/manifest.yaml' && role === 'entry'
+      && file === '@shell/composition/fitnessStation.jsx')
+    return 'frontend/src/composition/fitnessStation.jsx';
   if (path === '__app_modules/learning/school/manifest.yaml') {
     if (role === 'launch.entry' && file === '@shell/participants/LessonApp.jsx')
       return 'frontend/src/composition/participants/LessonApp.jsx';

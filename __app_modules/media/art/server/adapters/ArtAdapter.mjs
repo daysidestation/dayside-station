@@ -12,7 +12,7 @@
  */
 import path from 'path';
 import { createHash } from 'node:crypto';
-import { Jimp } from 'jimp';
+import { readSmallPicture } from './sources/smallPicture.mjs';
 import { deriveMatte, rgbToHsv } from "../domain/deriveMatte.mjs";
 import { eligibleByRecency } from "../domain/recencyWindow.mjs";
 import { loadArtmodeConfig } from './artmodeConfig.mjs';
@@ -67,6 +67,8 @@ export function createArtAdapter({ imgBasePath, householdDir = null, logger = co
     let result = { avg: null, color: null };
     try {
       const img = loadedImage || await candidate.loadImage();
+      // A timed-out local sample can succeed on the next selection.
+      if (img === null) return result;
       img.resize({ w: 32, h: 32 });
       const d = img.bitmap.data;
       let r = 0, g = 0, b = 0;
@@ -286,7 +288,7 @@ export function createArtAdapter({ imgBasePath, householdDir = null, logger = co
       const bytes = await candidate.readBytes();
       const sha256 = createHash('sha256').update(bytes).digest('hex');
       if (!fingerprints.includes(sha256)) { logger.warn?.('art.review.stale', { id }); return null; }
-      return { ...candidate, analysisKey: `${id}:${sha256}`, loadImage: () => Jimp.read(bytes) };
+      return { ...candidate, analysisKey: `${id}:${sha256}`, loadImage: () => readSmallPicture(bytes) };
     } catch (err) { logger.warn?.('art.review.unavailable', { id, error: err.message }); }
     return null;
   }

@@ -25,8 +25,11 @@ export class LessonCalls {
         await allow('instruct.calls.read');
         if (head || !this.lessonCalls) return [];
         const service = this.lessonCalls.line();
-        return this.lessonCalls.places().filter(place => place.answer !== 'off')
-          .map(({ id, name, location, answer, kind }) => ({ id, name, location, answer, kind, busy: service?.hasActive(id) === true }));
+        const there = async id => Promise.all((this.lessonCalls.peopleAt?.(id) ?? [])
+          .map(async person => ({ id: person.id, name: person.name ?? await this.instructorName?.(person.id) ?? null })));
+        return Promise.all(this.lessonCalls.places().filter(place => place.answer !== 'off')
+          .map(async ({ id, name, location, answer, kind }) => ({ id, name, location, answer, kind, busy: service?.hasActive(id) === true,
+            people: await there(id) })));
       },
       start: async ({ deviceId, attemptId, peerId }) => {
         await allow('instruct.calls.write');

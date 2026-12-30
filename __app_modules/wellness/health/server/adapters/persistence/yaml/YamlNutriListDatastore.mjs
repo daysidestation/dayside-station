@@ -19,6 +19,7 @@ import {
   dirExists,
   listYamlFiles,
   loadYamlCachedEntry,
+  selectFromYamlCached,
   resolveYamlPathStrict,
   saveYamlToPathAtomic
 } from '#system/utils/FileIO.mjs';
@@ -516,14 +517,19 @@ export class YamlNutriListDatastore extends INutriListDatastore {
   // ==================== File I/O ====================
 
   #readFile(basePath) {
+    return this.#readRows(basePath, rows => rows);
+  }
+
+  /** The rows `pick` chooses, as the caller's own copies. A missing file has none. */
+  #readRows(basePath, pick) {
     try {
-      // Cached parse (clone per call), with absence distinct from a failed lookup.
-      const { found, value: data } = loadYamlCachedEntry(basePath);
-      if (!found) return [];
-      // Handle both array and legacy object format
-      if (Array.isArray(data)) return data;
-      if (isPlainMapping(data)) return Object.values(data);
-      throw new Error('Expected a nutrition list');
+      const { found, value } = selectFromYamlCached(basePath, data => {
+        // Handle both array and legacy object format
+        if (Array.isArray(data)) return pick(data);
+        if (isPlainMapping(data)) return pick(Object.values(data));
+        throw new Error('Expected a nutrition list');
+      });
+      return found ? value : [];
     } catch (e) {
       this.#logger.warn?.('YamlNutriListDatastore.readFile.error', { basePath, error: e.message });
       throw e;
@@ -551,9 +557,8 @@ export class YamlNutriListDatastore extends INutriListDatastore {
     return this.#readMapping(basePath);
   }
 
-  #loadArchive(userId, yearMonth) {
-    const basePath = this.#getArchivePath(userId, yearMonth);
-    return this.#readFile(basePath);
+  #loadArchive(userId, yearMonth, pick = rows => rows) {
+    return this.#readRows(this.#getArchivePath(userId, yearMonth), pick);
   }
 
   // ==================== Item Normalization ====================
@@ -816,25 +821,26 @@ export class YamlNutriListDatastore extends INutriListDatastore {
    *
    * Archives are touched only when the window actually reaches past the
    * retention cutoff, so a lookup for today costs exactly what it always did.
+   *
+   * `keep` narrows the answer further. It is asked after an entry's one valid
+   * copy is settled, so an outdated archived copy never stands in for it.
    * @private
    */
-  #itemsInDayWindow(userId, startDate, endDate) {
+  #itemsInDayWindow(userId, startDate, endDate, keep = () => true) {
     this.#recover(userId);
     // Visit each month once. Keep hot rows first when an archive still
     // contains the same entry and avoid copying prior months on every pass.
     const items = [];
     const seen = new Set();
-    const collect = rows => {
-      for (const item of rows) {
-        const date = item?.date || item?.createdAt?.substring(0, 10);
-        if (!(date && date >= startDate && date <= endDate)) continue;
-        const key = item.uuid || item.id;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        items.push(item);
-      }
-    };
-    collect(this.#readFile(this.#getPath(userId)));
+    const inWindow = rows => rows.filter(item => {
+      const date = item?.date || item?.createdAt?.substring(0, 10);
+      if (!(date && date >= startDate && date <= endDate)) return false;
+      const key = item.uuid || item.id;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return keep(item);
+    });
+    items.push(...this.#readRows(this.#getPath(userId), inWindow));
 
     const now = new Date();
     const cutoffDate = new Date(now.setDate(now.getDate() - ARCHIVE_RETENTION_DAYS))
@@ -851,7 +857,7 @@ export class YamlNutriListDatastore extends INutriListDatastore {
           .filter(ym => ym >= startMonth && ym <= endMonth);
 
         for (const yearMonth of archiveFiles) {
-          collect(this.#loadArchive(userId, yearMonth));
+          items.push(...this.#loadArchive(userId, yearMonth, inWindow));
         }
       }
     }
@@ -884,8 +890,15 @@ export class YamlNutriListDatastore extends INutriListDatastore {
    * @returns {Promise<Object[]>}
    */
   async findByDateRange(userId, startDate, endDate) {
-    const items = this.#itemsInDayWindow(userId, startDate, endDate);
+    return this.#newestFirst(this.#itemsInDayWindow(userId, startDate, endDate));
+  }
 
+  /** Every entry of any day that carries a review, newest day first. */
+  async findUnderReview(userId) {
+    return this.#newestFirst(this.#itemsInDayWindow(userId, '0001-01-01', '9999-12-31', item => Boolean(item.review)));
+  }
+
+  #newestFirst(items) {
     // Sort by date descending
     items.sort((a, b) =>
       (b.date || b.createdAt || '').localeCompare(a.date || a.createdAt || '')

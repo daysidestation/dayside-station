@@ -362,3 +362,17 @@ it('keeps result decisions separate from money approvals, including replay, self
   now = cutoff;
   await http.post('/a/waiting/approvals/' + next.id).send({ approve: true }).expect(409);
 });
+
+it('requires a signed household parent to resolve a deadlock', async () => {
+  const path = '/a/waiting/results/result-missing/deadlock';
+  const body = { participants: ['kid-one', 'kid-two'], actor: 'grown-up', person: 'grown-up' };
+  await anon.post(path).send(body).expect(401);
+  const app = express();
+  app.use(express.json(), (req, res, next) => {
+    req.user = { sub: 'kid-one', sid: 'session', hid: 'default' };
+    next();
+  });
+  app.use('/a', rt.adminRouter);
+  await request(app).post(path).send(body).expect(403);
+  await http.post(path).send(body).expect(409);
+});

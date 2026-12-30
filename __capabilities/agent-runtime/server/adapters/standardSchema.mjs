@@ -2,10 +2,29 @@ import Ajv from 'ajv';
 
 const ajv = new Ajv({ allErrors: true, strict: false, coerceTypes: false, logger: false, addUsedSchema: false });
 
+// Compiling takes up to half a second, and Ajv keeps whatever it compiled: each
+// schema is compiled once, found again by its text, and the oldest is let go.
+const KEEP = 200;
+const compiled = new Map();
+function compile(schema) {
+  const text = JSON.stringify(schema);
+  let entry = compiled.get(text);
+  if (!entry) {
+    const json = structuredClone(schema);
+    entry = { json, validate: ajv.compile(json) };
+    compiled.set(text, entry);
+    if (compiled.size > KEEP) {
+      const [oldest, { json: dropped }] = compiled.entries().next().value;
+      compiled.delete(oldest);
+      ajv.removeSchema(dropped);
+    }
+  }
+  return entry;
+}
+
 /** Lossless JSON Schema / Standard Schema bridge. Never weaken tool contracts. */
 export function standardSchema(schema = { type: 'object', properties: {} }) {
-  const json = structuredClone(schema);
-  const validate = ajv.compile(json);
+  const { json, validate } = compile(schema);
   return {
     '~standard': {
       version: 1,

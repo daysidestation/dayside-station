@@ -90,7 +90,8 @@ export function requestLoggerMiddleware(options = {}) {
 
       // Deliberately without the query string: session ids and tokens ride in
       // query params and have no business here.
-      const fullPath = String(req.originalUrl || req.url || '/').split('?')[0];
+      const fullPath = String(req.originalUrl || req.url || '/').split('?')[0]
+        .replace(/(\/economy\/market\/intents\/)[^/]+/i, '$1:id');
       const relPath = mount && fullPath.startsWith(mount) ? fullPath.slice(mount.length) || '/' : fullPath;
       const data = {
         method: req.method,

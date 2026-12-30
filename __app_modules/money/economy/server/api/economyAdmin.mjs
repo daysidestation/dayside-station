@@ -169,10 +169,26 @@ export function createEconomyAdminRouter({ reviews, settings, weekly, correction
   }));
 
   /* ---- what is waiting on a grown-up ---- */
+  const parentReviewer = (req, actor) => {
+    if (!reviews || !req.user.sid) throw refusal('NO_ADMIN', 'Sign in to review a result.');
+    const identity = req.authIdentity;
+    if (['cross-site', 'same-site'].includes(req.get('Sec-Fetch-Site'))
+        || (req.householdId && req.user.hid !== req.householdId)
+        || (identity && (identity.householdId !== req.householdId || identity.actor?.kind !== 'account'
+          || !identity.membership?.active || identity.membership.householdId !== req.householdId
+          || identity.membership.personId !== actor || !identity.membership.storageKey))) {
+      throw refusal('NOT_PARENT', 'Sign in to this household as a parent.');
+    }
+    return { actor, person: identity?.membership.storageKey ?? actor };
+  };
+  router.post('/waiting/results/:id/deadlock', route((req, { actor }) => {
+    const reviewer = parentReviewer(req, actor);
+    return reviews.deadlock(req.params.id, { ...reviewer, participants: req.body?.participants, note: req.body?.note });
+  }));
   router.post('/waiting/approvals/:id', route((req, { actor, parent }) => {
     if (req.params.id.startsWith('result-')) {
-      if (!reviews || !req.user.sid) throw refusal('NO_ADMIN', 'Sign in to review a result.');
-      return reviews.decide(req.params.id, { actor, person: req.authIdentity?.membership?.storageKey ?? actor,
+      const reviewer = parentReviewer(req, actor);
+      return reviews.decide(req.params.id, { ...reviewer,
         approve: req.body?.approve, note: req.body?.note });
     }
     return money.decideApproval(req.params.id, { approve: req.body?.approve === true, parent, note: req.body?.note || null });

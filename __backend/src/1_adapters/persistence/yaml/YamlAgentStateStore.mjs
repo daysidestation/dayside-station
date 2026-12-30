@@ -1,5 +1,7 @@
-import { loadYamlCached, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { loadYamlCached, selectFromYamlCached, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import { IAgentStateStore } from "../../../../../__capabilities/agent-runtime/server/application/ports/IAgentStateStore.mjs";
+
+const emptyState = () => ({ version: 0, settings: { enabled: false, dryRun: true, telegram: false }, runs: {}, questions: {}, settingsLog: [] });
 
 /** Per-owner durable dispatch and interaction records. Updates are synchronous
  * inside the process; no async callbacks may enter the read/modify/write section.
@@ -17,7 +19,11 @@ export class YamlAgentStateStore extends IAgentStateStore {
   load(userId) {
     // Cached parse: the cleanup tick reads this ~1.9 MB file several times
     // every 30 s and writes it rarely. Returns a clone, safe for update().
-    return loadYamlCached(this.path(userId)) || { version: 0, settings: { enabled: false, dryRun: true, telegram: false }, runs: {}, questions: {}, settingsLog: [] };
+    return loadYamlCached(this.path(userId)) || emptyState();
+  }
+  read(userId, select) {
+    const { found, value } = selectFromYamlCached(this.path(userId), state => select(state || emptyState()));
+    return found ? value : select(emptyState());
   }
   update(userId, change) {
     const state = this.load(userId);

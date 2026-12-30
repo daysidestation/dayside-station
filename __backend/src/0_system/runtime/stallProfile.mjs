@@ -13,6 +13,9 @@ const SAMPLE_US = 50_000;
 // the heap, about 0.4 s on half a gigabyte. So reads are rare. A pause that
 // comes too soon after a read stays in the profile for the next one.
 const READ_EVERY_MS = 5 * 60_000;
+// The first one comes soon: the longest pauses follow a restart, and the next
+// restart takes unread evidence with it.
+const FIRST_READ_MS = 60_000;
 /** Samples are held in memory until read, so an uneventful profile is renewed. */
 const RENEW_MS = 6 * 60 * 60_000;
 const OWN_CODE = /\/(__app_modules|__backend|__capabilities|__platforms|shared)\//;
@@ -57,7 +60,7 @@ const TICK_MS = 50;
 const monotonicUs = () => Number(process.hrtime.bigint() / 1000n);
 
 export function createStallProfile({ createSession = () => new Session(), now = () => Date.now() } = {}) {
-  let session = null; let startedAt = 0; let unread = false;
+  let session = null; let startedAt = 0; let unread = false; let readBefore = false;
   let ticker = null; let tickedAt = 0; let longest = { from: 0, to: 0 };
 
   function post(method, params) {
@@ -98,7 +101,8 @@ export function createStallProfile({ createSession = () => new Session(), now = 
     take({ stalled }) {
       if (!session) return null;
       unread ||= stalled;
-      if (now() - startedAt < (unread ? READ_EVERY_MS : RENEW_MS)) return null;
+      if (now() - startedAt < (!unread ? RENEW_MS : readBefore ? READ_EVERY_MS : FIRST_READ_MS)) return null;
+      readBefore = true;
       const wanted = unread; const { from, to } = longest;
       const stoppedAt = monotonicUs();
       const { profile } = post('Profiler.stop');

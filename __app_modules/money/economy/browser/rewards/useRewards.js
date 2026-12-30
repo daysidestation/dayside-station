@@ -22,7 +22,7 @@ const idle = { resetKey: null, surfaceClaims: null, view: null, loading: false, 
 const waiting = { ...idle, loading: true };
 const validId = id => typeof id === 'string' && id.trim() !== '';
 
-function useIdentity() {
+export function useRewardIdentity() {
   const auth = useContext(PublicAuthContext);
   const admitted = useContext(AccessSessionContext);
   const unavailable = useSyncExternalStore(watchStation, stationUnavailable);
@@ -249,7 +249,7 @@ function createStore({ context, learnerId, participants, period }) {
 }
 
 export function useRewardState(options, events) {
-  const identity = useIdentity();
+  const identity = useRewardIdentity();
   const key = scopeKey(identity, options);
   const fresh = options?.fresh === true;
   const subscribe = useCallback(listener => {
