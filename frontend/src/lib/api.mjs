@@ -49,6 +49,24 @@ function requestToken() {
     catch { return null; } // Same-origin requests can still authenticate with cookies.
 }
 
+/** What a caller adds, as [name, value] pairs: from a plain object, a list of pairs or Headers. */
+function added(headers) {
+    if (!headers || typeof headers !== 'object') return [];
+    const pairs = typeof headers[Symbol.iterator] === 'function' ? [...headers] : Object.entries(headers);
+    return pairs.filter(([, value]) => value != null);
+}
+
+/**
+ * Whether the caller brings its own proof, such as a take's controller token. Then the request is not the page's
+ * person's: it does not name them, and a refusal says nothing about their sign-in.
+ */
+const bringsOwnProof = headers => added(headers).some(([name]) => name.toLowerCase() === 'authorization');
+
+function setHeader(headers, name, value) {
+    for (const known of Object.keys(headers)) if (known.toLowerCase() === name.toLowerCase()) delete headers[known];
+    if (value != null) headers[name] = value;
+}
+
 function prepareApiRequest(path, { method = 'GET', data, body, contentType, signal, ifMatch, withContentType = true, keepalive = false, headers: extraHeaders = null } = {}) {
     const route = path.replace(/^\/|\/$/g, '');
     const url = `${getBaseUrl()}/${route}`;
@@ -63,8 +81,10 @@ function prepareApiRequest(path, { method = 'GET', data, body, contentType, sign
     if (ifMatch != null) headers['If-Match'] = ifMatch;
     if (contentType) headers['Content-Type'] = contentType;
     // A caller that speaks for a named device (a game host's fleet screen) may
-    // replace the default X-Dayside-Device; nothing else is meant to go here.
-    if (extraHeaders && typeof extraHeaders === 'object') Object.assign(headers, extraHeaders);
+    // replace the default X-Dayside-Device, and one with a proof of its own the
+    // Authorization; nothing else is meant to go here.
+    for (const [name, value] of added(extraHeaders)) setHeader(headers, name, value);
+    if (bringsOwnProof(extraHeaders)) setHeader(headers, 'X-Dayside-Person', null);
     const options = {
         method,
         headers,
@@ -130,10 +150,12 @@ export async function daysideApiResponse(path, init, fetcher = fetch) {
     const effect = init?.reads ? 'GET' : init?.method;
     const held = inPhoneApp() ? await heldBack(path, effect) : null;
     if (held) return new Response('', { status: held });
+    const ownProof = bringsOwnProof(init?.headers);
     const token = requestToken();
     const { url, options } = prepareApiRequest(path, init);
     const askedAt = Date.now();
     const response = await fetcher(url, options);
+    if (ownProof) return response;
     if (await fromAnotherPerson(response)) return new Response('', { status: 401 });
     const typed = await typedSignIn(response, path, token);
     if (typed === 'over' && !isContext(path)) return new Response('', { status: 401 });
@@ -167,6 +189,7 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
     if (held) throw Object.assign(new Error('Network error: home did not say who is signed in'), { transient: true, restart: true });
     const requestPage = window.location.pathname;
     const askedAt = Date.now();
+    const ownProof = bringsOwnProof(requestOptions.headers);
     const token = requestToken();
     const requestPath = path.replace(/^\/+|\/+$/g, '');
     const episodePath = requestPath.split('?')[0]; // groups the episode's top paths
@@ -190,8 +213,8 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
     }
 
     if (!response.ok) {
-        if (await fromAnotherPerson(response)) throw somebodyElse();
-        const typed = await orAborted(typedSignIn(response, path, token), requestOptions.signal);
+        if (!ownProof && await fromAnotherPerson(response)) throw somebodyElse();
+        const typed = ownProof ? null : await orAborted(typedSignIn(response, path, token), requestOptions.signal);
         if (typed === 'over') throw somebodyElse();
         if (typed === 'same' && method === 'GET') return DaysideAPI(path, data, method, requestOptions);
         const errorText = await response.text().catch(error => {
@@ -199,16 +222,16 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
             return '';
         });
         // A page somebody left, or a sign-in that changed meanwhile, says nothing about the one here now.
-        const signedIn = requestPage === window.location.pathname && token === requestToken()
+        const signedIn = !ownProof && requestPage === window.location.pathname && token === requestToken()
             ? phoneSignedIn(response.status, path, askedAt) : null;
         // A read waits for it and is asked once more. A change is not sent twice.
         if (signedIn && method === 'GET' && !requestOptions.askedAgain && await orAborted(signedIn, requestOptions.signal)) {
             return DaysideAPI(path, data, method, { ...requestOptions, askedAgain: true });
         }
         const signedInSince = askedBeforeSignIn(askedAt);
-        await orAborted(Promise.resolve(reasonKnown(response.status, path, method)), requestOptions.signal);
+        if (!ownProof) await orAborted(Promise.resolve(reasonKnown(response.status, path, method)), requestOptions.signal);
         // Refused with a good session: this person may not. Said as that, and not as a missing sign-in.
-        const status = response.status === 401 && inPhoneApp() && !aboutSignIn(path) && phoneSessionIsGood()
+        const status = response.status === 401 && !ownProof && inPhoneApp() && !aboutSignIn(path) && phoneSessionIsGood()
             && !signedInSince ? 403 : response.status;
         // A restarting server (the proxy's HTML page, or nothing) is logged
         // once per episode. A 502/503/504 the app answered itself is a failed

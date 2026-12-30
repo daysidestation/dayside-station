@@ -33,6 +33,8 @@ A page whose session ends while it is open stays as it is (`frontend/src/lib/pho
   (`typedSignInRefused`, asked by `frontend/src/lib/api.mjs`): as a page loads, or at the first request home refuses for it. Where
   the cookie is the same person's the page goes on. Otherwise the page starts over as whoever the cookie says, or as nobody,
   and then sends no name. A sign-in that still works, or that home could not be asked about, stays.
+- A request that brings its own `Authorization`, such as Director's play and pause with the take's controller token, is not
+  sent as the page's person: it names nobody, and a refusal of it changes nothing about the page's sign-in.
 - If nobody is signed in by then, a notice beside the page says "Couldn’t sign this phone in", with **Retry**. Coming
   back to the page tries again too. Closing the app and opening it again asks for a new session with the phone's own
   credential. If home refuses that credential, an administrator pairs the phone again from a trusted computer
