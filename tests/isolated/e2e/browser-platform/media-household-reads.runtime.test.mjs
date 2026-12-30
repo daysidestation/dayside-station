@@ -38,7 +38,7 @@ test('Media Played earlier offers Retry when a refresh fails after an empty cach
     if (pathname.includes('/played-earlier')) {
       reads += 1;
       if (reads === 1) return route.fulfill({ json: { deviceId: 'browser:fixture', items: [] } });
-      if (reads === 2) return route.fulfill({ status: 403, json: { error: 'History unavailable' } });
+      if (reads === 2) return route.fulfill({ status: 409, json: { error: 'History unavailable' } });
       if (reads === 3) { heldRetry = route; return; }
       return route.fulfill({ json: { deviceId: 'browser:fixture', items: [item] } });
     }

@@ -65,3 +65,10 @@ describe('ReadView', () => {
     expect(api.mock.calls[0][0]).toBe('api/v1/play/files:a%231%3F.pdf');
   });
 });
+
+it('signed out, it asks for a sign-in in place of a Retry', async () => {
+  api.mockRejectedValue(Object.assign(new Error('no'), { status: 401 }));
+  show();
+  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /again|retry/i })).toBeNull();
+});

@@ -18,8 +18,9 @@ import { AccessSessionContext } from '../../../../../frontend/src/modules/Auth/u
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { subscribeToken } from '@/lib/auth.js';
 import mediaLog from "../logging/mediaLog.js";
-import { afterSeen } from "../fleet/useConnection.js";
+import { afterSeen, onReturn } from "../fleet/useConnection.js";
 import { inTime } from "../shared/waits.jsx";
+import { isStation, refusalOf } from "../shared/refusal.js";
 import { isShelfRow, summaryOf, summaryUrl } from "./shelfModel.js";
 import { OVERVIEW_URL, overviewOf } from "../catalog/overview.js";
 
@@ -97,7 +98,7 @@ function clearFailures() { for (const url of [...failures.keys()]) clearFailure(
 function noteFailure(url, status) {
   const times = (failures.get(url)?.times ?? 0) + 1;
   clearFailure(url);
-  const failure = { times, final: isFinal(status), until: 0, cancel: null };
+  const failure = { times, final: isFinal(status), status, until: 0, cancel: null };
   failures.set(url, failure);
   const askAgain = () => {
     failure.cancel = null;
@@ -106,6 +107,9 @@ function noteFailure(url, status) {
   };
   if (failure.final) {
     cache.delete(url);
+    // Whether this viewer may see it is not a matter of time: a sign-in, or somebody coming back to the page, asks
+    // again. A household screen has neither, so it waits as for any other refusal.
+    if (refusalOf(failure) && !isStation()) { failure.cancel = onReturn(askAgain, 0); return; }
     failure.until = Date.now() + REFUSED_MS;
     failure.cancel = onceSeenAt(askAgain, failure.until);
     return;
@@ -136,7 +140,7 @@ export function openedShelf(url) {
 /** What a reader hears of a shelf whose read failed. */
 function failedValue(url) {
   const known = cache.get(url)?.value;
-  return known ? { ...known, refreshFailed: true } : NO_ANSWER;
+  return known ? { ...known, refreshFailed: true } : { ...NO_ANSWER, status: failures.get(url)?.status };
 }
 
 /** What is known of a shelf now, however old. */
@@ -267,7 +271,7 @@ export function useShelfRows(url) {
     clearFailure(url);
     setState({ url, value: knownShelf(url), settled: cache.has(url) });
     retry();
-  }, error: current.value?.failed, data: current.value?.failed ? null : current.value, items: current.value?.items ?? null, total: current.value?.total ?? 0, settled: current.settled };
+  }, error: current.value?.failed, refusal: refusalOf(current.value), data: current.value?.failed ? null : current.value, items: current.value?.items ?? null, total: current.value?.total ?? 0, settled: current.settled };
 }
 
 /** Tests only. */

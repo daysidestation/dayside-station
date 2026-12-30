@@ -4,6 +4,7 @@
 // state goes through here so the whole app describes playback the same way.
 
 import { thisPage } from '../fleet/thisPage.js';
+import { cannotUse, refusalOf } from '../shared/refusal.js';
 
 /** Raw engine state → short human label (Now Playing header, status lines). */
 export function playbackStateLabel(state) {
@@ -102,6 +103,8 @@ export function playbackRateLabel(rate) {
 /** Command rejection copy distinguishes an explicit offline refusal from an
  * ambiguous failure such as an acknowledgement timeout. */
 export function commandFailureCopy(error) {
+  const refused = cannotUse(refusalOf(error), 'this device');
+  if (refused) return refused;
   return error?.code === 'DEVICE_OFFLINE' || /\bDEVICE_OFFLINE\b/.test(String(error?.message ?? error))
     ? 'Not sent — device is offline'
     : 'Could not confirm change';

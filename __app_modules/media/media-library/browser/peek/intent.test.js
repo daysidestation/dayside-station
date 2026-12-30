@@ -285,4 +285,10 @@ describe('intent store', () => {
     const store = createIntentStore({ fleetStore: fakeFleet() });
     expect(store.view('tv', 'volume')).toMatchObject({ state: 'idle', showIntent: false });
   });
+
+  it.each([[401, 'Sign in to use Office'], [403, 'This browser can’t use Office'], [500, "Office didn't change speed"]])('a command answered %i says why it did nothing', async (status, words) => {
+    const store = createIntentStore({ fleetStore: fakeFleet(), nameOf: () => 'Office', nowFn: () => 0, setIntervalFn: () => 1, clearIntervalFn: () => {} });
+    await expect(store.open('tv', 'rate', rateSpec(1.5, async () => { throw Object.assign(new Error(`HTTP ${status}`), { status }); }))).rejects.toThrow();
+    expect(store.view('tv', 'rate')).toMatchObject({ state: 'contradicted', cue: words });
+  });
 });

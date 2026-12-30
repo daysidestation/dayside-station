@@ -222,3 +222,11 @@ describe('PhoneKeepsView: every wait ends', () => {
     expect(status()).toHaveTextContent('Home did not answer.');
   });
 });
+
+it.each([[401, 'Sign in to see what Phone keeps', 'Sign in'], [403, 'This browser can’t see what Phone keeps', null]])('a phone whose list is refused with %i says so and has no Retry', async (status, words, action) => {
+  apiMock.mockImplementation((path) => (path.includes('/keeps') ? Promise.reject(Object.assign(new Error('refused'), { status })) : Promise.resolve({})));
+  wrap();
+  expect(await screen.findByRole('alert')).toHaveTextContent(words + (action ?? ''));
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(screen.getByTestId('phone-keeps-view')).not.toHaveTextContent('Home did not answer');
+});

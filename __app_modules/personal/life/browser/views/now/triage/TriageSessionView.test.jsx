@@ -84,6 +84,16 @@ describe('TriageSessionView', () => {
     expect(triage.answer).not.toHaveBeenCalled();
   });
 
+  it('in the phone app another person\'s cards are said to be theirs, with no sign-in form', () => {
+    window.dayside = { deviceId: 'phone' };
+    try {
+      triage = makeTriage({ needsLogin: true, signInReason: 'session_user_mismatch', session: null });
+      wrap();
+      expect(screen.getByRole('status')).toHaveTextContent('Only the person these triage cards belong to can answer them.');
+      expect(screen.queryByTestId('login-screen')).toBeNull();
+    } finally { delete window.dayside; }
+  });
+
   it("the reply card's Send calls answer with the edited draft body", async () => {
     triage = makeTriage({ session: { steps: [{ id: 'reply', count: 1 }], cards: [reply], total: 1, done: 0 } });
     triage.answer.mockResolvedValue({ outcome: 'applied', card: null });

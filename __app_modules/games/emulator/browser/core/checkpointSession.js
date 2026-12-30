@@ -21,12 +21,13 @@ const resumeOf = ({ kind, artifact }, record) => ({ kind, data: ownCheckpointByt
   ...(kind === 'state' && isOneCapture(record) && record.battery ? { battery: ownCheckpointBytes(record.battery) } : {}) });
 // The save server was briefly unreachable (a restart's 502 page, a timeout, a
 // 5xx). The capture stays in the journal and uploads on the next save; it is
-// not a fault, so play goes on. A 4xx (conflict, invalid) is a real fault.
+// not a fault, so play goes on. The same while the phone's sign-in is being
+// renewed (`signed_out`). Any other 4xx (conflict, invalid) is a real fault.
 const TRANSIENT_CODES = new Set(['ECHECKPOINTUNAVAILABLE', 'ECHECKPOINTTIMEOUT']);
 export function isTransientSaveFailure(result) {
   if (!result || result.status !== 'error') return false;
   const http = result.httpStatus ?? null;
-  return TRANSIENT_CODES.has(result.code) && (http === null || http >= 500);
+  return result.code === 'signed_out' || TRANSIENT_CODES.has(result.code) && (http === null || http >= 500);
 }
 function track(gameKey, promise) {
   const pending = inPageWrites.get(gameKey) ?? new Set();

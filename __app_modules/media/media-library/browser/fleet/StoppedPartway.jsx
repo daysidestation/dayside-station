@@ -3,7 +3,6 @@
 import { findDevice } from './findDevice.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { IconPlayerPlayFilled } from '@tabler/icons-react';
-import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { useApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { browserPreference } from '../../../../../frontend/src/lib/browserPreference.js';
@@ -23,6 +22,7 @@ import { useEnded } from '../shared/waits.jsx';
 import { canonicalFleetId } from './browserLiveness.js';
 import { CardShape, shownName } from './DeviceCards.jsx';
 import { thisPage } from './thisPage.js';
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 
 export const PARTWAY_LIMIT = 3;
 // How many there were on the last visit: the room held for them while they are read.
@@ -103,9 +103,9 @@ export function StoppedPartway({ carryOn, deviceFor, now, screens, room, playing
   // Usually nothing was: then no room is held for it.
   if (room < 1 || (outcome === 'loading' && !expected)) return null;
   return (
-    <DataSlot name="what was stopped partway" className="fleet-partway" data-testid="fleet-partway" outcome={outcome}
+    <ReadSlot name="what was stopped partway" error={carryOn.error} className="fleet-partway" data-testid="fleet-partway" outcome={outcome}
       placeholder={PartwayShape} count={Math.max(1, Math.min(room, expected))} onRetry={retry}>
       <PartwayCards found={shown} playing={playing} />
-    </DataSlot>
+    </ReadSlot>
   );
 }

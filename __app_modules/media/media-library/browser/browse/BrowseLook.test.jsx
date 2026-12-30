@@ -19,3 +19,12 @@ it('shows the first verse of a text whose info answers under another id', async 
   expect(apiMock).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId('browse-look-verse')).toHaveTextContent('The first line');
 });
+
+it('a verse this viewer may not read is said as that', async () => {
+  vi.useFakeTimers();
+  apiMock.mockRejectedValue(Object.assign(new Error('no'), { status: 403 }));
+  render(<MantineProvider><BrowseLook row={{ id: 'singalong:hymn/3', metadata: { textKind: 'hymn' } }} title="A hymn" onOpen={() => {}} /></MantineProvider>);
+  await act(async () => { vi.advanceTimersByTime(200); });
+  await act(async () => {});
+  expect(screen.getByText(/can’t see the first verse/)).toBeInTheDocument();
+});

@@ -278,6 +278,24 @@ it('asks for sign-in at the save, and again when it has ended, keeping the text 
   expect((await screen.findByLabelText('Food text')).value).toBe('Keep me');
 });
 
+it('in the phone app a save goes to the server without a form, and a refused one stays to be sent again as the same entry', async () => {
+  window.dayside = { deviceId: 'phone' };
+  try {
+    clearToken();
+    destinations.note.save.mockReset().mockRejectedValueOnce(Object.assign(new Error('ended'), { status: 401 })).mockResolvedValue(null);
+    mount({ text: 'Keep me' });
+    await waitFor(() => expect(screen.getByText('Save').closest('button').disabled).toBe(false));
+    enter(screen.getByLabelText('Note text'));
+    expect((await screen.findByRole('alert')).textContent).toBe('This phone isn’t signed in yet. Try again.');
+    expect(screen.queryByText('Sign in')).toBeNull();
+    expect(screen.getByLabelText('Note text').value).toBe('Keep me');
+    enter(screen.getByLabelText('Note text'));
+    await waitFor(() => expect(screen.queryByLabelText('Note text')).toBeNull());
+    const [[, first], [, second]] = destinations.note.save.mock.calls;
+    expect(second).toBe(first);
+  } finally { delete window.dayside; }
+});
+
 it('leaves a cookie-only session to the server, and shows a refusal', async () => {
   clearToken();
   destinations.note.save.mockResolvedValue('These notes belong to another user');
@@ -587,6 +605,14 @@ it('asks once more by itself when a link cannot be looked up, then offers to try
   describeShare.mockResolvedValue({ kind: 'video', title: 'Overture', contentId: 'youtube:amlOe66kYTw' });
   fireEvent.click(again);
   await screen.findByText('Living Room TV');
+});
+
+it.each([[401, 'Sign in to see what this link playsSign in'], [403, 'This browser can’t see what this link plays']])('a link refused with %i is asked for once and says why', async (status, words) => {
+  describeShare.mockRejectedValue(Object.assign(new Error('refused'), { status }));
+  mount({ url });
+  expect(await screen.findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent(new RegExp(`^${words}$`));
+  expect(describeShare).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
 });
 
 it('hands a page that plays nowhere to the app that keeps pages, and the page of a video as well', async () => {

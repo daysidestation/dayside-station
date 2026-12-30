@@ -18,8 +18,9 @@ vi.mock("../logging/mediaLog.js", () => {
 
 const office = { id: 'office-tv', type: 'linux-pc', name: 'Office Screen', content_control: { provider: 'ws' } };
 const living = { id: 'livingroom-tv', type: 'shield-tv', name: 'Living Room TV', content_control: { provider: 'dayside-android' } };
+const speaker = { id: 'kitchen-speaker', type: 'speaker', name: 'Kitchen Speaker', content_control: { provider: 'hub' } };
 const fleet = {
-  devices: [office, living], loading: false, error: null, identity: { clientId: 'me', deviceId: 'browser:me' },
+  devices: [office, living, speaker], loading: false, error: null, identity: { clientId: 'me', deviceId: 'browser:me' },
   store: { getEntry: () => null, subscribeDevice: () => () => {} },
 };
 const ITEM = { id: 'plex:7', type: 'movie', title: 'Up' };
@@ -29,12 +30,12 @@ function AimProbe() {
   return <span data-testid="aim-probe">{targetIds.join(',')}</span>;
 }
 
-function tree({ onPlay, onPlayOn, asks = false }) {
+function tree({ onPlay, onPlayOn, onChooseSeveral = null, asks = false }) {
   return (
     <MantineProvider>
       <FleetContext.Provider value={fleet}>
         <CastTargetProvider>
-          <PlayChoice item={ITEM} onPlayOn={onPlayOn} asks={asks} via="row">
+          <PlayChoice item={ITEM} onPlayOn={onPlayOn} onChooseSeveral={onChooseSeveral} asks={asks} via="row">
             <ActionIcon data-testid="row-play" aria-label="Play Up on Office Screen" onClick={onPlay}>▶</ActionIcon>
           </PlayChoice>
           <AimProbe />
@@ -128,6 +129,35 @@ describe('PlayChoice (a row ▶)', () => {
     expect(mediaLog.destListPicked).toHaveBeenCalledWith(expect.objectContaining({ to: 'livingroom-tv', oneOff: false }));
     act(() => { fireEvent.contextMenu(play()); });
     expect(screen.getByRole('menuitemcheckbox')).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('a lasting choice can be ended from the list it was made in, without playing', () => {
+    const onPlayOn = vi.fn();
+    render(tree({ onPlay: vi.fn(), onPlayOn }));
+    act(() => { fireEvent.contextMenu(play()); });
+    act(() => { fireEvent.click(screen.getByRole('menuitem', { name: 'Don’t always play on Office Screen' })); });
+    expect(list()).toBeNull();
+    expect(onPlayOn).not.toHaveBeenCalled();
+    expect(screen.getByTestId('aim-probe')).toBeEmptyDOMElement();
+    act(() => { fireEvent.contextMenu(play()); });
+    expect(screen.queryByTestId('row-dest-list-stop-always')).toBeNull();
+  });
+
+  it('opened because the lasting device cannot take the item, a second Enter picks a device and never drops the choice', () => {
+    localStorage.setItem(CAST_TARGET_KEY, JSON.stringify({ mode: 'transfer', targetIds: ['kitchen-speaker'] }));
+    render(tree({ onPlay: vi.fn(), onPlayOn: vi.fn(), onChooseSeveral: vi.fn(), asks: true }));
+    act(() => { fireEvent.click(play()); });
+    expect(document.activeElement.dataset.testid).toMatch(/^row-dest-list-row-(office|livingroom)-tv$/);
+    const lines = [...list().querySelectorAll('[role^="menuitem"]')];
+    expect(lines.at(-1)).toBe(screen.getByRole('menuitem', { name: 'Don’t always play on Kitchen Speaker' }));
+  });
+
+  it('with Always ticked, several devices are said to be for this once', () => {
+    render(tree({ onPlay: vi.fn(), onPlayOn: vi.fn(), onChooseSeveral: vi.fn() }));
+    act(() => { fireEvent.contextMenu(play()); });
+    expect(screen.getByTestId('row-dest-list-several')).toHaveTextContent('Choose several screens…');
+    act(() => { fireEvent.click(screen.getByRole('menuitemcheckbox')); });
+    expect(screen.getByTestId('row-dest-list-several')).toHaveTextContent('Choose several screens, just this once…');
   });
 
   it('when ▶ would ask, a click opens the list instead of playing', () => {

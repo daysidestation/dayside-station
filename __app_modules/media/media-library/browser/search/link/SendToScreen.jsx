@@ -16,6 +16,8 @@ import { hasPages, stationPicture } from '../../shell/useScreenPages.js';
 import { problemOn, watchScreen, watchShare } from './screenProblem.js';
 import { pagePlaysOn } from './sharedPage.js';
 import { itemOn, useScreenReports } from './screenReports.js';
+import { Refused, useReadAfterSignIn } from '../../shared/ReadSlot.jsx';
+import { refusalOf } from '../../shared/refusal.js';
 
 // The controls are most of the Media app's player code, wanted only once something plays.
 const ScreenRemote = lazyWithReload(() => import('./ScreenRemote.jsx'));
@@ -110,7 +112,9 @@ const Wall = ({ choices, onPick }) => <div className="share-page__wall">{choices
   </PlainButton>)}</div>;
 
 /** One press sends the link to the screen named on the button, the last one chosen. What sending means belongs to the offer (screenSender.js). */
-export function SendToScreen({ url, sender: { state, offer, retry }, title, sent, onSent, onPick }) {
+export function SendToScreen({ url, sender: { state, offer, retry, error }, title, sent, onSent, onPick }) {
+  const refusal = refusalOf(error);
+  useReadAfterSignIn(refusal, retry);
   const [action, setAction] = useState('play');
   const [status, setStatus] = useState('');
   const [sending, setSending] = useState(null);
@@ -187,8 +191,10 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
   if (state === 'none') return <Text>Nothing at this link plays on a screen.</Text>;
   if (state !== 'ready') return <Stack align="flex-start">
     <Item bare title={title || hostname} line={hostname} />
-    <Text role="alert">Your station could not look this link up.</Text>
-    <Button onClick={retry}>Try again</Button>
+    {refusal ? <Group role="alert" gap="xs"><Refused refusal={refusal} name="what this link plays" /></Group> : <>
+      <Text role="alert">Your station could not look this link up.</Text>
+      <Button onClick={retry}>Try again</Button>
+    </>}
   </Stack>;
   if (offer.wall) return <Stack gap="xs"><Title order={2} size="h3">{offer.title}</Title><Wall choices={offer.choices} onPick={onPick} /></Stack>;
   if (offer.choices) return <Stack gap="xs">

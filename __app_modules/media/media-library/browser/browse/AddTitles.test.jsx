@@ -187,3 +187,21 @@ it('a display with nothing in it says so, in the list and by itself', async () =
   expect(await screen.findByRole('button', { name: /^Display A Nothing in it yet, so not shown/ })).toBeInTheDocument();
   expect(await within(settings()).findByText('There is nothing in it yet, so it is not shown.')).toBeInTheDocument();
 });
+
+it('what this viewer may not read is said as that: a search, what a line brings, and the film libraries', async () => {
+  const no = (status) => Object.assign(new Error('no'), { status });
+  await open();
+  Object.assign(search, { searchSettled: false, streamError: no(401) });
+  type('');
+  type('sa');
+  expect(within(sheet()).getByText('Sign in to see what was found')).toBeInTheDocument();
+  Object.assign(search, { searchSettled: true, streamError: null });
+  api.mockRejectedValue(no(403));
+  find(holder('saga', 'Saga', 'show'));
+  press(/^Saga/, within(sheet()));
+  expect(await within(sheet()).findByText(/can’t see Saga/)).toBeInTheDocument();
+  press('Search', within(sheet()));
+  type('');
+  press(/^Films by rule/, within(sheet()));
+  expect(await within(sheet()).findByText(/can’t see the film libraries/)).toBeInTheDocument();
+});

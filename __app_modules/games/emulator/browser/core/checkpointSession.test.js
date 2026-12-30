@@ -87,6 +87,19 @@ describe('checkpoint lifecycle against real server persistence', () => {
     expect(reopened.getState().canPlay).toBe(false);
     expect((await env.repository.read(env.key)).snapshot.toString()).toBe('state-remote');
   });
+  it('keeps a save made while nobody is signed in, and uploads it before the next one', async () => {
+    let signedOut = true;
+    const session = makeSession({ client: { ...client, putCheckpoint: async (...args) => (signedOut
+      ? { status: 'error', httpStatus: 401, code: 'signed_out' } : client.putCheckpoint(...args)) } });
+    await ready(session);
+    expect((await session.save(captured('gap'))).status).toBe('deferred');
+    expect(session.getState().canSave).toBe(true);
+    signedOut = false;
+    expect((await session.save(captured('after'))).status).toBe('ok');
+    const history = await env.repository.history(env.key);
+    expect(history).toHaveLength(2);
+    expect((await env.repository.readRevision(env.key, history[1].revision)).snapshot.toString()).toBe('state-gap');
+  });
   it('recovers a nonconflicting unacknowledged local capture after reload', async () => {
     await seed();
     const session = makeSession({ client: { ...client, putCheckpoint: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE' }) } });

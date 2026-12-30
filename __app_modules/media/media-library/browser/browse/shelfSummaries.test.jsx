@@ -6,6 +6,7 @@ const apiMock = vi.fn();
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args) }));
 vi.mock("../logging/mediaLog.js", () => { const log = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) }); return { default: log, mediaLog: log }; });
 import { notifySessionChange } from '@/lib/auth.js';
+import * as identity from '@/lib/deviceIdentity.js';
 import { READ_WAIT_MS } from '../fleet/useConnection.js';
 import { openedShelf, resetShelfSummaries, useShelfRows, useShelfSummaries } from './shelfSummaries.js';
 
@@ -166,6 +167,28 @@ describe('a shelf whose read fails', () => {
     act(() => notifySessionChange());
     await settle();
     expect(apiMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('a refusal rests until somebody comes back to the page, however long that is', async () => {
+    apiMock.mockRejectedValue(failure(403));
+    const { result } = renderHook(() => useShelfRows(URL));
+    await settle();
+    await pass(3 * 60 * 60_000);
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    apiMock.mockResolvedValue(rows('back'));
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await settle();
+    expect(result.current.items[0].title).toBe('back');
+  });
+
+  it('a refused household screen, where nobody signs in, asks again by the clock', async () => {
+    const id = vi.spyOn(identity, 'getDeviceId').mockReturnValue('fleet:den');
+    apiMock.mockRejectedValueOnce(failure(401)).mockResolvedValue(rows('back'));
+    const { result } = renderHook(() => useShelfRows(URL));
+    await settle();
+    await pass(61 * 60_000);
+    expect(result.current.items[0].title).toBe('back');
+    id.mockRestore();
   });
 
   it('asks again after a 500, with backoff', async () => {

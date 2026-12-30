@@ -24,7 +24,7 @@ export function ReadView({ contentId }) {
     <section className="read-view" aria-label="Reader" data-testid="read-view">
       {data ? <Reader contentId={contentId} initialData={data} clear={pop} />
         : missing ? <NotFoundView />
-        : error && !(refused && !record.data && !record.error) ? <LoadErrorLine kind="document" testId="read-error" onRetry={reload} />
+        : error && !(refused && !record.data && !record.error) ? <LoadErrorLine kind="document" error={error} testId="read-error" onRetry={reload} />
           : <Skeleton height="100%" />}
     </section>
   );

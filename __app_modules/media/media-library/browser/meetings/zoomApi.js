@@ -1,4 +1,5 @@
 import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
+import { refusalOf } from '../shared/refusal.js';
 
 const failures = new Set(['invalid', 'forbidden', 'busy', 'conflict', 'not_installed', 'not_allowed', 'refused', 'unavailable', 'unsupported']);
 const directFetch = (url, options) => fetch(url, { ...options, redirect: 'error', cache: 'no-store' });
@@ -36,7 +37,7 @@ export async function zoomAvailability(deviceId, { signal } = {}) {
   const result = await request(deviceId, signal);
   if (result?.ok) return result.body?.available === true ? { available: true, wakeable: result.body.wakeable === true } : { available: false };
   if ([404, 422].includes(result?.status)) return { available: false };
-  return { available: false, reason: { 401: 'signed-out', 403: 'not-permitted' }[result?.status] ?? 'failed' };
+  return { available: false, reason: refusalOf(result) ?? 'failed' };
 }
 
 export async function joinZoom(deviceId, { url, dispatchId, signal }) {

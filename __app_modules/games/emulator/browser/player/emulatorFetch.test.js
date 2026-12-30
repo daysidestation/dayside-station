@@ -1,6 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 
+const signPhoneIn = vi.hoisted(() => vi.fn());
+vi.mock("../../../../../frontend/src/lib/phoneSignIn.js", () => ({ signPhoneIn }));
+const another = vi.hoisted(() => vi.fn(async () => false));
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
+  fromAnotherPerson: (response) => another(response),
   buildHeaders: (token) => ({ 'X-Dayside-Device': 'browser:abc', ...(token ? { Authorization: `Bearer ${token}` } : {}) }),
 }));
 const token = vi.hoisted(() => ({ value: null }));
@@ -19,6 +23,19 @@ describe('createEmulatorFetch', () => {
       method: 'POST', keepalive: true,
       headers: { 'X-Dayside-Device': 'fleet:garage-tv', Authorization: 'Bearer tok', 'Content-Type': 'application/json' },
     });
+  });
+
+  it('a save refused because somebody else is signed in now is told to the page', async () => {
+    const refused = { ok: false, status: 409 };
+    expect(await createEmulatorFetch({ fetchImpl: async () => refused })('/x', { method: 'PUT' })).toBe(refused);
+    expect(another).toHaveBeenLastCalledWith(refused);
+  });
+
+  it('a refusal for want of a sign-in has the phone signed in again', async () => {
+    await createEmulatorFetch({ fetchImpl: async () => ({ ok: true, status: 200 }) })('/x', { method: 'PUT' });
+    expect(signPhoneIn).not.toHaveBeenCalled();
+    await createEmulatorFetch({ fetchImpl: async () => ({ ok: false, status: 401 }) })('/x', { method: 'PUT' });
+    expect(signPhoneIn).toHaveBeenCalledOnce();
   });
 
   it('without a host screen keeps the page\'s own id', async () => {

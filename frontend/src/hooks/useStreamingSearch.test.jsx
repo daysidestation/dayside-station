@@ -851,3 +851,30 @@ describe('mergeSearchResults', () => {
     expect(b[0].title).toBe('First');
   });
 });
+
+describe('a stream the server refuses', () => {
+  beforeEach(() => { MockEventSource.instances = []; vi.stubGlobal('EventSource', MockEventSource); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const refuse = async (answer) => {
+    const asked = vi.fn(answer);
+    vi.stubGlobal('fetch', asked);
+    const { result } = renderHook(() => useStreamingSearch('/api/search/stream'));
+    act(() => { result.current.search('hello'); });
+    const stream = MockEventSource.instances[0];
+    stream.readyState = 2;
+    await act(async () => { stream.simulateError(); });
+    return { asked, result };
+  };
+
+  it('says with which status, asked as the stream was', async () => {
+    const { asked, result } = await refuse(async () => ({ status: 401, body: { cancel: async () => {} } }));
+    expect(asked).toHaveBeenCalledWith('/api/search/stream?text=hello', expect.objectContaining({ credentials: 'same-origin' }));
+    expect(result.current.error).toMatchObject({ kind: 'connection', status: 401 });
+    expect(result.current.isSearching).toBe(false);
+  });
+
+  it('is a lost connection when nothing answers', async () => {
+    const { result } = await refuse(async () => { throw new TypeError('offline'); });
+    expect(result.current.error).toMatchObject({ kind: 'connection', status: null });
+  });
+});

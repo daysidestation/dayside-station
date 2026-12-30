@@ -69,6 +69,14 @@ describe('Media Queue Router', () => {
     app.use('/media', router);
   });
 
+  it.each([[{ ok: false, unavailable: true }, 503], [{ ok: false }, 403]])('an item of the queue whose grant is %j answers %i', async (item, status) => {
+    const guarded = express().use((req, _res, next) => {
+      req.authorizePlayback = async path => (String(path).startsWith('/') ? { ok: true, ownerId: 'home' } : item);
+      next();
+    }).use(app);
+    expect((await request(guarded).get('/media/queue')).status).toBe(status);
+  });
+
   // ── 1. GET /media/queue ──────────────────────────────────────────
   describe('GET /media/queue', () => {
     it('returns queue JSON with items and position', async () => {

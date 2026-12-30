@@ -200,7 +200,7 @@ export function ContentCombobox({
   placeholder = 'Search content...',
   selectContainers = false,
   searchParams = '',
-  quietErrors = false, // Media: one quiet line, never the stream's own message
+  renderFailure = null, // ({ error, onRetry, testId, retryTestId }) => node: the host's own words for a search that failed
   fallbackSearchParams,
   scopeKey,
   scopeLabel,
@@ -975,15 +975,10 @@ export function ContentCombobox({
   const showFreeform = allowFreeform && !!search && search !== value && !isBrowse && !streamError && !hasUnresolvedSourceFailures && search.length >= 2;
 
   // Over the room of the rows when there are none, else after them: a line above would move them.
-  const failureLine = !isBrowse && streamError && (quietErrors ? (
-    <div className="media-load-error" role="alert" data-testid="stream-global-error">
-      <span className="media-load-error__text">Couldn&apos;t load search results.</span>
-      <Button variant="default" size="md" className="media-load-error__retry" data-testid="stream-global-retry"
-        // Keep the input's editing session alive until the retry runs.
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => retrySource()}>
-        Try again
-      </Button>
+  const failureLine = !isBrowse && streamError && (renderFailure ? (
+    // Keep the input's editing session alive until the retry runs.
+    <div onMouseDown={(event) => event.preventDefault()}>
+      {renderFailure({ error: streamError, onRetry: () => retrySource(), testId: 'stream-global-error', retryTestId: 'stream-global-retry' })}
     </div>
   ) : (
     <Group gap="xs" p="xs" data-testid="stream-global-error" aria-live="polite">

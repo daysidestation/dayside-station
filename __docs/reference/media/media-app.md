@@ -1283,8 +1283,11 @@ large. The list is never taller than the room beside its control: a longer one
 scrolls. The current
 choice carries a ✓. **This browser** (or **This phone**) is always the row after the screens, one
 press away. A one-off list starts with **Always play here**: ticked before the pick, the pick
-becomes the header's choice too; left alone, it is for this play only. A one-off list ends with a quieter **Choose several screens…**,
+becomes the header's choice too; left alone, it is for this play only. Several devices are
+only ever for one play, and the row says so while the tick is on. A one-off list ends with a quieter **Choose several screens…**,
 which opens the several-screen picker (`cast/DispatchTargetPicker.jsx`).
+While a device is chosen its last line is **Don’t always play on Office TV**, which ends that choice and
+plays nothing. The list opens on the current device, or on the first one, never on that line.
 Opening the list only reads the fleet store: nothing is woken, powered or
 contacted. Logged as `dest.list-opened {current, screens, via, oneOff}` and,
 for every change of destination picked from any list, once,
@@ -2171,18 +2174,18 @@ the work in the legend.
 | Catalog · library listing | ok | ok | ok | ok | ok | ok | ok | ok | E4 |
 | Catalog · Recently added | ok | ok | ok | ok | A2 | ok | ok | ok | E4 |
 | Catalog · look column | ok | ok | ok | n/a | ok | n/a | ok | n/a | n/a |
-| Item page (Play row and contents list) | ok | ok | ok | ok | A4 | ok | ok | ok | E4 |
-| Search results (desktop) | ok | ok | ok | ok | ok | ok | ok | ok | E4 |
-| Search sheet (phone) | ok | ok | ok | ok | ok | ok | ok | ok | E4 |
+| Item page (Play row and contents list) | ok | ok | ok | ok | A4 | ok | ok | ok | ok |
+| Search results (desktop) | ok | ok | ok | ok | ok | ok | ok | ok | ok |
+| Search sheet (phone) | ok | ok | ok | ok | ok | ok | ok | ok | ok |
 | History | ok | ok | ok | C2 | ok | C3 | ok | ok | E4 |
 | Devices list | ok | ok | ok | ok | ok | ok | ok | ok | ok |
-| Plays-on list | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
-| Play-on picker | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
-| Remote · queue | n/a | ok | ok | ok | ok | n/a | ok | ok | E4 |
+| Plays-on list | n/a | B1 | ok | ok | B1 | ok | ok | ok | ok |
+| Play-on picker | n/a | B1 | ok | ok | B1 | ok | ok | ok | ok |
+| Remote · queue | n/a | ok | ok | ok | ok | n/a | ok | ok | ok |
 | Now Playing · queue | n/a | ok | ok | ok | ok | n/a | ok | n/a | n/a |
-| Played earlier (in both queues) | ok | ok | ok | ok | ok | ok | ok | ok | E4 |
-| Screens admin | n/a | B1 | ok | ok | A2 | n/a | ok | n/a | E4 |
-| Phone keeps | ok | ok | ok | ok | A2 | n/a | ok | ok | E4 |
+| Played earlier (in both queues) | ok | ok | ok | ok | ok | ok | ok | ok | ok |
+| Screens admin | n/a | B1 | ok | ok | A2 | n/a | ok | n/a | ok |
+| Phone keeps | ok | ok | ok | ok | A2 | n/a | ok | ok | ok |
 | Mini player | n/a | ok | ok | ok | ok | ok | ok | ok | n/a |
 
 **Input, read narrowly.** "ok" in the Input column means every action is a
@@ -2302,7 +2305,7 @@ Paths are under `B/` unless they start elsewhere.
 - Kind: something to read gets Read and "Read on…", and its place is "Page n of m"; every kind takes its verb and its line from `shared/itemVerbs.js`. A game gets "Play on <screen>" or "Play on…" (`GameActionRow.jsx`).
 - Input: all buttons; ▾ also opens with the Down key (`ItemActionRow.jsx:268-272`).
 - Target ability: the ▾ list leaves out screens that cannot take the item (`search/DestinationList.jsx:67`); Play's main part asks when the aim cannot take it.
-- Viewer, E4: none.
+- Viewer: signed out, not permitted and failed are drawn apart (`ReadSlot`).
 
 **Search results (desktop)** (`search/MediaContentSearch.jsx`) and **search sheet (phone)** (`search/SearchMode.jsx`); both draw `__capabilities/content-catalog/browser/combobox/ResultRow.jsx`
 - Art shape: all results shown are one `ArtCollection`, 44 px frames (36 px in the desktop list).
@@ -2312,7 +2315,7 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome: results are shown as they arrive, and the leading rows go above them when they come. Skeleton rows while nothing is found yet; after a failure with nothing found, a line with Retry over the rows' room.
 - Kind: something to read has no ▶, nor has a console; a game's ▶ opens the dialog that asks where (`search/useRowLabels.js`). Every row takes its verb from `shared/itemVerbs.js`.
 - Input: Up and Down move through results (`ContentCombobox.jsx:571-573`, `SearchMode.jsx:595`); row actions are buttons.
-- Target ability; Viewer, E4: none.
+- Target ability: none. Viewer: signed out, not permitted and failed are said apart (`LoadErrorLine`).
 
 **History** (`browse/HistoryView.jsx`)
 - Art shape: the page's sittings are one `ArtCollection`, an opened sitting's items another; the pane's picture stands alone.
@@ -2345,7 +2348,7 @@ Paths are under `B/` unless they start elsewhere.
 - Kind: the list is built for the item's kind (`:67`).
 - Input: a menu, with arrow keys, and focus moves to the first new row after More (`:159-160,218-222,283`).
 - Target ability: screens that cannot take the kind are left out (`:67`); a phone whose app is not open is said so and disabled for a one-off (`:82-83`).
-- Viewer, E4: none.
+- Viewer: signed out, not permitted and failed are drawn apart (`ReadSlot`).
 
 **Play-on picker** (`cast/DispatchTargetPicker.jsx`, `cast/useDispatchTargetPicker.js`)
 - Art shape: rows are screens.
@@ -2355,7 +2358,7 @@ Paths are under `B/` unless they start elsewhere.
 - Kind: a document goes only to screens that show pages, and a game only to one that runs its system (`useDispatchTargetPicker.js`).
 - Input: rows and the footer are buttons.
 - Target ability: `canPlayOn` per screen (`useDispatchTargetPicker.js:140-142`); speakers are disabled for a film (`DispatchTargetPicker.jsx:293-300`).
-- Viewer, E4: none.
+- Viewer: signed out, not permitted and failed are drawn apart (`ReadSlot`).
 
 **Remote · queue** and **Now Playing · queue** (`shell/QueuePanel.jsx`)
 - Art shape: a row is its number and title; no cover (`:304-313`).
@@ -2366,7 +2369,7 @@ Paths are under `B/` unless they start elsewhere.
 - Kind: something to read is never queued (`browse/ReadActionRow.jsx:1-2`), so every row is a play with a clock length.
 - Input: each row's ⋯ holds Play now, Move up, Move down and Remove; nothing needs a drag (`:268-279,327`).
 - Target ability: the Remote's edits are off when the screen cannot be reached or its controls are locked (`:296,352`). The local queue plays here.
-- Viewer: E4 for the Remote (a refused command is not told apart from a failed one). The local queue is this browser's own session.
+- Viewer: a refused command says so in its control's words (`peek/intent.js`), and a device this person may not read says that. The local queue is this browser's own session.
 
 **Played earlier** (`household/PlayedEarlier.jsx`)
 - Art shape: one `ArtCollection`, 48 px frames.
@@ -2377,7 +2380,7 @@ Paths are under `B/` unless they start elsewhere.
 - Kind: the row's menu is built from the item's kind (`household/ItemMenu.jsx:167`).
 - Input: the row and its ⋯ are buttons.
 - Target ability: Play Now from the menu follows the aim.
-- Viewer, E4: none.
+- Viewer: signed out, not permitted and failed are drawn apart (`ReadSlot`).
 
 **Screens admin** (`house/ScreenAdminView.jsx`)
 - Art shape, Kind, Target ability: rows are screens to name, merge or retire; nothing has a cover, plays or is sent.
@@ -2386,7 +2389,7 @@ Paths are under `B/` unless they start elsewhere.
 - Count: grouped by kind with a count each (`:386-392`), a count line (`:400-404`), and folds for unnamed browsers, screens not seen lately and retired ones (`:180-236`).
 - Outcome: the list's shape before the first answer; a first read that fails says so with Retry and gives no count; a failed refresh keeps the list and says so.
 - Input: the whole row is the control; only its chevron waits for hover (`House.scss:229,236-239`).
-- Viewer, E4: no state for who may open the page; a refused action shows the server's error text.
+- Viewer: signed out, not permitted and failed are drawn apart (`ReadSlot`). A refused action says "This account can’t change the devices".
 
 **Phone keeps** (`house/PhoneKeepsView.jsx`)
 - Art shape: one `ArtCollection`. A kept item comes with no shape, so its frame is square and its cover whole in it.
@@ -2396,7 +2399,7 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome: `KeptShape` until the phone's report is known and after a failure with Retry; connected or not, not seen for 30 days and each item's own state are drawn; a failed refresh keeps what was known and says so.
 - Kind, Target ability: only sound is kept, and only on a phone (`cast/phoneKeeps.js:8-11`).
 - Input: buttons, 44 px high for a finger (`House.scss:293,327,355`).
-- Viewer, E4: none.
+- Viewer: signed out, not permitted and failed are drawn apart (`ReadSlot`).
 
 **Mini player** (`shell/MiniPlayer.jsx`)
 - Art shape: one item, so no mix; its cover is whole.
@@ -2480,7 +2483,45 @@ say, after fifteen for the catalog (`useOverdue` in `fleet/useConnection.js`,
 takes its place. Extra words, such as a header's facts, an occasion's line or what
 last played, are left out instead; pages that could not be read say so with
 **Retry** over the ordinary remote; Play stops waiting for the saved place. When another person
-signs in, the shelves on the page go and are read again. An empty answer has
+signs in, the shelves on the page go and are read again.
+
+**Refused is not failed.** An answer of 401 or 403 is read in one place
+(`shared/refusal.js`) and drawn over the same held shape, in place of the failure:
+
+| Answer | What stands there | Asks again |
+|---|---|---|
+| 401, signed out | "Sign in to see …" with **Sign in** (`SignInModal`) | once somebody signs in, or on coming back to the page |
+| 403, not permitted | "This account can’t see …", no button | once somebody else signs in, or on coming back to the page |
+| anything else | "Couldn’t load …" with **Retry** | on Retry |
+
+In the phone app a 401 never offers Sign in: the app signs its owner in by itself
+([ownership](../devices/ownership.md)), so the line says "Couldn’t load …" with **Retry**, and the read starts again
+once that is done. Where nobody is signed in, the page itself is named: "This browser can’t see …", "This phone can’t see …".
+A read that is asked by the clock (device names, what plays, who started it, phone keeps, the shelves and their
+place in the menu) stops the clock while it is refused (`clockFor`), and one refusal does not end it: coming back to the page asks again (what plays: after a
+minute away from the refusal), and an answer starts the clock again. A household screen (`isStation`) has nobody to
+sign in, so it keeps asking by the clock; for what one other device plays it waits for its own pairing or areas to
+change. 401 and 403 are only for a caller who may not: a server that cannot tell answers 503, which reads as failed. `ReadSlot`
+(`shared/ReadSlot.jsx`) is the `DataSlot` that takes the read's `error`; `WaitSlot`, `SectionSlot`
+and `LoadErrorLine` draw through the same words, on the shelf pages, their settings and sheets, and the reader too. A command to a device that is refused says
+"Sign in to use Office TV" or "This account can’t use Office TV". Only an answer from the server
+draws any of this: a house whose access rules only warn refuses nobody at home, so nobody there is
+stopped. A search stream does not tell a refusal from a lost line, so a stream that the server closes at once
+is asked for its status (`useStreamingSearch.js`).
+
+**What a child sees.** The Library has no children's version and asks nobody's age: a child sees what
+their account may see ([content limits](../iam/content-limits.md)), and limits hide nothing while the rules only warn.
+
+| Surface | A child with limits, once the rules are enforced |
+|---|---|
+| Today, Catalog, shelf pages, search, a collection's rows | What the limits hide is left out on the server, and counts leave it out; nothing says that something is missing |
+| Item page | A hidden item answers 404, the same answer as one that does not exist |
+| Carry on, History, Played earlier | What the limits hide is left out on the server, before anything is grouped or counted, so no number, time or gap tells of it. A title whose limits cannot be read is left out as well. A play they may see that was started from a list they may not see reads "A household list", without the list's name or id |
+| Devices | What plays on a device now shows by its name, whoever started it; it does not open |
+| Plays-on list, Play-on picker, a device's page | The same devices; one the account may not use says so when it is pressed |
+| Rename or remove devices, Routine history, Phone keeps | Shown; without the right, "This account can’t see …" or "can’t change the devices" |
+
+An empty answer has
 its own words or gives its room up; a failure never reads as empty. The shapes
 are named, and stand beside what they stand for: `CatalogShape`,
 `ListingShape` (a grid of covers or rows, as the shelf's kind says before any row is known; a library's latest arrivals, its letters and the look),

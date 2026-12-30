@@ -150,3 +150,11 @@ describe('the sheet', () => {
     expect(await within(sheet()).findByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
 });
+
+it('signed out, the sheet asks for a sign-in', async () => {
+  show();
+  api.mockRejectedValue(Object.assign(new Error('no'), { status: 401 }));
+  open();
+  expect(await within(sheet()).findByText('Sign in to see the displays')).toBeInTheDocument();
+  expect(within(sheet()).queryByRole('button', { name: 'Retry' })).toBeNull();
+});

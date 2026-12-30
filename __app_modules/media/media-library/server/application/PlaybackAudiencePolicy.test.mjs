@@ -51,3 +51,13 @@ it('needs a rule for a visitor, and refuses rules it cannot read', async () => {
   for (const entry of [{}, { rules: 'all' }, { rules: [{ ...rule('pat', '/plex/film'), requirements: undefined }] },
     { rules: [rule('pat', '/plex/film'), rule('pat', '/plex/film')] }]) expect(await play(entry, member)).toBe(false);
 });
+
+it('tells rules that cannot be read from rules that say no', async () => {
+  const ask = error => new PlaybackAudiencePolicy({ ownerId: 'home', current: () => true, clock: () => 1000,
+    runAuthorized: async () => { throw error; }, evaluator: { check: async () => ({ effect: 'allow' }) },
+  }).authorizePlayback({ actor: member, itemId: '/history', operation: 'history', audience: 'pat' });
+  expect(await ask(Object.assign(new Error('no'), { accessDecision: { effect: 'deny' } }))).toEqual({ ok: false });
+  for (const fault of [new Error('disk'), Object.assign(new Error('down'), { accessDecision: { effect: 'unavailable' } })]) {
+    expect(await ask(fault)).toEqual({ ok: false, unavailable: true });
+  }
+});

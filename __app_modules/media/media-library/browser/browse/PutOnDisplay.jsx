@@ -3,7 +3,7 @@
 // and a new one. The one sheet and its notices are the shell's; menus only ask for them.
 import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from 'react';
 import { IconCheck } from '@tabler/icons-react';
-import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 import { Sheet } from '@/lib/ui/Sheet.jsx';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
@@ -58,7 +58,7 @@ function Displays({ visit, title, onDone }) {
   const holds = (display) => edits.findLast((edit) => edit.id === display.id && edit.title === title.id)?.holds ?? display.holds;
   const save = (edit) => { onDone(); run(edit); };
   return (
-    <DataSlot name="the displays" outcome={dataOutcome({ data: all, loading: read.loading || !gaveUp && read.data?.pending === true, error: read.error || gaveUp })} placeholder={Wait} onRetry={retry}>
+    <ReadSlot name="the displays" outcome={dataOutcome({ data: all, loading: read.loading || !gaveUp && read.data?.pending === true, error: read.error || gaveUp })} error={read.error} placeholder={Wait} onRetry={retry}>
       {all && (
         <>
           {displays.length > 0 && (
@@ -82,7 +82,7 @@ function Displays({ visit, title, onDone }) {
           </div>
         </>
       )}
-    </DataSlot>
+    </ReadSlot>
   );
 }
 

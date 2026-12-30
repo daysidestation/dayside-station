@@ -80,15 +80,14 @@ describe('ReadingControls', () => {
       fleetStore.receiveDocument('office', undefined);
     });
 
-    it('says a refused account cannot see the page, still turns it, and can ask again', () => {
+    it('says a refused account cannot see the page, still turns it, and offers no Retry', () => {
       const access = { denied: new Set(['office']), retry: vi.fn() };
       render(<Mounted hotkeys access={access} />);
-      expect(screen.getByRole('status')).toHaveTextContent("This account can't see which page Office is on");
+      expect(screen.getByRole('status')).toHaveTextContent("This browser can’t see which page Office is on");
       key('ArrowRight');
       fireEvent.click(button('Previous page'));
       expect(bodies()).toEqual([{ action: 'turn', to: 'next' }, { action: 'turn', to: 'prev' }]);
-      fireEvent.click(button('Retry'));
-      expect(access.retry).toHaveBeenCalledExactlyOnceWith('office');
+      none('Retry');
     });
 
     it('asks a signed-out viewer to sign in', () => {
