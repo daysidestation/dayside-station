@@ -33,8 +33,8 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
     },
   });
 
-  /** The paired screen whose own page sent this request, read again on every call. Null for anybody else. */
-  async function pagesScreen(req) {
+  /** The paired screen whose browser sent this request, read again on every call. Null for anybody else. */
+  async function browsersScreen(req) {
     const here = 'https://' + req.get('Host')?.toLowerCase();
     const origin = req.get('Origin');
     const cookies = (req.get('Cookie') ?? '').split(';').map(part => part.trim()).filter(part => part.startsWith(COOKIE));
@@ -43,8 +43,15 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
         || ['cross-site', 'same-site'].includes(req.get('Sec-Fetch-Site'))) return null;
     const screen = await registry.verifyStation(cookies[0].slice(COOKIE.length), householdId);
     if (screen?.kind !== 'device' || screen.householdId !== householdId) return null;
-    // A page that says it is another device is not believed about either.
-    return req.deviceIdSource === 'header' && req.deviceId !== 'fleet:' + screen.id ? null : screen;
+    // A page that says it is another screen is not believed about either.
+    return req.deviceIdSource === 'header' && req.deviceId?.startsWith('fleet:') && req.deviceId !== 'fleet:' + screen.id
+      ? null : screen;
+  }
+
+  /** The same, for a page that also goes by the screen's name or by none. An app page in that browser may go by its own. */
+  async function pagesScreen(req) {
+    const screen = await browsersScreen(req);
+    return screen && req.deviceIdSource === 'header' && req.deviceId !== 'fleet:' + screen.id ? null : screen;
   }
 
   const crossSite = req => ['cross-site', 'same-site'].includes(req.get('Sec-Fetch-Site'));
@@ -52,7 +59,7 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
   /** A caller on the house network, or a page that a paired screen's key proves whichever way it came in. */
   async function openAtHome(req) {
     if (req.householdId !== householdId || crossSite(req)) return false;
-    return fromHome(req) || Boolean(await pagesScreen(req));
+    return fromHome(req) || Boolean(await browsersScreen(req));
   }
 
   /** The screen a page says it is, when it is at home and the household has one of that name. It has every area. */
@@ -85,8 +92,6 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
     home: () => markHttpMiddleware((req, _res, next) => {
       req.rewardReader = async (path, subjects) => {
         if (crossSite(req) || (req.user?.hid && req.user.hid !== householdId)) return null;
-        // A station cookie opts into the screen's grants even on the LAN.
-        // Never fall back to household access for an invalid or revoked key.
         const pairedPage = (req.get('Cookie') ?? '').split(';').some(c => c.trim().startsWith(COOKIE));
         if (!pairedPage && req.openAtHome) return { home: true };
         if (administers(req) && !req.screen) return { actor: req.user.sub };
@@ -95,11 +100,16 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
           return { actor: identity.actor.id, self: identity.membership.storageKey };
         }
         const station = await pagesScreen(req);
-        if (!station || !['/earnings/rewards', '/economy/events'].includes(path)) return null;
+        // A pairing takes nothing away: what the screen's areas do not cover it reads as any other page at home.
+        // Its valid key proves it is at home whichever way it came in; with an old one only the house network does.
+        const otherwise = req.openAtHome ? { home: true } : null;
+        if (!station || !['/earnings/rewards', '/economy/events'].includes(path)) return otherwise;
         const rows = sharedScreenMatches({ method: req.method, path, screenId: station.id,
           grants: station.grants, inputs: [req.query], isPerson: id => subjects.includes(id) });
         const areas = rows.filter(row => row.rewardStandings).map(row => row.area === 'emulator' ? 'arcade' : row.area);
-        return areas.length ? { screen: station.id, areas } : null;
+        const covered = [req.query?.context, req.query?.area].every(area => area == null || areas.includes(area));
+        if (otherwise && !covered) return otherwise;
+        return areas.length ? { screen: station.id, areas } : otherwise;
       };
       openAtHome(req).then(open => { req.openAtHome = open; next(); }, next);
     }),
