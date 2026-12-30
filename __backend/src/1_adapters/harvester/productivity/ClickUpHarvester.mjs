@@ -1,4 +1,6 @@
 /** Read-only ClickUp task collection. Source workflow and coverage stay explicit. */
+import { setImmediate as yieldToLoop } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
 import moment from 'moment-timezone';
 import {createLogger} from '#system/logging/logger.mjs';
 import { IHarvester, HarvesterCategory } from '#apps/harvester/ports/IHarvester.mjs';
@@ -248,7 +250,10 @@ export class ClickUpHarvester extends IHarvester {
           }
         }));
       }
-      const history = mergeTaskHistory(await this.#lifelog.load(username, 'clickup'), events),
+      // Finish processing provider pages before starting the local read/merge/write.
+      await yieldToLoop();
+      const previous = await this.#lifelog.load(username, 'clickup');
+      const history = mergeTaskHistory(previous, events),
         coverage = {
           complete: true,
           scope,
@@ -266,7 +271,11 @@ export class ClickUpHarvester extends IHarvester {
         containers,
         coverage
       };
-      await this.#lifelog.save(username, 'clickup', history);
+      // Object equality ignores key order. Newest day first is part of the history format.
+      if (!isDeepStrictEqual(previous, history) || !isDeepStrictEqual(Object.keys(previous), Object.keys(history))) {
+        await this.#lifelog.save(username, 'clickup', history);
+      }
+      // A successful observation advances coverage even when there are no new events.
       await this.#current?.save(username, 'clickup', snapshot);
       await saveSourceHealth({currentStore:this.#current,username,provider:'clickup',scope,range,complete:true});
       this.#breaker.recordSuccess();
