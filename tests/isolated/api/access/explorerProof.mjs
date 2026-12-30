@@ -5,13 +5,14 @@ export function registeredDocuments({ contracts, actions, manifests, policy, mem
   const running = contracts.filter(row => row.channel === 'http');
   expect(running.length).toBeGreaterThan(0);
   expect(manifests.some(row => row.invalid)).toBe(false);
-  const declarations = new Map(manifests.flatMap(row => row.operations).map(row => [operationKey(row), row]));
+  const declarations = new Map(manifests.flatMap(({ owner, operations }) =>
+    operations.map(row => [operationKey(row), { ...row, owner }])));
   const permissions = new Map(manifests.flatMap(row => row.permissions).map(row => [row.id, row]));
   const browser = new Set(actions.filter(row => row.callerKinds.includes('account') && row.surfaces.includes('browser')).map(row => row.id));
   // This fixture installs the starter grants for an owner and has no personal
   // exceptions at this point. Use the policy before the mandatory limit below.
   const owner = members.find(row => row.accountId === 'admin');
-  expect(owner?.active && owner.roles.includes('owner')).toBe(true);
+  expect(owner?.active && owner.personId === 'admin' && owner.roles.includes('owner')).toBe(true);
   const subject = effectiveSubjects.find(row => row.kind === 'person' && row.id === owner.personId);
   if (!subject) throw new Error('No effective access review for the trace owner');
   const { grants, assignments, installationLimits } = policy;
@@ -29,23 +30,34 @@ export function registeredDocuments({ contracts, actions, manifests, policy, mem
   const special = row => row?.scope === 'system' || row?.effects?.some(effect => ['impersonate', 'inject', 'clock', 'provision'].includes(effect));
   const eligible = running.filter(row => {
     const permission = permissions.get(row.action);
-    if (special(row) || special(permission)) return false;
+    // An incorrect registration must not hide a declared household action
+    // from both sides of this comparison.
+    if (permission && Boolean(special(row)) !== Boolean(special(permission))) {
+      throw new Error('Explorer registration disagrees with the declared permission');
+    }
+    if (special(permission ?? row)) return false;
     if (row.access === 'public') return true;
     if (row.access !== 'protected' || !browser.has(row.action)) return false;
-    // The fixture has neither a verified target nor a grant on one.
-    if (permission?.relationship === 'device-owner' && permission.resourceType === 'device') return false;
+    // The empty fleet has no target grants. A starter household grant can
+    // still describe a template to an account, pending device verification.
+    if (permission?.relationship === 'device-owner' && permission.resourceType === 'device') {
+      if (permission.scope !== 'household' || !permission.defaultRoles?.includes('owner')
+          || !permission.callerKinds?.includes('account') || !permission.surfaces?.includes('browser')) return false;
+    }
     return held.has(row.action);
   });
   return eligible.flatMap(row => {
     const declared = declarations.get(operationKey(row));
-    expect(declared?.operationId).toBe(row.operationId);
+    expect(declared).toMatchObject({ operationId: row.operationId, access: row.access, action: row.action });
+    expect(declared.owner).toBe(row.owner);
     const [method, address] = row.operation.split(' ');
     const path = address.replace(/\{\/[:*](\w+)\}$/, '/{$1}').replace(/\/\{?\*(\w+)\}?$/, '/{$1}').replace(/:(\w+)/g, '{$1}');
     const primary = [method, path, row.variant, row.operationId, null, row.access, row.action];
+    if (declared.selector) primary.push([declared.selector.in, declared.selector.name, declared.selector.value]);
     const alias = declared.http.optionalPath;
     if (!alias) return [primary];
     const empty = path.replace(/\/\{\w+\}$/, '') || '/';
-    return [primary, [method, empty, row.variant, alias.operationId, row.operationId, row.access, row.action]];
+    return [primary, [method, empty, row.variant, alias.operationId, row.operationId, ...primary.slice(5)]];
   });
 }
 
@@ -67,10 +79,26 @@ export function listedDocuments(paths) {
       const method = key === anyMethod ? '*' : key.toUpperCase();
       const iam = document?.['x-dayside-iam'];
       if (!iam || !Object.keys(iam.variants).length) throw new Error('Explorer returned an operation without variants');
-      return Object.entries(iam.variants).map(([variant, metadata]) =>
-        [method, path, variant, document.operationId, iam.registeredOperationId ?? null, metadata.access, metadata.action]);
+      return Object.entries(iam.variants).map(([variant, metadata]) => {
+        const row = [method, path, variant, document.operationId, iam.registeredOperationId ?? null, metadata.access, metadata.action];
+        const { selector } = metadata;
+        if (variant && selector?.value !== variant) throw new Error('Missing or inconsistent Explorer selector');
+        if (selector) row.push([selector.in, selector.name, selector.value]);
+        return row;
+      });
     });
   });
+}
+
+export function checkDocuments(expected, listed) {
+  for (const rows of [expected, listed]) {
+    const addresses = rows.map(row => JSON.stringify(row.slice(0, 3)));
+    expect(new Set(addresses).size, 'duplicate Explorer selector').toBe(addresses.length);
+  }
+  const required = new Set(expected.map(row => JSON.stringify(row)));
+  const actual = new Set(listed.map(row => JSON.stringify(row)));
+  expect([...required].filter(row => !actual.has(row)), 'missing Explorer documents').toEqual([]);
+  expect([...actual].filter(row => !required.has(row)), 'unexpected Explorer documents').toEqual([]);
 }
 
 export function checkHistoryExamples(paths) {

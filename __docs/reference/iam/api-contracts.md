@@ -181,6 +181,9 @@ Scoped middleware capture identifies reviewed request preparation, admission and
 
 ### Explorer simulation
 
+Explorer can list a protected phone operation when the viewer holds its household permission, even if no phone is enrolled.
+Without a target the explanation is conditional, and naming an unknown or unenrolled phone returns 404.
+
 **Looking at** in Actions reads the saved policy and grants no authority. An Explorer link selects only a matching variant visible to the current viewer. **Load example** fills a draft locally. Sensitive examples use redacted values and may need editing before use. Simulation, authorized role assumption and sending a request are separate operations.
 
 `POST /api/v1/admin/api-explorer/explain` evaluates a visible operation without sending the request. Supply `operationId`, `variant` and `params`. Omit `roleId` to use the current browser session or send a role ID string to simulate that role. The signed-in viewer's permissions still determine which operations and targets the Explorer can reveal.

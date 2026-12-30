@@ -37,6 +37,7 @@ export const requiredChecks = {
   phoneOptional: [phone, 'preserves NFC rollout modes and rechecks exact permissions after revocation (enforce=false)'],
   parity: [trace, 'reports the same decision for the same owner in Admin, Explorer and dispatch'],
   explorerCoverage: [trace, 'lists for the owner every running HTTP operation their household role covers, and nothing else'],
+  reviewedExplorerCoverage: [trace, 'lists exactly the eligible owner documents and variants after empty-fleet device review'],
   concurrent: [trace, 'keeps opposite decisions separate when the same operation is requested concurrently'],
   revocation: [trace, 'answers the simulated, denied, allowed and revoked request as the policy says'],
   simulation: [trace, 'says what it cannot know yet when an operation names a target'],

@@ -21,10 +21,56 @@ import { registerHttpSelectors } from '#system/http/inspectableRouterMount.mjs';
 import { createDeviceRouter } from '#api/v1/routers/device.mjs';
 import request from 'supertest';
 import { inventory, inventoryOwnerIndex } from './api-inventory.mjs';
-import { distinctCounts, joinAssemblies, withAssemblies } from './preflight/assemblies.mjs';
+import { checkDeviceReview, distinctCounts, joinAssemblies, withAssemblies } from './preflight/assemblies.mjs';
+import { readContractManifests } from '#composition/access/accessModelSources.mjs';
 import { scaffoldApiContract } from './scaffold-api-contract.mjs';
 import { checkApiContracts } from './check-api-contracts.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
+
+function deviceBoots() {
+  const [manifest] = readContractManifests(['__capabilities/device-dispatch']);
+  const declarations = manifest.operations.filter(row => row.channel === 'http');
+  const routes = new Map();
+  for (const { surfaceId, operation, variant } of declarations) {
+    if (!routes.has(operation)) routes.set(operation, { surfaceId, channel: 'http', operation });
+    if (variant) (routes.get(operation).variants ??= []).push(variant);
+  }
+  const boot = rows => ({
+    mounted: structuredClone([...routes.values()]),
+    registrations: { contracts: rows.map(row => ({ ...structuredClone(row), owner: manifest.owner })) },
+  });
+  const meetings = declarations.filter(row => row.action?.startsWith('device.meetings.'));
+  return { manifest, disabled: boot([]), starter: boot(meetings), reviewed: boot(declarations) };
+}
+
+it('checks the device registrations and mounted selectors in each boot before combining the captures', () => {
+  const boots = deviceBoots();
+  expect(checkDeviceReview(boots, boots.manifest)).toEqual({
+    disabled: 0,
+    starter: boots.starter.registrations.contracts.length,
+    reviewed: boots.reviewed.registrations.contracts.length,
+  });
+});
+
+it.each([
+  ['registration while disabled', b => b.disabled.registrations.contracts.push(b.starter.registrations.contracts[0])],
+  ['missing Zoom HEAD', b => { b.starter.registrations.contracts = b.starter.registrations.contracts.filter(r => !r.operation.startsWith('HEAD ')); }],
+  ['premature NFC registration', b => b.starter.registrations.contracts.push(b.reviewed.registrations.contracts.find(r => r.variant))],
+  ['missing reviewed binding', b => b.reviewed.registrations.contracts.pop()],
+  ['duplicate reviewed binding', b => b.reviewed.registrations.contracts.push(b.reviewed.registrations.contracts[0])],
+  ['missing route', b => b.reviewed.mounted.pop()],
+  ['undeclared device mount', b => b.reviewed.mounted.push({ ...b.reviewed.mounted[0],
+    sourceOwner: b.manifest.owner, operation: 'GET /api/v1/device/undeclared' })],
+  ['missing selector', b => b.starter.mounted.find(r => r.variants).variants.pop()],
+  ['duplicate selector', b => b.reviewed.mounted.find(r => r.variants).variants.push('map')],
+  ['wrong selector', b => { b.reviewed.registrations.contracts.find(r => r.selector).selector.name = 'wrong'; }],
+  ...['surfaceId', 'operationId', 'owner', 'access', 'action', 'variant'].map(field =>
+    ['wrong ' + field, b => { b.reviewed.registrations.contracts[0][field] = 'wrong'; }]),
+])('rejects a device review capture with %s', (_description, change) => {
+  const boots = deviceBoots();
+  change(boots);
+  expect(() => checkDeviceReview(boots, boots.manifest)).toThrow(/device contract/i);
+});
 
 it('says which server mounts an operation, so a one-household route is not taken for a configured one (IF11.2)', async () => {
   const row = (operation, variant = '') => ({ channel: 'http', operation, variant, surfaceId: 'http.x', source: 'x.mjs', owner: '__backend' });
