@@ -27,7 +27,7 @@
     text-decoration: none;
     min-height: var(--ds-control-touch-target);
     padding-block: var(--ds-space-md);
-    &:hover strong, &:focus-visible strong { color: var(--ds-accent); text-decoration: underline; }
+    &:hover strong, &:focus-visible strong { text-decoration: underline; }
   }
   &__measure { width: 9rem; max-width: 100%; }
   &__statement { white-space: pre-wrap; }
@@ -47,7 +47,7 @@
     cursor: pointer;
     min-height: var(--ds-control-touch-target);
     padding-block: var(--ds-space-md);
-    color: var(--ds-accent);
+    color: var(--ds-text-high);
     strong { color: var(--ds-text-high); }
   }
   &__switch label { display: inline-flex; min-height: var(--ds-control-touch-target); align-items: center; }

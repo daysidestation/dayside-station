@@ -6,8 +6,11 @@ import { browserPreference } from '@/lib/browserPreference.js';
 // One inventory drives entry routes, tabs, tools, the palette and preferences.
 // The familiar URLs are also bookmarks and notification targets.
 export const lifeSections = [
-  { id: 'now', label: 'Lately', entries: [
-    ['lately', 'Lately', 'now'],
+  { id: 'now', label: 'Now', entries: [
+    ['now', 'Now', 'now'],
+  ] },
+  { id: 'lately', label: 'Lately', entries: [
+    ['lately', 'Lately', 'lately'],
   ] },
   { id: 'log', label: 'Lifelog', entries: [
     ['timeline', 'Timeline', 'log', 'log/category/:category'],
@@ -51,7 +54,7 @@ export const lifeSections = [
     ['search', 'Search'],
     ['capture', 'Capture'],
     ['notes', 'Links to Notes'],
-    ['focus', 'In focus on Lately'],
+    ['focus', 'In focus on Now'],
   ] },
 ];
 
@@ -72,17 +75,25 @@ export const useLifeFeatures = () => useContext(LifeFeatures);
 
 // These are presentation preferences. API permissions remain server-owned.
 export function useLifePreferences(account, off) {
-  const storage = useMemo(() => browserPreference(
-    'life.modules.v1.' + encodeURIComponent(account || 'local'), all, raw => {
+  const storage = useMemo(() => {
+    const key = encodeURIComponent(account || 'local');
+    const decode = raw => {
       const ids = JSON.parse(raw);
       return Array.isArray(ids) && lifeModules.some(m => m.href && ids.includes(m.id)) ? ids : all;
-    }), [account]);
+    };
+    // Keep single-purpose setups. Carry the former landing page's action tools into Now once.
+    const previous = browserPreference('life.modules.v1.' + key, all, decode).read();
+    const hadActions = previous.includes('triage') ||
+      ['lately', 'focus', 'goals'].every(id => previous.includes(id));
+    const initial = hadActions && !previous.includes('now') ? ['now', ...previous] : previous;
+    return browserPreference('life.modules.v2.' + key, initial, decode);
+  }, [account]);
   const [selection, setSelection] = useState(() => ({ storage, ids: storage.read() }));
   if (selection.storage !== storage) setSelection({ storage, ids: storage.read() });
   return useMemo(() => {
     const allowed = lifeModules.filter(m => !off?.some(flag => flag.id === dependency[m.id]));
     const chosen = allowed.filter(m => selection.ids.includes(m.id));
-    const modules = chosen.some(m => m.href) ? chosen : allowed.filter(m => m.id === 'lately');
+    const modules = chosen.some(m => m.href) ? chosen : allowed.filter(m => m.id === 'now');
     return {
       allowed, modules,
       enabled: id => modules.some(item => item.id === id),

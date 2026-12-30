@@ -27,7 +27,7 @@ function GoalRow({ goal, closed, sources, today, updateTracking, edit }) {
   const { enabled } = useLifeFeatures();
   const reading = goalReading(goal, sources, today);
   const pct = Math.round(reading.progress * 100);
-  const pinned = enabled('focus') && enabled('lately') && goal.tracking && goal.tracking.focus !== 'off';
+  const pinned = enabled('focus') && enabled('now') && goal.tracking && goal.tracking.focus !== 'off';
   const schedule = pinned && (goal.tracking.days.length === 7 ? 'Daily' : goal.tracking.days.map(day => WEEK[day]).join(', '));
   const due = formatDate(goal.deadline);
   return (

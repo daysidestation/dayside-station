@@ -226,8 +226,10 @@
   align-items: center;
   gap: var(--ds-space-sm);
   min-height: var(--ds-control-touch-target);
-  color: var(--ds-accent);
+  color: var(--ds-text-high);
+  text-decoration: none;
   text-underline-offset: .2em;
+  &:hover, &:focus-visible { text-decoration: underline; }
 }
 .life-sections {
   display: grid;
@@ -251,7 +253,7 @@
       color: var(--ds-text-mid);
       text-decoration: none;
       &:hover { color: var(--ds-text-high); }
-      &[aria-current] { color: var(--ds-accent); background: var(--ds-surface); }
+      &[aria-current] { color: var(--ds-text-high); font-weight: 600; background: var(--ds-surface); }
     }
   }
 }
@@ -272,7 +274,7 @@ a.life-result {
   color: var(--ds-text-high);
   text-decoration: none;
   border-bottom: 1px solid var(--ds-border);
-  &:hover { color: var(--ds-accent); }
+  &:hover { background: var(--ds-surface); }
 }
 .life-settings {
   p { margin: 0 0 var(--ds-space-sm); }

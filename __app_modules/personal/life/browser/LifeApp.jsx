@@ -18,6 +18,7 @@ import { SectionLinks, ModuleIcon, LifeTools, HeaderControls } from './component
 import { StoryProvider, StoryView, AtlasView, useStoryDirty } from './views/story/StoryView.jsx';
 import { DirectionProvider, DirectionView, useDirectionDirty } from './views/direction/DirectionView.jsx';
 import { Dashboard } from './views/now/Dashboard.jsx';
+import { Now } from './views/now/Now.jsx';
 import { Lately } from './views/now/Lately.jsx';
 import { LogBrowser, readLogVisit } from "./views/log/LogBrowser.jsx";
 import { LogDayDetail } from "./views/log/LogDayDetail.jsx";
@@ -80,7 +81,7 @@ function LifeAppShell({ identity, features }) {
   const current = moduleForPath(location.pathname);
   const hiddenCategory = /^\/life\/log\/category\/journal\/?$/i.test(location.pathname) && !features.enabled('journal');
   const active = !hiddenCategory && modules.find(item => item.id === current);
-  const activeTab = active?.group;
+  const activeTab = active?.id === 'triage' && features.enabled('now') ? 'now' : active?.group;
   const section = lifeSections.find(group => group.id === activeTab);
   const personal = accountPages.has(current);
   const siblings = modules.filter(item => item.group === activeTab && item.href);
@@ -163,7 +164,8 @@ function LifeAppShell({ identity, features }) {
   const routes = (
     <Suspense fallback={<LoadingState label={active?.label || 'Life'} />}>
       <Routes>
-        <Route path="now" element={<Lately onCapture={() => setPanel('capture')} onCustomize={() => setPanel('settings')} />} />
+        <Route path="now" element={<Now onCapture={() => setPanel('capture')} onCustomize={() => setPanel('settings')} />} />
+        <Route path="lately" element={<Lately onCapture={() => setPanel('capture')} onCustomize={() => setPanel('settings')} />} />
         <Route path="now/triage" element={<TriageSessionView />} />
         <Route path="log" element={<LogBrowser />} />
         <Route path="log/:date" element={<LogDayRoute />} />

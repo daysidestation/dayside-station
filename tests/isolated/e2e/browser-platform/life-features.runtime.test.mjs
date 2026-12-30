@@ -61,6 +61,7 @@ for (const [name, path, endpoint] of choices) {
     await expect(page).toHaveURL(path);
     await expect(heading).toBeVisible();
     await expectLifeTheme(page);
+    await expect(page.getByRole('link', { name: 'Now', exact: true })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Lately', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Search Life' })).toHaveCount(0);
 

@@ -32,7 +32,7 @@ export function ReviewHome() {
   const account = getUser()?.sub;
   const { enabled } = useLifeFeatures();
   const [form, setForm] = useState(() => ({
-    question: state?.weekly ? 'What do I want to remember about this week?' : '',
+    question: state?.question ?? (state?.weekly ? 'What do I want to remember about this week?' : ''),
     start: state?.period?.start ?? '',
     through: state?.period?.end ? addCalendarDays(state.period.end, -1) : '',
     zone: browserZone(),

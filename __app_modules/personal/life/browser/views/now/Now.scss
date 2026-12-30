@@ -1,0 +1,73 @@
+@use '../../../../../../frontend/src/styles/breakpoints' as bp;
+
+.life-now,
+.life-now-queue,
+.life-now-lists {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-lg);
+}
+.life-now-queue {
+  small { font-size: var(--ds-type-detail); color: var(--ds-text-mid); }
+  p { margin: 0; }
+  .life-now-reconnect { color: var(--ds-warning); }
+  a.ds-touch { text-decoration: none; gap: var(--ds-space-sm); }
+}
+.life-now-lists {
+  @include bp.tablet-up {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--ds-space-xxl);
+  }
+  .life-row { margin-bottom: var(--ds-space-sm); }
+}
+.life-decision {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ds-space-md);
+  min-height: var(--ds-control-touch-target);
+  padding-block: var(--ds-space-md);
+  border-top: 1px solid var(--ds-border);
+  color: var(--ds-text-high);
+  text-decoration: none;
+  svg { color: var(--ds-text-mid); }
+  span > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  &:hover span > span { text-decoration: underline; }
+  &:focus-visible { outline: var(--ds-focus-width) solid var(--ds-accent); }
+}
+.life-now-run {
+  padding-block: var(--ds-space-md);
+  border-block: 1px solid var(--ds-border);
+  .life-row small { flex: 1 1 18rem; }
+}
+
+.life-focus small { display: block; font-size: var(--ds-type-detail); color: var(--ds-text-mid); }
+.life-focus-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  border-top: 1px solid var(--ds-border);
+}
+.life-focus-goal {
+  color: var(--ds-text-high);
+  text-decoration: none;
+  &:hover > span:first-child { text-decoration: underline; }
+  min-width: 0;
+  flex: 1 1 10rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-sm);
+  padding-block: var(--ds-space-lg);
+  > span:first-child { font-weight: 500; }
+}
+.life-meter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ds-space-md);
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-text-mid);
+  font-size: var(--ds-type-detail);
+}

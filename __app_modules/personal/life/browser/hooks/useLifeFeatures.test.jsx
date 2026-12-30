@@ -41,3 +41,19 @@ it('does not restore a disabled integration from browser preferences or a corrup
   rerender([]);
   expect(result.current.home).toBe('/life/log/journal');
 });
+
+it('keeps action and retrospective bookmarks separate and carries forward only relevant preferences', () => {
+  expect(moduleForPath('/life/now')).toBe('now');
+  expect(moduleForPath('/life/now/triage')).toBe('triage');
+  expect(moduleForPath('/life/lately')).toBe('lately');
+  localStorage.setItem('life.modules.v1.reader', JSON.stringify(['lately', 'triage']));
+  localStorage.setItem('life.modules.v1.writer', JSON.stringify(['journal']));
+  const { result, rerender } = renderHook(account => useLifePreferences(account), { initialProps: 'reader' });
+  expect(result.current.home).toBe('/life/now');
+  act(() => result.current.save(['lately', 'triage']));
+  rerender('writer');
+  expect(result.current.home).toBe('/life/log/journal');
+  rerender('reader');
+  expect(result.current.home).toBe('/life/lately');
+  expect(result.current.enabled('now')).toBe(false);
+});

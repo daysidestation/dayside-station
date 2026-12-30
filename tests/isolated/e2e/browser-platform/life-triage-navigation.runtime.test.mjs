@@ -105,7 +105,7 @@ for (const width of [390, 1440]) {
       await main.getByRole('button', { name: 'Keep in inbox', exact: false }).press('Enter');
       await expect.poll(() => commands).toEqual([{ username: 'amy', operation: 'cards/amy-fixture/answer', body: { choice: 'keep' } }]);
       await expect(main.getByText(/All done/)).toBeVisible();
-      await expect(main.getByRole('link', { name: 'Back to Lately' })).toHaveAttribute('href', '/life/now');
+      await expect(main.getByRole('link', { name: 'Back to Now' })).toHaveAttribute('href', '/life/now');
       await expect(main.getByRole('link', { name: 'Stop for now' })).toHaveAttribute('href', '/life/now');
       await page.goBack();
       await expect(page).toHaveURL('/life/plan/alignment');
@@ -184,4 +184,28 @@ test('Life triage keeps a keyboard retry after the undo could not start', async 
   await retry.press('Enter');
   await expect(main.getByText('Undone')).toBeVisible();
   expect(commands.filter(({ operation }) => operation === 'log/log.fixture/undo')).toHaveLength(2);
+});
+
+test('Now previews owner decisions, keeps triage explicit and leaves Lately read-only', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 850 });
+  const { reads, commands } = await installTriage(page);
+  await page.goto('/life/now');
+  const main = page.getByRole('main');
+  const decision = main.getByRole('link', { name: /Fixture inbox subject/ });
+  await expect(decision).toHaveAttribute('href', '/life/now/triage');
+  await expect(main.getByRole('button', { name: 'Run triage' })).toBeEnabled();
+  expect(commands).toEqual([]);
+  await decision.click();
+  await expect(page).toHaveURL('/life/now/triage');
+  await expect(main.getByText(card.display.title)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Now', exact: true })).toHaveAttribute('aria-current', 'page');
+  await main.getByRole('link', { name: 'Stop for now' }).click();
+  await expect(decision).toBeVisible();
+  const current = reads.length;
+  await page.getByRole('link', { name: 'Lately', exact: true }).click();
+  await expect(page).toHaveURL('/life/lately');
+  await main.getByLabel('Look back').selectOption('30');
+  await expect(main.getByRole('link', { name: 'Reflect on the past 30 days' })).toBeVisible();
+  expect(reads).toHaveLength(current);
+  expect(commands).toEqual([]);
 });

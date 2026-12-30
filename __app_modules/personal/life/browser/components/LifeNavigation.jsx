@@ -14,7 +14,7 @@ import { useStorySearch } from '../views/story/StoryView.jsx';
 import { formatDate } from '../lib/format.js';
 
 const icons = {
-  lately: IconSun, timeline: IconTimeline, photos: IconPhoto, journal: IconBook2, map: IconMap2,
+  now: IconInbox, lately: IconSun, timeline: IconTimeline, photos: IconPhoto, journal: IconBook2, map: IconMap2,
   activity: IconHeartbeat, trends: IconChartLine, archive: IconFolder, atlas: IconCompass, story: IconBooks,
   alignment: IconCompass, portrait: IconUser, purpose: IconFlag, values: IconDiamond, beliefs: IconBulb, qualities: IconLeaf,
   patterns: IconStars, goals: IconTarget, projects: IconChecklist, practices: IconClock, experiments: IconFlask,

@@ -2,14 +2,15 @@
 
 ## Choosing a starting point
 
-Life opens to **Lately** by default. Open **Tools → Customize Life** to choose Journal only, Photos only, Goals only or a combination. At least one page must remain enabled. The first enabled page in navigation order is the landing page. A bookmark to a hidden page opens that landing page. Choose **All features** to restore everything available.
+Life opens to **Now** by default. Open **Tools → Customize Life** to choose Journal only, Photos only, Goals only or a combination. At least one page must remain enabled. The first enabled page in navigation order is the landing page. A bookmark to a hidden page opens that landing page. Choose **All features** to restore everything available.
 
 These switches control the interface on this browser. Choices are keyed to the signed-in account and use a local fallback when there is no session. They do not grant access, remove records, disconnect sources, change the coach's context or stop scheduled reminders. Account-only features use the signed-in identity even if another household member is selected in Life.
 
 | What you want to do | Where to go |
 |---|---|
-| Pick up where you left off | **Lately** shows records from the past seven days, goals in focus and a weekly reflection. Step back a week or open a day. |
-| Look up what happened | **Lifelog → Timeline** opens a day or a period through a decade. **Activity** groups summaries by source. **Trends** plots available measures and marks gaps. **Map** shows permitted movement history. **Archive** opens the underlying records by source and date. |
+| Decide what needs attention | **Now** at `/life/now` shows pending inbox and to-do decisions and scheduled goals in focus. Open a specific item, start [triage](./triage.md) or run an automatic pass. |
+| Look back | **Lately** at `/life/lately` brings together the last 7 or 30 days of records, photos and reflection. Step through earlier periods, open a day or carry the same dates into the timeline or a review. |
+| Look up what happened | **Lifelog → Timeline** opens a day or a period through a decade. Each date lists its recorded sources. Open the date to read the details or use **Filters** to narrow the list by category. **Activity** groups summaries by source. **Trends** plots available measures and marks gaps. **Map** shows permitted movement history. **Archive** opens the underlying records by source and date. |
 | Write in a journal | **Lifelog → Journal** reads and saves through Journalist. An unsent draft stays in memory while moving between Life pages. |
 | Find or curate photos | **Lifelog → Photos** uses the configured Immich source, its permissions and its search limits. Browse by date, albums, people, tags, favorites or video. Picks last until leaving Photos. Download a list of references or explicitly create a household playlist. |
 | Write or read a personal history | **My Story** opens the current chapter. Gather records, revisit earlier chapters, add a voice memo and decide what to keep. **Atlas** in Lifelog and Tools follows people, places and themes through the open stories. |
