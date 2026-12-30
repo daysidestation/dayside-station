@@ -4,6 +4,7 @@
  * The player is the one the server names for this send (`viewer.sent`), and only in the game that was sent. Everyone
  * else plays as nobody: the address, the page and a sign-in on this screen name no player.
  */
+import { activitiesTakenAs } from '../../../../../__capabilities/screen-host/browser/publishers.mjs';
 import { createMeteredStandaloneGate } from '../player/gameHost.js';
 import { getDeviceId } from '../../../../../frontend/src/lib/deviceIdentity.js';
 
@@ -26,10 +27,12 @@ export function playerOf({ viewer, game }) {
  * @param {() => void} [options.leave]  closes the app
  * @param {() => void} [options.timeUp]  the play time is used up
  * @param {(words: { title: string, detail: string }) => void} [options.refused]  the game may not start now
+ * @param {(launch: object) => void} [options.launched]  a game is on the screen (GameHost `onLaunched`)
+ * @param {(state: 'playing'|'paused') => void} [options.playState]
  * @param {() => string|null} [options.closing]  why the game is closed (GameHost `closing`)
  * @param {string} [options.pageId]     `fleet:<id>` on a named screen, else this browser's own id
  */
-export function screenGameHost({ leave = () => {}, timeUp = () => {}, refused = null, closing = () => null, pageId = getDeviceId() } = {}) {
+export function screenGameHost({ leave = () => {}, timeUp = () => {}, refused = null, closing = () => null, launched = null, playState = null, pageId = getDeviceId() } = {}) {
   const screen = /^fleet:(.+)$/.exec(pageId)?.[1] ?? null;
   return {
     surface: 'browser-emulator',
@@ -39,6 +42,10 @@ export function screenGameHost({ leave = () => {}, timeUp = () => {}, refused = 
     identity: { current: playerOf },
     sent: sentAs,
     closing,
+    onLaunched: launched,
+    onPlayState: playState,
+    // ScreenGameActivity shows the game, as long as the station listens to this page.
+    activityBy: () => (screen && activitiesTakenAs(screen) ? 'screen' : null),
     createGate: (game, options) => {
       const gate = createMeteredStandaloneGate(game, options);
       gate.onChange?.(({ state }) => { if (state === 'depleted') timeUp(); });

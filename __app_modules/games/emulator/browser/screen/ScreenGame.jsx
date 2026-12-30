@@ -4,6 +4,7 @@ import { gameStartFailure } from '@shared-contracts/media/gameStartFailures.mjs'
 import { DaysideMediaPath } from '../../../../../frontend/src/lib/api.mjs';
 import GamePlayer from '../player/GamePlayer.jsx';
 import { closeCheck, playerOf, screenGameHost } from './screenGameHost.js';
+import { ScreenGameActivity } from './ScreenGameActivity.jsx';
 import { OpeningShape } from './ScreenGameShape.jsx';
 import './ScreenGame.scss';
 
@@ -79,12 +80,18 @@ export function ScreenGame({ game: catalogId }) {
   const [failed, setFailed] = useState(false);
   const [refusal, setRefusal] = useState(null);
   const [ended, setEnded] = useState(false);
+  const [launch, setLaunch] = useState(null);
+  const [phase, setPhase] = useState('paused');
   const why = useRef(null);
   // A close that is refused, for a save, leaves the game open: the next one has its own reason.
   const closeFor = useCallback(async (reason) => {
     why.current = reason;
-    if (await lifecycle.close() === 'blocked') why.current = null;
+    const result = await lifecycle.close();
+    if (result === 'blocked') why.current = null;
+    return result;
   }, [lifecycle]);
+  const stop = useCallback(async () => (await closeFor('sender') === 'blocked'
+    ? { ok: false, code: 'SAVE_FAILED', error: 'The game could not be saved, so it is still open' } : undefined), [closeFor]);
   const leave = useCallback(() => { void lifecycle.close(); }, [lifecycle]);
   useLayoutEffect(() => lifecycle.guard(closeCheck(() => barrier.current)), [lifecycle]);
   const holdUntilSaved = useCallback((save) => { barrier.current = save; }, []);
@@ -93,6 +100,8 @@ export function ScreenGame({ game: catalogId }) {
     leave: () => { setEnded(true); void closeFor('player'); },
     timeUp: () => { void closeFor('time-up'); },
     refused: setRefusal,
+    launched: setLaunch,
+    playState: setPhase,
     closing: () => why.current ?? (lifecycle.signal.aborted ? 'screen' : null),
   }), [closeFor, lifecycle]);
   const onRead = useCallback((result) => { if (result?.failed) setFailed(true); }, []);
@@ -103,7 +112,10 @@ export function ScreenGame({ game: catalogId }) {
     <div className="screen-game">
       {failed || refusal
         ? <Message kind="failed" {...(refusal && { words: refusal })} leave={leave} />
-        : <GamePlayer host={host} onMount={onRead} registerCloseGuard={holdUntilSaved} placeholder={OpeningShape} renderShell={renderShell} />}
+        : <>
+            {launch && <ScreenGameActivity launch={launch} phase={phase} stop={stop} />}
+            <GamePlayer host={host} onMount={onRead} registerCloseGuard={holdUntilSaved} placeholder={OpeningShape} renderShell={renderShell} />
+          </>}
     </div>
   );
 }

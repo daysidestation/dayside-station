@@ -64,6 +64,10 @@ reloaded, or a save loaded in the middle of play, sends no `closed`. Such a repo
 repeated until it is heard, so it can come after another load has begun there (`loadedAt`
 tells them apart): it then ends the send, and leaves the session of the newer load alone.
 
+A page that shows its own device activity for the game says `activityBy: 'screen'`, asked anew for each report
+(`activitiesTakenAs`: the station has given this page a lease). The fleet then adds no `game.session` row of its own, so
+there is one row and it carries the page's controls. The device state goes on as before.
+
 ## What is published
 
 Sessions are announced on both `arcade-session:<deviceId>` and the house-wide

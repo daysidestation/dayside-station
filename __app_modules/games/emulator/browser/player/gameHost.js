@@ -54,6 +54,9 @@
  *                  (fitness/sunday-game-access.md). Counts only with an `admission`. Any other value is asked about.
  *   onStartRefused ({ title, detail }) -> void: the server does not let this page start the game now (play hours);
  *                  null = GamePlayer shows the words itself for a few seconds
+ *   onLaunched     ({ game, contentId, consoleLabel, userId }) -> void, when a game is on the page
+ *   activityBy     () -> 'screen' | null, asked with every report: 'screen' = the page shows its own device activity for
+ *                  the game (its controls), so the server adds none
  *   onPlayState    (state: 'playing'|'paused') -> void, on every console change
  *   onLaunchEnded  (reason: 'ended'|'expired'|'unmounted') -> void
  *   onStopRequest  (stop(reason, message)) -> unsubscribe; the host calls stop
@@ -177,6 +180,8 @@ export function standaloneGameHost(overrides = {}) {
     chrome: { ...defaultChrome(), ...(o.chrome || {}) },
     playHours: o.playHours === FITNESS_ARCADE && o.admission ? FITNESS_ARCADE : null,
     onStartRefused: o.onStartRefused ?? null,
+    onLaunched: o.onLaunched ?? null,
+    activityBy: o.activityBy ?? null,
     onPlayState: o.onPlayState ?? null,
     onLaunchEnded: o.onLaunchEnded ?? null,
     onStopRequest: o.onStopRequest ?? null,

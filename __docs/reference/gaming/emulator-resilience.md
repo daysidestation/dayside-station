@@ -49,6 +49,7 @@ A web game page has three layers:
 | `startLevel` | 70 | 0: with no level saved the garage starts mute |
 | `unsavable` | `null`: such a game opens like any other; `'owner'` on `/games/play`, where a game kept for one person opens for them alone | `null`; `'anyone'` in the game app, where it is anyone's. Both say on the start card that nothing is kept. A signed-in person still plays it as themselves, and only saving is off |
 | `onStartRefused({ title, detail })` | null: the words show for a few seconds | null; the game app shows them, then closes |
+| `onLaunched`, `activityBy()` | null | null; the game app shows the game as its own device activity, and says `'screen'` while the station takes it |
 | `closing()` | null | null; the game app says why the game was closed, or null at a reload |
 | `sent()` | null | null; the game app gives the send it plays under (`sendId`, `start`, and `startedBy` for the start card) |
 | `leaveWhenKept` | `false`: exit waits for the server | `false`; `true` in the game app |
@@ -162,6 +163,9 @@ never shows the arcade grid.
   screen is then refused. Exit game in the menu takes the same road.
   Closing ends the send ([emulator-progress.md](./emulator-progress.md#closing-ends-the-send));
   the page says why through the host's `closing()`.
+- **Save and stop.** `ScreenGameActivity` publishes the `game.session` activity with one
+  [control](../devices/device-snapshot.md#giving-an-activity-controls), "Save and stop", so a
+  phone or another remote can close the game. It ends the send as `sender`.
 - **Reloads.** A reload that the app itself starts (`reloadPage` in
   `frontend/src/lib/reloadGuard.js`: a new build, a missing chunk, the `reload` command, Home's
   last resort, a socket that stays down) waits up to 5 seconds for the running game to save. A

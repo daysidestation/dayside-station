@@ -127,6 +127,9 @@ function clockStarts(activities, observedAt) {
 const clockMoved = (now, before) => [...now].some(([key,start]) => Math.abs(start-(before?.get(key) ?? start)) > MOVED_SECONDS);
 
 const channels = new Map();
+/** Does the station take this page's activities as this device's now? What only this page says is not shown otherwise. */
+export const activitiesTakenAs = deviceId => Boolean(channels.get(deviceId)?.lease);
+
 export function publishActivities(requestedId, selected, local, release = false) {
   if (!requestedId) return;
   const identity = getDeviceId();

@@ -31,6 +31,7 @@ export function createArcadeGameSessionReporter({
   clearTimer = clearInterval,
   wait = setTimeout,
   getControllers = () => null,
+  getActivityBy = () => null,
   logger = null,
 }) {
   if (!deviceId) throw new Error('createArcadeGameSessionReporter requires deviceId');
@@ -97,6 +98,7 @@ export function createArcadeGameSessionReporter({
         state,
         loaded,
         opened: current.opened,
+        ...(getActivityBy() === 'screen' ? { activityBy: 'screen' } : {}),
         ...(failure ? { failure } : {}),
         ...(closed ? { closed } : {}),
         loadId: current.loadId,

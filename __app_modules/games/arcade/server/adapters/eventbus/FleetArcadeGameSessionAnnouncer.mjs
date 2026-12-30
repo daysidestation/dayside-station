@@ -104,8 +104,13 @@ export class FleetArcadeGameSessionAnnouncer extends IArcadeGameSessionAnnouncer
   #showActivity({deviceId, surface, userId, observation}, {session}) {
     if (!this.#publishGame) return;
     const browser = surface === 'browser-emulator';
-    const {state, loaded, loadId, cpuDelta, observedAt} = observation;
+    const {state, loaded, loadId, cpuDelta, observedAt, activityBy} = observation;
     const prior = this.#runs.get(deviceId);
+    // The screen shows this game itself, with what may be done to it: one row, not two.
+    if (activityBy === 'screen') {
+      if (prior && prior.observedAt <= Date.parse(observedAt)) this.#clear(deviceId);
+      return;
+    }
     if (loaded === false) {
       // Late word of an earlier load of the game.
       if (prior?.observedAt > Date.parse(observedAt)) return;

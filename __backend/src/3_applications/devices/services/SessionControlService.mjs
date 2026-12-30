@@ -31,6 +31,8 @@ import { isDeviceTransportGateway } from '../ports/IDeviceTransportGateway.mjs';
 import { RoutineTriggerDedupeService } from './RoutineTriggerDedupeService.mjs';
 
 const DEFAULT_ACK_TIMEOUT_MS       = 5000;
+/** An app's own control answers when it is done: a game that stops gives its server 8 seconds to take the save. */
+const ACTIVITY_ACK_TIMEOUT_MS      = 12_000;
 
 // Origin is optional on every command; never put `origin: undefined` on the
 // envelope (it would change the idempotency fingerprint shape for no reason).
@@ -214,7 +216,9 @@ export class SessionControlService extends ISessionControl {
       origin: envelope.origin,
     }, async () => {
       // 5. Arm ack subscription BEFORE publishing to avoid races.
-      const ackResult = await this.#transport.sendCommand(targetDevice, envelope, { timeoutMs: this.#ackTimeoutMs });
+      const ackResult = await this.#transport.sendCommand(targetDevice, envelope, {
+        timeoutMs: envelope.command === 'activity' ? Math.max(this.#ackTimeoutMs, ACTIVITY_ACK_TIMEOUT_MS) : this.#ackTimeoutMs,
+      });
 
       // 6. Record in idempotency cache regardless of outcome.
       this.#recordIdempotency(commandId, envelope, ackResult);

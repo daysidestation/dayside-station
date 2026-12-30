@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { FleetArcadeGameSessionAnnouncer } from "./FleetArcadeGameSessionAnnouncer.mjs";
 import { CompositeArcadeGameSessionAnnouncer } from "./CompositeArcadeGameSessionAnnouncer.mjs";
 import { validateSessionSnapshot } from '#shared/contracts/media/shapes.mjs';
@@ -103,6 +103,27 @@ describe('FleetArcadeGameSessionAnnouncer', () => {
       [{ key: 'played', kind: 'elapsed', unit: 'seconds', direction: 'up', current: rows[1].payload.playSeconds, advancing: false, rate: 0 }],
     ]);
     expect(rows[0].payload.playSeconds).toBe(20);
+  });
+
+  it('shows no row of its own while the screen shows one, and still says what the screen is doing', async () => {
+    const rows = [], disposed = vi.fn();
+    const a = new FleetArcadeGameSessionAnnouncer({ eventBus: bus, logger: { warn() {} },
+      publishGame: () => ({ replace: ([row]) => rows.push(row), dispose: disposed }) });
+    const session = ArcadeGameSession.open({ id: 'ps_2', deviceId: 'office-tv', surface: 'browser-emulator', userId: null,
+      content: { contentId: 'arcade:gb/sample-game' }, trustedGapMs: 25_000 });
+    const seen = (s, activityBy) => {
+      session.observe({ state: ArcadeGameSessionState.PLAYING, observedAt: at(s) });
+      a.observed({ deviceId: session.deviceId, surface: 'browser-emulator',
+        observation: { state: 'playing', loaded: true, loadId: 'l1', observedAt: at(s), activityBy } }, { session });
+    };
+    seen(30, 'screen');
+    expect(rows).toHaveLength(0);
+    // The station does not take the screen's rows for a while, and then does.
+    seen(40); seen(50, 'screen');
+    expect(rows).toHaveLength(1);
+    expect(disposed).toHaveBeenCalledTimes(1);
+    await a.progress(session, { state: 'playing' });
+    expect(published).toHaveLength(1);
   });
 
   it('never throws when the bus rejects a broadcast', async () => {

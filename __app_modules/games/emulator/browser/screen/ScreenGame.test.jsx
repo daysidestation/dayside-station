@@ -22,6 +22,10 @@ import { createScope } from '../../../../../__capabilities/screen-host/portable/
 import { Presentation } from '../../../../../__capabilities/screen-host/browser/runtime.mjs';
 import { wsService } from '../../../../../frontend/src/services/WebSocketService.js';
 import { ScreenGame, MESSAGE_MS } from './ScreenGame.jsx';
+import { runActivityControl } from '../../../../../__capabilities/screen-host/browser/activity.mjs';
+import { entries } from '../../../../../frontend/src/lib/deviceActivity/useDeviceActivity.js';
+import { controlsOf } from '../../../../../shared/contracts/device-activity/contexts.mjs';
+import { validate } from '../../../../../shared/contracts/device-activity/registry.mjs';
 
 const sent = { sendId: 'send-1', system: 'gb', gameId: 'sample-game', player: 'child-a', startedBy: 'adult-a', start: 'resume' };
 const library = (viewer = {}, game = {}) => ({
@@ -45,7 +49,26 @@ function open(answer = library(), game = 'gb/sample-game-usa', start = { allowed
 beforeEach(() => { api.mockReset(); save.guard = async () => ({ status: 'ok' }); save.props = null; save.mounts = 0; window.__DAYSIDE_DEVICE_ID = 'office-tv'; });
 afterEach(() => { cleanup(); vi.useRealTimers(); delete window.__DAYSIDE_DEVICE_ID; });
 
+const shown = () => [...entries.values()].map(({ value }) => value).filter(({ schema }) => schema === 'game.session');
+
 describe('ScreenGame', () => {
+  it('shows what is played, by whom, and how long, counting only while it is played', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    open(); await screen.findByTestId('console');
+    const now = () => { const entry = shown()[0]; const { sample, ...rest } = entry; const at = { ...rest, ...sample(1000) }; expect(validate(at)).toBe(true); return at; };
+    expect(now()).toMatchObject({ label: 'Sample Game', focused: true,
+      payload: { gameId: 'arcade:gb/sample-game-usa', title: 'Sample Game', phase: 'paused', systemId: 'gb', systemLabel: 'Game Boy' },
+      audience: { activity: 'game', people: [{ id: 'child-a', role: 'player' }] } });
+    await act(async () => { save.props.onArcadeGameSessionStateChange('playing'); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(now().progress[0]).toMatchObject({ key: 'played', sampledAt: 1000, advancing: true, rate: 1 });
+    await act(async () => { save.props.onArcadeGameSessionStateChange('paused'); });
+    const played = now().progress[0].current;
+    expect(played).toBeGreaterThanOrEqual(30); expect(played).toBeLessThan(40);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(now()).toMatchObject({ payload: { phase: 'paused' }, progress: [{ current: played, advancing: false }] });
+  });
+
   it('opens the game the address names by its catalogue id, for the player it was sent for, and never shows a grid', async () => {
     open();
     const game = await screen.findByTestId('console');
@@ -168,6 +191,32 @@ describe('ScreenGame', () => {
       await act(async () => { closing = scope.close(); });
       expect(closes()).toEqual([]);
       await act(async () => { answer({ status: 'ok' }); await closing; });
+      await waitFor(() => expect(closes()).toEqual([{ sendId: 'send-1', why: 'screen' }]));
+    });
+
+    it('Save and stop on a remote: asks first, answers after the save, and is closed by the sender', async () => {
+      let answer; save.guard = () => new Promise((resolve) => { answer = resolve; });
+      const { closed } = await hosted();
+      const [entry] = shown();
+      expect(controlsOf(entry)).toEqual([{ id: 'save-and-stop', label: 'Save and stop', confirm: true }]);
+      let result = null;
+      await act(async () => { void runActivityControl({ activityId: entry.id, action: 'save-and-stop' }).then((r) => { result = r; }); });
+      expect([result, closed.mock.calls.length]).toEqual([null, 0]);
+      await act(async () => { answer({ status: 'ok' }); });
+      await waitFor(() => expect(result).toEqual({ ok: true }));
+      expect(shown()).toEqual([]);
+      await waitFor(() => expect(closes()).toEqual([{ sendId: 'send-1', why: 'sender' }]));
+    });
+
+    it('Save and stop says so when the save is refused, and the game stays', async () => {
+      save.guard = async () => ({ status: 'error' });
+      const { scope, closed } = await hosted();
+      let result;
+      await act(async () => { result = await runActivityControl({ activityId: shown()[0].id, action: 'save-and-stop' }); });
+      expect(result).toMatchObject({ ok: false, code: 'SAVE_FAILED' });
+      expect(closed).not.toHaveBeenCalled();
+      save.guard = async () => ({ status: 'ok' });
+      await act(async () => { await scope.close(); });
       await waitFor(() => expect(closes()).toEqual([{ sendId: 'send-1', why: 'screen' }]));
     });
 

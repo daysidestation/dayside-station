@@ -43,6 +43,10 @@ export function createArcadeGameSessionsRouter({ authorizeKioskAction = null, re
     if (observation.opened !== undefined && typeof observation.opened !== 'boolean') {
       return res.status(400).json({ error: 'observation.opened must be true or false' });
     }
+    const activityBy = observation.activityBy ?? null;
+    if (activityBy && activityBy !== 'screen') {
+      return res.status(400).json({ error: "observation.activityBy must be 'screen'" });
+    }
     const failure = observation.failure ?? null;
     if (failure && (loaded !== false || !gameStartFailure(failure.code))) {
       return res.status(400).json({ error: 'observation.failure needs a known code, and loaded: false' });
@@ -67,6 +71,7 @@ export function createArcadeGameSessionsRouter({ authorizeKioskAction = null, re
           confidenceMs: Number(observation.confidenceMs ?? 0),
           loaded,
           opened: observation.opened === true,
+          ...(activityBy ? { activityBy } : {}),
           // Only the code: the words for it are the server's.
           ...(failure ? { failure: { code: failure.code } } : {}),
           ...(closed ? { closed: { sendId: closed.sendId, why: closed.why } } : {}),

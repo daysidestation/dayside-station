@@ -212,6 +212,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
             : null;
         } catch { return null; }
       },
+      getActivityBy: () => hostRef.current.activityBy?.() ?? null,
       logger,
     });
     reporterRef.current = reporter;
@@ -245,6 +246,14 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
     // Identity changes preserve launchKey and are reported by the next effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [launchKey, library?.consoles, meterDeviceId, logger]);
+
+  useEffect(() => {
+    if (!launchKey) return;
+    const { game, userId } = launch;
+    const consoleLabel = library?.consoles?.find((entry) => entry?.system === game.system)?.label ?? null;
+    hostRef.current.onLaunched?.({ game, contentId: playedGameId(game), consoleLabel, userId: userId ?? null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [launchKey, launch?.userId]);
 
   useEffect(() => {
     if (launchKey) reporterRef.current?.updateIdentity(launch.userId ?? null);

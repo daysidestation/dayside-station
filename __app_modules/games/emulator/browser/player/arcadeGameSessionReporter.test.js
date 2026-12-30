@@ -214,6 +214,15 @@ describe('arcadeGameSessionReporter', () => {
     expect(posted.every((p, i) => (i === 1) === ('closed' in p.observation))).toBe(true);
   });
 
+  it('says with each report whether the screen shows its own row for the game', () => {
+    let by = null;
+    const r = build({ getActivityBy: () => by });
+    r.started({ content: CONTENT });
+    by = 'screen';
+    r.paused();
+    expect(posted.map((p) => p.observation.activityBy)).toEqual([undefined, 'screen']);
+  });
+
   it('ending twice reports once', () => {
     const r = build();
     r.started({ content: CONTENT });

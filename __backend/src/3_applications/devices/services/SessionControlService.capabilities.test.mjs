@@ -38,6 +38,12 @@ describe('SessionControlService capability gate', () => {
     await expect(control.sendCommand(cmd('queue', { op: 'play-now', contentId: 'plex:1' }, 'c4'))).resolves.toMatchObject({ ok: true });
     expect(transportGateway.sendCommand).toHaveBeenCalledTimes(2);
   });
+  it('waits longer for what an app does itself, which may have to save first', async () => {
+    const { control, transportGateway } = build({ caps: null });
+    await control.sendCommand(cmd('activity', { activityId: 'a1', action: 'save-and-stop' }, 'c6'));
+    await control.sendCommand(cmd('transport', { action: 'pause' }, 'c7'));
+    expect(transportGateway.sendCommand.mock.calls.map(([, , { timeoutMs }]) => timeoutMs)).toEqual([12_000, 5000]);
+  });
   it('sends anything when the receiver advertised none (unknown)', async () => {
     const { control, transportGateway } = build({ caps: null });
     await expect(control.sendCommand(cmd('input', { action: 'navigate', direction: 'up' }, 'c5'))).resolves.toMatchObject({ ok: true });
