@@ -49,6 +49,10 @@ A browser takes no commands, so for a `chrome` row it is the other way round. Th
 minutes, and writes that address to `pair.json` beside the unpacked extension. Dispatch reads it when it next starts or its
 button is pressed, makes its key and answers there. The address is random, answers only a browser extension, and is deleted afterwards.
 
+Dispatch signs in from an address of its own, `chrome-extension://<id>`. The id comes from the public key in its manifest
+(`shared/contracts/devices/dispatchExtension.mjs`), so it is the same on every computer, and the station lets in that one
+id for pairing ([Cross-site requests](network-exposure.md)).
+
 A device that nobody's builder can reach is given an unpaired build and paired with the code. No household device needs
 more than that today, so there is no other way to prepare one.
 
