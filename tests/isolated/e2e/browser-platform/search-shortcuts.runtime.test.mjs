@@ -353,12 +353,12 @@ test.describe('phone Media slideshow music', () => {
 
 async function openSearchPlayOnWithKeyboard(page) {
   await page.keyboard.press('Enter');
-  const playOn = page.getByRole('menuitem', { name: 'Play on…', exact: true });
+  const playOn = page.getByRole('menuitem', { name: /^(Play|Listen) on…$/ });
   await expect(page.getByRole('menu').locator(':focus')).toHaveCount(1);
   for (let step = 0; step < 4 && !(await playOn.evaluate(node => node === document.activeElement)); step++) await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitem', { name: 'Play on…', exact: true })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: /^(Play|Listen) on…$/ })).toBeFocused();
   await page.keyboard.press('Enter');
-  const picker = page.getByRole('dialog', { name: /^Play .+ on…$/ });
+  const picker = page.getByRole('dialog', { name: /^(Play|Listen to) .+ on…$/ });
   await expect(picker).toBeVisible();
   return picker;
 }

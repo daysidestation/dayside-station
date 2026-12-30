@@ -72,7 +72,9 @@ export function DetailView({ contentId, focusPlay = false }) {
   const playFocusedRef = useRef(false);
   const { info, loading, error, reload } = useContentInfo(contentId);
   const { pop, push, backDestination, nameEntry } = useNav();
-  useEffect(() => { nameEntry?.(info?.title); }, [nameEntry, info?.title]);
+  // The name the heading shows, also for one without a title of its own.
+  const name = info ? readableTitle({ ...info, contentId }) : null;
+  useEffect(() => { nameEntry?.(name); }, [nameEntry, name]);
   const { nameFor } = useItemVerbs();
   // "Keep on Phone": audio only; the phone reports what it keeps (downloads hardening §H).
   const phoneKeeps = usePhoneKeeps();
@@ -138,7 +140,7 @@ export function DetailView({ contentId, focusPlay = false }) {
         <div className="detail-art"><InfoPreview ref={previewRef} item={detailItem} /></div>
         <div className="detail-main">
           <div className="detail-head">
-            <Title order={1} className="detail-title">{readableTitle({ ...info, contentId })}</Title>
+            <Title order={1} className="detail-title">{name}</Title>
             {(place || facts) && (
               <Text size="sm" className="detail-meta">
                 {place && <span data-testid="detail-place">{place}</span>}

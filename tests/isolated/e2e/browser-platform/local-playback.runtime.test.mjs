@@ -105,7 +105,7 @@ test('A Play link plays once: a reload, Back and a full Start over do not play i
   await page.goBack();
   await expect(page).toHaveURL(/\/library\/catalog\?from=phone$/);
   await page.reload();
-  await expect(page.getByTestId('browse-view')).toBeVisible();
+  await expect(page.getByTestId('catalog-view')).toBeVisible();
   await expect(page.getByTestId('mini-player-open-nowplaying')).toHaveCount(0);
 });
 

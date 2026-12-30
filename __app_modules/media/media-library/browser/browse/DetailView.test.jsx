@@ -472,6 +472,13 @@ describe('DetailView Play Now', () => {
     render(<MantineProvider><DetailView contentId="plex:685088" /></MantineProvider>);
     expect(nameEntry).toHaveBeenCalledWith('Episode 3');
   });
+  it('one without a title goes by the name its heading shows', () => {
+    contentState.info = { type: 'movie' };
+    render(<MantineProvider><DetailView contentId="plex:685088" /></MantineProvider>);
+    const { textContent } = screen.getByRole('heading', { level: 1 });
+    expect(textContent).toMatch(/^Untitled/);
+    expect(nameEntry).toHaveBeenLastCalledWith(textContent);
+  });
   it('shows a Back destination and uses the route pop seam', () => {
     backDestination = 'Today';
     render(<MantineProvider><DetailView contentId="plex:685088" /></MantineProvider>);
