@@ -7,6 +7,7 @@ vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
 }));
 
 import { useListBrowse } from "./useListBrowse.js";
+import { setToken } from '../../../../../frontend/src/lib/auth.js';
 import { primeApiResource, resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 
 const requestOptions = [{}, 'GET', { signal: expect.any(AbortSignal) }];
@@ -27,6 +28,18 @@ describe('useListBrowse', () => {
     expect(result.current.loading).toBe(false);
     expect(result.current.items).toEqual([{ id: 'plex:457030' }]);
     expect(apiMock).not.toHaveBeenCalled();
+  });
+
+  it('another person signs in: the rows of the first go and are asked for again', async () => {
+    const second = deferred();
+    apiMock.mockResolvedValueOnce({ items: [{ id: 'first' }], total: 1 }).mockReturnValueOnce(second.promise);
+    const { result } = renderHook(() => useListBrowse('plex/1'));
+    await waitFor(() => expect(result.current.items).toHaveLength(1));
+    act(() => setToken('for-the-second'));
+    expect(result.current).toMatchObject({ items: [], loading: true });
+    await act(async () => second.resolve({ items: [{ id: 'second' }], total: 1 }));
+    expect(result.current.items).toEqual([{ id: 'second' }]);
+    localStorage.clear();
   });
 
   it('fetches on mount with take param and exposes items', async () => {

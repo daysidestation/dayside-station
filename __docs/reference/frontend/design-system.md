@@ -572,6 +572,11 @@ accepted request fails. Media Fleet uses it because a failed roster must
 stop offering those devices until a later read succeeds. This option
 does not evict shared or persisted cache entries.
 
+Answers given to one person must not be shown to the next. `forgetApiResources(matches)`
+drops matching answers from memory, from mounted readers at once and from reads still
+under way; mounted readers then ask again. An app calls it for its own paths when the
+person changes. Answers kept on disk go through their registration's `setOwner`.
+
 An opt-in stale-while-revalidate mode (`swr: true`) is for a view whose
 structure should survive a refetch rather than disappear behind a loading
 state. A small in-memory cache, keyed by the request path and bounded to a

@@ -2,7 +2,7 @@
 // Play again and its items with the full verbs; an app's sitting has no Play again.
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const apiMock = vi.fn();
@@ -24,6 +24,7 @@ vi.mock("../logging/mediaLog.js", () => {
 });
 
 import { HistoryView } from "./HistoryView.jsx";
+import { setToken } from '../../../../../frontend/src/lib/auth.js';
 import mediaLog from "../logging/mediaLog.js";
 import { resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import {
@@ -92,6 +93,18 @@ describe('HistoryView', () => {
     // The log is written in an effect, which can land after the rows are in the page.
     await waitFor(() => expect(mediaLog.historyShown)
       .toHaveBeenCalledWith(expect.objectContaining({ sittings: 3, days: 3, degraded: false })));
+  });
+
+  it('another person signs in: what the first was shown is gone at once, open or opened again', async () => {
+    const { unmount } = renderView();
+    await screen.findByTestId('history-sitting-0');
+    historyAnswer = () => new Promise(() => {});
+    act(() => setToken('for-the-second'));
+    expect(screen.queryByTestId('history-sitting-0')).toBeNull();
+    unmount();
+    renderView();
+    expect(screen.queryByTestId('history-sitting-0')).toBeNull();
+    localStorage.clear();
   });
 
   it('twenty car songs are one row that opens to its songs', async () => {

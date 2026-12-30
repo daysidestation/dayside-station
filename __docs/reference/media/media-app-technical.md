@@ -2101,6 +2101,10 @@ How the Media frontend consumes §2.4–2.9 (`__app_modules/media/media-library/
   of its own. When suggestions or carry on answers `degraded: true`, the start page
   reloads it once, ~10 s later. The start page no longer reads `household/recent` (History is its
   own page).
+- **Whose answers they are.** Kept answers are dropped the moment another person signs in or the server names
+  another one (`household/personsAnswers.js`, the same signal On display uses): mounted pages show their loading
+  shapes and ask again, reads under way are given up, and a page opened later starts without them. Search scopes
+  are only read again. Rows held outside the shared read (`useListBrowse`) follow through `onAnswersForgotten`.
 - **Writes** (`POST`/`DELETE household/favourites`, `POST household/removed`, `POST
   household/watched`) each record one local outcome (`kind`: `favourite` | `unfavourite` | `hide`
   | `watched` | `unwatched`), then invalidate every `media/household/*`, `media/suggestions*` and

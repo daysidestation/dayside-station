@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { isApiResourceFresh, peekApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
+import { onAnswersForgotten } from '../household/personsAnswers.js';
 import { mediaLog } from "../logging/mediaLog.js";
 import { buildPath, shelfUrl } from "./browsePath.js";
 
@@ -122,6 +123,7 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
   const { poll: loadMore } = useRefreshableRead(readMore);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  useEffect(() => onAnswersForgotten(reload), [reload]);
   return {
     items, total, loading: !page, error, answered: Boolean(page) && !error, incomplete: page?.incomplete === true,
     loadingMore: Boolean(activeAppend?.loading), appendError: activeAppend?.error ?? null,

@@ -11,7 +11,7 @@ vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({ ...(aw
 vi.mock('../shell/NavProvider.jsx', () => ({ useNav: () => nav }));
 vi.mock('../household/useItemVerbs.jsx', () => ({ useItemVerbs: () => ({ run }), isCollection: ({ type }) => type === 'album' }));
 
-import { pollApiResources, resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
+import { peekApiResource, pollApiResources, primeApiResource, resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { DisplaysContext, DisplaysProvider } from './DisplaysProvider.jsx';
 import { ASK_AGAIN_MS, displaysPath, displaysVisit } from './displaysMemory.js';
@@ -298,6 +298,20 @@ describe('an opened shelf', () => {
 });
 
 describe('another person signs in with the page open', () => {
+  it('the answers of the other pages go with the first person, also when only the server says who it is', () => {
+    const PATH = 'api/v1/media/household/favourites';
+    const { rerender, unmount } = render(signedIn('ada', null));
+    primeApiResource(PATH, { items: ['of ada'] });
+    rerender(signedIn(undefined, null));
+    expect(peekApiResource(PATH)).toBeTruthy();
+    rerender(signedIn('ben', null));
+    expect(peekApiResource(PATH)).toBeUndefined();
+    primeApiResource(PATH, { items: ['of ben'] });
+    unmount();
+    render(signedIn('ada', null));
+    expect(peekApiResource(PATH)).toBeUndefined();
+  });
+
   it('Back to a shelf the first opened: its name shows for them while it is read, not for the second', async () => {
     api.mockImplementation(async () => shelf);
     const first = render(signedIn('ada', <DisplayView display="s" />));
