@@ -4,7 +4,7 @@ import { IconCamera, IconCpu, IconDeviceDesktop, IconDeviceMobile, IconDeviceTab
 import { Link } from 'react-router-dom';
 import { DaysideMediaPath } from '../../../lib/api.mjs';
 import { dayMarks, joined, lastUse, resting, useRuns, versionText } from './devicesModel.js';
-import { progressText } from '../../../lib/deviceActivity/progress.js';
+import { progressLine } from '../../../lib/deviceActivity/activityLine.js';
 
 const ICONS = { 'shield-tv': IconDeviceTv, 'linux-pc': IconDeviceDesktop, 'android-tablet': IconDeviceTablet, phone: IconDeviceMobile,
   speaker: IconHeadphones, 'ip-camera': IconCamera, 'laser-printer': IconPrinter, display: IconDeviceTablet };
@@ -27,7 +27,7 @@ export function PlayingRow({ device, selected, busy, onTransport }) {
       <div className="devices__words">
         <p className="devices__title">{now.title ?? 'Something'}</p>
         <p><DeviceLink device={device} selected={selected} /></p>
-        <small>{[playing ? '' : 'Paused', progressText(now.progress)].filter(Boolean).join(', ')}</small>
+        <small>{[playing ? '' : 'Paused', progressLine(now.progress)].filter(Boolean).join(', ')}</small>
       </div>
       <ActionIcon variant="default" radius="xl" className="ds-touch-target" size={44} loading={busy}
         aria-label={`${playing ? 'Pause' : 'Play'} ${device.name}`} onClick={() => onTransport(device, playing ? 'pause' : 'play')}>
