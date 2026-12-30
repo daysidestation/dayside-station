@@ -33,7 +33,7 @@
 // path `sources`): a table by what they are for, ending with the names of the
 // ones that hold nothing. A source whose rows are libraries lists them by
 // kind too. See shelfModel.js.
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Text, Stack, Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -73,12 +73,16 @@ import { prefetchBrowse } from "./prefetchBrowse.js";
 import { ancestorsOf, contentIdFromPath, episodeSubtitle, headerSummary, isEpisodePage, onlyChildIsSelf, pathFor, sectionsFor, soleSeasonOf, unwatchedCount, watchState, watchedSubtitle } from "./browseHeaderModel.js";
 import { useUnwatchedCount, unwatchedLine } from "./unwatchedCounts.js";
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
-import { FEATURED_SOURCE, OTHER_SOURCES_PATH, countLabel, featuredUrl, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isPagesOnly, isReadingSource, isShelfRow, orderSources, recentPathOf, sampleLine, sourceOf, wholeShelf } from "./shelfModel.js";
+import { FEATURED_SOURCE, OTHER_SOURCES_PATH, countLabel, featuredUrl, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isPagesOnly, isReadingSource, isShelfRow, orderSources, recentPathOf, sampleLine, sourceOf, summaryUrl, wholeShelf } from "./shelfModel.js";
 import { readingOf } from "../lib/reading.js";
 import { rowHoldProps } from "./rowHold.js";
-import { useShelfRows, useShelfSummaries } from "./shelfSummaries.js";
+import { claimShelves, forgetShelves, keepShelves, knownShelf, putShelf, useShelfRows, useShelfSummaries } from "./shelfSummaries.js";
 import { browseListUrl } from "./browsePath.js";
-import { LibraryGroups, OtherSourcesLink, SourceGroups, OTHER_SOURCES_FOCUS_ID } from "./ShelfIndex.jsx";
+import { PublicAuthContext } from '../../../../../frontend/src/modules/Auth/PublicAuthContext.jsx';
+import { AccessSessionContext } from '../../../../../frontend/src/modules/Auth/useAccessSession.js';
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '@/lib/ui/dataOutcome.js';
+import { CatalogLibrariesShape, CatalogShape, LibraryGroups, LibraryGroupsShape, OtherSourcesLink, ShelfCountShape, SourceGroups, OTHER_SOURCES_FOCUS_ID } from "./ShelfIndex.jsx";
 import "./Browse.scss";
 
 // Heard from the start, so the first page a person arrives on knows whether they came by a key.
@@ -173,6 +177,9 @@ export function aboutLine(row) {
   return typeof text === 'string' && text.trim() ? text.trim() : null;
 }
 
+const NO_ITEMS = [];
+const ROOT_URL = browseListUrl('', { take: 50 });
+
 function splitPath(path) {
   if (!path) return [];
   return String(path).split('/').filter(Boolean);
@@ -206,7 +213,21 @@ function findScrollHost(node) {
   return null;
 }
 
-export function BrowseView({
+/** Who is reading, as the page's sign-in check confirmed it; null when it has not. */
+function useReader() {
+  const account = useContext(PublicAuthContext)?.owner ?? null;
+  const personId = useContext(AccessSessionContext)?.personId ?? null;
+  return account === null && personId === null ? null : JSON.stringify([account, personId]);
+}
+
+/** A page of the Catalog. Another reader gets a page of their own, with nothing of the last one's in it. */
+export function BrowseView(props) {
+  const reader = useReader();
+  claimShelves(reader);
+  return <BrowsePage key={reader ?? 'unknown'} {...props} />;
+}
+
+function BrowsePage({
   path, label, modifiers, containerItem = null, take = 50,
   breadcrumbs = [], scrollTop = 0, focusedId = null, loadedCount = 0,
 }) {
@@ -234,10 +255,23 @@ export function BrowseView({
       appendFocusRef.current = { path, id: first?.id ?? first?.itemId };
     }
   }, [path]);
-  const { items: rawItems, total, loading, loadingMore = false, error, appendError, loadMore, reload } = useListBrowse(
-    listPath, { modifiers: listModifiers, take, initialTake: loadedCount, onPageAppended: rememberAppendFocus },
-  );
   const isRoot = splitPath(path).length === 0;
+  // The Catalog as this browser last saw it is drawn at once and read again behind it.
+  const known = useMemo(() => {
+    if (!isRoot) return null;
+    const shelf = knownShelf(ROOT_URL);
+    return shelf?.items.length ? shelf : null;
+  }, [isRoot]);
+  const list = useListBrowse(
+    listPath, { modifiers: listModifiers, take, initialTake: loadedCount, onPageAppended: rememberAppendFocus, known },
+  );
+  // Someone who may no longer see the Catalog is not shown the remembered one.
+  const refused = [401, 403].includes(list.refreshFailed?.status);
+  const { total, loadingMore = false, appendError, loadMore, reload, answered, refreshFailed } = list;
+  const rawItems = refused ? NO_ITEMS : list.items;
+  const loading = list.loading;
+  const error = refused ? list.refreshFailed : list.error;
+  useEffect(() => { if (refused) forgetShelves(); }, [refused]);
   const items = useMemo(() => {
     const rows = dedupeSourceRows(naturalBrowseOrder(rawItems));
     return isRoot || isSources ? orderSources(rows) : rows;
@@ -248,6 +282,11 @@ export function BrowseView({
   const featuredLibraries = featuredRow && isLibraryIndex(featuredShelf.items) ? featuredShelf.items : null;
   const shelfRows = useMemo(() => [...items, ...(featuredLibraries ?? [])], [items, featuredLibraries]);
   const summaries = useShelfSummaries(shelfRows);
+  useEffect(() => { if (isRoot && answered) putShelf(ROOT_URL, { items: rawItems, total: rawItems.length }); }, [isRoot, answered, rawItems]);
+  useEffect(() => {
+    if (!isRoot || !answered) return;
+    keepShelves([ROOT_URL, ...(featuredRow ? [featuredUrl(featuredRow)] : []), ...shelfRows.map(summaryUrl).filter(Boolean)]);
+  }, [isRoot, answered, featuredRow, shelfRows]);
   const [oneShot, setOneShot] = useState(null);
   const { push, replace, nameEntry } = useNav();
   const { dispatchLeafVerb, playContainerAsQueue, addContainerToQueue } = useContentDispatch();
@@ -584,15 +623,17 @@ export function BrowseView({
 
   // `tag`: the featured source's own row heads its section, so it is not a list item.
   // `lead`: the library that leads its kind: a larger name.
-  const renderRow = (row, { tag: Tag = 'li', summary: summaryOverride, lead = false } = {}) => {
+  const renderRow = (row, { tag: Tag = 'li', summary: summaryOverride, lead = false, at = 0, titles = true } = {}) => {
             const id = row.id ?? row.itemId;
             if (!id) return null;
             // An index row: what the shelf holds in place of its kind, a count
             // in place of the chevron. A library is a name, with no picture.
             const shelf = isShelfRow(row);
             const library = shelf && !sourceOf(row);
-            const summary = shelf ? (summaryOverride ?? summaries[String(id)] ?? null) : null;
-            const held = shelf ? countLabel(row, summary) : null;
+            // `null`: this row's count is on its way, whatever its own summary says.
+            const summary = !shelf || summaryOverride === null ? null : (summaryOverride ?? summaries[String(id)] ?? null);
+            // A read that failed says nothing of how much there is.
+            const held = shelf && !summary?.failed ? countLabel(row, summary) : null;
             const samples = shelf ? sampleLine(summary) : null;
             const count = held && <span className="browse-row-count" data-testid={`browse-row-count-${id}`}>{held}</span>;
             // Where the tap was, and the container page it was on, for the
@@ -617,7 +658,8 @@ export function BrowseView({
                   title={sourceRootPresentation(row).title}
                   subtitle={(isSourceRow ? null : rowExtrasFor({ ...row, id }).playingOn?.onLine)
                     // A shelf: its count, then its first titles.
-                    ?? (shelf && (count || samples) ? (
+                    ?? (shelf && !summary ? <ShelfCountShape at={at} titles={titles} /> : null)
+                    ?? (shelf && (count || samples || lead) ? (
                       <>
                         {count}
                         {samples && (
@@ -628,6 +670,8 @@ export function BrowseView({
                             </span>
                           ) : <span className="browse-row-samples">{samples}</span>
                         )}
+                        {/* The first row's second line keeps its room. */}
+                        {!samples && lead && <span className="browse-row-samples" />}
                       </>
                     ) : null)
                     // An item: its facts, then (on a wide page) what it is about.
@@ -730,16 +774,20 @@ export function BrowseView({
         />
       )}
 
-      {loading && (
+      {loading && !isRoot && (
         <Stack gap="xs" data-testid="browse-view-loading">
           {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} height={56} radius="sm" />)}
         </Stack>
       )}
-      {error && <LoadErrorLine kind="section" testId="browse-view-error" onRetry={retry} />}
+      {error && !isRoot && <LoadErrorLine kind="section" testId="browse-view-error" onRetry={retry} />}
       {!loading && !error && items.length === 0 && (
         <StateMessage state="empty" data-testid="browse-empty" className="browse-empty" title="Nothing here yet" />
       )}
 
+      {isRoot && (loading || error) && (
+        <DataSlot name="the catalog" data-testid={loading ? 'browse-view-loading' : 'browse-view-error'} placeholder={CatalogShape}
+          outcome={dataOutcome({ loading, error })} onRetry={reload} />
+      )}
       {!loading && !error && !hideSelfList && (() => { let listing = (sections
         ? sections.map((section) => (
           <section key={section.key} aria-label={section.label} data-testid={`browse-section-${section.key}`}>
@@ -758,7 +806,7 @@ export function BrowseView({
           const featured = !!featuredRow;
           const isEmpty = (row) => isEmptyShelf(summaries[String(row.id ?? row.itemId)]);
           // Beside a featured source's libraries, the books and magazines have a band of their own.
-          const reading = featured ? items.filter((row) => isReadingSource(row) && !isEmpty(row)) : [];
+          const reading = featured ? items.filter((row) => isReadingSource(row) && (!isEmpty(row) || summaries[String(row.id ?? row.itemId)].failed)) : [];
           const rest = items.filter((row) => !(featured && row === featuredRow) && !reading.includes(row));
           const empty = rest.filter(isEmpty);
           const held = rest.filter((row) => !empty.includes(row));
@@ -777,20 +825,28 @@ export function BrowseView({
                 <section className="browse-featured" aria-label={sourceRootPresentation(featuredRow).title} data-testid="browse-featured">
                   {renderRow(featuredRow, {
                     tag: 'div',
-                    summary: featuredLibraries ? { total: featuredShelf.total, folders: true, samples: [] } : undefined,
+                    summary: featuredLibraries ? { total: featuredShelf.total, folders: true, samples: [] } : featuredShelf.settled ? undefined : null,
+                    titles: false,
                   })}
-                  {featuredLibraries && <LibraryGroups groups={[...groupLibraries(featuredLibraries), ...groupSources(reading)]} renderRow={renderRow} />}
-                  {!featuredLibraries && !featuredShelf.settled && (
-                    <Stack gap="xs">{[0, 1, 2].map((i) => <Skeleton key={i} height={44} radius="sm" />)}</Stack>
-                  )}
+                  <DataSlot name={sourceRootPresentation(featuredRow).title} data-testid="browse-libraries" onRetry={featuredShelf.reload}
+                    placeholder={featuredShelf.error ? LibraryGroupsShape : CatalogLibrariesShape}
+                    outcome={dataOutcome({ data: featuredShelf.data, loading: !featuredShelf.settled, error: featuredShelf.error, isEmpty: () => !featuredLibraries })}>
+                    {featuredLibraries && <LibraryGroups groups={[...groupLibraries(featuredLibraries), ...groupSources(reading)]} renderRow={renderRow} />}
+                  </DataSlot>
+                  {/* The books and magazines come from other sources: they stay when these libraries could not be read. */}
+                  {!featuredLibraries && featuredShelf.settled && reading.length > 0 && <LibraryGroups groups={groupSources(reading)} renderRow={renderRow} />}
                 </section>
               )}
               {/* With a featured source the others have a page of their own, behind one line that names them. */}
               {featured && rest.length > 0 && (
-                <OtherSourcesLink onOpen={() => openOtherSources(rest.length)}
+                <OtherSourcesLink onOpen={() => openOtherSources(rest.length)} settled={rest.every((row) => summaries[String(row.id ?? row.itemId)])}
                   names={held.filter((row) => summaries[String(row.id ?? row.itemId)]).map((row) => sourceRootPresentation(row).title)} />
               )}
               {!featured && sources}
+              {isRoot && (refreshFailed || featuredShelf.refreshFailed) && (
+                <DataSlot name="the catalog" outcome="empty" refreshFailed data-testid="browse-stale"
+                  onRetry={() => { if (refreshFailed) reload(); if (featuredShelf.refreshFailed) featuredShelf.reload(); }} />
+              )}
             </div>
           );
         })()

@@ -38,8 +38,8 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
   const [chosen, setTab] = useState('overview');
   // One learner's whole week on one screen, a page for each kind of reward.
   const tabs = layout === 'paged' && learnerId && !view.actions?.includes('room.view') ? ['overview', 'pearls', 'gems'] : null;
-  const tab = tabs?.includes(chosen) ? chosen : 'overview';
-  const place = !display && detail ? Object.entries(detail).map(([kind, id]) => kind === 'transaction' ? kind : `${kind}:${id}`)[0] : tab;
+  const tab = tabs ? chosen : null;
+  const place = !display && detail ? Object.entries(detail).map(([kind, id]) => kind === 'transaction' ? kind : `${kind}:${id}`)[0] : tab ?? 'overview';
   useEffect(() => {
     if (display) return undefined;
     const openedAt = Date.now();
@@ -97,7 +97,7 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
             <IconHistory />{history || !privateAccess ? 'Coin history' : 'Wallet details'}</button>}
         </nav>}
       </header>}
-      {tabs ? <div className="ec-page" data-tab={tab} aria-hidden={loading || undefined}>
+      {layout === 'paged' && learnerId ? <div className="ec-page" data-tab={tab ?? 'room'} aria-hidden={loading || undefined}>
         <RewardPage {...{ view, tab, title }} onTab={setTab} onGoal={open && (g => open({ goal: g.ruleId }))}
           onContest={open && (c => open({ contest: c.contestId }))} />
       </div> : <div className="ec-body" aria-hidden={loading || undefined}>

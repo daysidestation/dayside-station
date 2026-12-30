@@ -52,11 +52,13 @@ function clock(seconds) {
 
 /**
  * PLAY names the resume point (jellyfin study rec 10, owner-approved
- * 2026-11-27): "Play on Office Screen" → "Resume on Office Screen · 42:10".
+ * 2026-11-27): "Play on Office Screen" → "Resume on Office Screen" and "42:10".
+ * Two parts, because the device's name may be cut and the time may not
+ * (browse/ItemActionRow.jsx draws them). `time` is null with no point to name.
  */
 export function resumeLabel(sentence, seconds) {
   const words = String(sentence).replace(/^Play\b/, 'Resume');
-  return Number.isFinite(seconds) && seconds > 0 ? `${words} · ${clock(seconds)}` : words;
+  return { words, time: Number.isFinite(seconds) && seconds > 0 ? clock(seconds) : null };
 }
 
 /**

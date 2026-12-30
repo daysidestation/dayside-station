@@ -121,3 +121,41 @@ for (const { name, trigger, choice, path, parameters, before, after } of options
     await expect(page).toHaveURL(/view=fleet/);
   });
 }
+
+for (const largeText of [false, true]) {
+  test(`the device page at 360px${largeText ? ' with large text' : ''} names the sleep timer's saved time whole`, async ({ page }) => {
+    let socket;
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.addInitScript(() => localStorage.setItem('media-app.first-use-done', 'done'));
+    await page.routeWebSocket('**/ws', connection => { socket = connection; });
+    await page.route('**/api/**', route => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname.endsWith('/device/config')) return route.fulfill({ json: { devices: { den: { name: 'Den TV', fleet: true } } } });
+      return route.fulfill({ json: isShellRead(pathname) ? shellAnswer(pathname) : {} });
+    });
+    await page.goto('/media');
+    if (largeText) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    await page.getByTestId('app-tab-devices').click();
+    await expect(page.getByTestId('fleet-peek-den')).toBeVisible();
+    await expect.poll(() => Boolean(socket)).toBe(true);
+    socket.send(JSON.stringify({
+      topic: 'device-state:den', deviceId: 'den', ts: new Date().toISOString(),
+      snapshot: {
+        sessionId: 'den', state: 'paused', position: 5000, duration: 7200, currentItem: { ...item, duration: 7200 },
+        queue: { items: [item], currentIndex: 0 },
+        meta: { playbackOwner: { ownerInstanceId: 'den', playbackRevision: 1 } },
+        controls: { sleepTimer: null, sleepResume: { position: 4222 } },
+      },
+    }));
+    await page.getByTestId('fleet-peek-den').click();
+    const button = page.getByTestId('sleep-continue-set');
+    await expect(button).toHaveText('Continue from 1:10:22, where the timer was set');
+    expect(await button.evaluate((element) => {
+      const words = document.createRange();
+      words.selectNodeContents(element);
+      const box = words.getBoundingClientRect();
+      const edge = element.getBoundingClientRect();
+      return box.left >= edge.left && box.right <= edge.right && box.top >= edge.top && box.bottom <= edge.bottom && edge.right <= innerWidth;
+    })).toBe(true);
+  });
+}

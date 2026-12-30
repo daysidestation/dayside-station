@@ -24,7 +24,7 @@ function result({ status, holderIds, contenderIds, tied }) {
   return { state: status === 'unclaimed' ? status : 'unavailable', ids: [] };
 }
 
-function ContestBadge({ contest, learners, onSelect }) {
+export function ContestBadge({ contest, learners, onSelect }) {
   const { label, stone, color, value, activity } = contest;
   const { state, ids } = result(contest);
   const Tag = onSelect ? 'button' : 'div';
