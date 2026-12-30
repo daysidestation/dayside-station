@@ -182,6 +182,8 @@ export function EmulatorConsole({
   // subtle and host-agnostic; a host can disable it.
   showInputActivity = true,
   onArcadeGameSessionStateChange = null,
+  // Called when there is something to look at: the start card, or the first picture.
+  onArcadeGameOpened = null,
 }) {
   const fns = useMemo(() => ({ ...DEFAULT_FACTORIES, ...(factories || {}) }), [factories]);
   // Per-mount correlation id: stamped on every console/session/engine/mixer event
@@ -328,6 +330,11 @@ export function EmulatorConsole({
   const effectiveArcadeGameSessionState = playReady && (!checkpointKey || progress?.canPlay) && governancePlaying && !hotspotState.paused && !settingsOpen && !holdPaused
     ? 'playing'
     : 'paused';
+  // Before the state below: a game is open before it plays.
+  const opened = !!launchChoice || playReady;
+  useEffect(() => {
+    if (opened) onArcadeGameOpened?.();
+  }, [opened, onArcadeGameOpened]);
   useEffect(() => {
     onArcadeGameSessionStateChange?.(effectiveArcadeGameSessionState);
   }, [effectiveArcadeGameSessionState, onArcadeGameSessionStateChange]);

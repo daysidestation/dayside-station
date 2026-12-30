@@ -1,7 +1,10 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { WebSocketEventBus } from '#adapters/eventbus/WebSocketEventBus.mjs';
+import { DeviceLivenessService } from '#apps/devices/services/DeviceLivenessService.mjs';
+import { DeviceSessionApiService } from '#apps/devices/services/DeviceSessionApiService.mjs';
 import { createArcadeGameSessionTracking, buildBezelTable, isLoopbackUrl } from "./arcadeGameSessions.mjs";
 
 const quiet = { info() {}, warn() {}, debug() {}, error() {} };
@@ -454,5 +457,86 @@ describe('a game sent to a screen', () => {
       });
       expect([sender, events.some((payload) => Number.isFinite(payload.remainingMs))]).toEqual([sender, limited]);
     }
+  });
+});
+
+describe('a screen with a game waiting on its card', () => {
+  const root = () => fs.mkdtempSync(path.join(os.tmpdir(), 'arcade-open-'));
+  const game = { contentId: 'arcade:gb/sample-game', title: 'Sample Game' };
+  let dir;
+  let house;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    dir = root();
+    const bus = new WebSocketEventBus({ logger: quiet });
+    const topic = 'device-state:den-tv';
+    const liveness = new DeviceLivenessService({
+      logger: quiet,
+      scheduler: { after: (ms, task) => { const t = setTimeout(task, ms); return () => clearTimeout(t); } },
+      presenceGateway: {
+        subscribeDeviceStates: (listener) => bus.subscribe(topic, (payload) => listener({ ...payload, topic })),
+        publishDeviceState: (state) => bus.broadcast(topic, state),
+      },
+    });
+    liveness.start();
+    const devices = new DeviceSessionApiService({ sessionControl: { getSnapshot: (id) => liveness.getLastSnapshot(id) }, logger: quiet });
+    const tracking = build({}, { eventBus: bus, configService: { ...configService, getHouseholdPath: (rel) => path.join(dir, rel) } });
+    house = {
+      tracking,
+      busy: () => devices.busyWith('den-tv'),
+      report: (over = {}) => tracking.recordObservation.execute({ deviceId: 'den-tv', surface: 'browser-emulator', observation: {
+        state: 'paused', loaded: true, opened: true, loadId: 'load-1', observedAt: new Date().toISOString(), content: game, ...over,
+      } }),
+      // What the screen's own page sends every five seconds.
+      idleBeat: () => bus.broadcast(topic, { deviceId: 'den-tv', reason: 'heartbeat', snapshot: { sessionId: 'screen', state: 'idle', currentItem: null, meta: {} } }),
+      stop: () => { tracking.stop(); liveness.stop(); },
+    };
+  });
+  afterEach(() => { house.stop(); vi.useRealTimers(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+  it('is busy with that game for as long as the card is up, and nothing is billed', async () => {
+    await house.report({ opened: false });
+    expect(house.busy()).toBeNull();
+    for (let i = 0; i < 12; i += 1) {
+      const result = await house.report();
+      expect(result).toMatchObject({ session: null, started: false });
+      vi.advanceTimersByTime(5000); house.idleBeat();
+      vi.advanceTimersByTime(5000); house.idleBeat();
+      expect(house.busy()).toEqual({ title: 'Sample Game', contentId: 'arcade:gb/sample-game', state: 'paused' });
+    }
+    expect(await house.tracking.sessions.listOpen()).toEqual([]);
+    await house.report({ loaded: false });
+    expect(house.busy()).toBeNull();
+  });
+
+  it('is free again when the page is reloaded without closing the game', async () => {
+    await house.report();
+    vi.advanceTimersByTime(14_000); house.idleBeat();
+    expect(house.busy()).not.toBeNull();
+    vi.advanceTimersByTime(1_000); house.idleBeat();
+    expect(house.busy()).toBeNull();
+  });
+
+  it('is free again when the page is gone for good, and when it comes back late', async () => {
+    await house.report();
+    vi.advanceTimersByTime(44_999);
+    expect(house.busy()).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(house.busy()).toBeNull();
+    // The offline notice repeats the last snapshot; it must not hold back a screen that is there again.
+    house.idleBeat();
+    expect(house.busy()).toBeNull();
+    await house.report();
+    vi.advanceTimersByTime(30_000); // past the "not heard lately" notice, which repeats it too
+    house.idleBeat();
+    expect(house.busy()).toBeNull();
+  });
+
+  it('is busy again when it lost its connection with the card up and came back', async () => {
+    await house.report();
+    vi.advanceTimersByTime(60_000);
+    expect(house.busy()).toBeNull();
+    await house.report();
+    expect(house.busy()).toMatchObject({ contentId: 'arcade:gb/sample-game' });
   });
 });

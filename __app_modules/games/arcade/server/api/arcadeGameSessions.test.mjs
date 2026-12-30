@@ -76,6 +76,15 @@ describe('POST /observations — push ingress for self-reporting surfaces', () =
     expect(recorded[0].observation.loaded).toBe(true);
   });
 
+  it('passes on that a game is open, and reads a page that never says so as not open', async () => {
+    const router = () => createArcadeGameSessionsRouter({ recordObservation, logger: quiet });
+    const send = (observation) => call(router(), 'POST', '/observations', { deviceId: 'd', surface: 'browser-emulator', observation });
+    await send({ state: 'paused', loaded: true, opened: true });
+    await send({ state: 'paused', loaded: true });
+    expect(recorded.map((input) => input.observation.opened)).toEqual([true, false]);
+    expect((await send({ state: 'paused', loaded: true, opened: 'yes' })).status).toBe(400);
+  });
+
   it('rejects an invalid loaded value', async () => {
     const r = await call(createArcadeGameSessionsRouter({ recordObservation, logger: quiet }), 'POST', '/observations', {
       deviceId: 'd', surface: 'browser-emulator', observation: { state: 'playing', loaded: 'yes' },

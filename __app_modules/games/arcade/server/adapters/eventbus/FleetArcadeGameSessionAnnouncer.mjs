@@ -27,6 +27,8 @@ export class FleetArcadeGameSessionAnnouncer extends IArcadeGameSessionAnnouncer
 
   #publishGame;
   #runs = new Map();
+  /** Games open on a screen that nobody has played yet, by device. No session, nothing billed. */
+  #unplayed = new Map();
 
   constructor({ eventBus, publishGame, logger = console }) {
     super();
@@ -56,9 +58,42 @@ export class FleetArcadeGameSessionAnnouncer extends IArcadeGameSessionAnnouncer
   dispose() {
     this.#publishGame = null;
     for (const deviceId of this.#runs.keys()) this.#clear(deviceId);
+    this.#unplayed.clear();
   }
 
-  observed({deviceId, surface, userId, observation}, {session}) {
+  /**
+   * A game on its start card has no session, but the screen is showing it. Say so on every beat, and say idle
+   * once when it goes. A page that vanishes says nothing: its beats stop, and the device state ages out or the
+   * page's own idle beat is heard again. No idle is made up for it, which would make a dead screen look alive.
+   */
+  #showUnplayed({deviceId, observation}, session) {
+    const {loaded, opened, loadId, observedAt, content} = observation;
+    const held = this.#unplayed.get(deviceId);
+    if (session) { this.#unplayed.delete(deviceId); return; }
+    const at = Date.parse(observedAt);
+    if (held && held.at > at) return;
+    const same = held?.loadId === loadId;
+    if (loaded === true && opened === true && content?.contentId) {
+      // The page's load key can include the player's name, so it is never the published id.
+      const game = {id: same ? held.id : 'emulator:' + randomUUID(), deviceId, loadId, at, content, playedMs: 0};
+      this.#unplayed.set(deviceId, game);
+      if (!same) this.#logger.info?.('arcade.game.opened', {deviceId, contentId: content.contentId});
+      this.#publish(game, 'paused');
+      return;
+    }
+    const gone = held && (same ? loaded === false : loaded === true);
+    if (!gone) return;
+    this.#unplayed.delete(deviceId);
+    this.#logger.info?.('arcade.game.closed_unplayed', {deviceId, contentId: held.content.contentId});
+    this.#publish(held, 'idle');
+  }
+
+  observed(input, result) {
+    this.#showUnplayed(input, result.session);
+    this.#showActivity(input, result);
+  }
+
+  #showActivity({deviceId, surface, userId, observation}, {session}) {
     if (!this.#publishGame) return;
     const browser = surface === 'browser-emulator';
     const {state, loaded, loadId, cpuDelta, observedAt} = observation;

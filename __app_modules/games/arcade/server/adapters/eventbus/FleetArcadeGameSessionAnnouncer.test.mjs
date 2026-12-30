@@ -88,6 +88,83 @@ describe('FleetArcadeGameSessionAnnouncer', () => {
   });
 });
 
+describe('a game open on a screen that nobody has played yet', () => {
+  const beat = (seconds, over = {}, { session = null } = {}) => [
+    { deviceId: 'den-tv', surface: 'browser-emulator', userId: null, observation: {
+      state: 'paused', loaded: true, opened: true, loadId: 'load-1', observedAt: at(seconds),
+      content: { contentId: 'arcade:gb/sample-game', title: 'Sample Game' }, ...over,
+    } }, { session }];
+  const states = () => published.map(([, message]) => message.snapshot.state);
+
+  it('is published as paused on every beat, in a form the shared contract accepts', () => {
+    const a = announcer();
+    a.observed(...beat(0));
+    a.observed(...beat(10));
+    expect(published).toHaveLength(2);
+    const [topic, message] = published[1];
+    expect(topic).toBe('device-state:den-tv');
+    expect(message).toMatchObject({ reason: 'heartbeat', snapshot: {
+      state: 'paused', position: 0, meta: { authority: 'arcade-session' },
+      currentItem: { contentId: 'arcade:gb/sample-game', format: 'game', title: 'Sample Game' },
+    } });
+    expect(validateSessionSnapshot(message.snapshot)).toEqual({ valid: true, errors: [] });
+    expect(message.snapshot.sessionId).toBe(published[0][1].snapshot.sessionId);
+    // The page's own load key can hold the player's name.
+    expect(JSON.stringify(message)).not.toContain('load-1');
+  });
+
+  it('is not published while it loads, or by an older page that never says it is open', () => {
+    const a = announcer();
+    a.observed(...beat(0, { opened: false }));
+    a.observed(...beat(10, { opened: undefined }));
+    a.observed(...beat(20, { content: null }));
+    a.observed(...beat(30, { loaded: false }));
+    expect(published).toEqual([]);
+  });
+
+  it('is followed by idle, once, when it goes before it was played', () => {
+    const a = announcer();
+    a.observed(...beat(0));
+    a.observed(...beat(5, { loaded: false }));
+    a.observed(...beat(6, { loaded: false }));
+    expect(states()).toEqual(['paused', 'idle']);
+    expect(published[1][1]).toMatchObject({ reason: 'change', snapshot: { currentItem: null } });
+    expect(validateSessionSnapshot(published[1][1].snapshot)).toEqual({ valid: true, errors: [] });
+  });
+
+  it('is followed by idle when another game loads and the close was never heard', () => {
+    const a = announcer();
+    a.observed(...beat(0));
+    a.observed(...beat(20, { loadId: 'load-2', opened: false }));
+    expect(states()).toEqual(['paused', 'idle']);
+  });
+
+  it('ignores a late report of an earlier moment or an earlier game', () => {
+    const a = announcer();
+    a.observed(...beat(10, { loadId: 'load-2' }));
+    a.observed(...beat(5));
+    a.observed(...beat(12, { loadId: 'load-1', loaded: false }));
+    a.observed(...beat(13, { loadId: null, loaded: null }));
+    expect(states()).toEqual(['paused']);
+  });
+
+  it('is left to the session once it is played: the session alone says when it ends', () => {
+    const a = announcer();
+    a.observed(...beat(0));
+    a.observed(...beat(10, { state: 'playing' }, { session: playing() }));
+    a.observed(...beat(20, { loaded: false }));
+    expect(states()).toEqual(['paused']);
+  });
+
+  it('writes one line when it opens and one when it goes, however long the card is up', () => {
+    const info = [];
+    const a = new FleetArcadeGameSessionAnnouncer({ eventBus: bus, logger: { info: (event) => info.push(event), warn() {} } });
+    for (let i = 0; i < 1000; i += 1) a.observed(...beat(i * 10));
+    a.observed(...beat(10_000, { loaded: false }));
+    expect(info).toEqual(['arcade.game.opened', 'arcade.game.closed_unplayed']);
+  });
+});
+
 describe('CompositeArcadeGameSessionAnnouncer', () => {
   it('fans one fact out to every announcer', async () => {
     const calls = [];

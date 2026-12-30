@@ -143,13 +143,16 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   }, []);
   useEffect(() => {
     if (!library || view !== 'arcade') return undefined;
+    // An answer that comes after a launch is dropped: a new library would close and reopen the game for the meter.
+    let browsing = true;
     const id = setInterval(() => {
       readLibrary().then((lib) => {
+        if (!browsing) return;
         setLibrary(lib);
         logger.debug(`${ns}.library-refreshed`, { games: lib.games.length, admitted: lib.viewer?.admitted ?? null });
       }).catch((e) => logger.warn(`${ns}.library-refresh-failed`, { error: e.message }));
     }, LIBRARY_REFRESH_MS);
-    return () => clearInterval(id);
+    return () => { browsing = false; clearInterval(id); };
   }, [library, view, readLibrary, logger, ns]);
   const viewer = library?.viewer ?? null;
 
@@ -240,6 +243,8 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
     else reporterRef.current?.paused();
     hostRef.current.onPlayState?.(state);
   }, []);
+
+  const handleArcadeGameOpened = useCallback(() => { reporterRef.current?.opened(); }, []);
 
   // Idle re-lock: while sitting at the unlocked grid, re-lock after N minutes.
   useEffect(() => {
@@ -702,6 +707,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
             resolveMediaUrl={(p) => DaysideMediaPath(p)}
             showInputActivity={settings.inputActivityLed !== false}
             onArcadeGameSessionStateChange={handleArcadeGameSessionStateChange}
+            onArcadeGameOpened={handleArcadeGameOpened}
             onExit={handleExitGame}
             onExitGuardReady={setGameExitGuard}
             menuSection={menuSection}

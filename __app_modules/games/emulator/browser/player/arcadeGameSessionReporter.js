@@ -80,6 +80,7 @@ export function createArcadeGameSessionReporter({
       observation: {
         state,
         loaded,
+        opened: current.opened,
         loadId: current.loadId,
         loadedAt: current.loadedAt,
         observedAt: new Date().toISOString(),
@@ -108,9 +109,17 @@ export function createArcadeGameSessionReporter({
         userId, content, loadId,
         loadedAt: loadedAt ?? new Date().toISOString(),
         state,
+        opened: false,
       };
       send(state);
       startHeartbeat();
+    },
+
+    /** This load has something to show: its start card, or its first picture. Said once, then on every beat. */
+    opened() {
+      if (!current || current.opened) return;
+      current.opened = true;
+      send(current.state);
     },
 
     /** Still on screen, not running — a menu, a pause, a lost focus. */

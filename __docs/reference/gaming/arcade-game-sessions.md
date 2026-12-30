@@ -89,6 +89,26 @@ rewritten. What reads an id:
 | `arcade_session_policy.titles.<content id>` | Matched against the id the start check was asked for (`retroarch:<system>/<game-id>` from a launch). The web player does not ask with its meter id, so no limit changes |
 | The Library and device state | Know a game by the form of its id (`isGameId`), which both ids have |
 
+### A game that is open but not played yet
+
+A game opens on a start card ("Continue your save", "Start over"), or on its first picture. From then on
+every report from the page carries `opened: true`. The first report goes out while the game is still loading
+and says `opened: false`; an older page leaves the field out, which means the same.
+
+An opened game with no session is projected into `device-state:<deviceId>` as `paused`, with the game as its
+current item, on every beat. So the screen counts as busy ("Replace it?") and whoever sent the game can see
+that it opened. No session is opened and no time is billed: that still takes the first playing report.
+
+| What happens | The device state |
+|---|---|
+| The game is played | The session takes over, under its own session id |
+| The game is closed first, or another one loads | `idle`, once |
+| The page is reloaded, with no close heard | Free with the page's own first idle beat 15 seconds or more after the last game report |
+| The page is gone, or the screen lost its connection | Offline, and so not busy, 45 seconds after the last report. The next report brings the game back |
+
+The log has one line when a game opens (`arcade.game.opened`) and one when it goes unplayed
+(`arcade.game.closed_unplayed`), and none for the beats between.
+
 ## How played time is counted
 
 Time accrues only across consecutive observations that both saw play. Pauses,

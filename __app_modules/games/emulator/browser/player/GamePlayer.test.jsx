@@ -71,6 +71,40 @@ describe('GamePlayer with the standalone host', () => {
     expect(api.mock.calls.map(([p]) => p)).toEqual(['api/v1/emulator/library']);
   });
 
+  it('reports the game as open when the console says so, and tells the host nothing new', async () => {
+    api.mockImplementation((path) => (path === 'api/v1/emulator/library' ? Promise.resolve(library('none')) : Promise.resolve({})));
+    const onPlayState = vi.fn();
+    render(<GamePlayer host={{ deviceId: 'den-tv', onPlayState }} renderShell={shell} />);
+    fireEvent.click(await screen.findByText('Example Quest'));
+    await screen.findByTestId('console');
+    const reports = () => api.mock.calls.filter(([p]) => p.endsWith('/observations')).map(([, body]) => body.observation);
+    expect(reports()).toEqual([expect.objectContaining({ state: 'paused', loaded: true, opened: false })]);
+    await act(async () => { consoleProps.last.onArcadeGameOpened(); });
+    await waitFor(() => expect(reports()).toHaveLength(2));
+    expect(reports()[1]).toMatchObject({ state: 'paused', loaded: true, opened: true });
+    expect(onPlayState).not.toHaveBeenCalled();
+  });
+
+  it('a library re-read that answers after a launch does not close and reopen the game', async () => {
+    const intervals = vi.spyOn(globalThis, 'setInterval');
+    let answer;
+    let reads = 0;
+    api.mockImplementation((path) => {
+      if (path !== 'api/v1/emulator/library') return Promise.resolve({});
+      reads += 1;
+      return reads === 1 ? Promise.resolve(library('none')) : new Promise((resolve) => { answer = resolve; });
+    });
+    render(<GamePlayer host={{ deviceId: 'den-tv' }} renderShell={shell} />);
+    const cover = await screen.findByText('Example Quest');
+    intervals.mock.calls.find(([, ms]) => ms === 6 * 60 * 60 * 1000)[0]();
+    intervals.mockRestore();
+    fireEvent.click(cover);
+    await screen.findByTestId('console');
+    await act(async () => { answer(library('none')); });
+    const reports = api.mock.calls.filter(([p]) => p.endsWith('/observations')).map(([, body]) => body.observation.loaded);
+    expect(reports).toEqual([true]);
+  });
+
   it('a signed-in current user boots a save game into their own save', async () => {
     api.mockImplementation((path) => (path === 'api/v1/emulator/library' ? Promise.resolve(library('battery')) : Promise.resolve({})));
     render(<GamePlayer host={{ deviceId: null, identity: { current: () => 'user_5' } }} renderShell={shell} />);

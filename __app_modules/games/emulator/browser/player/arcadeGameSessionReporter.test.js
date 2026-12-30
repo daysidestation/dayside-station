@@ -108,6 +108,30 @@ describe('arcadeGameSessionReporter', () => {
     expect(posted[0].observation.controllers).toBe(2);
   });
 
+  it('says a game is open only once the page says so, and then on every beat', () => {
+    const r = build();
+    r.started({ content: CONTENT, loadId: 'launch-1', state: 'paused' });
+    expect(posted[0].observation.opened).toBe(false);
+    r.opened();
+    expect(posted).toHaveLength(2);
+    expect(posted[1].observation).toMatchObject({ state: 'paused', loaded: true, opened: true });
+    timers.tick();
+    expect(posted[2].observation.opened).toBe(true);
+    r.opened();
+    expect(posted).toHaveLength(3);
+  });
+
+  it('starts the next load as not open', () => {
+    const r = build();
+    r.opened();
+    expect(posted).toEqual([]);
+    r.started({ content: CONTENT, loadId: 'launch-1', state: 'paused' });
+    r.opened();
+    r.ended();
+    r.started({ content: CONTENT, loadId: 'launch-2', state: 'paused' });
+    expect(posted.at(-1).observation).toMatchObject({ loadId: 'launch-2', opened: false });
+  });
+
   it('ending twice reports once', () => {
     const r = build();
     r.started({ content: CONTENT });

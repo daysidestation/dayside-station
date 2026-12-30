@@ -537,7 +537,8 @@ export class WebSocketEventBus {
       if (authority === 'arcade-session') {
         if (state === 'idle' || state === 'stopped') {
           this.#arcadeGameSessionAuthority.delete(parsed.deviceId);
-        } else {
+        } else if (payload?.reason !== 'offline' && payload?.reason !== 'unsure') {
+          // Those two repeat the last snapshot of a device that is not being heard: no claim to it.
           this.#arcadeGameSessionAuthority.set(parsed.deviceId, Date.now() + 15000);
         }
       } else if (state === 'idle' && payload?.reason === 'heartbeat' && !snapshot.meta?.playbackOwner

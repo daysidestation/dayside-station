@@ -38,6 +38,9 @@ export function createArcadeGameSessionsRouter({ authorizeKioskAction = null, re
     if (loaded !== null && typeof loaded !== 'boolean') {
       return res.status(400).json({ error: 'observation.loaded must be true, false, or null' });
     }
+    if (observation.opened !== undefined && typeof observation.opened !== 'boolean') {
+      return res.status(400).json({ error: 'observation.opened must be true or false' });
+    }
     if (observation.loaded === undefined && !legacyShapeWarned) {
       legacyShapeWarned = true;
       logger.warn?.('play.observation.legacy_shape', { surface });
@@ -53,6 +56,7 @@ export function createArcadeGameSessionsRouter({ authorizeKioskAction = null, re
           observedAt: observation.observedAt || new Date().toISOString(),
           confidenceMs: Number(observation.confidenceMs ?? 0),
           loaded,
+          opened: observation.opened === true,
           loadId: observation.loadId ?? null,
           loadedAt: observation.loadedAt ?? null,
           content: observation.content ?? null,

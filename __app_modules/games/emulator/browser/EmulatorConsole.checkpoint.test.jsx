@@ -38,7 +38,7 @@ async function openErase(view) {
   await waitForEraseArm();
   return view.getByRole('button', { name: 'Erase and start new' });
 }
-function setup({ protectedClient = client, props = {}, rejectRestore = false } = {}) {
+function setup({ protectedClient = client, props = {}, rejectRestore = false, firstFrame = async () => true } = {}) {
   let data = captured('startup'), volume = 0;
   const engines = [];
   const factories = {
@@ -46,7 +46,7 @@ function setup({ protectedClient = client, props = {}, rejectRestore = false } =
       const engine = { boot: vi.fn(async () => { data = captured('startup'); }), pause: vi.fn(), resume: vi.fn(), destroy: vi.fn(),
         setProgressPlayable: vi.fn(), captureState: vi.fn(() => data.state), captureSave: vi.fn(() => data.battery),
         setVolume: value => { volume = value; }, getEjsVolume: () => volume,
-        confirmFirstFrame: async () => true,
+        confirmFirstFrame: vi.fn(firstFrame),
         restoreCheckpoint: vi.fn(async resume => {
           if (rejectRestore) return { status: 'error', error: 'Could not restore saved progress.' };
           if (resume.kind === 'state') data = { state: resume.data, battery: data.battery };
@@ -268,6 +268,31 @@ describe('launch card: the player chooses their save or where they stopped', () 
     fireEvent.click(keep); await playable(view);
     const resume = view.engines[0].restoreCheckpoint.mock.calls[0][0];
     expect(resume.kind).toBe('battery'); expect(Buffer.from(resume.data).toString()).toBe('battery-both');
+  });
+  it('says the game is open when the card is up, and not while the save is still being read', async () => {
+    await seed('both'); const held = deferred(); const onArcadeGameOpened = vi.fn(); const onArcadeGameSessionStateChange = vi.fn();
+    const view = setup({ props: { onArcadeGameOpened, onArcadeGameSessionStateChange },
+      protectedClient: { ...client, getCheckpoint: async (...args) => { await held.promise; return client.getCheckpoint(...args); } } });
+    await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+    expect(onArcadeGameOpened).not.toHaveBeenCalled();
+    held.resolve(); await view.findByRole('button', { name: 'Continue your save' });
+    await waitFor(() => expect(onArcadeGameOpened).toHaveBeenCalled()); expect(view.engines[0].boot).not.toHaveBeenCalled();
+    expect(onArcadeGameSessionStateChange).not.toHaveBeenCalledWith('playing');
+  });
+  it('says a game with no card is open at its first frame, before it says it plays', async () => {
+    const frame = deferred(); const calls = [];
+    const view = setup({ firstFrame: () => frame.promise,
+      props: { onArcadeGameOpened: () => calls.push('opened'), onArcadeGameSessionStateChange: state => calls.push(state) } });
+    await waitFor(() => expect(view.engines[0].confirmFirstFrame).toHaveBeenCalled());
+    expect(calls).toEqual(['paused']);
+    await act(async () => { frame.resolve(true); });
+    await waitFor(() => expect(calls).toEqual(['paused', 'opened', 'playing']));
+  });
+  it('never says a game that drew nothing is open', async () => {
+    const onArcadeGameOpened = vi.fn();
+    const view = setup({ firstFrame: async () => false, props: { onArcadeGameOpened } });
+    await waitFor(() => expect(view.engines[0].confirmFirstFrame).toHaveBeenCalled()); await act(async () => {});
+    expect(onArcadeGameOpened).not.toHaveBeenCalled();
   });
   it('loads the snapshot only when the player picks where they stopped', async () => {
     await seed('both'); const view = setup();
