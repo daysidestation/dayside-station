@@ -651,6 +651,17 @@ export function createWarningMode({ configService, dataService, clock, logger, a
   const poll = setTimer(check, checkEveryMs);
   poll?.unref?.();
   check();
-  return { check, list: () => active?.warnings.list() ?? null, active: () => active !== null,
+  // Entry can end a request before any route matches. Count only its final
+  // status. On handoff the guard detaches and watchRoutes owns the answer.
+  function watchBrowserEntry(res) {
+    if (active?.scope !== 'all') return;
+    const { warnings } = active;
+    const finished = () => {
+      if (active?.warnings === warnings && res.statusCode >= 400) warnings.skipped(null, res.statusCode);
+    };
+    res.once('finish', finished);
+    return () => res.off('finish', finished);
+  }
+  return { check, watchBrowserEntry, list: () => active?.warnings.list() ?? null, active: () => active !== null,
     close() { clearTimer(poll); active?.stop(); active = null; } };
 }

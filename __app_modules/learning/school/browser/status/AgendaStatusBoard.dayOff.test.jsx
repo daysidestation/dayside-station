@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import BoardHeader from "./BoardHeader.jsx";
 import AgendaStatusBoard from "./AgendaStatusBoard.jsx";
 import { dayOffTitle, summarize } from "./agendaStatusModel.js";
 
@@ -26,10 +27,10 @@ beforeEach(() => {
 
 describe('naming the day off', () => {
   it('titles each tier, and nothing for a normal-tier day', () => {
-    expect(dayOffTitle({ tier: 'stay-home', label: 'Veterans Day' })).toBe('Veterans Day — stay-home day');
-    expect(dayOffTitle({ tier: 'enrichment', label: 'Veterans Day' })).toBe('Veterans Day — stay-home day');
-    expect(dayOffTitle({ tier: 'major-holiday', label: 'Thanksgiving' })).toBe('Thanksgiving — holiday');
-    expect(dayOffTitle({ tier: 'away', label: 'Christmas break' })).toBe('Christmas break — no school');
+    expect(dayOffTitle({ tier: 'stay-home', label: 'Veterans Day' })).toBe('Veterans Day');
+    expect(dayOffTitle({ tier: 'enrichment', label: 'Veterans Day' })).toBe('Veterans Day');
+    expect(dayOffTitle({ tier: 'major-holiday', label: 'Thanksgiving' })).toBe('Thanksgiving');
+    expect(dayOffTitle({ tier: 'away', label: 'Christmas break' })).toBe('Christmas break');
     expect(dayOffTitle({ tier: 'away', label: null })).toBeNull();
     expect(dayOffTitle({ tier: 'normal', label: 'Thanksgiving Eve' })).toBeNull();
     expect(dayOffTitle(null)).toBeNull();
@@ -42,13 +43,13 @@ describe('naming the day off', () => {
     expect(summarize([excused('math', 'day_off')], []).restDay).toEqual({ optionalCount: 1 });
   });
 
-  it('an away day reads "<label> — no school", never "No plan to show"', async () => {
+  it('an away day reads its label, never "No plan to show"', async () => {
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, data: {
       sections: [excused('math', 'household_calendar'), excused('language', 'household_calendar')], entries: [],
       dayOff: { tier: 'away', label: 'Christmas break' },
     } });
     render(<AgendaStatusBoard kids={kids} />);
-    expect(await screen.findByText('Christmas break — no school')).toBeInTheDocument();
+    expect(await screen.findByText('Christmas break')).toBeInTheDocument();
     expect(screen.queryByText('No plan to show')).toBeNull();
   });
 
@@ -62,8 +63,34 @@ describe('naming the day off', () => {
       dayOff: { tier: 'stay-home', label: 'Veterans Day' },
     } });
     render(<AgendaStatusBoard kids={kids} />);
-    expect(await screen.findByText('Veterans Day — stay-home day')).toBeInTheDocument();
+    expect(await screen.findByText('Veterans Day')).toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-label', '0 of 1 done');
+  });
+
+  const two = [...kids, { id: 'learner2', name: 'Learner Two' }];
+  const planFor = (offs) => (id) => Promise.resolve({ ok: true, data: { entries: [],
+    sections: [{ subject: 'scripture', next: { unitId: 'cfm.1' }, obligation: { state: 'obligated', reason: null } }], dayOff: offs[id] } });
+
+  // Owner 2026-12-30: the same line under every child read as filler.
+  it('says a day off everybody shares once, for the header, and on no card', async () => {
+    const off = { tier: 'stay-home', label: 'Christmas break' };
+    schoolApi.agendaPreview.mockImplementation(planFor({ learner1: off, learner2: off }));
+    const onDayOff = vi.fn();
+    render(<AgendaStatusBoard kids={two} onDayOff={onDayOff} />);
+    await waitFor(() => expect(screen.getAllByRole('progressbar')).toHaveLength(2));
+    expect(onDayOff.mock.calls).toEqual([['Christmas break']]);
+    expect(screen.queryByText('Christmas break')).toBeNull();
+    render(<BoardHeader now={new Date('2026-12-30T08:09:00')} dayOff="Christmas break" />);
+    expect(screen.getByText(/Wednesday, December 30/).textContent).toBe('Wednesday, December 30 · Christmas break');
+  });
+
+  it('names it on the card when only one child is off', async () => {
+    schoolApi.agendaPreview.mockImplementation(planFor({ learner1: { tier: 'stay-home', label: 'Trip' }, learner2: null }));
+    const onDayOff = vi.fn();
+    render(<AgendaStatusBoard kids={two} onDayOff={onDayOff} />);
+    await waitFor(() => expect(screen.getAllByRole('progressbar')).toHaveLength(2));
+    expect(onDayOff).toHaveBeenLastCalledWith(null);
+    expect(screen.getAllByText('Trip')).toHaveLength(1);
   });
 
   // Owner 2026-11-21: no "No school today" copy on a rest day.

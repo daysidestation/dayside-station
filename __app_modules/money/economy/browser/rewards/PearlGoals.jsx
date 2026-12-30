@@ -2,7 +2,7 @@ import RingIcon from '@/lib/icons/RingIcon.jsx';
 import RewardIcon from './RewardIcon.jsx';
 import ActivityIcon from '@/lib/icons/ActivityIcon.jsx';
 import { Prize } from './GemGrid.jsx';
-import { ExchangeValue, RewardAmount } from './WalletSummary.jsx';
+import { ExchangeValue, RewardAmount, some } from './WalletSummary.jsx';
 
 /** Rings on each day of the ring week, Monday to Saturday. Sunday only when it has rings. */
 function RingDays({ days, week }) {
@@ -14,7 +14,7 @@ function RingDays({ days, week }) {
       const { rings, met } = byDay.get(day) ?? {};
       return <span key={day} data-met={met || undefined}>
         <small>{new Date(day).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })}</small>
-        {rings == null ? <i aria-label="No rings">–</i> : <b><RingIcon size="1em" />{rings.toLocaleString('en-US')}</b>}
+        {!rings ? <i aria-label="No rings">–</i> : <b><RingIcon size="1em" />{rings.toLocaleString('en-US')}</b>}
       </span>;
     })}
   </span>;
@@ -33,7 +33,7 @@ function GoalProgress({ goal }) {
         <span style={{ width: Math.min(100, Math.max(0, (progress * count / target - i) * 100)) + '%' }} />
       </span>)}
     </span>
-    <small>{text}</small>
+    {some(progress) && <small>{text}</small>}
   </span>;
 }
 
@@ -81,11 +81,15 @@ function Medallion({ metal, amount }) {
   return <span><RewardIcon type="medallions" metal={metal} /><RewardAmount amount={amount} unit={metal} /></span>;
 }
 
+/** The metals a learner has, or whose count is unknown. */
+export const metalsOf = achievements => achievements?.medallions
+  ? ['bronze', 'silver', 'gold'].filter(metal => some(achievements.medallions[metal])) : [];
+
 export function AchievementCollection({ achievements }) {
-  const { medallions } = achievements || {};
-  if (!medallions) return null;
+  const metals = metalsOf(achievements);
+  if (!metals.length) return null;
   return <div className="ec-achievements">
-    <div><b>Sheet music</b>{['bronze','silver','gold'].map(metal =>
-      <Medallion key={metal} metal={metal} amount={medallions[metal]} />)}</div>
+    <div><b>Sheet music</b>{metals.map(metal =>
+      <Medallion key={metal} metal={metal} amount={achievements.medallions[metal]} />)}</div>
   </div>;
 }

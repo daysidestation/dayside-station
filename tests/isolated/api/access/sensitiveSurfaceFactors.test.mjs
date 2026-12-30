@@ -10,7 +10,7 @@ import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.m
 import { createAccessGuard } from '#api/middleware/accessGuard.mjs';
 import { createStrongSignInCheck } from '#composition/access/strongSignIn.mjs';
 
-function mounted(action, { granted = true, required = true, ageClass = 'adult', enforcing = true } = {}) {
+function mounted(action, { granted = true, required = true, ageClass = 'adult', enforcing = true, watchBrowserEntry } = {}) {
   const catalog = createFoundationActionCatalog();
   const member = { active: true, householdId: 'a', personId: 'owner', accountId: 'acct', ageClass, roles: ['owner'], revision: 1 };
   const grants = granted ? [...foundationGrants(), {
@@ -54,6 +54,7 @@ function mounted(action, { granted = true, required = true, ageClass = 'adult', 
   defaults.app_routes.admin.push('management/*');
   defaults.app_routes.finance.push('ledger/*');
   installed.use(sensitiveBrowserAccess({
+    watchBrowserEntry,
     appRoutes: defaults.app_routes,
     scopedAuth: { catalog, accessService, authorization, routes: { enabledFor: () => true, isCurrent: () => true } },
     browserCutover: { surface: () => ({ enabledFor: () => enforcing, captureAvailability: () => () => {} }) },
@@ -64,6 +65,23 @@ function mounted(action, { granted = true, required = true, ageClass = 'adult', 
 }
 
 describe('sensitive human operations', () => {
+  it('observes scoped entry refusals including the grant check, and stops at handoff', async () => {
+    const statuses = [];
+    const { installed, sessionStore } = mounted('finance.overview.read', {
+      watchBrowserEntry(res) {
+        const record = () => statuses.push(res.statusCode);
+        res.once('finish', record);
+        return () => res.off('finish', record);
+      },
+    });
+    await request(installed).get('/admin/access-policy').set('signed-out', '1').expect(401);
+    await request(installed).get('/finance').expect(403);
+    await request(installed).get('/ledger/unmapped').expect(503);
+    sessionStore.resolve.mockReturnValue({ authMethod: 'passkey', factorRevision: 3, proofAt: 1 });
+    await request(installed).get('/finance').expect(200);
+    expect(statuses).toEqual([401, 403, 503]);
+  });
+
   it.each(['admin.enter', 'access.invite.manage', 'finance.read'])('checks live proof after grants on %s', async action => {
     const { get, sessionStore, read } = mounted(action);
     await get().expect(403, { code: 'strong_sign_in_required' });

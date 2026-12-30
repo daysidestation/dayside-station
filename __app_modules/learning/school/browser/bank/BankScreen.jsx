@@ -222,7 +222,7 @@ export default function BankScreen({ learner, bankScopeKey, onExit, idleTimeoutS
                     trend="Priced Gems become Gold on Sunday"
                   />
                 </section>
-                {data.settlement && <section className="school-bank-screen__section" aria-label="Sunday deposit">
+                {Boolean(data.settlement?.projected || data.settlement?.posted) && <section className="school-bank-screen__section" aria-label="Sunday deposit">
                   <h3 className="school-bank-screen__heading">Sunday deposit</h3>
                   <SettlementPreview settlement={data.settlement} />
                 </section>}
