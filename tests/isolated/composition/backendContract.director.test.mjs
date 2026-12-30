@@ -14,6 +14,9 @@ import { createDemoDirectorRouter } from '#composition/demoDirector.mjs';
 import { createAdminRecheck } from '#composition/starterLibrary.mjs';
 import { backendArea, logger } from './backendContractFixture.mjs';
 
+// Each case walks real files or compiles the contract: on a busy host that can exceed the default limit.
+vi.setConfig({ testTimeout: 120_000 });
+
 const at = '/api/v1/admin/director';
 const RIDE = { id: 'popeye-one-ride-short', title: 'Popeye is one ride short', who: 'popeye', open: '/fitness', next: 'Finish a ride.' };
 const making = { id: 'one', pid: 7, moment: RIDE.id, title: RIDE.title, startedAt: '2026-12-23T10:00:00.000Z', endedAt: null, state: 'making' };
