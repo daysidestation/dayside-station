@@ -37,15 +37,17 @@ export class SourceReads {
    * Starts a build. Its `read(source, work, { whole }?)` answers `{value}`, or `{reason}` when
    * there was no answer: `timeout` or `unreachable`. It never throws. `whole`: one read that is
    * many inside, with the time of the build.
+   * `about`: what the log says it is read for. Never a title, nor anything one person's own.
    */
-  begin() {
+  begin(about = {}) {
     const until = this.#clock() + this.#limits.buildMs;
     return async (source, work, { whole = false } = {}) => {
       try {
         return { value: await this.#read(source, until, work, whole) };
       } catch (error) {
-        this.#logger.debug?.('content.query_titles.read_failed', { source, error: error?.message });
-        return { reason: error?.message === LATE ? 'timeout' : 'unreachable' };
+        const reason = error?.message === LATE ? 'timeout' : 'unreachable';
+        this.#logger.debug?.('content.query_titles.read_failed', { source, reason, ...about });
+        return { reason };
       }
     };
   }

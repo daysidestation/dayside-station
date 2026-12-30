@@ -13,13 +13,15 @@ import { arrangeAt } from './arrangeAddress.js';
 import { ArrangeButton } from './DisplayTabs.jsx';
 import { CoverRows, CoverRowsShape, howMany } from './CoverShelf.jsx';
 import { useDisplaysVisit } from './DisplaysProvider.jsx';
+import { FOR_WHOM, isOwnId } from './displaysMemory.js';
+import { useMayArrange } from './useArrange.js';
 import { useDisplayTitles } from './useDisplays.js';
 import { useOpenTitle } from './useOpenTitle.js';
 
 // The next page is asked for this far before the end comes into sight.
 const AHEAD_PX = 800;
 
-const aboutShelf = ({ filledWith, note, total }) => `${[...filledWith, note, howMany(total)].filter(Boolean).join('. ')}.`;
+const aboutShelf = ({ id, filledWith, note, total }) => `${[isOwnId(id) && FOR_WHOM.mine, ...filledWith, note, howMany(total)].filter(Boolean).join('. ')}.`;
 const OneRow = () => <CoverRowsShape rows={1} />;
 
 /** Stands where the next titles will, and asks for them as it comes near. */
@@ -50,7 +52,8 @@ function Opened({ visit, mayArrange, id }) {
   useEffect(() => {
     if (!shelf?.name) return;
     visit.keepName(id, shelf.name);
-    nameEntry?.(shelf.name);
+    // The entry of the page outlasts the person.
+    if (!isOwnId(id)) nameEntry?.(shelf.name);
   }, [id, nameEntry, shelf?.name, visit]);
   return (
     <div className="display-view" data-testid="display-view">
@@ -67,7 +70,7 @@ function Opened({ visit, mayArrange, id }) {
             <h1 className="display-view__title">{name ?? <SkeletonText width="12ch" />}</h1>
             {mayArrange && <ArrangeButton onClick={() => push(...arrangeAt(null, id))} />}
           </div>
-          <p className="display-view__about">{shelf ? aboutShelf(shelf) : <SkeletonText width="24ch" />}</p>
+          <p className="display-view__about">{shelf ? aboutShelf({ ...shelf, id }) : <SkeletonText width="24ch" />}</p>
           <ReadSlot name={name ?? 'this shelf'} outcome={outcome} error={error} placeholder={CoverRowsShape} onRetry={retry} refreshFailed={refreshFailed}>
             {titles && (
               <CoverRows titles={titles} more={hasMore} onTitle={(title, position) => openTitle(title, { display: id, position })} />
@@ -82,8 +85,9 @@ function Opened({ visit, mayArrange, id }) {
 
 /** @param {{display: string}} props - its id */
 export function DisplayView({ display }) {
-  const { visit, mayArrange } = useDisplaysVisit();
-  return <Opened key={`${visit.key} ${visit.person}`} visit={visit} mayArrange={mayArrange ?? visit.mayArrange()} id={display} />;
+  const { visit } = useDisplaysVisit();
+  const may = useMayArrange();
+  return <Opened key={`${visit.key} ${visit.person}`} visit={visit} mayArrange={isOwnId(display) ? may.mine : may.house} id={display} />;
 }
 
 export default DisplayView;

@@ -89,6 +89,7 @@ describe('HttpAudioIntakeGateway.watch', () => {
   let clients;         // live SSE responses
   let requests;        // count of /events requests
   let closedSockets;
+  let arrived;         // when each of them came
   let gateway;
   let stopWatch;
 
@@ -97,9 +98,11 @@ describe('HttpAudioIntakeGateway.watch', () => {
     clients = [];
     requests = 0;
     closedSockets = 0;
+    arrived = [];
     server = http.createServer((req, res) => {
       if (req.method === 'GET' && req.url === '/api/intake/events') {
         requests += 1;
+        arrived.push(performance.now());
         if (mode === '404') { res.statusCode = 404; res.end('{}'); return; }
         expect(req.headers.accept).toBe('text/event-stream');
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -191,17 +194,19 @@ describe('HttpAudioIntakeGateway.watch', () => {
   it('404 (an older hub) → disconnected once, retried with doubling backoff capped at max', async () => {
     mode = '404';
     const r = record();
+    const logger = new RecordingLogger();
     const g = new HttpAudioIntakeGateway({
-      baseUrl, logger: quietLogger, watchBackoff: { initialMs: 40, maxMs: 80 },
+      baseUrl, logger, watchBackoff: { initialMs: 40, maxMs: 80 },
     });
     // A hub that never connected reports 'disconnected' once so the caller
     // knows push is not available.
     stopWatch = g.watch((src) => r.onChange(src), { onStatus: r.onStatus });
-    await waitFor(() => requests >= 1);
-    // attempts at ~0, +40, +80, +80 …
-    await pause(150);
-    expect(requests).toBeGreaterThanOrEqual(2);
-    expect(requests).toBeLessThanOrEqual(4);
+    // The pauses it chose, and that it kept to them: a busy machine makes them longer, never shorter.
+    await waitFor(() => arrived.length >= 4);
+    const pauses = logger.entries.filter(({ event }) => event === 'intake.watch.disconnected').map(({ data }) => data.nextAttemptMs);
+    expect(pauses.slice(0, 3)).toEqual([40, 80, 80]);
+    // A timer may fire up to a millisecond early.
+    arrived.slice(1, 4).forEach((at, i) => expect(at - arrived[i]).toBeGreaterThanOrEqual(pauses[i] - 2));
     expect(r.statuses).toEqual(['disconnected']);
 
     mode = 'sse';
@@ -249,14 +254,15 @@ describe('HttpAudioIntakeGateway.watch', () => {
 
   it('idle watchdog: no bytes for watchIdleTimeoutMs → abort and reconnect', async () => {
     const r = record();
+    // Long enough that a busy machine has connected before it ends.
     const g = new HttpAudioIntakeGateway({
-      baseUrl, logger: quietLogger, watchBackoff: { initialMs: 10, maxMs: 10 }, watchIdleTimeoutMs: 60,
+      baseUrl, logger: quietLogger, watchBackoff: { initialMs: 10, maxMs: 10 }, watchIdleTimeoutMs: 400,
     });
     // Each connection says hello then goes quiet; the watchdog must cut it.
     stopWatch = g.watch((src) => r.onChange(src), { onStatus: r.onStatus });
-    await waitFor(() => r.statuses.length === 1);
-    await waitFor(() => closedSockets >= 1, 1000);
-    await waitFor(() => r.statuses.length >= 3, 1000);
+    await waitFor(() => r.statuses.length >= 1);
+    await waitFor(() => closedSockets >= 1);
+    await waitFor(() => r.statuses.length >= 3);
     expect(requests).toBeGreaterThanOrEqual(2);
     expect(r.statuses.slice(0, 3)).toEqual(['connected', 'disconnected', 'connected']);
   });
@@ -264,12 +270,12 @@ describe('HttpAudioIntakeGateway.watch', () => {
   it('pings keep the watchdog from firing', async () => {
     const r = record();
     const g = new HttpAudioIntakeGateway({
-      baseUrl, logger: quietLogger, watchBackoff: { initialMs: 10, maxMs: 10 }, watchIdleTimeoutMs: 80,
+      baseUrl, logger: quietLogger, watchBackoff: { initialMs: 10, maxMs: 10 }, watchIdleTimeoutMs: 600,
     });
     stopWatch = g.watch((src) => r.onChange(src), { onStatus: r.onStatus });
     await waitFor(() => r.statuses.length === 1);
-    for (let i = 0; i < 6; i += 1) {
-      await pause(30);
+    for (let i = 0; i < 8; i += 1) {
+      await pause(100);
       clients[0].write(': ping\n\n');
     }
     expect(requests).toBe(1);

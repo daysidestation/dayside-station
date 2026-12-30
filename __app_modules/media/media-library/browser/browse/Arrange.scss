@@ -24,7 +24,7 @@
 }
 
 // ---- The tabs ----
-.arrange-tabs, .arrange-displays, .arrange-others { margin: 0; padding: 0; list-style: none; }
+.arrange-tabs, .arrange-displays, .arrange-loose, .arrange-others { margin: 0; padding: 0; list-style: none; }
 .arrange-tab { border-bottom: 1px solid var(--media-line); background: var(--media-ink); }
 .arrange-tab__head { display: flex; align-items: center; gap: 10px; }
 .arrange-tab__open {
@@ -126,6 +126,8 @@
   &[aria-disabled='true'] { color: var(--ds-text-low); cursor: default; opacity: 0.6; }
 }
 .arrange-tab__in > .arrange-act { color: var(--media-text); }
+.arrange-part { margin: 26px 0 2px; color: var(--media-muted); font: 500 0.875rem/1.4 var(--ds-font-family); }
+.arrange-whose { margin: 10px 0 0; }
 .arrange-add-tab { margin-top: 14px; .ds-touch__label { display: inline-flex; align-items: center; gap: 8px; } }
 
 .arrange-field { display: flex; align-items: center; gap: 12px; min-height: 48px; }
@@ -238,6 +240,7 @@
   > label { flex-basis: 100%; color: var(--media-muted); font-size: 0.875rem; }
   > .arrange-input { flex: 1; width: auto; }
 }
+.arrange-for { padding-bottom: 14px; > p { margin: 0; } }
 .arrange-others { border-top: 1px solid var(--media-line); padding-top: 6px; }
 
 // ---- Add titles from ----

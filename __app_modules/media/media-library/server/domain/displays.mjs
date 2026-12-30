@@ -15,6 +15,10 @@
  *   }
  *   tab: { id, name, up, hidden, displays: [display id] }
  *
+ * A person's own displays stand in a file of theirs with the same entries. There an id starts
+ * with `~`, which no id of the household does; a display holds its `lines` itself (or names a
+ * household query); and a tab with a household tab's id says which of their displays stand on it.
+ *
  * Dates are `YYYY-MM-DD` and always come from the caller. The turn is worked out
  * from the date and the title's id, so every screen shows the same titles.
  *
@@ -54,14 +58,20 @@ function uniqueById(list) {
 /** Words that stand where a tab's id does in the addresses of On display. */
 export const NOT_TAB_IDS = Object.freeze(['shelf', 'arrange']);
 
+const HOUSEHOLD_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/;
+const OWN_ID = /^~[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/;
+/** Whether an id is of a person's own display or tab. */
+export const isOwn = (id) => OWN_ID.test(id);
+
 /**
  * The household's file as the other rules need it. It is edited by hand: whatever
  * cannot be used is left out of the display or tab it stands in, and named. One id
  * without a list is a list of one.
  * @param {{tabs?: Array|null, displays?: Array}} file
+ * @param {{own?: boolean}} [of] - `own`: it is a person's own file
  * @returns {{tabs: Object[]|null, displays: Object[], problems: Array<{id: string|null, message: string}>}}
  */
-export function readableDisplays({ tabs = null, displays = [] }) {
+export function readableDisplays({ tabs = null, displays = [] }, { own = false } = {}) {
   const problems = [];
   const word = (value) => (typeof value === 'number' ? String(value) : typeof value === 'string' && value.trim() ? value.trim() : null);
   const one = (kind, read) => {
@@ -70,7 +80,8 @@ export function readableDisplays({ tabs = null, displays = [] }) {
       const id = word(entry?.id);
       const at = id ?? `${kind} ${index + 1}`;
       const say = (message) => { problems.push({ id: at, message }); };
-      if (!id || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/.test(id)) { say('id: letters, numbers, - and _ only'); return []; }
+      const good = own ? isOwn(id) || (kind === 'tab' && HOUSEHOLD_ID.test(id)) : HOUSEHOLD_ID.test(id);
+      if (!id || !good) { say('id: letters, numbers, - and _ only'); return []; }
       if (seen.has(id)) { say(`${kind}: this id is used twice, the first counts`); return []; }
       seen.add(id);
       const text = (key) => {
@@ -93,10 +104,11 @@ export function readableDisplays({ tabs = null, displays = [] }) {
   };
   const display = one('display', ({ entry, id, say, text, ids }) => {
     const query = text('query');
-    if (query === null) { say('query: names no query'); return []; }
+    const lines = own && query === null ? { lines: Array.isArray(entry.lines) ? entry.lines : [] } : {};
+    if (query === null && !own) { say('query: names no query'); return []; }
     const turn = text('turn');
     if (turn !== null && !['never', 'daily', 'weekly'].includes(turn)) say(`turn: "${turn}" is not never, daily or weekly`);
-    return [{ ...entry, id, query, turn, name: text('name') ?? id, note: text('note'), pins: ids('pins'), leaveOut: ids('leaveOut') }];
+    return [{ ...entry, id, query, ...lines, turn, name: text('name') ?? id, note: text('note'), pins: ids('pins'), leaveOut: ids('leaveOut') }];
   });
   const tab = one('tab', ({ entry, id, say, text, ids }) => {
     if (NOT_TAB_IDS.includes(id)) say(`id: "${id}" is a word of the page's own addresses, so choose another`);
@@ -168,6 +180,22 @@ export function tabsUp({ tabs = null, displays, date }) {
     if (held.length) out.push({ id: tab.id, name: tab.name ?? tab.id, displays: held });
   }
   return { tabs: out, problems };
+}
+
+/**
+ * The household's tabs of a date with a person's own displays behind the household's, then the
+ * person's own tabs. One of theirs on a tab that is not among `tabs` stands nowhere now.
+ * @param {{tabs: Object[], own: {tabs: Object[]|null, displays: Object[]}, date: string}} input - `tabs`: of `tabsUp`
+ * @returns {Array<{id: string, name: string, mine?: true, displays: Object[]}>}
+ */
+export function withOwn({ tabs, own, date }) {
+  const up = pageOrder(own.displays, date).displays;
+  const on = (tab) => [...new Set(tab?.displays ?? [])].map((id) => up.find((display) => display.id === id)).filter(Boolean);
+  const entries = own.tabs ?? [];
+  return [
+    ...tabs.map((tab) => ({ ...tab, displays: [...tab.displays, ...on(entries.find(({ id }) => id === tab.id))] })),
+    ...entries.filter(({ id }) => isOwn(id)).map((tab) => ({ id: tab.id, name: tab.name, mine: true, displays: on(tab) })).filter((tab) => tab.displays.length),
+  ];
 }
 
 /**

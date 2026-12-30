@@ -1,5 +1,38 @@
 [
   {
+    "id": "media.own.read",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.media","channel":"http","operation":"GET /api/v1/media/my-display-tabs","variant":"","operationId":"media.media.my.display.tabs.get"},
+      {"surfaceId":"http.media","channel":"http","operation":"HEAD /api/v1/media/my-display-tabs","variant":"","operationId":"media.media.my.display.tabs.head"},
+      {"surfaceId":"http.media","channel":"http","operation":"GET /api/v1/media/my-displays/:id/settings","variant":"","operationId":"media.media.my.displays.id.settings.get"},
+      {"surfaceId":"http.media","channel":"http","operation":"HEAD /api/v1/media/my-displays/:id/settings","variant":"","operationId":"media.media.my.displays.id.settings.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "media",
+    "authority": null
+  },
+  {
+    "id": "media.own.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.media","channel":"http","operation":"PUT /api/v1/media/my-display-tabs","variant":"","operationId":"media.media.my.display.tabs.put"},
+      {"surfaceId":"http.media","channel":"http","operation":"POST /api/v1/media/my-display-tabs/undo","variant":"","operationId":"media.media.my.display.tabs.undo.post"},
+      {"surfaceId":"http.media","channel":"http","operation":"POST /api/v1/media/my-displays","variant":"","operationId":"media.media.my.displays.post"},
+      {"surfaceId":"http.media","channel":"http","operation":"PUT /api/v1/media/my-displays/:id","variant":"","operationId":"media.media.my.displays.id.put"},
+      {"surfaceId":"http.media","channel":"http","operation":"DELETE /api/v1/media/my-displays/:id","variant":"","operationId":"media.media.my.displays.id.delete"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "media",
+    "authority": null
+  },
+  {
     "id": "media.play",
     "resourceType": "media",
     "scope": "household",

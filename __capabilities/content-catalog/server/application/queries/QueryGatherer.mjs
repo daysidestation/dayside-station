@@ -54,10 +54,10 @@ export class QueryGatherer {
     return this.#query(asked, { moment, limit, read: this.#reads.begin(), path: [asked.id] });
   }
 
-  /** The parts of entries that name a source, in their order, in one build. */
-  async readEntries(entries, moment = null) {
-    const read = this.#reads.begin();
-    return Promise.all(entries.map((entry) => this.#source(entry, { moment, read })));
+  /** The parts of entries that name a source, in their order, in one build. `about`: see SourceReads. */
+  async readEntries(entries, { about } = {}) {
+    const read = this.#reads.begin(about);
+    return Promise.all(entries.map((entry) => this.#source(entry, { moment: null, read })));
   }
 
   #saved(name) {
@@ -119,7 +119,7 @@ export class QueryGatherer {
     try {
       return { entry, ...says, ...(await source.find(entry, moment, { limit, read })) };
     } catch (error) {
-      this.#logger.warn?.('content.query.source_failed', { entry: entry.id, kind: entry.kind, error: error?.message });
+      this.#logger.warn?.('content.query.source_failed', { entry: entry.id, kind: entry.kind, error: error?.code ?? error?.name });
       return nothing(entry, { ...says, failed: [failure(entry.kind, null, null, 'unreachable')] });
     }
   }

@@ -1944,6 +1944,9 @@ display: `tab: null` and empty lists, `pending: false`.
   "mayArrange": true }
 ```
 
+`mine: true` marks a tab or display that only this caller has, and `mayArrangeMine` says that they may have some
+(below). Neither is in the answer when the server knows nobody.
+
 `mayArrange`: this caller has `media.write`, asked of the access rules themselves
 (`5_composition/access/mayUse.mjs`), so the page offers Arrange only where a change is
 accepted. True for everyone while access rules are not enforced.
@@ -2019,10 +2022,28 @@ which the page makes its words (`displayLines.js`: "The TV’s Movie menu", "Fil
 a line that brings nothing, and the first three `titles`. A caller with limits gets the count of what they may see;
 `lists` leaves out a list that is hidden from them, and `film-libraries` a library with nothing for them.
 
-**Put on display** (`PutOnDisplay.jsx`) is in the menu of every title, for who has `mayArrange`: search and Catalog rows, tiles, History
+**Only for one person.** A person's own displays and tabs are in their own file,
+`users/<person>/apps/media/displays.yml`, of the same form as the household's, with `displays-front/` and
+`displays-versions/` beside it.
+
+| Part | How |
+|---|---|
+| Whose | The person the session proves (`createSenderOf`), of this household and no guest. No address or body names one. Without such a session, as on a shared screen, there is none, and the answers are the household's alone |
+| Routes | `/my-display-tabs`, `/my-display-tabs/undo`, `/my-displays`, `/my-displays/:id` and `/my-displays/:id/settings`, which take and answer the same as the household's. With nobody signed in 409 `NOBODY_SIGNED_IN`. What a line would bring is asked of `/display-lines` and `/film-libraries` |
+| Permissions | `media.own.read` and `media.own.write`, of a person for their own data. No role has them by default: an administrator gets nobody else's, and under enforcement a member needs a grant for themselves |
+| Ids | Start with `~`, which a household id never does, and say nothing of the name |
+| On a household tab | An entry with that tab's id in the file's `tabs`, holding only their displays: `{ id: films, displays: ["~mine-3fa91"] }`. Nothing else of that tab can be changed there. `GET /my-display-tabs` lists the household's tabs of today, then their own |
+| What fills one | `lines` in the display itself, or `query` with the name of a household query. When the household changes the lines of a query that somebody's display names, the household's display gets a new query and the old one stays |
+| Order | The household's displays first on a tab, and its tabs first in the row. A tab of their own with nothing to show is left out |
+| Tab gone | A display whose household tab is removed, hidden or not up stands nowhere, and its entry stays for when the tab is back |
+| A part that cannot be read | The other is there without it, and `unread` in the answer says which is lacking: `["mine"]`, or `["house"]` also in `GET /my-display-tabs`. A file that could be read since the start counts as it was then, with no `unread`. Where their displays stand on the household's tabs is kept meanwhile. For nobody signed in, and for who has nothing of their own to show, an unreadable household file is an error |
+| Without `media.own.read` | `GET /displays` and `GET /displays/:id` give the household's answer |
+| Logs | The ids of their displays, and that something is somebody's own (`own: true`): no name, title, title id or person. The sources' part of the log (`content.query_titles.*`, `content.caller_check_failed`) and the client's address of a failed call name no title for anybody |
+
+**Put on display** (`PutOnDisplay.jsx`) is in the menu of every title, for who has `mayArrange` or `mayArrangeMine`: search and Catalog rows, tiles, History
 and the item page. It is not offered for what has no cover of its own to stand on a shelf (a collection, playlist, menu or
 library) or for a camera. The sheet lists the displays, a tick on those that hold the title. A tap pins it
-at the front, or leaves it out from now on (`leaveOut`), and the notice says so; a new display can be made with it. The sheet and the
+at the front, or leaves it out from now on (`leaveOut`), and the notice says so; a new display can be made with it, for everyone or only for them. The sheet and the
 notices about changes, with Undo, are the shell's, so they are on every page. A save's own answer sets the tick
 and the revision at once; a list read before the save, or kept from before the sheet opened, never replaces them.
 
@@ -2053,7 +2074,9 @@ the display already, however far on, cannot be added again (`has`). Titles added
 - **Lines** are written into the display's query, whose text before goes to
   `content/lists/queries/versions/`. That is done only when the query is called `display-…`, no other
   display uses it, in this household or another, and no file under `content/lists/` or of a person's queries
-  names it. Otherwise the display gets a query of its own, `display-<id>`.
+  names it. Otherwise the display gets a query of its own, `display-<id>`. The displays file of another
+  household or a person that cannot be read now counts as it was when it last could; when it never could since the
+  start, the display gets a query of its own once (`display-<id>-2`) and keeps to that. Both are logged.
 - **Two files.** The query is written first. When `displays.yml` then cannot be, the query is put back
   and the change is refused whole. An undo does the same.
 - **Content limits.** A caller with limits is not told of a tab or display with nothing for
@@ -2097,22 +2120,25 @@ come from the server. A cover opens the title's page and never plays.
 | Covers (`CoverShelf.jsx`, `shelfFit.js`) | Whole, in one of three frames (2:3, 1:1, 16:9) by `art.shape`; without one, the frame most of its shelf has. No picture is measured. One height a shelf: as many covers as come nearest the usual height, then the height that fills the row. With too few for that, up to 1.3 times the usual height. A second row is no higher than the first, and may stay short |
 | Shelves on a page | The first is large, the second full. From 1080 px of page: then two side by side and one full, in turn; one too short for a full row stands beside the next |
 | Tabs (`DisplayTabs.jsx`) | A tab list for keyboard and screen reader; arrow keys open a tab. A switch replaces the address, so Back leaves the page. The row stays at the top; on a phone it takes the place of the name. With one tab there is no row |
-| Remembered on the device (`displaysMemory.js`, `media.displays`) | For one person: whether anything was on display, the tabs' ids, the tab last open today, and the frames on each tab. No title |
+| Remembered on the device (`displaysMemory.js`, `media.displays`) | For one person: whether anything was on display, what they may arrange, the tabs' ids, the tab last open today, and the frames on each tab. No title or name. The name of somebody's own display or tab is not kept with the page's history either |
+| Another person signs in | What was somebody's own goes at once. When a tab of theirs was open, the first tab opens |
 | Answers | In memory only, each under the key of the person it was given to (a fragment on the address, which a browser does not send), so another person's is never shown |
 | Waiting | The shape is drawn from the frames this tab had last time with the same measures, so nothing moves. Known shelves stay during a refresh (every 30 minutes) |
 | `pending` | Loading. Asked again after 1, 2, 4, 8, 15 and 30 s while the page is in sight; then failed, with Retry (`useAskAgain.js`) |
 | 404 or 501 (an older server) | Nothing on display: no menu entry, no Arrange from memory, and the page says so |
-| Menu entry | There while something is on display, and always for who may arrange, so removing the last tab locks nobody out |
+| Menu entry | There while something is on display, and always for who may arrange the household's or their own, so removing the last tab locks nobody out |
 | Order of reading (`useDisplays.js`) | The open tab and the covers within 200 px of the screen; then the other tabs' answers one by one; then, when the browser is idle and not told to save data, the covers of their first shelves. A tab someone points at goes first |
 | An opened shelf | 60 titles at a time, 800 px before the end. A last row that is not full waits for the next page. After `ORDER_CHANGED` it starts again from the first page. Back finds every page it had |
 
 **Arrange** (`browser/browse/ArrangeView.jsx`, address `?view=arrange&tab=&display=`). Opened by the pencil at the end
-of the row of tabs or beside an opened shelf's name, for who may (`mayArrange`).
+of the row of tabs or beside an opened shelf's name, for who may (`mayArrange`, or `mayArrangeMine` for their own).
 
 | Part | How |
 |---|---|
 | Tabs (`ArrangeTabs.jsx`) | All of them, hidden and out of date too, one open in its place. Which one is in the address (`arrangeAddress.js`) |
 | Who may not arrange | Sees On display at this address, without a control. While that is not known nothing can be pressed but Back |
+| For everyone, Only for me | Chosen when a display or tab is made, and not changed later. Offered only to who may do both; who may have only their own sees no control for the household's |
+| Their own (`useArrangeSides`) | Two lists, each with its own `revision`, changes and undo, drawn as one: theirs under "Only for me" on each tab, their tabs behind the household's, and at the end "Not on a tab now". A row moves only within its own list. When one cannot be read, the other can still be arranged, and a line with Retry says which it is; the same in Put on display |
 | One display (`DisplaySettings.jsx`) | Beside the list from 768 px, the first of the open tab when none is chosen; on a phone a page of its own, whose Back is the list with its tab open, also when it was opened by its address. The shelf as it looks now, then name, what fills it, how often it changes, rows, dates, tabs and titles. Only what differs is sent |
 | Titles | The first 6, then all, up to 1000. Pinned ones first. The order by hand is the order of the pins and nothing else: a pinned title moves among them; one that is not has "Pin to the front", and dragging it pins it alone. One taken out goes to `leaveOut`; put back, it is pinned when nothing else holds it |
 | Order | Move up and Move down everywhere; from 768 px also grips to drag, by pointer or with space and the arrow keys (`ArrangeOrder.jsx`) |
@@ -2126,12 +2152,12 @@ of the row of tabs or beside an opened shelf's name, for who may (`mayArrange`).
 Client log events: `displays.shown`, `displays.tab-picked`, `displays.shelf-opened`,
 `displays.title-opened`, `displays.order-changed` (info), `displays.load-failed` (warn).
 
-**Verified by:** `browser/browse/{shelfFit,CoverShelf,DisplaysView,DisplaysProvider,ArrangeView}.test.*`,
-`tests/isolated/e2e/browser-platform/{media-displays,media-arrange}.runtime.test.mjs`,
+**Verified by:** `browser/browse/{shelfFit,CoverShelf,DisplaysView,DisplaysProvider,ArrangeView,ArrangeMine}.test.*`,
+`tests/isolated/e2e/browser-platform/{media-displays,media-arrange,media-own-displays}.runtime.test.mjs`,
 `__app_modules/media/media-library/server/domain/displays.test.mjs`,
 `__app_modules/media/media-library/server/application/DisplaysService.test.mjs`,
 `__app_modules/media/media-library/server/adapters/persistence/YamlDisplaysDatastore.test.mjs`,
-`__app_modules/media/media-library/server/api/mediaHouse.displays.test.mjs`,
+`__app_modules/media/media-library/server/api/mediaHouse.{displays,mine}.test.mjs`,
 `__capabilities/content-catalog/server/application/QueryTitlesService.test.mjs`,
 `__capabilities/content-catalog/server/composition/installation.queryTitles.test.mjs`,
 `__capabilities/content-catalog/server/adapters/RegistryContentCatalogGateway.readList.test.mjs`,

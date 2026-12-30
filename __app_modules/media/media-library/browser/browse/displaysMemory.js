@@ -11,7 +11,15 @@ import { browserPreference } from '../../../../../frontend/src/lib/browserPrefer
 
 const BASE = 'api/v1/media/displays';
 export const PAGE_SIZE = 60;
-const ARRANGE = 'api/v1/media/display-tabs';
+/** Where the household's arrangement is read and changed, and where a person's own is. */
+const HOUSE = Object.freeze({ tabs: 'api/v1/media/display-tabs', displays: BASE });
+const OWN = Object.freeze({ tabs: 'api/v1/media/my-display-tabs', displays: 'api/v1/media/my-displays' });
+/** What the two is called where it is chosen. */
+export const FOR_WHOM = Object.freeze({ house: 'For everyone', mine: 'Only for me' });
+/** What the displays of each are called when they could not be read. */
+export const DISPLAYS_OF = Object.freeze({ house: 'the displays for everyone', mine: 'the displays only for you' });
+/** Whether an id is of somebody's own display or tab: a household's never starts so. */
+export const isOwnId = (id) => String(id ?? '').startsWith('~');
 /** The `person` of whoever is not signed in: the next one may be somebody else. */
 export const NOBODY = JSON.stringify([null, null]);
 /** The pauses before asking again while an answer is `pending`; after the last one it counts as failed. */
@@ -58,19 +66,24 @@ export function displaysVisit(person, key = '') {
     const next = JSON.stringify({ ...was, ...change, person });
     if (next !== JSON.stringify(was)) stored.write(next);
   };
-  return {
+  /** What Arrange reads of one of the two; `at` is where it saves. */
+  const arranged = (at) => ({
+    at,
+    /** Every tab and display, to arrange them. */
+    arrangePath: own(at.tabs),
+    /** The same, each display with whether it holds this title. */
+    holdingPath: (title) => own(`${at.tabs}?title=${encodeURIComponent(title)}`),
+    /** One display to arrange, with its first `take` titles. */
+    settingsPath: (id, take = PAGE_SIZE) => own(`${at.displays}/${encodeURIComponent(id)}/settings?take=${take}`),
+    /** The same with only the first title, and in `has` whether each of these ids is on it: the server knows its whole order. */
+    hasPath: (id, ids) => own(`${at.displays}/${encodeURIComponent(id)}/settings?take=1&has=${encodeURIComponent(JSON.stringify(ids))}`),
+  });
+  const visit = {
     key,
     person,
     tabPath: (tab) => own(displaysPath(tab)),
     titlesPath: (id, page) => own(displayPath(id, page)),
-    /** Every tab and display, to arrange them. */
-    arrangePath: own(ARRANGE),
-    /** The same, each display with whether it holds this title. */
-    holdingPath: (title) => own(`${ARRANGE}?title=${encodeURIComponent(title)}`),
-    /** One display to arrange, with its first `take` titles. */
-    settingsPath: (id, take = PAGE_SIZE) => own(`${BASE}/${encodeURIComponent(id)}/settings?take=${take}`),
-    /** The same with only the first title, and in `has` whether each of these ids is on it: the server knows its whole order. */
-    hasPath: (id, ids) => own(`${BASE}/${encodeURIComponent(id)}/settings?take=1&has=${encodeURIComponent(JSON.stringify(ids))}`),
+    ...arranged(HOUSE),
     /** What lines would bring to a display, before they are added. */
     linesPath: (lines) => own(`api/v1/media/display-lines?lines=${encodeURIComponent(JSON.stringify(lines))}`),
     /** The libraries films can be chosen from by rule. */
@@ -82,6 +95,9 @@ export function displaysVisit(person, key = '') {
     /** Whether they might arrange it: the entry has its place from the first paint. */
     mayArrange: () => read().mayArrange === true,
     keepMayArrange: (mayArrange) => keep({ mayArrange }),
+    /** The same of displays only for them. */
+    mayArrangeMine: () => read().mayArrangeMine === true,
+    keepMayArrangeMine: (mayArrangeMine) => keep({ mayArrangeMine }),
     tab: (now) => { const { tab, day } = read(); return typeof tab === 'string' && day === localDay(now) ? tab : null; },
     keepTab: (tab, now) => keep({ tab, day: localDay(now) }),
     /** How many tabs there were. */
@@ -94,4 +110,6 @@ export function displaysVisit(person, key = '') {
       keep({ tabs, shapes: Object.fromEntries(tabs.filter((id) => all[id]).map((id) => [id, all[id]])) });
     },
   };
+  /** The same visit, to arrange this person's own displays. */
+  return { ...visit, mine: { ...visit, ...arranged(OWN) } };
 }

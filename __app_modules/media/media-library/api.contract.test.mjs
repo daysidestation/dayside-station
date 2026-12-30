@@ -4,8 +4,12 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { InfrastructureError } from '#system/utils/errors/InfrastructureError.mjs';
+import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
+import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { personalBinding } from '#composition/access/personalDispatch.mjs';
+import { policyForHttp } from '#composition/access/routerPolicies.mjs';
 import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mjs';
 import { createIntakeRouter } from './server/api/intake.mjs';
 import { createMediaHouseRouter } from './server/api/mediaHouse.mjs';
@@ -200,7 +204,7 @@ it('reconciles Media routes and checks mounted queue, filter worker, media sourc
   expect(validateApiPayload(operation.requestBody.content['application/json'].schema, { items: 'bad' }, compiled.openApi)).not.toEqual([]);
   expect(validateApiPayload(operation.responses['200'].content['application/json'].schema, { added: [] }, compiled.openApi)).not.toEqual([]);
   const mediaPermissions = compiled.permissions.filter(p => p.operations.some(op => op.owner === '__app_modules/media/media-library' || op.operationId.startsWith('media.')));
-  expect(mediaPermissions).toHaveLength(10);
+  expect(mediaPermissions).toHaveLength(12);
   expect(mediaPermissions.filter(p => p.defaultRoles.length).map(p => p.id).sort()).toEqual(['content-filter.read', 'content-filter.write',
     'local.read', 'local.write', 'media-source.write', 'media.read', 'media.write', 'provenance.read', 'track.read']);
   expect(compiled.permissions.find(p => p.id === 'stream.read').sharedWith).toEqual(['__app_modules/media/media-library']);
@@ -345,6 +349,78 @@ it('lets a person arrange what is on display only with media.write, as declared'
     arrangement.saveDisplay.mockRejectedValueOnce(Object.assign(new Error('refused'), { code, details }));
     f.valid('put', route(winter), await f.as('member').put(winter).send({ revision: 'h7', name: 'New' }).expect(status));
   }
+});
+
+describe('a person\'s own displays', () => {
+  const when = { up: null, now: true, until: null, from: null };
+  const all = { date: '2026-01-01', pending: false, revision: 'h7', tabs: [{ id: 'main', name: 'Main', hidden: false, ...when, displays: ['~mine-1'] }, { id: '~mine-2', name: 'Mine', mine: true, hidden: false, ...when, displays: [] }],
+    displays: [{ id: '~mine-1', name: 'To watch', ...when, total: 0, titles: [] }] };
+  const one = { date: '2026-01-01', id: '~mine-1', pending: false, revision: 'h7', name: 'To watch', note: null, ...when, turn: 'never', rows: 1, tabs: ['main'], lines: [], pins: [], leaveOut: [], total: 0, titles: [] };
+  const service = () => ({ arrangement: vi.fn(async () => all), display: vi.fn(async () => one), saveTabs: vi.fn(async () => all), undo: vi.fn(async () => all),
+    makeDisplay: vi.fn(async () => ({ ...one, empty: [] })), saveDisplay: vi.fn(async () => ({ ...one, empty: [] })), removeDisplay: vi.fn(async () => all) });
+  const base = '/api/v1/media/', tabs = base + 'my-display-tabs', at = base + 'my-displays';
+  const requests = [['media.own.read', 'get', tabs], ['media.own.read', 'get', at + '/~mine-1/settings'], ['media.own.write', 'put', tabs, { revision: 'h7', tabs: [{ name: 'Mine' }] }],
+    ['media.own.write', 'post', tabs + '/undo', { revision: 'h7' }], ['media.own.write', 'post', at, { revision: 'h7', name: 'To watch' }],
+    ['media.own.write', 'put', at + '/~mine-1', { revision: 'h7', name: 'Later' }], ['media.own.write', 'delete', at + '/~mine-1?revision=h7']];
+  const status = path => (path === at ? 201 : 200);
+  const mount = ownArrangement => app => {
+    const router = createMediaHouseRouter({ ownArrangement, personOf: req => req.user?.sub ?? null, householdExists: id => id === 'home', logger: quiet });
+    const only = express.Router();
+    only.stack = router.stack.filter(layer => !layer.route || layer.route.path.startsWith('/my-display'));
+    app.use('/api/v1/media', only);
+  };
+  const whose = own => Object.values(own).flatMap(spy => spy.mock.calls.map(([{ person }]) => person));
+
+  it('under Enforce: their own, with the permission; nobody else\'s, whatever is sent, and no administrator by role alone', async () => {
+    const own = service();
+    const f = await routerFixture({ owner, partial: true, count: 9, owned: row => row.operation.includes(' ' + base + 'my-display'), mount: mount(own) });
+    await refuses(f, requests, Object.values(own).map(execute => ({ execute })));
+    const route = path => path.replace('~mine-1', '{id}').replace(/\?.*/, '');
+    for (const [action, method, path, body] of requests) {
+      await f.as('admin')[method](path).send(body).expect(403);
+      await f.as('owner')[method](path).send(body).expect(403);
+      f.grant(action);
+      f.valid(method, route(path), await f.as('member')[method](path).send(body).expect(status(path)), body);
+      const named = path + (path.includes('?') ? '&' : '?');
+      for (const field of ['userId', 'personId', 'user']) await f.as('member')[method](named + field + '=other').send(body).expect(403);
+      if (body) await f.as('member')[method](path).send({ ...body, userId: 'other' }).expect(403);
+    }
+    expect(new Set(whose(own))).toEqual(new Set(['member']));
+  });
+
+  it('under Warn: a plain sign-in is enough, and nobody signed in is told so', async () => {
+    const own = service();
+    const catalog = new ActionCatalog([]);
+    const { result } = await captureExpressAssembly({ Router: express.Router, catalog,
+      policyRuntime: () => ({ runtime: { catalog }, primary: 'home', enforce: false }),
+      assemble() {
+        const app = express();
+        app.use(express.json());
+        app.use((req, _res, next) => { req.householdId = 'home'; if (req.get('X-Person')) req.user = { sub: req.get('X-Person'), roles: req.get('X-Person') === 'adult-a' ? ['admin'] : [] }; next(); });
+        mount(own)(app);
+        return app;
+      } });
+    for (const [, method, path, body] of requests) {
+      expect((await request(result)[method](path).send(body).expect(409)).body.code).toBe('NOBODY_SIGNED_IN');
+      await request(result)[method](path).set('X-Person', 'child-a').send(body).expect(status(path));
+      // Another member named in the request changes nothing: it is still the caller's own.
+      await request(result)[method](path + (path.includes('?') ? '&' : '?') + 'person=child-a').set('X-Person', 'adult-a').send({ ...body, person: 'child-a' }).expect(status(path));
+    }
+    expect(whose(own).filter((_, i) => i % 2 === 0)).toEqual(requests.map(() => 'child-a'));
+    expect(whose(own).filter((_, i) => i % 2 === 1)).toEqual(requests.map(() => 'adult-a'));
+  });
+
+  it('binds these routes to the session\'s person, and no other route of media', () => {
+    const bind = (method, path) => personalBinding(base + path, policyForHttp(method, base + path));
+    for (const [method, path] of [['GET', 'my-display-tabs'], ['PUT', 'my-display-tabs'], ['POST', 'my-display-tabs/undo'], ['POST', 'my-displays'], ['GET', 'my-displays/:id/settings'], ['PUT', 'my-displays/:id'], ['DELETE', 'my-displays/:id']]) {
+      expect(bind(method, path)({ user: { sub: 'adult-a' }, params: { id: 'x', userId: 'other' }, query: { person: 'other' }, body: { userId: 'other' } }), path).toBe('adult-a');
+      expect(policyForHttp(method, base + path).id).toBe(method === 'GET' ? 'media.own.read' : 'media.own.write');
+    }
+    for (const [method, path] of [['GET', 'displays'], ['GET', 'displays/:id'], ['GET', 'display-tabs'], ['PUT', 'display-tabs'], ['POST', 'display-tabs/undo'], ['POST', 'displays'], ['PUT', 'displays/:id'], ['GET', 'queue'], ['GET', 'config']]) {
+      expect(bind(method, path), path).toBe(false);
+      expect(policyForHttp(method, base + path)).toMatchObject({ id: method === 'GET' ? 'media.read' : 'media.write', scope: 'household' });
+    }
+  });
 });
 
 it('lets a person follow a phone’s sound without letting them move or stop it', async () => {

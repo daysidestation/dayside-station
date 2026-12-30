@@ -9,6 +9,7 @@ import Skeleton, { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { sizedPlexImage } from '@/lib/plexImage.js';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { PlainButton } from '../shared/PlainButton.jsx';
+import { FOR_WHOM } from './displaysMemory.js';
 import { artUrlOf } from './artShape.js';
 import { RATIO, fitRows, fitShelf, framesOf, layShelves, sizesFor } from './shelfFit.js';
 import './Displays.scss';
@@ -125,8 +126,8 @@ export function SmallCover({ title, frame = framesOf([title])[0] }) {
 }
 
 export const howMany = (total) => `${total} title${total === 1 ? '' : 's'}`;
-/** What stands beside a shelf's name: its note and how many titles it holds. */
-export const shelfFacts = ({ note, total }) => [note, howMany(total)].filter(Boolean).join(' · ');
+/** What stands beside a shelf's name: whether only this person has it, its note and how many titles it holds. */
+export const shelfFacts = ({ mine, note, total }) => [mine && FOR_WHOM.mine, note, howMany(total)].filter(Boolean).join(' · ');
 
 /** The pictures a tab opens with: those of its first shelf, as they are drawn on a page this wide. */
 export function coversAtOnce(shelves, width) {

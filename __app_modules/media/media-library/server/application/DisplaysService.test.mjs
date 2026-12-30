@@ -287,7 +287,7 @@ describe('building', () => {
       queries: { qa: answer(films(1, 1)), qb: answer(films(2, 2)), qc: answer(films(3, 3)) },
     });
     await home.service.warm();
-    expect(home.catalog.titlesOf.mock.calls).toEqual([['qb'], ['qa']]);
+    expect(home.catalog.titlesOf.mock.calls).toEqual([['qb', { display: 'b' }], ['qa', { display: 'a' }]]);
     await home.service.page({ tab: 't2' });
     expect(home.catalog.titlesOf).toHaveBeenCalledTimes(2);
   });

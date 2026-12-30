@@ -87,6 +87,15 @@ describe('DaysideAPI failures', () => {
     expect((await failure()).message.length).toBeLessThan(400);
   });
 
+  it('logs the address without its query, which can say what somebody was looking at', async () => {
+    fetchMock.mockResolvedValue(response({ status: 400, body: '{"error":"no"}' }));
+    await DaysideAPI('api/v1/media/some?title=plex:1#3').catch(() => {});
+    fetchMock.mockResolvedValue(response({ status: 200, body: 'no JSON' }));
+    await DaysideAPI('api/v1/media/some?title=plex:1#3').catch(() => {});
+    const said = (level, event) => logger[level].mock.calls.findLast(([name]) => name === event)[1].path;
+    expect([said('error', 'api.response.error'), said('warn', 'api.response.unreadable')]).toEqual(Array(2).fill('api/v1/media/some'));
+  });
+
   it('refuses invalid request bodies before fetch without claiming a transient failure', async () => {
     const data = { value: 1n };
     const error = await DaysideAPI('api/v1/example', data, 'POST').catch(err => err);
