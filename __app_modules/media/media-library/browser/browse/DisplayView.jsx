@@ -42,7 +42,7 @@ function MoreTitles({ more, onNear }) {
   );
 }
 
-function Opened({ visit, id }) {
+function Opened({ visit, mayArrange, id }) {
   const { pop, push, backDestination, nameEntry, goToArea } = useNav();
   const { shelf, titles, outcome, gone, refreshFailed, retry, hasMore, more, loadMore } = useDisplayTitles(visit, id);
   const openTitle = useOpenTitle();
@@ -65,7 +65,7 @@ function Opened({ visit, id }) {
         <>
           <div className="display-view__head">
             <h1 className="display-view__title">{name ?? <SkeletonText width="12ch" />}</h1>
-            {visit.mayArrange() && <ArrangeButton onClick={() => push(...arrangeAt(null, id))} />}
+            {mayArrange && <ArrangeButton onClick={() => push(...arrangeAt(null, id))} />}
           </div>
           <p className="display-view__about">{shelf ? aboutShelf(shelf) : <SkeletonText width="24ch" />}</p>
           <DataSlot name={name ?? 'this shelf'} outcome={outcome} placeholder={CoverRowsShape} onRetry={retry} refreshFailed={refreshFailed}>
@@ -82,8 +82,8 @@ function Opened({ visit, id }) {
 
 /** @param {{display: string}} props - its id */
 export function DisplayView({ display }) {
-  const { visit } = useDisplaysVisit();
-  return <Opened key={`${visit.key} ${visit.person}`} visit={visit} id={display} />;
+  const { visit, mayArrange } = useDisplaysVisit();
+  return <Opened key={`${visit.key} ${visit.person}`} visit={visit} mayArrange={mayArrange ?? visit.mayArrange()} id={display} />;
 }
 
 export default DisplayView;

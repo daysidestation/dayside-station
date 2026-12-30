@@ -18,6 +18,9 @@ function Problem({ problem, waiting, onRetry, onDrop }) {
   );
 }
 
+/** What was done; after an undo also what the next one undoes. */
+const wordsOf = ({ say, undone, next }) => (undone ? `Undone: ${say}.${next ? ` Before that: ${next.say}.` : ''}` : say);
+
 export function ArrangeNotices({ visit }) {
   const { edits, problem, done, undo, retry, drop, dismiss } = useArranging(visit);
   useUnsavedWarning(edits.length > 0);
@@ -25,8 +28,8 @@ export function ArrangeNotices({ visit }) {
     <ToastRegion label="Changes to what is on display">
       {problem && <Problem problem={problem} waiting={edits.length - 1} onRetry={retry} onDrop={drop} />}
       {done && (
-        <Toast tone="success" message={done.say}>
-          {done.revision && <Button variant="plain" density="compact" onClick={undo}>Undo</Button>}
+        <Toast tone="success" message={wordsOf(done)}>
+          {done.next && <Button variant="plain" density="compact" aria-label={`Undo: ${done.next.say}`} onClick={undo}>Undo</Button>}
           <Button variant="plain" density="compact" aria-label="Close this notice" onClick={dismiss}><UiIcon name="close" /></Button>
         </Toast>
       )}

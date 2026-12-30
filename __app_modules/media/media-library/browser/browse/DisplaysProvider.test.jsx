@@ -59,12 +59,14 @@ describe('the menu entry', () => {
   it('goes, and is not remembered, when the server has no On display (an older version put back)', async () => {
     for (const status of [404, 501]) {
       displaysVisit(JSON.stringify(['ada', null])).keepOn(true);
+      displaysVisit(JSON.stringify(['ada', null])).keepMayArrange(true);
       resetApiResourceCache();
       api.mockRejectedValue(Object.assign(new Error('no'), { status }));
       const { unmount } = render(home());
       expect(screen.getByRole('status')).toHaveTextContent('true');
       await says('false');
       expect(displaysVisit(JSON.stringify(['ada', null])).on()).toBe(false);
+      expect(displaysVisit(JSON.stringify(['ada', null])).mayArrange()).toBe(false);
       unmount();
     }
   });

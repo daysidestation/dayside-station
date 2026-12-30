@@ -48,7 +48,7 @@ function Page({ tab: addressed }) {
   useEffect(() => { if (outcome === 'failed') mediaLog.displaysFailed({ tab: asked }); }, [asked, outcome]);
 
   // Known from the last visit, so the row of tabs keeps its width when the answer comes.
-  const mayArrange = page?.mayArrange ?? visit.mayArrange();
+  const mayArrange = page ? page.mayArrange === true : visit.mayArrange();
   const arrange = mayArrange ? () => push(...arrangeAt(page?.tab)) : null;
 
   const panel = useRef(null);

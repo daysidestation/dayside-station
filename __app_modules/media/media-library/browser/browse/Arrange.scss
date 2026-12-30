@@ -190,7 +190,8 @@
 
 .arrange-titles {
   min-width: 0;
-  h3 { margin: 0 0 4px; color: var(--media-muted); font-size: 0.875rem; font-weight: 400; }
+  h3 { margin: 0 0 4px; font-size: 1rem; font-weight: 500; }
+  h3 + p { margin: 0 0 4px; }
   ul { margin: 0; padding: 0; list-style: none; }
   ul ~ h3 { margin-top: 24px; }
 }

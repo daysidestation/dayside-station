@@ -140,8 +140,8 @@ describe('reading', () => {
     expect(mixed).toMatchObject({
       pending: false, name: 'Mixed', note: null, up: null, now: true, turn: 'never', rows: 1, tabs: ['main'], pins: ['films:901', 'films:101'], total: 4,
       lines: [
-        { line: { type: 'list', id: 'films:shared' }, words: 'Everything in the chosen lists', names: ['Title shared'], count: 3 },
-        { line: { type: 'list', id: 'films:grown' }, words: 'Everything in the chosen lists', names: ['Title grown'], count: 2 },
+        { line: { type: 'list', id: 'films:shared' }, lists: [{ title: 'Title shared', type: 'movie' }], count: 3 },
+        { line: { type: 'list', id: 'films:grown' }, lists: [{ title: 'Title grown', type: 'movie' }], count: 2 },
       ],
     });
     expect(names(mixed.leaveOut)).toEqual(['films:902', 'films:103']);
@@ -355,6 +355,18 @@ describe('undo', () => {
     writeFileSync(join(media(), 'displays.yml'), `${text()}# more\n`);
     expect((await call('post', '/display-tabs/undo', { revision: gone.body.revision })).body.code).toBe('ARRANGEMENT_CHANGED');
     expect(text()).toContain('# more');
+  });
+
+  it('step after step, also through an arrangement that was there more than once', async () => {
+    const { revision, tabs } = await arrangement();
+    const ids = tabs.map(({ id }) => ({ id }));
+    const turned = [ids[1], ids[0], ...ids.slice(2)];
+    const said = [revision];
+    for (const next of [turned, ids, turned]) said.push((await call('put', '/display-tabs', { revision: said.at(-1), tabs: next })).body.revision);
+    expect(said).toEqual([revision, said[1], revision, said[1]]);
+    for (const after of [said[3], said[2], said[1]]) expect((await call('post', '/display-tabs/undo', { revision: after })).status).toBe(200);
+    expect(text()).toBe(FILE);
+    expect((await call('post', '/display-tabs/undo', { revision })).body.code).toBe('NOTHING_TO_UNDO');
   });
 });
 

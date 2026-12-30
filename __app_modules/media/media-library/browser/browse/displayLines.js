@@ -1,0 +1,30 @@
+// browse/displayLines.js
+// What fills a display, line by line, in words. Pure.
+import { kindLabel } from '../../../../../__capabilities/content-catalog/browser/kind-labels.mjs';
+import { howMany } from './CoverShelf.jsx';
+
+const andList = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words.join(''));
+
+const YEAR = 365;
+const spanOf = (days) => (days % YEAR ? `${days} day${days === 1 ? '' : 's'}` : days === YEAR ? 'a year' : `${days / YEAR} years`);
+const ruleOf = ({ newest, notPlayedFor, ratings }) => [newest ? `newest ${newest}` : notPlayedFor ? `not seen for ${spanOf(notPlayedFor)}` : 'all', ratings?.length ? andList(ratings) : null].filter(Boolean).join(', ');
+
+const GONE = 'A list no longer in the library';
+const nameOf = ({ title }) => title ?? GONE;
+
+/** What a line is called, and its kind where the name does not say it. */
+function named({ line, lists }) {
+  if (line.type === 'titles') return ['Chosen titles'];
+  if (line.type === 'films') return [`Films by rule: ${ruleOf(line)}`];
+  if (line.type === 'newest') return [`Newest of ${lists.map(nameOf).join(', ')}`];
+  if (line.type !== 'list') return ['A line this page cannot show'];
+  if (lists.length === 1 && lists[0].type === 'menu' && lists[0].title) return [`The TV’s ${lists[0].title} menu`];
+  const [first] = lists;
+  return [lists.map(nameOf).join(', ') || GONE, first?.title ? kindLabel({ type: first.type }) ?? 'List' : null];
+}
+
+/** @returns {{name: string, facts: string}} of a line of a display's settings; `count` null: it could not be read */
+export function lineWords({ line, lists, count }) {
+  const [name, kind = null] = named({ line, lists });
+  return { name, facts: [kind, count === null ? null : count ? howMany(count) : 'Nothing found'].filter(Boolean).join(' · ') };
+}

@@ -31,12 +31,25 @@ export function NameField({ label, value, onSave }) {
   const leaving = useRef(save);
   useEffect(() => { leaving.current = save; });
   useEffect(() => () => leaving.current(), []);
+  // The app goes to the background, or the window closes.
+  useEffect(() => {
+    const hidden = () => { if (document.visibilityState === 'hidden') leaving.current(); };
+    const closing = () => leaving.current();
+    document.addEventListener('visibilitychange', hidden);
+    window.addEventListener('pagehide', closing);
+    return () => { document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', closing); };
+  }, []);
+  const onKeyDown = (event) => {
+    // The Enter or Escape of an input method is about a word not finished yet. Safari says 229 for it.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Enter') save();
+    else if (event.key === 'Escape' && typed !== null) { event.stopPropagation(); setTyped(null); }
+  };
   const none = typed !== null && !name;
   return (
     <Field label={label} htmlFor={id}>
       <input id={id} className="arrange-input" type="text" autoComplete="off" maxLength={NAME_MAX} value={typed ?? value} aria-invalid={none || undefined}
-        aria-describedby={none ? `${id}-why` : undefined} onChange={(event) => setTyped(event.target.value)} onBlur={save}
-        onKeyDown={(event) => { if (event.key === 'Enter') save(); else if (event.key === 'Escape' && typed !== null) { event.stopPropagation(); setTyped(null); } }} />
+        aria-describedby={none ? `${id}-why` : undefined} onChange={(event) => setTyped(event.target.value)} onBlur={save} onKeyDown={onKeyDown} />
       {none && <span id={`${id}-why`} className="arrange-field__why">It needs a name</span>}
     </Field>
   );

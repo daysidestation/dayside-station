@@ -40,7 +40,7 @@ describe('the tabs', () => {
     expect(selected()).toHaveTextContent('One');
     expect(screen.getByRole('tabpanel', { name: 'One' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'On display' })).toBeInTheDocument();
-    expect(nav.nameEntry).toHaveBeenCalledWith('One');
+    await waitFor(() => expect(nav.nameEntry).toHaveBeenCalledWith('One'));
   });
 
   it('a switch replaces the address, by pointer or arrow key, and the row stays while the tab loads', async () => {
@@ -180,6 +180,14 @@ describe('the way to Arrange', () => {
       expect(offered()).toBeNull();
       unmount();
     }
+  });
+
+  it('is not there from memory with an older server, which has no On display', async () => {
+    displaysVisit('ada').keepMayArrange(true);
+    api.mockRejectedValue(Object.assign(new Error('no'), { status: 404 }));
+    render(inHome(<DisplaysView />));
+    await screen.findByTestId('displays-empty');
+    expect([offered(), screen.queryByRole('button', { name: 'Arrange what is on display' })]).toEqual([null, null]);
   });
 
   it('with nothing on display it is where the first thing is put up', async () => {

@@ -11,8 +11,9 @@ import { ChoiceField, Field, NameField, ShownField } from './ArrangeFields.jsx';
 import { OrderList, OrderRow } from './ArrangeOrder.jsx';
 import { RowMenu } from './ArrangeTabs.jsx';
 import { RATIO, framesOf } from './shelfFit.js';
-import { CoverRowsShape, OneShelf, coverUrl, howMany, underTitle } from './CoverShelf.jsx';
+import { CoverRowsShape, OneShelf, coverUrl, underTitle } from './CoverShelf.jsx';
 import { isUnnamed, leaveOut, moveTitle, pinTitle, putBack, putOn, renameDisplay, setRows, setTurn, showDisplay, takeLine, takeOff, unpinTitle } from './arrangeEdits.js';
+import { lineWords } from './displayLines.js';
 import { MOST_TITLES, useDisplaySettings } from './useArrange.js';
 import { useOpenTitle } from './useOpenTitle.js';
 
@@ -20,18 +21,16 @@ const FIRST = 6;
 const COVER_H = 44;
 const TURNS = [['never', 'Never'], ['daily', 'Every day'], ['weekly', 'Every Monday']];
 
-const lineFacts = ({ words, names, count }) => [names.length ? words : null, count === null ? null : count ? howMany(count) : 'Nothing found'].filter(Boolean).join(' · ');
-
 function Lines({ settings, run }) {
   return (
     <Field label="Filled with" wide>
       {settings.lines.length > 0 ? (
         <ul className="arrange-lines">
           {settings.lines.map((line) => {
-            const name = line.names.join(', ') || line.words;
+            const { name, facts } = lineWords(line);
             return (
               <li key={JSON.stringify(line.line)}>
-                <span className="arrange-display__words"><span className="arrange-display__name">{name}</span><span className="arrange-facts">{lineFacts(line)}</span></span>
+                <span className="arrange-display__words"><span className="arrange-display__name">{name}</span><span className="arrange-facts">{facts}</span></span>
                 <PlainButton className="arrange-more" aria-label={`Take out ${name}`} onClick={() => run(takeLine(settings, line, name))}><IconX size={18} stroke={1.6} aria-hidden /></PlainButton>
               </li>
             );
@@ -59,6 +58,7 @@ function OnTabs({ display, tabs, run }) {
   );
 }
 
+/** `last`: the place of the last pinned title. Only pinned ones have a place by hand, so only they move. */
 function TitleRow({ title, frame, at, last, wide, pinned, settings, onMove, run }) {
   const name = title.title ?? 'Untitled';
   const url = coverUrl(title, frame, COVER_H);
@@ -74,7 +74,8 @@ function TitleRow({ title, frame, at, last, wide, pinned, settings, onMove, run 
           <span className="arrange-display__words"><span className="arrange-display__name">{name}</span>{under && <span className="arrange-facts">{under}</span>}</span>
           <PlainButton className="arrange-more arrange-pin" aria-pressed={pinned} aria-label={`Keep ${name} at the front`}
             onClick={() => run(pinned ? unpinTitle(settings, title) : pinTitle(settings, title))}><Pin size={20} stroke={1.6} aria-hidden /></PlainButton>
-          <RowMenu name={name} at={at} last={last} onMove={onMove}>
+          <RowMenu name={name} at={at} last={last} onMove={pinned ? onMove : null}>
+            {!pinned && <Menu.Item onClick={() => run(pinTitle(settings, title))}>Pin to the front</Menu.Item>}
             <Menu.Item onClick={() => run(leaveOut(settings, title))}>Take out of this display<span className="arrange-menu-note">You can put it back later</span></Menu.Item>
           </RowMenu>
         </>
@@ -86,6 +87,7 @@ function TitleRow({ title, frame, at, last, wide, pinned, settings, onMove, run 
 function Titles({ settings, wide, full, onFull, run }) {
   const { titles, pins, total } = settings;
   const frames = framesOf(titles);
+  const held = titles.filter(({ id }) => pins.includes(id)).length;
   const shown = full ? titles : titles.slice(0, FIRST);
   const back = (title) => run(putBack(settings, title), (answer) => {
     // It stood here only by its pin, so nothing else brings it back.
@@ -93,12 +95,13 @@ function Titles({ settings, wide, full, onFull, run }) {
   });
   return (
     <div className="arrange-titles">
-      <h3>Titles, in the order they face out</h3>
+      <h3>Titles</h3>
+      {titles.length > 1 && <p className="arrange-facts">Pinned titles stand first, in the order you give them.</p>}
       {shown.length > 0 ? (
         <OrderList label={`Titles of ${settings.name}`} ids={shown.map(({ id }) => id)} nameOf={(id) => titles.find((title) => title.id === id)?.title ?? 'Untitled'}
           onMove={(id, from, to) => run(moveTitle(settings, titles[from], from, to))}>
           {shown.map((title, i) => (
-            <TitleRow key={title.id} title={title} frame={frames[i]} at={i} last={titles.length - 1} wide={wide} pinned={pins.includes(title.id)} settings={settings} run={run}
+            <TitleRow key={title.id} title={title} frame={frames[i]} at={i} last={held - 1} wide={wide} pinned={pins.includes(title.id)} settings={settings} run={run}
               onMove={(from, to) => { if (to >= shown.length) onFull(); run(moveTitle(settings, title, from, to)); }} />
           ))}
         </OrderList>

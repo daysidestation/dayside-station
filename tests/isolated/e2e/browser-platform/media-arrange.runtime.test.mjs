@@ -85,6 +85,16 @@ test('on a phone a display is a page of its own, and Back is the list', async ({
   await expect(standing(page)).toHaveCount(3);
 });
 
+test('on a phone Back of a display opened by its address is the list with its tab open', async ({ page, baseURL }) => {
+  await open(page, baseURL, [360, 780], '/media?view=arrange&display=b');
+  await expect(page.getByTestId('arrange-back')).toHaveText('One');
+  await page.getByTestId('arrange-back').click();
+  await expect(standing(page)).toHaveCount(3);
+  await expect(page).toHaveURL(/tab=one/);
+  await page.getByTestId('arrange-back').click();
+  await expect(page.getByTestId('displays-view')).toBeVisible();
+});
+
 test('the same by keyboard alone, and Escape leaves it where it was', async ({ page, baseURL }) => {
   const server = await open(page, baseURL, COMPUTER);
   await drag(page, 'Display A').focus();

@@ -15,7 +15,7 @@ import { useAskAgain } from './useAskAgain.js';
 
 const REFRESH_MS = 30 * 60 * 1000;
 
-/** `{shown, visit}`: is there an entry, and what is remembered for whom. */
+/** `{shown, visit, mayArrange}`: is there an entry, what is remembered for whom, and whether they may arrange it: null while that is asked, undefined when it could not be. */
 export const DisplaysContext = createContext(null);
 const NO_VISIT = Object.freeze({ shown: false, visit: displaysVisit('') });
 export const useDisplaysVisit = () => useContext(DisplaysContext) ?? NO_VISIT;
@@ -42,12 +42,13 @@ function DisplaysOf({ person, answers, children }) {
   useVisibleRefresh({ intervalMs: REFRESH_MS, reload: read.poll });
   const { data } = read;
   // A server without On display (one put back to an older version) has nothing on display.
-  const known = isNotServed(read.error) ? false : data && (data.tabs?.length > 0 || !data.pending) ? data.tabs?.length > 0 || data.mayArrange === true : null;
-  const mayArrange = data?.mayArrange;
+  const none = isNotServed(read.error);
+  const known = none ? false : data && (data.tabs?.length > 0 || !data.pending) ? data.tabs?.length > 0 || data.mayArrange === true : null;
+  const mayArrange = none ? false : data ? data.mayArrange === true : read.error ? undefined : null;
   useEffect(() => { if (known !== null) visit.keepOn(known); }, [known, visit]);
-  useEffect(() => { if (mayArrange !== undefined) visit.keepMayArrange(mayArrange); }, [mayArrange, visit]);
+  useEffect(() => { if (typeof mayArrange === 'boolean') visit.keepMayArrange(mayArrange); }, [mayArrange, visit]);
   const shown = known ?? expected;
-  const value = useMemo(() => ({ shown, visit }), [shown, visit]);
+  const value = useMemo(() => ({ shown, visit, mayArrange }), [shown, visit, mayArrange]);
   return <DisplaysContext.Provider value={value}>{children}</DisplaysContext.Provider>;
 }
 

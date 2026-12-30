@@ -1955,11 +1955,12 @@ that answer with nothing. Such a line is saved.
 ```json
 { "date": "2026-01-05", "id": "beach", "pending": false, "revision": "h7Kd2", "name": "Beach", "note": null,
   "up": null, "now": true, "until": null, "from": null, "turn": "weekly", "rows": 1, "tabs": [ "summer" ],
-  "lines": [ { "line": { "type": "list", "id": "plex:7" }, "words": "Everything in the chosen lists", "names": [ "Beach films" ], "count": 12 } ],
+  "lines": [ { "line": { "type": "list", "id": "plex:7" }, "lists": [ { "title": "Beach films", "type": "collection" } ], "count": 12 } ],
   "pins": [ "plex:10011" ], "leaveOut": [ { "id": "plex:10012", "title": "…" } ], "total": 12, "titles": [ … ] }
 ```
 
-Send `line` back as it is for one that stays. `count` is null when a source did not answer.
+Send `line` back as it is for one that stays. `lists`: what a `list` or `newest` line reads, from
+which the page makes its words (`displayLines.js`: "The TV’s Movie menu", "Films by rule: newest 24, G and PG"). `count` is null when a source did not answer.
 
 | Refused | When |
 |---|---|
@@ -2025,7 +2026,7 @@ come from the server. A cover opens the title's page and never plays.
 | Answers | In memory only, each under the key of the person it was given to (a fragment on the address, which a browser does not send), so another person's is never shown |
 | Waiting | The shape is drawn from the frames this tab had last time with the same measures, so nothing moves. Known shelves stay during a refresh (every 30 minutes) |
 | `pending` | Loading. Asked again after 1, 2, 4, 8, 15 and 30 s while the page is in sight; then failed, with Retry (`useAskAgain.js`) |
-| 404 or 501 (an older server) | Nothing on display: no menu entry, and the page says so |
+| 404 or 501 (an older server) | Nothing on display: no menu entry, no Arrange from memory, and the page says so |
 | Menu entry | There while something is on display, and always for who may arrange, so removing the last tab locks nobody out |
 | Order of reading (`useDisplays.js`) | The open tab and the covers within 200 px of the screen; then the other tabs' answers one by one; then, when the browser is idle and not told to save data, the covers of their first shelves. A tab someone points at goes first |
 | An opened shelf | 60 titles at a time, 800 px before the end. A last row that is not full waits for the next page. After `ORDER_CHANGED` it starts again from the first page. Back finds every page it had |
@@ -2036,14 +2037,15 @@ of the row of tabs or beside an opened shelf's name, for who may (`mayArrange`).
 | Part | How |
 |---|---|
 | Tabs (`ArrangeTabs.jsx`) | All of them, hidden and out of date too, one open in its place. Which one is in the address (`arrangeAddress.js`) |
-| One display (`DisplaySettings.jsx`) | Beside the list from 768 px, the first of the open tab when none is chosen; on a phone a page of its own. The shelf as it looks now, then name, what fills it, how often it changes, rows, dates, tabs and titles. Only what differs is sent |
-| Titles | The first 6, then all, up to 1000. Pinned ones first. Moving a title pins it and all above it, since only pins hold a place. One taken out goes to `leaveOut`; put back, it is pinned when nothing else holds it |
+| Who may not arrange | Sees On display at this address, without a control. While that is not known nothing can be pressed but Back |
+| One display (`DisplaySettings.jsx`) | Beside the list from 768 px, the first of the open tab when none is chosen; on a phone a page of its own, whose Back is the list with its tab open, also when it was opened by its address. The shelf as it looks now, then name, what fills it, how often it changes, rows, dates, tabs and titles. Only what differs is sent |
+| Titles | The first 6, then all, up to 1000. Pinned ones first. The order by hand is the order of the pins and nothing else: a pinned title moves among them; one that is not has "Pin to the front", and dragging it pins it alone. One taken out goes to `leaveOut`; put back, it is pinned when nothing else holds it |
 | Order | Move up and Move down everywhere; from 768 px also grips to drag, by pointer or with space and the arrow keys (`ArrangeOrder.jsx`) |
-| Saving (`arranging.js`) | Each change at once, one after another, each from the newest `revision`. It is on the page from the start; the header says "Saving…" until it is saved. Then a notice with Undo |
+| Saving (`arranging.js`) | Each change at once, one after another, each from the newest `revision`. It is on the page from the start; the header says "Saving…" until it is saved. Then a notice with Undo, which goes on step by step through what this visit changed, naming each, until where somebody else changed something. The answer to a save counts, never a read begun before it |
 | Not saved | The change stays on the page and the notice says why, with Try again and Drop this change. Later changes wait for it. It outlasts the page, and is told on On display too; the browser asks before the window closes on it |
 | 409 `ARRANGEMENT_CHANGED` | The list is read again under the change, the notice says what the other person changed, and Try again makes the change on top of theirs. When its tab or display is gone there is only Drop |
 | An answer that was lost | Read again first: a change that did arrive is not made twice |
-| Names (`ArrangeFields.jsx`) | Saved on Enter, on leaving the field, or with the page. What is being typed stays through a refresh; without a name nothing is saved |
+| Names (`ArrangeFields.jsx`) | Saved on Enter, on leaving the field, with the page, or when the app goes to the background or the window closes. The Enter of an input method saves nothing. What is being typed stays through a refresh; without a name nothing is saved |
 | Dates (`arrangeDates.js`) | A day and month, or a feast. An offset set by hand in the file (`thanksgiving+1`) is kept and offered |
 
 Client log events: `displays.shown`, `displays.tab-picked`, `displays.shelf-opened`,

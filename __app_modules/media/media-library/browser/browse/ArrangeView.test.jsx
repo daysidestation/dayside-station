@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const api = vi.hoisted(() => vi.fn());
-const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), pop: vi.fn(), goToArea: vi.fn(), nameEntry: vi.fn(), backDestination: 'On display' }));
+const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), pop: vi.fn(), goToArea: vi.fn(), nameEntry: vi.fn(), backDestination: 'On display', depth: 2 }));
 const open = vi.hoisted(() => vi.fn());
 const compact = vi.hoisted(() => ({ is: false }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({ ...(await original()), DaysideAPI: api }));
@@ -22,7 +22,8 @@ import { ArrangeView } from './ArrangeView.jsx';
 let server;
 let visits = 0;
 let visit;
-const view = (tab, display = null) => <MantineProvider><DisplaysContext.Provider value={{ shown: true, visit }}><ArrangeView tab={tab} display={display} /></DisplaysContext.Provider></MantineProvider>;
+let may;
+const view = (tab, display = null) => <MantineProvider><DisplaysContext.Provider value={{ shown: true, visit, mayArrange: may }}><ArrangeView tab={tab} display={display} /></DisplaysContext.Provider></MantineProvider>;
 async function arrange(tab = 'one', display = null) {
   const page = render(view(tab, display));
   nav.replace.mockImplementation((_, next) => page.rerender(view(next.tab, next.display)));
@@ -42,7 +43,10 @@ beforeEach(() => {
   localStorage.clear();
   resetApiResourceCache();
   vi.clearAllMocks();
+  nav.replace.mockReset();
   compact.is = false;
+  nav.depth = 2;
+  may = true;
   server = arrangeServer();
   api.mockImplementation(server.answer);
   visit = displaysVisit('ada', `t${visits += 1}`);
@@ -72,11 +76,52 @@ describe('the tabs', () => {
     await within(notice()).findByText('Moved One down');
     expect(server.log).toEqual([['PUT', 'display-tabs', { revision: 'r1', tabs: [{ id: 'two' }, { id: 'one' }, { id: 'three' }, { id: 'four' }] }]]);
     await waitFor(() => expect(down).toHaveFocus());
-    press('Undo');
-    await within(notice()).findByText('Undone');
+    press(/^Undo/);
+    await within(notice()).findByText(/^Undone/);
     expect(heads()[0]).toMatch(/^One/);
     expect(server.log.at(-1)).toEqual(['POST', 'display-tabs/undo', { revision: 'r2' }]);
-    expect(within(notice()).queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(within(notice()).queryByRole('button', { name: /^Undo/ })).toBeNull();
+  });
+
+  it('undoes one step after another, each by its name, as far as this visit goes', async () => {
+    await arrange();
+    press('Move One down');
+    await within(notice()).findByText('Moved One down');
+    fireEvent.keyDown(type('Tab name', 'First'), { key: 'Enter' });
+    await within(notice()).findByText('Renamed One to First');
+    press('Undo: Renamed One to First');
+    await within(notice()).findByText('Undone: Renamed One to First. Before that: Moved One down.');
+    press('Undo: Moved One down');
+    await within(notice()).findByText('Undone: Moved One down.');
+    expect(within(notice()).queryByRole('button', { name: /^Undo/ })).toBeNull();
+    expect(server.tabs().map(({ name }) => name)).toEqual(['One', 'Two', 'Three', 'Four']);
+  });
+
+  it('undoes no further than where somebody else changed something', async () => {
+    await arrange();
+    press('Move One down');
+    await within(notice()).findByText('Moved One down');
+    server.elsewhere((was) => ({ ...was, tabs: was.tabs.map((tab) => (tab.id === 'three' ? { ...tab, name: 'Third' } : tab)) }), [{ tab: 'three', name: 'Third', how: 'changed' }]);
+    fireEvent.keyDown(type('Tab name', 'First'), { key: 'Enter' });
+    await within(notice()).findByRole('alert');
+    press('Try again');
+    await within(notice()).findByText('Renamed One to First');
+    press('Undo: Renamed One to First');
+    await within(notice()).findByText('Undone: Renamed One to First.');
+    expect(within(notice()).queryByRole('button', { name: /^Undo/ })).toBeNull();
+    expect(server.tabs().map(({ name }) => name)).toEqual(['Two', 'One', 'Third', 'Four']);
+  });
+
+  it('an undo whose answer was lost is not made twice', async () => {
+    await arrange();
+    press('Move One down');
+    await within(notice()).findByText('Moved One down');
+    api.mockImplementation(async (...sent) => { const answer = await server.answer(...sent); if (sent[2] !== 'POST') return answer; api.mockImplementation(server.answer); throw Object.assign(new Error('lost'), { restart: true }); });
+    press(/^Undo/);
+    await within(notice()).findByRole('alert');
+    press('Try again');
+    await waitFor(() => expect(screen.getByText('Changes save as you go')).toBeInTheDocument());
+    expect([within(notice()).queryByRole('alert'), heads()[0]]).toEqual([null, 'One3 displays']);
   });
 
   it('at the end of the list there is no further to move', async () => {
@@ -102,6 +147,36 @@ describe('the tabs', () => {
     type('Tab name', 'First');
     page.unmount();
     await waitFor(() => expect(server.tabs()[0].name).toBe('First'));
+  });
+
+  it('a name typed is saved when the app goes to the background, and the page may close without asking', async () => {
+    await arrange();
+    type('Tab name', 'First');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    fireEvent(document, new Event('visibilitychange'));
+    delete document.visibilityState;
+    await waitFor(() => expect(server.tabs()[0].name).toBe('First'));
+    expect(api.mock.calls.find(([, , method]) => method === 'PUT')[3]).toEqual({ keepalive: true });
+  });
+
+  it('a name typed is saved when the window closes', async () => {
+    await arrange();
+    type('Tab name', 'First');
+    const closing = new Event('beforeunload', { cancelable: true });
+    fireEvent(window, closing);
+    expect(closing.defaultPrevented).toBe(false);
+    fireEvent(window, new Event('pagehide'));
+    await waitFor(() => expect(server.tabs()[0].name).toBe('First'));
+  });
+
+  it('Enter that takes a word of an input method saves nothing yet', async () => {
+    await arrange();
+    const field = type('Tab name', 'ふゆ');
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 });
+    expect([server.log, field.value]).toEqual([[], 'ふゆ']);
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await waitFor(() => expect(server.tabs()[0].name).toBe('ふゆ'));
   });
 
   it('is shown always, on certain dates or not at all', async () => {
@@ -166,8 +241,8 @@ describe('what stands on a tab', () => {
     expect(heads().slice(0, 2)).toEqual(['One2 displays', 'Two0 displays · Until 6 January']);
     await within(notice()).findByText('Deleted Display B');
     expect(server.log).toEqual([['DELETE', 'displays/b', {}]]);
-    press('Undo');
-    await within(notice()).findByText('Undone');
+    press(/^Undo/);
+    await within(notice()).findByText(/^Undone/);
     expect(standing()).toEqual(['Display A', 'Display B', 'Display C']);
   });
 
@@ -180,6 +255,20 @@ describe('what stands on a tab', () => {
     await within(notice()).findByText('Made Rainy days');
     expect(server.log).toEqual([['POST', 'displays', { revision: 'r1', name: 'Rainy days', tabs: ['one'] }]]);
     expect(standing()).toHaveLength(4);
+  });
+
+  it.each([['Back is pressed', () => press('On display')], ['the page is gone', (page) => page.unmount()]])('a new one opens nothing when %s before the answer', async (_, leave) => {
+    compact.is = true;
+    const page = await arrange();
+    let answer;
+    api.mockImplementation(async (...sent) => { if (sent[2] === 'POST') await new Promise((resolve) => { answer = resolve; }); return server.answer(...sent); });
+    press('Add a display');
+    fireEvent.change(screen.getByLabelText('New display'), { target: { value: 'Rainy days' } });
+    press('Make it');
+    await waitFor(() => expect(answer).toBeTruthy());
+    leave(page);
+    await act(async () => { answer(); await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+    expect([server.displays().at(-1).name, nav.push.mock.calls]).toEqual(['Rainy days', []]);
   });
 
   it('has grips on a computer only', async () => {
@@ -294,8 +383,8 @@ describe('what cannot be saved', () => {
     press('Move One down');
     await within(notice()).findByText('Moved One down');
     server.elsewhere((was) => was, null);
-    press('Undo');
-    expect(await within(notice()).findByRole('alert')).toHaveTextContent('Not undone: Moved One down. It is too late to undo it.');
+    press(/^Undo/);
+    expect(await within(notice()).findByRole('alert')).toHaveTextContent('Not undone: Moved One down. Somebody else changed this in the meantime.');
     press('Leave it');
     expect(within(notice()).queryByRole('alert')).toBeNull();
   });
@@ -319,6 +408,16 @@ describe('one display', () => {
     expect(titles()).toHaveLength(6);
     press('Show all 9');
     expect(titles()).toHaveLength(9);
+  });
+
+  it('on a phone Back of one display opened by its address is the list with its tab open', async () => {
+    compact.is = true;
+    nav.depth = 1;
+    render(view(null, 'b'));
+    await screen.findByRole('heading', { level: 1, name: 'Display B' });
+    expect(screen.getByTestId('arrange-back')).toHaveTextContent('One');
+    fireEvent.click(screen.getByTestId('arrange-back'));
+    expect([nav.replace.mock.calls, nav.pop.mock.calls]).toEqual([[['arrange', { tab: 'one' }]], []]);
   });
 
   it('on a phone it is a page of its own', async () => {
@@ -353,8 +452,8 @@ describe('one display', () => {
     fireEvent.change(within(settings()).getByLabelText('Shown'), { target: { value: 'dates' } });
     await within(notice()).findByText('Winter is shown on certain dates');
     expect(last()[2]).toEqual({ revision: 'r4', up: { from: '01-05', to: '02-05' }, take: 60 });
-    press('Undo');
-    await within(notice()).findByText('Undone');
+    press(/^Undo/);
+    await within(notice()).findByText(/^Undone/);
     await waitFor(() => expect(within(settings()).getByLabelText('Shown')).toHaveValue('always'));
   });
 
@@ -367,28 +466,36 @@ describe('one display', () => {
     expect(server.tabs()[1].displays).toEqual(['b', 'a']);
     fireEvent.click(within(on).getByRole('checkbox', { name: 'One' }));
     await waitFor(() => expect(server.tabs()[0].displays).toEqual(['b', 'c']));
-    expect(within(settings()).getByText('Everything in the chosen lists · 9 titles')).toBeInTheDocument();
+    expect(within(settings()).getByText('Collection · 9 titles')).toBeInTheDocument();
     press('Take out List a');
     await within(notice()).findByText('Took out List a');
     expect(last()[2]).toMatchObject({ lines: [], take: 60 });
     expect(within(settings()).getByText('Only the titles pinned here')).toBeInTheDocument();
   });
 
-  it('a title moves, and all above it stays where the person sees it', async () => {
+  it('says that the pinned titles are the ones in order', async () => {
     await show();
-    await inMenu('Title a5', 'Move up');
-    expect(titles()).toEqual(['a1', 'a2', 'a3', 'a5', 'a4', 'a6'].map((id) => `Title ${id}`));
-    await within(notice()).findByText('Moved Title a5 up');
-    expect(last()[2]).toEqual({ revision: 'r1', pins: ['a1', 'a2', 'a3', 'a5'].map((id) => `plex:${id}`), take: 60 });
-    await inMenu('Title a1', 'Move down');
-    await within(notice()).findByText('Moved Title a1 down');
-    expect(last()[2].pins).toEqual(['a2', 'a1', 'a3', 'a5'].map((id) => `plex:${id}`));
+    expect(within(settings()).getByText('Pinned titles stand first, in the order you give them.')).toBeInTheDocument();
   });
 
-  it('moved past the six shown, all are shown', async () => {
+  it('a pinned title moves among the pinned ones', async () => {
     await show();
-    await inMenu('Title a6', 'Move down');
-    expect(titles().slice(5)).toEqual(['Title a7', 'Title a6', 'Title a8', 'Title a9']);
+    await inMenu('Title a1', 'Move down');
+    await within(notice()).findByText('Moved Title a1 down');
+    expect(last()[2]).toEqual({ revision: 'r1', pins: ['plex:a2', 'plex:a1'], take: 60 });
+    press('More for Title a1');
+    expect(await screen.findByRole('menuitem', { name: 'Move down' })).toBeDisabled();
+  });
+
+  it('one that is not pinned has no place of its own to move from: it is pinned, alone', async () => {
+    await show();
+    press('Show all 9');
+    press('More for Title a8');
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Pin to the front', expect.stringMatching(/^Take out of this display/)]);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Pin to the front' }));
+    await within(notice()).findByText('Title a8 stays at the front');
+    expect(last()[2]).toEqual({ revision: 'r1', pins: ['plex:a1', 'plex:a2', 'plex:a8'], take: 60 });
   });
 
   it('a title is pinned after the others that are, and let go', async () => {
@@ -421,6 +528,25 @@ describe('one display', () => {
     });
     press('Put Title aout back');
     await waitFor(() => expect(last()[2].pins).toEqual(['plex:a1', 'plex:a2', 'plex:aout']));
+  });
+
+  it('no read that began before a save is taken for what there is after it', async () => {
+    await show();
+    // The list as it was when it was asked for, a while later.
+    api.mockImplementation(async (path, data, method) => {
+      const answer = await server.answer(path, data, method);
+      if (method === 'GET' && path.startsWith('api/v1/media/display-tabs')) await new Promise((resolve) => { setTimeout(resolve, 80); });
+      return answer;
+    });
+    press('Move One down');
+    await within(notice()).findByText('Moved One down');
+    fireEvent.change(screen.getByLabelText('Rows'), { target: { value: '2' } });
+    await within(notice()).findByText('Display A has two rows');
+    fireEvent.change(screen.getByLabelText('Changes'), { target: { value: 'weekly' } });
+    await within(notice()).findByText('Display A changes every Monday');
+    expect(server.log.map(([, , { revision }]) => revision)).toEqual(['r1', 'r2', 'r3']);
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 200); }); });
+    expect([within(notice()).queryByRole('alert'), screen.getByLabelText('Rows').value]).toEqual([null, '2']);
   });
 
   it('two changes at once are both saved, each on the one before', async () => {
@@ -468,5 +594,23 @@ describe('reading', () => {
     api.mockRejectedValue(refused(409, { code: 'DISPLAYS_UNREADABLE', error: 'x' }));
     render(view('one'));
     expect(await screen.findByRole('button', { name: /again|retry/i })).toBeInTheDocument();
+  });
+});
+
+describe('who may not arrange', () => {
+  it('sees On display at the address of Arrange, without a control', async () => {
+    may = false;
+    api.mockImplementation(async (path) => { if (path.startsWith('api/v1/media/display-tabs')) throw refused(403, {}); return { date: '2026-01-05', pending: false, tab: 'one', tabs: [{ id: 'one', name: 'One' }], displays: [], mayArrange: false }; });
+    render(view('one', 'a'));
+    expect(await screen.findByTestId('displays-view')).toBeInTheDocument();
+    expect([screen.queryByTestId('arrange-view'), screen.queryByRole('button', { name: 'Arrange' })]).toEqual([null, null]);
+    expect(nav.replace).toHaveBeenCalledWith('displays', { tab: 'one' });
+  });
+
+  it('is shown no control while that is not known', () => {
+    may = null;
+    api.mockReturnValue(new Promise(() => {}));
+    render(view('one'));
+    expect(screen.queryAllByRole('button').map((button) => button.textContent)).toEqual(['On display']);
   });
 });

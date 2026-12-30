@@ -1,7 +1,7 @@
 // browse/ArrangeTabs.jsx
 // The left side of Arrange: every tab, hidden and out of date too. One is open in its
 // place, with its displays, its name and when it is shown.
-import React, { useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Menu } from '@mantine/core';
 import { IconChevronDown, IconChevronRight, IconDotsVertical, IconPlus } from '@tabler/icons-react';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
@@ -36,7 +36,7 @@ function Minis({ titles }) {
   );
 }
 
-/** The menu of a row, with Move up and Move down first. Focus stays on it when the row has moved. */
+/** The menu of a row, with Move up and Move down first where it can move. Focus stays on it when the row has moved. */
 export function RowMenu({ name, at, last, onMove, children }) {
   const trigger = useRef(null);
   const move = (to) => {
@@ -46,8 +46,8 @@ export function RowMenu({ name, at, last, onMove, children }) {
   return (
     <ActionMenu withinPortal position="bottom-end"
       trigger={<PlainButton ref={trigger} className="arrange-more" aria-label={`More for ${name}`}><IconDotsVertical size={20} stroke={1.6} aria-hidden /></PlainButton>}>
-      <Menu.Item disabled={at === 0} onClick={() => move(at - 1)}>Move up</Menu.Item>
-      <Menu.Item disabled={at === last} onClick={() => move(at + 1)}>Move down</Menu.Item>
+      {onMove && <Menu.Item disabled={at === 0} onClick={() => move(at - 1)}>Move up</Menu.Item>}
+      {onMove && <Menu.Item disabled={at === last} onClick={() => move(at + 1)}>Move down</Menu.Item>}
       {children}
     </ActionMenu>
   );
@@ -94,7 +94,15 @@ function NewName({ label, action, onName }) {
   );
 }
 
+/** `work` for an answer that comes later: nothing once this part of the page is gone. */
+function useWhileHere(work) {
+  const here = useRef(false);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  return (answer) => { if (here.current) work?.(answer); };
+}
+
 function AddDisplay({ tab, displays, run, onMade }) {
+  const made = useWhileHere(({ id }) => onMade?.(id));
   const [open, setOpen] = useState(false);
   const others = displays.filter(({ id }) => !tab.displays.includes(id) && !isUnnamed(id));
   const add = (edit, then) => { setOpen(false); run(edit, then); };
@@ -102,7 +110,7 @@ function AddDisplay({ tab, displays, run, onMade }) {
     <>
       <PlainButton className="arrange-act" onClick={() => setOpen(true)}><IconPlus size={18} stroke={1.6} aria-hidden />Add a display</PlainButton>
       <Sheet open={open} onClose={() => setOpen(false)} title={`Add to ${tab.name}`}>
-        <NewName label="New display" action="Make it" onName={(name) => add(makeDisplay(name, tab), ({ id }) => onMade?.(id))} />
+        <NewName label="New display" action="Make it" onName={(name) => add(makeDisplay(name, tab), made)} />
         {others.length > 0 && (
           <ul className="arrange-others" aria-label="Displays not on this tab">
             {others.map((display) => (
@@ -154,12 +162,13 @@ function OpenTab({ tab, all, at, today, wide, selected, onDisplay, run, onRemove
 }
 
 function AddTab({ run, onAdded }) {
+  const added = useWhileHere(onAdded);
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button className="arrange-add-tab" variant="secondary" density="compact" onClick={() => setOpen(true)}><IconPlus size={18} stroke={1.6} aria-hidden />Add a tab</Button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Add a tab">
-        <NewName label="Name" action="Add it" onName={(name) => { setOpen(false); run(addTab(name), onAdded); }} />
+        <NewName label="Name" action="Add it" onName={(name) => { setOpen(false); run(addTab(name), added); }} />
       </Sheet>
     </>
   );

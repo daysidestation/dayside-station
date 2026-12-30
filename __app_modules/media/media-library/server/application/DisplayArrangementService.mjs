@@ -44,7 +44,7 @@ export class DisplayArrangementService {
   #salt;
   /** revision → what was shown under it, to say what changed since */
   #seen = new Map();
-  /** household|revision after a change → the texts to undo it */
+  /** household|revision after a change → the texts to undo it; the same arrangement can come back, so there may be several */
   #undo = new Map();
   /** household → the change under way */
   #writing = new Map();
@@ -104,9 +104,9 @@ export class DisplayArrangementService {
    * `{date, id, pending: true}` while that cannot be said.
    * @param {{householdId?: string, id: string, take?: number}} q
    * @returns {Promise<{date, id, pending: false, revision: string, name, note, up, now, until, from, turn, rows: 1|2,
-   *   tabs: string[], lines: Array<{line: Object, words: string|null, names: Array<string|null>, count: number|null}>,
+   *   tabs: string[], lines: Array<{line: Object, lists: Array<{title: string|null, type: string|null}>, count: number|null}>,
    *   pins: string[], leaveOut: Object[], total: number, titles: Object[]}|{date, id, pending: true}|null>}
-   *   `line` is what a change sends back for a line that stays; `leaveOut`: titles; `pins`: ids, their titles first in `titles`
+   *   `line` is what a change sends back for a line that stays; `lists`: what a `list` or `newest` line reads, by name; `leaveOut`: titles; `pins`: ids, their titles first in `titles`
    */
   async display({ householdId, id, take = 60 }) {
     return this.#settings(householdId, await this.#look(householdId, id), id, take);
@@ -124,7 +124,7 @@ export class DisplayArrangementService {
       date, id, pending: false, revision: seen.revision,
       name: settings.name, note: settings.note, up: settings.up, ...whenUp(settings, date), turn: settings.turn, rows: settings.rows,
       tabs: seen.tabs.filter((tab) => tab.displays.includes(id)).map((tab) => tab.id),
-      lines: parts.lines.map(({ line, names, words, count }) => line && { line, words, names, count }).filter(Boolean),
+      lines: parts.lines.map(({ line, lists: held, count }) => line && { line, lists: held, count }).filter(Boolean),
       pins: parts.pins, leaveOut: parts.leaveOut.map((left) => drawn(parts.known.get(left) ?? { id: left, title: null, type: null, parentTitle: null, art: { url: null, shape: null } })),
       total: titles?.length ?? 0, titles: (titles ?? []).slice(0, take).map(drawn),
     };
@@ -224,10 +224,12 @@ export class DisplayArrangementService {
    */
   async undo({ householdId, revision }) {
     return this.#change(householdId, 'undone', async () => {
-      const change = this.#undo.get(`${householdId ?? ''}|${revision}`);
-      if (!change) throw refuse('NOTHING_TO_UNDO', 'There is nothing to undo any more');
+      const key = `${householdId ?? ''}|${revision}`;
+      const changes = this.#undo.get(key);
+      if (!changes) throw refuse('NOTHING_TO_UNDO', 'There is nothing to undo any more');
       const seen = await this.#same(householdId, revision);
-      if (seen.text !== change.now) throw this.#changedSince(seen, revision);
+      const change = changes.findLast(({ now }) => now === seen.text);
+      if (!change) throw this.#changedSince(seen, revision);
       const { query } = change;
       let back = false;
       try {
@@ -239,7 +241,9 @@ export class DisplayArrangementService {
         throw error.code === 'YAML_CHANGED' ? this.#changedSince(seen, revision) : error;
       }
       if (query) this.#displays.forgetQuery(query.name);
-      this.#undo.delete(`${householdId ?? ''}|${revision}`);
+      const left = changes.filter((one) => one !== change);
+      if (left.length) this.#undo.set(key, left);
+      else this.#undo.delete(key);
       return this.#overview(await this.#look(householdId));
     });
   }
@@ -321,7 +325,8 @@ export class DisplayArrangementService {
 
   async #done(householdId, seen, answer, id = null) {
     const after = await this.#look(householdId, id);
-    if (after.revision && (seen.change.was !== seen.change.now || seen.change.query)) keep(this.#undo, `${householdId ?? ''}|${after.revision}`, seen.change, UNDO_KEPT);
+    const key = `${householdId ?? ''}|${after.revision}`;
+    if (after.revision && (seen.change.was !== seen.change.now || seen.change.query)) keep(this.#undo, key, [...(this.#undo.get(key) ?? []), seen.change].slice(-UNDO_KEPT), UNDO_KEPT);
     return answer(after);
   }
 
@@ -418,7 +423,7 @@ export class DisplayArrangementService {
         const visible = !own || (count > 0 && (!listed || named.some(may)));
         return {
           line: visible ? shownLine(line, own && named.filter(may)) : null,
-          words: this.#queries.wordsOf(line), names: listed ? named.filter(may).map((id) => known.get(id)?.title ?? null) : [],
+          lists: listed ? named.filter(may).map((id) => ({ title: known.get(id)?.title ?? null, type: known.get(id)?.type ?? null })) : [],
           count: partial ? count || null : count,
         };
       }),

@@ -68,7 +68,19 @@ export const deleteDisplay = (display) => ({
     tabs: all.tabs.map((tab) => ({ ...tab, displays: tab.displays.filter((id) => id !== display.id) })),
   } : null),
 });
-export const undoOf = ({ revision, say }) => ({ kind: 'undo', revision, say, apply: (all) => all });
+export const undoOf = ({ revision, before, say }) => ({ kind: 'undo', revision, before, say, apply: (all) => all });
+
+const ON_A_ROW = 3;
+/** The list with one display as its settings say it is now. */
+export function listedWith(all, { revision, id, name, up, now, until, from, total, titles, tabs: on }) {
+  const display = { id, name, up, now, until, from, total, titles: titles.slice(0, ON_A_ROW) };
+  const known = all.displays.some((each) => each.id === id);
+  return {
+    ...all, revision, displays: known ? all.displays.map((each) => (each.id === id ? display : each)) : [...all.displays, display],
+    tabs: all.tabs.map((tab) => (tab.displays.includes(id) === on.includes(tab.id) ? tab
+      : { ...tab, displays: on.includes(tab.id) ? [...tab.displays, id] : tab.displays.filter((each) => each !== id) })),
+  };
+}
 
 // ---- One display's settings ----
 /** `change`: of the settings; `seen`: of the display in the list, for what shows there too. */
@@ -94,17 +106,24 @@ export function showDisplay({ id, name }, up) {
 }
 export const takeLine = ({ id }, { line }, name) => onDisplay(id, `Took out ${name}`, ({ lines }) => ({ lines: lines.filter((each) => !same(each.line, line)) }));
 
-export const pinTitle = ({ id }, title) => onDisplay(id, `${nameOf(title)} stays at the front`, ({ pins }) => ({ pins: pins.includes(title.id) ? pins : [...pins, title.id] }));
+const pinnedWords = (title) => `${nameOf(title)} stays at the front`;
+export const pinTitle = ({ id }, title) => onDisplay(id, pinnedWords(title), ({ pins }) => ({ pins: pins.includes(title.id) ? pins : [...pins, title.id] }));
 export const unpinTitle = ({ id }, title) => onDisplay(id, `${nameOf(title)} no longer stays at the front`, ({ pins }) => ({ pins: pins.filter((each) => each !== title.id) }));
-/** What stands above a title that was put somewhere has to stay there too, so all of it is pinned. */
-export const moveTitle = ({ id }, title, from, to) => onDisplay(id, `Moved ${nameOf(title)} ${way(from, to)}`, ({ titles, pins }) => {
-  const at = titles.findIndex((each) => each.id === title.id);
-  if (at < 0) return {};
-  const ids = moved(titles.map((each) => each.id), at, to);
-  const last = Math.max(clamp(to, ids.length - 1), ids.findLastIndex((each) => pins.includes(each)));
-  // Pins of titles further on than those read, or that nothing holds just now, are kept.
-  return { pins: [...ids.slice(0, last + 1), ...pins.filter((each) => !ids.includes(each))] };
-});
+/**
+ * The order by hand is the order of the pins, and nothing else. A pinned title moves among them; one that is not is
+ * pinned, alone: where it is put down among them, else as the last.
+ */
+export function moveTitle({ id, pins: was }, title, from, to) {
+  const pinned = was.includes(title.id);
+  return onDisplay(id, pinned ? `Moved ${nameOf(title)} ${way(from, to)}` : pinnedWords(title), ({ titles, pins }) => {
+    const rest = pins.filter((each) => each !== title.id);
+    // Pins further on than the titles read, or that nothing holds just now, are not on the page.
+    const seen = titles.map((each) => each.id).filter((each) => rest.includes(each));
+    const above = seen[Math.min(to, seen.length) - 1];
+    const at = !pinned && to >= seen.length ? rest.length : above ? rest.indexOf(above) + 1 : 0;
+    return { pins: [...rest.slice(0, at), title.id, ...rest.slice(at)] };
+  });
+}
 export const leaveOut = ({ id }, title) => onDisplay(id, `Took out ${nameOf(title)}`, ({ titles, pins, leaveOut: out, total }) => ({
   titles: titles.filter((each) => each.id !== title.id), pins: pins.filter((each) => each !== title.id),
   total: titles.some((each) => each.id === title.id) ? total - 1 : total,

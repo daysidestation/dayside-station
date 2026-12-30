@@ -10,7 +10,7 @@ import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { invalidateApiResources, patchApiResource, peekApiResource, readApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import mediaLog from '../logging/mediaLog.js';
 import { displaysPath } from './displaysMemory.js';
-import { isAdded, settingsBody, tabsBody, undoOf, whyNot } from './arrangeEdits.js';
+import { isAdded, listedWith, settingsBody, tabsBody, undoOf, whyNot } from './arrangeEdits.js';
 
 const TABS = 'api/v1/media/display-tabs';
 const UNDO = `${TABS}/undo`;
@@ -20,7 +20,14 @@ const one = (id) => `${DISPLAYS}/${encodeURIComponent(id)}`;
 const isPage = (path) => path.startsWith(DISPLAYS) && !path.includes('/settings?');
 const isSettings = (path) => path.startsWith(DISPLAYS) && path.includes('/settings?');
 const show = (path, answer) => patchApiResource(path, () => answer, { create: true });
-const fresh = (path) => readApiResource(path, { freshMs: 0 });
+/** Read now. One that is on its way may have begun before the last save, so it does not count. */
+function again(path) {
+  invalidateApiResources((other) => other === path);
+  return readApiResource(path, { freshMs: 0, followSuperseding: true });
+}
+// A change made as the page closes is still sent. A browser takes no more than 64 KB that way.
+const KEEPALIVE_MOST = 60_000;
+const send = (path, data, method) => DaysideAPI(path, data, method, { keepalive: JSON.stringify(data).length < KEEPALIVE_MOST });
 const refusal = (code, error) => Object.assign(new Error(error), { status: 503, body: { code, error } });
 
 export class Arranging {
@@ -29,6 +36,9 @@ export class Arranging {
   #working = false;
   // The change whose answer never came: the server may have made it all the same.
   #unanswered = null;
+  // What was saved in this visit and can be undone, the last one last: `{say, revision, before}`.
+  #steps = [];
+  #from = null;
   #state = Object.freeze({ edits: [], problem: null, done: null });
 
   constructor(visit) {
@@ -36,7 +46,7 @@ export class Arranging {
   }
 
   subscribe = (listener) => { this.#listeners.add(listener); return () => this.#listeners.delete(listener); };
-  /** `{edits: not saved yet, problem: {edit, why, gone}|null, done: {say, revision}|null}` */
+  /** `{edits: not saved yet, problem: {edit, why, gone}|null, done: {say, undone, next: {say}|null}|null}`. `next`: what Undo would undo */
   snapshot = () => this.#state;
 
   #set(change) {
@@ -52,7 +62,7 @@ export class Arranging {
 
   undo = () => {
     const { done } = this.#state;
-    if (done?.revision) this.run(undoOf(done));
+    if (done?.next) this.run(undoOf(done.next));
   };
 
   dismiss = () => this.#set({ done: null });
@@ -64,6 +74,7 @@ export class Arranging {
 
   /** Gives up the change that could not be saved; what waits behind it is saved. */
   drop = () => {
+    if (this.#state.edits[0]?.kind === 'undo') this.#steps = [];
     this.#set({ problem: null, edits: this.#state.edits.slice(1) });
     this.#work();
   };
@@ -94,7 +105,7 @@ export class Arranging {
     if (answer) {
       mediaLog.arrangeSaved({ kind: edit.kind });
       invalidateApiResources(isPage);
-      if (edit.kind === 'undo') invalidateApiResources(isSettings);
+      if (edit.kind !== 'display') invalidateApiResources(isSettings);
     }
     this.#done(edit, answer);
     if (answer) edit.then?.(answer);
@@ -102,15 +113,21 @@ export class Arranging {
 
   #done(edit, answer) {
     const edits = this.#state.edits.slice(1);
-    const done = !answer || edits.length ? null : edit.kind === 'undo' ? { say: 'Undone', revision: null } : { say: edit.say, revision: answer.revision };
-    this.#set({ edits, done });
+    const undone = edit.kind === 'undo';
+    const now = answer?.revision ?? peekApiResource(this.#visit.arrangePath)?.revision;
+    if (undone) this.#steps = this.#steps.slice(0, -1);
+    else if (answer) this.#steps = [...this.#steps, { say: edit.say, revision: answer.revision, before: this.#from }];
+    // The one before it is there to undo only when nobody else has changed anything in between.
+    const next = now && this.#steps.at(-1)?.revision === now ? this.#steps.at(-1) : null;
+    if (undone && !next) this.#steps = [];
+    this.#set({ edits, done: edits.length || (!answer && !undone) ? null : { say: edit.say, undone, next } });
   }
 
   /** What there is to change, read when it is not known. */
   async #list() {
     const path = this.#visit.arrangePath;
     const held = peekApiResource(path);
-    const all = held?.revision ? held : await fresh(path);
+    const all = held?.revision ? held : await again(path);
     if (!all?.revision) throw refusal('CANNOT_CHECK', 'Something could not be read just now');
     return all;
   }
@@ -119,7 +136,7 @@ export class Arranging {
   async #settings({ id, take }, revision) {
     const path = this.#visit.settingsPath(id, take);
     const held = peekApiResource(path);
-    const settings = held?.revision === revision && !held.pending ? held : await fresh(path);
+    const settings = held?.revision === revision && !held.pending ? held : await again(path);
     if (settings.pending) throw refusal('CANNOT_CHECK', 'Something could not be read just now');
     return settings;
   }
@@ -129,7 +146,7 @@ export class Arranging {
     const settings = await this.#settings(edit, revision);
     const body = settingsBody(settings, edit.apply(settings));
     if (!body) return null;
-    const { empty, ...answer } = await DaysideAPI(one(edit.id), { revision, ...body, take: edit.take }, 'PUT');
+    const { empty, ...answer } = await send(one(edit.id), { revision, ...body, take: edit.take }, 'PUT');
     const path = this.#visit.settingsPath(edit.id, edit.take);
     show(path, answer);
     invalidateApiResources((other) => other !== path && other.startsWith(`${one(edit.id)}/settings?`));
@@ -140,39 +157,41 @@ export class Arranging {
   async #save(edit) {
     const all = await this.#list();
     const { revision } = all;
+    this.#from = revision;
     if (edit.kind === 'display') return this.#display(edit, revision);
-    if (edit.kind === 'make') return this.#listed(await DaysideAPI(DISPLAYS, { revision, ...edit.body }, 'POST'));
+    if (edit.kind === 'make') return this.#listed(await send(DISPLAYS, { revision, ...edit.body }, 'POST'));
     let answer;
-    if (edit.kind === 'undo') answer = await DaysideAPI(UNDO, { revision: edit.revision }, 'POST');
-    else if (edit.kind === 'delete') answer = await DaysideAPI(`${one(edit.id)}?revision=${encodeURIComponent(revision)}`, {}, 'DELETE');
+    if (edit.kind === 'undo') answer = await send(UNDO, { revision: edit.revision }, 'POST');
+    else if (edit.kind === 'delete') answer = await send(`${one(edit.id)}?revision=${encodeURIComponent(revision)}`, {}, 'DELETE');
     else {
       const next = edit.apply(all);
       if (!next) throw Object.assign(new Error('gone'), { gone: true });
       const body = tabsBody(all, next);
       if (!body) return null;
-      answer = await DaysideAPI(TABS, { revision, ...body }, 'PUT');
+      answer = await send(TABS, { revision, ...body }, 'PUT');
     }
     show(this.#visit.arrangePath, answer);
     return answer;
   }
 
-  /** The list again, after a change that answered with something else. */
-  async #listed(answer) {
-    // It is saved, whatever comes of this: a list that could not be read is read before the next change.
-    await fresh(this.#visit.arrangePath).catch(() => patchApiResource(this.#visit.arrangePath, (all) => ({ ...all, revision: null, pending: true })));
+  /** The list as a change that answered with one display leaves it. Without an answer to go by it is read before the next change. */
+  #listed(answer) {
+    patchApiResource(this.#visit.arrangePath, (all) => (answer.revision && !answer.pending ? listedWith(all, answer) : { ...all, revision: null, pending: true }));
     return answer;
   }
 
   /** What to tell; null when the server has the change already. */
   async #problem(edit, error) {
-    if (error?.status === 409) {
+    const late = edit.kind === 'undo' && (error?.status === 409 || error?.status === 404);
+    if (error?.status === 409 || late) {
       invalidateApiResources(isSettings);
-      await fresh(this.#visit.arrangePath).catch(() => null);
+      await again(this.#visit.arrangePath).catch(() => null);
     }
     const all = peekApiResource(this.#visit.arrangePath);
     const next = all && (edit.over ?? edit.apply)(all);
     const gone = Boolean(error?.gone || !next);
     // The answer to an earlier try was lost on the way.
+    if (late && edit === this.#unanswered && all?.revision === edit.before) return null;
     if (error?.status === 409 && edit.kind === 'tabs' && next && !tabsBody(all, next)) return null;
     if (error?.status === 409 && edit.kind === 'display' && next) {
       const settings = await this.#settings(edit, all.revision).catch(() => null);

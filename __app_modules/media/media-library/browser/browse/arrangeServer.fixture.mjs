@@ -14,18 +14,20 @@ const invented = () => ({
     { id: 'four', name: 'Four', hidden: false, up: { from: '06-01', to: '08-31' }, now: false, until: null, from: '2026-06-01', displays: ['c'] },
   ],
   displays: ['a', 'b', 'c', 'd'].map((id, i) => ({
-    id, name: `Display ${id.toUpperCase()}`, note: null, ...when, turn: 'never', rows: 1, lines: [{ line: { type: 'list', id: `plex:7${i}` }, words: 'Everything in the chosen lists', names: [`List ${id}`], count: 9 }],
+    id, name: `Display ${id.toUpperCase()}`, note: null, ...when, turn: 'never', rows: 1, lines: [{ line: { type: 'list', id: `plex:7${i}` }, lists: [{ title: `List ${id}`, type: 'collection' }], count: 9 }],
     pins: [`plex:${id}1`, `plex:${id}2`], leaveOut: [title(`${id}out`)], titles: Array.from({ length: 9 }, (_, n) => title(`${id}${n + 1}`)),
   })),
 });
 
 export function arrangeServer(state = invented()) {
   let n = 1;
+  // As on the server: the same arrangement has the same mark, so what an undo brings back can be undone further.
+  const marks = new Map([[state, 'r1']]);
   const past = new Map();
   const log = [];
   const fail = [];
   const copy = (value) => JSON.parse(JSON.stringify(value));
-  const revision = () => `r${n}`;
+  const revision = () => marks.get(state);
   const overview = () => copy({
     date: '2026-01-05', pending: false, revision: revision(), tabs: state.tabs,
     displays: state.displays.map(({ id, name, up, now, until, from, titles }) => ({ id, name, up, now, until, from, total: titles.length, titles: titles.slice(0, 3) })),
@@ -34,7 +36,7 @@ export function arrangeServer(state = invented()) {
     const { titles, ...display } = state.displays.find((each) => each.id === id);
     return copy({ date: '2026-01-05', pending: false, revision: revision(), ...display, tabs: state.tabs.filter((tab) => tab.displays.includes(id)).map((tab) => tab.id), total: titles.length, titles: titles.slice(0, take) });
   };
-  const change = (next) => { const was = state; n += 1; state = next; past.set(revision(), was); };
+  const change = (next) => { const was = state; n += 1; state = next; marks.set(state, `r${n}`); past.set(revision(), was); };
   const put = (sent) => ({ ...state, tabs: sent.map((tab) => ({ hidden: false, displays: [], ...when, ...state.tabs.find(({ id }) => id === tab.id), id: tab.id ?? `made-${n}`, ...tab })) });
   const display = (id, { revision: _, take, tabs, leaveOut, lines, ...sent }) => {
     const was = state.displays.find((each) => each.id === id);
@@ -52,9 +54,10 @@ export function arrangeServer(state = invented()) {
     if (method !== 'GET' && fail.length) { const error = fail.shift(); if (error) throw error; }
     const from = data.revision ?? new URLSearchParams(query).get('revision');
     if (path === `${TABS}/undo`) {
-      if (from !== revision() || !past.has(from)) throw refused(404, { code: 'NOTHING_TO_UNDO', error: 'There is nothing to undo any more' });
-      const was = past.get(from);
-      n += 1; state = was;
+      if (!past.has(from)) throw refused(404, { code: 'NOTHING_TO_UNDO', error: 'There is nothing to undo any more' });
+      if (from !== revision()) throw refused(409, { code: 'ARRANGEMENT_CHANGED', error: 'Somebody else changed this in the meantime', revision: revision(), changed: server.changed });
+      state = past.get(from);
+      past.delete(from);
       return overview();
     }
     if (method !== 'GET' && from !== revision()) throw refused(409, { code: 'ARRANGEMENT_CHANGED', error: 'Somebody else changed this in the meantime', revision: revision(), changed: server.changed });

@@ -154,11 +154,6 @@ export class QueryTitlesService {
     if (was !== null || drop) this.#savedQueries.restoreItems(name, { was, now });
   }
 
-  /** What one line is, in words that name no list; null for a line that answers no titles. */
-  wordsOf(line) {
-    return linesInWords([line])[0] ?? null;
-  }
-
   /** What is wrong with a line somebody wants to save, or null. */
   problemOf(line) {
     return titleLineProblem(line);
