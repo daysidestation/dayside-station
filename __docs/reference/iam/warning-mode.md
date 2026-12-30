@@ -28,8 +28,9 @@ What is still refused there, in every mode:
 | Actions a route keeps for one person, a grown-up or an administrator | Listed for review in `access-refusals.json` |
 
 **A route has no 401 or 403 of its own.** Declare the permission and let the access layer
-decide. `npm run audit:refusals` counts the refusals outside that layer against the
-reviewed list, `tools/scripts/access-refusals.json`, before each push and in CI. A new one fails.
+decide. `npm run audit:refusals` compares every line outside that layer that names a 401
+or 403 with the reviewed lines in `tools/scripts/access-refusals.json`, before each push and in CI.
+A new or changed one fails. It reads text, so it does not see a status computed elsewhere.
 
 For HTTP requests the warning system observes, responses of 400 or higher
 count as **Already refused by a route**. This includes other errors, such as
