@@ -32,7 +32,7 @@ export function makePick(request, { devices = [], screens, localId = null }) {
   const words = deviceWords(device, screens);
   const name = request.name ?? deviceName(device);
   const takes = (kind) => canPlayOn(device, kind, words) && (kind !== 'document' || readsDocuments(device, screens));
-  return { deviceId, name, said: name, device, targetIds: [deviceId], here: false, takes, returnFocusRef };
+  return { deviceId, name, said: name, device, soundOnly: isAudioOnlyDevice(device, words), targetIds: [deviceId], here: false, takes, returnFocusRef };
 }
 
 const kindFor = (item) => (isShowItem(item) ? 'video' : readingOf(item) ? 'document' : itemKind(item));
@@ -45,7 +45,7 @@ export function itemsForPick(items, pick) {
 /** What is left out for the picked device, in a sentence, or null. */
 export function leftOutNote(pick) {
   if (!pick) return null;
-  if (isAudioOnlyDevice(pick.device)) return `Only things to listen to: ${pick.said} has no picture.`;
+  if (pick.soundOnly) return `Only things to listen to: ${pick.said} has no picture.`;
   if (!pick.takes('video')) return `Films and music are left out: ${pick.said} can’t play them.`;
   if (!pick.takes('document')) return `Magazines and comics are left out: ${pick.said} can’t show them.`;
   return null;

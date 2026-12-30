@@ -113,6 +113,23 @@ describe('PlayChoice (a row ▶)', () => {
     expect(mediaLog.destListPicked).toHaveBeenCalledWith(expect.objectContaining({ from: 'office-tv', to: 'livingroom-tv', via: 'row', oneOff: true, contentId: 'plex:7' }));
   });
 
+  it('Always play here, ticked first, makes the pick lasting; the next list starts unticked', () => {
+    const onPlayOn = vi.fn();
+    render(tree({ onPlay: vi.fn(), onPlayOn }));
+    act(() => { fireEvent.contextMenu(play()); });
+    const always = screen.getByRole('menuitemcheckbox', { name: 'Always play here' });
+    expect(always).toHaveAttribute('aria-checked', 'false');
+    act(() => { fireEvent.click(always); });
+    expect(always).toHaveAttribute('aria-checked', 'true');
+    expect(onPlayOn).not.toHaveBeenCalled();
+    act(() => { fireEvent.click(screen.getByTestId('row-dest-list-row-livingroom-tv')); });
+    expect(onPlayOn).toHaveBeenCalledWith(['livingroom-tv']);
+    expect(screen.getByTestId('aim-probe')).toHaveTextContent('livingroom-tv');
+    expect(mediaLog.destListPicked).toHaveBeenCalledWith(expect.objectContaining({ to: 'livingroom-tv', oneOff: false }));
+    act(() => { fireEvent.contextMenu(play()); });
+    expect(screen.getByRole('menuitemcheckbox')).toHaveAttribute('aria-checked', 'false');
+  });
+
   it('when ▶ would ask, a click opens the list instead of playing', () => {
     const onPlay = vi.fn();
     render(tree({ onPlay, onPlayOn: vi.fn(), asks: true }));

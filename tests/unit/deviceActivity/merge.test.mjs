@@ -163,6 +163,17 @@ it('binds lease to connection and retires old instance credentials on replacemen
   expect(() => service.open(identity('browser',{instanceId:'tab1',generation:2}))).toThrow();
 });
 
+it('says how long ago a device was last heard on its own clock, to every reader', () => {
+  const lease = service.open(identity('screens',{hardwareId:'hub'}));
+  service.replace(lease,1,report([app]));
+  const at = service.current('tv').lastContactAt;
+  vi.advanceTimersByTime(7000);
+  expect(service.current('tv')).toMatchObject({lastContactAt:at,lastContactAgoMs:7000});
+  const reader = {canView:() => true,canViewItem:() => true};
+  expect(service.summary('tv',reader)).toMatchObject({lastContactAt:at,lastContactAgoMs:7000});
+  expect(service.current('never-seen')).not.toHaveProperty('lastContactAgoMs');
+});
+
 it('preserves phone reachability for three 10 second polls independently of playback age', () => {
   const phone = new PhoneInboxService({scheduler});
   phone.connect({publish:message => service.observeLegacy(message)});

@@ -107,6 +107,30 @@ describe('DispatchTargetPicker / useDispatchTargetPicker', () => {
     });
   });
 
+  it('says why the chosen device is passed over, when it cannot take the item', () => {
+    fleetDevices = [...fleetDevices, { id: 'speaker-red', name: 'Kitchen Speaker', type: 'speaker', fleet: true }];
+    renderView(withFleet(<CastTargetContext.Provider value={{ targetIds: ['speaker-red'], here: false }}>
+      <DispatchTargetPicker source={{ play: 'plex:1', item: { contentId: 'plex:1', mediaType: 'video' } }} />
+    </CastTargetContext.Provider>));
+    expect(screen.getByTestId('picker-why')).toHaveTextContent('Kitchen Speaker can’t show video');
+  });
+
+  it('says the reason it was opened for, when it was given one', () => {
+    render(<DispatchTargetPicker source={{ play: 'plex:1' }} why="Office TV is not among the devices now" />);
+    expect(screen.getByTestId('picker-why')).toHaveTextContent('Office TV is not among the devices now');
+  });
+
+  it('says once that a device that is not reporting can still be played on, and nothing when all report', () => {
+    fleetDevices = ['office-tv', 'den-tv'].map((id) => ({ id, name: id, type: 'linux-pc' }));
+    const { unmount } = render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
+    expect(screen.getAllByTestId('picker-still')).toHaveLength(1);
+    expect(screen.getByTestId('picker-still')).toHaveTextContent('You can still play on a device that is not reporting.');
+    unmount();
+    fleetEntries = Object.fromEntries(fleetDevices.map(({ id }) => [id, { receivedAt: Date.now(), snapshot: { state: 'idle' } }]));
+    render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
+    expect(screen.queryByTestId('picker-still')).toBeNull();
+  });
+
   it('logs cast.sheet_opened exactly once per mount, not per render', () => {
     const { rerender } = render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
     rerender(<DispatchTargetPicker source={{ play: 'plex:1', title: 'changed' }} />);

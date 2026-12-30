@@ -224,6 +224,19 @@ export function phonePage(phone, view) {
   return { name, installs, waiting, refused: view?.refused ?? [], storeUnavailable: !!view?.storeUnavailable };
 }
 
+/** The install in use on a phone; with none marked, the one heard from last. In a list, since two can be marked. */
+export function installsInUse(installs = []) {
+  const live = installs.filter((i) => !i.gone);
+  const inUse = live.filter((i) => i.current);
+  return inUse.length ? inUse : live.slice().sort((a, b) => Date.parse(b.lastPollAt ?? 0) - Date.parse(a.lastPollAt ?? 0)).slice(0, 1);
+}
+
+/** How many things a phone keeps now, or null before it has said. */
+export function keptCount(view) {
+  const reports = installsInUse(view?.installs).map((i) => view.kept?.[i.installId]?.items).filter(Array.isArray);
+  return reports.length ? reports.flat().filter((it) => it.state !== 'removed').length : null;
+}
+
 /**
  * A kept artist or author (lifecycle spec §3.11): its units grouped under it, the group's
  * total and line ("William Shakespeare · 12 books · 4.2 GB"), largest group first; every

@@ -51,6 +51,7 @@ vi.mock("../../../../../frontend/src/lib/hooks/useApiResource.js", async (origin
 import { FleetView } from "./FleetView.jsx";
 import { FleetIndicator } from "./FleetIndicator.jsx";
 import { TabBar } from "./PrimaryNav.jsx";
+import { PhoneKeepsContext } from "../cast/usePhoneKeeps.jsx";
 import { SearchLauncherContext } from "./SearchLauncherContext.js";
 
 function renderFleet(beside = null) {
@@ -346,11 +347,25 @@ describe('FleetView: what a device offers', () => {
     expect(screen.getByTestId('fleet-state-livingroom-tv')).toHaveTextContent(/^Off$/);
   });
 
-  it('what a phone has downloaded is offered in those words, never as "On this phone"', () => {
-    fleet.devices = [{ id: 'browser:p', name: 'Phone', type: 'phone', kind: 'phone', state: 'idle' }];
+  it('a removed device that still plays can be stopped, says that it was removed, and is offered nothing new', () => {
+    fleet.devices = [{ id: 'old-tv', name: 'Old TV', type: 'shield-tv', state: 'playing', removed: true }];
+    fleet.entries = { 'old-tv': { receivedAt: Date.now(), snapshot: { sessionId: 's', state: 'playing', currentItem: { contentId: 'plex:1', title: 'Up' } } } };
     renderFleet();
-    expect(screen.queryByText(/On this phone/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Downloads: what is kept on Phone' }));
+    expect(screen.getByTestId('fleet-state-old-tv')).toHaveTextContent(/removed from your devices$/);
+    expect(screen.getByRole('button', { name: /^Stop/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('fleet-find-old-tv')).toBeNull();
+  });
+
+  it('what a phone keeps is a link in those words, with the count once it is known', () => {
+    fleet.devices = [{ id: 'browser:p', name: 'Phone', type: 'phone', kind: 'phone', state: 'idle' }];
+    const { unmount } = renderFleet();
+    expect(screen.getByRole('button', { name: 'Kept on this phone: Phone' })).toHaveTextContent(/^Kept on this phone$/);
+    unmount();
+    const watch = vi.fn(() => () => {});
+    const views = { 'browser:p': { installs: [{ installId: 'a', current: true }], kept: { a: { items: [{ contentId: 'x', state: 'ready' }, { contentId: 'y', state: 'ready' }, { contentId: 'z', state: 'removed' }] } } } };
+    render(<PhoneKeepsContext.Provider value={{ views, watch }}><MantineProvider><FleetView /></MantineProvider></PhoneKeepsContext.Provider>);
+    expect(watch).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Kept on this phone (2): Phone' }));
     expect(push).toHaveBeenLastCalledWith('phone-keeps', { deviceId: 'browser:p' });
   });
 
