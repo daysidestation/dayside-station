@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  FACING_OUT_MAX, upPeriod, pageOrder, tabsUp, turnPeriod, noteOf, pinsToDescribe, shelfOrder, arrangePage,
+  FACING_OUT_MAX, readableDisplays, upPeriod, pageOrder, tabsUp, turnPeriod, noteOf, pinsToDescribe, shelfOrder, arrangePage,
 } from './displays.mjs';
 
 const title = (id) => ({ id, title: `Title ${id}`, art: { url: `/${id}.jpg`, shape: 'tall' } });
@@ -64,6 +64,34 @@ describe('pageOrder', () => {
     const { displays, problems } = pageOrder([broken, house], '2026-12-10');
     expect(ids(displays)).toEqual(['house']);
     expect(problems).toEqual([{ id: 'broken', message: expect.stringContaining('someday') }]);
+  });
+});
+
+describe('readableDisplays: a file edited by hand', () => {
+  const read = (displays, tabs) => readableDisplays({ displays, tabs });
+  const plain = { name: 'a', query: 'q', turn: null, note: null, pins: [], leaveOut: [] };
+
+  it('one id is a list of one, and a number can be an id or a name', () => {
+    const { displays, tabs, problems } = read([{ id: 2024, name: 1999, query: 'q', pins: 'films:1', leaveOut: 'films:2' }], [{ id: 't', displays: 2024 }]);
+    expect(displays).toEqual([{ ...plain, id: '2024', name: '1999', pins: ['films:1'], leaveOut: ['films:2'] }]);
+    expect(tabs).toEqual([{ id: 't', name: 't', hidden: false, displays: ['2024'] }]);
+    expect(problems).toEqual([]);
+  });
+
+  it('leaves out what it cannot use, names whose it is, and keeps the rest', () => {
+    const { displays, problems } = read([
+      { id: 'a', query: 'q', pins: 5, leaveOut: ['films:1', { id: 'films:2' }, null], turn: 'monthly', note: ['x'], name: {} },
+      'text', null, { query: 'q' }, { id: '../a', query: 'q' }, { id: 'b' }, { id: 'a', query: 'other' }, { id: 'c', query: 'q' },
+    ]);
+    expect(displays).toEqual([{ ...plain, id: 'a', turn: 'monthly', leaveOut: ['films:1'] }, { ...plain, id: 'c', name: 'c' }]);
+    expect(problems.map(({ id }) => id)).toEqual(['a', 'a', 'a', 'a', 'a', 'a', 'display 2', 'display 3', 'display 4', '../a', 'b', 'a']);
+  });
+
+  it('a tab with an unreadable "hidden" is hidden, and one whose displays cannot be read is empty', () => {
+    const { tabs, problems } = read([], [{ id: 'a', hidden: 'yes', displays: ['x'] }, { id: 'b', displays: { x: 1 } }, 7]);
+    expect(tabs.map(({ id, hidden, displays }) => [id, hidden, displays])).toEqual([['a', true, ['x']], ['b', false, []]]);
+    expect(problems.map(({ id }) => id)).toEqual(['a', 'b', 'tab 3']);
+    expect(read([], undefined).tabs).toBeNull();
   });
 });
 

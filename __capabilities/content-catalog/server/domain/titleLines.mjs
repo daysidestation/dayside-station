@@ -19,14 +19,11 @@ const WORDS = {
   titles: () => 'Chosen titles',
   list: () => 'Everything in the chosen lists',
   newest: () => 'The newest of each chosen series',
-  films: ({ newest, notPlayedFor, ratings }) => [
-    newest ? `The ${newest} newest films` : 'Films',
-    notPlayedFor ? `last played more than ${notPlayedFor} days ago` : null,
-    ratings?.length ? `rated ${ratings.join(', ')}` : null,
-  ].filter(Boolean).join(', '),
+  films: ({ newest, notPlayedFor }) => (newest ? 'The newest films'
+    : notPlayedFor ? `Films last played more than ${notPlayedFor} days ago` : 'All films of a library'),
 };
 
-/** What fills a query, each way once. No list is named: a content limit may hide it. */
+/** What fills a query, each way once. No list, rating or number of titles is told: a content limit may hide them. */
 export function linesInWords(lines) {
   return [...new Set((lines ?? []).map((line) => WORDS[lineTypeOf(line)]?.(line)).filter(Boolean))];
 }

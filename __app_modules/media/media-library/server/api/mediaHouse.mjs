@@ -26,8 +26,8 @@
  * - GET    /picks                       — "Something for now": today's picks, each with its reason
  *
  * On display (§2.9c), each answer within the caller's content limits:
- * - GET    /displays                    — one tab: { date, tab, tabs, displays } (?tab=, else the first)
- * - GET    /displays/:id                — one display's titles, a page at a time (?skip=&take=)
+ * - GET    /displays                    — one tab: { date, pending, tab, tabs, displays } (?tab=, else the first)
+ * - GET    /displays/:id                — one display's titles, a page at a time (?skip=&take=&order=)
  *
  * Routines (RQ-AUTO-02, RQ-AUTO-05):
  * - GET    /routines                    — { routines, sources }
@@ -58,6 +58,7 @@ const ERROR_STATUS = {
   CONFIRM_REQUIRED: 409,
   NOT_MERGED: 404,
   HOUSEHOLD_NOT_FOUND: 404,
+  ORDER_CHANGED: 409,
 };
 
 function sendDomainError(res, error) {
@@ -248,7 +249,7 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
     if (![skip, take].every((value) => /^\d{1,6}$/.test(value)) || Number(take) < 1 || Number(take) > DISPLAY_PAGE_MAX) {
       return res.status(400).json({ error: `skip must be 0 or more and take 1 to ${DISPLAY_PAGE_MAX}`, code: 'INVALID_PAGE' });
     }
-    const display = await displays.display({ householdId: hid(req), id: req.params.id, skip: Number(skip), take: Number(take) });
+    const display = await displays.display({ householdId: hid(req), id: req.params.id, skip: Number(skip), take: Number(take), order: str(req.query.order) });
     // The same for one that does not exist and one with nothing for this caller.
     if (!display) return res.status(404).json({ error: 'Nothing on display under this name', code: 'DISPLAY_NOT_FOUND' });
     res.json(display);

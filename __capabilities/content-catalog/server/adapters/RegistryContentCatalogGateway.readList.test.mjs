@@ -31,6 +31,13 @@ describe('readList: a list that is empty, gone or could not be read', () => {
     expect(await failing(Adapter).gateway.getList(at, ref)).toEqual([]);
   });
 
+  it('an audiobook that is gone is null when asked strictly; a server that is down, or broken, throws', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await failing(AudiobookshelfAdapter, 404).adapter.getItem('abs:x', { strict: true })).toBeNull();
+    await expect(failing(AudiobookshelfAdapter, 500).adapter.getItem('abs:x', { strict: true })).rejects.toThrow();
+    await expect(failing(AudiobookshelfAdapter).adapter.getItem('abs:x', { strict: true })).rejects.toThrow();
+  });
+
   it('a source that has nothing special to say answers as getList does', async () => {
     const registry = { get: () => ({ getList: vi.fn(async (...args) => ({ children: args })) }) };
     expect(await new RegistryContentCatalogGateway({ registry, logger }).readList({ source: 'menu', localId: 'a' }, 'menu:a')).toEqual({ children: ['menu:a'] });

@@ -49,6 +49,58 @@ function uniqueById(list) {
 }
 
 /**
+ * The household's file as the other rules need it. It is edited by hand: whatever
+ * cannot be used is left out of the display or tab it stands in, and named. One id
+ * without a list is a list of one.
+ * @param {{tabs?: Array|null, displays?: Array}} file
+ * @returns {{tabs: Object[]|null, displays: Object[], problems: Array<{id: string|null, message: string}>}}
+ */
+export function readableDisplays({ tabs = null, displays = [] }) {
+  const problems = [];
+  const word = (value) => (typeof value === 'number' ? String(value) : typeof value === 'string' && value.trim() ? value.trim() : null);
+  const one = (kind, read) => {
+    const seen = new Set();
+    return (entry, index) => {
+      const id = word(entry?.id);
+      const at = id ?? `${kind} ${index + 1}`;
+      const say = (message) => { problems.push({ id: at, message }); };
+      if (!id || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/.test(id)) { say('id: letters, numbers, - and _ only'); return []; }
+      if (seen.has(id)) { say(`${kind}: this id is used twice, the first counts`); return []; }
+      seen.add(id);
+      const text = (key) => {
+        if (entry[key] === undefined || entry[key] === null) return null;
+        const value = word(entry[key]);
+        if (value === null) say(`${key}: not a text`);
+        return value;
+      };
+      const ids = (key) => {
+        const value = entry[key];
+        if (value === undefined || value === null) return [];
+        return (Array.isArray(value) ? value : [value]).flatMap((held) => {
+          const good = typeof held === 'string' || kind === 'tab' ? word(held) : null;
+          if (good === null) say(`${key}: ${JSON.stringify(held)} is not an id`);
+          return good === null ? [] : [good];
+        });
+      };
+      return read({ entry, id, say, text, ids });
+    };
+  };
+  const display = one('display', ({ entry, id, say, text, ids }) => {
+    const query = text('query');
+    if (query === null) { say('query: names no query'); return []; }
+    const turn = text('turn');
+    if (turn !== null && !['never', 'daily', 'weekly'].includes(turn)) say(`turn: "${turn}" is not never, daily or weekly`);
+    return [{ ...entry, id, query, turn, name: text('name') ?? id, note: text('note'), pins: ids('pins'), leaveOut: ids('leaveOut') }];
+  });
+  const tab = one('tab', ({ entry, id, say, text, ids }) => {
+    const hidden = entry.hidden ?? false;
+    if (typeof hidden !== 'boolean') say('hidden: not true or false, so it is hidden');
+    return [{ ...entry, id, name: text('name') ?? id, hidden: hidden !== false, displays: ids('displays') }];
+  });
+  return { tabs: tabs && tabs.flatMap(tab), displays: displays.flatMap(display), problems };
+}
+
+/**
  * Whether a display is up on a date, and the last day it is. Throws when the
  * display's dates cannot be read.
  * @returns {{up: boolean, until: string|null}} `until`: null for one without dates

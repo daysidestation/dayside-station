@@ -146,7 +146,7 @@ describe('QueryTitlesService: the lines', () => {
       { type: 'films', library: 6, notPlayedFor: 365 }, { type: 'newest', ids: ['c:1'] }, { type: 'titles', ids: ['c:2'] }, { type: 'other' }];
     const { service, contentCatalog } = setup({ items });
     expect(service.fillOf('sample')).toEqual({ lines: items, words: [
-      'Everything in the chosen lists', 'The 24 newest films, rated G, PG', 'Films, last played more than 365 days ago',
+      'Everything in the chosen lists', 'The newest films', 'Films last played more than 365 days ago',
       'The newest of each chosen series', 'Chosen titles',
     ] });
     expect(service.fillOf('nothing')).toBeNull();

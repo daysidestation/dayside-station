@@ -2,37 +2,35 @@
  * On display: the tabs of today, the shelves of one tab, one shelf opened.
  * Rules: ../domain/displays.mjs. See __docs/reference/media/media-app-technical.md §2.9c.
  *
- * Each display is built once, on however many tabs it stands, and its WHOLE order
- * is kept in memory and in one file: what faces out depends on the tab and on who
- * asks. An answer comes from that memory. A display is built again when its day or
- * week changes, when it or its query is edited, and six hours after the last build;
- * the order it had is served meanwhile.
+ * What fills a display (its query's titles and its pins) is read once, on however many
+ * tabs it stands, and kept in memory and in one file. An answer comes from that memory;
+ * the order is worked out from it, so a new day or week, a pin or a title left out needs
+ * no source. It is read again when the display's query or pins change, and six hours
+ * after the last time; what was there is served meanwhile.
  *
- *   A source that fails never replaces a good order: the next try comes in minutes.
+ *   A source that fails never replaces good titles: the next try comes in minutes.
  *   A line that had titles and comes back with none (a series that is gone reads as
- *   an empty list) replaces it only when the next build finds the same.
+ *   an empty list) is believed when it is still so six hours later.
+ *   Titles of another query, or of other lines, are never shown under this one's name.
  *
- * Content limits: what is kept is the household's, built without anyone's limits
- * whoever asked. Every answer is checked for its caller BEFORE it is arranged,
- * counted or cut into pages, and is not kept. The facts the check reads, and what
- * went wrong in a build, stay here.
+ * Content limits: what is kept is the household's, read without anyone's limits
+ * whoever asked. Every answer is checked for its caller BEFORE it is arranged, counted
+ * or cut into pages, and is not kept. The facts the check reads, and what went wrong,
+ * stay here. A check that got no answer in time makes the answer `pending`, never empty.
  */
-import { arrangePage, noteOf, pageOrder, pinsToDescribe, shelfOrder, tabsUp, turnPeriod } from '../domain/displays.mjs';
+import { arrangePage, noteOf, pageOrder, pinsToDescribe, readableDisplays, shelfOrder, tabsUp, turnPeriod } from '../domain/displays.mjs';
 
 const REBUILD_MS = 6 * 60 * 60 * 1000;
 const RETRY_MS = 5 * 60 * 1000;
 const QUERY_KEPT_MS = 60 * 1000;
+// Somebody halfway down a shelf finishes in the order they began.
+const OLD_ORDER_MS = 30 * 60 * 1000;
+const OLD_ORDERS = 3;
 // To know that a tab has something for a caller, this many of each display are checked before all of them.
 const PROBE = 24;
 
 const shown = ({ id, title, type, parentTitle, art }) => ({ id, title, type, parentTitle, art });
-
-/** The titles of an order that its display does not leave out now, whatever it did when it was built. */
-function standing(display, titles) {
-  const pins = new Set(display.pins ?? []);
-  const out = new Set((display.leaveOut ?? []).filter((id) => !pins.has(id)));
-  return titles.filter(({ id }) => !out.has(id));
-}
+const sameIds = (a, b) => a.length === b.length && a.every(({ id }, i) => id === b[i].id);
 
 export class DisplaysService {
   #store;
@@ -41,22 +39,28 @@ export class DisplaysService {
   #nowLocal;
   #clock;
   #logger;
-  /** household → the last displays file that could be read */
+  /** household → the last displays file that could be read, made readable */
   #files = new Map();
-  /** household → the problems last logged */
-  #problems = new Map();
-  /** household|display → { order, key, next, partial } */
+  /** what was last said about a file, so it is said once */
+  #said = new Map();
+  /** household|display → { shelf, key, next, partial }: what fills it, and what it was read for */
   #held = new Map();
-  /** household|display → the build under way */
+  /** household|display → the shelf as it is in its file */
+  #saved = new Map();
+  /** household|display → { shelf, rule, source, now: {mark, titles}, past: [{mark, titles, until}] } */
+  #orders = new Map();
+  /** household|display → { key, run }: the build under way */
   #building = new Map();
   /** query name → { at, fill } */
   #fills = new Map();
   /** household → the refresh under way */
   #refreshing = new Map();
+  #marks;
+  #marked = 0;
 
   /**
    * @param {Object} deps
-   * @param {{load: Function, loadOrder: Function, saveOrder: Function}} deps.store - YamlDisplaysDatastore
+   * @param {{load: Function, loadShelf: Function, saveShelf: Function}} deps.store - YamlDisplaysDatastore
    * @param {{titlesOf: Function, describe: Function, fillOf: Function}} deps.queries - the catalog's QueryTitlesService
    * @param {{permitted: Function, limited: () => boolean, unrestricted: Function}} deps.callerContent - the catalog's createCallerContent
    * @param {() => string} deps.nowLocal - local `YYYY-MM-DD HH:mm:ss`
@@ -64,7 +68,7 @@ export class DisplaysService {
    * @param {Object} [deps.logger]
    */
   constructor({ store, queries, callerContent, nowLocal, clock = () => Date.now(), logger = console }) {
-    if (!store?.loadOrder) throw new TypeError('DisplaysService requires store');
+    if (!store?.loadShelf) throw new TypeError('DisplaysService requires store');
     if (!queries?.titlesOf) throw new TypeError('DisplaysService requires queries');
     // Without it nobody's limits would hold, so there is no default.
     if (!callerContent?.permitted) throw new TypeError('DisplaysService requires callerContent');
@@ -75,70 +79,93 @@ export class DisplaysService {
     this.#nowLocal = nowLocal;
     this.#clock = clock;
     this.#logger = logger;
+    this.#marks = clock().toString(36);
   }
 
   /**
    * One tab as this caller sees it. No `tab`, or one not up or with nothing for them: the first.
+   * `pending`: something could not be checked for them yet, so ask again. What is known is
+   * there; with nothing known, `tab` is null.
    * @param {{householdId?: string, tab?: string|null}} [q]
-   * @returns {Promise<{date: string, tab: string|null, tabs: Array<{id: string, name: string}>,
+   * @returns {Promise<{date: string, pending: boolean, tab: string|null, tabs: Array<{id: string, name: string}>,
    *   displays: Array<{id: string, name: string, note: string|null, total: number, titles: Object[]}>}>}
    */
   async page({ householdId, tab: asked = null } = {}) {
     const date = this.#today();
-    const may = this.#caller();
     const up = await this.#tabs(householdId, date);
-    let tabs = up;
-    let open = null;
-    let shelves = [];
-    while (tabs.length && !shelves.length) {
-      open = tabs.find(({ id }) => id === asked) ?? tabs[0];
-      await this.#ready(householdId, open.displays, date);
-      const orders = open.displays.map((display) => [display.id, this.#orderOf(householdId, display) ?? []]);
-      await may.check(orders.flatMap(([, titles]) => titles));
-      const titles = new Map(orders.map(([id, order]) => [id, order.filter(may.see)]));
-      ({ shelves } = arrangePage({ displays: open.displays, titles, date }));
-      if (!shelves.length) tabs = tabs.filter((tab) => tab !== open);
+    try {
+      return await this.#page(householdId, up, asked, date);
+    } finally {
+      this.#refresh(householdId, up);
     }
-    const listed = shelves.length ? await this.#listed(householdId, tabs, open, may) : [];
-    this.#refresh(householdId, up, date);
-    return {
-      date,
-      tab: shelves.length ? open.id : null,
-      tabs: listed.map(({ id, name }) => ({ id, name })),
-      displays: shelves.map((shelf) => ({ ...shelf, titles: shelf.titles.map(shown) })),
-    };
+  }
+
+  async #page(householdId, up, asked, date) {
+    const nothing = { date, pending: false, tab: null, tabs: [], displays: [] };
+    for (let tabs = up; tabs.length;) {
+      const open = tabs.find(({ id }) => id === asked) ?? tabs[0];
+      await this.#ready(householdId, open.displays);
+      const checked = await Promise.all(open.displays.map(async (display) => [
+        display.id, await this.#allowed(this.#order(householdId, display, date)?.titles ?? []),
+      ]));
+      const pending = checked.some(([, { sure }]) => !sure);
+      const titles = new Map(checked.map(([id, held]) => [id, held.sure ? held.titles : []]));
+      const { shelves } = arrangePage({ displays: open.displays, titles, date });
+      if (shelves.length) {
+        const listed = await this.#listed(householdId, tabs, open, date);
+        return {
+          date,
+          pending: pending || !listed.sure,
+          tab: open.id,
+          tabs: listed.tabs.map(({ id, name }) => ({ id, name })),
+          displays: shelves.map((shelf) => ({ ...shelf, titles: shelf.titles.map(shown) })),
+        };
+      }
+      // Which tab it is may not be for them to know: nothing is named.
+      if (pending) return { ...nothing, pending: true };
+      tabs = tabs.filter((tab) => tab !== open);
+    }
+    return nothing;
   }
 
   /**
-   * One display opened: a page of all its titles, in their order. Null for one that
-   * does not exist, is not up, or has nothing for this caller: they are not told apart.
-   * @param {{householdId?: string, id: string, skip?: number, take?: number}} q
-   * @returns {Promise<{date: string, id: string, name: string, note: string|null, filledWith: string[],
-   *   total: number, skip: number, take: number, titles: Object[]}|null>}
+   * One display opened: a page of all its titles. `order` marks the order they stand in: sent
+   * back with the next page, that page continues the same order. Throws ORDER_CHANGED for a
+   * mark no longer kept. `{date, id, pending: true}` while it cannot be checked for the caller.
+   * Null for one that does not exist, is not up, or has nothing for them: they are not told apart.
+   * @param {{householdId?: string, id: string, skip?: number, take?: number, order?: string|null}} q
+   * @returns {Promise<{date: string, id: string, pending: false, name: string, note: string|null, filledWith: string[],
+   *   order: string, total: number, skip: number, take: number, titles: Object[]}|{date: string, id: string, pending: true}|null>}
    */
-  async display({ householdId, id, skip = 0, take = 60 }) {
+  async display({ householdId, id, skip = 0, take = 60, order: asked = null }) {
     const date = this.#today();
     const { displays } = await this.#file(householdId);
     const [display] = pageOrder(displays.filter((entry) => entry.id === id), date).displays;
     if (!display) return null;
-    await this.#ready(householdId, [display], date);
-    const order = this.#orderOf(householdId, display) ?? [];
-    const may = this.#caller();
-    await may.check(order);
-    const titles = order.filter(may.see);
-    if (this.#due(householdId, display, date)) this.#build(householdId, display, date);
-    if (!titles.length) return null;
+    await this.#ready(householdId, [display]);
+    let order = this.#order(householdId, display, date);
+    let held = await this.#allowed(order?.titles ?? []);
+    if (this.#due(householdId, display)) this.#build(householdId, display);
+    if (held.sure && !held.titles.length) return null;
+    if (held.sure && asked && asked !== order.mark) {
+      order = this.#pastOrder(householdId, display, asked);
+      if (!order) throw Object.assign(new Error('The order has changed: start again from the first page'), { code: 'ORDER_CHANGED' });
+      held = await this.#allowed(order.titles);
+    }
+    if (!held.sure) return { date, id, pending: true };
+    // Left out since that order was made: gone, without moving the rest to other pages.
+    const out = new Set(display.leaveOut.filter((left) => !display.pins.includes(left)));
     return {
-      date, id, name: display.name ?? id, note: noteOf(display, date), filledWith: this.#fillOf(display)?.words ?? [],
-      total: titles.length, skip, take, titles: titles.slice(skip, skip + take).map(shown),
+      date, id, pending: false, name: display.name, note: noteOf(display, date), filledWith: this.#fillOf(display)?.words ?? [],
+      order: order.mark, total: held.titles.length, skip, take,
+      titles: held.titles.slice(skip, skip + take).filter((title) => !out.has(title.id)).map(shown),
     };
   }
 
   /** After a start: have every display that is up ready, the first tab's first. Never throws. */
   async warm({ householdId } = {}) {
     try {
-      const date = this.#today();
-      await this.#refresh(householdId, await this.#tabs(householdId, date), date);
+      await this.#refresh(householdId, await this.#tabs(householdId, this.#today()));
     } catch (error) {
       this.#logger.warn?.('media.displays.warm_failed', { error: error.message });
     }
@@ -148,77 +175,116 @@ export class DisplaysService {
     return String(this.#nowLocal()).slice(0, 10);
   }
 
-  /** The household's file; while it cannot be read, as it was. */
+  // ── The household's file ─────────────────────────────────────────────────
+
+  /** What can be used of the file; while it cannot be read, as it was. */
   async #file(householdId) {
     const key = householdId ?? '';
     try {
-      this.#files.set(key, await this.#store.load(householdId));
+      const file = readableDisplays(await this.#store.load(householdId));
+      this.#files.set(key, file);
+      this.#sayOnce('media.displays.file_problems', householdId, file.problems.length ? { problems: file.problems } : null);
+      this.#sayOnce('media.displays.file_unreadable', householdId, null);
     } catch (error) {
+      this.#sayOnce('media.displays.file_unreadable', householdId, { error: error.message, kept: this.#files.has(key) });
       if (!this.#files.has(key)) throw error;
-      this.#logger.warn?.('media.displays.file_unreadable', { householdId: householdId ?? null, error: error.message });
     }
     return this.#files.get(key);
   }
 
   async #tabs(householdId, date) {
     const { tabs, problems } = tabsUp({ ...(await this.#file(householdId)), date });
-    const key = householdId ?? '';
-    const said = JSON.stringify(problems);
-    if (problems.length && said !== this.#problems.get(key)) this.#logger.warn?.('media.displays.file_problems', { householdId: householdId ?? null, problems });
-    this.#problems.set(key, said);
+    this.#sayOnce('media.displays.tab_problems', householdId, problems.length ? { problems } : null);
     return tabs;
   }
 
-  /** What one caller may see, for one answer: nothing of it is kept. */
-  #caller() {
-    if (!this.#limits.limited()) return { limited: false, check: async () => {}, see: () => true };
-    const asked = new Set();
-    const allowed = new Set();
-    return {
-      limited: true,
-      check: async (titles) => {
-        const rows = new Map(titles.filter(({ id }) => !asked.has(id)).map((title) => [title.id, title]));
-        for (const id of rows.keys()) asked.add(id);
-        if (rows.size) for (const { id } of await this.#limits.permitted([...rows.values()])) allowed.add(id);
-      },
-      see: ({ id }) => allowed.has(id),
-    };
+  /** Logged when it is new, not on every visit. `data` null: nothing is wrong. */
+  #sayOnce(event, householdId, data) {
+    const key = `${event}|${householdId ?? ''}`;
+    const said = JSON.stringify(data);
+    if (data && this.#said.get(key) !== said) this.#logger.warn?.(event, { householdId: householdId ?? null, ...data });
+    this.#said.set(key, said);
+  }
+
+  // ── What the caller may see ──────────────────────────────────────────────
+
+  /** Of these, the caller's own. `sure`: false when a source did not say, so some may be lacking. Nothing of it is kept. */
+  async #allowed(titles) {
+    if (!titles.length || !this.#limits.limited()) return { titles, sure: true };
+    let sure = true;
+    const held = await this.#limits.permitted(titles, { unanswered: () => { sure = false; } });
+    return { titles: held, sure };
   }
 
   /**
-   * The tabs that hold something for this caller. One that is still being built is
+   * The tabs that hold something for this caller. One whose titles are still being read is
    * listed for a caller without limits; with them, only what is known to be theirs.
    */
-  async #listed(householdId, tabs, open, may) {
-    const others = tabs.filter((tab) => tab !== open);
-    await Promise.all(others.flatMap(({ displays }) => displays.map((display) => this.#recall(householdId, display))));
-    const orders = new Map(others.map((tab) => [tab, tab.displays.map((display) => this.#orderOf(householdId, display))]));
-    const holds = (tab) => tab === open || orders.get(tab).some((order) => (order ? order.some(may.see) : !may.limited));
-    if (may.limited) {
-      await may.check(others.flatMap((tab) => orders.get(tab).flatMap((order) => (order ?? []).slice(0, PROBE))));
-      await may.check(others.filter((tab) => !holds(tab)).flatMap((tab) => orders.get(tab).flatMap((order) => order ?? [])));
-    }
-    return tabs.filter(holds);
+  async #listed(householdId, tabs, open, date) {
+    const limited = this.#limits.limited();
+    let sure = true;
+    const holds = await Promise.all(tabs.map(async (tab) => {
+      if (tab === open) return true;
+      await Promise.all(tab.displays.map((display) => this.#recall(householdId, display)));
+      const orders = tab.displays.map((display) => this.#order(householdId, display, date)?.titles ?? null);
+      if (!limited) return orders.some((titles) => !titles || titles.length > 0);
+      const any = async (lists) => {
+        const checked = await Promise.all(lists.map((titles) => this.#allowed(titles)));
+        const found = checked.some(({ titles }) => titles.length > 0);
+        return { found, sure: found || checked.every((held) => held.sure) };
+      };
+      if (orders.includes(null)) sure = false;
+      const known = orders.filter(Boolean);
+      const first = await any(known.map((titles) => titles.slice(0, PROBE)));
+      const all = first.found || !first.sure ? first : await any(known.map((titles) => titles.slice(PROBE)));
+      if (!all.sure) sure = false;
+      return all.found;
+    }));
+    return { tabs: tabs.filter((_, i) => holds[i]), sure };
   }
 
-  // ── Building ─────────────────────────────────────────────────────────────
+  // ── Orders ───────────────────────────────────────────────────────────────
+
+  /**
+   * A display's titles in the order of the day, with its mark. Null when nothing is read
+   * for it yet. The order before stays findable by its mark for a while.
+   */
+  #order(householdId, display, date) {
+    const shelf = this.#shelf(householdId, display);
+    if (!shelf) return null;
+    const key = this.#key(householdId, display);
+    const rule = JSON.stringify([turnPeriod(display.turn, date), display.pins, display.leaveOut]);
+    const kept = this.#orders.get(key);
+    if (kept?.shelf === shelf && kept.rule === rule) return kept.now;
+    const titles = shelfOrder({ display, titles: shelf.titles, pinned: shelf.pinned, date });
+    const source = JSON.stringify([shelf.query, shelf.filledBy]);
+    const sameSource = kept?.source === source;
+    const same = sameSource && sameIds(kept.now.titles, titles);
+    const now = { titles, mark: same ? kept.now.mark : `${this.#marks}.${(this.#marked += 1).toString(36)}` };
+    const past = !sameSource ? [] : same ? kept.past : [...kept.past, { ...kept.now, until: this.#clock() + OLD_ORDER_MS }].slice(-OLD_ORDERS);
+    this.#orders.set(key, { shelf, rule, source, now, past });
+    return now;
+  }
+
+  #pastOrder(householdId, display, mark) {
+    const { past } = this.#orders.get(this.#key(householdId, display));
+    return past.find((order) => order.mark === mark && this.#clock() < order.until) ?? null;
+  }
+
+  // ── What fills a display ─────────────────────────────────────────────────
 
   #key(householdId, display) {
     return `${householdId ?? ''}|${display.id}`;
   }
 
-  #orderOf(householdId, display) {
-    const order = this.#held.get(this.#key(householdId, display))?.order;
-    return order ? standing(display, order.titles) : null;
-  }
-
-  /** What fills a display, read again after a minute. Null when there is no such query. */
+  /** What fills a display, by its query, read again after a minute. Null when there is no such query. */
   #fillOf({ query }) {
     const kept = this.#fills.get(query);
     if (kept && this.#clock() - kept.at < QUERY_KEPT_MS) return kept.fill;
     let fill = null;
     try {
-      fill = query ? this.#queries.fillOf(query) : null;
+      const found = this.#queries.fillOf(query);
+      fill = found && { words: found.words, lines: JSON.stringify(found.lines) };
     } catch (error) {
       this.#logger.warn?.('media.displays.query_unreadable', { query, error: error.message });
       fill = kept?.fill ?? null;
@@ -227,47 +293,56 @@ export class DisplaysService {
     return fill;
   }
 
-  /** What an order was made from: when this changes, it is made again. */
-  #madeFrom(display, date) {
-    const { query = null, turn = null, pins = [], leaveOut = [] } = display;
-    return JSON.stringify([query, this.#fillOf(display)?.lines ?? null, turnPeriod(turn, date), pins, leaveOut]);
+  /** The titles held for a display as it is now: of its query, and of the lines that query has. */
+  #shelf(householdId, display) {
+    const shelf = this.#held.get(this.#key(householdId, display))?.shelf;
+    if (!shelf || shelf.query !== display.query) return null;
+    const fill = this.#fillOf(display);
+    return !fill || shelf.filledBy === fill.lines ? shelf : null;
   }
 
-  #due(householdId, display, date) {
+  /** What a build is for: when this changes, the sources are read again. */
+  #madeFor(display) {
+    return JSON.stringify([display.query, this.#fillOf(display)?.lines ?? null, display.pins]);
+  }
+
+  #due(householdId, display) {
     const held = this.#held.get(this.#key(householdId, display));
-    return !held || held.key !== this.#madeFrom(display, date) || this.#clock() >= held.next;
+    return !held || held.key !== this.#madeFor(display) || this.#clock() >= held.next;
   }
 
-  /** An order for each of these to answer from: the one held, the one saved, else a new one. */
-  async #ready(householdId, displays, date) {
+  /** Titles for each of these to answer from: those held, those saved, else read now. */
+  async #ready(householdId, displays) {
     await Promise.all(displays.map(async (display) => {
       await this.#recall(householdId, display);
-      if (!this.#held.has(this.#key(householdId, display))) await this.#build(householdId, display, date);
+      if (!this.#shelf(householdId, display)) await this.#build(householdId, display);
     }));
   }
 
-  /** The order saved before the last restart, into memory. */
+  /** What was saved before the last restart, into memory. */
   async #recall(householdId, display) {
     const key = this.#key(householdId, display);
     if (this.#held.has(key)) return;
-    let order = null;
+    let shelf = null;
     try {
-      order = await this.#store.loadOrder(householdId, display.id);
+      shelf = await this.#store.loadShelf(householdId, display.id);
     } catch (error) {
-      this.#logger.warn?.('media.displays.order_unreadable', { display: display.id, error: error.message });
+      this.#logger.warn?.('media.displays.shelf_unreadable', { display: display.id, error: error.message });
     }
-    if (order && !this.#held.has(key)) this.#held.set(key, { order, key: order.madeFrom, next: order.builtAt + REBUILD_MS, partial: false });
+    if (!shelf || this.#held.has(key)) return;
+    this.#held.set(key, { shelf, key: JSON.stringify([shelf.query, shelf.filledBy, shelf.pins]), next: shelf.builtAt + REBUILD_MS, partial: false });
+    this.#saved.set(key, this.#content(shelf));
   }
 
-  /** Build what is due, tab after tab, once at a time. An answer does not wait for it. */
-  #refresh(householdId, tabs, date) {
+  /** Read what is due, tab after tab, once at a time. An answer does not wait for it. */
+  #refresh(householdId, tabs) {
     const key = householdId ?? '';
     if (!this.#refreshing.has(key)) {
       const run = (async () => {
         for (const { displays } of tabs) {
           await Promise.all(displays.map(async (display) => {
             await this.#recall(householdId, display);
-            if (this.#due(householdId, display, date)) await this.#build(householdId, display, date);
+            if (this.#due(householdId, display)) await this.#build(householdId, display);
           }));
         }
       })().catch((error) => this.#logger.warn?.('media.displays.refresh_failed', { error: error.message }))
@@ -277,62 +352,86 @@ export class DisplaysService {
     return this.#refreshing.get(key);
   }
 
-  /** One build per display at a time, for the household whoever set it off. Never rejects. */
-  #build(householdId, display, date) {
-    const key = this.#key(householdId, display);
-    if (!this.#building.has(key)) {
-      const run = Promise.resolve(this.#limits.unrestricted(() => this.#make(householdId, display, date)))
-        .finally(() => this.#building.delete(key));
-      this.#building.set(key, run);
-    }
-    return this.#building.get(key);
+  /** One build per display at a time, for the household whoever set it off; one for an older edit goes first. Never rejects. */
+  #build(householdId, display) {
+    const at = this.#key(householdId, display);
+    const key = this.#madeFor(display);
+    const under = this.#building.get(at);
+    if (under?.key === key) return under.run;
+    const build = {
+      key,
+      run: Promise.resolve(under?.run)
+        .then(() => this.#limits.unrestricted(() => this.#make(householdId, display)))
+        .catch((error) => this.#logger.warn?.('media.displays.build_failed', { display: display.id, error: error.message }))
+        .finally(() => { if (this.#building.get(at) === build) this.#building.delete(at); }),
+    };
+    this.#building.set(at, build);
+    return build.run;
   }
 
-  async #make(householdId, display, date) {
-    const key = this.#key(householdId, display);
-    const madeFrom = this.#madeFrom(display, date);
+  async #make(householdId, display) {
+    const at = this.#key(householdId, display);
     const now = this.#clock();
-    const held = this.#held.get(key);
-    const good = held && !held.partial ? held.order : null;
+    const key = this.#madeFor(display);
+    const good = this.#held.get(at)?.partial ? null : this.#shelf(householdId, display);
     const log = { householdId: householdId ?? null, display: display.id };
+    const base = { builtAt: now, query: display.query, filledBy: this.#fillOf(display)?.lines ?? null, pins: display.pins, lines: [], emptied: [], emptiedAt: null, titles: [], pinned: [] };
     // Not good enough to save: served when there is nothing better, and tried again soon.
-    const soon = (order) => this.#held.set(key, { order: good ?? order, key: madeFrom, next: now + RETRY_MS, partial: !good });
+    const soon = (shelf) => this.#held.set(at, { shelf: good ?? shelf, key, next: now + RETRY_MS, partial: !good });
 
     let found;
-    let failed;
-    let titles;
+    let pinned = { titles: [], failed: [] };
     try {
       found = await this.#queries.titlesOf(display.query);
       if (!found) throw new Error(`there is no query "${display.query}"`);
       const pins = pinsToDescribe(display, found.titles);
-      const pinned = pins.length ? await this.#queries.describe(pins) : { titles: [], failed: [] };
-      failed = [...found.failed, ...pinned.failed];
-      titles = shelfOrder({ display, titles: found.titles, pinned: pinned.titles, date });
+      if (pins.length) pinned = await this.#queries.describe(pins);
     } catch (error) {
       this.#logger.warn?.('media.displays.build_failed', { ...log, kept: Boolean(good), error: error.message });
-      soon({ titles: [], lines: [] });
+      soon(base);
       return;
     }
+    let shelf = { ...base, lines: found.lines, titles: found.titles, pinned: pinned.titles };
+    const failed = [...found.failed, ...pinned.failed];
     if (failed.length) this.#logger.warn?.('media.displays.incomplete', { ...log, kept: Boolean(good), failed });
     // A line of a type nobody knows will not be there next time either: it holds nothing back.
     if (failed.some(({ reason }) => reason !== 'unsupported')) {
-      soon({ titles, lines: found.lines });
+      soon(shelf);
       return;
     }
 
-    let order = { builtAt: now, madeFrom, lines: found.lines, emptied: [], titles };
-    const sameLines = good && good.lines.length === found.lines.length && good.lines.every(({ type }, i) => type === found.lines[i].type);
-    const emptied = sameLines ? found.lines.flatMap(({ count }, i) => (count === 0 && good.lines[i].count > 0 ? [i] : [])) : [];
-    if (emptied.some((line) => !(good.emptied ?? []).includes(line))) {
-      this.#logger.warn?.('media.displays.line_emptied', { ...log, lines: emptied.map((line) => ({ line, had: good.lines[line].count, type: good.lines[line].type })) });
-      order = { ...good, builtAt: now, madeFrom, emptied };
+    let next = now + REBUILD_MS;
+    const emptied = found.lines.flatMap(({ count }, i) => (count === 0 && good?.lines[i]?.count > 0 ? [i] : []));
+    if (emptied.length) {
+      const known = emptied.every((line) => good.emptied.includes(line));
+      const emptiedAt = known ? good.emptiedAt : now;
+      if (now - emptiedAt < REBUILD_MS) {
+        if (!known) this.#logger.warn?.('media.displays.line_emptied', { ...log, lines: emptied.map((line) => ({ line, had: good.lines[line].count, type: good.lines[line].type })) });
+        // The pins are as they are now; the query's titles as they were.
+        shelf = { ...shelf, lines: good.lines, titles: good.titles, emptied, emptiedAt };
+        next = emptiedAt + REBUILD_MS;
+      }
     }
-    this.#held.set(key, { order, key: madeFrom, next: now + REBUILD_MS, partial: false });
-    this.#logger.info?.('media.displays.built', { ...log, titles: order.titles.length, ms: this.#clock() - now });
+    this.#held.set(at, { shelf, key, next, partial: false });
+    this.#logger.info?.('media.displays.built', { ...log, titles: shelf.titles.length, ms: this.#clock() - now });
+    await this.#save(householdId, display, shelf);
+  }
+
+  /** All of a shelf but when it was read. */
+  #content({ builtAt, ...content }) {
+    return JSON.stringify(content);
+  }
+
+  /** Written only when something in it changed: the folder is copied to other machines. */
+  async #save(householdId, display, shelf) {
+    const at = this.#key(householdId, display);
+    const content = this.#content(shelf);
+    if (this.#saved.get(at) === content) return;
     try {
-      await this.#store.saveOrder(householdId, display.id, order);
+      await this.#store.saveShelf(householdId, display.id, shelf);
+      this.#saved.set(at, content);
     } catch (error) {
-      this.#logger.warn?.('media.displays.save_failed', { ...log, error: error.message });
+      this.#logger.warn?.('media.displays.save_failed', { display: display.id, error: error.message });
     }
   }
 }

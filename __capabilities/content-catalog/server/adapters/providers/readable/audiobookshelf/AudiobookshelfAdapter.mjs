@@ -214,7 +214,7 @@ export class AudiobookshelfAdapter {
       return null;
     } catch (err) {
       console.error('[AudiobookshelfAdapter] getItem error:', err.message);
-      if (strict) throw err;
+      if (strict && (err.status ?? err.response?.status) !== 404) throw err;
       return null;
     }
   }

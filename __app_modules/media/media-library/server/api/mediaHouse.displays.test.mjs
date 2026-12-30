@@ -98,6 +98,15 @@ describe('GET /media/displays/:id', () => {
     expect((await get('/grown')).status).toBe(200);
   });
 
+  it('409 for an order that is not kept, and the next page of one that is', async () => {
+    const { body } = await get('/mixed?take=10');
+    expect(body.pending).toBe(false);
+    expect((await get(`/mixed?take=10&skip=10&order=${body.order}`)).body.order).toBe(body.order);
+    const { status, body: refused } = await get('/mixed?order=gone');
+    expect([status, refused.code]).toEqual([409, 'ORDER_CHANGED']);
+    expect((await get('/grown?order=gone', true)).body.code).toBe('DISPLAY_NOT_FOUND');
+  });
+
   it('400 on a page that is none', async () => {
     for (const bad of ['skip=-1', 'skip=x', 'take=0', 'take=201', 'take=1.5', 'skip=1&skip=2']) expect((await get(`/mixed?${bad}`)).body.code).toBe('INVALID_PAGE');
   });

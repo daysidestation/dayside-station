@@ -1874,51 +1874,66 @@ displays:
     leaveOut: ["plex:10012"]
 ```
 
-No file is an empty page. A file that cannot be read keeps the last one read.
+No file is an empty page. A file that cannot be read, or is no displays file, keeps
+the last one read. What cannot be used in an entry is left out of that display or
+tab only, and logged with its id (`readableDisplays`); one id without a list is a
+list of one; a tab whose `hidden` is neither true nor false is hidden.
 
 **Reading it** (`media.read`, optional `?household=`):
 
 `GET /api/v1/media/displays?tab=<id>`: one tab. Without `tab`, or for one that is
 unknown, not up or empty for the caller, the first; `tab` says which. Nothing on
-display: `tab: null` and empty lists.
+display: `tab: null` and empty lists, `pending: false`.
 
 ```json
-{ "date": "2026-01-05", "tab": "main", "tabs": [ { "id": "main", "name": "Main" } ],
+{ "date": "2026-01-05", "pending": false, "tab": "main", "tabs": [ { "id": "main", "name": "Main" } ],
   "displays": [ { "id": "winter", "name": "Winter films", "note": "Until 28 February", "total": 30,
     "titles": [ { "id": "plex:10011", "title": "…", "type": "movie", "parentTitle": null, "art": { "url": "…", "shape": "tall" } } ] } ] }
 ```
 
-`GET /api/v1/media/displays/:id?skip=0&take=60`: one display's titles in their
-order, `take` 1 to 200. `filledWith` says in words what fills it and names no list.
+`pending: true`: a source did not say in time what this caller may see. The shelves
+that are known are there; with none, `tab` is null and the lists are empty. Draw it
+as loading and ask again; the source's answer is kept, so the next one has it.
+
+`GET /api/v1/media/displays/:id?skip=0&take=60&order=`: one display's titles in their
+order, `take` 1 to 200. `filledWith` says in words what fills it and names no list, rating or number.
 404 `DISPLAY_NOT_FOUND` for one that does not exist, is not up, or has nothing for
 the caller, without saying which; 400 `INVALID_PAGE`; 501 when not wired.
+While it cannot be checked: `{ "date": "…", "id": "winter", "pending": true }`.
+
+`order` marks the order the titles stand in. Send it back with every next page: a
+week that turns or a title that is added then moves nothing between pages. The
+order before is kept for 30 minutes, not across a restart. 409 `ORDER_CHANGED`
+says the mark is no longer known: start again from the first page, without it.
 
 ```json
-{ "date": "2026-01-05", "id": "winter", "name": "Winter films", "note": "Until 28 February",
-  "filledWith": [ "Everything in the chosen lists" ], "total": 30, "skip": 0, "take": 60, "titles": [ … ] }
+{ "date": "2026-01-05", "id": "winter", "pending": false, "name": "Winter films", "note": "Until 28 February",
+  "filledWith": [ "Everything in the chosen lists" ], "order": "m1x9.4", "total": 30, "skip": 0, "take": 60, "titles": [ … ] }
 ```
 
-**What is kept.** `DisplaysService` builds each display once, on however many tabs
-it stands, and keeps its whole order in memory and in
-`household/media/displays-front/<id>.yml`, for the household and with `facts`.
+**What is kept.** `DisplaysService` reads what fills a display once, on however many
+tabs it stands, and keeps it in memory and in `household/media/displays-front/<id>.yml`:
+the query's titles and the pins, for the household and with `facts`. The order is
+worked out from that for each answer. The file is written only when its content changed.
 
 | When | What happens |
 |---|---|
-| Start | 60 s after it, what is due is built, the first tab first |
-| Its day or week changes, it or its query is edited (seen within a minute), or 6 hours pass | built again behind the next answer, which still has the old order |
-| A title is put in `leaveOut` | gone from the next answer |
-| A source fails | the good order stays; tried again after 5 minutes. With no good order yet, what could be read is served and not saved |
-| A line that had titles comes back with none | the good order stays and a warning is logged; believed when the next build finds the same |
+| Start | 60 s after it, what is due is read, the first tab first |
+| A new day or week, `leaveOut`, a pin already held | in the next answer, without a source |
+| Another query, or other lines in it (seen within a minute) | the next answer waits for the new titles; the old ones are never shown under the name |
+| A pin not held yet, or 6 hours pass | read again behind the next answer |
+| A source fails | the good titles stay; tried again after 5 minutes. With none yet, what could be read is served and not saved |
+| A line that had titles comes back with none | the titles stay and a warning is logged; believed when it is still so 6 hours later |
 
 **Content limits.** Builds run without anyone's limits (`callerContent.unrestricted`).
-Each answer checks the whole order with `callerContent.permitted` before it is
+Each answer checks the whole display with `callerContent.permitted` before it is
 arranged, counted or paged, and is not kept. A shelf or tab with nothing left for
 the caller is not listed. For the tabs not open, 24 titles of each display are
 checked first, and the rest only when none of those is allowed.
 
 Log events: `media.displays.built` (info); `media.displays.incomplete`,
-`.line_emptied`, `.build_failed`, `.file_problems`, `.file_unreadable`,
-`.query_unreadable`, `.order_unreadable`, `.save_failed`, `.refresh_failed`,
+`.line_emptied`, `.build_failed`, `.file_problems`, `.tab_problems`, `.file_unreadable`,
+`.query_unreadable`, `.shelf_unreadable`, `.save_failed`, `.refresh_failed`,
 `.warm_failed` (warn).
 
 **Verified by:** `__app_modules/media/media-library/server/domain/displays.test.mjs`,

@@ -277,8 +277,8 @@ it('shows what is on display only to a caller who may read media, as declared', 
   const title = { id: 'plex:42', title: 'Morning', type: 'movie', parentTitle: null, art: { url: null, shape: 'tall' } };
   const shelf = { id: 'winter', name: 'Winter', note: null, total: 1, titles: [title] };
   const displays = {
-    page: vi.fn(async () => ({ date: '2026-01-01', tab: 'main', tabs: [{ id: 'main', name: 'Main' }], displays: [shelf] })),
-    display: vi.fn(async () => ({ ...shelf, date: '2026-01-01', filledWith: ['Chosen titles'], skip: 0, take: 60 })),
+    page: vi.fn(async () => ({ date: '2026-01-01', pending: false, tab: 'main', tabs: [{ id: 'main', name: 'Main' }], displays: [shelf] })),
+    display: vi.fn(async () => ({ ...shelf, date: '2026-01-01', pending: false, order: 'm1x9.4', filledWith: ['Chosen titles'], skip: 0, take: 60 })),
   };
   const base = '/api/v1/media/displays';
   const f = await routerFixture({ owner, partial: true, count: 4, owned: row => row.operation.includes(' ' + base),
@@ -291,6 +291,12 @@ it('shows what is on display only to a caller who may read media, as declared', 
   f.valid('get', base, await f.as('member').get(base + '?tab=main').expect(200));
   f.valid('get', base + '/{id}', await f.as('member').get(base + '/winter').expect(200));
   f.valid('get', base + '/{id}', await f.as('member').get(base + '/winter?take=0').expect(400));
+  displays.page.mockResolvedValueOnce({ date: '2026-01-01', pending: true, tab: null, tabs: [], displays: [] });
+  f.valid('get', base, await f.as('member').get(base).expect(200));
+  displays.display.mockResolvedValueOnce({ date: '2026-01-01', id: 'winter', pending: true });
+  f.valid('get', base + '/{id}', await f.as('member').get(base + '/winter').expect(200));
+  displays.display.mockRejectedValueOnce(Object.assign(new Error('changed'), { code: 'ORDER_CHANGED' }));
+  f.valid('get', base + '/{id}', await f.as('member').get(base + '/winter?skip=60&order=m1x9.3').expect(409));
   displays.display.mockResolvedValueOnce(null);
   f.valid('get', base + '/{id}', await f.as('member').get(base + '/gone').expect(404));
 });

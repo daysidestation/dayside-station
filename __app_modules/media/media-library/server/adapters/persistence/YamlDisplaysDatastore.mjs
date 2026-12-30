@@ -4,14 +4,13 @@
  *   household[-{id}]/media/displays.yml              the household's own file, only read here
  *     tabs:     [ {id, name, displays: [display id], up?, hidden?} ]    without it, one page
  *     displays: [ {id, name, query, note?, up?, turn?, rows?, pins?, leaveOut?} ]
- *   household[-{id}]/media/displays-front/<id>.yml   a display's whole order (DisplaysService),
+ *   household[-{id}]/media/displays-front/<id>.yml   what fills a display (DisplaysService),
  *     for the household: unfiltered, with the facts content limits read. Never sent as it is.
  */
 import path from 'path';
 import { readHouseholdYamlFile, writeHouseholdYamlFile } from './HouseholdYamlFile.mjs';
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/;
-const objects = (list) => list.filter((entry) => entry && typeof entry === 'object');
 
 export class YamlDisplaysDatastore {
   #configService;
@@ -27,33 +26,37 @@ export class YamlDisplaysDatastore {
   }
 
   /** The id is the file's name, so one that is no plain word is refused. */
-  #orderPath(householdId, id) {
+  #shelfPath(householdId, id) {
     if (!SAFE_ID.test(id)) throw new Error(`"${id}" cannot name a display's file: letters, numbers, - and _ only`);
     return this.#path(householdId, 'displays-front', id);
   }
 
   /**
-   * No file is an empty page. A file that cannot be read, or holds no lists, throws.
+   * As it is written: `readableDisplays` sorts out its entries. No file is an empty page. One
+   * that cannot be read, or is no displays file, throws.
    * @returns {Promise<{tabs: Object[]|null, displays: Object[]}>}
    */
   async load(householdId) {
     const { found, value } = readHouseholdYamlFile(this.#path(householdId, 'displays'));
     if (!found || value === null || value === undefined) return { tabs: null, displays: [] };
+    if (typeof value !== 'object' || Array.isArray(value)) throw new Error('displays.yml: neither tabs nor displays in it');
     const tabs = value.tabs ?? null;
     const displays = value.displays ?? [];
     if (!Array.isArray(displays)) throw new Error('displays.yml: displays is not a list');
     if (tabs !== null && !Array.isArray(tabs)) throw new Error('displays.yml: tabs is not a list');
-    return { tabs: tabs && objects(tabs), displays: objects(displays) };
+    return { tabs, displays };
   }
 
-  /** The order last saved, or null. */
-  async loadOrder(householdId, id) {
-    const { found, value } = readHouseholdYamlFile(this.#orderPath(householdId, id));
-    return found && Array.isArray(value?.titles) && Array.isArray(value.lines) && Number.isFinite(value.builtAt) ? value : null;
+  /** What was last saved, or null. */
+  async loadShelf(householdId, id) {
+    const { found, value } = readHouseholdYamlFile(this.#shelfPath(householdId, id));
+    const titles = (list) => Array.isArray(list) && list.every((title) => typeof title?.id === 'string');
+    const whole = found && titles(value?.titles) && titles(value.pinned) && Array.isArray(value.lines) && Number.isFinite(value.builtAt);
+    return whole ? value : null;
   }
 
-  async saveOrder(householdId, id, order) {
-    writeHouseholdYamlFile(this.#orderPath(householdId, id), order);
+  async saveShelf(householdId, id, shelf) {
+    writeHouseholdYamlFile(this.#shelfPath(householdId, id), shelf);
   }
 }
 
