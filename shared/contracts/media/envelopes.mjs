@@ -17,6 +17,7 @@ import {
   TRANSPORT_OVERRIDES,
   isPlaybackRate,
 } from './commands.mjs';
+import { isPictureView } from './picture.mjs';
 import { validateReadingParams } from './reading.mjs';
 import { validateSessionActionParams, isEndOfQueueMode, END_OF_QUEUE_MODES, ORIGIN_NAME_MAX_LENGTH } from './sessionControls.mjs';
 import { validateSessionSnapshot, validatePlayableItem } from './shapes.mjs';
@@ -201,6 +202,9 @@ function validateCommandParams(command, params, errors) {
         break;
       case 'fit':
         if (!isFitMode(p.value)) errors.push('params.value: fit requires enum (fit|zoom|fill)');
+        break;
+      case 'picture':
+        if (!isPictureView(p.value)) errors.push('params.value: picture requires { zoom: 1..4, x: 0..1, y: 0..1 }');
         break;
       case 'fullscreen':
         if (!isBool(p.value)) errors.push('params.value: fullscreen requires boolean');

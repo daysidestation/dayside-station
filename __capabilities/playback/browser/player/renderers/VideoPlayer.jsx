@@ -18,6 +18,8 @@ import { playbackLog } from '../lib/playbackLogger.js';
 import { cleanupDashElement } from '../lib/dashCleanup.js';
 import { createPlexHlsSessionCleanup } from '../lib/plexHlsSessionCleanup.js';
 import { changedKeyComponent } from '../lib/keyChange.js';
+import { drawPicture } from '../lib/playbackPicture.js';
+import '../styles/playbackPicture.scss';
 import { createStaleSessionWatchdog } from '../lib/staleSessionWatchdog.js';
 import { requestDashErrorRecovery } from '../lib/dashErrorRecovery.js';
 import { readDashApiState } from '../lib/dashApiState.js';
@@ -81,6 +83,8 @@ export function VideoPlayer({
   // muxed stream also plays as DASH, and reporting it as `plex` would send its progress
   // to Plex's sync under a YouTube id.
   const mediaIds = [media.id, media.assetId, media.contentId].filter(id => typeof id === 'string');
+  const pictureOf = mediaIds.at(-1) ?? null;
+  useEffect(() => drawPicture(pictureOf), [pictureOf]);
   const idSource = mediaIds.map(id => /^([a-z][a-z0-9-]*):/.exec(id)?.[1]).find(Boolean) ?? null;
   const isPlex = media.plex != null || mediaIds.some(id => id.startsWith('plex:'))
     || (media.mediaType === 'dash_video' && (idSource == null || idSource === 'plex'));

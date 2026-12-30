@@ -10,6 +10,7 @@ import { buildErrorBody, ERROR_CODES } from '#shared-contracts/media/errors.mjs'
 import { validateHandoffCommandAck, validateHandoffParams } from '#shared-contracts/media/handoff.mjs';
 import { validateSessionSnapshot } from '#shared-contracts/media/shapes.mjs';
 import { buildCommandEnvelope, validateCommandEnvelope } from '#shared-contracts/media/envelopes.mjs';
+import { isPictureView } from '#shared-contracts/media/picture.mjs';
 import { TRANSPORT_ACTIONS, QUEUE_OPS, REPEAT_MODES, INPUT_ACTIONS, INPUT_DIRECTIONS, isTransportAction, isPlaybackRate, isKeepMusicParam, isQueueOp, isRepeatMode, isInputAction, isInputDirection, FIT_MODES, isFitMode, TRANSPORT_OVERRIDES, isDisplayPage, parseDisplayRange } from '#shared-contracts/media/commands.mjs';
 import { END_OF_QUEUE_MODES, isEndOfQueueMode, validateSessionActionParams } from '#shared-contracts/media/sessionControls.mjs';
 import { normalizePlaybackQuality, normalizePlaybackQualityChange } from '#shared-contracts/media/playbackQuality.mjs';
@@ -1229,6 +1230,15 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     if (!nonEmpty(commandId)) return res.status(400).json(buildErrorBody({ error: 'commandId required (non-empty string)' }));
     if (!isFitMode(mode)) return res.status(400).json(buildErrorBody({ error: `mode must be one of: ${FIT_MODES.join(', ')}` }));
     return mapCommand(await sessionService.config(req.params.deviceId, { setting: 'fit', value: mode, commandId }), res);
+  }));
+
+  // The part of the film that is shown: how close, and what is in the middle.
+  router.put('/:deviceId/session/picture', asyncHandler(async (req, res) => {
+    if (!requireSessions(sessionService, res)) return;
+    const { zoom, x, y, commandId } = req.body || {};
+    if (!nonEmpty(commandId)) return res.status(400).json(buildErrorBody({ error: 'commandId required (non-empty string)' }));
+    if (!isPictureView({ zoom, x, y })) return res.status(400).json(buildErrorBody({ error: 'zoom (1..4), x and y (0..1) are required' }));
+    return mapCommand(await sessionService.config(req.params.deviceId, { setting: 'picture', value: { zoom, x, y }, commandId }), res);
   }));
 
   // The player's own fullscreen (no sidebar or footer), on a screen whose app has one.

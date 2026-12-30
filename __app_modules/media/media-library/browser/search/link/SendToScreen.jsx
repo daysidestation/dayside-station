@@ -203,7 +203,7 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
     {!(steering && only) && heading}
     {steering && <Suspense fallback={<>{only && heading}<div className="share-page__remote" /></>}>
       {remotes.map(one => <ScreenRemote key={one.deviceId} deviceId={one.deviceId} name={one.name} item={itemOn(reports, one.deviceId)} title={name} named={!only} stale={reports.get(one.deviceId).isStale}
-        heading={only && heading} where={only && where} />)}
+        heading={only && heading} where={only && where} cover={stationPicture(offer.thumbnail)} />)}
     </Suspense>}
     {asking && asking === to?.id ? <Replace what={reports.get(to.deviceId).snapshot.currentItem.title} name={to.name} verb={actions[0].label.split(' ')[0]} onConfirm={() => send(to)} onCancel={() => setAsking(null)} />
     : offering && to && <SplitPlay actions={actions} action={action} onAction={value => change(() => setAction(value))}

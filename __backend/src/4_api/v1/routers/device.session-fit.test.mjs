@@ -28,3 +28,14 @@ describe('PUT /device/:id/session/fit (how the picture meets the screen)', () =>
       expect(s.config).not.toHaveBeenCalled();
     });
 });
+
+describe('PUT /device/:id/session/picture (the part of the film that is shown)', () => {
+  it('sends the view, and refuses one that is not', async () => {
+    const s = service();
+    const put = (body) => request(appWith(s)).put('/api/v1/device/tv/session/picture').send(body);
+    expect((await put({ zoom: 2, x: 0.5, y: 0.25, commandId: 'c1' })).status).toBe(200);
+    expect(s.config).toHaveBeenCalledExactlyOnceWith('tv', { setting: 'picture', value: { zoom: 2, x: 0.5, y: 0.25 }, commandId: 'c1' });
+    for (const body of [{ zoom: 2, x: 0.5, y: 0.25 }, { zoom: 9, x: 0.5, y: 0.5, commandId: 'c' }, { zoom: 2, commandId: 'c' }]) expect((await put(body)).status).toBe(400);
+    expect(s.config).toHaveBeenCalledTimes(1);
+  });
+});

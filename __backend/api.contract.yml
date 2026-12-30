@@ -4390,6 +4390,30 @@ operations:
     parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
 - surfaceId: http.device
   channel: http
+  operation: PUT /api/v1/device/:deviceId/session/picture
+  variant: ""
+  operationId: device.deviceId.session.picture.put
+  action: device.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  http:
+    description: "Set the part of the film that is shown. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
+    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"zoom": {"type": "number","minimum": 1,"maximum": 4},"x": {"type": "number","minimum": 0,"maximum": 1},"y": {"type": "number","minimum": 0,"maximum": 1}},"required": ["commandId","zoom","x","y"]},"examples": {"sample": {"value": {"commandId": "fixture-command","zoom": 2,"x": 0.5,"y": 0.25}}}}}}
+    responses:
+      "401": *deviceWriteResponse15
+      "403": *deviceWriteResponse2
+      "503": *deviceWriteResponse3
+      "200": *deviceWriteResponse26
+      "400": *deviceWriteResponse27
+      "404": *deviceWriteResponse7
+      "409": *deviceWriteResponse28
+      "422": *deviceWriteResponse29
+      "502": *deviceWriteResponse30
+      "501": *deviceWriteResponse31
+    security: [{"session": []}, {"device": []}]
+    parameters: [{"in": "path", "name": "deviceId", "required": true, "schema": {"type": "string", "minLength": 1}}]
+- surfaceId: http.device
+  channel: http
   operation: PUT /api/v1/device/:deviceId/session/rate
   variant: ""
   operationId: device.deviceId.session.rate.put
