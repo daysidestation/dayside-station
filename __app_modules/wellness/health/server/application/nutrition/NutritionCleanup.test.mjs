@@ -45,6 +45,27 @@ async function fixture({ pending = false } = {}) {
   return { root, logger, dataService, foodLogs, items, store, clock, timezoneFor, review, log, repairs, auditor, proposal, apply };
 }
 describe('nutrition cleanup policy and journal', () => {
+  it('reads one audit snapshot for the whole history, merging pending repairs before paging', async () => {
+    const f = await fixture({ pending: true });
+    const file = path.join(f.root, 'alice/lifelog/nutrition/cleanup-audit.yml');
+    const entries = Array.from({ length: 220 }, (_, index) => ({
+      id: 'repair-' + index, at: new Date(1_700_000_000_000 + index * 1000).toISOString(),
+    }));
+    const write = rows => fs.writeFileSync(file, JSON.stringify(Object.fromEntries(rows.map(row => [row.id, row]))));
+    write(entries);
+    const pending = { id: 'pending', at: entries[119].at };
+    const logs = vi.spyOn(f.foodLogs, 'findAll').mockResolvedValue([{ id: 'log', metadata: { cleanupAudit: { pending } } }]);
+    const snapshots = vi.spyOn(f.items, 'cleanupAuditRecords');
+    const cleanup = new NutritionCleanup({ ...f, runs: { register: vi.fn() } });
+    const page = await cleanup.history('alice', { offset: 99, limit: 4 });
+    expect(page).toEqual({ total: 221, records: [entries[120], entries[119], { ...pending, logUuid: 'log' }, entries[118]] });
+    expect(snapshots).toHaveBeenCalledTimes(1);
+    expect(logs).toHaveBeenCalledWith('alice', expect.objectContaining({ includeArchives: true }));
+    expect((await f.items.listCleanupAudit('alice', { limit: 500 })).records).toHaveLength(100);
+    write(entries.slice(0, 1));
+    expect(await cleanup.history('alice')).toEqual({ total: 2, records: [{ ...pending, logUuid: 'log' }, entries[0]] });
+  });
+
   it('does not reopen settled legacy history or untouched legacy pending food', async () => {
     const f = await fixture({ pending: true });
     await f.items.saveMany([{ userId: 'alice', uuid: 'legacy', id: 'legacy', name: 'Old food', date: '2026-09-04', calories: 80 }]);
