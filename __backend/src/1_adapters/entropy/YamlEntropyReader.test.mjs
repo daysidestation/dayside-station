@@ -1,4 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { YamlEntropyReader } from './YamlEntropyReader.mjs';
 
 const logger = { warn: vi.fn() };
@@ -56,5 +60,17 @@ describe('YamlEntropyReader', () => {
     await t.reader.readLatestObservation('user', 'lastfm');
     await t.reader.readLatestObservation('user', 'lastfm');
     expect(getMostRecentTimestamp).toHaveBeenCalledTimes(1);
+  });
+
+  it('gets a file key from DataService that changes with each write and is null for a missing file', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'entropy-key-'));
+    const { user } = new DataService({ configService: { getDataDir: () => root, getHeadOfHousehold: () => 'user' } });
+    expect(user.signature('lifelog/weight', 'user')).toBeNull();
+    user.write('lifelog/weight', DAYS, 'user');
+    const before = user.signature('lifelog/weight', 'user');
+    expect(before).toBeTruthy();
+    expect(user.signature('lifelog/weight', 'user')).toBe(before);
+    user.write('lifelog/weight', { ...DAYS, '2026-01-03': { kg: 3 } }, 'user');
+    expect(user.signature('lifelog/weight', 'user')).not.toBe(before);
   });
 });

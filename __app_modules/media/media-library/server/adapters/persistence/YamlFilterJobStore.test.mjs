@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import fs from 'node:fs';
 import { mkdtempSync } from 'fs';
 import os from 'os';
 import path from 'path';
@@ -40,5 +41,22 @@ describe('YamlFilterJobStore.update (cross-process)', () => {
     const bump = (s) => s.update('9', async (r) => { const n = r.n; await new Promise((x) => setTimeout(x, 5)); r.n = n + 1; });
     await Promise.all([bump(a), bump(b), bump(a), bump(b)]);
     expect((await a.load('9')).n).toBe(4);
+  });
+});
+
+describe('YamlFilterJobStore.list (polled by the worker)', () => {
+  it('reads an unchanged record once, sees a write by another process, and hands out copies', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'cf-list-'));
+    const a = new YamlFilterJobStore({ householdDir: dir }); const worker = new YamlFilterJobStore({ householdDir: dir });
+    await a.save('42', { runs: [{ id: 'r1', status: 'queued' }] });
+    const read = vi.spyOn(fs, 'readFileSync');
+    try {
+      const [first] = await a.list();
+      first.runs[0].status = 'changed by a caller';
+      expect((await a.list())[0].runs[0].status).toBe('queued');
+      expect(read.mock.calls.filter(([file]) => String(file).endsWith('42.yml'))).toHaveLength(1);
+      await worker.save('42', { runs: [{ id: 'r1', status: 'done' }] });
+      expect((await a.list())[0].runs[0].status).toBe('done');
+    } finally { read.mockRestore(); }
   });
 });
