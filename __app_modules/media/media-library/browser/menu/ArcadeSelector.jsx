@@ -13,6 +13,7 @@ import { packLayout } from "./arcadePacker.js";
 import { RetryImg } from "./RetryImg.jsx";
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import { ANY_WINDOW_KEY } from './remoteKeys.js';
+import { getReducedMotionQuery } from '@/lib/ui/browserMotion.js';
 import { Button } from '@/lib/ui/Button.jsx';
 import "./ArcadeSelector.scss";
 import { ControllerManager, currentBluetoothDeviceId } from '../../../../games/emulator/browser/bluetooth.mjs';
@@ -300,7 +301,7 @@ export function ArcadeSelector({
         gameTitle: items[selectedIndex]?.label,
       });
 
-      heroArtRef.current?.animate(
+      if (!getReducedMotionQuery(window)?.matches) heroArtRef.current?.animate(
         [{ opacity: 0 }, { opacity: 1 }],
         { duration: 200, easing: "ease-in-out", fill: "backwards" }
       );

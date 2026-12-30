@@ -12,6 +12,7 @@ import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { useFocusAfterRemoval } from '@/lib/ui/useRetryRegion.js';
 import { StateMessage } from '@/lib/ui/states.jsx';
 import { CardShape, coverOf, DeviceRow, PlayingCard, RowShape, shownName } from '../fleet/DeviceCards.jsx';
+import { ChangesSaid } from '../fleet/ChangesSaid.jsx';
 import { groupDevices } from '../fleet/deviceGroups.js';
 import { PARTWAY_LIMIT, StoppedPartway, useHousePast } from '../fleet/StoppedPartway.jsx';
 import { registeredAs } from '../fleet/fleetStatus.js';
@@ -124,6 +125,8 @@ function FleetPage({ house, wide }) {
   );
   return (
     <div className="fleet-page" {...keepFocus}>
+      <ChangesSaid known={statesKnown !== false && connection !== 'lost'}
+        devices={devices.filter((device) => !device.isLocal).map((device) => ({ id: device.id, name: shownName(device), now: now.get(device.id) ?? null }))} />
       <section className="fleet-now">
         <div className="fleet-now-head">
           <NowHeading house={house} known={statesKnown !== false} />

@@ -116,7 +116,7 @@ public final class BrowseActivity extends Activity {
      * device the item was left on, else "local": this phone). The widgets' Play tab sets them by name.
      */
     static final String EXTRA_ARM_ID = "arm.id", EXTRA_ARM_CONTENT = "arm.content", EXTRA_ARM_HEAD = "arm.head", EXTRA_ARM_TIME = "arm.time",
-            EXTRA_ARM_TEXT_KIND = "arm.textKind", EXTRA_ARM_MEDIA = "arm.media", EXTRA_ARM_TARGET = "arm.target", EXTRA_ARM_TARGET_NAME = "arm.targetName";
+            EXTRA_ARM_TEXT_KIND = "arm.textKind", EXTRA_ARM_MEDIA = "arm.media", EXTRA_ARM_TARGET = "arm.target", EXTRA_ARM_TARGET_NAME = "arm.targetName", EXTRA_ARM_NEXT = "arm.next";
     private static final int REQ_DETAIL = 41;
     private static final String PREFS = "dayside.browse";
     /** A covered row: M3's two-line list item with a 56 dp cover. */
@@ -391,6 +391,7 @@ public final class BrowseActivity extends Activity {
         armTime = nz(in.getStringExtra(EXTRA_ARM_TIME));
         armTextKind = nz(in.getStringExtra(EXTRA_ARM_TEXT_KIND));
         armMedia = MediaFacts.decode(in.getStringExtra(EXTRA_ARM_MEDIA));
+        armNext = in.getBooleanExtra(EXTRA_ARM_NEXT, false);
         rowMedia = MediaFacts.decode(in.getStringExtra(EXTRA_ROW_MEDIA));
         rowMediaFor = nz(parent);
         armParent = armId.isEmpty() ? "" : nz(parent);
@@ -3049,7 +3050,9 @@ public final class BrowseActivity extends Activity {
         int inset = dp(ItemPage.insetDp(WindowClass.of(this).marginDp()));
         headerBox.setPaddingRelative(inset, 0, inset, dp(ItemPage.GAP_BETWEEN_GROUPS_DP));
         final boolean watched = pageWatched();
-        final long resume = VideoHeader.resumeSec(about, rowResumeSec, watched);
+        // Opened from an "Up next" card (EXTRA_ARM_NEXT): begun afresh, whatever old place it holds.
+        final boolean next = armNext && armActive();
+        final long resume = next ? 0 : VideoHeader.resumeSec(about, rowResumeSec, watched);
         final long duration = about == null ? 0 : about.optLong("durationSec", 0);
         final boolean episode = "episode".equals(kind);
         SeriesLine series = about == null ? null : SeriesLine.parse(about.optJSONObject("series"));
@@ -3091,11 +3094,11 @@ public final class BrowseActivity extends Activity {
 
         String target = inPlayerTarget();
         inPlayerShown = target;
-        ItemPage.Button spec = ItemPage.primary(!target.isEmpty(), watched, resume, duration, leafRate, title);
+        ItemPage.Button spec = ItemPage.primary(!target.isEmpty(), watched, resume, duration, leafRate, title, next);
         int glyph = spec.does == ItemPage.Primary.OPEN_PLAYER ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_open
                 : spec.does == ItemPage.Primary.PLAY_AGAIN ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_replay : R.drawable.dayside_np_play;
         boolean chip = spec.does != ItemPage.Primary.OPEN_PLAYER && leafSet.has(MediaKind.Action.PLAY_ON);
-        headerBox.addView(actionRow(glyph, spec, chip, false, (to, shuffle) -> primaryAction(spec.does, target, to)));
+        headerBox.addView(actionRow(glyph, spec, chip, false, (to, shuffle) -> primaryAction(spec, target, to)));
 
         if (spec.does != ItemPage.Primary.OPEN_PLAYER && leafSet.has(MediaKind.Action.PLAY_FROM_START)) headerBox.addView(startOver());
 
@@ -3667,15 +3670,16 @@ public final class BrowseActivity extends Activity {
 
     /** The speed note on the primary: its ink a step toward the fill. */
 
-    private void primaryAction(ItemPage.Primary does, String inPlayer, PlayButton.Target to) {
-        if (does == ItemPage.Primary.OPEN_PLAYER) {
+    private void primaryAction(ItemPage.Button spec, String inPlayer, PlayButton.Target to) {
+        if (spec.does == ItemPage.Primary.OPEN_PLAYER) {
             action("open_player");
             startActivity(new Intent(this, NowPlayingActivity.class).putExtra(NowPlayingActivity.EXTRA_TARGET, inPlayer)
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP));
             return;
         }
-        // Watched: from the start (the explicit place makes home start it over). Resume: home's queue knows the place.
-        playTo(to, self(), title, subtitle, art, does == ItemPage.Primary.PLAY_AGAIN ? 0 : -1, false);
+        // Watched or up next: from the start (the explicit place makes home start it over). Resume: home's queue knows the place.
+        playTo(to, self(), title, subtitle, art, spec.startAtMs(), false);
+        armNext = false;
     }
 
     /**
@@ -3999,7 +4003,9 @@ public final class BrowseActivity extends Activity {
         }
         // The armed row (a tap on this page) names what the button plays; on open it is the button's own.
         int at = ItemPage.armedIndex(ids, armedId, def.index);
-        ItemPage.SeasonButton b = at >= 0 && at != def.index ? ItemPage.armed(list.get(at), at, leafRate) : def;
+        boolean next = armNext && armActive() && at >= 0 && (ids.get(at).equals(armId) || contentIdOf(ids.get(at)).equals(armContent));
+        ItemPage.SeasonButton b = next ? ItemPage.upNext(list.get(at), at, leafRate)
+                : at >= 0 && at != def.index ? ItemPage.armed(list.get(at), at, leafRate) : def;
         seasonFocus = b.index >= 0 ? ids.get(b.index) : "";
         // With the episode's title ("Resume E3 · Forest Cabin Fireplace"), never the season's (phone 386).
         if (b.index >= 0) ItemPage.ladder(b, list.get(b.index), eps.get(b.index).optString("title", ""), pageWords());
@@ -4011,6 +4017,8 @@ public final class BrowseActivity extends Activity {
 
     /** The Continue card's arming (EXTRA_ARM_*): "" for none. Only on the page it was opened for (a swipe leaves it). */
     private String armId = "", armContent = "", armHead = "", armTime = "", armTextKind = "", armParent = "";
+    /** The card said "Up next": its episode starts at its beginning, until it is played or a row is tapped. */
+    private boolean armNext;
     /** Home's words for what the card arms (EXTRA_ARM_MEDIA); NONE when the card had none. */
     private MediaFacts armMedia = MediaFacts.NONE;
 
@@ -4093,7 +4101,9 @@ public final class BrowseActivity extends Activity {
      */
     private void arm(JSONObject n) {
         String id = n.optString("id");
-        if (id.equals(seasonFocus)) return;
+        // A tap on the "Up next" card's own episode takes its row at its word: an old place is offered again.
+        if (id.equals(seasonFocus) && !armNext) return;
+        armNext = false;
         armedId = id;
         action("arm");
         if (focusLayout != null) stopFocus("armed");
@@ -4180,7 +4190,8 @@ public final class BrowseActivity extends Activity {
                 // Shuffle on: the season itself, shuffled.
                 if (shuffle || target == null) { playTo(to, self(), title, subtitle, art, -1, shuffle); return; }
                 // The episode the button names, inside its season (the queue goes on from it); Start over from 0.
-                playTo(to, target.optString("id"), target.optString("title"), title, target.optString("artUrl", art), b.fromStart ? 0 : -1, false);
+                playTo(to, target.optString("id"), target.optString("title"), title, target.optString("artUrl", art), b.startAtMs(), false);
+                armNext = false;
             }));
             if (!eps.isEmpty()) askRate(contentIdOf(eps.get(0).optString("id")));
         } else {

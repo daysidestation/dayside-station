@@ -188,15 +188,90 @@ export function notSentReason(d, kind) {
 export function speakerRefusal(d) {
   if (!isHubSpeaker(d?.targetId ?? d?.deviceId)) return null;
   const error = typeof d?.error === 'string' && d.error && d.error !== 'unknown' ? d.error : null;
-  if (error && !speakerRefusalText(error)) return error;
+  if (error && !speakerRefusalText(error)) return wordsOfReason(error);
   return speakerRefusalText(error ?? d?.refusal) ?? speakerRefusalText(d?.refusal) ?? null;
 }
 
-/** What kept this device from it: words as they came, and for a code the words we have for it, else none. */
+const OFF = 'It is off or out of reach.';
+const NOTHING_ON = 'Nothing is playing there now.';
+const CHANGED = 'Something else started there first.';
+const NOT_THERE = 'It cannot do that.';
+const NOT_READY = 'It was not ready. Try again.';
+const NOT_ALLOWED = "You can't use this device from here.";
+const NO_ANSWER = 'It did not answer.';
+const SOMETHING_WRONG = 'Something went wrong. Try again.';
+
+// How a program says that nobody answered it.
+const UNANSWERED = /\b(?:ECONN\w+|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|EAI_AGAIN|timeout|timed out|socket hang up)\b/i;
+// What only a program says: an address, a path, a file with its line, a stack, a constant, data.
+const PROGRAM = new RegExp([
+  '://', '\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b', '\\b[\\w-]+\\.[\\w.-]+:\\d+', '\\b[\\w-]+\\.(?:local|lan|home|internal)\\b', '(?:^|\\s)/[\\w.-]+/',
+  '\\n', '\\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\\b', '\\b\\w+Error\\b', '\\b(?:undefined|null|NaN)\\b', '[{}\\[\\]<>]', 'is not a function',
+].join('|'));
+
+// The codes the server, a screen or this device answers with, in words. "It" is the device the line above names.
+const REASON_TEXT = Object.freeze({
+  EMPTY_COLLECTION: 'There is nothing in it to play.',
+  CONTENT_NOT_FOUND: 'It is not in the library any more.',
+  CONTENT_RESOLVE_FAILED: 'It could not be opened. It may not be in the library any more.',
+  ITEM_NOT_FOUND: 'It is not there any more.',
+  NOT_FOUND: 'It is not there any more.',
+  QUEUE_ITEM_NOT_FOUND: 'It is not in the queue any more.',
+  EPHEMERAL: 'A shared video is not kept.',
+  SEARCH_TEXT_TOO_SHORT: 'Type more letters to search.',
+  DEVICE_NOT_FOUND: 'That device is not set up any more.',
+  DEVICE_OFFLINE: OFF,
+  DEVICE_LOST: OFF,
+  WAKE_FAILED: 'It did not turn on.',
+  NO_RECEIVER: 'Its page is not open, so nothing there can answer.',
+  DEVICE_REFUSED: 'It would not do that.',
+  REFUSED: 'It would not do that.',
+  DEVICE_BUSY: 'It is busy with something else. Try again.',
+  SCREEN_BUSY: 'It is showing something else.',
+  CHOOSE_PHONE: 'Two phones answer to that name. Choose one.',
+  IDEMPOTENCY_CONFLICT: 'It was already asked for something else. Try again.',
+  ADD_ONLY: 'It only takes additions to its queue now.',
+  QUEUE_FULL: 'The queue is full.',
+  NO_PLAYBACK: NOTHING_ON,
+  PLAYBACK_OWNER_UNAVAILABLE: NOTHING_ON,
+  PLAYBACK_CHANGED: CHANGED,
+  SOURCE_CHANGED: CHANGED,
+  ITEM_ACTION_CANCELLED: 'Something newer was asked for.',
+  PLAYER_NOT_READY: NOT_READY,
+  NOT_READY,
+  PUT_BACK_UNAVAILABLE: 'There is nothing to put back.',
+  NOTHING_SIMILAR: 'Nothing similar was found.',
+  NO_COUNTDOWN: 'The countdown is over.',
+  SLEEP_RESUME_UNAVAILABLE: 'There is nothing to go back to.',
+  NOT_APPLIED: 'It did not take it.',
+  ITEM_ACTION_UNSUPPORTED: NOT_THERE,
+  HANDOFF_UNSUPPORTED: NOT_THERE,
+  CONTROL_UNAVAILABLE: NOT_THERE,
+  QUALITY_UNSUPPORTED: NOT_THERE,
+  UNSUPPORTED: NOT_THERE,
+  SCREEN_PREVIEW: 'This is a preview, so nothing was sent.',
+  STORE_UNAVAILABLE: 'The server could not save it. Try again.',
+  UNAUTHORIZED: NOT_ALLOWED,
+});
+
+/**
+ * What kept a device from it, for a person: words as they came; for a code (its own, or the one in a refused
+ * request) the words above, and one plain sentence for a code without any. A program's own words (an address, a stack,
+ * a constant) never reach the page: what they come to is said instead.
+ */
 export function wordsOfReason(reason) {
   if (typeof reason !== 'string' || !reason) return null;
-  if (!/^[A-Z][A-Z0-9_]+$/.test(reason)) return reason;
-  return reason === 'EMPTY_COLLECTION' ? 'There is nothing in it to play.' : null;
+  if (/^network[ -]error\b/i.test(reason)) return 'Could not reach the server.';
+  if (/^ack-timeout\b/.test(reason)) return NO_ANSWER;
+  const status = /^HTTP (\d{3})\b/.exec(reason)?.[1];
+  const code = status ? /"code" *: *"([A-Z][A-Z0-9_]+)"/.exec(reason)?.[1] : reason;
+  if (REASON_TEXT[code]) return REASON_TEXT[code];
+  if (status === '401' || status === '403') return NOT_ALLOWED;
+  if (status) return Number(status) >= 500 ? 'The server could not do it. Try again.' : SOMETHING_WRONG;
+  if (UNANSWERED.test(reason)) return NO_ANSWER;
+  if (PROGRAM.test(reason)) return SOMETHING_WRONG;
+  const isCode = !/\s/.test(reason) && (/[_:-]/.test(reason) || reason === 'unknown' || /^[A-Z]{2,}$/.test(reason));
+  return isCode ? speakerRefusalText(reason) ?? SOMETHING_WRONG : reason;
 }
 
 export function failureReason(d, phase, kind) {
@@ -209,7 +284,7 @@ export function failureReason(d, phase, kind) {
   if (phase === 'unconfirmed') return 'it never reported playing';
   const phrase = friendlyStepPhrase(d?.failedStep, kind);
   if (phrase) return `Stopped while ${phrase.charAt(0).toLowerCase()}${phrase.slice(1)}`;
-  return typeof d?.error === 'string' && d.error && d.error !== 'unknown' ? d.error : null;
+  return d?.error === 'unknown' ? null : wordsOfReason(d?.error);
 }
 
 export default { pickerRowState, notSentReason, failureReason, friendlyStepLabel, friendlyStepPhrase, deviceKind, deviceKindNoun, pickerStatus, describeBusy };

@@ -42,6 +42,7 @@ import { ItemMenu } from "../household/ItemMenu.jsx";
 import { toItem, formatLeft, bareScreenId } from "../household/householdModel.js";
 import { presentTitle } from "./tilePresentation.js";
 import { useSlideshowStopGuard } from "../shell/PlayerFeatureControls.jsx";
+import { useLineRole } from "../shell/spokenFor.js";
 import mediaLog from "../logging/mediaLog.js";
 
 const noSubscribe = () => () => {};
@@ -81,6 +82,7 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
   const paused = (playIntent?.showIntent ? playIntent.value : playStateOf(snap?.state)) === 'paused';
   // A line surface: a stop's words only when it did not happen (an open
   // stop hides the row), and play/pause's cue and words alike.
+  const lineRole = useLineRole(deviceId);
   const words = (stopIntent?.state === 'contradicted' ? intentWords(stopIntent) : null)
     ?? intentWords(playIntent) ?? intentCue(playIntent);
   const activity = appActivity({ appScreen: device?.appScreen ?? null, surface: startedBy?.surface ?? null });
@@ -144,7 +146,7 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
             </span>
           )}
         {words && (
-          <span className="home-now-line home-now-line--intent" data-testid={`${testId}-intent`} role="status" aria-live="polite">{words}</span>
+          <span className="home-now-line home-now-line--intent" data-testid={`${testId}-intent`} role={lineRole}>{words}</span>
         )}
         <AudienceRow audience={audience} deviceId={deviceId} />
       </div>
