@@ -120,6 +120,7 @@ config.app-local.yml
 !tools/scripts/port-manager.mjs
 !tools/scripts/dev-server.sh
 !tools/scripts/config/
+!tools/scripts/registration/
 !tools/scripts/starter-library/
 !tools/scripts/test-env.sh
 !tools/scripts/gen-sheet.mjs

@@ -2843,13 +2843,14 @@ the ack publisher's dispatch-time list (an optimistic ack would win the 60 s
 dedupe and swallow the failure); the epoch bump happens inside the adopt handler. The
 backend adopt load carries `autoplay: false` for a paused snapshot.
 
-**Pages and photos in Dispatch** (`shell/PageRemote.jsx`). On `/share`, and so in Dayside Dispatch, something that is
-looked at gets a remote of its own: scanned pages (`readable_paged`) and a photo (`image`). It draws the open page
+**Pages and photos** (`shell/PageRemote.jsx`). On `/share`, and so in Dayside Dispatch, and on a screen's own page in
+the Library (`shell/PeekPanel.jsx`), something that is looked at gets a remote of its own: scanned pages
+(`readable_paged`) and a photo (`image`). It draws the open page
 itself, whole, from the page manifest or the photo's `imageUrl`. A frame marks the part the screen shows; it is drawn
 for a 16:9 screen. Dragging the frame moves around, a press goes to 2.5 times at that spot and a second press goes
 back, a trackpad or two-finger pinch goes from 1 to 4 times, and "Fit to width" fills the screen's width from the top.
-A sideways swipe on the whole page, the arrows or a small page below turns. There is no volume, seek bar, speed or
-play button. A film, a video in a photo library and sound keep the player's controls.
+A sideways swipe on the whole page, the arrows or a small page below turns. There is no volume, seek bar or
+speed. Several photos in a row can be paused, because the screen turns them by itself. A film, a video in a photo library and sound keep the player's controls.
 
 - It sends `goTo` and `view` (`useScreenPlace.js`): a move shows here at once, one command is under way at a time (for
   at most a second), and only the newest place waits. For 2.5 seconds after a move the screen's own reports are taken
