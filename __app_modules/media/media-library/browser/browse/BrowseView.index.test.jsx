@@ -170,15 +170,16 @@ describe('Browse index pages', () => {
     expect(within(empty).queryByTestId('browse-open-app:')).toBeNull();
   });
 
-  it('a source that does not answer is named there too, and still opens', async () => {
+  it('a source that could not be read keeps its row, says so, and still opens', async () => {
     DaysideAPI.mockImplementation(async (url) => {
       if (url === 'api/v1/list/app?take=3') throw new Error('500');
       return ANSWERS[url];
     });
     show({ path: 'sources' });
-    const empty = await screen.findByTestId('browse-empty-shelves');
-    const app = await within(empty).findByTestId('browse-open-app:');
-    fireEvent.click(app);
+    const app = await screen.findByTestId('browse-row-app:');
+    await waitFor(() => expect(app).toHaveTextContent('Couldn’t read this shelf'));
+    expect(within(screen.getByTestId('browse-empty-shelves')).queryByTestId('browse-open-app:')).toBeNull();
+    fireEvent.click(within(app).getByTestId('browse-open-app:'));
     expect(new URLSearchParams(window.location.search).get('path')).toBe('app/');
   });
 
@@ -296,12 +297,12 @@ describe('the Catalog while it waits', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('a library whose count could not be read shows no count, not zero', async () => {
+  it('a library whose count could not be read says so, with no count', async () => {
     serve({ 'api/v1/list/plex/library/sections/6/all?take=3': new Error('down') });
     show({ path: '' });
     const row = await screen.findByTestId('browse-open-plex:library/sections/6/all');
     await waitFor(() => expect(row.querySelector('.ds-skeleton-line')).toBeNull());
-    expect(row).toHaveTextContent(/^Movies$/);
+    expect(row).toHaveTextContent(/^MoviesCouldn’t read this shelf$/);
   });
 
   describe('on a later visit', () => {

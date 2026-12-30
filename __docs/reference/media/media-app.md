@@ -1703,7 +1703,8 @@ remain generic filesystem media.
   through the source). On a phone a source is words, as a library is: its
   name and its count over its first titles, with no icon; a small source's
   folders are that line of titles (they are the first thing on its own
-  page). A source with nothing in it, or whose list could not be read, is not
+  page). A source whose list could not be read keeps its row, which says
+  "Couldn’t read this shelf". A source with nothing in it is not
   a row: they end the page as one sentence, **Connected, nothing listed:**
   and their names, each still a link to its page (on a phone the words are
   the last band's name, with the names as a short paragraph under it).
@@ -2064,7 +2065,7 @@ the work in the legend.
 | Today · Find | n/a | ok | ok | ok | A2 | n/a | ok | n/a | E4 |
 | Today · Favourites | ok | A3 | ok | ok | A2 | C3 | ok | D2 | E4 |
 | Today · a section opened whole (See all) | ok | A3 | ok | C2 | A2 | C3 | ok | D2 | E4 |
-| Catalog · root | n/a | B3 | ok | ok | ok | ok | D3 | D2 | E4 |
+| Catalog · root | n/a | ok | ok | ok | ok | ok | D3 | D2 | E4 |
 | Catalog · library listing | ok | ok | ok | ok | ok | ok | D3 | D2 | E4 |
 | Catalog · Recently added | ok | ok | ok | ok | A2 | ok | D3 | D2 | E4 |
 | Catalog · look column | ok | ok | ok | n/a | ok | n/a | ok | n/a | n/a |
@@ -2176,7 +2177,7 @@ Paths are under `B/` unless they start elsewhere.
 
 **Catalog · root** (`browse/BrowseView.jsx`)
 - Art shape: a shelf row has an icon or nothing, never a cover (`:617`, `Browse.scss:428`).
-- Presence, B3: a shelf whose summary read fails has no count and no word about it; it never reads 0. One already known keeps its last count (`browse/shelfSummaries.js`).
+- Presence: a shelf whose summary read fails says "Couldn’t read this shelf"; it never reads 0. One already known keeps its last count. A server fault or no network is asked again after 10 s, 30 s, 60 s, then every 5 minutes, while the page is open; a refusal such as "not found" is remembered until Retry or another person (`browse/shelfSummaries.js`).
 - Length: names and sample titles are cut with an ellipsis (`Browse.scss:387-402`).
 - Count: empty shelves are grouped apart (`:783-787`); "Nothing here yet" and "No other sources" (`:759-760,793`).
 - Outcome: loading holds the page itself (`CatalogShape` in `browse/ShelfIndex.jsx`): the same groups, columns and row classes, with a bar for each name, count and line of titles, and Books and magazines and Other sources where they end up. The libraries, then each row's count, take their places inside it. A failure keeps that space with Retry; when only the featured libraries fail, the books beside them stay open. Empty has its own words.

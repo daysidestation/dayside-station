@@ -106,3 +106,69 @@ it('an answer after the time is up replaces the failure, but never a newer answe
   await settle();
   expect(other.result.current.items[0].title).toBe('new');
 });
+
+describe('a shelf whose read fails', () => {
+  const failure = (status) => Object.assign(new Error(`HTTP ${status}`), { status });
+  const pass = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  beforeEach(() => { vi.useFakeTimers(); });
+
+  it('does not ask again after a 404', async () => {
+    apiMock.mockRejectedValue(failure(404));
+    const first = renderHook(() => useShelfRows(URL));
+    await settle();
+    expect(first.result.current).toMatchObject({ settled: true, error: true });
+    await pass(60 * 60_000);
+    first.unmount();
+    const { result } = renderHook(() => useShelfRows(URL));
+    await settle();
+    expect(result.current).toMatchObject({ settled: true, error: true });
+    expect(apiMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again after a 404 when the person presses Retry, or is another person', async () => {
+    apiMock.mockRejectedValue(failure(404));
+    const { result } = renderHook(() => useShelfRows(URL));
+    await settle();
+    act(() => result.current.reload());
+    await settle();
+    expect(apiMock).toHaveBeenCalledTimes(2);
+    act(() => notifySessionChange());
+    await settle();
+    expect(apiMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('asks again after a 500, with backoff', async () => {
+    apiMock.mockRejectedValue(failure(500));
+    const { result, unmount } = renderHook(() => useShelfRows(URL));
+    await settle();
+    // Another reader before the time is up hears of the failure, and asks nothing.
+    const other = renderHook(() => useShelfRows(URL));
+    await settle();
+    expect(other.result.current.error).toBe(true);
+    other.unmount();
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    await pass(10_000);
+    expect(apiMock).toHaveBeenCalledTimes(2);
+    await pass(10_000);
+    expect(apiMock).toHaveBeenCalledTimes(2);
+    apiMock.mockResolvedValue(rows('back'));
+    await pass(20_000);
+    expect(apiMock).toHaveBeenCalledTimes(3);
+    expect(result.current.items[0].title).toBe('back');
+    await pass(60 * 60_000);
+    expect(apiMock).toHaveBeenCalledTimes(3);
+    unmount();
+  });
+
+  it('asks nothing for a page nobody is on', async () => {
+    apiMock.mockRejectedValue(failure(500));
+    const { unmount } = renderHook(() => useShelfRows(URL));
+    await settle();
+    unmount();
+    await pass(60 * 60_000);
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    renderHook(() => useShelfRows(URL));
+    await settle();
+    expect(apiMock).toHaveBeenCalledTimes(2);
+  });
+});

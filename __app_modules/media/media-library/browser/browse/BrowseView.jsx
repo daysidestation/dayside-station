@@ -137,7 +137,7 @@ function OtherSourcesFoot({ onOpen }) {
   );
   const summaries = useShelfSummaries(rest);
   if (!rest.length) return null;
-  const names = rest.filter((row) => { const summary = summaries[String(row.id ?? row.itemId)]; return summary && !isEmptyShelf(summary); })
+  const names = rest.filter((row) => { const summary = summaries[String(row.id ?? row.itemId)]; return summary && !summary.failed && !isEmptyShelf(summary); })
     .map((row) => sourceRootPresentation(row).title);
   return <OtherSourcesLink names={names} settled={rest.every((row) => summaries[String(row.id ?? row.itemId)])} onOpen={() => onOpen(rest.length)} />;
 }
@@ -666,6 +666,8 @@ function BrowsePage({
                   subtitle={(isSourceRow ? null : rowExtrasFor({ ...row, id }).playingOn?.onLine)
                     // A shelf: its count, then its first titles.
                     ?? (shelf && !summary ? <ShelfCountShape at={at} titles={titles} /> : null)
+                    // The featured source's own row leaves it to the notice under it.
+                    ?? (summary?.failed && titles ? <><span className="browse-row-count" /><span className="browse-row-samples browse-row-unread">Couldn’t read this shelf</span></> : null)
                     ?? (shelf && (count || samples || lead) ? (
                       <>
                         {count}
@@ -823,7 +825,7 @@ function BrowsePage({
           const featured = !!featuredRow;
           const isEmpty = (row) => isEmptyShelf(summaries[String(row.id ?? row.itemId)]);
           // Beside a featured source's libraries, the books and magazines have a band of their own.
-          const reading = featured ? items.filter((row) => isReadingSource(row) && (!isEmpty(row) || summaries[String(row.id ?? row.itemId)].failed)) : [];
+          const reading = featured ? items.filter((row) => isReadingSource(row) && !isEmpty(row)) : [];
           const rest = items.filter((row) => !(featured && row === featuredRow) && !reading.includes(row));
           const empty = rest.filter(isEmpty);
           const held = rest.filter((row) => !empty.includes(row));
@@ -857,7 +859,7 @@ function BrowsePage({
               {/* With a featured source the others have a page of their own, behind one line that names them. */}
               {featured && rest.length > 0 && (
                 <OtherSourcesLink onOpen={() => openOtherSources(rest.length)} settled={rest.every((row) => summaries[String(row.id ?? row.itemId)])}
-                  names={held.filter((row) => summaries[String(row.id ?? row.itemId)]).map((row) => sourceRootPresentation(row).title)} />
+                  names={held.filter((row) => { const summary = summaries[String(row.id ?? row.itemId)]; return summary && !summary.failed; }).map((row) => sourceRootPresentation(row).title)} />
               )}
               {!featured && sources}
               {isRoot && (refreshFailed || featuredShelf.refreshFailed) && (
