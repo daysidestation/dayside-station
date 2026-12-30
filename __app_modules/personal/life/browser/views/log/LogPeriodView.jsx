@@ -6,7 +6,7 @@ import { LogReadRegion } from './shared/LogReadRegion.jsx';
 import { formatLogRangeTitle } from './shared/formatLogRangeTitle.js';
 import { summarizeActivityDays } from './shared/summarizeActivityDays.js';
 import { useLogActivity } from './shared/useLogActivity.js';
-import { DailyRows } from './LogWeekView.jsx';
+import { DailyRows } from './DailyRows.jsx';
 
 const grouping = {
   month: date => 'Week of ' + formatDate(startOfCalendarWeek(date, 1)),
@@ -40,7 +40,7 @@ export function LogPeriodView({ scope, username, end, categories }) {
                       <span>{activeDayCount} of {dayCount} days recorded</span>
                       <span>{count} {count === 1 ? 'source' : 'sources'}</span>
                     </summary>
-                    {count ? <DailyRows days={days} /> : <p className="life-muted">No matching records. Try a different period or filter.</p>}
+                    {count ? <DailyRows days={days} categories={categories} /> : <p className="life-muted">No matching records. Try a different period or filter.</p>}
                   </details>
                 );
               })}

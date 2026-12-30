@@ -5,6 +5,7 @@ import { IconBooks, IconCheck, IconDownload, IconFilePlus, IconFolderOpen, IconP
 import { Button, FieldRow, Select } from '@/lib/ui';
 import { localDateKey } from '@/lib/calendarDay.js';
 import { formatDate } from '../../lib/format.js';
+import { SectionLinks } from '../../components/SectionLinks.jsx';
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { buildAtlas, importStories, memoryFile, readStory, mentionsOf, volumeYears, storyCollection } from './archive.mjs';
 import { StorySources, SourcesUsed, archiveSource } from './StorySources.jsx';
@@ -372,31 +373,15 @@ function Prose({ body }) {
 
 function Collections({ formats, current, choose }) {
   const { enabled } = useLifeFeatures();
-  const groups = ['By time', 'By story'].map(name => ({ name, items: formats.filter(item => item.group === name) }))
-    .filter(group => group.items.length);
-  const button = (value, text) => <Button variant="plain" density="compact" wrapLabel={false} key={value} className="life-story__row"
-    aria-current={current === value || undefined} onClick={() => choose(value)}>
-    {text}{current === value && <IconCheck size={16} aria-hidden />}
-  </Button>;
-  return <aside className="life-story__collections" aria-label="Story collections">
-    <div className="life-story__picker">
-      <Select density="compact" aria-label="Story collection" value={current} onChange={event => choose(event.target.value)}>
-        <option value="">Current chapter</option>
-        {enabled('story-zero') && <option value="zero">Volume Zero</option>}
-        {groups.map(({ name, items }) => <optgroup key={name} label={name}>
-          {items.map(item => <option key={item.kind} value={item.kind}>{item.label}</option>)}
-        </optgroup>)}
-      </Select>
-    </div>
-    <div className="life-story__rail">
-      {button('', 'Current chapter')}
-      {enabled('story-zero') && button('zero', 'Volume Zero')}
-      {groups.map(({ name, items }) => <div key={name}>
-        <h4>{name}</h4>
-        {items.map(item => button(item.kind, item.label))}
-      </div>)}
-    </div>
-  </aside>;
+  const items = [{ id: '', label: 'Current chapter', icon: 'story' }];
+  if (enabled('story-zero')) items.push({ id: 'zero', label: 'Volume Zero', icon: 'story-zero' });
+  for (const group of new Set(formats.map(format => format.group))) {
+    const children = formats.filter(format => format.group === group)
+      .map(({ kind, label }) => ({ id: kind, label, icon: 'story-' + kind }));
+    items.push({ id: group, label: group, children });
+  }
+  return <SectionLinks label="My Story" pickerLabel="Story collection"
+    items={items} current={current} onSelect={choose} />;
 }
 
 function Collection({ format }) {
@@ -473,22 +458,22 @@ export function StoryView() {
     setPrompt('');
     select('');
   }
-  return <div className="life-story">
-    <header>
-      <h2>My Story</h2>
-      {story && <div className="life-story__actions">
-        {fromZero && enabled('story-zero') && <Button variant="plain" density="compact"
-          onClick={() => volumeZero(zero.key)}>Back to Volume Zero</Button>}
-        <Button variant="plain" density="compact" onClick={() => useSource(archiveSource(story))}>Use as a source</Button>
-        {story.markdown && !story.reference && !dirty && <Button variant="plain" density="compact" onClick={editCopy}>Edit a copy</Button>}
-        <Button variant="plain" density="compact" wrapLabel={false} onClick={() => select('')}>
-          <IconPencil size={18} aria-hidden />{dirty ? 'Resume writing' : 'Back to current chapter'}
-        </Button>
-      </div>}
-    </header>
-    <div className="life-story__workspace">
-      <Collections formats={formats} current={showZero ? 'zero' : active?.kind || (story && formats.find(f => f.kind === story.kind)?.kind) || ''}
-        choose={value => { select(''); setCollection(value); }} />
+  return <div className="life-section-layout">
+    <Collections formats={formats} current={showZero ? 'zero' : active?.kind || (story && formats.find(f => f.kind === story.kind)?.kind) || ''}
+      choose={value => { select(''); setCollection(value); }} />
+    <div className="life-story">
+      <header>
+        <h2>My Story</h2>
+        {story && <div className="life-story__actions">
+          {fromZero && enabled('story-zero') && <Button variant="plain" density="compact"
+            onClick={() => volumeZero(zero.key)}>Back to Volume Zero</Button>}
+          <Button variant="plain" density="compact" onClick={() => useSource(archiveSource(story))}>Use as a source</Button>
+          {story.markdown && !story.reference && !dirty && <Button variant="plain" density="compact" onClick={editCopy}>Edit a copy</Button>}
+          <Button variant="plain" density="compact" wrapLabel={false} onClick={() => select('')}>
+            <IconPencil size={18} aria-hidden />{dirty ? 'Resume writing' : 'Back to current chapter'}
+          </Button>
+        </div>}
+      </header>
       <div className="life-story__layout">
         <div className="life-story__content" tabIndex={-1} ref={content}>
           {showZero ? <VolumeZero atlas={atlas} state={zero} setState={setZero} busy={busy}

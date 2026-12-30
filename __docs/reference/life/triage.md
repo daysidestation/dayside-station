@@ -26,8 +26,14 @@ The session runs urgent replies first, then **Recap → Unsure → Replies → T
 skipping empty steps. Stopping part-way leaves the rest queued; nothing unreached
 is decided by default.
 
-**Tools → Triage** and **Direction → Alignment → Start triage** open
-`/life/now/triage`. **Stop for now** and **Back to Lately** return to
+**Now** (`/life/now`) shows decisions waiting for the owner. Counts cover items
+in the triage queue. The mailbox and task lists may contain other items. Opening
+Now only reads the queue. **Run triage** requests a pass under the configured
+live or dry-run rules. To handle a particular item first, choose it in Now.
+The session checks that it still belongs to the current queue.
+
+**Start triage**, **Tools → Triage** and **Direction → Alignment → Start triage**
+open `/life/now/triage`. **Stop for now** and **Back to Now** return to
 the first enabled page. Switching household members opens the selected
 member's triage view.
 

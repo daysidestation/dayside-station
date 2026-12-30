@@ -175,9 +175,14 @@ export class YamlNutriListDatastore extends INutriListDatastore {
     return this.#readMapping(this.#cleanupAuditPath(userId))[id] || null;
   }
 
-  async listCleanupAudit(userId, { offset = 0, limit = 50 } = {}) {
+  // History merges the entire ledger with pending repairs before taking a page.
+  cleanupAuditRecords(userId) {
     this.#recover(userId);
-    const records = Object.values(this.#readMapping(this.#cleanupAuditPath(userId))).reverse();
+    return Object.values(this.#readMapping(this.#cleanupAuditPath(userId))).reverse();
+  }
+
+  async listCleanupAudit(userId, { offset = 0, limit = 50 } = {}) {
+    const records = this.cleanupAuditRecords(userId);
     return { records: records.slice(offset, offset + Math.min(limit, 100)), total: records.length };
   }
 

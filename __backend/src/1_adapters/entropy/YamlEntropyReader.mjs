@@ -8,6 +8,7 @@
  */
 
 import moment from 'moment';
+import { setImmediate as yieldToLoop } from 'node:timers/promises';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { IEntropyReader } from '#apps/entropy/ports/IEntropyReader.mjs';
 
@@ -56,7 +57,7 @@ export class YamlEntropyReader extends IEntropyReader {
    * @param {string} [options.dataSource='lifelog'] - 'lifelog' or 'current'
    * @returns {Promise<{ timestamp: number, date: string, data: any } | null>}
    */
-  async readLatestObservation(username, datasetId, options = {}) {
+  async readLatestObservation(username, datasetId, options = {}, reads) {
     // The report is asked for every couple of minutes, and parsing every full
     // history for it held the event loop about a second each time (CPU
     // profile, 2026-12-29). Only the small answer is kept, not the history.
@@ -65,9 +66,10 @@ export class YamlEntropyReader extends IEntropyReader {
     const key = JSON.stringify([username, datasetId, options]);
     const kept = this.#latest.get(key);
     if (signature && kept?.signature === signature) return kept.observation;
-    const observation = this.#findLatestObservation(username, datasetId, options);
+    const observation = this.#findLatestObservation(username, datasetId, options, reads, signature);
     if (signature && observation) this.#latest.set(key, { signature, observation });
     else this.#latest.delete(key);
+    if (reads) await yieldToLoop();
     return observation;
   }
 
@@ -75,7 +77,7 @@ export class YamlEntropyReader extends IEntropyReader {
    * Read the dataset and find its most recent entry
    * @private
    */
-  #findLatestObservation(username, datasetId, options) {
+  #findLatestObservation(username, datasetId, options, reads, signature) {
     const {
       dateField = 'date',
       filter = null,
@@ -84,7 +86,8 @@ export class YamlEntropyReader extends IEntropyReader {
       dataSource = 'lifelog',
     } = options;
 
-    // Fast path: Use ArchiveService for archive-enabled services
+    // A file in an older format may need the fallback even when archives are enabled.
+    const load = () => this.#loadData(username, datasetId, dataSource, reads, signature);
     if (
       dataSource === 'lifelog' &&
       this.#archiveService?.isArchiveEnabled?.(datasetId) &&
@@ -93,7 +96,8 @@ export class YamlEntropyReader extends IEntropyReader {
     ) {
       const fastResult = this.#archiveService.getMostRecentTimestamp(
         username,
-        datasetId
+        datasetId,
+        reads ? load : undefined
       );
       if (fastResult) {
         return fastResult;
@@ -101,7 +105,7 @@ export class YamlEntropyReader extends IEntropyReader {
     }
 
     // Slow path: Load full data
-    const data = this.#loadData(username, datasetId, dataSource);
+    const data = load();
     if (!data) return null;
 
     let itemsToProcess = data;
@@ -142,14 +146,16 @@ export class YamlEntropyReader extends IEntropyReader {
    * @param {string} [options.dataSource='current'] - 'lifelog' or 'current'
    * @returns {Promise<{ count: number, lastUpdated: string | null }>}
    */
-  async readMetricCount(username, datasetId, options = {}) {
+  async readMetricCount(username, datasetId, options = {}, reads) {
+    if (reads) await yieldToLoop();
     const {
       countField = 'count',
       listProperty = null,
       dataSource = 'current',
     } = options;
 
-    const data = this.#loadData(username, datasetId, dataSource);
+    const signature = reads && this.#io.userFileSignature?.(username, datasetId, dataSource);
+    const data = this.#loadData(username, datasetId, dataSource, reads, signature);
 
     if (!data) {
       return { count: 0, lastUpdated: null };
@@ -179,11 +185,14 @@ export class YamlEntropyReader extends IEntropyReader {
    * Load data from appropriate source
    * @private
    */
-  #loadData(username, datasetId, dataSource) {
-    if (dataSource === 'current') {
-      return this.#io.userLoadCurrent?.(username, datasetId) || null;
-    }
-    return this.#io.userLoadFile(username, datasetId);
+  #loadData(username, datasetId, dataSource, reads, signature) {
+    const key = reads && JSON.stringify([username, dataSource, datasetId, signature]);
+    if (reads?.has(key)) return reads.get(key);
+    const data = dataSource === 'current'
+      ? this.#io.userLoadCurrent?.(username, datasetId) || null
+      : this.#io.userLoadFile(username, datasetId);
+    if (data != null) reads?.set(key, data);
+    return data;
   }
 
   /**

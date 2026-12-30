@@ -25,7 +25,7 @@ export function useGoalReadings(goals, today) {
 }
 
 const visibility = [
-  { value: 'off', label: 'Keep off Lately' },
+  { value: 'off', label: 'Keep off Now' },
   { value: 'always', label: 'Show on scheduled days' },
   { value: 'pending', label: 'Show until met on scheduled days' },
 ];
@@ -43,12 +43,12 @@ export function TrackingFields({ draft, setDraft, name }) {
     .map(([value, { label }]) => ({ value, label }));
   const suggestion = source === 'plan' && options.find(({ value }) => GOAL_SOURCES[value].suggest?.test(name));
   const choose = source => setDraft({ ...draft, source, sourceId: '', target: '' });
-  const showFocus = enabled('lately') && enabled('focus');
+  const showFocus = enabled('now') && enabled('focus');
   return <Stack gap="sm">
     <NativeSelect label="Track with" data={options} value={source}
       onChange={event => choose(event.currentTarget.value)} />
     {suggestion && <Group><Button variant="plain" density="compact" onClick={() => choose(suggestion.value)}>Use {suggestion.label}</Button></Group>}
-    {spec.kind === 'check-in' && <Text size="sm">Check in once a day in Goals or on Lately. Skipped weekdays won’t break a streak.</Text>}
+    {spec.kind === 'check-in' && <Text size="sm">Check in once a day in Goals or on Now. Skipped weekdays won’t break a streak.</Text>}
     {spec.kind === 'target' && <>
       <TextInput maw="10rem" label={'Daily target (' + spec.unit + ')'} type="number" min={1} max={spec.max} step={1} required
         value={draft.target ?? ''} onChange={event => update({ target: event.currentTarget.value })} />

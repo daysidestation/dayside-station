@@ -1,145 +1,155 @@
 import { useContext } from 'react';
 import { LifePageScrollRef } from '../../components/LifePage.jsx';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Progress } from '@mantine/core';
-import { Button, UiIcon } from '@/lib/ui';
-import { localDateKey, addCalendarDays } from '@/lib/calendarDay.js';
+import { Button, Select, UiIcon } from '@/lib/ui';
+import { addCalendarDays } from '@/lib/calendarDay.js';
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
-import { DaysideMediaPath } from '@/lib/api.mjs';
 import { getUser } from '@/lib/auth.js';
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { useLifeUsername } from '../../hooks/useLifeUser.js';
 import { useLogActivity } from '../log/shared/useLogActivity.js';
-import { useGoals } from '../../hooks/useLifePlan.js';
 import { useRecentStory } from '../story/StoryView.jsx';
-import { sourceLabel } from '../log/shared/SourceIcon.jsx';
+import { ASSET, dateOf, media } from '../log/photoResources.js';
+import { DailyRows } from '../log/DailyRows.jsx';
 import { ReviewDueCard } from './ReviewDueCard.jsx';
 import { formatDate, formatDateRange } from '../../lib/format.js';
 import { LoadingState, ErrorState } from '../../components/index.js';
-import { CheckIn, useGoalDay, useGoalReadings } from '../plan/GoalTracking.jsx';
-import { scheduled, goalReading } from '../plan/goalTracking.js';
+import { useGoalDay } from '../plan/GoalTracking.jsx';
 import './Lately.scss';
 
-function Week() {
-  const today = localDateKey();
-  const owner = useLifeUsername();
-  const { state } = useLocation();
+const TITLES = { overview: 'Lately', days: 'Recent days', photos: 'Recent photos', reflections: 'Reflections' };
+
+function useLookback(owner) {
+  const today = useGoalDay();
+  const { state, pathname } = useLocation();
   const navigate = useNavigate();
-  const offset = state?.week?.owner === owner ? state.week.offset : 0;
-  const setOffset = value => navigate('/life/now', { replace: true, state: { week: { owner, offset: value } } });
-  const end = addCalendarDays(today, offset);
-  const start = addCalendarDays(end, -6);
+  const saved = state?.lately?.owner === owner ? state?.lately : null;
+  const days = saved?.days === 30 ? 30 : 7;
+  const end = saved?.end < today && formatDate(saved.end) ? saved.end : today;
+  const start = addCalendarDays(end, 1 - days);
+  // Lifelog includes its last day. Review and photo search stop before theirs.
+  const period = { start, end: addCalendarDays(end, 1) };
+  const select = (date, span = days) => navigate(pathname, {
+    replace: true,
+    state: { ...state, lately: { owner, days: span, end: date < today ? date : undefined } },
+  });
+  const latest = end === today;
+  const weekly = days === 7;
+  const label = latest ? (weekly ? 'this week' : 'the past 30 days') : 'these ' + days + ' days';
+  const question = 'What do I want to remember about ' + label + '?';
+  return { today, days, start, end, period, select, latest, weekly, label, question };
+}
+
+function LookbackControls({ range, review }) {
+  const { start, end, days, today, period, select, latest, weekly, label, question } = range;
+  return <div className="life-row life-lookback">
+    <h3 aria-live="polite">{formatDateRange(start, end)}</h3>
+    <div className="life-lookback-controls">
+      <Select density="compact" aria-label="Look back" value={days}
+        onChange={event => select(end, Number(event.target.value))}>
+        <option value="7">7 days</option>
+        <option value="30">30 days</option>
+      </Select>
+      <Button variant="plain" density="compact" aria-label={weekly ? 'Previous week' : 'Previous 30 days'}
+        onClick={() => select(addCalendarDays(end, -days))}><UiIcon name="back" /></Button>
+      <Button variant="plain" density="compact" aria-label={weekly ? 'Next week' : 'Next 30 days'}
+        disabled={latest} onClick={() => select(addCalendarDays(end, days))}><UiIcon name="forward" /></Button>
+      {!latest && <Button variant="plain" density="compact" onClick={() => select(today)}>Latest</Button>}
+    </div>
+    {review && <Link className="life-action" to="/life/review" state={{ period, weekly, question }}>
+      Reflect on {label}
+    </Link>}
+  </div>;
+}
+
+function ReflectionPrompts({ range }) {
+  const { period, weekly, question } = range;
+  const prompts = [question, 'Who made a difference to me?', 'What took more time than I expected?'];
+  return <section aria-label="Start a reflection">
+    {prompts.map(prompt => <Link key={prompt} className="life-action life-shortcut" to="/life/review"
+      state={{ period, weekly, question: prompt }}>
+      {prompt}<UiIcon name="forward" />
+    </Link>)}
+  </section>;
+}
+
+function RecentDays({ range, owner }) {
+  const { start, end, days, today } = range;
   const read = useLogActivity({ start, end });
   const ready = useContext(LifePageScrollRef);
-  const rows = Object.entries(read.days).filter(([, day]) => Object.keys(day.sources ?? {}).length)
-    .sort(([a], [b]) => b.localeCompare(a));
-  return <section ref={read.loading ? null : ready} aria-label="Recent days" className="life-week">
-    <div className="life-row">
-      <h3>{offset ? formatDateRange(start, end) : 'Past seven days'}</h3>
-      <div>
-        <Button variant="plain" density="compact" aria-label="Previous week" onClick={() => setOffset(offset - 7)}><UiIcon name="back" /></Button>
-        <Button variant="plain" density="compact" aria-label="Next week" disabled={!offset} onClick={() => setOffset(offset + 7)}><UiIcon name="forward" /></Button>
-      </div>
-    </div>
+  const hasRecords = Object.values(read.days).some(day => Object.keys(day.sources ?? {}).length);
+  return <section ref={read.loading ? null : ready} aria-label="Recent days" className="life-recent-days">
     {read.loading ? <LoadingState label="recent days"/> : read.error
       ? <ErrorState label="Recent days" error={read.error} onRetry={read.refetch}/>
-      : !rows.length ? <p className="life-muted">No records for these dates. Try an earlier week.</p>
-      : rows.map(([date,day]) => {
-        const sources = Object.keys(day.sources).map(sourceLabel);
-        const summary = day.summaries?.find(entry => entry.text?.trim())?.text;
-        return <Link key={date} className="life-day" state={{ fromLife: 'Lately' }} to={'/life/log/' + date}>
-          <time dateTime={date}><span>{formatDate(date,{ month:'short', day:'numeric' })}</span>
-            <small>{date === today ? 'Today' : formatDate(date,{ weekday:'long' })}</small></time>
-          <div><span>{summary || sources.join(', ')}</span>
-            {summary && <small>{sources.join(', ')}</small>}</div>
-          <UiIcon name="forward" />
-        </Link>;
-      })}
-    <Link className="life-action" to="/life/log" state={{logView:{ owner, date:end }}}>Browse timeline</Link>
+      : !hasRecords ? <p className="life-muted">No records for these dates. Try an earlier period.</p>
+      : <DailyRows days={read.days} fromLife="Lately" today={today} />}
+    <Link className="life-action" to="/life/log"
+      state={{ logView: { owner, date: end, scope: days === 7 ? 'week' : 'month' } }}>Browse timeline</Link>
   </section>;
 }
 
-function FocusGoals() {
-  const { goals, loading, error, refetch, updateTracking } = useGoals();
-  const today = useGoalDay();
-  const current = goals.filter(goal => scheduled(goal, today));
-  const sources = useGoalReadings(current, today);
-  const visible = current.map(goal => ({ goal, reading: goalReading(goal, sources, today) }))
-    .filter(({ goal, reading }) => goal.tracking.focus !== 'pending' || !reading.met);
-
-  return <section className="life-focus" aria-label="In focus">
-    <div className="life-row"><h3>In focus</h3><Link className="life-action" to="/life/plan/goals">Choose goals</Link></div>
-    {loading ? <LoadingState label="goals"/> : error ? <ErrorState label="Goals" error={error} onRetry={refetch}/> :
-      visible.length ? visible.map(({ goal, reading }) =>
-        <div className="life-focus-item" key={goal.id}>
-          <Link className="life-focus-goal" to={'/life/plan/goals/' + encodeURIComponent(goal.id)}>
-            <span>{goal.name}</span>
-            <small>{reading.label} · <span>{reading.detail}</span></small>
-            {Number.isFinite(reading.progress) && <div className="life-meter">
-              <Progress aria-label={goal.name} size="sm" color="var(--ds-accent)" value={reading.progress * 100} />
-              {Math.round(reading.progress * 100)}%
-            </div>}
-          </Link>
-          <CheckIn goal={goal} today={today} updateTracking={updateTracking}/>
-        </div>) : <p className="life-muted">{current.length ? 'You’ve met today’s targets.' :
-          goals.some(goal => goal.tracking && goal.tracking.focus !== 'off') ? 'No goals scheduled today.' :
-            'Use Tracking in Goals to choose what appears here and when.'}</p>}
-  </section>;
-}
-
-function RecentImages() {
-  const { data } = useApiResource('/api/v1/content/query/search?source=immich&withExif=1&sort=date&limit=4',
-    { label:'recent photos', dedupe:false });
-  const photos = data?.items?.filter(item => /^immich:[\w-]+$/.test(item.id) && !item.metadata?.isHidden).slice(0,4);
-  if (!photos?.length) return null;
+function RecentImages({ period, preview, gallery = false }) {
+  const limit = gallery ? 48 : 4;
+  const path = '/api/v1/content/query/search?source=immich&withExif=1&sort=date&limit=' + limit
+    + '&time=' + period.start + '..' + period.end;
+  const { data, error, loading, reload } = useApiResource(path, { label: 'recent photos', dedupe: false });
+  const photos = data?.items?.filter(item => ASSET.test(item.id) && !item.metadata?.isHidden).slice(0, limit);
+  if (preview && !photos?.length) return null;
   return <section>
-    <div className="life-row"><h3>Recent photos</h3><Link to="/life/log/photos" className="life-action">Library</Link></div>
-    <div className="life-negative-strip">{photos.map(item => {
-      const date = item.metadata?.localDateTime?.slice(0,10);
+    <div className="life-row">
+      {!gallery && <h3>Photos</h3>}
+      {gallery && photos?.length === limit && <small>Showing the latest {limit} photos</small>}
+      <Link to="/life/log/photos" className="life-action">Library</Link>
+    </div>
+    {loading ? <LoadingState label="photos" /> : error ? <ErrorState label="Photos" error={error.message} onRetry={reload} />
+      : !photos?.length ? <p className="life-muted">No photos for these dates.</p>
+      : <div className="life-negative-strip">{photos.map(item => {
+      const date = dateOf(item);
       return <Link key={item.id} to="/life/log/photos" state={{date}} aria-label={'Photos ' + (formatDate(date) || item.title)}>
-        <img alt="" loading="lazy" src={DaysideMediaPath('/api/v1/proxy/immich/assets/' + item.id.slice(7) + '/thumbnail')}/>
+        <img alt="" loading="lazy" src={media(item)}/>
       </Link>;
-    })}</div>
+    })}</div>}
   </section>;
 }
 
-export function Lately({ onCapture, onCustomize }) {
+export function Lately({ onCapture, onCustomize, section = 'overview' }) {
   const { modules, enabled } = useLifeFeatures();
   const recent = useRecentStory();
   const owner = useLifeUsername();
-  const showFocus = enabled('goals') && enabled('focus');
+  const range = useLookback(owner);
+  const overview = section === 'overview';
+  const showDays = (overview || section === 'days') && enabled('timeline');
+  const showReview = (overview || section === 'reflections') && enabled('review');
+  const showPhotos = (overview || section === 'photos') && enabled('photos') && !!owner && owner === getUser()?.sub;
+  const hasLookback = showDays || showReview || showPhotos;
   const canCapture = enabled('capture') && (enabled('journal') || enabled('story') || enabled('notes'));
-  const now = localDateKey();
   return <div className="life-lately">
     <header className="life-row">
-      <h2>{formatDate(now,{ weekday:'long', month:'long', day:'numeric' })}</h2>
+      <h2>{TITLES[section]}</h2>
       {canCapture && <Button density="compact" wrapLabel={false} onClick={onCapture}><UiIcon name="edit" />Capture</Button>}
     </header>
-    {!enabled('timeline') && !showFocus && !enabled('review') &&
+    {!hasLookback &&
       <section>
         <h3>Where would you like to start?</h3>
         {modules.filter(m => m.href && m.id !== 'lately').map(m =>
           <Link className="life-action life-shortcut" key={m.id} to={m.href}>{m.label}<UiIcon name="forward" /></Link>)}
         <Button variant="plain" density="compact" onClick={onCustomize}>Customize Life</Button>
       </section>}
-    {enabled('review') && <ReviewDueCard/>}
-    {(enabled('timeline') || showFocus || enabled('review')) && <div className="life-edition">
-      {enabled('timeline') && <Week/>}
-      <aside>
-        {enabled('photos') && owner === getUser()?.sub && <RecentImages/>}
+    {showReview && <ReviewDueCard/>}
+    {hasLookback && <LookbackControls range={range} review={overview && showReview} />}
+    {hasLookback && <div className="life-edition">
+      {showDays && <RecentDays range={range} owner={owner} />}
+      {!overview && showPhotos && <RecentImages period={range.period} gallery />}
+      {!overview && showReview && <ReflectionPrompts range={range} />}
+      {overview && <aside>
+        {showPhotos && <RecentImages period={range.period} preview={showDays} />}
         {recent && <Link to={recent.href} className="life-action life-shortcut" onClick={recent.onSelect}>
           <span><small>{recent.detail}</small>{recent.label}</span><UiIcon name="forward" /></Link>}
-        {showFocus && <FocusGoals/>}
-        {enabled('review') && <section className="life-reflect">
-          <h3>Looking back</h3>
-          <p>What do you want to remember about this week?</p>
-          <Link className="life-action" to="/life/review" state={{period:{start:addCalendarDays(now,-6),end:addCalendarDays(now,1)},weekly:true}}>Reflect on this week</Link>
-        </section>}
         <div>
           {enabled('alignment') && <Link className="life-action life-shortcut" to="/life/plan/alignment">Priorities and alignment<UiIcon name="forward" /></Link>}
           {enabled('ceremonies') && <Link className="life-action life-shortcut" to="/life/ceremony/unit_intention">Set an intention<UiIcon name="forward" /></Link>}
         </div>
-      </aside>
+      </aside>}
     </div>}
   </div>;
 }

@@ -137,12 +137,11 @@ export class NutritionCleanup {
       runs: Object.values(state.runs).reverse().slice(0, 20).map(({ snapshot, result, ...run }) => run) };
   }
   async history(userId, { offset = 0, limit = 30 } = {}) {
-    const ledger = await this.items.listCleanupAudit(userId, { offset: 0, limit: 100 });
-    for (let page = 100; page < ledger.total; page += 100) ledger.records.push(...(await this.items.listCleanupAudit(userId, { offset: page, limit: 100 })).records);
+    const ledger = await this.items.cleanupAuditRecords(userId);
     const logs = await this.foodLogs.findAll(userId, { includeArchives: true });
     const pending = logs.flatMap(log => Object.values(log.metadata?.cleanupAudit || {}).map(record => ({ ...record, logUuid: log.id })));
-    const records = [...ledger.records, ...pending].sort((a, b) => b.at.localeCompare(a.at));
-    return { records: records.slice(offset, offset + limit), total: ledger.total + pending.length };
+    const records = [...ledger, ...pending].sort((a, b) => b.at.localeCompare(a.at));
+    return { records: records.slice(offset, offset + limit), total: records.length };
   }
   /**
    * Change auditor settings. `expectedSettingsVersion` is the settings revision

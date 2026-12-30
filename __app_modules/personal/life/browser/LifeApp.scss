@@ -189,17 +189,6 @@
   overflow-wrap: anywhere;
   padding-bottom: var(--ds-space-xxl);
 
-  &[data-rail] {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--ds-space-lg);
-    align-items: start;
-    @include bp.desktop-up {
-      grid-template-columns: 11rem minmax(0, 1fr);
-      gap: var(--ds-space-xxl);
-    }
-  }
-
   :where(h2, h3, h4) { margin: 0; }
   :where(h2, h3) { font-family: var(--ds-font-heading); }
   :where(h2) { font-size: var(--mantine-h2-font-size); line-height: var(--mantine-h2-line-height); }
@@ -226,12 +215,24 @@
   align-items: center;
   gap: var(--ds-space-sm);
   min-height: var(--ds-control-touch-target);
-  color: var(--ds-accent);
+  color: var(--ds-text-high);
+  text-decoration: none;
   text-underline-offset: .2em;
+  &:hover, &:focus-visible { text-decoration: underline; }
+}
+.life-section-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-lg);
+  align-items: start;
+  @include bp.desktop-up {
+    grid-template-columns: 11rem minmax(0, 1fr);
+    gap: var(--ds-space-xxl);
+  }
 }
 .life-sections {
-  display: grid;
-  a { display: none; }
+  min-width: 0;
+  .life-section-list { display: none; }
   .life-section-picker {
     display: flex;
     justify-content: space-between;
@@ -241,8 +242,23 @@
   }
   @include bp.desktop-up {
     .life-section-picker { display: none; }
-    a {
+    .life-section-list { display: grid; }
+    .life-section-heading {
+      padding: var(--ds-space-lg) var(--ds-space-md) var(--ds-space-sm);
+      font-size: var(--ds-type-detail);
+      font-weight: 600;
+      color: var(--ds-text-mid);
+    }
+    .life-section-item {
       display: flex;
+      width: 100%;
+      text-align: start;
+      font: inherit;
+      cursor: pointer;
+      background: transparent;
+      border: 0;
+      padding-block: 0;
+      svg { flex-shrink: 0; }
       align-items: center;
       gap: var(--ds-space-md);
       min-height: var(--ds-control-touch-target);
@@ -251,9 +267,11 @@
       color: var(--ds-text-mid);
       text-decoration: none;
       &:hover { color: var(--ds-text-high); }
-      &[aria-current] { color: var(--ds-accent); background: var(--ds-surface); }
+      &[aria-current] { color: var(--ds-text-high); font-weight: 600; background: var(--ds-surface); }
     }
+    .life-section-group .life-section-item { padding-inline-start: var(--ds-space-xxl); }
   }
+  select { width: auto; min-width: 0; }
 }
 
 .life-tools .life-result {
@@ -272,7 +290,7 @@ a.life-result {
   color: var(--ds-text-high);
   text-decoration: none;
   border-bottom: 1px solid var(--ds-border);
-  &:hover { color: var(--ds-accent); }
+  &:hover { background: var(--ds-surface); }
 }
 .life-settings {
   p { margin: 0 0 var(--ds-space-sm); }

@@ -1,4 +1,4 @@
-import { sourceLabel } from './shared/SourceIcon.jsx';
+import { sourceLabel, SourceIcon } from './shared/SourceIcon.jsx';
 
 export function LogTimeline({ summaries = [], sources = [] }) {
   const summarized = new Set(summaries.map(summary => summary.source));
@@ -8,7 +8,7 @@ export function LogTimeline({ summaries = [], sources = [] }) {
     <div className="life-log">
       {entries.map(({ source, text }, i) => (
         <article key={source + i} className="life-record">
-          <h3>{sourceLabel(source)}</h3>
+          <h3><SourceIcon source={source} size={18} />{sourceLabel(source)}</h3>
           {text ? <p>{text}</p> : <p className="life-muted">No summary available.</p>}
         </article>
       ))}

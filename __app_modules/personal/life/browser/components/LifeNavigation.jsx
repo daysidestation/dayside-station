@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { IconBook2, IconBooks, IconMap2, IconSearch, IconPencil, IconMessages, IconInbox,
-  IconAdjustmentsHorizontal, IconChevronDown, IconCheck, IconCalendar, IconBulb, IconTarget, IconCompass,
-  IconUser, IconPhoto, IconNotebook, IconChartLine, IconFolder, IconTimeline, IconHeartbeat,
-  IconDiamond, IconFlag, IconLeaf, IconClock, IconChecklist, IconFlask, IconSun, IconList, IconStars } from '@tabler/icons-react';
-import { Button, Select, Sheet } from '@/lib/ui';
+import { IconSearch, IconPencil, IconAdjustmentsHorizontal, IconChevronDown, IconCheck, IconNotebook } from '@tabler/icons-react';
+import { Button, Sheet } from '@/lib/ui';
+import { ModuleIcon } from './SectionLinks.jsx';
 import { lifeSections, useLifeFeatures } from '../hooks/useLifeFeatures.js';
 import { useLifeUsername } from '../hooks/useLifeUser.js';
 import { useGoals } from '../hooks/useLifePlan.js';
@@ -12,36 +10,6 @@ import { useLogActivity } from '../views/log/shared/useLogActivity.js';
 import { useDirectionSearch } from '../views/direction/DirectionView.jsx';
 import { useStorySearch } from '../views/story/StoryView.jsx';
 import { formatDate } from '../lib/format.js';
-
-const icons = {
-  lately: IconSun, timeline: IconTimeline, photos: IconPhoto, journal: IconBook2, map: IconMap2,
-  activity: IconHeartbeat, trends: IconChartLine, archive: IconFolder, atlas: IconCompass, story: IconBooks,
-  alignment: IconCompass, portrait: IconUser, purpose: IconFlag, values: IconDiamond, beliefs: IconBulb, qualities: IconLeaf,
-  patterns: IconStars, goals: IconTarget, projects: IconChecklist, practices: IconClock, experiments: IconFlask,
-  vision: IconCompass, commitments: IconList, ceremonies: IconCalendar,
-  coach: IconMessages, triage: IconInbox, review: IconNotebook,
-};
-
-export function ModuleIcon({ id }) {
-  const Icon = icons[id] || IconBook2;
-  return <Icon size={20} stroke={1.7} aria-hidden />;
-}
-
-export function SectionLinks({ items, current, label }) {
-  const navigate = useNavigate();
-  return <nav aria-label={label + ' sections'} className="life-sections">
-    <label className="life-section-picker">{label}
-      <Select density="compact" value={current} onChange={e => navigate(items.find(item => item.id === e.target.value).href)}>
-        {items.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
-      </Select>
-    </label>
-    {items.map(({ id, href, label: text }) => (
-      <Link key={id} to={href} aria-current={id === current ? 'page' : undefined}>
-        <ModuleIcon id={id}/>{text}
-      </Link>
-    ))}
-  </nav>;
-}
 
 function Preferences({ close }) {
   const { modules, allowed, save } = useLifeFeatures();

@@ -1,14 +1,14 @@
 import { useLifeFeatures } from '../../../hooks/useLifeFeatures.js';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Group, Text } from '@mantine/core';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { IconAlertCircle, IconCircleCheck } from '@tabler/icons-react';
 import { Button, useRetryRegion } from '@/lib/ui';
 import { useTriage } from "../../../hooks/useTriage.js";
-import { LifeUserContext } from "../../../hooks/useLifeUser.js";
+import { useLifeUsername } from "../../../hooks/useLifeUser.js";
 import { LoadingState } from "../../../components/index.js";
-import { inPhoneApp } from "../../../../../../../frontend/src/lib/daysideKiosk.js";
-import LoginScreen from "../../../../../../../frontend/src/modules/Auth/LoginScreen.jsx";
+import { TriageLogin } from './TriageLogin.jsx';
+import { pendingDecision } from './decisions.js';
 import getLogger from "../../../../../../../frontend/src/lib/logging/Logger.js";
 import { StepStrip } from "./StepStrip.jsx";
 import { TriageCard, DRY_RUN_NOTE } from "./TriageCard.jsx";
@@ -20,17 +20,41 @@ const FAILED_REASONS = {
   task_destination_unavailable: "There's no single list to put the new todo in.",
 };
 
+// A preview may pick the first decision, never supply its content. Keep the
+// selected step together so the progress strip still counts every open card.
+function startWith(session, cardId) {
+  const cards = session?.cards ?? [];
+  const steps = session?.steps ?? [];
+  const urgent = steps.some(step => step.id === 'urgent');
+  const stepOf = card => card.kind === 'recap' ? 'recap' : urgent && card.urgent ? 'urgent' : card.step;
+  const pick = cardId && cards.find(card => card.cardId === cardId && pendingDecision(card));
+  if (!pick || pick === cards[0]) return { cards, steps, stepOf, missing: cardId && !pick };
+  const first = stepOf(pick);
+  return {
+    cards: [pick, ...cards.filter(card => card !== pick && stepOf(card) === first),
+      ...cards.filter(card => stepOf(card) !== first)],
+    steps: [...steps.filter(step => step.id === first), ...steps.filter(step => step.id !== first)],
+    stepOf,
+  };
+}
+
 /**
  * The guided triage session at /life/now/triage: one card at a time, a step strip and
  * progress bar, choices with the suggested one marked, a reply copilot, free text + voice,
  * the recap with its action log and undo, and the owner's resolve for in-doubt cards.
  */
 export function TriageSessionView() {
+  const owner = useLifeUsername();
+  const pick = useLocation().state?.triage;
+  return <Session key={owner} cardId={owner && owner === pick?.owner ? pick.cardId : null} />;
+}
+
+function Session({ cardId }) {
   const { home } = useLifeFeatures();
   const logger = useMemo(() => getLogger().child({ component: 'triage-session' }), []);
   const t = useTriage({ withSession: true });
   const { session, summary, needsLogin, signInReason } = t;
-  const selectedMember = useContext(LifeUserContext);
+  const queue = useMemo(() => startWith(session, cardId), [session, cardId]);
   const { regionProps, retry } = useRetryRegion(t.refetch, t.loading);
 
   const [cards, setCards] = useState([]);
@@ -57,11 +81,12 @@ export function TriageSessionView() {
   // A fresh session (first load, or after signing in) restarts the walk through its cards.
   useEffect(() => {
     if (!session) return;
-    setCards(session.cards ?? []);
+    setCards(queue.cards);
     setIdx(0);
     setTally({ answered: 0, skipped: 0 });
+    setNotice(queue.missing ? { text: 'The selected item is no longer pending.' } : null);
     logger.debug('triage.session.loaded', { cards: session.cards?.length ?? 0, total: session.total, done: session.done });
-  }, [session, logger]);
+  }, [session, queue, logger]);
 
   const card = cards[idx] ?? null;
   const resetAnswer = () => { setText(''); setPending(null); setFocusKey(null); setHighlightSend(false); };
@@ -140,25 +165,9 @@ export function TriageSessionView() {
   }, [logger]);
 
   if (needsLogin) {
-    // The phone is one person's: another person's cards are answered on theirs.
-    if (inPhoneApp()) {
-      return (
-        <SessionLayout regionProps={regionProps}>
-          <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)" ta="center" role="status">
-            Only the person these triage cards belong to can answer them.
-          </Text>
-        </SessionLayout>
-      );
-    }
-    const ownerName = selectedMember?.displayName || selectedMember?.username;
     return (
       <SessionLayout regionProps={regionProps}>
-        <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)" ta="center" role="status">
-          {signInReason === 'session_user_mismatch' && ownerName
-            ? `Sign in as ${ownerName} to answer their triage cards.`
-            : 'Sign in to answer triage cards.'}
-        </Text>
-        <div className="life-triage__login"><LoginScreen onLogin={() => t.refetch()} /></div>
+        <TriageLogin signInReason={signInReason} onLogin={() => t.refetch()} />
       </SessionLayout>
     );
   }
@@ -179,15 +188,11 @@ export function TriageSessionView() {
     );
   }
 
-  const steps = session.steps ?? [];
+  const { steps, stepOf } = queue;
   const total = session.total ?? cards.length;
   const position = (session.done ?? 0) + idx + 1;
-  // Urgent replies are their own step even though their card step is 'reply'.
-  const hasUrgent = steps.some((s) => s.id === 'urgent');
-  const stepOf = (c) => (c.kind === 'recap' ? 'recap' : (c.urgent && hasUrgent ? 'urgent' : c.step));
   const stepId = card ? stepOf(card) : null;
   const stepPos = card ? idx - cards.findIndex((c) => stepOf(c) === stepId) + 1 : 0;
-  const hasRecap = cards.some((c) => c.kind === 'recap');
 
   const onChoice = (choice) => perform(card, choice, () => t.answer(card.cardId, { choice }));
   const onSend = (body) => perform(card, 'send', () => t.answer(card.cardId, body ? { choice: 'send', draft: { body } } : { choice: 'send' }));
@@ -204,7 +209,7 @@ export function TriageSessionView() {
 
   return (
     <SessionLayout regionProps={regionProps}>
-      {summary?.mode === 'dryRun' && !hasRecap && <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)">{DRY_RUN_NOTE}</Text>}
+      {summary?.mode === 'dryRun' && card && card.kind !== 'recap' && <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)">{DRY_RUN_NOTE}</Text>}
       <StepStrip steps={steps} currentStep={card ? stepId : null} stepPos={stepPos} position={card ? position : total} total={total} />
       {notice && (
         <Group gap="var(--ds-space-sm)" justify="space-between" wrap="nowrap" className={`life-triage__notice${notice.tone === 'error' ? ' life-triage__notice--error' : ''}`} role="status">
@@ -240,7 +245,7 @@ export function TriageSessionView() {
             {tally.answered} answered{tally.skipped ? ` · ${tally.skipped} skipped for later` : ''}
           </Text>
           <Link to={home === '/life/now/triage' ? '/' : home}
-            className="life-action life-triage__end-action ds-touch-target">{home === '/life/now' ? 'Back to Lately' : home === '/life/now/triage' ? 'Done' : 'Back to Life'}</Link>
+            className="life-action life-triage__end-action ds-touch-target">{home === '/life/now' ? 'Back to Now' : home === '/life/now/triage' ? 'Done' : 'Back to Life'}</Link>
         </article>
       )}
     </SessionLayout>

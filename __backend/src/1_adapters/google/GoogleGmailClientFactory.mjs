@@ -1,4 +1,4 @@
-import { google } from 'googleapis';
+import google from '@googleapis/gmail';
 
 /**
  * Resolves OAuth credentials and constructs an authenticated Gmail SDK client.
