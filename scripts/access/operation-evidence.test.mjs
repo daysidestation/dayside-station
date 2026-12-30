@@ -26,7 +26,9 @@ function fixture() {
   const reports = {
     matrix: structuredClone(matrix),
     coverage: { revision, exitCode: 0, services: { [owner]: { tests } } },
-    parity: { revision, results: [{ ...decisions[0], testId: id + '/member', actual: 'deny', explanation: 'deny' }] },
+    parity: { revision, results: [{ ...decisions[0], testId: id + '/member', actual: 'deny', explanation: 'deny',
+      checks: [{ id: operation.action, source: 'primary', selectedRole: 'member', resource: { id: 'fixture' },
+        enforcement: { effect: 'deny' } }] }] },
     http: { revision, complete: true, rows: [] },
     links: { revision, complete: true, rows: [{ id, ...operation, owner, assemblies, responses: ['200', '503'],
       adminUrl: '/actions?operation=' + id, explorerUrl: '/explorer?operation=' + id }] },
@@ -200,4 +202,25 @@ it('does not treat a newly accepted caller kind as an old decision gap', () => {
   expect(evidenceIndex(input)).toMatchObject({ exitCode: 1, issues: [
     { id: 'sample~read/decision-caller/device', status: 'missing' },
   ] });
+});
+
+it.each(['noTarget', 'noContext'])('keeps %s indeterminate without covering enforcement dimensions', missing => {
+  const input = fixture();
+  const spec = input.decisions[0];
+  Object.assign(spec, { [missing]: true, expected: 'indeterminate' });
+  const result = input.reports.parity.results[0];
+  Object.assign(result, spec, { actual: 'indeterminate', explanation: 'indeterminate' });
+  delete result.checks[0].enforcement;
+  const report = evidenceIndex(input);
+  expect(report.owners.__backend.operations[0].evidence).toContainEqual(expect.objectContaining({
+    testId: 'sample~read/decision/member', status: 'passing', enforcement: null,
+  }));
+  expect(report.issues.map(i => i.id)).toEqual(['sample~read/decision-role/member',
+    'sample~read/decision-caller/account', 'sample~read/decision-target/resource']);
+});
+
+it('cannot use a secondary enforcement decision for the primary permission', () => {
+  const input = fixture();
+  input.reports.parity.results[0].checks[0].source = 'admin-entry';
+  expect(evidenceIndex(input)).toMatchObject({ exitCode: 1, counts: { missing: 3 } });
 });

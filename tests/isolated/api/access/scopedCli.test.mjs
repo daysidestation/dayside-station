@@ -20,6 +20,7 @@ it('checks operator proof before reading scoped logs and rejects unbound persona
     mkdirSync(join(data, 'household-east'));
     writeFileSync(env.DAYSIDE_OPERATOR_KEY_FILE, 'synthetic-private-key', { mode: 0o600 });
     let live = true;
+    let cliGrant = true;
     const fetchImpl = vi.fn(async () => ({ ok: live, status: live ? 200 : 401, json: async () => ({ authorized: true }) }));
     const bootstrap = { resolveDataDir: () => data,
       getConfigService: async () => ({ getDataDir: () => data, getDefaultHouseholdId: () => 'primary' }) };
@@ -73,6 +74,7 @@ it('requires operator authentication and a live exact grant for each installed d
     const [, owner, verb] = operation.split(' ');
     const id = 'cli.' + owner + '.' + verb;
     let live = true;
+    let cliGrant = true;
     const verifyWorkload = vi.fn(async request => live && request.operation === 'job.run' &&
       request.target.id === id && request.target.type === 'job.alice' && request.target.householdId === 'home'
       ? { kind: 'service', principalId: 'worker', householdId: 'home', version: 1 } : null);
@@ -81,27 +83,35 @@ it('requires operator authentication and a live exact grant for each installed d
       resolveScope: ({ resource }) => resource });
     const authority = new LocalOperatorAuthority({
       verifyOperator: proof => proof === 'valid',
-      checkCliDispatch: request => checkCliDispatch({ dispatch, householdId: 'home', dataRoot: '/data',
+      checkCliDispatch: request => cliGrant && checkCliDispatch({ dispatch, householdId: 'home', dataRoot: '/data',
         ready: () => true }, request),
     });
     const personal = ['health', 'life'].includes(owner);
     const input = { operation, householdId: 'home', personId: personal ? 'alice' : null, dataRoot: '/data' };
-    const authorize = proof => authority.authorizeCli(input, proof).then(result => {
-      observeOutcome(id, 'operator-authorization', result.authorized ? 'allow' : 'deny');
-      return result;
-    }, error => {
-      observeOutcome(id, 'operator-authorization', 'deny');
-      throw error;
-    });
-    await expect(authorize('expired')).rejects.toThrow();
+    const refusal = async (proof, code) => {
+      const error = await authority.authorizeCli(input, proof).then(() => null, cause => cause);
+      expect(error).toMatchObject({ code });
+      observeOutcome(id, 'operator-authorization', error.code);
+    };
+    await refusal('expired', 'unauthenticated');
     expect(verifyWorkload).not.toHaveBeenCalled();
     if (personal) {
       for (const personId of [null, ' ', 'bob']) {
         await expect(authority.authorizeCli({ ...input, personId }, 'valid')).rejects.toThrow();
       }
     }
-    await expect(authorize('valid')).resolves.toEqual({ authorized: true });
+    const result = await authority.authorizeCli(input, 'valid');
+    expect(result).toEqual({ authorized: true });
+    observeOutcome(id, 'operator-authorization', 'allow');
+    // A negative CLI grant returns false to LocalOperatorAuthority. The
+    // separate delegated workload check throws before it can return a boolean.
+    cliGrant = false;
+    await refusal('valid', 'forbidden');
+    cliGrant = true;
     live = false;
-    await expect(authorize('valid')).rejects.toThrow();
+    const revoked = await authority.authorizeCli(input, 'valid').then(() => null, cause => cause);
+    expect(revoked).toBeInstanceOf(Error);
+    expect(revoked.message).toBe('Job grant unavailable');
+    observeOutcome(id, 'operator-authorization', revoked.message);
   }
 });

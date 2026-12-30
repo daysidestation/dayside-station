@@ -55,8 +55,8 @@ function loopTest(row) {
       file: 'tests/isolated/api/access/scopedCli.test.mjs',
       fullName: 'requires operator authentication and a live exact grant for each installed dscli action',
       assembly: 'installed CLI operator authorization',
-      cases: { 'operator-authorization': ['deny', 'allow', 'deny'] },
-      descriptions: { 'operator-authorization': 'valid operator with live exact grant authorized, expired proof and revoked grant rejected' },
+      cases: { 'operator-authorization': ['unauthenticated', 'allow', 'forbidden', 'Job grant unavailable'] },
+      descriptions: { 'operator-authorization': 'expired proof, authorized operator, withdrawn CLI grant and revoked workload credential' },
     };
   }
 }
@@ -245,11 +245,16 @@ export function evidenceIndex({ revision, reports, manifests, historical, matrix
       if (!currentDecisions.has(testId)) issue('unregistered-decision', testId);
       requiredDecisions.delete(testId);
       const result = results.get(testId);
+      const primary = result?.checks?.find(check => check.source === 'primary' && check.id === action);
+      const enforced = !spec.noContext && !spec.noTarget &&
+        ['allow', 'deny', 'challenge', 'unavailable'].includes(primary?.enforcement?.effect);
       if (result && Object.keys(spec).some(key => !isDeepStrictEqual(spec[key], result[key]))) issue('decision-context', testId);
-      else if (result) executed.push(spec);
+      else if (enforced) executed.push({ spec, primary });
+      else if (result && !spec.noContext && !spec.noTarget) issue('missing-primary-enforcement', testId, 'missing');
       results.delete(testId);
       record('decision/' + spec.name, 'parity', [spec.expected, spec.expected], result && [result.actual, result.explanation],
-        { assertion: testId, role: spec.role ?? 'member', caller: spec.kind ?? 'account', target: spec.owner ?? spec.boundTarget });
+        { assertion: testId, enforcement: enforced ? primary.enforcement.effect : null,
+          role: primary?.selectedRole, caller: spec.kind ?? 'account', target: primary?.resource });
     }
     planned.delete(id);
     for (const prior of requiredDecisions) {
@@ -271,11 +276,11 @@ export function evidenceIndex({ revision, reports, manifests, historical, matrix
       if (!personal) entry.ownershipRationale = 'The permission has no person scope or ownership relationship.';
       for (const [dimension, values] of Object.entries(required)) {
         for (const value of values) {
-          const covered = executed.some(spec => {
+          const covered = executed.some(({ spec, primary }) => {
             const caller = spec.kind ?? 'account';
             if (dimension === 'caller') return caller === value;
-            if (dimension === 'role') return caller === 'account' && (spec.role ?? 'member') === value;
-            return !spec.noTarget && !spec.foreign && (personal ? spec.owner ?? 'self' : 'resource') === value;
+            if (dimension === 'role') return caller === 'account' && primary.selectedRole === value;
+            return primary.resource && !spec.foreign && (personal ? primary.resource.ownerId : 'resource') === value;
           });
           if (covered) continue;
           const key = 'decision-' + dimension + '/' + value;
