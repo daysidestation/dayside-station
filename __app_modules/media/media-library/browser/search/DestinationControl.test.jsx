@@ -11,6 +11,7 @@ import { useCastTarget } from "../cast/useCastTarget.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { resetHabitsStoreForTests } from "../habits/mediaHabits.js";
 import mediaLog from "../logging/mediaLog.js";
+import { itemLabels } from '../shared/itemVerbs.js';
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { PickForContext, makePick } from "./pickFor.js";
 import { AimNotice } from "../cast/AimNotice.jsx";
@@ -37,12 +38,12 @@ function AimProbe() {
 // What a film row's ▶ would do and say — the control must name the same place.
 const FILM = { id: 'plex:1', type: 'movie' };
 function FilmPlayProbe() {
-  const { destinationFor, labelsFor } = usePlayDestination();
+  const { destinationFor } = usePlayDestination();
   const d = destinationFor(FILM);
   return (
     <>
       <span data-testid="film-source">{d.source}</span>
-      <span data-testid="film-label">{labelsFor(FILM).short}</span>
+      <span data-testid="film-label">{itemLabels(FILM, destinationFor(FILM)).short}</span>
     </>
   );
 }

@@ -24,6 +24,7 @@ import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { artUrlOf } from "../browse/artShape.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { findPlace } from "../fleet/findDevice.js";
+import { itemLabels, whereHeading } from "../shared/itemVerbs.js";
 import { itemKind } from "../habits/mediaHabits.js";
 import { canPlayOn, deviceWords, unableWords } from "../habits/playDestination.js";
 
@@ -176,12 +177,12 @@ function OccasionTile({ offer, position, nameFor, run }) {
       </div>
       <PlainButton
         className={`occasion-tile-action occasion-tile-action--${isStart ? 'start' : 'pick'}`}
-        aria-label={isStart ? `Play ${name}${device ? ` on ${device}` : ''}` : `Pick from ${name}`}
+        aria-label={isStart ? (device ? `${whereHeading(item, name)} ${device}` : itemLabels(item, null, { title: name }).sentence) : `Pick from ${name}`}
         aria-busy={waiting || undefined}
         onClick={isStart ? start : pick}
       >
         {isStart ? <IconPlayerPlayFilled size={16} aria-hidden /> : <IconChevronRight size={18} stroke={1.6} aria-hidden />}
-        {isStart && <span className="occasion-tile-where">{device ? <>Play on<strong>{device}</strong></> : 'Play'}</span>}
+        {isStart && <span className="occasion-tile-where">{device ? <>{whereHeading(item)}<strong>{device}</strong></> : itemLabels(item, null).short}</span>}
       </PlainButton>
     </li>
   );

@@ -1481,7 +1481,7 @@ a look reach outside this device):
    (what the row's ▶ does) is the one strong line and the other three step
    back to grey. When More opens the rest the dropdown is placed again, so it
    never runs past the window.
-   On a phone (600px and under) it opens the shared bottom `Sheet`, titled
+   On a phone (under 768px) it opens the shared bottom `Sheet`, titled
    with the item's name, over a page set well back: the first entry (Play Now,
    or Continue) is the sheet's one filled button across its width, the other
    three are plain rows 44px tall, and **More (k)** opens the rest in the
@@ -2256,7 +2256,7 @@ Paths are under `B/` unless they start elsewhere.
 - Length: two-line clamp; one line on a phone (`History.scss:202,318,510`).
 - Count, C2: none has its words, also for one device; every sitting the server sends is drawn, with no cap or paging.
 - Outcome: its own shape while it is read and after a failure, with Retry; empty; and a failed refresh said under the rows it still holds.
-- Kind, C3: "Resume" or "Play again" for every kind; how far it got counts time.
+- Kind, C3: goes on or again with the verb of its kind (`againLabels`); how far it got counts time.
 - Input: rows and ⋯ are buttons; the layout follows two width queries (`:438-439`).
 - Target ability: Play again follows the aim.
 - Viewer, E4: the household's history, whoever looks.
@@ -3124,7 +3124,7 @@ contexts plays come from are the things the start page offers to start.
     Below that width it opens in place under its row, and a second press
     closes it.
   - An opened media, occasion or ambient sitting has one main button, **Resume** or **Play
-    again** (there is no ▶ on every row), and it replays what the sitting
+    again**, in the verb of its kind ("Continue" and "Listen again" for a book; there is no ▶ on every row), and it replays what the sitting
     played, nothing else (`sittingPlayTarget` in `browse/historyModel.js`):
     - a show or a season (a media sitting whose items are all episodes of
       one series) whose last played episode was left unfinished resumes that episode where it was left;
@@ -3286,7 +3286,6 @@ something first fits beside something else. A new one belongs in this table with
 | 26.9rem | Under it a remote's photo leaves its buttons too little height; it goes by the text's size. |
 | 368px | A small window's remote has room for its volume on the transport's row. |
 | 30em | From here the word Resume fits beside its sign in the bar of what is on; it goes by the text's size. |
-| 601px | Up to 600 px an item's ⋮ opens as a sheet: a menu beside the row would cover it. |
 | 900px | Two columns of short lines fit: the Catalog's groups, an opened section's lead beside its rows, a device's last play. |
 | 1000px | A side column of 300 px fits beside a list (Routines, what is on a phone), and a band's name beside its table. |
 | 1100px | An opened sitting fits beside History's list, the queue beside what plays, and the two empty offers beside each other. |

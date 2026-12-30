@@ -150,7 +150,7 @@ export function unableWords(destination, kind) {
  * `sentence` for its accessible name and the detail page ("Play on Office
  * Screen", "Play here").
  */
-export function destinationLabels(destination, { verb = 'Play' } = {}) {
+export function destinationLabels(destination, { verb }) {
   if (destination?.source === 'ask') return { short: `${verb} on…`, sentence: `${verb} on…` };
   if (!destination || destination.targetIds.length === 0) {
     return { short: verb, sentence: `${verb} here` };

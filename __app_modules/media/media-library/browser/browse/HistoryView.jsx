@@ -37,6 +37,7 @@ import mediaLog from "../logging/mediaLog.js";
 import { HOUSEHOLD_PATHS, historyOf } from "../household/householdApi.js";
 import { toItem } from "../household/householdModel.js";
 import { useFavourites, useScreenNamer, householdResourceLogger } from "../household/useHousehold.js";
+import { againLabels, verbsOf } from "../shared/itemVerbs.js";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { ItemMenu } from "../household/ItemMenu.jsx";
 import { thisPage } from "../fleet/thisPage.js";
@@ -256,7 +257,11 @@ function SittingBody({ sitting, position, favourites, run, tz, nameFor, inline =
   const testId = `history-sitting-${position}`;
   const target = isPlayableSitting(sitting) ? sittingPlayTarget(sitting) : null;
   const resumes = target?.start.startAt > 0;
+  const again = target?.mode === 'queue' ? target.items : [target?.item];
   const targetTitle = target?.mode === 'continue' ? target.item.title : sittingTitle(sitting);
+  const words = !target ? null : resumes
+    ? { short: verbsOf(target.item).resumeVerb, sentence: `${verbsOf(target.item).resumeVerb} ${targetTitle}` }
+    : againLabels(again, targetTitle);
   const rows = sitting.items.filter((row) => row?.contentId);
   const only = rows.length === 1 ? itemOf(rows[0]) : null;
   const onlyPosition = only ? sitting.items.indexOf(rows[0]) : -1;
@@ -266,10 +271,10 @@ function SittingBody({ sitting, position, favourites, run, tz, nameFor, inline =
       {(target || only) && (
         <div className="history-actions" data-testid={only ? `${testId}-items` : undefined}>
           {target && (
-            <Button density="compact" className="history-play" aria-label={resumes ? `Resume ${targetTitle}` : `Play ${targetTitle} again`}
+            <Button density="compact" className="history-play" aria-label={words.sentence}
               data-testid={`${testId}-play`} data-play-mode={target.mode}
               onClick={() => playSitting(target, run, position)}>
-              <IconPlayerPlayFilled size={16} aria-hidden /> {resumes ? 'Resume' : 'Play again'}
+              <IconPlayerPlayFilled size={16} aria-hidden /> {words.short}
             </Button>
           )}
           {about && !only ? <span className="history-meta" data-testid={`${testId}-about`}>{about}</span> : null}

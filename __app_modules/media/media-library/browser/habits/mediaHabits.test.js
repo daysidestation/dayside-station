@@ -157,7 +157,7 @@ describe('where a ▶ goes', () => {
   it('with nothing aimed, the learned screen', () => {
     const d = resolvePlayDestination({ learnedIds: ['office-tv'], devices, kind: 'video' });
     expect(d).toMatchObject({ targetIds: ['office-tv'], source: 'learned' });
-    expect(destinationLabels(d)).toEqual({ short: 'Office Screen', sentence: 'Play on Office Screen' });
+    expect(destinationLabels(d, { verb: 'Play' })).toEqual({ short: 'Office Screen', sentence: 'Play on Office Screen' });
   });
 
   it('never a learned screen that cannot take it, is gone, or is this browser', () => {
@@ -165,8 +165,8 @@ describe('where a ▶ goes', () => {
     expect(resolvePlayDestination({ learnedIds: ['speaker-red'], devices, kind: 'video' }).source).toBe('ask');
     expect(resolvePlayDestination({ learnedIds: ['den-tv'], devices, kind: 'video' }).source).toBe('ask');
     expect(resolvePlayDestination({ learnedIds: ['browser:me'], devices, localId: 'browser:me', kind: 'video' }).source).toBe('here');
-    expect(destinationLabels(resolvePlayDestination({ devices, kind: 'video' }))).toEqual({ short: 'Play on…', sentence: 'Play on…' });
-    expect(destinationLabels(resolvePlayDestination({ devices }))).toEqual({ short: 'Play', sentence: 'Play here' });
+    expect(destinationLabels(resolvePlayDestination({ devices, kind: 'video' }), { verb: 'Play' })).toEqual({ short: 'Play on…', sentence: 'Play on…' });
+    expect(destinationLabels(resolvePlayDestination({ devices }), { verb: 'Play' })).toEqual({ short: 'Play', sentence: 'Play here' });
   });
 
   it('a headset plays sound only; a house-view-only display takes nothing', () => {

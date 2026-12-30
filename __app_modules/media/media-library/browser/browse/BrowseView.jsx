@@ -86,6 +86,7 @@ import { useUnwatchedCount, unwatchedLine } from "./unwatchedCounts.js";
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
 import { FEATURED_SOURCE, OTHER_SOURCES_PATH, countLabel, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isPagesOnly, isShelfRow, orderSources, recentPathOf, sampleLine, sourceOf, wholeShelf } from "./shelfModel.js";
 import { readingOf } from "../lib/reading.js";
+import { itemLabels, sendVerbOf } from "../shared/itemVerbs.js";
 import { rowHoldProps } from "./rowHold.js";
 import { knownShelf, openedShelf, useShelfRows, useShelfSummaries, useShelvesReader } from "./shelfSummaries.js";
 import { browseListUrl, sectionOfPath } from "./browsePath.js";
@@ -305,7 +306,7 @@ function BrowsePage({
   const { push, replace, nameEntry } = useNav();
   const { dispatchLeafVerb, playContainerAsQueue } = useContentDispatch();
   const { extraActions, runHousehold } = useHouseholdResultActions();
-  const { labelsFor, destinationFor } = usePlayDestination();
+  const { destinationFor } = usePlayDestination();
   // Addendum items 5–7: the ⋯ entries (one table), "On <screen>" and the
   // pressed ▶'s own spinner come from the same row labels search uses.
   const { rowExtrasFor, screenFor } = useRowExtras();
@@ -321,15 +322,17 @@ function BrowsePage({
   const rowLabelsFor = (row, from) => {
     const shared = rowExtrasFor(row);
     // Something to read has no ▶: the row opens it.
-    if (readingOf(row)) return { read: true, playOn: 'Read on…', menu: shared?.menu ?? null, onMenuMore: shared?.onMenuMore ?? null, playingOn: shared?.playingOn ?? null };
-    const { short, sentence } = labelsFor(row);
+    if (readingOf(row)) return { read: true, playOn: `${sendVerbOf(row)} on…`, menu: shared?.menu ?? null, onMenuMore: shared?.onMenuMore ?? null, playingOn: shared?.playingOn ?? null };
     const where = destinationFor(row);
+    // The page knows its library: a track on a book's page is listened to.
+    const named = inLibraryOf(row, headerItem);
+    const { short, sentence } = itemLabels(named, where);
     const elsewhere = where.targetIds.length > 0;
     return {
       playElsewhere: elsewhere,
       play: short,
       playIconOnly: true,
-      playTitle: row.title ? sentence.replace(/^Play/, `Play ${row.title}`) : sentence,
+      playTitle: row.title ? itemLabels(named, where, { title: row.title }).sentence : sentence,
       wrapPlay: (button) => (
         <PlayChoice item={row} asks={where.source === 'ask'} enabled={!shared?.playBusy}
           onPlayOn={(targetIds) => playRowOn(row, from, targetIds)}
@@ -338,7 +341,7 @@ function BrowsePage({
         </PlayChoice>
       ),
       playNow: where.source === 'ask' ? null : sentence,
-      playHere: elsewhere ? 'Play here' : null,
+      playHere: elsewhere ? itemLabels(named, null).sentence : null,
       queueWhere: elsewhere ? short : null,
       menu: shared?.menu ?? null,
       onMenuMore: shared?.onMenuMore ?? null,
@@ -674,7 +677,7 @@ function BrowsePage({
   const lengthOf = (row) => formatDuration(Number(row.duration ?? row.metadata?.duration));
   const noteOf = (row) => {
     const state = watchState(row);
-    const heard = state?.kind === 'watched' ? 'Watched' : state?.kind === 'partial' && formatDuration(state.leftSeconds) ? `${formatDuration(state.leftSeconds)} left` : null;
+    const heard = state?.kind === 'watched' ? 'Watched' : state?.line ?? null;
     return [row.artist && row.albumArtist && row.artist !== row.albumArtist ? row.artist : null, heard].filter(Boolean).join(' · ') || null;
   };
 

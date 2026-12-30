@@ -20,6 +20,7 @@ import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconCast, IconCheck } from '@tabler/icons-react';
 import { untitled } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { tileName } from "./tilePresentation.js";
+import { itemLabels } from "../shared/itemVerbs.js";
 import mediaLog from "../logging/mediaLog.js";
 import { useUnwatchedCount } from "./unwatchedCounts.js";
 import { ItemMenu } from "../household/ItemMenu.jsx";
@@ -37,7 +38,7 @@ export function HomeTile({
   item, title: titleOverride = null, meta = null, chapter = null, size = 'normal', onPicture, pictureLabel,
   onVerb, favourite, watched = null, removable = false, testId, progress = null,
   editions = null, onEdition = null, continueLabel = null,
-  onPlay = null, playLabel = null, playWords = 'Play', playElsewhere = false, onPlayOn = null, playAsks = false,
+  onPlay = null, playLabel = null, playWords = null, playElsewhere = false, onPlayOn = null, playAsks = false,
   layout = 'row', quick = null, context = null, when = null,
 }) {
   const title = titleOverride ?? tileName(item) ?? untitled(item);
@@ -72,7 +73,7 @@ export function HomeTile({
   const verb = (k) => (k === 'openScreen' && on ? open(on) : onVerb?.(k));
   const discLabel = on
     ? `${on.paused ? 'Resume' : 'Pause'} ${title} on ${on.name}`
-    : (playLabel ?? `Play ${title}`);
+    : (playLabel ?? itemLabels(item, null, { title }).sentence);
   // The disc plays where it says. A right-click or a long press asks instead:
   // it opens the destination list for this one play and leaves the
   // remembered destination alone. Not offered while the item is on a screen
@@ -108,7 +109,7 @@ export function HomeTile({
           : on
             ? (on.paused ? <IconPlayerPlayFilled size={glyph} aria-hidden /> : <IconPlayerPauseFilled size={glyph} aria-hidden />)
             : playElsewhere ? <IconCast size={glyph + 2} aria-hidden /> : <IconPlayerPlayFilled size={glyph} aria-hidden />}
-        {lead && <span className="home-tile-play-words">{on ? (on.paused ? 'Resume' : 'Pause') : playWords}</span>}
+        {lead && <span className="home-tile-play-words">{on ? (on.paused ? 'Resume' : 'Pause') : playWords ?? itemLabels(item, null).sentence}</span>}
       </PlainButton>
     </PlayChoice>
   );

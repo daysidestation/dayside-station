@@ -27,6 +27,7 @@ import { useStartingOn } from "../cast/useStartingOn.js";
 import { usePressHoldOffer } from "../../../../../frontend/src/lib/ui/usePressHoldOffer.js";
 import mediaLog from "../logging/mediaLog.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
+import { destinationLabels } from "../habits/playDestination.js";
 import { usePlayingOn } from "../fleet/usePlayingOn.js";
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 import { ReadActionRow } from "./ReadActionRow.jsx";
@@ -167,7 +168,7 @@ function PlayActionRow({
   const { run, overlays, nameFor } = useItemVerbs();
   const putOnDisplay = usePutOnDisplay();
   const phoneKeeps = usePhoneKeeps();
-  const { destinationFor, labelsFor } = usePlayDestination();
+  const { destinationFor } = usePlayDestination();
   const favourites = useFavourites();
   const quality = usePlaybackQuality();
   const { isStarting } = useStartingOn();
@@ -181,7 +182,7 @@ function PlayActionRow({
   const ids = { ...DEFAULT_TEST_IDS, ...testIds, menu: { ...MORE_TEST_ID, ...(testIds.menu ?? {}) } };
   const where = destinationFor(item);
   const elsewhere = where.targetIds.length > 0;
-  const whereName = elsewhere ? labelsFor(item).short : null;
+  const whereName = elsewhere ? itemLabels(item, where).short : null;
   const keep = phoneKeeps.forItem(item);
   const favourite = favourites.has(contentId);
   const startPressed = useRef(null);
@@ -224,7 +225,7 @@ function PlayActionRow({
   const resume = resumable && !cont ? resumeLabel(resumeWords, resumeAt) : null;
   const plainLabel = cont ? `${cont.label}${elsewhere ? ` on ${whereName}` : where.source === 'ask' ? ' on…' : ' here'}`
     : resume ? resume.words : sentence;
-  const shuffleLabel = shuffles ? labelsFor(item, { verb: 'Shuffle' }).sentence : null;
+  const shuffleLabel = shuffles ? destinationLabels(where, { verb: 'Shuffle' }).sentence : null;
   const playLabel = on ? `Start over on ${on.name}` : shuffled ? shuffleLabel : plainLabel;
   // The saved time is drawn whole, on a second line when the first has no room.
   const playTime = on || shuffled ? null : resume?.time ?? null;

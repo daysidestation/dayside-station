@@ -27,6 +27,9 @@ export function continueLabel(entry) {
   return 'Continue';
 }
 
+/** "Continue Keepy Uppy": a collection gone on with at a part named by its title. */
+export const continueWith = (title) => [continueLabel(null), title].filter(Boolean).join(' ');
+
 /**
  * Map collection id (the show, and its season) → what to continue with.
  * The newest carry-on entry wins (the list is newest first).

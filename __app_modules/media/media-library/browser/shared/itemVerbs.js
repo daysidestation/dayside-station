@@ -79,6 +79,13 @@ export function itemLabels(item, destination, { title = null, resume = false } =
   return destinationLabels(destination, { verb: resume ? resumeVerb : title ? `${wordsAt(item, away).to} ${title}` : wordsAt(item, away).verb });
 }
 
+/** Played once more: "Listen again", and named "Listen to Dune again". Several kinds together are played. */
+export function againLabels(items, title) {
+  const [first, ...rest] = items.map(verbsOf);
+  const { verb, to } = rest.every((words) => words === first) ? first : PLAY;
+  return { short: `${verb} again`, sentence: `${to} ${title} again` };
+}
+
 /** The verb here, or sent to a device: photos are viewed here and shown there. */
 function wordsAt(item, away) {
   const { verb, to, onScreen } = verbsOf(item);

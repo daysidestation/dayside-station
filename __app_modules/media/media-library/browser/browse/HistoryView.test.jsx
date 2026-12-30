@@ -330,6 +330,19 @@ describe('HistoryView', () => {
     expect(playItemsAsQueue.mock.calls[0][0].map((i) => i.id)).toEqual(['plex:ep1', 'plex:ep2', 'plex:ep3']);
   });
 
+  it('a book is gone on with and listened to again', async () => {
+    const at = (place) => ({ ...filmSitting, label: 'Book A', items: [{ ...filmSitting.items[0], title: 'Book A', type: 'audiobook', place }] });
+    for (const [playhead, words, name] of [[2400, 'Continue', 'Continue Book A'], [0, 'Listen again', 'Listen to Book A again']]) {
+      resetApiResourceCache();
+      historyAnswer = () => Promise.resolve({ sittings: [at({ playhead, duration: 3000, finished: false })], degraded: false });
+      const { unmount } = renderView();
+      fireEvent.click(await screen.findByTestId('history-sitting-0-toggle'));
+      expect(screen.getByTestId('history-sitting-0-play')).toHaveTextContent(words);
+      expect(screen.getByTestId('history-sitting-0-play')).toHaveAccessibleName(name);
+      unmount();
+    }
+  });
+
   it('something left unfinished is resumed where it was left; something finished is played again from the start', async () => {
     const at = (place) => ({ ...filmSitting, items: [{ ...filmSitting.items[0], place }] });
     historyAnswer = () => Promise.resolve({ sittings: [at({ playhead: 2400, duration: 3000, finished: false })], degraded: false });

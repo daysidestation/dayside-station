@@ -304,6 +304,7 @@ describe('BrowseView — container dispatch header (Task 15)', () => {
     renderBrowse({ containerItem: null, path: 'plex/505133' });
     const row = screen.getByTestId('browse-row-plex:505134');
     expect(row).toHaveTextContent('Audiobook · 9 hr 5 min');
+    expect(screen.getByTestId('result-play-all-plex:505134')).toHaveAccessibleName('Listen to Part 1 here');
     expect(row).not.toHaveTextContent(/Track|Song/);
   });
   it('a show page lists episodes as "E3 · 12 min · 9 min left", without the library name', () => {

@@ -6,8 +6,10 @@ import React, { useMemo, useRef } from 'react';
 import { HomeTile } from "./HomeTile.jsx";
 import { collapseEditions, editionsLabel, progressPercent, tileName } from "./tilePresentation.js";
 import { kindLabel } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
-import { toItem, formatLeft, spotLine, differingSpots, whereLine, playedAtLabel, playedWhen } from "../household/householdModel.js";
+import { toItem, spotLine, differingSpots, whereLine, playedAtLabel, playedWhen } from "../household/householdModel.js";
 import { useFavourites } from "../household/useHousehold.js";
+import { continueWith } from "../household/collectionContinue.js";
+import { itemLabels, progressLine } from "../shared/itemVerbs.js";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { useStartingOn } from "../cast/useStartingOn.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
@@ -27,12 +29,7 @@ export function episodeNumber(source) {
 /** How far it is: "S2 E4 · 10 min left", "S1 E6 · Next episode", "Part 2 of 5 · 3 h left". */
 function howFar(source) {
   if (source.reason === 'next-episode') return [episodeNumber(source), 'Next episode'].filter(Boolean).join(' · ');
-  // A book or series (Continue listening's row): its current part and the time left in the whole of it.
-  if (source.playContentId && Number.isFinite(source.remainingSec)) {
-    const part = source.partIndex && source.partCount ? `Part ${source.partIndex} of ${source.partCount}` : null;
-    return [part, formatLeft(0, source.remainingSec)].filter(Boolean).join(' · ') || 'In progress';
-  }
-  return [episodeNumber(source), formatLeft(source.playhead, source.duration)].filter(Boolean).join(' · ') || 'In progress';
+  return [episodeNumber(source), progressLine(source, source)].filter(Boolean).join(' · ') || 'In progress';
 }
 
 /** Where it was last on, and when: "Den TV, last night". The opened section says the day beside it. */
@@ -143,16 +140,14 @@ export function useHomeTiles({ carryOn, section = null }) {
     if (/^(play|continue)/.test(kind) && item?.id) started.current.add(item.id);
     return runVerb(kind, item, from);
   };
-  const { labelsFor, destinationFor } = usePlayDestination();
+  const { destinationFor } = usePlayDestination();
   const { startingOnFor } = useStartingOn();
-  // The tile's ▶ names its screen, the same words the detail page's Play uses.
-  const playLabelFor = (item, title) => labelsFor(item, { verb: `Play ${title}` }).sentence;
   const carryById = useMemo(() => new Map((carryOn?.items ?? []).map(entry => [entry.contentId, entry])), [carryOn]);
 
-  const playWordsFor = (item) => labelsFor(item, { verb: 'Play' }).sentence;
   const tileFor = (rowId, raw, group = null, position = null, { large = false, quick = null, when = 'full' } = {}) => {
     const item = toItem(raw);
     if (!item) return null;
+    const goesTo = destinationFor(item);
     // Where the tap was, for the play's context (media tech doc, "The item channel").
     const entryPoint = { point: 'home', section: rowId, position };
     const entry = carryById.get(item.id) ?? null;
@@ -175,7 +170,7 @@ export function useHomeTiles({ carryOn, section = null }) {
         layout={large ? 'lead' : 'row'}
         context={episode ? null : tileContext(raw) ?? tileContext(entry)}
         when={section && when !== 'none' ? tileWhen(entry, { short: when === 'short' }) : null}
-        playWords={playWordsFor(item)}
+        playWords={itemLabels(item, goesTo).sentence}
         quick={quick ? quick(item) : null}
         testId={testId}
         chapter={rowId === 'carry-on' && <ChapterContext item={entry ?? raw} seconds={entry?.playhead ?? raw.playhead} />}
@@ -187,16 +182,17 @@ export function useHomeTiles({ carryOn, section = null }) {
         pictureLabel={`Open ${spoken}`}
         onPlay={() => run('playNow', item, { entry: from, entryPoint })}
         onPlayOn={(targetIds) => run('playNow', item, { entry: from, entryPoint, targetIds })}
-        playAsks={destinationFor(item).source === 'ask'}
-        playLabel={playLabelFor(item, spoken)}
-        playElsewhere={destinationFor(item).targetIds.length > 0}
+        playAsks={goesTo.source === 'ask'}
+        // The same words the detail page's Play uses.
+        playLabel={itemLabels(item, goesTo, { title: spoken }).sentence}
+        playElsewhere={goesTo.targetIds.length > 0}
         onVerb={kind => (kind === 'continue' && cont ? run('playNow', cont, { entryPoint }) : run(kind, item, { entry: from, entryPoint }))}
         favourite={favourite}
         watched={entry ? entry.finished === true : null}
         removable
         editions={editionItems}
         onEdition={(edition) => { mediaLog.tileEditionOpened({ contentId: edition.id, editions: group?.editions.length ?? 1 }); run('open', edition); }}
-        continueLabel={cont ? `Continue ${cont.title ?? ''}`.trim() : null}
+        continueLabel={cont ? continueWith(cont.title) : null}
       />
     );
   };
