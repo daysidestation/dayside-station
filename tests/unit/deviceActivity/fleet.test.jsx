@@ -131,11 +131,11 @@ it('restarts detail after conflict, joins pages, and clears on subscription deni
   expect(view.container.textContent).toBe('legacy');
 });
 
-it('distinguishes idle and offline with age',()=>{
+it('leaves whether a device is there to its status line',()=>{
   const view = render(<ActivityView snapshot={snapshot([])}/>);
-  expect(view.container.textContent).toBe('Idle');
+  expect(view.container.textContent).toBe('');
   view.rerender(<ActivityView snapshot={{...snapshot([]),status:{reachable:false},lastContactAt:Date.now()-30000}}/>);
-  expect(view.container.textContent).toContain('Offline · 30 s ago');
+  expect(view.container.textContent).toBe('');
 });
 
 it('expires authorized measurements independently of audience names',async()=>{
@@ -197,15 +197,6 @@ it('keeps a separately delivered phone item until an authoritative report, inclu
   const restricted=readSnapshot(project(snapshot([music]),{canView:()=>false},'detail'));
   view.rerender(card(restricted));
   expect(view.getByTestId('fleet-card-tv').textContent).not.toContain('song');
-});
-
-it('ages the contact indicator while a network read stalls',async()=>{
-  vi.useFakeTimers();
-  const view=render(<ActivityView snapshot={{...snapshot([]),lastContactAt:Date.now()}}/>);
-  await act(async()=>vi.advanceTimersByTimeAsync(15000));
-  expect(view.container.textContent).toContain('Out of date · 15 s ago');
-  await act(async()=>vi.advanceTimersByTimeAsync(1000));
-  expect(view.container.textContent).toContain('16 s ago');
 });
 
 function selectedAlias() {

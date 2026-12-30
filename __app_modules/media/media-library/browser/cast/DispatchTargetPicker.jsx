@@ -34,7 +34,7 @@ import { statusIn } from "../fleet/fleetStatus.js";
 import { deviceName, isMachineDeviceLabel, nameAndPlace } from "../fleet/deviceDisplay.js";
 import { PickerRow, metaLine } from "./PickerRow.jsx";
 import { deviceRowIcon } from "../fleet/deviceIcon.js";
-import { pickerRowState, describeBusy } from "./castCopy.js";
+import { pickerRowState, describeBusy, stillPlays, STILL_PLAYS } from "./castCopy.js";
 import { DispatchContext } from "./DispatchProvider.jsx";
 import { PeekContext } from "../peek/PeekContext.js";
 import { useIntent } from "../peek/useIntent.js";
@@ -132,7 +132,7 @@ function DeviceRow({ device, pressed, showCheck, usual, pending, verb, onSelect,
   const { entry } = useDevice(device.sourceId ?? fleetId);
   const outcomes = React.useContext(DispatchContext)?.outcomes ?? null;
   const starting = startingOn(outcomes, fleetId);
-  const status = pickerRowState({ entry, device, status: statusIn(fleet, { ...device, id: fleetId }, entry), starting, sourceContentId });
+  const status = pickerRowState({ entry, status: statusIn(fleet, { ...device, id: fleetId }, entry), starting, sourceContentId });
   const busy = describeBusy(entry);
   const snap = entry?.offline ? null : entry?.snapshot;
   const showVolume = aimed && !status.busy && !!snap?.currentItem && ACTIVE_STATES.has(snap.state) && Number.isFinite(snap.config?.volume);
@@ -267,6 +267,7 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
     select, toggleMulti, setMode, submit, playHere, confirmReplace,
   } = useDispatchTargetPicker({ source, onComplete, intent });
 
+  const fleet = useFleetContext();
   const isDestination = intent === 'destination';
   const { targetIds: aimIds = [] } = useCastTarget();
   const aimSet = new Set(aimIds);
@@ -283,6 +284,10 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
       : null;
   const usual = new Set(usualIds);
   const showsChecks = multi || isDestination;
+  const someUnsure = fleet?.statesKnown !== false && pickable.some((d) => {
+    const id = d.fleetId ?? d.id;
+    return stillPlays(statusIn(fleet, { ...d, id }, fleet?.store?.getEntry?.(d.sourceId ?? id) ?? null));
+  });
   const showsStopSwitch = (hasMoveSnapshot || asksKeepOrStop) && pickable.length > 0 && !isDestination && !source?.brief;
   const moveNeedsOne = hasMoveSnapshot && multi && mode === 'transfer' && selectedDevices.length > 1;
   const ctaLabel = isDestination ? `Set destination: ${targetLabel}` : `${verbOn(verb)} ${targetLabel}`;
@@ -353,6 +358,7 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
           />
         )}
       />
+      {someUnsure && <Note testId="picker-still">{STILL_PLAYS}</Note>}
       {(here || showsStopSwitch) && (
         <div className="cast-picker__here">
           {here && !multi && (

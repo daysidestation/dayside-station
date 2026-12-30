@@ -168,6 +168,20 @@ describe('DestinationMenu', () => {
     expect(screen.getByTestId('dest-list-status-livingroom-tv')).toHaveTextContent('On');
   });
 
+  it('says once, however many do not report, that a play there still works', () => {
+    render(tree({}, fleetValue({ store: fakeStore() })));
+    open();
+    expect(screen.getAllByText('Not reporting').length).toBeGreaterThan(1);
+    expect(screen.getAllByText('You can still play on a device that is not reporting.')).toHaveLength(1);
+  });
+
+  it('says nothing of it when every device reports', () => {
+    const idle = { snapshot: { state: 'idle' } };
+    render(tree({}, fleetValue({ store: fakeStore({ 'office-tv': idle, 'bedroom-tv': idle, 'livingroom-tv': idle }) })));
+    open();
+    expect(screen.queryByTestId('dest-list-still')).toBeNull();
+  });
+
   it('opening never wakes anything: no request, only reads of the fleet store', () => {
     const store = fakeStore();
     render(tree({}, fleetValue({ store })));

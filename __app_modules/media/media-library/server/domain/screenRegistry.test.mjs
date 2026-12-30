@@ -318,3 +318,14 @@ describe('a screen\'s advertised capabilities', () => {
     expect(b.screens.find((s) => s.id === 'fleet:screen-a').capabilities).toBeNull();
   });
 });
+
+describe('how long ago a device was heard', () => {
+  it('is an age measured here, and none for a device never heard', () => {
+    const now = Date.parse('2030-01-01T12:00:00Z');
+    const { screens } = buildScreenView({
+      now, state: null, configured: [{ id: 'fleet:den', name: 'Den' }, { id: 'fleet:office', name: 'Office' }],
+      signals: { 'fleet:den': { lastSeen: '2030-01-01T11:59:00Z', online: true } },
+    });
+    expect(screens.map(({ name, heardAgoMs }) => [name, heardAgoMs])).toEqual([['Den', 60_000], ['Office', null]]);
+  });
+});

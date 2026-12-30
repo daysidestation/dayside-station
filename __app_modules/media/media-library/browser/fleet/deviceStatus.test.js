@@ -34,6 +34,13 @@ describe('deviceStatus', () => {
   it('claims nothing of a device nobody has asked', () => {
     expect(line('unknown', { statesKnown: false })).toMatchObject({ text: 'Not known', is: 'unsure' });
   });
+  it('measures how long ago the house heard a device on this page\'s own clock', () => {
+    const registered = { online: false, lastSeen: new Date(Date.now() - 60 * 60_000).toISOString(), heardAt: Date.now() - 6 * 60_000 };
+    expect(line('unknown', { registered }).text).toBe('Not sure, last heard 6 min ago');
+  });
+  it('a phone nobody has asked about is not told to open its app', () => {
+    expect(deviceStatus({ id: 'phone', type: 'phone' }, { name: 'Phone', state: 'unknown', statesKnown: false }).text).toBe('Not known');
+  });
   it('an old report of playback is not said as now', () => {
     const entry = { receivedAt: Date.now() - 60_000, isStale: true };
     expect(line('playing', { entry, now: { kind: 'playing', sure: false } }).text).toBe('Not sure, last heard 1 min ago');

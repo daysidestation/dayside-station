@@ -25,6 +25,13 @@ describe('useScreenRegistry', () => {
     expect(api.listScreens).toHaveBeenCalledTimes(2);
   });
 
+  it('dates what the house last heard from when the answer came, on this page\'s clock', async () => {
+    const api = { listScreens: vi.fn(async () => ({ screens: [{ id: 'fleet:den', name: 'Den', lastSeen: '2020-01-01T00:00:00Z', heardAgoMs: 60_000 }] })) };
+    render(<Probe api={api} />);
+    await waitFor(() => expect(captured.known).toBe(true));
+    expect(Math.abs(Date.now() - 60_000 - captured.byId.get('fleet:den').heardAt)).toBeLessThan(5_000);
+  });
+
   it('keeps the newest screen list when an older request settles after StrictMode remount', async () => {
     const pending = [];
     const api = { listScreens: vi.fn(() => new Promise(resolve => pending.push(resolve))) };

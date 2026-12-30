@@ -353,7 +353,7 @@ describe('PeekPanel shared target controls', () => {
 
   it.each([
     ['offline retained playback', { offline: true }, 'Living Room TV is off'],
-    ['stale retained playback', { isStale: true }, 'Living Room TV has not reported for a while'],
+    ['stale retained playback', { isStale: true }, 'Waiting to hear from Living Room TV'],
     ['missing playback state', {}, 'Living Room TV has not said what it is playing'],
   ])('disables actual remote methods for %s', (_case, entry, reason) => {
     state.entry = entry;

@@ -210,7 +210,7 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
   const actions = offer.actions?.map(one => ({ ...one, Icon: ICON_FOR[one.label] ?? ACTION_ICONS[one.value] })) ?? JOIN;
   const choices = offer.screens.map(screen => {
     const device = deviceOf(screen), entry = reports.get(device?.sourceId ?? screen.deviceId) ?? null;
-    const status = pickerRowState({ entry, device, status: statusIn(fleet, device ?? { id: screen.deviceId }, entry) });
+    const status = pickerRowState({ entry, status: statusIn(fleet, device ?? { id: screen.deviceId }, entry) });
     const doing = device ? status.text : '';
     return { ...screen, Icon: deviceRowIcon(device), status: status.tone === 'idle' ? '' : doing, disabled: status.disabled, holds: remotes.includes(screen),
       meta: metaLine(offer.actions ? placeBeside(screen.name, deviceLocation(device)) : screen.label, doing) };

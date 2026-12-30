@@ -224,7 +224,7 @@ it('keeps the lane deadline when queue and credits resolve at second 14', async(
   expect(expired.status.reachable).toBe(false);
   expect(expired.lastContactAt).toBe(at);
   view.rerender(<ActivityView snapshot={readSnapshot(expired)}/>);
-  expect(view.container.textContent).toContain('Offline');
+  expect(view.container.textContent).not.toContain('River');
   view.unmount();
 });
 

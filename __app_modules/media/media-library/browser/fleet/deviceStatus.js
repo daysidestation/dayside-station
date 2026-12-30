@@ -1,11 +1,15 @@
 // The muted line under a device's name: what it is doing, then its room when the name does not say it already.
 import { BROWSER_UNCERTAIN_AFTER_MS, silenceMs } from './browserLiveness.js';
 import { deviceLocation, placeBeside } from './deviceDisplay.js';
+import { deviceKind } from '../cast/castCopy.js';
 import { deviceStateLabel } from '../shell/stateCopy.js';
 import { activityTitle } from '../../../../../shared/contracts/device-activity/title.mjs';
 import { shownActivities } from './houseNow.js';
 
 const PLAYING = new Set(['playing', 'paused', 'buffering', 'stalled']);
+
+/** A phone listens only while its app is open: until then a play would sit unheard. */
+const OPEN_THE_APP = 'Open the app on the phone to play here';
 
 /** "6 min ago". */
 export function agoWords(ms) {
@@ -44,23 +48,28 @@ export function statusLine({ name = '', room = '', tellApart = false, ...told })
 /**
  * A device's own line, from what is known of it.
  * @param {object|null} [told.registered] its row in the household's list: when the house last heard it, for a page opened since
- * @returns {{ text: string, doing: string, is: 'on'|'off'|'unsure' }} `doing`: `text` without the room. `unsure`: not heard from, which is never shown as off
+ * @returns {{ text: string, doing: string, is: 'on'|'off'|'unsure', needsApp?: true }} `doing`: `text` without the room.
+ *   `unsure`: not heard from, which is never shown as off. `needsApp`: a phone that hears nothing until its app is opened
  */
 export function deviceStatus(device, { name, state, now = null, entry = null, activity = null, statesKnown = true, tellApart = false, registered = null }) {
   const offline = entry?.offline === true || state === 'off';
   // It said so itself, which outweighs what was read of it before.
   const off = offline && !now?.sure && !device.isLocal;
-  const heardAt = entry?.receivedAt ?? entry?.lastSeenAt ?? activity?.lastContactAt ?? registered?.lastSeen;
+  const heardAt = entry?.receivedAt ?? entry?.lastSeenAt ?? activity?.lastContactAt ?? registered?.heardAt;
   const lately = (at) => at != null && silenceMs({ receivedAt: at }) < BROWSER_UNCERTAIN_AFTER_MS;
   // It has given no state of its own, and it answers: a device that is there.
   const answers = state === 'unknown' && (activity?.lastContactAt != null
     ? !activity.stale && activity.status?.reachable !== false && lately(activity.lastContactAt)
-    : registered?.online === true && lately(registered.lastSeen));
+    // The house says who is online as of its last answer here. Its own clock has no part in it.
+    : registered?.online === true);
+  const needsApp = deviceKind(device) === 'phone' && !device.isLocal && !now?.sure && statesKnown !== false
+    && (!entry || entry.offline === true || entry.isStale === true);
   // Never heard is "Not reporting"; heard once, and no longer, says how long ago.
-  const known = off || (state !== 'uncertain' && now?.sure !== false && !(state === 'unknown' && !answers && !now && statesKnown && heardAt != null && !device.isLocal));
+  const known = off || needsApp || (state !== 'uncertain' && now?.sure !== false && !(state === 'unknown' && !answers && !now && statesKnown && heardAt != null && !device.isLocal));
   const open = !offline && !activity?.stale && activity?.status?.reachable !== false
     ? shownActivities(activity).find((row) => ['app.running', 'navigation.browse'].includes(row.schema)) : null;
-  const said = off ? 'Off'
+  const said = needsApp ? OPEN_THE_APP
+    : off ? 'Off'
     : now?.kind === 'inUse' ? 'In use'
     : now && !PLAYING.has(state) ? deviceStateLabel(now.kind)
     : device.isLocal && !now ? 'You are using it now'
@@ -70,11 +79,12 @@ export function deviceStatus(device, { name, state, now = null, entry = null, ac
   const told = {
     said, known,
     heardAgoMs: heardAt == null ? null : silenceMs({ receivedAt: heardAt }),
-    app: !now && open ? activityTitle(open) : null,
+    app: !needsApp && !now && open ? activityTitle(open) : null,
   };
   return {
     text: statusLine({ name, room: deviceLocation(device), tellApart, ...told }),
     doing: doingWords(told),
-    is: device.isLocal || now?.sure || open || answers ? 'on' : offline ? 'off' : known && state !== 'unknown' ? 'on' : 'unsure',
+    ...(needsApp && { needsApp }),
+    is: needsApp ? (offline ? 'off' : 'unsure') : device.isLocal || now?.sure || open || answers ? 'on' : offline ? 'off' : known && state !== 'unknown' ? 'on' : 'unsure',
   };
 }

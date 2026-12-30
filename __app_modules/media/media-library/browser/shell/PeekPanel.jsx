@@ -20,6 +20,7 @@ import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useSessionController } from "../controller/useSessionController.js";
 import { usePeek } from "../peek/usePeek.js";
 import { useDevice } from "../fleet/useDevice.js";
+import { statusIn } from "../fleet/fleetStatus.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { LIST_WAIT_MS } from "../fleet/useConnection.js";
 import { useEnded } from "../shared/waits.jsx";
@@ -153,6 +154,7 @@ export function PeekPanel({ deviceId }) {
   };
   const fleet = useContext(FleetContext);
   const devices = fleet?.devices ?? [];
+  const status = statusIn(fleet, device ?? { id: deviceId }, entry);
   // Until the screens have given their first answers, one without a report is not yet known.
   const waiting = !realSnap && !entry?.offline && fleet?.statesSettled === false;
   const answer = useEnded(waiting ? 'loading' : 'loaded', fleet?.retryList, { of: deviceId, limit: LIST_WAIT_MS });
@@ -371,8 +373,7 @@ export function PeekPanel({ deviceId }) {
           <DeviceIcon device={device} size={24} className="peek-title-icon" />{name}
         </Title>
         {location && <span className="peek-location">{location}</span>}
-        {entry?.isStale && <span className="peek-reach peek-reach--stale">Out of date</span>}
-        {entry?.offline && <span className="peek-reach">Offline</span>}
+        {status.is !== 'on' && !waiting && <span className="peek-reach" data-testid="peek-state">{status.doing}</span>}
       </div>
 
       <div className="peek-layout">

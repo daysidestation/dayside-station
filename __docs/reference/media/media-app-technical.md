@@ -1253,10 +1253,21 @@ play-ledger start is `lastPlayed`, a field of its own. Either one keeps a screen
 
 **What a device is said to be doing** has one rule in the browser, `statusIn(fleet, device, entry)`
 (`fleet/fleetStatus.js`): its live report, its activities, the link to the house, and for a page
-opened since, the registry's `lastSeen`. Devices, every list a play is sent from and "Rename or
-remove devices" show its answer; `screens.mjs` offers it to other apps. Silence of two minutes is
-"Not sure, last heard …" (`TIMING.BROWSER_UNCERTAIN_AFTER_MS`). `isStale` (25 s) is another
-question: whether to go on trusting a remote's controls and what was playing.
+opened since, the registry's row. Devices, every list a play is sent from, "Rename or remove
+devices" and the device's own page show its answer; `screens.mjs` offers it to other apps.
+`fleet/oneStatus.test.js` fails when another file words a state by itself.
+
+- The registry's `online` counts as of its last answer. How long ago a device was heard is
+  `heardAgoMs`, an age measured on the server, dated on the page's clock as `heardAt` when the
+  answer comes; two clocks are never compared.
+- Two limits, because devices report at two rates. One that plays reports every 5 to 10 s, so after
+  25 s (`DEVICE_STALE_AFTER_MS`, `isStale`) what it played is no longer sure and its controls wait
+  ("Waiting to hear from Den TV"). An open browser with nothing on reports every 30 s, and one a
+  minute from a tab in the background, so with nothing on a device is "Not sure, last heard …" only
+  after two minutes (`BROWSER_UNCERTAIN_AFTER_MS`). With the first limit alone it would change
+  between "On" and "Not sure" twice a minute.
+- `needsApp`: a phone whose app is closed hears nothing. Everywhere it says "Open the app on the
+  phone to play here", and a play cannot be sent to it.
 
 Fleet owns the browser's registry snapshot. Fleet rows, household playback
 labels, screen settings and cast room warnings use that snapshot. Confirmed
@@ -1315,7 +1326,7 @@ null when unknown (browsers, or no heartbeat since the backend started).
 
 | Route | Body / query | Response |
 |---|---|---|
-| `GET /screens` | — | `{ screens: [Screen], notSeenLately: [Screen], retired: [Screen], unnamed: [Screen], roomAdjacency }` — by name; `unnamed` = placeholder-named browsers that never played (opened the app only), kept out of `screens`; each Screen has `aliasNames` (`{alias: name it had}`) and `lastPlayed`; `notSeenLately` = silent > **30 days** *(default)* and not online |
+| `GET /screens` | — | `{ screens: [Screen], notSeenLately: [Screen], retired: [Screen], unnamed: [Screen], roomAdjacency }` — by name; `unnamed` = placeholder-named browsers that never played (opened the app only), kept out of `screens`; each Screen has `aliasNames` (`{alias: name it had}`), `lastPlayed` and `heardAgoMs` (how long before this answer it was last heard, null when never); `notSeenLately` = silent > **30 days** *(default)* and not online |
 | `POST /screens` | `{ name, room? }` | **201** `{ screen }` (`screen:<slug>`) |
 | `POST /screens/announce` | `{ id?, name?, room?, playing?, previousId? }` — `id` defaults to `X-Dayside-Device`. A browser nobody named that has not played is **not registered** (`screen: null`); a made-up "Browser 1a2b3c4d" name is ignored. `playing: true` registers it (the playback relay sets it). `previousId` (the browser's old header token) is folded into `id` like a confirmed merge, spots included; a repeat is a no-op, and an id another *named* screen holds is never folded | `{ screen }` |
 | `GET /screens/rooms/adjacency` | — | `{ roomAdjacency: { "<room>": ["<neighbouring room>", …] } }` |

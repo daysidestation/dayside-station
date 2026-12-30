@@ -256,6 +256,8 @@ export function buildScreenView({ configured = [], state, now, signals = {} }) {
   const byName = (a, b) => a.name.localeCompare(b.name);
   const out = { screens: [], notSeenLately: [], retired: [], unnamed: [] };
   for (const view of views.values()) {
+    // An age, so a page whose clock differs from this one still knows how long ago it was.
+    view.heardAgoMs = view.lastSeen ? Math.max(0, now - Date.parse(view.lastSeen)) : null;
     if (view.retiredAt) { out.retired.push(view); continue; }
     if (view.kind === 'browser' && isPlaceholderBrowserName(view.name) && !view.lastPlayed && !view.aliases.length) {
       out.unnamed.push(view);

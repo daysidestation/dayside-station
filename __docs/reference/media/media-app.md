@@ -815,6 +815,7 @@ Devices answers two questions: what is playing, and where something could play
   when each was last heard. A device not heard from says its age ("Not sure, last
   heard 6 min ago", after a day "Not heard from since Tuesday") and has a small
   hollow, dashed mark on a dimmed icon, in grey, so it looks neither on nor off.
+  A phone whose app is closed says "Open the app on the phone to play here".
 - **The name opens the device's page; the magnifier at the end** finds something to
   play on it (`fleet/FindButton.jsx`): it opens the one search for that device and
   one pick (see "One pick for one device"), and gets the focus back. A device that
@@ -1235,7 +1236,7 @@ the thing (a film never lists a speaker; this browser and other browser tabs
 are not rows), ranked by `fleet/screenRanking.js` — the screen ▶ would use,
 then habit weight, then what is on now, then by name — the top three, then
 **More (k)** in place. Each row says what the device does and what a play there would do: **On**,
-**Off · will wake**, **Not reporting**, **Not sure, last heard 6 min ago**, **Playing <title> · will be replaced** (or "Paused on
+**Off · will wake**, **Not reporting** (one line under the screens then says "You can still play on a device that is not reporting."), **Not sure, last heard 6 min ago**, **Playing <title> · will be replaced** (or "Paused on
 …", or "Playing this · will start over" for the item itself). A long title is
 cut; what the play does stays whole, on a line of its own when the text is
 large. The list is never taller than the room beside its control: a longer one
@@ -3567,7 +3568,7 @@ start rides the snapshot `position`, which both destinations already honour —
 no new wire field.
 
 A Remote names its screen once, in the header (name, then room, then
-**Offline** or **Out of date** as outlined words when that is so); the hero's
+what Devices says of it, as outlined words, when it is not there: "Off", "Not sure, last heard 6 min ago"); the hero's
 state line is the state alone ("Playing", "Paused"). A screen with nothing on
 says "Nothing playing right now" and, under it, what it last played and when
 ("Last on", `shell/PeekLastOn.jsx`, the first row of its Played earlier read)

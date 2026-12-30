@@ -52,7 +52,7 @@ export function useMoveHere() {
     };
 
     if (!local?.lifecycle?.adoptSnapshot) return fail(`${thisPage().name} cannot play right now.`, 'NO_LOCAL_SESSION');
-    if (fleetEntry?.offline) return fail('That device is offline.', 'SOURCE_OFFLINE');
+    if (fleetEntry?.offline) return fail('That device is off.', 'SOURCE_OFFLINE');
     if (!snapshot?.currentItem || (contentId && entry.contentId && contentId !== entry.contentId)) {
       return fail('That device is no longer playing it.', 'SOURCE_CHANGED');
     }

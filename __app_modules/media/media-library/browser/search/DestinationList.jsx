@@ -36,7 +36,7 @@ import { deviceRowIcon } from "../fleet/deviceIcon.js";
 import { thisPage } from "../fleet/thisPage.js";
 import { rankScreens, SCREEN_TOP_N, isBrowserDevice } from "../fleet/screenRanking.js";
 import { isAppScreen } from "../fleet/appScreens.js";
-import { pickerStatus, deviceKind } from "../cast/castCopy.js";
+import { pickerStatus, stillPlays, STILL_PLAYS } from "../cast/castCopy.js";
 import { aimKey } from "../habits/aimKey.js";
 import { canPlayOn, deviceWords } from "../habits/playDestination.js";
 import { itemKind } from "../habits/mediaHabits.js";
@@ -78,12 +78,10 @@ const consequence = (now, then, tone) => ({ text: `${now} · ${then}`, now, then
  * @returns {{ text: string, now?: string, then?: string, tone: 'idle'|'off'|'active', disabled: boolean }}
  *   `now` and `then`: the two parts of `text`, when it has two.
  */
-export function destinationConsequence({ entry = null, device = null, status, contentId = null, oneOff = false } = {}) {
-  // A phone listens only while its app is open: a play would sit unheard.
-  if (deviceKind(device) === 'phone' && (!entry || entry.offline || entry.isStale)) {
-    return { text: 'Open the app on the phone first', tone: 'off', disabled: oneOff };
-  }
+export function destinationConsequence({ entry = null, status, contentId = null, oneOff = false } = {}) {
   const plain = pickerStatus(entry, status);
+  // A phone whose app is closed: a play sent now would sit unheard. It may still be the lasting choice.
+  if (status.needsApp) return { text: plain.text, tone: 'off', disabled: oneOff };
   if (plain.tone === 'off') return consequence(plain.text, 'will wake', 'off');
   if (plain.tone === 'active') {
     const snap = entry?.snapshot;
@@ -134,7 +132,7 @@ function RowBody({ name, state, testId }) {
 
 function ScreenRow({ device, checked, rank, onPick, testId, contentId, oneOff, moreRow }) {
   const entry = useLiveEntry(device.sourceId ?? device.id);
-  const state = destinationConsequence({ entry, device, status: statusIn(useContext(FleetContext), device, entry), contentId, oneOff });
+  const state = destinationConsequence({ entry, status: statusIn(useContext(FleetContext), device, entry), contentId, oneOff });
   const Icon = deviceRowIcon(device);
   return (
     <Menu.Item
@@ -275,6 +273,8 @@ export function DestinationMenu({
   }, [opened]);
   const here = thisPage();
   const ranked = [...split.top, ...split.more];
+  const someUnsure = opened && fleet?.statesKnown !== false && (expanded ? ranked : split.top)
+    .some((device) => stillPlays(statusIn(fleet, device, fleet?.store?.getEntry?.(device.sourceId ?? device.id) ?? null)));
   const rankOf = (device) => ranked.indexOf(device) + 1;
   return (
     <Menu
@@ -334,6 +334,7 @@ export function DestinationMenu({
           <ScreenRow key={device.id} device={device} checked={checkedId === device.id} rank={rankOf(device)}
             onPick={pick} testId={testId} contentId={item?.id ?? null} oneOff={oneOff} moreRow />
         ))}
+        {someUnsure && <p className="media-dest-list-note" data-testid={`${testId}-still`}>{STILL_PLAYS}</p>}
         <Menu.Divider />
         <Menu.Item
           data-testid={`${testId}-row-${HERE_ROW_ID}`}

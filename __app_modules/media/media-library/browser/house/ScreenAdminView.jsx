@@ -51,7 +51,7 @@ function seenDay(iso, now = Date.now()) {
   return date.toLocaleDateString([], { month: 'short', day: 'numeric', ...(date.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) });
 }
 function seenTime(screen) {
-  return timeOfDay(lastSignOf(screen)) || 'Not reporting';
+  return timeOfDay(lastSignOf(screen));
 }
 const retiredAtOf = (row) => row.retiredAt;
 
@@ -92,7 +92,7 @@ function ScreenItem({ screen, admin, others, aliasNames, open, onToggle, onRenam
           )}
         </span>
         <span className="screens-room">{screen.room || ''}</span>
-        {folded ? <span className="screens-seen">{seenTime(screen)}</span> : <StateLine screen={screen} status={status} />}
+        {folded ? <span className="screens-seen">{seenTime(screen) || status.doing}</span> : <StateLine screen={screen} status={status} />}
         <IconChevronDown className="screens-chevron" size={16} aria-hidden />
       </PlainButton>
       {open && (

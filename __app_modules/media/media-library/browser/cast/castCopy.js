@@ -93,6 +93,10 @@ export function pickerStatus(entry, status) {
   return { text: status.doing, tone: 'idle' };
 }
 
+/** Said once under a list of devices when one of them does not report: it is dimmed and still takes a play. */
+export const STILL_PLAYS = 'You can still play on a device that is not reporting.';
+export const stillPlays = (status) => status.is === 'unsure' && !status.needsApp;
+
 const PICKER_WAKE_STEPS = new Set(['power', 'verify']);
 
 /**
@@ -100,12 +104,12 @@ const PICKER_WAKE_STEPS = new Set(['power', 'verify']);
  * up… / Starting… with a busy spinner while a start is in flight there,
  * ✓ Playing this, or the plain status. A row that a tap could not improve is
  * disabled and says why in its own status line.
- * @param {{ entry: Object|null, device: Object|null, status: Object, starting: Object|null, sourceContentId: string|null }} p
+ * @param {{ entry: Object|null, status: Object, starting: Object|null, sourceContentId: string|null }} p
  *   `status`: what is known of the device (`statusIn`, fleet/fleetStatus.js).
  *   `starting` is the in-flight outcome record for this screen, if any.
  * @returns {{ text: string, tone: 'active'|'idle'|'off'|'busy', busy: boolean, playingThis: boolean, disabled: boolean }}
  */
-export function pickerRowState({ entry = null, device = null, status, starting = null, sourceContentId = null } = {}) {
+export function pickerRowState({ entry = null, status, starting = null, sourceContentId = null } = {}) {
   const plain = pickerStatus(entry, status);
   if (starting) {
     const last = starting.steps?.[starting.steps.length - 1]?.step ?? null;
@@ -116,11 +120,8 @@ export function pickerRowState({ entry = null, device = null, status, starting =
       tone: 'busy', busy: true, playingThis: false, disabled: true,
     };
   }
-  // A phone is only reachable while its app listens (open, or playing); closed, a play would
-  // sit unheard and be withdrawn. Say how to make it listen, and don't offer the tap.
-  if (deviceKind(device) === 'phone' && (!entry || entry.offline || entry.isStale)) {
-    return { text: 'Open the app on the phone to play here', tone: 'off', busy: false, playingThis: false, disabled: true };
-  }
+  // A phone whose app is closed says so (fleet/deviceStatus.js); a play there would sit unheard, so the tap is not offered.
+  if (status.needsApp) return { ...plain, tone: 'off', busy: false, playingThis: false, disabled: true };
   const snap = entry?.offline ? null : entry?.snapshot;
   const current = status.now?.sure ? snap?.currentItem?.contentId ?? null : null;
   if (sourceContentId && current === sourceContentId && BUSY_STATES.has(snap.state)) {
