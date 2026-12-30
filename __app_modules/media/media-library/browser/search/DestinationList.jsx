@@ -6,7 +6,8 @@
 //     a pick changes where every plain ▶ plays from this browser;
 //   - the ▾ of a Play control (browse/PlaySplitButton.jsx) and a right-click
 //     or long press on a row's ▶ or a tile's disc (search/PlayChoice.jsx):
-//     a pick plays that one item there, and the header's choice stays.
+//     a pick plays that one item there, and the header's choice stays, unless
+//     "Always play here" was ticked first: then it becomes the header's choice.
 //
 // Rows: the screens that can play the thing (a film never lists a speaker;
 // browser tabs and this browser are not screens here), ranked by
@@ -25,11 +26,13 @@
 // pick, once, `dest.list-picked {from, to, via, rank, oneOff}`.
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Menu } from '@mantine/core';
-import { IconCheck, IconChevronDown, IconDevicesPlus } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconDevicesPlus, IconSquare, IconSquareCheck } from '@tabler/icons-react';
 import { DataSlot, Skeleton, SkeletonText, dataOutcome } from '@/lib/ui';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { splitTopMore } from '@/lib/ui/splitTopMore.js';
+import { CastTargetContext } from "../cast/CastTargetProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { statusIn } from "../fleet/fleetStatus.js";
 import { deviceRowIcon } from "../fleet/deviceIcon.js";
@@ -38,7 +41,7 @@ import { rankScreens, SCREEN_TOP_N, isBrowserDevice } from "../fleet/screenRanki
 import { isAppScreen } from "../fleet/appScreens.js";
 import { pickerStatus, stillPlays, STILL_PLAYS } from "../cast/castCopy.js";
 import { aimKey } from "../habits/aimKey.js";
-import { canPlayOn, deviceWords } from "../habits/playDestination.js";
+import { canPlayOn, deviceWords, unableWords } from "../habits/playDestination.js";
 import { itemKind } from "../habits/mediaHabits.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -164,6 +167,10 @@ export function DestinationRowsShape() {
   ));
 }
 
+/** A line of the list that is ticked: the menu names each of its lines `menuitem`, so the role is set over it. */
+const TickRow = React.forwardRef((props, ref) => <PlainButton {...props} ref={ref} role="menuitemcheckbox" />);
+TickRow.displayName = 'TickRow';
+
 /** On open: the current row, else the first. */
 function focusCurrentRow(dropdown) {
   if (!dropdown) return;
@@ -193,9 +200,13 @@ export function DestinationMenu({
 }) {
   const fleet = useContext(FleetContext);
   const oneOff = item != null;
+  const setLasting = useContext(CastTargetContext)?.setTargets;
+  const [always, setAlways] = useState(false);
   const { destinationFor, screenWeightsFor } = usePlayDestination({ aimIds: NO_IDS, here: false });
   const subject = item ?? FILM;
   const usual = destinationFor(subject);
+  // With what is chosen now: why it is passed over for this item, when it is.
+  const why = unableWords(usePlayDestination().destinationFor(subject), itemKind(subject));
   const usualKey = usual.source === 'learned' ? usual.targetIds.join(',') : '';
   const weights = screenWeightsFor(subject);
   const devices = fleet?.devices ?? NO_IDS;
@@ -228,7 +239,7 @@ export function DestinationMenu({
     if (node) focusCurrentRow(node);
   }, []);
   const focusFirstMore = useRef(false);
-  useEffect(() => { if (!opened) setExpanded(false); }, [opened]);
+  useEffect(() => { if (!opened) { setExpanded(false); setAlways(false); } }, [opened]);
   useLayoutEffect(() => {
     if (!expanded || !focusFirstMore.current) return;
     focusFirstMore.current = false;
@@ -249,10 +260,11 @@ export function DestinationMenu({
   }, [opened]);
 
   const pick = useCallback((ids, rank) => {
-    mediaLog.destListPicked({ from: checkedId ?? 'none', to: aimKey(ids), via, rank, oneOff, contentId: item?.id ?? null });
+    mediaLog.destListPicked({ from: checkedId ?? 'none', to: aimKey(ids), via, rank, oneOff: oneOff && !always, contentId: item?.id ?? null });
     close(true);
+    if (always) setLasting(ids);
     onPick(ids, { rank });
-  }, [checkedId, via, oneOff, item, close, onPick]);
+  }, [checkedId, via, oneOff, item, close, onPick, always, setLasting]);
 
   const onDropdownKeys = (event) => {
     if (event.key === 'Escape') {
@@ -304,6 +316,20 @@ export function DestinationMenu({
         onTouchStart={(e) => e.stopPropagation()}
       >
         <Menu.Label>{heading}</Menu.Label>
+        {oneOff && why && <p className="media-dest-list-note" data-testid={`${testId}-why`}>{why}</p>}
+        {oneOff && setLasting && (
+          <Menu.Item
+            data-testid={`${testId}-always`}
+            component={TickRow}
+            className="media-dest-list-always"
+            aria-checked={always}
+            closeMenuOnClick={false}
+            leftSection={always ? <IconSquareCheck size={18} stroke={1.6} aria-hidden /> : <IconSquare size={18} stroke={1.6} aria-hidden />}
+            onClick={(event) => { event.stopPropagation?.(); setAlways((on) => !on); }}
+          >
+            Always play here
+          </Menu.Item>
+        )}
         {devices.length === 0 && (fleet?.loading || fleet?.error) && (
           <DataSlot name="the devices" outcome={dataOutcome({ loading: fleet.loading && !fleet.unread?.list, error: fleet.error || fleet.unread?.list })}
             placeholder={DestinationRowsShape} onRetry={fleet.retryList ?? fleet.refresh} />

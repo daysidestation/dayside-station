@@ -132,6 +132,18 @@ describe('useContentDispatch', () => {
     });
   });
 
+  it.each(['playNow', 'add', 'playNext'])('%s asks where when the chosen device cannot take it, and sends nothing', (verb) => {
+    castTargetState = { targetIds: ['speaker-red'], mode: 'fork' };
+    fleetDevices = [{ id: 'speaker-red', name: 'Red Speaker', type: 'speaker' }];
+    const { dispatchLeafVerb } = setup();
+    let route;
+    act(() => { route = dispatchLeafVerb(verb, 'plex:1', { id: 'plex:1', title: 'Arrival', type: 'movie' }); });
+    expect(route).toBe('ask');
+    expect(dispatchToTarget).not.toHaveBeenCalled();
+    expect(playNow).not.toHaveBeenCalled();
+    expect(queueAdd).not.toHaveBeenCalled();
+  });
+
   describe('leaf More verbs', () => {
     it('routes More Play Now to the aimed device without changing the local queue', () => {
       castTargetState = { targetIds: ['livingroom-tv'], mode: 'fork' };

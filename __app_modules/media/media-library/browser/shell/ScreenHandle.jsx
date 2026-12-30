@@ -52,7 +52,7 @@ import { isGame } from "../cast/gameTargets.js";
 import { itemName } from "../../../../../shared/contracts/media/itemName.mjs";
 import { readableTitle } from "../household/householdModel.js";
 import { pickHandleScreen, pickHandlePlay, handlePlayView } from "./screenHandleModel.js";
-import { isHubSpeaker, speakerLinkStep, SPEAKER_DID_NOT_CONNECT } from "../cast/speakerStart.js";
+import { isHubSpeaker, speakerLinkStep, SPEAKER_DID_NOT_CONNECT, SPEAKER_NOTHING_TO_PLAY, nothingToPlayWords } from "../cast/speakerStart.js";
 import { playbackStateLabel } from "./stateCopy.js";
 import { handleStops, handleSuppressed, useHandleStops } from "./handleStop.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -253,11 +253,13 @@ function PlayBar({ record }) {
 
   if (view.status === 'failed' || view.status === 'preempted') {
     const didNotConnect = hubSpeaker && view.phase === 'unconfirmed' && record.reason === SPEAKER_DID_NOT_CONNECT;
+    const nothingPlayed = hubSpeaker && view.phase === 'unconfirmed' && record.reason === SPEAKER_NOTHING_TO_PLAY;
     const headline = view.status === 'preempted'
       ? `${name} is now playing ${itemName(view.other) ?? 'something else'}`
       : didNotConnect ? "Didn't connect"
+        : nothingPlayed ? nothingToPlayWords(title, name)
         : view.phase === 'unconfirmed' ? `${name} may not have started` : `${name} didn't start`;
-    const why = view.status === 'failed' && !didNotConnect ? failureReason(record, view.phase, deviceKind(device)) : null;
+    const why = view.status === 'failed' && !didNotConnect && !nothingPlayed ? failureReason(record, view.phase, deviceKind(device)) : null;
     return (
       <Bar deviceId={deviceId} status={view.status} title={title} name={name} onOpen={open}
         stateLine={why ? `${headline} · ${why}` : headline}

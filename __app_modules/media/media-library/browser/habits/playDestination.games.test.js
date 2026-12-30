@@ -1,6 +1,6 @@
 // A game goes to a screen that says it runs games, or asks where. It never opens on this page.
 import { describe, it, expect } from 'vitest';
-import { canPlayOn, resolvePlayDestination } from './playDestination.js';
+import { canPlayOn, resolvePlayDestination, unableWords } from './playDestination.js';
 import { createHabitsStore, itemKind } from './mediaHabits.js';
 import { itemsForPick, leftOutNote, makePick } from '../search/pickFor.js';
 
@@ -32,6 +32,19 @@ describe('where a game goes', () => {
     expect(to({ aimIds: ['den-tv'] })).toMatchObject({ targetIds: ['den-tv'], source: 'aim' });
     expect(to({ aimIds: ['old-tv'] })).toMatchObject({ targetIds: [], source: 'ask' });
     expect(to({ aimIds: ['den-tv', 'old-tv'] })).toMatchObject({ source: 'ask' });
+  });
+
+  it('says why it asks: the chosen screen cannot run it, also when only its system does not fit', () => {
+    expect(unableWords(to({ aimIds: ['old-tv'] }), 'game')).toBe('Old TV can’t run this game');
+    expect(unableWords(to({ aimIds: ['den-tv'], system: 'nes' }), 'game')).toBe('Den TV can’t run this game');
+    expect(unableWords(to({ aimIds: ['den-tv'], system: 'gb' }), 'game')).toBeNull();
+  });
+
+  it('asks for one of two screens that both run it', () => {
+    const both = new Map([...screens, ['fleet:old-tv', { capabilities: { games: ['gb:web'] } }]]);
+    const asked = to({ aimIds: ['den-tv', 'old-tv'], screens: both });
+    expect(asked).toMatchObject({ targetIds: [], source: 'ask' });
+    expect(unableWords(asked, 'game')).toBeNull();
   });
 
   it('never opens here, chosen or learned', () => {

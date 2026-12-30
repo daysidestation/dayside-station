@@ -291,6 +291,35 @@ describe('the connection, and whether the screens have answered', () => {
     vi.restoreAllMocks();
   });
 
+  it('leaves out a device that was removed from the household', async () => {
+    await start({ registry: null });
+    expect(fleet.devices.map(({ id }) => id)).toContain('tv-1');
+    await act(async () => finishRegistry({ screens: [], retired: [{ id: 'fleet:tv-1', name: 'Old TV', retiredAt: '2030-01-01T00:00:00Z' }] }));
+    expect(fleet.devices.map(({ id }) => id)).not.toContain('tv-1');
+  });
+
+  it('dates what the house last heard on this page\'s own clock, whatever the house\'s clock says', async () => {
+    const page = { version: 1, deviceId: 'tv-1', revision: 1, activities: [], status: { reachable: true } };
+    const hours = 3_600_000;
+    let said = { lastContactAt: Date.now() - 5 * hours, lastContactAgoMs: 4000 };
+    await start({ reads: async () => ({ ok: true, status: 200, json: async () => ({ ...page, ...said }) }) });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    const frame = fleet.activities.get('tv-1');
+    expect(frame.lastContactAt).toBe(said.lastContactAt);
+    expect(Math.abs(Date.now() - 4000 - frame.heardAt)).toBeLessThan(3500);
+  });
+
+  it('keeps a removed device while something is on, marked, and drops it when that ends', async () => {
+    await start({ registry: null });
+    await act(async () => finishRegistry({ screens: [], retired: [{ id: 'fleet:tv-1', name: 'Old TV', retiredAt: '2030-01-01T00:00:00Z' }] }));
+    const report = (state) => act(async () => fleet.store.receive({ deviceId: 'tv-1', reason: 'change', ts: new Date().toISOString(),
+      snapshot: { sessionId: 's', state, currentItem: state === 'idle' ? null : { contentId: 'plex:1', title: 'Up' } } }));
+    await report('playing');
+    expect(fleet.devices.find(({ id }) => id === 'tv-1')).toMatchObject({ removed: true });
+    await report('idle');
+    expect(fleet.devices.map(({ id }) => id)).not.toContain('tv-1');
+  });
+
   it('is connecting, not lost, before the socket has ever opened', async () => {
     await start();
     expect(fleet.connection).toBe('connecting');

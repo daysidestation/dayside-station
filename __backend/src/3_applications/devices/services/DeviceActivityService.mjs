@@ -409,7 +409,7 @@ export class DeviceActivityService {
     const snapshot = {version:1,deviceId,revision,activities,status,
       ...(!hasReported && {contactOnly:true}),
       ...(observedAt !== undefined && {observedAt}),
-      ...(lastContactAt !== undefined && {lastContactAt}),...(launch && {launch})};
+      ...(lastContactAt !== undefined && {lastContactAt,lastContactAgoMs:Math.max(0,this.#clock.now() - lastContactAt)}),...(launch && {launch})};
     // Only trusted synchronous policy callbacks see internal entries. Detach
     // the projected page, leaving the full queues in the service.
     const queueFor = payload => matchingQueue(reports,payload);

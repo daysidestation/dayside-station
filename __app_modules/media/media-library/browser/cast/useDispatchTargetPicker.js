@@ -22,7 +22,7 @@ import mediaLog from "../logging/mediaLog.js";
 import { isGameId } from "@shared-contracts/media/itemFormat.mjs";
 import { gameFacts } from "./gameTargets.js";
 import { itemKind } from "../habits/mediaHabits.js";
-import { canPlayOn, deviceWords, isAudioOnlyDevice, readsDocuments } from "../habits/playDestination.js";
+import { canPlayOn, deviceWords, isAudioOnlyDevice, readsDocuments, unableWords } from "../habits/playDestination.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { executeItemAction } from "../actions/itemAction.js";
 import { collectionItemsOf } from '@shared-contracts/media/item-action.mjs';
@@ -66,8 +66,8 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   const game = kind === 'game';
   const audioOutputsDisabled = kind === 'video' || kind === 'document' || game;
   const audioOnlyIds = useMemo(
-    () => new Set((fleet.devices ?? []).filter(isAudioOnlyDevice).map((d) => d.id)),
-    [fleet.devices],
+    () => new Set((fleet.devices ?? []).filter((d) => isAudioOnlyDevice(d, deviceWords(d, fleet.registry?.byId))).map((d) => d.id)),
+    [fleet.devices, fleet.registry?.byId],
   );
   // `phone#<installId>` rows belong to the `phone` device.
   const isBlockedId = useCallback(
@@ -127,16 +127,17 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   const preferredIds = learnedFirst && learnedFirst.source !== 'here' ? learnedFirst.targetIds : [];
   const localId = fleet.identity?.deviceId ?? null;
   const isLocalDevice = (device) => device?.isLocal === true || (!!localId && device?.id === localId);
-  const fleetDevices = fleet.devices ?? [];
+  const fleetDevices = (fleet.devices ?? []).filter((device) => !device.removed);
+  const soundOnlyDevice = (device) => isAudioOnlyDevice(device, deviceWords(device, fleet.registry?.byId));
   // Screens are what can play this and show a picture; sound-only devices
   // (speakers, headphones, the phone app) are their own list, offered after
   // the screens. For a film they are listed but cannot take it.
   const canPlay = (device) => canPlayOn(device, kind, deviceWords(device, fleet.registry?.byId), gameFacts(sourceItem)?.library?.system ?? null);
-  const playable = fleetDevices.filter(device => canPlay(device) && !isAudioOnlyDevice(device)
+  const playable = fleetDevices.filter(device => canPlay(device) && !soundOnlyDevice(device)
     // A game always comes by this list, also when the search was opened for one device.
     && (!game || !pick || device.id === pick.deviceId)
     && (kind !== 'document' || readsDocuments(device, fleet.registry?.byId)));
-  const soundOnly = kind === 'document' || game ? [] : fleetDevices.filter(device => isAudioOnlyDevice(device) && !isLocalDevice(device));
+  const soundOnly = kind === 'document' || game ? [] : fleetDevices.filter(device => soundOnlyDevice(device) && !isLocalDevice(device));
   const weights = screenWeightsFor(sourceItem);
   // Two live installs of a phone are two rows, by model; a play from one names it.
   const { views: phoneViews } = usePhoneKeeps();
@@ -397,7 +398,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
 
   return {
     devices, audioOutputs, audioOutputsDisabled, kind, selected, aimed: defaultTargets.length > 0 || selectedRaw.size > 0, multi, mode, asksKeepOrStop, canSubmit, localPlaying, hasPotentialContent, moveSupported, moveUnavailable, dispatchError,
-    usualIds, here, pendingId, localNow, canTop,
+    usualIds, here, pendingId, localNow, canTop, why: unableWords(learnedFirst, kind),
     select, toggleMulti, setMode, submit, playHere, confirmReplace, cancelReplace,
   };
 }

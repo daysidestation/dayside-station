@@ -96,6 +96,7 @@ All examples use synthetic IDs. Text means a nonblank string, count a nonnegativ
 | `activities` | Required array on summary and detail. Summary contains zero or one primary row. |
 | `observedAt` | Time required for nonempty activities. Latest observation can outlive a report. |
 | `lastContactAt` | Optional time of Station receipt. A cached poll can prove contact without refreshing activity. |
+| `lastContactAgoMs` | Optional count beside `lastContactAt`: how long ago that was when Station answered. A reader dates it on its own clock at receipt, so that no two clocks are compared. |
 | `contactOnly` | Optional literal true before any report, including an unseen device at revision zero. |
 | `launch` | Optional object with text `updatedAt` and `phase` of starting, delivered, started, queued or failed. Launch state alone cannot establish playback. |
 | `status` | Object emitted even when empty. Every member below is optional. |
@@ -107,7 +108,7 @@ A browser starts Chess above. Station validates and [merges](../../../shared/con
 ```json
 {
   "version": 1, "deviceId": "demo", "revision": 1,
-  "observedAt": 1800000000000, "lastContactAt": 1800000000000,
+  "observedAt": 1800000000000, "lastContactAt": 1800000000000, "lastContactAgoMs": 0,
   "status": {"reachable": true},
   "activities": [{
     "id": "run", "schema": "game.session", "version": 1,

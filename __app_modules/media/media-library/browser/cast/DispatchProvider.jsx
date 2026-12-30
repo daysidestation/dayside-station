@@ -20,13 +20,15 @@ import { HOMELINE_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { reduceDispatch, initialDispatchState, outcomePhase } from "./dispatchReducer.js";
 import { sameContent } from "./gameTargets.js";
 import { buildDispatchUrl } from "./dispatchUrl.js";
+import { itemKind } from "../habits/mediaHabits.js";
+import { contentIdToBrowsePath } from "../browse/browsePath.js";
 import { TIMING } from "../constants.js";
 import mediaLog from "../logging/mediaLog.js";
 import { PeekContext } from "../peek/PeekContext.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { executeItemAction, createOperationId } from "../actions/itemAction.js";
-import { speakerStartResolution, speakerStartDueAt, SPEAKER_DID_NOT_CONNECT, SPEAKER_REPORTED_PLAYING } from "./speakerStart.js";
+import { isHubSpeaker, speakerStartResolution, speakerStartDueAt, SPEAKER_DID_NOT_CONNECT, SPEAKER_NOTHING_TO_PLAY, SPEAKER_REPORTED_PLAYING } from "./speakerStart.js";
 
 export const DispatchContext = createContext(null);
 
@@ -190,6 +192,14 @@ export function DispatchProvider({ children }) {
     });
   };
 
+  // A failed read says nothing: the speaker's own deadline still stands.
+  const sayIfNothingPlays = async (dispatchId, deviceId, contentId) => {
+    const items = await DaysideAPI(`api/v1/queue/${contentIdToBrowsePath(contentId)}`).then((body) => body?.items, () => null);
+    if (!Array.isArray(items) || items.some((item) => typeof item?.mediaUrl === 'string' && item.mediaUrl)) return;
+    mediaLog.speakerStartResolved({ attemptId: dispatchId, targetId: deviceId, outcome: SPEAKER_NOTHING_TO_PLAY, waitedMs: null });
+    dispatch({ type: 'SPEAKER_RESOLVED', dispatchId, outcome: 'timeout', reason: SPEAKER_NOTHING_TO_PLAY });
+  };
+
   const dispatchToTarget = useCallback(async ({ targetIds, play, queue, show = null, replaceOk = false, mode, shader, volume, shuffle, snapshot, title, itemAction, startOver = false, resumedFrom = null, brief = false, onConfirmed = null }, { bypassDedupe = false } = {}) => {
     if (!Array.isArray(targetIds) || targetIds.length === 0) return [];
     // Standalone Cast / one-shot pickers bypass useContentDispatch. Capture
@@ -301,6 +311,7 @@ export function DispatchProvider({ children }) {
           if (res?.ok) {
             dispatch({ type: 'SUCCEEDED', dispatchId, totalElapsedMs: res.totalElapsedMs ?? null, ...(res.appliedAs ? { appliedAs: res.appliedAs } : {}) });
             mediaLog.dispatchSucceeded({ dispatchId, totalElapsedMs: res.totalElapsedMs });
+            if (play && isHubSpeaker(deviceId) && itemKind(itemAction?.item) === null) void sayIfNothingPlays(dispatchId, deviceId, play);
           } else {
             // Failure must not poison the idempotency cache — the user's
             // retry within the window has to actually re-dispatch (C6.4).
