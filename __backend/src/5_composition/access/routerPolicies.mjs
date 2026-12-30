@@ -533,7 +533,7 @@ export function policyForHttp(method, path) {
     if (read && path === '/api/v1/emulator/games/:system/:gameId/players') {
       return policy(family, kind, { action: 'emulator.players', scope: 'person', delegated: true });
     }
-    if (read && ['engine', 'handheld', 'input', 'rom', 'logo', 'art'].includes(group)) {
+    if (read && (['engine', 'handheld', 'input', 'rom', 'logo', 'art'].includes(group) || path === '/api/v1/emulator/games/:system/:gameId/start')) {
       return policy(family, kind, { action: 'emulator.catalog' });
     }
   }

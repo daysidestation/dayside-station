@@ -331,6 +331,32 @@ operations:
     responses: {"200":{"description":"The file"},"400":{"description":"A name in the address is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file"},"500":{"description":"The file could not be read"}}
 - surfaceId: http.emulator
   channel: http
+  operation: "GET /api/v1/emulator/games/:system/:gameId/start"
+  variant: ""
+  operationId: emulator.games.system.gameId.start.get
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "Whether the page that asks may start this game now. Outside the play hours it may not, except for a parent on a phone or computer of their own, or a game that was sent to this screen."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"}]
+    responses: {"200":{"description":"Whether it may start","content":{"application/json":{"schema":{"type":"object","properties":{"allowed":{"type":"boolean"},"code":{"description":"Why not. Only when it is refused.","enum":["OUTSIDE_SCHEDULE","SCHEDULE_UNREADABLE"]},"opensAgain":{"description":"When the play hours start again, in words, or null when nobody can say. Only when it is refused.","anyOf":[{"type":"string"},{"type":"null"}]}},"required":["allowed"]},"examples":{"sample":{"value":{"allowed":true}},"closed":{"value":{"allowed":false,"code":"OUTSIDE_SCHEDULE","opensAgain":"today at 3:00 PM"}}}}}},"400":{"description":"A name in the address is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EmulatorError"},"examples":{"sample":{"value":{"error":"bad request"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed"}}
+- surfaceId: http.emulator
+  channel: http
+  operation: "HEAD /api/v1/emulator/games/:system/:gameId/start"
+  variant: ""
+  operationId: emulator.games.system.gameId.start.head
+  action: emulator.catalog.read
+  access: protected
+  registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  http:
+    description: "Whether the page that asks may start this game now. Outside the play hours it may not, except for a parent on a phone or computer of their own, or a game that was sent to this screen."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"system","in":"path","required":true,"schema":{"type":"string"},"example":"gb"},{"name":"gameId","in":"path","required":true,"schema":{"type":"string"},"example":"example-quest"}]
+    responses: {"200":{"description":"The question was answered"},"400":{"description":"A name in the address is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed"}}
+- surfaceId: http.emulator
+  channel: http
   operation: "GET /api/v1/emulator/games/:system/:gameId/players"
   variant: ""
   operationId: emulator.games.system.gameId.players.get

@@ -67,8 +67,8 @@ describe('GamePlayer with the standalone host', () => {
     // No meter (no device), so the server-metered gate never hears a budget: free play.
     expect(c.dataset.gate).toBe('server-metered');
     expect(consoleProps.last.governanceGate.isPlayable()).toBe(true);
-    // No save list fetch (nobody can be verified) and no play observations.
-    expect(api.mock.calls.map(([p]) => p)).toEqual(['api/v1/emulator/library']);
+    // The play hours are asked. No save list fetch (nobody can be verified) and no play observations.
+    expect(api.mock.calls.map(([p]) => p)).toEqual(['api/v1/emulator/library', 'api/v1/emulator/games/gb/example-quest/start']);
   });
 
   it('reports the game as open when the console says so, and tells the host nothing new', async () => {
@@ -151,7 +151,7 @@ describe('GamePlayer calls through the host', () => {
 
   it('admits through the host, builds the gate, grants effects and Bluetooth, uses the host chrome', async () => {
     api.mockImplementation((path) => (path === 'api/v1/emulator/library' ? Promise.resolve(library('none')) : Promise.resolve({})));
-    const host = makeHost();
+    const host = makeHost({ admission: { admit: vi.fn(() => new Promise((resolve) => { setTimeout(() => resolve({ matched: true })); })) } });
     const { baseElement } = render(<GamePlayer host={host} renderShell={shell} />);
     fireEvent.click(await screen.findByText('Example Quest'));
     const c = await screen.findByTestId('console');
@@ -222,6 +222,52 @@ describe('GamePlayer calls through the host', () => {
     await act(async () => {});
     expect(screen.queryByTestId('console')).toBeNull();
     expect(screen.getByTestId('shell').dataset.input).toBe('1');
+  });
+
+  describe('the play hours', () => {
+    const answering = (start) => api.mockImplementation((path) => (path === 'api/v1/emulator/library' ? Promise.resolve(library('none'))
+      : path.endsWith('/start') ? start() : Promise.resolve({})));
+    const closed = () => Promise.resolve({ allowed: false, code: 'OUTSIDE_SCHEDULE', opensAgain: 'tomorrow at 3:00 PM' });
+
+    it('refuse a game before anyone is asked to unlock it, and say when games open again', async () => {
+      answering(closed);
+      const host = makeHost({ requestDevice: 'fleet:garage-tv' });
+      render(<GamePlayer host={host} renderShell={shell} />);
+      fireEvent.click(await screen.findByText('Example Quest'));
+      expect(await screen.findByRole('status')).toHaveTextContent('Games are closed now. They open again tomorrow at 3:00 PM.');
+      expect(api).toHaveBeenCalledWith('api/v1/emulator/games/gb/example-quest/start', {}, 'GET', { headers: { 'X-Dayside-Device': 'fleet:garage-tv' } });
+      expect(host.admission.admit).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('console')).toBeNull();
+    });
+
+    it('go to a host that shows them itself', async () => {
+      answering(closed);
+      const onStartRefused = vi.fn();
+      render(<GamePlayer host={makeHost({ onStartRefused })} renderShell={shell} />);
+      fireEvent.click(await screen.findByText('Example Quest'));
+      await waitFor(() => expect(onStartRefused).toHaveBeenCalledWith({ title: 'Games are closed now', detail: 'They open again tomorrow at 3:00 PM.' }));
+      expect(screen.queryByRole('status')).toBeNull();
+    });
+
+    it('that cannot be asked about start nothing', async () => {
+      answering(() => Promise.reject(new Error('HTTP 502 <html>')));
+      render(<GamePlayer host={makeHost()} renderShell={shell} />);
+      fireEvent.click(await screen.findByText('Example Quest'));
+      expect(await screen.findByRole('status')).toHaveTextContent('The game did not start. The server did not answer. Try again in a moment.');
+      expect(screen.queryByTestId('console')).toBeNull();
+    });
+
+    it('never end a game that is running, nor ask again when a saved game is loaded in it', async () => {
+      answering(() => Promise.resolve({ allowed: true }));
+      api.mockImplementation((path) => (path === 'api/v1/emulator/library' ? Promise.resolve(library('battery')) : path.endsWith('/start') ? Promise.resolve({ allowed: true }) : Promise.resolve({ users: ['user_5'] })));
+      render(<GamePlayer host={makeHost()} renderShell={shell} />);
+      fireEvent.click(await screen.findByText('Example Quest'));
+      await screen.findByTestId('console');
+      answering(closed);
+      fireEvent.click(await screen.findByText('Name user_5'));
+      await waitFor(() => expect(screen.getByTestId('console').dataset.user).toBe('user_5'));
+      expect(api.mock.calls.filter(([path]) => path.endsWith('/start'))).toHaveLength(1);
+    });
   });
 
   it('claims through host identity: verify, then persist under the verified user', async () => {

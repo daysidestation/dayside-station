@@ -15,9 +15,13 @@ const MESSAGES = {
   failed: { title: 'The games could not be read', detail: 'The server did not answer. Send the game again in a moment.' },
 };
 
-/** @param {{ kind: string }} props  a code of gameStartFailures.mjs, or a kind above, which only this screen says */
-function Message({ kind, leave }) {
-  const { title, detail } = gameStartFailure(kind) ?? MESSAGES[kind];
+/**
+ * @param {object} props
+ * @param {string} [props.kind]  a code of gameStartFailures.mjs, or a kind above, which only this screen says
+ * @param {{ title: string, detail: string }} [props.words]  the words themselves
+ */
+function Message({ kind, words = gameStartFailure(kind) ?? MESSAGES[kind], leave }) {
+  const { title, detail } = words;
   useEffect(() => {
     const id = setTimeout(leave, MESSAGE_MS);
     return () => clearTimeout(id);
@@ -73,6 +77,7 @@ export function ScreenGame({ game: catalogId }) {
   const { lifecycle } = usePresentation();
   const barrier = useRef(null);
   const [failed, setFailed] = useState(false);
+  const [refusal, setRefusal] = useState(null);
   const [ended, setEnded] = useState(false);
   const why = useRef(null);
   // A close that is refused, for a save, leaves the game open: the next one has its own reason.
@@ -87,6 +92,7 @@ export function ScreenGame({ game: catalogId }) {
   const host = useMemo(() => screenGameHost({
     leave: () => { setEnded(true); void closeFor('player'); },
     timeUp: () => { void closeFor('time-up'); },
+    refused: setRefusal,
     closing: () => why.current ?? (lifecycle.signal.aborted ? 'screen' : null),
   }), [closeFor, lifecycle]);
   const onRead = useCallback((result) => { if (result?.failed) setFailed(true); }, []);
@@ -95,8 +101,8 @@ export function ScreenGame({ game: catalogId }) {
   )), [catalogId, ended, leave]);
   return (
     <div className="screen-game">
-      {failed
-        ? <Message kind="failed" leave={leave} />
+      {failed || refusal
+        ? <Message kind="failed" {...(refusal && { words: refusal })} leave={leave} />
         : <GamePlayer host={host} onMount={onRead} registerCloseGuard={holdUntilSaved} placeholder={OpeningShape} renderShell={renderShell} />}
     </div>
   );

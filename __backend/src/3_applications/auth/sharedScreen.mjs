@@ -287,6 +287,7 @@ const emulator = {
   view: [
     'GET /earnings/rewards', 'HEAD /earnings/rewards', 'GET /economy/events', 'HEAD /economy/events',
     'GET /emulator/library', 'GET /emulator/engine/*splat', 'GET /emulator/rom/:system/:gameId', 'GET /emulator/logo/:system',
+    'GET /emulator/games/:system/:gameId/start',
     'GET /emulator/art/:system/:gameId/:kind', 'GET /emulator/input/report-decoders', 'GET /arcade-bluetooth/:self',
     // What a tablet installs and copies to play them: public software and settings.
     'GET /emulator/handheld', 'GET /emulator/handheld/files/:runner/:file',

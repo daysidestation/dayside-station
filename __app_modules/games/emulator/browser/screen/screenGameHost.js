@@ -25,10 +25,11 @@ export function playerOf({ viewer, game }) {
  * @param {object} options
  * @param {() => void} [options.leave]  closes the app
  * @param {() => void} [options.timeUp]  the play time is used up
+ * @param {(words: { title: string, detail: string }) => void} [options.refused]  the game may not start now
  * @param {() => string|null} [options.closing]  why the game is closed (GameHost `closing`)
  * @param {string} [options.pageId]     `fleet:<id>` on a named screen, else this browser's own id
  */
-export function screenGameHost({ leave = () => {}, timeUp = () => {}, closing = () => null, pageId = getDeviceId() } = {}) {
+export function screenGameHost({ leave = () => {}, timeUp = () => {}, refused = null, closing = () => null, pageId = getDeviceId() } = {}) {
   const screen = /^fleet:(.+)$/.exec(pageId)?.[1] ?? null;
   return {
     surface: 'browser-emulator',
@@ -48,6 +49,7 @@ export function screenGameHost({ leave = () => {}, timeUp = () => {}, closing = 
     followsScreenVolume: true,
     unsavable: 'anyone',
     chrome: { fullscreenClass: () => 'fitness-emulator-fullscreen screen-game-fullscreen', onExit: leave },
+    onStartRefused: refused,
     onLaunchEnded: (reason) => { if (reason !== 'unmounted') leave(); },
   };
 }

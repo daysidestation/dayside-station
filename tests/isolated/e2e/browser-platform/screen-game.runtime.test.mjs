@@ -324,6 +324,19 @@ test('a new game starts at the beginning with no card, once, and the older save 
   expect(stepsIn((await fixture.repository.readRevision(fixture.key, before.revision)).battery)).toBe(3);
 });
 
+test('a game opened by hand outside the play hours says when games open again', async ({ page }, info) => {
+  fixture = await screenGame(page, { sent: null, start: { allowed: false, code: 'OUTSIDE_SCHEDULE', opensAgain: 'tomorrow at 3:00 PM' } });
+  await page.goto('/');
+  await page.goto(ADDRESS);
+  await expect(page.getByRole('alert')).toContainText('Games are closed now');
+  await expect(page.getByRole('alert')).toContainText('They open again tomorrow at 3:00 PM.');
+  await page.screenshot({ path: info.outputPath('closed-hours.png') });
+  await expect(playing(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close' }).press('Enter');
+  await expect(page).toHaveURL(/^[^/]+\/\/[^/]+\/$/);
+  expect(fixture.reports).toEqual([]);
+});
+
 test('a game that is not here says so and closes by itself', async ({ page }) => {
   fixture = await screenGame(page);
   await page.goto('/');

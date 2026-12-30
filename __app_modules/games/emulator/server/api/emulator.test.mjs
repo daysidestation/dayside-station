@@ -928,6 +928,47 @@ describe('createEmulatorRouter', () => {
       });
     });
 
+    describe('GET /games/:system/:gameId/start', () => {
+      const url = '/api/v1/emulator/games/gb/example-quest/start';
+      const closed = Object.assign(new Error('closed'), { status: 403, code: 'OUTSIDE_SCHEDULE', details: { opensAgain: 'today at 3:00 PM' } });
+      const send = { sendId: 'send-1', screenId: 'office-tv', system: 'gb', gameId: 'example-quest', catalogId: 'gb/example-quest-usa', player: 'child-a', startedBy: 'adult-a', start: 'resume' };
+
+      it('asks the start check for this game, for whoever makes the request', async () => {
+        const startCheck = vi.fn(async () => {});
+        const res = await request(makeApp({ caller: { screen: 'office-tv' }, startCheck }).app).get(url);
+        expect(res.body).toEqual({ allowed: true });
+        expect(res.headers['cache-control']).toBe('no-store');
+        expect(startCheck).toHaveBeenCalledWith(expect.objectContaining({ screen: { id: 'office-tv' } }), { contentId: 'arcade:gb/example-quest' });
+      });
+
+      it('says why not, and when games open again', async () => {
+        const refused = async (error) => (await request(makeApp({ caller: { screen: 'office-tv' }, startCheck: async () => { throw error; } }).app).get(url)).body;
+        expect(await refused(closed)).toEqual({ allowed: false, code: 'OUTSIDE_SCHEDULE', opensAgain: 'today at 3:00 PM' });
+        expect(await refused(Object.assign(new Error('x'), { status: 403, code: 'SCHEDULE_UNREADABLE' }))).toEqual({ allowed: false, code: 'SCHEDULE_UNREADABLE', opensAgain: null });
+      });
+
+      it('does not ask again for the game that was sent to this screen, until it is closed', async () => {
+        const sentGames = createSentGames();
+        sentGames.record(send);
+        const ask = async (caller, game = 'example-quest') => (await request(makeApp({ caller, sentGames, startCheck: async () => { throw closed; } }).app).get(url.replace('example-quest', game))).body.allowed;
+        expect(await ask({ screen: 'office-tv' })).toBe(true);
+        expect(await ask({ screen: 'office-tv' }, 'other-quest')).toBe(false);
+        expect(await ask({ screen: 'den-tv' })).toBe(false);
+        sentGames.close({ sendId: 'send-1', deviceId: 'office-tv', why: 'player' });
+        expect(await ask({ screen: 'office-tv' })).toBe(false);
+      });
+
+      it('answers no page the server does not know, and hides a fault', async () => {
+        const startCheck = vi.fn(async () => { throw new Error('disk on fire'); });
+        expect((await request(makeApp({ caller: null, startCheck }).app).get(url)).status).toBe(401);
+        expect((await request(makeApp({ startCheck }).app).get(url.replace('example-quest', 'bad$name'))).status).toBe(400);
+        expect(startCheck).not.toHaveBeenCalled();
+        const broken = await request(makeApp({ startCheck }).app).get(url);
+        expect(broken.status).toBe(500);
+        expect(JSON.stringify(broken.body)).not.toContain('fire');
+      });
+    });
+
     it('checkpoints follow the same rule as saves', async () => {
       const checkpointService = { read: vi.fn(async () => ({ head: null })) };
       const anon = makeApp({ caller: null, checkpointService });

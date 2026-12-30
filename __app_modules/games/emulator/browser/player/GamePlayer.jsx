@@ -17,6 +17,7 @@ import { createArcadeGameSessionReporter } from "./arcadeGameSessionReporter.js"
 import { formatClock, useArcadeGameBudget } from "./useArcadeGameBudget.js";
 import { findDirectLaunchGame } from "./directLaunch.js";
 import { resolveGameHost } from "./gameHost.js";
+import { startRefusal } from "./startCheck.js";
 import { createEmulatorFetch, requestDeviceHeaders } from "./emulatorFetch.js";
 
 const ENGINE_PATH = '/api/v1/emulator/engine/';
@@ -428,12 +429,22 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   // on 2026-09-12 a test override left `adminGate: false` in the live file and
   // the arcade stayed open for a day with nothing in the log to show it.
   // A host that grants no admission (the standalone default) says so too.
-  const handleSelectGame = useCallback((game) => {
+  const handleSelectGame = useCallback(async (game) => {
     // The server would refuse this page the ROM: say so instead of booting a
     // console that cannot load (signed out, and not a household screen).
     if (viewer?.admitted === false) {
       logger.warn(`${ns}.launch-refused`, { game: game.id, reason: 'not-admitted' });
       setNotice('Sign in to play, or play from a household screen.');
+      return;
+    }
+    // The play hours come first: nobody is asked for a finger, or to pay, for a game that may not start.
+    const asked = ++identityRequestRef.current;
+    const refusal = await startRefusal(game, apiOptions);
+    if (asked !== identityRequestRef.current) return;
+    if (refusal) {
+      logger.info(`${ns}.launch-refused`, { game: game.id, reason: 'play-hours', detail: refusal.detail });
+      if (hostRef.current.onStartRefused) hostRef.current.onStartRefused(refusal);
+      else setNotice(`${refusal.title}. ${refusal.detail}`);
       return;
     }
     if (arcadeUnlocked) { launchFresh(game); return; }
@@ -468,7 +479,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
         if (verdict?.notice) setNotice(verdict.notice);
       }
     });
-  }, [viewer, arcadeUnlocked, admission, adminGate, launchFresh, logger, ns, settings]);
+  }, [viewer, arcadeUnlocked, admission, adminGate, launchFresh, logger, ns, settings, apiOptions]);
 
   // Deep link (Fitness: /fitness/games/:system/:game; /games/play/...). It
   // selects the game once, exactly as a tap on its cover would: through the

@@ -1,5 +1,5 @@
 import { ValidationError, EntityNotFoundError } from '#domains/core/errors/index.mjs';
-import { checkSchedule } from "./scheduleCheck.mjs";
+import { checkSchedule, opensAgain } from "./scheduleCheck.mjs";
 
 /** A request that cannot be carried out as asked: 400 on every route. */
 const badRequest = (message, context) => Object.assign(new ValidationError(message, context), { status: 400 });
@@ -81,6 +81,17 @@ export class LaunchService {
     await this.#supervise({ contentId, deviceId, accessContext });
     await this.#checkPlayHours({ contentId, senderId });
     await this.#gate({ contentId, deviceId, senderId });
+  }
+
+  /**
+   * May this game be opened by hand, on the page that asks? The play hours alone decide: the page's own app is
+   * supervised where it opens, and the launch gate is for games a console starts.
+   * @param {Object} input
+   * @param {string} input.contentId
+   * @param {string|null} [input.senderId] - the member who asks; null on a shared screen, whoever is signed in there
+   */
+  async authorizeOpened({ contentId, senderId = null }) {
+    await this.#checkPlayHours({ contentId, senderId });
   }
 
   /**
@@ -192,14 +203,15 @@ export class LaunchService {
 
   async #checkPlayHours({ contentId, senderId }) {
     const schedule = this.#readSchedule();
+    const timezone = this.#householdTimezone();
     const { available, nextWindow } = schedule.unreadable
-      ? { available: false } : checkSchedule(schedule.value, { timezone: this.#householdTimezone() });
+      ? { available: false } : checkSchedule(schedule.value, { timezone });
     if (available || (senderId && this.#senderIsParent(senderId))) return;
     const code = schedule.unreadable ? 'SCHEDULE_UNREADABLE' : 'OUTSIDE_SCHEDULE';
     this.#logger.info?.('launch.service.refused', { contentId, code, senderKnown: Boolean(senderId) });
     throw Object.assign(schedule.unreadable
       ? new ValidationError('The play hours could not be read', { code })
-      : new ValidationError('Games are not available right now', { code, details: { nextWindow } }), { status: 403 });
+      : new ValidationError('Games are not available right now', { code, details: { nextWindow, opensAgain: opensAgain(nextWindow, { timezone }) } }), { status: 403 });
   }
 
   /** Logged once until it can be read again. A parser's message quotes the file, so it is left out. */

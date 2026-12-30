@@ -93,6 +93,23 @@ describe('the launch service, wired as app.mjs wires it', () => {
     expect(launched).not.toHaveBeenCalled();
   });
 
+  it('a game opened by hand follows the play hours, but not for a parent on a device of their own', async () => {
+    const { startCheck } = createLaunch(evaluated('createLaunch', values));
+    const page = express().use(deviceResolver(), (req, _res, next) => { if (req.get('x-signed-in')) req.user = { sub: req.get('x-signed-in') }; next(); },
+      (req, res) => startCheck(req, { contentId: 'arcade:gb/sample-game' }).then(() => res.send('yes'), error => res.status(error.status).json(error.code)));
+    const open = async (user, from) => (await request(page).get('/').set({ ...(user && { 'x-signed-in': user }), ...(from && { 'X-Dayside-Device': from }) })).status;
+    for (const [user, from] of [['adult-b', 'browser:abc'], ['adult-b', 'fleet:phone-a'], ['adult-b', 'fleet:laptop-a']]) expect([from, await open(user, from)]).toEqual([from, 200]);
+    for (const [user, from] of [[null, 'fleet:den-tv'], ['adult-b', 'fleet:den-tv'], ['adult-b', 'fleet:hall-tv'], ['adult-b', null], ['child-c', 'browser:abc'], [null, 'browser:abc']]) {
+      expect([user, from, await open(user, from)]).toEqual([user, from, 403]);
+    }
+    values.configService.reloadHouseholdAppConfig.mockReturnValue({});
+    expect(await open(null, 'fleet:den-tv')).toBe(200);
+  });
+
+  it('gives the emulator that check, once it is there', () => {
+    expect(argumentOf('createEmulatorRuntime')).toContain('startCheck: (req, start) => launch.startCheck(req, start),');
+  });
+
   it('takes the sender of an order the client ingress gave out', async () => {
     const order = values.launchOrders.mint({ deviceId: 'den-tv', contentId, senderId: 'adult-b' });
     expect((await intent({ device: 'den-tv', order })).status).toBe(200);
@@ -139,8 +156,7 @@ describe('what app.mjs gives the parts around it', () => {
   });
 
   it('mounts the routes', () => {
-    const whole = `createLaunch(${argumentOf('createLaunch')})`;
-    expect(app).toContain(`v1Routers.launch = ${whole}.router;`);
+    expect(app).toContain(`const launch = createLaunch(${argumentOf('createLaunch')});\n  v1Routers.launch = launch.router;`);
   });
 
   it('shares one set of orders, and the one session reader, with the client ingress', () => {

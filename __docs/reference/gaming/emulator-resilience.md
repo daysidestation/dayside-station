@@ -47,6 +47,7 @@ A web game page has three layers:
 | `followsScreenVolume` | `false` | `false`; `true` in the game app |
 | `startLevel` | 70 | 0: with no level saved the garage starts mute |
 | `unsavable` | `null`: such a game opens like any other; `'owner'` on `/games/play`, where a game kept for one person opens for them alone | `null`; `'anyone'` in the game app, where it is anyone's. Both say on the start card that nothing is kept. A signed-in person still plays it as themselves, and only saving is off |
+| `onStartRefused({ title, detail })` | null: the words show for a few seconds | null; the game app shows them, then closes |
 | `closing()` | null | null; the game app says why the game was closed, or null at a reload |
 | `sent()` | null | null; the game app gives the send it plays under (`sendId`, `start`, and `startedBy` for the start card) |
 | `leaveWhenKept` | `false`: exit waits for the server | `false`; `true` in the game app |
@@ -139,6 +140,9 @@ never shows the arcade grid.
   here, nobody plays and nothing is saved.
 - **Opening.** Library, player, the game file (asked for once, `core/gameFile.js`), saved progress (captures kept on the device are sent
   first), launch card if there is a choice, core, first frame.
+- **Outside the play hours.** A game that nobody sent does not open. The screen says when
+  games open again ([who may](./arcade-game-sessions.md#a-game-opened-by-hand-in-a-browser))
+  and closes after 8 seconds.
 - **Not starting.** The screen says why, in the words of
   `shared/contracts/media/gameStartFailures.mjs`, and reports the code to the play meter
   ([failed starts](./arcade-game-sessions.md)). A game that is not in the library, or a

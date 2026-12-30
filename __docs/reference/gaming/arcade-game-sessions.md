@@ -339,7 +339,7 @@ refusal wins, and nothing is prepared or launched after one:
 | --- | --- | --- |
 | 1 | Which device? | 400 `NO_TARGET_DEVICE` |
 | 2 | Supervision, when it is on: is this the kiosk's own device, and may it play? | 403 `KIOSK_TARGET_NOT_AUTHORIZED` or the supervision code |
-| 3 | Play hours | 403 `OUTSIDE_SCHEDULE`, `details.nextWindow`; or `SCHEDULE_UNREADABLE` |
+| 3 | Play hours | 403 `OUTSIDE_SCHEDULE`, `details.nextWindow` and `details.opensAgain` (the same in words); or `SCHEDULE_UNREADABLE` |
 | 4 | The launch gate | 403 `PLAY_TIME_NEEDED` or `NOT_ELIGIBLE`, `details.reasons` |
 
 An intent asked for without `device` comes from a page loaded before pages named
@@ -363,6 +363,30 @@ or whom the member list calls owner or parent, and who is no child or teen
 [who counts as a parent](../iam/README.md#starting-a-game-for-someone-else)).
 If the look-up fails the sender is bound, and is looked up again at the next start.
 
+#### A game opened by hand in a browser
+
+The web player asks before each start, `GET /api/v1/emulator/games/<system>/<game>/start`.
+The answer is `{ allowed: true }`, or `{ allowed: false, code, opensAgain }`, where
+`opensAgain` is the next opening in words ("today at 3:00 PM"). Only the play hours are
+asked (`LaunchService.authorizeOpened`): supervision guards the page's own app, and the
+launch gate is for consoles.
+
+| Who opens it, outside the hours | |
+| --- | --- |
+| Anyone at a TV, a panel or another shared screen, also when a parent is signed in there or unlocked it with a finger | Refused |
+| A parent, signed in on their own phone or computer | Allowed |
+| A child, or nobody signed in, on any device | Refused |
+| Any screen, for a game that was [sent to it](./emulator-progress.md#games-sent-to-a-screen) and not closed | Allowed: it was checked when it was sent |
+
+This covers every page that hosts `GamePlayer`: the game app on a screen
+(`/app/game/…`, or opened there by its id), `/games/play/…`, and the arcade in Fitness,
+which asks before it asks for a finger. A game that is running when the hours end goes on;
+its time is the meter's. After a reload it is a new start. Games earned by piano practice do not
+use this player and are not bound.
+
+The page asks and obeys, as a kiosk does for an intent. The game file itself is not
+refused outside the hours, so this holds back people, not programs.
+
 `arcade_session_policy.windows` in `games.yml` is a second, older set of hours, for
 RetroArch titles only and with its own form (`{days, from, to}`). It follows the same
 rule and the same timezone. **Use `schedule`.** Use `windows` only under
@@ -376,7 +400,7 @@ sender is unknown and is bound like a child.
 
 | The start comes from | The sender |
 | --- | --- |
-| A person's own phone or computer, signed in | The session's member |
+| A person's own phone or computer, signed in, also for a game opened there | The session's member |
 | A shared screen's own page | Unknown, whoever is signed in there: a session does not prove who is standing at the screen |
 | Admin, sent to a tablet | The member signed in on the socket the launch came on |
 

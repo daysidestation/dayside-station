@@ -66,7 +66,7 @@ async function emulator() {
   const station = { current: null }, sentGames = createSentGames();
   const screen = (...effects) => ({ kind: 'device', id: 'den', householdId: 'home', credentialId: 'den-credential', version: 1,
     grants: [{ action: 'room.view', scope: 'resource', effect: 'allow', resource: { type: 'app', id: 'emulator' } }, ...effects.map(id => ({ action: 'emulator.effect.write', scope: 'resource', effect: 'allow', resource: { type: 'effect', id } }))] });
-  const fixture = await routerFixture({ owner: '__app_modules/games/emulator', count: 51, owned: row => row.operation.split(' ')[1].startsWith(base),
+  const fixture = await routerFixture({ owner: '__app_modules/games/emulator', count: 53, owned: row => row.operation.split(' ')[1].startsWith(base),
     mount: app => {
       app.set('trust proxy', 'loopback');
       // The installed screen gate. Its activity seat paths belong to another owner, so they are not mounted here.
@@ -86,7 +86,7 @@ it('serves games and their files only to a member holding the catalog grant', as
   const { as, grant, valid, state, resources } = await emulator();
   const member = as('member');
   const files = [['/engine/cores/example.data', 'engine'], ['/rom' + game, 'example game'], ['/logo/gb', 'logo'], ['/art' + game + '/cover', 'cover'], ['/handheld/files/runner/player.apk', 'app'], ['/handheld/presentation/runner/file?path=overlay.png', 'overlay']];
-  const lists = [['/handheld', '/handheld'], ['/handheld/presentation/runner?w=1280&h=720', '/handheld/presentation/{runner}'], ['/input/report-decoders', '/input/report-decoders']];
+  const lists = [['/handheld', '/handheld'], ['/handheld/presentation/runner?w=1280&h=720', '/handheld/presentation/{runner}'], ['/input/report-decoders', '/input/report-decoders'], ['/games' + game + '/start', '/games/{system}/{gameId}/start']];
   const all = [...files, ...lists].map(([url]) => base + url);
   for (const url of all) {
     await as(null).get(url).expect(401);
@@ -378,6 +378,7 @@ it('tells a paired screen, wherever it is, which game was sent to it, whatever d
   expect(valid('get', base + '/library', answer).viewer).toEqual({ userId: null, screen: 'den', admitted: true, sent: { ...send, sendId: 'send-1' },
     names: { member: 'Player member', other: 'Player other' } });
   await ask('/save' + game + '?user=member').expect(204);
+  expect(valid('get', base + '/games/{system}/{gameId}/start', await ask('/games' + game + '/start').expect(200))).toEqual({ allowed: true });
   // Its saves say who sent the game. The save from before someone else sent it is the way back.
   const route = base + '/checkpoint/{system}/{gameId}', saves = '/checkpoint' + game + '?user=member';
   const save = async (startedBy, sessionId) => {

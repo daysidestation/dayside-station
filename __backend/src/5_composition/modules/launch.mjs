@@ -1,5 +1,5 @@
 import { personalOwner } from '#apps/auth/ownedDevice.mjs';
-import { createLaunchRouter } from '#api/v1/routers/launch.mjs';
+import { createLaunchRouter, createSenderOf } from '#api/v1/routers/launch.mjs';
 import { playedGameId } from '#shared/contracts/media/itemFormat.mjs';
 import { LaunchService } from '../../../../__capabilities/device-dispatch/server/application/LaunchService.mjs';
 
@@ -37,11 +37,15 @@ export function createLaunch({
     },
     logger: rootLogger.child({ module: 'launch-service' }),
   });
+  const ownerOfDevice = id => gamePlayers.memberForLogin(personalOwner(configService.getDeviceConfig(id)));
+  const senderOf = createSenderOf(ownerOfDevice);
   const router = createLaunchRouter({
     resolveAccessContext: parentalSupervision.enabled ? (req, metadata) => parentalSupervision.resolveContext(req, metadata) : null,
-    ownerOfDevice: id => gamePlayers.memberForLogin(personalOwner(configService.getDeviceConfig(id))),
+    ownerOfDevice,
     launchService,
     logger: rootLogger.child({ module: 'launch-api' }),
   });
-  return { launchService, router };
+  /** May the page behind this request open this game by hand? Rejects with the refusal. */
+  const startCheck = (req, { contentId }) => launchService.authorizeOpened({ contentId, senderId: senderOf(req) });
+  return { launchService, router, startCheck };
 }

@@ -9,6 +9,8 @@
       {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/art/:system/:gameId/:kind","variant":"","operationId":"emulator.art.system.gameId.kind.head"},
       {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/engine/*splat","variant":"","operationId":"emulator.engine.splat.get"},
       {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/engine/*splat","variant":"","operationId":"emulator.engine.splat.head"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/games/:system/:gameId/start","variant":"","operationId":"emulator.games.system.gameId.start.get"},
+      {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/games/:system/:gameId/start","variant":"","operationId":"emulator.games.system.gameId.start.head"},
       {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/handheld","variant":"","operationId":"emulator.handheld.get"},
       {"surfaceId":"http.emulator","channel":"http","operation":"HEAD /api/v1/emulator/handheld","variant":"","operationId":"emulator.handheld.head"},
       {"surfaceId":"http.emulator","channel":"http","operation":"GET /api/v1/emulator/handheld/files/:runner/:file","variant":"","operationId":"emulator.handheld.files.runner.file.get"},

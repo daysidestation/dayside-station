@@ -70,7 +70,7 @@ const standInCore = () => {
 };
 
 /** A screen (`office-tv`) with a game sent to it, played against the real save server code. */
-export async function screenGame(page, { sent = {}, game = {}, settings = { autosaveSeconds: 600 }, people = PEOPLE } = {}) {
+export async function screenGame(page, { sent = {}, game = {}, settings = { autosaveSeconds: 600 }, people = PEOPLE, start = { allowed: true } } = {}) {
   const sentGames = createSentGames();
   const send = (rest = {}) => sentGames.record({ sendId: randomUUID(), screenId: 'office-tv', system: 'gb', gameId: GAME.id, catalogId: CATALOG_ID,
     player: 'child-a', startedBy: 'adult-a', start: 'resume', ...rest });
@@ -105,6 +105,7 @@ export async function screenGame(page, { sent = {}, game = {}, settings = { auto
     if (path.includes('/emulator/engine/')) return route.fulfill({ contentType: 'application/octet-stream', body: 'core' });
     if (path.includes('/emulator/rom/')) return route.fulfill({ contentType: 'application/octet-stream', body: 'rom' });
     if (path.endsWith('/cover') || path.includes('/img/users/')) return route.fulfill({ contentType: 'image/svg+xml', body: COVER });
+    if (/\/emulator\/games\/.+\/start$/.test(path)) return route.fulfill({ json: start });
     if (path.endsWith('/emulator/library') || path.includes('/emulator/checkpoint/')) {
       const answer = await server.fetchImpl(path + url.search, { method: request.method(), ...(request.postData() ? { body: request.postData() } : {}) });
       if (request.method() !== 'GET') saves.push({ path, status: answer.status, body: request.postDataJSON() });

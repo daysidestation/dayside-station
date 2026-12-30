@@ -223,6 +223,21 @@ describe('LaunchService', () => {
         .rejects.toMatchObject({ code: 'OUTSIDE_SCHEDULE', status: 403, details: { nextWindow: { day: 'monday', start: '15:00' } } });
     });
 
+    it('says in words when games open again', async () => {
+      await expect(build({ loadSchedule: () => closed, householdTimezone: () => 'UTC' }).authorizeStart({ contentId, deviceId: 'den-tv' }))
+        .rejects.toMatchObject({ details: { opensAgain: expect.stringMatching(/^(today|tomorrow|on Monday) at 3:00 PM$/) } });
+    });
+
+    it('a game opened on a page is asked about the play hours alone', async () => {
+      const launchGate = vi.fn(async () => ({ allowed: false })), authorize = vi.fn();
+      const service = build({ loadSchedule: () => closed, launchGate, supervision: { authorize }, isParent: id => id === 'adult-a' });
+      await expect(service.authorizeOpened({ contentId: 'arcade:gb/sample-game' })).rejects.toMatchObject({ code: 'OUTSIDE_SCHEDULE', status: 403 });
+      await expect(service.authorizeOpened({ contentId: 'arcade:gb/sample-game', senderId: 'child-a' })).rejects.toMatchObject({ code: 'OUTSIDE_SCHEDULE' });
+      await expect(service.authorizeOpened({ contentId: 'arcade:gb/sample-game', senderId: 'adult-a' })).resolves.toBeUndefined();
+      expect(launchGate).not.toHaveBeenCalled();
+      expect(authorize).not.toHaveBeenCalled();
+    });
+
     it('reads the schedule in the household\'s timezone', async () => {
       await expect(build({ loadSchedule: () => closed, householdTimezone: () => 'Africa/Nairobi' })
         .authorizeStart({ contentId, deviceId: 'den-tv' })).resolves.toBeUndefined();

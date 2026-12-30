@@ -11,6 +11,21 @@ import express from 'express';
 import { splatPath } from '#api/utils/wildcard.mjs';
 
 /**
+ * Who asks: the session's member, never a field of the request, and only on a device of their own. A session on
+ * a shared screen does not prove who is standing there, nor does one on a page that does not say where it runs.
+ * Any id without `fleet:` counts as the person's own: it is a browser no household screen has claimed. A shared
+ * computer, or a household screen on a page that does not name it, is taken for one too.
+ * @param {(deviceId: string) => string|null} ownerOfDevice  the member the device belongs to, or null for a shared one
+ * @returns {(req: object) => string|null}
+ */
+export const createSenderOf = (ownerOfDevice) => (req) => {
+  const user = req.user?.sub;
+  if (!user || req.deviceIdSource !== 'header') return null;
+  const [kind, id] = [req.deviceId.slice(0, 6), req.deviceId.slice(6)];
+  return kind !== 'fleet:' || ownerOfDevice(id) === user ? user : null;
+};
+
+/**
  * Create launch API router
  *
  * @param {Object} config
@@ -24,18 +39,7 @@ export function createLaunchRouter(config) {
   const router = express.Router();
   const isTheirs = (user, deviceId) => ownerOfDevice(deviceId) === user;
 
-  /**
-   * Who asks: the session's member, never a field of the request, and only on a device of their own. A session on
-   * a shared screen does not prove who is standing there, nor does one on a page that does not say where it runs.
-   * Any id without `fleet:` counts as the person's own: it is a browser no household screen has claimed. A shared
-   * computer, or a household screen on a page that does not name it, is taken for one too.
-   */
-  function senderOf(req) {
-    const user = req.user?.sub;
-    if (!user || req.deviceIdSource !== 'header') return null;
-    const [kind, id] = [req.deviceId.slice(0, 6), req.deviceId.slice(6)];
-    return kind !== 'fleet:' || isTheirs(user, id) ? user : null;
-  }
+  const senderOf = createSenderOf(ownerOfDevice);
 
   /**
    * POST / - Launch content on a target device

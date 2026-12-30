@@ -49,6 +49,8 @@
  *   admission.admit(game, { settings }) may resolve { matched, perLaunch, notice }:
  *                  perLaunch = admit every launch (never unlock the arcade);
  *                  notice = what to tell the player when refused
+ *   onStartRefused ({ title, detail }) -> void: the server does not let this page start the game now (play hours);
+ *                  null = GamePlayer shows the words itself for a few seconds
  *   onPlayState    (state: 'playing'|'paused') -> void, on every console change
  *   onLaunchEnded  (reason: 'ended'|'expired'|'unmounted') -> void
  *   onStopRequest  (stop(reason, message)) -> unsubscribe; the host calls stop
@@ -168,6 +170,7 @@ export function standaloneGameHost(overrides = {}) {
     unsavable: o.unsavable ?? null,
     renderPrompt: o.renderPrompt ?? null,
     chrome: { ...defaultChrome(), ...(o.chrome || {}) },
+    onStartRefused: o.onStartRefused ?? null,
     onPlayState: o.onPlayState ?? null,
     onLaunchEnded: o.onLaunchEnded ?? null,
     onStopRequest: o.onStopRequest ?? null,

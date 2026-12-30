@@ -33,8 +33,8 @@ const library = (viewer = {}, game = {}) => ({
   viewer: { userId: null, screen: 'office-tv', admitted: true, sent, ...viewer },
 });
 
-function open(answer = library(), game = 'gb/sample-game-usa') {
-  api.mockImplementation((path) => (path === 'api/v1/emulator/library' ? Promise.resolve(answer) : Promise.resolve({})));
+function open(answer = library(), game = 'gb/sample-game-usa', start = { allowed: true }) {
+  api.mockImplementation((path) => Promise.resolve(path === 'api/v1/emulator/library' ? answer : path.endsWith('/start') ? start : {}));
   if (answer instanceof Error) api.mockRejectedValue(answer);
   const closed = vi.fn();
   const scope = createScope(closed);
@@ -96,6 +96,16 @@ describe('ScreenGame', () => {
     const reports = () => api.mock.calls.filter(([path]) => path.endsWith('/observations')).map(([, body]) => body);
     await waitFor(() => expect(reports()).toHaveLength(1));
     expect(reports()[0]).toMatchObject({ deviceId: 'office-tv', observation: { loaded: false, failure: { code }, content: { contentId: `arcade:${game}` } } });
+  });
+
+  it('says when games open again, closes, and reports no failed start, outside the play hours', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { closed } = open(library({ sent: null }), 'gb/sample-game-usa', { allowed: false, code: 'OUTSIDE_SCHEDULE', opensAgain: 'today at 3:00 PM' });
+    expect((await screen.findByRole('alert')).textContent).toContain('They open again today at 3:00 PM.');
+    expect(screen.queryByTestId('console')).toBeNull();
+    expect(api.mock.calls.some(([path]) => path.endsWith('/observations'))).toBe(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(MESSAGE_MS); });
+    expect(closed).toHaveBeenCalledTimes(1);
   });
 
   it('opens a game that belongs to the player it was sent for', async () => {

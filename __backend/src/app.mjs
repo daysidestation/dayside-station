@@ -2792,6 +2792,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     personName: id => personDisplayName(configService.getUserProfile(id), id),
     deviceName: id => mediaHouse.screenRegistry.givenNameOf(id, householdId),
     fromHome, isPairedScreen: admittedStationRequest,
+    // Asked for each start, so after `launch` below exists.
+    startCheck: (req, start) => launch.startCheck(req, start),
   });
   v1Routers.emulator = emulatorRuntime.router;
 
@@ -6338,12 +6340,13 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     }
   }
 
-  v1Routers.launch = createLaunch({
+  const launch = createLaunch({
     householdId, configService, rootLogger, prepareLaunch, parentalSupervision, gamePlayers, launchOrders,
     contentCatalog: contentServices.contentCatalog,
     deviceLauncher: adbLauncher,
     arcade: arcadeGameSessionTracking,
-  }).router;
+  });
+  v1Routers.launch = launch.router;
 
   const syncService = new SyncService({
     logger: rootLogger.child({ module: 'sync-service' })
