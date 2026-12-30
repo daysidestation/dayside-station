@@ -1250,10 +1250,11 @@ large. The list is never taller than the room beside its control: a longer one
 scrolls. The current
 choice carries a ✓. **This browser** (or **This phone**) is always the row after the screens, one
 press away. A one-off list starts with **Always play here**: ticked before the pick, the pick
-becomes the header's choice too; left alone, it is for this play only. While a device is chosen the list
-also has **Stop always playing on Office TV**, which ends that choice and plays nothing. Several devices are
+becomes the header's choice too; left alone, it is for this play only. Several devices are
 only ever for one play, and the row says so while the tick is on. A one-off list ends with a quieter **Choose several screens…**,
 which opens the several-screen picker (`cast/DispatchTargetPicker.jsx`).
+While a device is chosen its last line is **Don’t always play on Office TV**, which ends that choice and
+plays nothing. The list opens on the current device, or on the first one, never on that line.
 Opening the list only reads the fleet store: nothing is woken, powered or
 contacted. Logged as `dest.list-opened {current, screens, via, oneOff}` and,
 for every change of destination picked from any list, once,

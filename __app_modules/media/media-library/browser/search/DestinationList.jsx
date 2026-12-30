@@ -342,11 +342,6 @@ export function DestinationMenu({
             Always play here
           </Menu.Item>
         )}
-        {oneOff && setLasting && lastingIds.length > 0 && (
-          <Menu.Item data-testid={`${testId}-stop-always`} className="media-dest-list-always" leftSection={<IconX size={18} stroke={1.6} aria-hidden />} onClick={stopAlways}>
-            {`Stop always playing on ${lastingName}`}
-          </Menu.Item>
-        )}
         {devices.length === 0 && (fleet?.loading || fleet?.error) && (
           <DataSlot name="the devices" outcome={dataOutcome({ loading: fleet.loading && !fleet.unread?.list, error: fleet.error || fleet.unread?.list })}
             placeholder={DestinationRowsShape} onRetry={fleet.retryList ?? fleet.refresh} />
@@ -402,6 +397,12 @@ export function DestinationMenu({
             }}
           >
             {always ? 'Choose several screens, just this once…' : 'Choose several screens…'}
+          </Menu.Item>
+        )}
+        {/* Last: a list that opens on its first device must never open on this. */}
+        {oneOff && setLasting && lastingIds.length > 0 && (
+          <Menu.Item data-testid={`${testId}-stop-always`} className="media-dest-list-always" leftSection={<IconX size={18} stroke={1.6} aria-hidden />} onClick={stopAlways}>
+            {`Don’t always play on ${lastingName}`}
           </Menu.Item>
         )}
       </Menu.Dropdown>
