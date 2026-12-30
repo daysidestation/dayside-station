@@ -180,10 +180,22 @@ test('rejects shared response branches and samples without an explicit owner', (
   expect(() => project(rows, [read])).toThrow(/response ownership/i);
 });
 
-test('rejects a prose link to a different excluded operation', () => {
+test.each([
+  'Inspect [details](/docs/http/internal.audit/)',
+  'See\ninternal.audit',
+  'See\tinternal%2Eaudit',
+])('rejects an excluded operation reference in %j', summary => {
   const rows = fixture();
   rows.push({ ...rows[1], id: 'internal.audit', operationId: 'internal.audit', variant: '', operation: 'GET /audit' });
-  rows[0].documentation.summary = 'Inspect [details](/docs/http/internal.audit/)';
+  rows[0].documentation.summary = summary;
+  expect(() => project(rows, [read])).toThrow(/excluded operation/i);
+});
+
+test('rejects an excluded operation in a multiline response example key', () => {
+  const rows = fixture();
+  rows.push({ ...rows[1], id: 'internal.audit', operationId: 'internal.audit', variant: '', operation: 'GET /audit' });
+  const examples = response(rows[0]).examples;
+  examples['See\ninternal.audit'] = examples.list;
   expect(() => project(rows, [read])).toThrow(/excluded operation/i);
 });
 

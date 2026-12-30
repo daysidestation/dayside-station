@@ -201,6 +201,20 @@ function publicRow(row, selected, validator) {
   return structuredClone({ ...result, id: row.id, owner: row.owner });
 }
 
+// Inspect keys and values before JSON escaping can join a newline or tab
+// escape to the beginning of an otherwise complete operation ID.
+function* publicStrings(value) {
+  if (typeof value === 'string') yield value;
+  else if (Array.isArray(value)) {
+    for (const item of value) yield* publicStrings(item);
+  } else if (value && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      yield key;
+      yield* publicStrings(item);
+    }
+  }
+}
+
 export function project(rows, ids) {
   check(Array.isArray(rows) && Array.isArray(ids));
   const selected = new Set(ids);
@@ -217,10 +231,13 @@ export function project(rows, ids) {
       'Sensitive public content');
     // Match complete operation IDs in prose and links, including URL
     // escapes. Do not treat a common prefix as an operation reference.
-    const decoded = json.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-    for (const [token] of decoded.matchAll(/[A-Za-z0-9][A-Za-z0-9_.~-]*/g)) {
-      const reference = token.replace(/\.+$/, '');
-      check(!index.has(reference) || selected.has(reference), 'Excluded operation reference');
+    const strings = Array.from(publicStrings(result), text =>
+      text.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))));
+    for (const text of strings) {
+      for (const [token] of text.matchAll(/[A-Za-z0-9][A-Za-z0-9_.~-]*/g)) {
+        const reference = token.replace(/\.+$/, '');
+        check(!index.has(reference) || selected.has(reference), 'Excluded operation reference');
+      }
     }
     for (const sibling of rows) {
       if (sibling.operationId !== row.operationId || sibling.id === id) continue;
@@ -231,8 +248,8 @@ export function project(rows, ids) {
       for (const name of [sibling.variant, sibling.selector.value]) {
         check(typeof name === 'string' && name.length);
         const literal = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        check(!new RegExp('(?<![a-z0-9])' + literal + '(?![a-z0-9])', 'i').test(json),
-          'Excluded variant reference');
+        const pattern = new RegExp('(?<![a-z0-9])' + literal + '(?![a-z0-9])', 'i');
+        check(!strings.some(text => pattern.test(text)), 'Excluded variant reference');
       }
     }
     return result;
