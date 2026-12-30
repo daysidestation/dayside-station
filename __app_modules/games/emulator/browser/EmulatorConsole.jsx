@@ -182,7 +182,7 @@ export function EmulatorConsole({
   // subtle and host-agnostic; a host can disable it.
   showInputActivity = true,
   onArcadeGameSessionStateChange = null,
-  // Called when there is something to look at: the start card, or the first picture.
+  // Called when there is something to look at: the start card, the recovery question, or the first picture.
   onArcadeGameOpened = null,
 }) {
   const fns = useMemo(() => ({ ...DEFAULT_FACTORIES, ...(factories || {}) }), [factories]);
@@ -331,7 +331,7 @@ export function EmulatorConsole({
     ? 'playing'
     : 'paused';
   // Before the state below: a game is open before it plays.
-  const opened = !!launchChoice || playReady;
+  const opened = !!launchChoice || !!recoveryCopies || playReady;
   useEffect(() => {
     if (opened) onArcadeGameOpened?.();
   }, [opened, onArcadeGameOpened]);

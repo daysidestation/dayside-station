@@ -484,6 +484,7 @@ describe('a screen with a game waiting on its card', () => {
     house = {
       tracking,
       busy: () => devices.busyWith('den-tv'),
+      heard: () => { const last = liveness.getLastSnapshot('den-tv'); return { online: last.online, state: last.snapshot.state }; },
       report: (over = {}) => tracking.recordObservation.execute({ deviceId: 'den-tv', surface: 'browser-emulator', observation: {
         state: 'paused', loaded: true, opened: true, loadId: 'load-1', observedAt: new Date().toISOString(), content: game, ...over,
       } }),
@@ -525,11 +526,11 @@ describe('a screen with a game waiting on its card', () => {
     expect(house.busy()).toBeNull();
     // The offline notice repeats the last snapshot; it must not hold back a screen that is there again.
     house.idleBeat();
-    expect(house.busy()).toBeNull();
+    expect(house.heard()).toEqual({ online: true, state: 'idle' });
     await house.report();
     vi.advanceTimersByTime(30_000); // past the "not heard lately" notice, which repeats it too
     house.idleBeat();
-    expect(house.busy()).toBeNull();
+    expect(house.heard()).toEqual({ online: true, state: 'idle' });
   });
 
   it('is busy again when it lost its connection with the card up and came back', async () => {

@@ -288,6 +288,16 @@ describe('launch card: the player chooses their save or where they stopped', () 
     await act(async () => { frame.resolve(true); });
     await waitFor(() => expect(calls).toEqual(['paused', 'opened', 'playing']));
   });
+  it('says the game is open when it asks which recovery copy to use, before any card or picture', async () => {
+    const onArcadeGameOpened = vi.fn();
+    const view = setup({ props: { onArcadeGameOpened },
+      protectedClient: { ...client, getCheckpoint: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE', error: 'Offline' }) } });
+    const review = await view.findByRole('button', { name: 'Review recovery copies' });
+    expect(onArcadeGameOpened).not.toHaveBeenCalled();
+    fireEvent.click(review); await view.findByRole('dialog', { name: 'Recover progress' });
+    await waitFor(() => expect(onArcadeGameOpened).toHaveBeenCalled());
+    expect(view.engines[0].boot).not.toHaveBeenCalled();
+  });
   it('never says a game that drew nothing is open', async () => {
     const onArcadeGameOpened = vi.fn();
     const view = setup({ firstFrame: async () => false, props: { onArcadeGameOpened } });

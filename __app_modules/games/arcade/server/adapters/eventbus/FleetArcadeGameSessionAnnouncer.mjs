@@ -4,6 +4,9 @@ import { createEmptyQueueSnapshot } from '#shared/contracts/media/shapes.mjs';
 import { staysHere } from '#shared/contracts/device-activity/moving.mjs';
 import { buildDeviceStateBroadcast } from '#shared/contracts/media/envelopes.mjs';
 
+/** After this long without a report the screen reads as offline (DeviceLivenessService), so its page is gone. */
+const PAGE_GONE_MS = 45_000;
+
 /**
  * Projects play sessions into the Fleet's device-state shape.
  *
@@ -68,9 +71,10 @@ export class FleetArcadeGameSessionAnnouncer extends IArcadeGameSessionAnnouncer
    */
   #showUnplayed({deviceId, observation}, session) {
     const {loaded, opened, loadId, observedAt, content} = observation;
-    const held = this.#unplayed.get(deviceId);
     if (session) { this.#unplayed.delete(deviceId); return; }
     const at = Date.parse(observedAt);
+    if (at - this.#unplayed.get(deviceId)?.at >= PAGE_GONE_MS) this.#unplayed.delete(deviceId);
+    const held = this.#unplayed.get(deviceId);
     if (held && held.at > at) return;
     const same = held?.loadId === loadId;
     if (loaded === true && opened === true && content?.contentId) {

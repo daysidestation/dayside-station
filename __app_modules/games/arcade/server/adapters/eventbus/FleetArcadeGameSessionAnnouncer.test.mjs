@@ -139,6 +139,16 @@ describe('a game open on a screen that nobody has played yet', () => {
     expect(states()).toEqual(['paused', 'idle']);
   });
 
+  it('is forgotten once its page has been gone past the offline limit: a later load says nothing about it', () => {
+    const info = [];
+    const a = new FleetArcadeGameSessionAnnouncer({ eventBus: bus, logger: { info: (event) => info.push(event), warn() {} } });
+    a.observed(...beat(0));
+    a.observed(...beat(45, { loadId: 'load-2', opened: false }));
+    a.observed(...beat(46, { loadId: 'load-1', loaded: false }));
+    expect(states()).toEqual(['paused']);
+    expect(info).toEqual(['arcade.game.opened']);
+  });
+
   it('ignores a late report of an earlier moment or an earlier game', () => {
     const a = announcer();
     a.observed(...beat(10, { loadId: 'load-2' }));
