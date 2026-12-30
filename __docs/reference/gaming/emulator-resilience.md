@@ -176,6 +176,8 @@ never shows the arcade grid.
   last resort, a socket that stays down) waits up to 5 seconds for the running game to save. A
   reload from outside, by the browser or a kiosk's watchdog, cannot wait: up to 15 seconds of
   play can be lost. Either way the same game opens again, also outside the play hours.
+- **What was on before.** A film that the game replaced is forgotten the moment it leaves the
+  screen (`ScreenSessionControlsHost`), so a page that dies in play does not bring it back.
 - **Time up.** When the play budget is spent the game saves and the app closes by itself.
   If the save is refused, the game stays, stopped, with its message.
 - **Keys.** Escape on a keyboard opens and closes the game menu. Back on a remote
@@ -186,13 +188,25 @@ never shows the arcade grid.
 
 `gameRuntimes()` (`browser/runtimes.mjs`, its own entry so that asking does not load the player) answers what
 this screen can run, such as `['gb:web', 'gbc:web']`: every system of the library when
-the browser has WebGL and WebAssembly, else `[]`. A failed library read answers `[]`
-and is tried again at the next call. `ScreenSessionPublishers` asks once, on a screen that
-takes commands, and the screen then says it in the `games` words of its
+the browser has WebGL and WebAssembly, else `[]`. A failed library read answers `null`: not
+known yet. `ScreenSessionPublishers` asks on a screen that takes commands. After `null` it asks
+again after 5 seconds, then after twice as long each time up to 5 minutes, and at once when the
+connection to the server comes back. The screen says the answer in the `games` words of its
 [capabilities](../media/media-app-technical.md#receiver-capabilities-remote-control-protocol-step-3).
 
 Test: `tests/isolated/e2e/browser-platform/screen-game.runtime.test.mjs`, with a
 stand-in core against the real save server code.
+
+### Putting it into service, and undoing it
+
+- **Reload every screen once.** A page that was open before the new build does not say which
+  games it can run, so the Library does not offer that screen for games until it has reloaded.
+- **Play hours reach further.** They now also bind web games that somebody opens by hand on a
+  screen or in a browser ([who may](./arcade-game-sessions.md#a-game-opened-by-hand-in-a-browser)).
+  The garage arcade is not asked and keeps its own start card.
+- **Phone apps from before this build** show the reason of a refused game, because the answer
+  carries it in `message` too ([before a game starts](./arcade-game-sessions.md#before-a-game-starts)).
+- **Undo.** Deploy the previous build and reload the screens.
 
 ## The settle barrier
 

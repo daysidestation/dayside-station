@@ -104,7 +104,11 @@ export function mountDeviceLoad(router, { dispatchService, sessionService, sende
     else if (result.failedStep === 'prewarm' && result.permanent === true) {
       status = 422; extra = { code: ERROR_CODES.CONTENT_NOT_FOUND };
     }
-    else if (result.failedStep === 'load') status = refusalStatus(result.code);
+    else if (result.failedStep === 'load') {
+      status = refusalStatus(result.code);
+      // The words of a rule for games once more, where an app from before these rules looks for them (ScreenPlayer.sentence).
+      if ((status === 400 || status === 409) && nonEmpty(result.error)) extra = { message: result.error };
+    }
     return res.status(status).json(extra ? { ...result, ...extra } : result);
   }));
 

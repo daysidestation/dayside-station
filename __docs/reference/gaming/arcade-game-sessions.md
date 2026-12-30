@@ -376,6 +376,10 @@ or whom the member list calls owner or parent, and who is no child or teen
 [who counts as a parent](../iam/README.md#starting-a-game-for-someone-else)).
 If the look-up fails the sender is bound, and is looked up again at the next start.
 
+When a rule for games refuses a send (400 or 409 from `GET /device/:deviceId/load`), the
+reason is in `error` and once more in `message`. Phone apps from before these rules read only
+`message`, and without it say that the screen is off.
+
 #### A game opened by hand in a browser
 
 The web player asks before each start, `GET /api/v1/emulator/games/<system>/<game>/start`.

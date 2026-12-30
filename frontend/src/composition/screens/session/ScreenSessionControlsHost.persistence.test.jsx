@@ -149,6 +149,20 @@ describe('B3 — a stopped, moved or already-offered session is never resurrecte
     expect(restores).toHaveLength(0);
   });
 
+  it('what has left the screen is forgotten at once, and what starts next is kept at once', async () => {
+    const source = makeSource(idle);
+    mount(source);
+    await pastRestore();
+    await act(async () => { vi.advanceTimersByTime(2_100); });
+    act(() => source.set(playing));
+    expect(loadPersistedSession('tv')?.snapshot).toBeTruthy();
+    // Within the 2 seconds in which a session is written only once: the page may die right here.
+    act(() => source.set(idle));
+    expect(loadPersistedSession('tv')).toBeNull();
+    act(() => source.set(playing));
+    expect(loadPersistedSession('tv')?.snapshot).toBeTruthy();
+  });
+
   it('a restored session that was never resumed is not offered again on the next reload', async () => {
     savePersistedSession('tv', { ...playing, state: 'paused' }, { addOnly: false }, { now: Date.now() - 60_000 });
     const originalSavedAt = loadPersistedSession('tv').savedAt;

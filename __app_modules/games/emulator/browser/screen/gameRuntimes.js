@@ -16,7 +16,7 @@ function browserRunsGames() {
   } catch { return false; }
 }
 
-/** @returns {() => Promise<string[]>} */
+/** @returns {() => Promise<string[]|null>}  null = the library could not be read, so nobody knows yet */
 export function createGameRuntimes({ read = () => DaysideAPI('api/v1/emulator/library'), canRun = browserRunsGames } = {}) {
   let answer = null;
   return () => {
@@ -28,7 +28,7 @@ export function createGameRuntimes({ read = () => DaysideAPI('api/v1/emulator/li
       // Not kept: the next question reads again.
       answer = null;
       getLogger().child({ component: 'screen-game' }).warn('screen-game.runtimes-failed', { error: error.message });
-      return [];
+      return null;
     });
     return answer;
   };

@@ -2,7 +2,9 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 
-vi.mock('../../services/WebSocketService.js', () => ({ wsService: { send: vi.fn() } }));
+const link = vi.hoisted(() => ({ listeners: new Set(), say(connected) { for (const listener of link.listeners) listener({ connected }); } }));
+vi.mock('../../services/WebSocketService.js', () => ({ wsService: { send: vi.fn(),
+  onStatusChange: (listener) => { link.listeners.add(listener); listener({ connected: true }); return () => link.listeners.delete(listener); } } }));
 const gameRuntimes = vi.fn();
 const sendKeptSaves = vi.fn();
 vi.mock('../../../../__app_modules/games/emulator/browser/runtimes.mjs', () => ({ gameRuntimes: () => gameRuntimes(), sendKeptSaves: () => sendKeptSaves() }));
@@ -55,6 +57,66 @@ describe('the games a screen says it runs', () => {
     render(<ScreenSessionPublishers wsConfig={wsConfig} />);
     await settled();
     expect(beats()).toHaveLength(1);
+  });
+
+  describe('when the library could not be read', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+    const pass = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    const games = () => beats().at(-1).capabilities.games;
+
+    it('asks again, each time after a longer pause, until it knows', async () => {
+      gameRuntimes.mockResolvedValue(null);
+      render(<ScreenSessionPublishers wsConfig={wsConfig} />);
+      await pass(100);
+      expect(gameRuntimes).toHaveBeenCalledTimes(1);
+      await pass(5_000);
+      expect(gameRuntimes).toHaveBeenCalledTimes(2);
+      await pass(5_000);
+      expect(gameRuntimes).toHaveBeenCalledTimes(2);
+      gameRuntimes.mockResolvedValue(['gb:web']);
+      await pass(5_000);
+      expect(gameRuntimes).toHaveBeenCalledTimes(3);
+      expect(games()).toEqual(['gb:web']);
+      await pass(3_600_000);
+      expect(gameRuntimes).toHaveBeenCalledTimes(3);
+      expect(sendKeptSaves).toHaveBeenCalledTimes(1);
+    });
+
+    it('never waits longer than five minutes', async () => {
+      gameRuntimes.mockResolvedValue(null);
+      render(<ScreenSessionPublishers wsConfig={wsConfig} />);
+      await pass(3_600_000);
+      const before = gameRuntimes.mock.calls.length;
+      await pass(300_000);
+      expect(gameRuntimes).toHaveBeenCalledTimes(before + 1);
+    });
+
+    it('asks at once when the connection comes back, and not when it only goes', async () => {
+      gameRuntimes.mockResolvedValue(null);
+      render(<ScreenSessionPublishers wsConfig={wsConfig} />);
+      await pass(100);
+      link.say(false);
+      await pass(100);
+      expect(gameRuntimes).toHaveBeenCalledTimes(1);
+      gameRuntimes.mockResolvedValue(['gb:web']);
+      link.say(true);
+      await pass(100);
+      expect(games()).toEqual(['gb:web']);
+      link.say(false); link.say(true);
+      await pass(3_600_000);
+      expect(gameRuntimes).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops with its page', async () => {
+      gameRuntimes.mockResolvedValue(null);
+      const view = render(<ScreenSessionPublishers wsConfig={wsConfig} />);
+      await pass(100);
+      view.unmount();
+      await pass(3_600_000);
+      expect(gameRuntimes).toHaveBeenCalledTimes(1);
+      expect(link.listeners.size).toBe(0);
+    });
   });
 
   it('asks nothing on a screen that takes no commands', async () => {

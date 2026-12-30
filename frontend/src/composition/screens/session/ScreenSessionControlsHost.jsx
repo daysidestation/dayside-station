@@ -17,7 +17,7 @@ import { setNaturalEndPolicy } from "../../../../../__capabilities/playback/brow
 import { getScreenItemActions } from '../actions/screenItemActions.js';
 import { createContinuationResolver, createNextEpisodeResolver } from "../../../../../__capabilities/screen-host/browser/session.mjs";
 import {
-  loadPersistedSession, savePersistedSession, updatePersistedSpot, clearPersistedSession, POWER_RESTORE_DELAY_MS,
+  loadPersistedSession, restorableSnapshot, savePersistedSession, updatePersistedSpot, clearPersistedSession, POWER_RESTORE_DELAY_MS,
 } from "../../../../../__capabilities/screen-host/browser/session.mjs";
 import { parseAutoplayParams, AUTOPLAY_ACTIONS } from '../../../lib/parseAutoplayParams.js';
 import getLogger from '../../../lib/logging/Logger.js';
@@ -195,12 +195,17 @@ export function ScreenSessionControlsHost({ controls, source, stationBinding }) 
       }
       const outcome = savePersistedSession(ownerId, snapshot, controls.persistable(), restoredMark
         ? { restored: true, savedAt: restoredMark.savedAt } : {});
+      if (outcome === 'cleared') lastWrite = 0; // what starts next is kept at once
       if (outcome === 'cleared') logger().debug('persistence.cleared', { ownerId, state: snapshot?.state ?? null });
     };
     const persist = () => {
       if (!restoredRef.current) return; // never overwrite the record before it was offered back
       const now = Date.now();
-      if (now - lastWrite >= PERSIST_THROTTLE_MS) writeFull();
+      // What has left the screen is forgotten without waiting: a page that dies in between
+      // would bring a film back over the game that replaced it.
+      const over = !restorableSnapshot(source.getBareSnapshot?.());
+      if (over && pending) clearTimeout(pending);
+      if (over || now - lastWrite >= PERSIST_THROTTLE_MS) writeFull();
       else if (!pending) pending = setTimeout(writeFull, PERSIST_THROTTLE_MS - (now - lastWrite));
     };
     const onChange = () => {

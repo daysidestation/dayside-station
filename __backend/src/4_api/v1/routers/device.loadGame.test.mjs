@@ -67,5 +67,7 @@ describe('GET /api/v1/device/:id/load: a game', () => {
     const response = await load(GAME);
     expect(response.status).toBe(status);
     expect(response.body).toMatchObject({ ok: false, code, error: 'the words' });
+    // An app installed before games could be sent shows a refusal's `message`, and reads any other 409 as "is off".
+    expect(response.body.message).toBe(status === 422 ? undefined : 'the words');
   });
 });

@@ -28,17 +28,17 @@ describe('gameRuntimes', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
-  it('names none after a failed read, and tries again the next time', async () => {
+  it('says that it does not know after a failed read, and tries again the next time', async () => {
     const read = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue(library);
     const runtimes = createGameRuntimes({ read, canRun: () => true });
-    expect(await runtimes()).toEqual([]);
+    expect(await runtimes()).toBeNull();
     expect(await runtimes()).toEqual(['gb:web', 'gbc:web']);
   });
 
   it('an answer that is no library is a failed read too', async () => {
     const read = vi.fn().mockResolvedValueOnce({ error: 'no' }).mockResolvedValue(library);
     const runtimes = createGameRuntimes({ read, canRun: () => true });
-    expect(await runtimes()).toEqual([]);
+    expect(await runtimes()).toBeNull();
     expect(await runtimes()).toHaveLength(2);
   });
 });
