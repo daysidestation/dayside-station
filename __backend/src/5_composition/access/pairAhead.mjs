@@ -2,6 +2,7 @@ import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapt
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { AuthorizationError } from '#apps/common/errors/SemanticErrors.mjs';
 import { expandRolesToApps } from '#api/middleware/permissionGate.mjs';
+import { bindMeetingAccess } from '#api/v1/routers/device.mjs';
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 
 const COOKIE = '__Host-dayside_station=';
@@ -12,9 +13,14 @@ const COOKIE = '__Host-dayside_station=';
  * may say what is happening on it, or read what another named one says. A signed-in
  * administrator reads the same screens, one or all of them, and never reports. For the rest
  * today's checks still decide, and warning mode reads it to say what the screen would lose.
+ *
+ * Until the rules are enforced nobody at home is refused for who they are. This is the one place that says who is at
+ * home (`req.openAtHome`): a caller on the house network, or a page whose own paired key proves it. A route asks this
+ * and has no such check of its own. __docs/reference/iam/warning-mode.md
  * __docs/reference/iam/shared-screens.md
  */
-export function createPairAhead({ dataService, householdId, clock, logger, roles = {}, sealWith = null }) {
+export function createPairAhead({ dataService, householdId, clock, logger, roles = {}, sealWith = null,
+  fromHome = () => false, isDeclaredScreen = () => false }) {
   const approved = new WeakSet();
   const registry = new ServiceCredentialRegistry({
     repository: new YamlServiceCredentialStore({ dataService, householdIds: () => [householdId], logger }),
@@ -39,6 +45,24 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
     return req.deviceIdSource === 'header' && req.deviceId !== 'fleet:' + screen.id ? null : screen;
   }
 
+  const crossSite = req => ['cross-site', 'same-site'].includes(req.get('Sec-Fetch-Site'));
+
+  /** A caller on the house network, or a page that a paired screen's key proves whichever way it came in. */
+  async function openAtHome(req) {
+    if (req.householdId !== householdId || crossSite(req)) return false;
+    return fromHome(req) || Boolean(await pagesScreen(req));
+  }
+
+  /** The screen a page says it is, when it is at home and the household has one of that name. It has every area. */
+  function namedScreen(req) {
+    if (!req.openAtHome || req.deviceIdSource !== 'header' || !req.deviceId?.startsWith('fleet:')) return null;
+    const id = req.deviceId.slice('fleet:'.length);
+    return isDeclaredScreen(id, householdId) === true ? { kind: 'device', id, householdId, named: true } : null;
+  }
+
+  /** The screen this page is on: by its pairing, or at home by its name. */
+  const screenOf = async req => await pagesScreen(req) ?? namedScreen(req);
+
   // What today's gate asks before any command to a device, so an activity offers its actions to nobody it would refuse.
   const usesDevices = req => expandRolesToApps(req.roles ?? [], roles).some(app => app === '*' || app === 'device');
 
@@ -48,33 +72,44 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
 
   /** Who may read what is on every screen, lesson results included: administrators, until a household policy says more. */
   const person = req => Boolean(administers(req) && !req.screen && (!req.user.hid || req.user.hid === householdId) && usesDevices(req)
-    && !['cross-site', 'same-site'].includes(req.get('Sec-Fetch-Site')));
+    && !crossSite(req));
 
   const reader = req => ({ policyRevision: 0, fullQueue: true, canControl: () => usesDevices(req),
     canView: (_entry, definition) => definition.privacy === 'household', canViewItem: () => true });
 
   return {
-    registry, pagesScreen,
+    registry, pagesScreen, screenOf,
+    /** Says once for each request whether the caller is at home. Goes after the sign-in is read and before any check. */
+    home: () => markHttpMiddleware((req, _res, next) => {
+      openAtHome(req).then(open => { req.openAtHome = open; next(); }, next);
+    }),
     /**
      * What the installed dispatcher gives the activity routes once the rules are enforced. Until then there is no
-     * household policy to ask, so this is narrower: a screen reads one named device at a time, and never the whole fleet.
+     * household policy to ask: anybody at home reads what the household may see, and a screen reports for itself.
      */
     activities: () => markHttpMiddleware((req, _res, next) => {
       req.activityAccess = async (deviceId) => {
-        if (req.method === 'GET' && person(req)) {
+        if (req.method === 'GET' && (person(req) || req.openAtHome)) {
           return deviceId === undefined || req.activityRollout?.canPublish(householdId, deviceId) ? reader(req) : null;
         }
-        const screen = await pagesScreen(req);
+        const screen = await screenOf(req);
         if (!screen || !req.activityRollout?.canPublish(householdId, deviceId)) return null;
         if (req.method === 'POST') {
-          return screen.id === deviceId ? { deviceId, connectionId: JSON.stringify([householdId, deviceId, screen.credentialId, screen.version, screen.bindingRevision]) } : null;
+          return screen.id === deviceId ? { deviceId, connectionId: JSON.stringify(screen.named ? [householdId, deviceId, 'named']
+            : [householdId, deviceId, screen.credentialId, screen.version, screen.bindingRevision]) } : null;
         }
         if (req.method !== 'GET' || !req.activityRollout.canRead(householdId, screen.id)) return null;
         return reader(req);
       };
-      // Nobody signed in and no pairing: a phone somebody owns signs its owner in again after a 401, never after a 403.
-      Object.defineProperty(req.activityAccess, 'nobody', { get: () => !req.user && !req.authIdentity && !req.get('Authorization')
-        && !(req.get('Cookie') ?? '').includes(COOKIE) });
+      bindMeetingAccess(req, { principalId: JSON.stringify([householdId, 'home']),
+        authorize: async () => req.openAtHome === true || person(req) });
+      // What the answer is when the one above is no. At home a device that reports nothing is not there (404), which is no
+      // refusal. Nobody signed in and no pairing: a phone somebody owns signs its owner in again after a 401, never after a 403.
+      req.activityAccess.refusal = deviceId => {
+        if (req.openAtHome && deviceId !== undefined && !req.activityRollout?.canPublish(householdId, deviceId)) return 404;
+        return !req.user && !req.authIdentity && !req.get('Authorization') && !(req.get('Cookie') ?? '').includes(COOKIE)
+          && req.method === 'GET' ? 401 : 403;
+      };
       next();
     }),
     /**

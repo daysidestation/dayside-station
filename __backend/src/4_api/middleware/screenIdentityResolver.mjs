@@ -152,7 +152,7 @@ export function pianoStationResolver(pagesScreen, sharedScreenAreas) {
     const station = pagesScreen ? await pagesScreen(req)
       : await currentSharedScreen(req, [operation]) && req.screen;
     if (!station || station.householdId !== req.householdId ||
-        (pagesScreen && !sharedScreenAreas(station.grants ?? []).some(area => area.id === 'piano' && area.act)) ||
+        (pagesScreen && !req.openAtHome && !sharedScreenAreas(station.grants ?? []).some(area => area.id === 'piano' && area.act)) ||
         (req.deviceIdSource === 'header' && req.deviceId !== 'fleet:' + station.id)) return null;
     return { id: station.id, householdId: station.householdId };
   };

@@ -15,7 +15,7 @@ function pianoAttemptAuthority(req, userId) {
   const roles = new Set([...(req.roles || []), ...(req.user?.roles || [])].map(String));
   const participantId = req.user?.sub == null ? null : String(req.user.sub);
   const trustedWriter = rolesAllow(roles, 'piano.attempts.write');
-  if (trustedWriter || participantId === String(userId)) return { allowed: true, trustedWriter, participantId };
+  if (trustedWriter || req.openAtHome || participantId === String(userId)) return { allowed: true, trustedWriter, participantId };
   return { allowed: false, status: participantId || roles.size ? 403 : 401 };
 }
 
@@ -145,10 +145,12 @@ export function createPianoRouter({ pairedPractice, pianoStation, pairFor, piano
       attemptId: req.body?.attemptId ?? req.body?.attempt_id ?? req.body?.event?.id ?? null });
     return res.status(status).json({ error: reason });
   };
+  // Somebody signed in on a screen is that person and not the screen, except at home before the access rules are enforced.
+  const isPerson = req => Boolean(req.user || req.authIdentity) && !req.openAtHome;
   const pairedRoute = handler => asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     const authority = pairedAuthority(req, await pianoStation?.(req));
-    if (!authority || !pairedPractice || req.user || req.authIdentity) {
+    if (!authority || !pairedPractice || isPerson(req)) {
       return rejected(req, res, authority, 403, 'Verified piano station required');
     }
     try {
@@ -173,20 +175,20 @@ export function createPianoRouter({ pairedPractice, pianoStation, pairFor, piano
     res.json(await pairedPractice.finish(a, req.body));
   }));
 
-  // A verified station has the piano activity.record permission. A personal
-  // client needs its own authority, independent of LAN or device headers.
+  // A verified station has the piano activity.record permission. A personal client needs its own
+  // authority. The access layer lets anybody at home write until the rules are enforced (`req.openAtHome`).
   const practiceWrite = (kind, handler) => asyncHandler(async (req, res) => {
     const { userId } = req.params;
     const learnAttempt = kind === 'attempt' && (req.body?.context?.learnCoachTask || req.body?.context?.surface === 'sheet-music-learn');
     if (!pairFor || (kind === 'attempt' && !learnAttempt && req.body?.purpose === 'challenge')) return handler(req, res);
     const station = await pianoStation(req);
     if (!station) {
-      if (req.user && pianoAttemptAuthority({ user: req.user }, userId).allowed) return handler(req, res);
+      if (req.openAtHome || (req.user && pianoAttemptAuthority({ user: req.user }, userId).allowed)) return handler(req, res);
       return rejected(req, res, null, 403, 'Piano writer required');
     }
     if (pairFor(station.id) === null) return handler(req, res);
     const a = pairedAuthority(req, station);
-    if (!a || !pairedPractice || req.user || req.authIdentity) return rejected(req, res, a, 403, 'Practice grant required');
+    if (!a || !pairedPractice || isPerson(req)) return rejected(req, res, a, 403, 'Practice grant required');
     if ((kind === 'coach' && req.body?.event?.type === 'outcome') || learnAttempt) {
       return rejected(req, res, a, 403, 'Use paired result');
     }

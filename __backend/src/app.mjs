@@ -936,7 +936,13 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     runtime: scopedAuthRuntime, dataService, householdIds: () => scopedHouseholds, sealWith: grantSecret,
     logger: rootLogger.child({ module: 'workloads' }),
   });
+  const gateways = defaultGateways();
+  const isDeclaredScreen = (id, hid) => {
+    const device = configService.getDeviceConfig(id, hid ?? null);
+    return Boolean(device && (device.content_control || device.fleet === true));
+  };
   const pairAhead = scopedAuthRuntime || rollout.required ? null : createPairAhead({
+    fromHome: req => arrivesFromHome(req, { gateways }), isDeclaredScreen,
     dataService, householdId: configService.getDefaultHouseholdId(), clock: installationClock.epoch,
     roles: authConfig?.roles, sealWith: grantSecret, logger: rootLogger.child({ module: 'workloads' }),
   });
@@ -1000,8 +1006,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   app.use('/api/v1', markHttpMiddleware(resolveToken));
   app.use('/api/v1', markHttpMiddleware(restrictedInstructionSession));
 
-  const gateways = defaultGateways();
-  const fromHome = req => arrivesFromHome(req, { gateways });
+  // Who is at home is said once, by the access layer. Every check after this asks it.
+  if (pairAhead) app.use('/api/v1', pairAhead.home());
+  const fromHome = pairAhead ? req => req.openAtHome === true : req => arrivesFromHome(req, { gateways });
 
   // Health data is nobody's from outside without a sign-in, whatever the access
   // rules are set to. Where they are enforced, personalAccess decides instead.
@@ -1018,10 +1025,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // liveBrowserAccess's screen_reads (__docs/reference/iam/browser-policy.md).
   const identifyScreen = screenIdentityResolver({
     scoped: req => scopedAuthRuntime?.routes.enabledFor(req),
-    isDeclaredScreen: (id, hid) => {
-      const device = configService.getDeviceConfig(id, hid ?? null);
-      return Boolean(device && (device.content_control || device.fleet === true));
-    },
+    isDeclaredScreen,
     logger: rootLogger.child({ module: 'auth' }),
     observe: accessObservation?.recordStation,
   });
@@ -3295,7 +3299,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // container into the thin router. fitnessPlayableService provides Plex
   // enrichment for the /courses/:id/playable + /courses/progress endpoints.
   const { router: pianoRouter, sheetMusicAdminService, pianoStudioDatastore, composerSongStore, pianoContainer, pianoGameBudgetService, pianoDayActivity, pianoChallengeProfileService, schoolPianoChallengeCompletionService, schoolTeacherGate, pianoAttemptStore, pianoPieceLog, pianoMedallionLog } = await createPianoModule({
-    pianoStation: pianoStationResolver(pairAhead?.pagesScreen, sharedScreenPolicy.sharedScreenAreas),
+    pianoStation: pianoStationResolver(pairAhead?.screenOf, sharedScreenPolicy.sharedScreenAreas),
     practiceAuthority: {
       current: authority => screenGrants.current(authority),
       contactFor: deviceId => screenGrants.contactFor(deviceId),
@@ -4040,7 +4044,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     sessions: sessionControlService, reports: deviceReports, eventBus, screens: deviceScreens, livenessService: deviceLivenessService,
     gateway: devicePresenceGateway, logger: rootLogger.child({ module: 'screen-pair' }) });
   v1Routers.device = withRequestContext(createDeviceApiRouter({
-    deviceScreens, screenPairs, screenGrants, pagesScreen: pairAhead?.pagesScreen,
+    deviceScreens, screenPairs, screenGrants, pagesScreen: pairAhead?.screenOf,
     activityService: deviceLivenessService.activityService,
     householdId, shareTargets,
     otpRegistry: workloads,

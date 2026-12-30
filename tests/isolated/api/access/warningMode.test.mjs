@@ -149,9 +149,18 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
       expect(JSON.parse(permitted.raw).state).toBe('unsupported');
     }
     for (const path of ['/home/weather', '/health/day']) expect((await call(path, screen)).status, path).toBeLessThan(400);
-    // A proxy that does not say for whom it asks: the visitor counts as outside, a screen's own proof is no sign-in.
+    // A proxy that does not say for whom it asks: the visitor counts as outside, unless its own paired key says which screen it is.
     const { 'x-forwarded-for': _chain, 'x-real-ip': _visitor, ...unnamed } = page;
-    expect((await call('/health/day', { ...screen, headers: unnamed })).status).toBe(401);
+    expect((await call('/health/day', { headers: unnamed })).status).toBe(401);
+    expect((await call('/health/day', { cookie: '__Host-dayside_station=invalid', headers: unnamed })).status).toBe(401);
+    expect((await call('/health/day', { ...screen, headers: unnamed })).status).toBeLessThan(400);
+    // Nobody at home is refused in Warn: a screen by its name alone, a page without one, a member signed in.
+    for (const caller of [{ headers: { ...page, 'x-dayside-device': 'fleet:den' } }, { headers: page }, { headers: page, cookie: member.cookie }]) {
+      for (const path of ['/device/activities?version=1', '/device/den/activities?version=1', '/device/den/meetings/zoom', '/home/weather', '/economy/events?context=piano', '/earnings/rewards', '/learning/preparation', ...caller.cookie ? [] : ['/health/day', '/calendar/events', '/device/config']]) {
+        const reply = await call(path, caller);
+        expect([401, 403], path + ' ' + reply.status + ' ' + reply.raw.slice(0, 120)).not.toContain(reply.status);
+      }
+    }
     // Its owner, signed in on it, is judged as themselves.
     expect((await call('/home/events', { headers: page, cookie: screen.cookie + '; ' + cookie })).status).toBeLessThan(400);
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { host } });

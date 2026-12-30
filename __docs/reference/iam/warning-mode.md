@@ -1,8 +1,33 @@
 # Warning mode
 
-In the `warn` [access mode](access-mode.md), existing checks still decide access.
-Sign-in and pairing checks can refuse a request. The saved policy only logs
-warnings about requests that passed those checks and would fail under Enforce.
+In the `warn` [access mode](access-mode.md) nobody at home is refused for who they are.
+The saved policy only logs warnings about requests that would fail under Enforce.
+
+## Who may refuse
+
+One place says who is at home: [`pairAhead.mjs`](../../../__backend/src/5_composition/access/pairAhead.mjs)
+sets `req.openAtHome` on every request, before any check. It is true for a caller on the
+house network, and for a page whose own paired key proves which screen it is, whichever
+way it came in. It is false for another site's page, and it is not set under Enforce.
+
+At home, in `off` and `warn` alike:
+
+- A page that names a declared screen is that screen, paired or not. A page that names none is served too.
+- Signing in takes nothing away.
+- A device that reports no activities answers 404, which is no refusal.
+
+What is still refused there, in every mode:
+
+| Refused | Why |
+|---|---|
+| Admin, Finance, Instruct, the sessions list, invitations | The [live browser policy](browser-policy.md), a switch of its own |
+| A caller outside the house without a sign-in, for the apps behind the outside door | They are not at home |
+| Another site's page, a wrong key or code, a bad path | Not about who is asking |
+| Actions a route keeps for one person, a grown-up or an administrator | Listed for review in `access-refusals.json` |
+
+**A route has no 401 or 403 of its own.** Declare the permission and let the access layer
+decide. `npm run audit:refusals` counts the refusals outside that layer against the
+reviewed list, `tools/scripts/access-refusals.json`, before each push and in CI. A new one fails.
 
 For HTTP requests the warning system observes, responses of 400 or higher
 count as **Already refused by a route**. This includes other errors, such as
@@ -31,7 +56,7 @@ that has not been enrolled. Switching warnings never changes that setting.
 | Mode | Who decides requests | Logs would-be refusals |
 |---|---|---|
 | `off` | Today's checks | No |
-| `warn` | Today's checks | Yes |
+| `warn` | Today's checks; nobody at home is refused | Yes |
 | `enforce` | The access rules | Refusals are real; see [observability](../../runbooks/iam-observability.md) |
 
 ## What it judges against
