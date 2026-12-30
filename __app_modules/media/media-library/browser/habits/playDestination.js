@@ -1,7 +1,8 @@
 // Where a deliberate ▶ goes, and what it is called. ONE rule, used by every
 // surface that offers a play (search rows, home tiles, browse rows, detail):
 //
-//   1. something is aimed (the header destination)   → there
+//   1. something is aimed (the header destination)   → there; ASK while that
+//      device is not among the devices read (still read, failed, or gone)
 //   2. this browser last played this kind of thing on a screen that can still
 //      take it and that is not another app's screen (fleet/appScreens.js)
 //                                                    → that screen ("learned")
@@ -14,19 +15,33 @@
 // The ▶ always says which, by name, so a play is never a surprise: learning
 // only changes what the one-tap button offers, never what a tap on a row does
 // (a tap only ever opens the item).
+import { findDevice } from '../fleet/findDevice.js';
 import { deviceKind } from "../cast/castCopy.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { isAppScreen } from "../fleet/appScreens.js";
 import { screenIdFor } from "../house/houseApi.js";
 
 /**
+ * What `device` says it takes, or null when it has said nothing.
+ * @param {Map<string, object>|undefined} screens - the household's screen list by id (fleet `registry.byId`)
+ */
+export const deviceWords = (device, screens) => screens?.get?.(screenIdFor(device?.id))?.capabilities ?? null;
+
+// It shows pages and says nothing about playing: no transport, and nothing it loads but a display.
+const onlyShowsPages = (words) => words?.reading?.length > 0
+  && !words.transport?.length && !(words.load ?? []).some((word) => word !== 'display');
+
+/**
  * Can `device` play a `kind` item? A speaker plays sound only; a screen that
  * takes no content (listed for the house view only, e.g. a gym display whose
  * page has no receiver) takes nothing; browsers and content screens take all.
  * `kind` null means unknown: allow every device that takes content at all.
+ * `words` is what the device says it takes (`deviceWords`): one that only shows
+ * pages plays nothing; one that has said nothing is offered.
  */
-export function canPlayOn(device, kind) {
+export function canPlayOn(device, kind, words = null) {
   if (!device?.id) return false;
+  if (kind !== 'document' && onlyShowsPages(words)) return false;
   if (device.type === 'browser' || String(device.id).startsWith('browser:')) return true;
   // A speaker plays sound only; so does the phone app (its native player is audio).
   const k = deviceKind(device);
@@ -55,7 +70,7 @@ export function isAudioOnlyDevice(device) {
  * @param {Map<string, object>|undefined} screens - the household's screen list by id (fleet `registry.byId`)
  */
 export function readsDocuments(device, screens) {
-  const words = screens?.get?.(screenIdFor(device.id))?.capabilities;
+  const words = deviceWords(device, screens);
   if (!words) return !(device.type === 'browser' || String(device.id).startsWith('browser:'));
   return words.reading?.length > 0;
 }
@@ -71,13 +86,22 @@ export function ownComputer(devices, person) {
 }
 
 /**
- * Resolve the destination for a play of `kind`.
- * @param {{ aimIds: string[], here?: boolean, learnedIds: string[]|null, devices: object[], localId: string|null, kind: string|null }} input
- * @returns {{ targetIds: string[], source: 'aim'|'learned'|'here', devices: object[] }}
+ * Something is aimed at that cannot be named now: every verb asks, an addition to a queue too, which
+ * otherwise stays here when nothing was chosen.
  */
-export function resolvePlayDestination({ aimIds = [], here = false, learnedIds = null, devices = [], localId = null, kind = null }) {
+export const AIM_UNKNOWN = Object.freeze({ targetIds: Object.freeze([]), source: 'ask', aimUnknown: true, devices: Object.freeze([]) });
+
+/**
+ * Resolve the destination for a play of `kind`.
+ * @param {{ aimIds: string[], here?: boolean, learnedIds: string[]|null, devices: object[], localId: string|null, kind: string|null, screens?: Map<string, object> }} input
+ * @returns {{ targetIds: string[], source: 'aim'|'learned'|'here'|'ask', aimUnknown?: boolean, devices: object[] }}
+ */
+export function resolvePlayDestination({ aimIds = [], here = false, learnedIds = null, devices = [], localId = null, kind = null, screens }) {
   if (aimIds.length > 0) {
-    return { targetIds: aimIds, source: 'aim', devices: aimIds.map(id => devices.find(d => d.id === id)).filter(Boolean) };
+    const aimed = aimIds.map(id => findDevice(devices, id));
+    // The devices are still read, could not be, or came without this one: nothing is sent to a device nobody can name.
+    if (!aimed.every(Boolean)) return AIM_UNKNOWN;
+    return { targetIds: aimIds, source: 'aim', devices: aimed };
   }
   // This device chosen on purpose (the search box's destination chip): here,
   // over anything learned, without asking.
@@ -88,12 +112,12 @@ export function resolvePlayDestination({ aimIds = [], here = false, learnedIds =
   }
   const learned = (learnedIds ?? []).filter(id => id !== localId);
   if (learned.length > 0) {
-    const found = learned.map(id => devices.find(d => d.id === id));
+    const found = learned.map(id => findDevice(devices, id));
     // Every learned screen must still exist and be able to take this kind of
     // thing; a half-valid set is not what the person chose, so fall back whole.
     // Another app's screen (a piano or Fitness kiosk) is never where a play
     // lands by habit: it is only ever picked.
-    if (found.every(device => device && canPlayOn(device, kind) && !isAppScreen(device))) {
+    if (found.every(device => device && canPlayOn(device, kind, deviceWords(device, screens)) && !isAppScreen(device))) {
       return { targetIds: learned, source: 'learned', devices: found };
     }
   }
@@ -111,9 +135,7 @@ export function destinationLabels(destination, { verb = 'Play' } = {}) {
   if (!destination || destination.targetIds.length === 0) {
     return { short: verb, sentence: `${verb} here` };
   }
-  const names = destination.devices.length > 0
-    ? destination.devices.map(device => deviceName(device))
-    : destination.targetIds.map(id => deviceName(null, id));
+  const names = destination.devices.map(device => deviceName(device));
   const joined = names.length <= 2 ? names.join(' and ') : `${names[0]} and ${names.length - 1} more`;
   return { short: joined, sentence: `${verb} on ${joined}` };
 }

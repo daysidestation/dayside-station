@@ -38,7 +38,6 @@ export const MENU_LABELS = Object.freeze({
   moveDown: 'Move down',
   removeFromQueue: 'Remove from queue',
   moveHeading: 'Move this playback to',
-  moveHere: 'This device',
   fromStart: 'From the start',
 });
 
@@ -52,11 +51,13 @@ function clock(seconds) {
 
 /**
  * PLAY names the resume point (jellyfin study rec 10, owner-approved
- * 2026-11-27): "Play on Office Screen" → "Resume on Office Screen · 42:10".
+ * 2026-11-27): "Play on Office Screen" → "Resume on Office Screen" and "42:10".
+ * Two parts, because the device's name may be cut and the time may not
+ * (browse/ItemActionRow.jsx draws them). `time` is null with no point to name.
  */
 export function resumeLabel(sentence, seconds) {
   const words = String(sentence).replace(/^Play\b/, 'Resume');
-  return Number.isFinite(seconds) && seconds > 0 ? `${words} · ${clock(seconds)}` : words;
+  return { words, time: Number.isFinite(seconds) && seconds > 0 ? clock(seconds) : null };
 }
 
 /**
@@ -189,11 +190,11 @@ export function splitItemMenu(entries = []) {
   return [...top, ...more];
 }
 
-/** Move to…: the heading and this device's row (the screens follow, by name). */
-export function moveMenuEntries(screens = []) {
+/** Move to…: the heading, this page's row by its name (fleet/thisPage.js), then the screens by theirs. */
+export function moveMenuEntries(screens, here) {
   return {
     heading: MENU_LABELS.moveHeading,
-    entries: [{ kind: 'local', label: MENU_LABELS.moveHere }, ...screens.map((s) => ({ kind: s.id, label: s.label }))],
+    entries: [{ kind: 'local', label: here }, ...screens.map((s) => ({ kind: s.id, label: s.label }))],
   };
 }
 

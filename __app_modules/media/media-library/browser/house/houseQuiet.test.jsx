@@ -14,10 +14,13 @@ import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { createLocalSessionController } from "../session/LocalSessionController.js";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
 
+// What the page says is on (fleet/houseNow.js) is what these go to.
+const on = (ids) => new Map(Object.entries(ids).map(([id, kind]) => [id, { kind, sure: true }]));
+const ON = on({ 'livingroom-tv': 'playing', 'office-tv': 'paused', 'browser:me': 'playing' });
 const devices = [
   { id: 'livingroom-tv', name: 'Den TV', state: 'playing' },
   { id: 'office-tv', name: 'Office', state: 'paused' },
-  { id: 'speaker-white', name: 'Bedroom speaker', state: 'playing' },
+  { id: 'speaker-white', name: 'Bedroom speaker', state: 'off' },
   { id: 'garage-tv', name: 'Garage', state: 'idle' },
   { id: 'browser:me', name: 'My phone', isLocal: true, state: 'playing' },
 ];
@@ -29,14 +32,19 @@ const entries = {
 const getEntry = (id) => entries[id] ?? null;
 
 describe('planQuiet', () => {
-  it('pauses what is playing, here included, and lists unreachable screens without sending', () => {
-    const plan = planQuiet('pause', { devices, getEntry, localState: 'playing' });
+  it('pauses what is playing, here included, and names what plays and cannot be reached without sending', () => {
+    const plan = planQuiet('pause', { devices, on: on({ 'livingroom-tv': 'playing', 'speaker-white': 'playing' }), getEntry, localState: 'playing' });
     expect(plan.targets.map((t) => t.id)).toEqual(['livingroom-tv', 'local']);
     expect(plan.missed).toEqual([{ id: 'speaker-white', name: 'Bedroom speaker', reason: 'not reachable' }]);
   });
 
+  it('leaves alone what is in use without playback, and what is only remembered', () => {
+    const now = new Map([['livingroom-tv', { kind: 'inUse', sure: true }], ['office-tv', { kind: 'playing', sure: false }]]);
+    for (const verb of ['pause', 'stop']) expect(planQuiet(verb, { devices, on: now, getEntry })).toEqual({ targets: [], missed: [] });
+  });
+
   it('stops anything active, paused included', () => {
-    const plan = planQuiet('stop', { devices, getEntry, localState: 'paused' });
+    const plan = planQuiet('stop', { devices, on: ON, getEntry, localState: 'paused' });
     expect(plan.targets.map((t) => t.id)).toEqual(['livingroom-tv', 'office-tv', 'local']);
   });
 
@@ -51,7 +59,7 @@ describe('planQuiet', () => {
 
   it('stop includes this device when it is idle with music kept', () => {
     const plan = planQuiet('stop', { devices, getEntry, localState: 'idle', localMusic: true });
-    expect(plan.targets).toContainEqual({ id: 'local', name: 'This device', musicOnly: true });
+    expect(plan.targets).toContainEqual({ id: 'local', name: 'This browser', musicOnly: true });
   });
 
   it('resumes exactly the remembered screens', () => {
@@ -60,12 +68,19 @@ describe('planQuiet', () => {
   });
 });
 
+const NO_ENTRIES = new Map();
+const storeOf = (roster, lookup) => {
+  const all = new Map(roster.flatMap(({ id, sourceId }) => [id, sourceId]).filter((id) => id && lookup(id)).map((id) => [id, lookup(id)]));
+  return { getEntry: lookup, getAll: () => all, subscribeAll: () => () => {} };
+};
+const noHouse = { devices: [], store: { getEntry: () => null, getAll: () => NO_ENTRIES, subscribeAll: () => () => {} } };
+
 function harness({ controllers, localTransport, resumable = null, roster = devices, lookup = getEntry }) {
   let captured;
   const setResumable = vi.fn();
   const recordLocal = vi.fn();
   const fleet = {
-    devices: roster, store: { getEntry: lookup }, quiet: { resumable, setResumable },
+    devices: roster, store: storeOf(roster, lookup), quiet: { resumable, setResumable },
   };
   function Probe() { captured = useHouseQuiet(); return null; }
   render(
@@ -101,7 +116,7 @@ describe('useHouseQuiet', () => {
     await act(async () => { await h.get().stopAll(); });
     expect(transport.stop).toHaveBeenCalledOnce();
     source.offline = true;
-    expect(planQuiet('pause', { devices: roster, getEntry: lookup }).missed)
+    expect(planQuiet('resume', { devices: roster, getEntry: lookup, resumable: [sourceId] }).missed)
       .toEqual([{ id: sourceId, name: 'Den', reason: 'not reachable' }]);
   });
 
@@ -119,7 +134,9 @@ describe('useHouseQuiet', () => {
     });
     const view = render(
       <MantineProvider>
-        <LocalSessionContext.Provider value={{ controller }}><HouseQuietBar /></LocalSessionContext.Provider>
+        <FleetContext.Provider value={noHouse}>
+          <LocalSessionContext.Provider value={{ controller }}><HouseQuietBar /></LocalSessionContext.Provider>
+        </FleetContext.Provider>
       </MantineProvider>,
     );
     expect(view.getByRole('button', { name: 'Stop all' })).toBeEnabled();
@@ -139,11 +156,10 @@ describe('useHouseQuiet', () => {
 
   it('offers Stop all only while music remains on an otherwise idle device', () => {
     const features = getLocalPlayerFeatures();
-    const fleet = { devices: [], store: { getEntry } };
     const local = { controller: { subscribe: () => () => {}, getSnapshot: () => ({ state: 'idle' }) } };
     const view = render(
       <MantineProvider>
-        <FleetContext.Provider value={fleet}>
+        <FleetContext.Provider value={noHouse}>
           <LocalSessionContext.Provider value={local}><HouseQuietBar /></LocalSessionContext.Provider>
         </FleetContext.Provider>
       </MantineProvider>,
@@ -160,7 +176,7 @@ describe('useHouseQuiet', () => {
     }
   });
 
-  it('Pause all remembers the screens it paused and reports the ones it could not reach', async () => {
+  it('Pause all remembers the devices it paused, and says nothing of one that is off', async () => {
     const tv = { transport: { pause: vi.fn(async () => ({ ok: true })) } };
     const local = { pause: vi.fn(), play: vi.fn(), stop: vi.fn() };
     const h = harness({ controllers: { 'livingroom-tv': tv }, localTransport: local });
@@ -169,8 +185,8 @@ describe('useHouseQuiet', () => {
     expect(local.pause).toHaveBeenCalled();
     expect(h.setResumable).toHaveBeenCalledWith(['livingroom-tv', 'local']);
     expect(h.recordLocal).toHaveBeenCalledWith(expect.objectContaining({
-      kind: 'pauseAll', phase: 'failed',
-      command: { copy: { primary: 'Paused 2 screens', secondary: 'Not paused: Bedroom speaker (not reachable)' } },
+      kind: 'pauseAll', phase: 'confirmed',
+      command: { copy: { primary: 'Paused 2 screens', secondary: 'Den TV, This browser' } },
     }));
   });
 
@@ -181,7 +197,7 @@ describe('useHouseQuiet', () => {
     await act(async () => { await h.get().pauseAll(); });
     expect(h.setResumable).toHaveBeenCalledWith(['local']);
     expect(h.recordLocal.mock.calls[0][0].command.copy.secondary)
-      .toBe("Not paused: Bedroom speaker (not reachable), Den TV (didn't answer)");
+      .toBe("Not paused: Den TV (didn't answer)");
   });
 
   it('Resume all plays exactly the remembered screens and then forgets them', async () => {

@@ -62,7 +62,7 @@ it('denies an API bypass under warn with a forged teacher profile and no roster 
     expect(response.status).toBe(403);
     expect(response.body).toEqual({ error: 'Access denied' });
     expect(listLearners).not.toHaveBeenCalled();
-    expect(skipped).toHaveBeenCalledWith(row.operation);
+    expect(skipped).toHaveBeenCalledWith(row.operation, 403);
   } finally {
     stop();
   }

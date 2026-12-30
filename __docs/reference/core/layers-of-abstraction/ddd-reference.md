@@ -104,7 +104,7 @@ entry excuses one word under one path and states why the name is ours.
 `npm run audit:layers -- --list=inner-layers-vendor-neutral` prints each file
 with the names found. After cleaning a file, run `--update` and commit the
 lower baseline.
-A port is proven by its second adapter. A port that is meant to take more
+Document why a single-implementation port needs only one adapter and test the real implementation. A port that is meant to take more
 than one outside service has a contract: a map of rule name to check, in a
 `tests/<Port>.contract.mjs` file beside the port, run against every adapter by
 `describePortContract` (`tests/_lib/portContract.mjs`). It fails unless the
@@ -672,6 +672,8 @@ class ValidationError extends Error {
 }
 ```
 
+An expected miss can return a named outcome. When an existing repository throws `EntityNotFoundError`, the use case may translate that specific miss into the expected outcome. A failed read must propagate as a fault so the HTTP boundary can report the failure accurately.
+
 ### Error Handling by Layer
 
 | Layer | Throws | Catches |
@@ -736,7 +738,7 @@ logger.info('session.completed', { sessionId: session.id, duration: session.getD
 |-------|-----------|--------------|--------------|
 | Domain | Unit | Entity behavior, invariants, value objects | None (pure) |
 | Domain Service | Unit | Cross-entity logic | Domain entities only |
-| Application | Integration | Use case orchestration | Fake repositories |
+| Application | Integration | Use case orchestration | In-memory adapters and a fixed clock |
 | Adapter | Integration | External system interaction | Real or mock externals |
 | API | E2E | Request/response cycle | Full stack or mocks |
 

@@ -11,6 +11,10 @@ import path from "path";
 
 // Carry on is built once this long after the media runtime is composed.
 const CARRY_ON_WARM_DELAY_MS = 45_000;
+// The displays come after it: what they saved before the restart answers until then.
+const DISPLAYS_WARM_DELAY_MS = 60_000;
+// A source that has not said within this long what a person may see shows them nothing.
+const CALLER_CHECK_MS = 4000;
 
 export async function createMediaApiRuntime({ configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf = null, leftAt = null, lastGameWordsOf = null, playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService, decisionGateway = null, agendaListId = null }) {
   // Household media memory — recent across screens, carry on with per-screen
@@ -21,6 +25,8 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
   // The screen registry is built with the media house module below; carry on
   // reaches it late, for the asking screen's merged duplicates.
   let screenRegistry = null;
+  let callerContent = null;
+  let runtime = null;
   {
     const { HouseholdMediaMemoryService } = await import("../application/HouseholdMediaMemoryService.mjs");
     const { LivenessNowPlayingReader } = await import("../application/LivenessNowPlayingReader.mjs");
@@ -31,7 +37,15 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
     const { ProgressWriteRuntime } = await import("#system/scheduling/ProgressWriteRuntime.mjs");
     const { MediaDescriber } = await import("../../../../../__capabilities/content-catalog/server/media-describer.mjs");
     const { playOnDemandWithShelfKinds, mediaLibraryKinds } = await import("../../../../../__capabilities/content-catalog/server/media-terms.mjs");
-    const runtime = new ProgressWriteRuntime();
+    const { createCallerContent } = await import("../../../../../__capabilities/content-catalog/server/caller-content.mjs");
+    const { currentContentAccess, runWithContentAccess } = await import("#system/runtime/contentAccess.mjs");
+    runtime = new ProgressWriteRuntime();
+    // What is remembered is the household's, and answered within the caller's content limits.
+    callerContent = createCallerContent({
+      registry: contentRegistry, current: currentContentAccess, run: runWithContentAccess,
+      deadline: (work) => runtime.withDeadline(work, CALLER_CHECK_MS, 'content limits check timeout'),
+      logger: rootLogger.child({ module: 'caller-content' }),
+    });
     householdMediaMemory = new HouseholdMediaMemoryService({
       progressMemory: mediaProgressMemory,
       listsStore: new YamlHouseholdMediaListsDatastore({ configService }),
@@ -80,6 +94,7 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
       progressTimeZone: DEFAULT_TIMEZONE,
       // Shared videos and links: each is described by asking its site.
       outsideSources: ['youtube', 'url'],
+      callerContent,
       logger: rootLogger.child({ module: 'household-media-memory' }),
     });
     // The first carry on after a start asks the catalog for some sixty items. Do that once
@@ -115,6 +130,7 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
       store: new YamlOccasionsStore({ configService }),
       decisions: decisionGateway,
       appScreens: () => householdMediaMemory?.appScreens?.() ?? {},
+      permittedIds: (ids) => householdMediaMemory.permittedIds(ids),
       screens: {
         nameOf: async (id, householdId) => (screenRegistry ? screenRegistry.nameOf(id, householdId) : null),
         resolve: async (id, householdId) => (screenRegistry ? screenRegistry.resolve(id, householdId) : id),
@@ -160,6 +176,8 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
       progressMemory: mediaProgressMemory,
       originHints: loadOriginHints,
       householdMediaMemory,
+      queryTitles: contentServices.queryTitles ?? null,
+      callerContent,
       plexAdapter: contentRegistry?.get?.('plex') ?? null,
       nowLocal: (await import("#system/utils/index.mjs")).nowTs24,
       logger: rootLogger,
@@ -167,6 +185,7 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
   })();
   screenRegistry = mediaHouse.screenRegistry ?? null;
   v1Routers.media.use(mediaHouse.router);
+  if (mediaHouse.displays) runtime.schedule(DISPLAYS_WARM_DELAY_MS, () => mediaHouse.displays.warm()).unref?.();
 
   // Media source healing — when Plex refuses a file (the NAS zeroing modes,
   // 2026-09-28), the Player asks here, waits, and resumes. system config

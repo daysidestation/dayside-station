@@ -108,8 +108,8 @@ export function createVerifiedDispatch({ householdId, household, enrollment, run
 
 export function installedDispatch({ runtime, dataService, householdId }) {
   for (const id of operations) {
-    runtime.catalog.registerAction({ id, scope: 'household', surfaces: ['service'],
-      callerKinds: ['device', 'service'], proof: ['device', 'service'] });
+    const callers = id === 'fitness.webhook' ? ['service'] : ['device', 'service'];
+    runtime.catalog.registerAction({ id, scope: 'household', surfaces: ['service'], callerKinds: callers, proof: callers });
   }
   const dispatchVerified = createVerifiedDispatch({
     householdId, household: dataService?.household, catalog: runtime.catalog, accessService: runtime.accessService, runAuthorized: runtime.accessService.runAuthorized.bind(runtime.accessService),

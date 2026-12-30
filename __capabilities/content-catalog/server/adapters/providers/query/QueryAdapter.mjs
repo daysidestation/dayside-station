@@ -8,6 +8,7 @@ import { rotateGroups } from "../../../domain/services/reviewedRotation.mjs";
 import { localDay } from "#shared/calendar/seasonCalendar.mjs";
 import { avoidNeighbourRepeats, segmentItems } from "../../../domain/services/surroundSegments.mjs";
 import { mixBursts } from "../../../domain/services/burstMix.mjs";
+import { holdsOnlyTitleLines } from "../../../domain/titleLines.mjs";
 import { listItemMatchesDay } from "../../../domain/services/ListPlaybackPolicy.mjs";
 
 /** Percentage threshold above which a video is considered "watched". */
@@ -1040,7 +1041,8 @@ export class QueryAdapter {
 
     for (const name of allNames) {
       const def = this.#savedQueryService.getQuery(name);
-      if (!def) continue;
+      // Titles to look at (On display) cannot be played from a search hit.
+      if (!def || holdsOnlyTitleLines(def)) continue;
 
       const nameMatch = name.toLowerCase().includes(searchText);
       const titleMatch = def.title?.toLowerCase().includes(searchText);

@@ -1,3 +1,4 @@
+import { personalHttpPolicy } from '#api/utils/personalHttpPolicy.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 
 const browser = Object.freeze({
@@ -581,8 +582,9 @@ export function policyForHttp(method, path) {
   if (personal.has(family)) {
     const nutrition = family === 'health' && ['nutrition', 'nutrilist', 'day', 'budget', 'goals'].includes(group);
     const domain = nutrition ? 'nutrition' : personal.get(family);
-    const id = domain + (read ? '.history' : '.write');
-    return policy(domain, kind, { id, scope: 'person', credential: foundation.action(id) ?? browser, delegated: true });
+    const personalPolicy = personalHttpPolicy(domain, method, path.slice('/api/v1'.length));
+    return policy(domain, personalPolicy.kind, { id: personalPolicy.id, scope: 'person',
+      credential: foundation.action(personalPolicy.id) ?? browser, delegated: true });
   }
   // Playing on a speaker is a room action. Its settings hold Bluetooth
   // addresses and schedules, so they are for a signed-in account.

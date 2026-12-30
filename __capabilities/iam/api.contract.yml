@@ -599,6 +599,8 @@ operations:
     action: admin.enter
     operationId: iam.access.section
     access: protected
+    reason: The Admin gate protects the former household section. Without scoped sign-in it redirects to Access.
+    browserEntry: {render: "LegacyAccessRoute>AccessSettings", resourceType: app, scope: household, proof: [session]}
   - surfaceId: admin
     channel: spa
     operation: /admin/household/nfc
@@ -606,6 +608,8 @@ operations:
     action: admin.enter
     operationId: iam.household.nfc.page
     access: protected
+    reason: The household NFC page inherits the Admin gate.
+    browserEntry: {render: "NfcTags", resourceType: app, scope: household, proof: [session]}
   - surfaceId: admin
     channel: spa
     operation: /admin/developer/api-explorer
@@ -613,6 +617,8 @@ operations:
     action: explorer.view
     operationId: explorer.page
     access: protected
+    reason: The Explorer requires its own view permission within Admin. Without scoped sign-in it redirects to Access.
+    browserEntry: {render: "LegacyAccessRoute>ApiExplorer", resourceType: app, scope: household, proof: [session]}
   - surfaceId: http.access
     channel: http
     operation: GET /api/v1/admin/access/model
@@ -762,7 +768,7 @@ operations:
                   notJudged:
                     type: [object, 'null']
                     description: Totals for the whole period. Each unlisted count includes requests without an attributable HTTP pattern and rows beyond the limit.
-                    required: [unchecked, uncheckedRoutes, alreadyRefused, failed, alreadyRefusedRoutes, failedRoutes, alreadyRefusedUnlisted, failedUnlisted]
+                    required: [unchecked, uncheckedRoutes, alreadyRefused, alreadyRefusedByStatus, failed, alreadyRefusedRoutes, failedRoutes, alreadyRefusedUnlisted, failedUnlisted]
                     properties:
                       unchecked: {type: integer, minimum: 0}
                       uncheckedRoutes:
@@ -777,6 +783,17 @@ operations:
                             reason: {type: [string, 'null'], enum: [route_check, connection_check, missed_start, unknown, null]}
                             count: {type: integer, minimum: 1}
                       alreadyRefused: {type: [integer, 'null'], minimum: 0}
+                      alreadyRefusedByStatus:
+                        type: [object, 'null']
+                        description: Whole-house HTTP replies before Warn. Null for a filtered request or if the period lacks a complete breakdown.
+                        additionalProperties: false
+                        required: [http401, http403, http409, other4xx, http5xx]
+                        properties:
+                          http401: {type: integer, minimum: 0}
+                          http403: {type: integer, minimum: 0}
+                          http409: {type: integer, minimum: 0}
+                          other4xx: {type: integer, minimum: 0}
+                          http5xx: {type: integer, minimum: 0}
                       failed: {type: integer, minimum: 0}
                       alreadyRefusedRoutes: {$ref: '#/components/schemas/IamCountedApis'}
                       failedRoutes: {$ref: '#/components/schemas/IamCountedApis'}

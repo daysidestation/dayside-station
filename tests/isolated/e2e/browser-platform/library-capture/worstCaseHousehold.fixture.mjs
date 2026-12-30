@@ -12,6 +12,7 @@
 import { buildDeviceStateReplayComplete } from '../../../../../shared/contracts/media/envelopes.mjs';
 import { withArt } from '../../../../../__capabilities/content-catalog/server/media-terms.mjs';
 import { shellAnswer } from '../appShell.fixture.mjs';
+import { displaysAnswer } from './displays.fixture.mjs';
 
 export const LONG_TITLE = 'The Remarkably Long and Winding Chronicle of the Lighthouse Keepers of the Northern Shores';
 /** A device named with more words than any header has room for. */
@@ -48,9 +49,12 @@ const PROGRAM = { contentId: 'program:sample-mornings', title: 'Sample Mornings'
 const QUERY = { contentId: 'query:sample-shorts', title: 'Sample Shorts', type: 'query', thumbnail: art('poster', 6) };
 export const CASES = Object.freeze([FILM, PROGRAM, QUERY, EPISODE, ALBUM, NO_ART, NO_TITLE, LONG].map((entry) => withArt(entry)));
 
+const PARTWAY_ON = { 0: 'den-tv', 3: 'playroom-tv' };
 const suggestion = (entry) => ({ ...withArt(entry), id: entry.contentId, kind: 'item' });
 const carried = (entry, index) => ({
   ...entry, playhead: 600, percent: 20 + index * 10, finished: false, lastPlayed: hoursAgo(2 + index * 20), deviceId: 'fleet:den-tv',
+  // The first two were stopped before their end, each on a device of its own; the rest are only next.
+  ...(PARTWAY_ON[index] && { reason: 'unfinished', spots: [{ deviceId: `fleet:${PARTWAY_ON[index]}`, playhead: 600, duration: entry.duration ?? 1800, open: true, lastPlayed: hoursAgo(2 + index * 20) }] }),
 });
 const row = (entry, extra = {}) => ({
   id: entry.contentId, title: entry.title, type: entry.type, itemType: 'leaf', duration: entry.duration ?? null,
@@ -96,8 +100,18 @@ const SCREENS = [
   { id: 'porch-speaker', name: 'Porch speaker', room: 'Porch', type: 'speaker' },
 ];
 
-/** The screens as this household names them; with `longNames`, the hall tablet has a long one and is the destination. */
-const screensIn = ({ longNames = false }) => SCREENS.map((screen) => (longNames && screen.id === 'hall-tablet' ? { ...screen, name: LONG_DEVICE_NAME } : screen));
+// What a full house has besides, for the pages that list every device.
+const MORE_SCREENS = [
+  { id: 'lounge-tv', name: 'Living Room TV', room: 'Living Room', type: 'shield-tv' },
+  { id: 'gym-tv', name: 'Garage Gym TV', room: 'Garage', type: 'linux-pc' },
+  { id: 'piano-tablet', name: 'Piano tablet', room: 'Lounge', type: 'android-tablet' },
+  { id: 'blue-headphones', name: 'Blue headphones', type: 'speaker' },
+  { id: 'browser:laptop', name: null, type: 'browser' },
+  { id: 'browser:desk', name: null, type: 'browser' },
+];
+
+/** The screens as this household names them; with `everyDevice`, all of a full house; with `longNames`, the hall tablet has a long one and is the destination. */
+const screensIn = ({ longNames = false, everyDevice = false }) => [...SCREENS, ...(everyDevice ? MORE_SCREENS : [])].map((screen) => (longNames && screen.id === 'hall-tablet' ? { ...screen, name: LONG_DEVICE_NAME } : screen));
 /** The film the den screen plays, when it plays one. */
 const filmOn = ({ longNames = false }) => (longNames ? LONG : FILM);
 
@@ -129,19 +143,29 @@ export function idleFrame(deviceId) {
   } };
 }
 
+/** What `states` says of one device: { state, film: its place among CASES, ageMs: how long it has been silent }. */
+function stateFrame(deviceId, { state, film = 0, ageMs = 0 }) {
+  if (state === 'idle') return { ...idleFrame(deviceId), ageMs };
+  const frame = playingFrame(deviceId, CASES[film]);
+  return { ...frame, ageMs, snapshot: { ...frame.snapshot, state } };
+}
+
 /**
  * What the station sends back for one message from the page: for a subscribe
  * that names screens' states, the last report of each screen that has one,
  * then the message that says it has finished (`subscribeClient` in
  * WebSocketEventBus.mjs).
  */
-export function subscribeReplies(message, { playing, inUse = false, longNames }) {
+export function subscribeReplies(message, { playing, inUse = false, longNames, states = {} }) {
   if (message?.type !== 'bus_command' || message.action !== 'subscribe') return [];
   const topics = (message.topics ?? []).filter((topic) => topic.startsWith('device-state:'));
   if (!topics.length) return [];
-  const reports = { ...(playing && { 'device-state:den-tv': playingFrame('den-tv', filmOn({ longNames })) }), ...(inUse && { 'device-state:hall-tablet': idleFrame('hall-tablet') }) };
+  const reports = {
+    ...(playing && { 'device-state:den-tv': playingFrame('den-tv', filmOn({ longNames })) }), ...(inUse && { 'device-state:hall-tablet': idleFrame('hall-tablet') }),
+    ...Object.fromEntries(Object.entries(states).map(([id, said]) => [`device-state:${id}`, stateFrame(id, said)])),
+  };
   return [
-    ...topics.filter((topic) => reports[topic]).map((topic) => ({ ...reports[topic], reason: 'initial', ageMs: 0 })),
+    ...topics.filter((topic) => reports[topic]).map((topic) => ({ ageMs: 0, ...reports[topic], reason: 'initial' })),
     buildDeviceStateReplayComplete({ topics }),
   ];
 }
@@ -154,12 +178,12 @@ export function subscribeReplies(message, { playing, inUse = false, longNames })
  */
 export const LATENCY_MS = Object.freeze({
   shell: 40, config: 120, screens: 180, devices: 220, carryOn: 300, list: 300, info: 260,
-  suggestions: 360, history: 400, picks: 450, occasions: 500, recent: 650, other: 150, 'known-empty': 150, art: 600,
+  suggestions: 360, history: 400, picks: 450, occasions: 500, displays: 350, recent: 650, other: 150, 'known-empty': 150, art: 600,
   activity: 80, lateActivity: 350, activityHold: 5000, socket: 300, replay: 50, screenReport: 400, houseGoesAway: 1500,
 });
 
 // The reads whose order can differ from one house, or one evening, to the next.
-const DATA_PACES = ['config', 'screens', 'devices', 'carryOn', 'list', 'info', 'suggestions', 'history', 'picks', 'occasions', 'recent', 'other', 'known-empty'];
+const DATA_PACES = ['config', 'screens', 'devices', 'carryOn', 'list', 'info', 'suggestions', 'history', 'picks', 'occasions', 'displays', 'recent', 'other', 'known-empty'];
 const DATA_SPAN = Math.min(...DATA_PACES.map((pace) => LATENCY_MS[pace])) + Math.max(...DATA_PACES.map((pace) => LATENCY_MS[pace]));
 
 /**
@@ -185,15 +209,18 @@ const LESSON = { id: 'learning.session', schema: 'learning.session', version: 1,
  * summary, then its rows, of one revision; and a read that names the revision
  * it already has is held until it changes, five seconds at most.
  */
-function activityAnswer(deviceId, query, { signedIn, playing, inUse, longNames }) {
+function activityAnswer(deviceId, query, { signedIn, playing, inUse, longNames, states = {} }) {
   if (!signedIn) return ['activity', null, 401];
   const now = Date.now();
+  const said = states[deviceId];
+  // Heard from only where it has said something.
+  const heardAt = said ? now - (said.ageMs ?? 0) : (deviceId === 'den-tv' && playing) || (deviceId === 'hall-tablet' && inUse) ? now : null;
   const on = {
     'den-tv': playing && { id: 'media.playback', schema: 'media.playback', version: 1, label: filmOn({ longNames }).title, primary: true, payload: playingFrame('den-tv', filmOn({ longNames })).snapshot },
     'hall-tablet': inUse && LESSON,
-  }[deviceId];
+  }[deviceId] || (said && said.state !== 'idle' && { id: 'media.playback', schema: 'media.playback', version: 1, label: CASES[said.film].title, primary: true, payload: stateFrame(deviceId, said).snapshot });
   const page = {
-    version: 1, deviceId, revision: ACTIVITY_REVISION, observedAt: now, lastContactAt: now, status: {},
+    version: 1, deviceId, revision: ACTIVITY_REVISION, observedAt: now, ...(heardAt && { lastContactAt: heardAt }), status: said?.ageMs > 120_000 ? { reachable: false } : {},
     activities: on ? [on] : [],
   };
   return [query.get('since') === String(ACTIVITY_REVISION) ? 'activityHold' : 'activity', page];
@@ -204,7 +231,7 @@ function activityAnswer(deviceId, query, { signedIn, playing, inUse, longNames }
  * status when it is not 200], or null when it has no case for the read. Never an empty answer by default: a
  * read the page renamed must be noticed, not fed nothing.
  */
-export function answerFor(pathname, search, { signedIn, playing, inUse = false, longNames = false }) {
+export function answerFor(pathname, search, { signedIn, playing, inUse = false, longNames = false, onDisplay = false, everyDevice = false, failedStart = null, states = {} }) {
   const path = decodeURIComponent(pathname).replace(/^\/api\/v1\//, '');
   if (path === 'auth/context') {
     return ['shell', { needsSetup: false, browserAccess: signedIn ? { signedIn: true, apps: ['admin', 'finance'] } : { signedIn: false, apps: [] } }];
@@ -216,8 +243,8 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
     { key: 'series', label: 'Series', icon: 'tv', params: 'source=plex&plex.libraryId=8' },
     { key: 'music', label: 'Music', icon: 'music', params: 'source=plex&plex.libraryId=9' },
   ] }];
-  if (path === 'media/screens') return ['screens', { screens: screensIn({ longNames }).map(({ id, name, room }) => ({ id: `fleet:${id}`, name, room })) }];
-  if (path === 'device/config') return ['devices', { devices: Object.fromEntries(screensIn({ longNames }).map(({ id, name, type }) => [id, { name, type, fleet: true, content_control: { provider: 'dayside-android' } }])) }];
+  if (path === 'media/screens') return ['screens', { screens: screensIn({ longNames, everyDevice }).map(({ id, name, room }) => ({ id: id.includes(':') ? id : `fleet:${id}`, name, room })) }];
+  if (path === 'device/config') return ['devices', { devices: Object.fromEntries(screensIn({ longNames, everyDevice }).filter(({ type }) => type !== 'browser').map(({ id, name, type }) => [id, { name, type, fleet: true, content_control: { provider: 'dayside-android' } }])) }];
   if (path === 'device/activities') return ['devices', { devices: [] }];
   if (path === 'media/suggestions') return ['suggestions', { generatedAt: '2026-01-01T00:00:00.000Z', degraded: false, rows: [
     { id: 'carry-on', title: 'Carry on', items: CASES.map(suggestion) },
@@ -231,6 +258,8 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
   if (path === 'media/household/favourites') return ['other', { items: [{ id: ALBUM.contentId, kind: 'item', title: ALBUM.title, thumbnail: ALBUM.thumbnail, art: artSaid(ALBUM), type: ALBUM.type }] }];
   // The section with none.
   if (path === 'media/picks') return ['picks', { date: '2026-01-01', items: [] }];
+  const displays = /^media\/displays(?:\/([^/]+))?$/.exec(path);
+  if (displays) return ['displays', ...displaysAnswer(displays[1], search, { onDisplay })];
   if (path === 'media/occasions') return ['occasions', { occasions: [] }];
   if (path === 'media/started-by') return ['other', { screens: [] }];
   if (path === 'media/household/history') {
@@ -269,7 +298,7 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
       metadata: { type: entry.type, year: 1962, summary: 'A made-up film about a kite, a long afternoon and a lighthouse. It exists to fill a page with a paragraph of ordinary length.' },
     }];
   }
-  if (path === 'media/household/recent') return ['other', { items: CASES.slice(0, 3).map((entry, index) => ({ ...entry, lastPlayed: hoursAgo(3 + index) })) }];
+  if (path === 'media/household/recent') return ['other', { items: CASES.slice(0, 3).map((entry, index) => ({ ...entry, lastPlayed: hoursAgo(3 + index), playedOn: { deviceId: `fleet:${SCREENS[index * 2].id}` } })) }];
   if (path === 'media/screens/den-tv/played-earlier') return ['other', { deviceId: 'fleet:den-tv', items: SQUARE_AMONG_POSTERS.map((entry, index) => ({ ...entry, startedAt: hoursAgo(3 + index) })) }];
   // Read per screen; this household has nothing to say in any of them.
   if (/^media\/screens\/[^/]+\/played-earlier$/.test(path)) return ['other', { items: [] }];
@@ -277,9 +306,10 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
   if (/^device\/[^/]+\/meetings\/zoom$/.test(path)) return ['other', { available: false }];
   // No screen of this household keeps a sound mix.
   if (/^device\/[^/]+\/mix$/.test(path)) return ['known-empty', null, 404];
+  if (failedStart && path === `device/${failedStart}/start-status`) return ['other', { status: { phase: 'failed', step: 'power', error: 'timeout', contentId: FILM.contentId, updatedAt: hoursAgo(0.1) } }];
   if (/^device\/[^/]+\/start-status$/.test(path)) return ['known-empty', {}];
   const activities = /^device\/([^/]+)\/activities$/.exec(path);
-  if (activities) return activityAnswer(activities[1], new URLSearchParams(search), { signedIn, playing, inUse, longNames });
+  if (activities) return activityAnswer(activities[1], new URLSearchParams(search), { signedIn, playing, inUse, longNames, states });
   return null;
 }
 
@@ -302,7 +332,7 @@ const EXPECTED_WRITES = [/^POST device\/[^/]+\/(activities|prepare)$/, /^POST me
  * land one at a time. So the page always draws the state before an answer and
  * then the state after it, on a fast machine and on a starved one alike.
  * @param {import('@playwright/test').Page} page
- * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean, dropSocket?: boolean, answerOrder?: 'planned'|'reversed'}} conditions
+ * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean, onDisplay?: boolean, everyDevice?: boolean, states?: object, failedStart?: string, dropSocket?: boolean, answerOrder?: 'planned'|'reversed'}} conditions
  */
 export async function serveHousehold(page, origin, conditions) {
   const unanswered = new Set();

@@ -1,32 +1,31 @@
 // frontend/src/modules/Media/house/houseQuiet.js
 // Pause all / Stop all / Resume all (RQ-STEER-13, STEER.11a): one step to
 // quiet the house. Fans out over every screen's own session transport (the
-// same remote controllers a row's Pause uses) plus this device's local
+// same remote controllers a row's Pause uses) plus this page's own
 // session, remembers which screens a Pause all actually paused so Resume all
 // brings back exactly those, and reports through the one outcome system —
 // every screen it could not reach is named as not paused/stopped.
-import { useCallback, useContext, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useState, useSyncExternalStore } from 'react';
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { PeekContext } from "../peek/PeekContext.js";
 import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
 import { getLocalPlayerFeatures } from "../session/localPlayerFeatures.js";
+import { kindOf } from "../fleet/houseNow.js";
+import { thisPage } from "../fleet/thisPage.js";
+import { useFleetSummary } from "../fleet/useFleetSummary.js";
 import { quietSummary } from "./houseCopy.js";
 import houseLog from "./houseLog.js";
 
 export const LOCAL_TARGET = 'local';
-const PLAYING = new Set(['playing', 'buffering']);
 const ACTIVE = new Set(['playing', 'paused', 'buffering', 'stalled']);
 const ANSWER_TIMEOUT_MS = 8_000;
 const NO_SUB = () => () => {};
 const NO_SNAP = () => null;
+const NONE = [];
 
 function hasLocalMusic() {
   return !!getLocalPlayerFeatures().getState().musicBehind;
-}
-
-function stateOf(device, entry) {
-  return device?.state ?? entry?.snapshot?.state ?? 'unknown';
 }
 
 function unreachable(device, entry) {
@@ -34,36 +33,39 @@ function unreachable(device, entry) {
 }
 
 /**
- * Which screens a house-wide action touches. Pure.
+ * Which devices a house-wide action touches: those the Devices page counts as playing or paused (`on`, from
+ * fleet/houseNow.js), so not one in use for something else and not one that is only remembered. Pure.
  * @param {'pause'|'stop'|'resume'} verb
  * A Stop all also reaches a screen that is idle but still has music behind a
  * slideshow (kept after a Stop): those targets are `musicOnly` — only the
  * music is stopped, there is no transport to stop.
  * @returns {{targets: {id,name,musicOnly?}[], missed: {id,name,reason}[]}}
  */
-export function planQuiet(verb, { devices = [], getEntry = () => null, localState = null, resumable = null, localMusic = false } = {}) {
-  const wanted = (state, id) => {
+export function planQuiet(verb, { devices = [], on = new Map(), getEntry = () => null, localState = null, resumable = null, localMusic = false } = {}) {
+  const wanted = (kind, id) => {
     if (verb === 'resume') return Array.isArray(resumable) && resumable.includes(id);
-    return (verb === 'pause' ? PLAYING : ACTIVE).has(state);
+    return kind === 'playing' || (verb === 'stop' && kind === 'paused');
   };
+  const here = thisPage().name;
   const targets = [];
   const missed = [];
   for (const device of devices) {
-    if (device.isLocal) continue; // this device is steered locally below
+    if (device.isLocal) continue; // this page is steered locally below
     const id = device.sourceId ?? device.id;
     const name = device.name ?? device.id;
     const entry = getEntry(id);
     // A resume targets a remembered screen whatever it reports now.
-    if (!wanted(stateOf(device, entry), id)) {
-      const keptMusic = verb === 'stop' && !!(entry?.snapshot?.controls?.musicBehind ?? device.snapshot?.controls?.musicBehind);
+    const now = on.get(device.id);
+    if (!wanted(now?.sure ? now.kind : null, id)) {
+      const keptMusic = verb === 'stop' && !entry?.isStale && !!(entry?.snapshot?.controls?.musicBehind ?? device.snapshot?.controls?.musicBehind);
       if (keptMusic && !unreachable(device, entry)) targets.push({ id, name, musicOnly: true });
       continue;
     }
     if (unreachable(device, entry)) missed.push({ id, name, reason: 'not reachable' });
     else targets.push({ id, name });
   }
-  if (wanted(localState, LOCAL_TARGET)) targets.push({ id: LOCAL_TARGET, name: 'This device' });
-  else if (verb === 'stop' && localMusic) targets.push({ id: LOCAL_TARGET, name: 'This device', musicOnly: true });
+  if (wanted(ACTIVE.has(localState) ? kindOf(localState) : null, LOCAL_TARGET)) targets.push({ id: LOCAL_TARGET, name: here });
+  else if (verb === 'stop' && localMusic) targets.push({ id: LOCAL_TARGET, name: here, musicOnly: true });
   return { targets, missed };
 }
 
@@ -90,14 +92,15 @@ export function useHouseQuiet() {
     local?.getSnapshot ? () => local.getSnapshot()?.state ?? null : NO_SNAP,
   );
   const localMusic = useSyncExternalStore(getLocalPlayerFeatures().subscribe, hasLocalMusic, hasLocalMusic);
-  const devices = fleet?.devices ?? [];
+  const { on } = useFleetSummary();
+  const devices = fleet?.devices ?? NONE;
   const store = fleet?.store ?? null;
   const resumable = fleet?.quiet?.resumable ?? null;
   const setResumable = fleet?.quiet?.setResumable;
 
   const run = useCallback(async (verb) => {
     const getEntry = (id) => store?.getEntry?.(id) ?? null;
-    const { targets, missed } = planQuiet(verb, { devices, getEntry, localState, resumable, localMusic: hasLocalMusic() });
+    const { targets, missed } = planQuiet(verb, { devices, on, getEntry, localState, resumable, localMusic: hasLocalMusic() });
     setBusy(verb);
     const done = [];
     const doneIds = [];
@@ -157,28 +160,23 @@ export function useHouseQuiet() {
     });
     setBusy(null);
     return { done: doneIds, missed: allMissed };
-  }, [devices, store, localState, resumable, setResumable, local, peek, outcomes]);
+  }, [devices, on, store, localState, resumable, setResumable, local, peek, outcomes]);
 
   const pauseAll = useCallback(() => run('pause'), [run]);
   const stopAll = useCallback(() => run('stop'), [run]);
   const resumeAll = useCallback(() => run('resume'), [run]);
 
-  const counts = useMemo(() => {
-    const getEntry = (id) => store?.getEntry?.(id) ?? null;
-    const playing = planQuiet('pause', { devices, getEntry, localState });
-    const active = planQuiet('stop', { devices, getEntry, localState, localMusic });
-    return {
-      playing: playing.targets.length + playing.missed.length,
-      active: active.targets.length + active.missed.length,
-    };
-  }, [devices, store, localState, localMusic]);
+  const count = (verb) => {
+    const { targets, missed } = planQuiet(verb, { devices, on, getEntry: (id) => store?.getEntry?.(id) ?? null, localState, localMusic });
+    return targets.length + missed.length;
+  };
 
   return {
     pauseAll, stopAll, resumeAll, busy,
     canResume: Array.isArray(resumable) && resumable.length > 0,
     resumable: resumable ?? [],
-    playingCount: counts.playing,
-    activeCount: counts.active,
+    playingCount: count('pause'),
+    activeCount: count('stop'),
   };
 }
 

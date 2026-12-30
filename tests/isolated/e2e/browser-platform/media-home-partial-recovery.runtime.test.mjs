@@ -140,7 +140,7 @@ for (const width of [390, 1440]) {
     await page.goto('/media');
     const other = page.getByText('Pick fixture', { exact: true });
     await expect(other).toBeVisible();
-    const retry = page.getByTestId('home-suggestions-error').getByRole('button', { name: 'Try again' });
+    const retry = page.getByTestId('home-carry-on-region').getByRole('button', { name: 'Retry' });
     await retry.press('Enter');
     await expect.poll(() => recovery).toBeTruthy();
     expect(await page.evaluate(() => document.activeElement.tagName)).not.toBe('BODY');

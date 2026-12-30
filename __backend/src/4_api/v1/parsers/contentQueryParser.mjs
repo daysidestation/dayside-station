@@ -22,11 +22,6 @@ export const QUERY_ALIASES = {
 };
 
 /**
- * Boolean params that can be expressed as key-only or truthy values.
- */
-const BOOLEAN_PARAMS = ['shuffle', 'favorites', 'random'];
-
-/**
  * Values considered truthy for boolean params.
  */
 const BOOLEAN_TRUTHY = ['1', 'true', 'yes', ''];

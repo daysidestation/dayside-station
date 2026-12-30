@@ -96,7 +96,7 @@ describe('heroSubtitle', () => {
 
 describe('wherePlayingLabel', () => {
   it('says where it plays', () => {
-    expect(wherePlayingLabel({ local: true })).toBe('on This device');
+    expect(wherePlayingLabel({ local: true })).toBe('in this browser');
     expect(wherePlayingLabel({ local: false, name: 'Living Room TV' })).toBe('on Living Room TV');
     expect(wherePlayingLabel({ local: false, name: '' })).toBeNull();
   });

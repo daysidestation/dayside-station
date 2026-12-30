@@ -1,5 +1,109 @@
 [
   {
+    "id": "cli.life.context",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli life context","variant":"","operationId":"cli.life.context"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "life",
+    "authority": null
+  },
+  {
+    "id": "cli.life.journal",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli life journal","variant":"","operationId":"cli.life.journal"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "life",
+    "authority": null
+  },
+  {
+    "id": "cli.life.log",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli life log","variant":"","operationId":"cli.life.log"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "life",
+    "authority": null
+  },
+  {
+    "id": "cli.life.photos",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli life photos","variant":"","operationId":"cli.life.photos"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "life",
+    "authority": null
+  },
+  {
+    "id": "cli.life.plan",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli life plan","variant":"","operationId":"cli.life.plan"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "life",
+    "authority": null
+  },
+  {
+    "id": "cli.life.record",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli life record","variant":"","operationId":"cli.life.record"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "life",
+    "authority": null
+  },
+  {
+    "id": "cli.life.reflect",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli life reflect","variant":"","operationId":"cli.life.reflect"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "life",
+    "authority": null
+  },
+  {
+    "id": "cli.life.reviews",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli life reviews","variant":"","operationId":"cli.life.reviews"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "life",
+    "authority": null
+  },
+  {
     "id": "life.history",
     "resourceType": "person",
     "scope": "person",
@@ -23,14 +127,9 @@
       {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"GET /api/v1/life/plan/goals","variant":"","operationId":"life.plan.goals.get"},
       {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"GET /api/v1/life/plan/goals/:goalId","variant":"","operationId":"life.plan.goals.by-goalId.get"},
       {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"GET /api/v1/life/plan/retro","variant":"","operationId":"life.plan.retro.get"},
-      {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"GET /api/v1/life/reviews","variant":"","operationId":"life.reviews.list.get"},
-      {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"GET /api/v1/life/reviews/due","variant":"","operationId":"life.reviews.due.get"},
       {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"GET /api/v1/life/schedule/:format","variant":"","operationId":"life.schedule.by-format.get"},
       {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"GET /api/v1/life/user","variant":"","operationId":"life.user.get"},
       {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"GET /api/v1/life/users","variant":"","operationId":"life.users.get"},
-      {"owner":"__capabilities/lifelog","surfaceId":"http.life","channel":"http","operation":"GET /api/v1/lifelog/aggregate/:username/:date","variant":"","operationId":"lifelog.aggregate.by-username.by-date.get"},
-      {"owner":"__capabilities/lifelog","surfaceId":"http.life","channel":"http","operation":"GET /api/v1/lifelog/sources","variant":"","operationId":"lifelog.sources.get"},
-      {"owner":"__capabilities/lifelog","surfaceId":"http.life","channel":"http","operation":"GET /api/v1/lifelog/weight","variant":"","operationId":"lifelog.weight.get"},
       {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"HEAD /api/v1/life/health","variant":"","operationId":"life.health.head"},
       {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"HEAD /api/v1/life/log/:username/:date","variant":"","operationId":"life.log.by-username.by-date.head"},
       {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"HEAD /api/v1/life/log/:username/:date/location","variant":"","operationId":"life.log.by-username.by-date.location.head"},
@@ -49,11 +148,12 @@
       {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"HEAD /api/v1/life/plan/goals","variant":"","operationId":"life.plan.goals.head"},
       {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"HEAD /api/v1/life/plan/goals/:goalId","variant":"","operationId":"life.plan.goals.by-goalId.head"},
       {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"HEAD /api/v1/life/plan/retro","variant":"","operationId":"life.plan.retro.head"},
-      {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"HEAD /api/v1/life/reviews","variant":"","operationId":"life.reviews.list.head"},
-      {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"HEAD /api/v1/life/reviews/due","variant":"","operationId":"life.reviews.due.head"},
       {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"HEAD /api/v1/life/schedule/:format","variant":"","operationId":"life.schedule.by-format.head"},
       {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"HEAD /api/v1/life/user","variant":"","operationId":"life.user.head"},
       {"owner":"__app_modules/personal/life","surfaceId":"http.life","channel":"http","operation":"HEAD /api/v1/life/users","variant":"","operationId":"life.users.head"},
+      {"owner":"__capabilities/lifelog","surfaceId":"http.life","channel":"http","operation":"GET /api/v1/lifelog/aggregate/:username/:date","variant":"","operationId":"lifelog.aggregate.by-username.by-date.get"},
+      {"owner":"__capabilities/lifelog","surfaceId":"http.life","channel":"http","operation":"GET /api/v1/lifelog/sources","variant":"","operationId":"lifelog.sources.get"},
+      {"owner":"__capabilities/lifelog","surfaceId":"http.life","channel":"http","operation":"GET /api/v1/lifelog/weight","variant":"","operationId":"lifelog.weight.get"},
       {"owner":"__capabilities/lifelog","surfaceId":"http.life","channel":"http","operation":"HEAD /api/v1/lifelog/aggregate/:username/:date","variant":"","operationId":"lifelog.aggregate.by-username.by-date.head"},
       {"owner":"__capabilities/lifelog","surfaceId":"http.life","channel":"http","operation":"HEAD /api/v1/lifelog/sources","variant":"","operationId":"lifelog.sources.head"},
       {"owner":"__capabilities/lifelog","surfaceId":"http.life","channel":"http","operation":"HEAD /api/v1/lifelog/weight","variant":"","operationId":"lifelog.weight.head"}
@@ -64,6 +164,40 @@
     "authority": null,
     "owner": "__app_modules/personal/life",
     "sharedWith": ["__capabilities/lifelog"]
+  },
+  {
+    "id": "life.reviews.read",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.life","channel":"http","operation":"GET /api/v1/life/reviews","variant":"","operationId":"life.reviews.list.get"},
+      {"surfaceId":"http.life","channel":"http","operation":"HEAD /api/v1/life/reviews","variant":"","operationId":"life.reviews.list.head"},
+      {"surfaceId":"http.life","channel":"http","operation":"GET /api/v1/life/reviews/due","variant":"","operationId":"life.reviews.due.get"},
+      {"surfaceId":"http.life","channel":"http","operation":"HEAD /api/v1/life/reviews/due","variant":"","operationId":"life.reviews.due.head"},
+      {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/reviews/load","variant":"","operationId":"life.reviews.load.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "life",
+    "authority": null
+  },
+  {
+    "id": "life.reviews.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/reviews","variant":"","operationId":"life.reviews.create.post"},
+      {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/reviews/save","variant":"","operationId":"life.reviews.save.post"},
+      {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/reviews/moments","variant":"","operationId":"life.reviews.moments.post"},
+      {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/reviews/seal","variant":"","operationId":"life.reviews.seal.post"},
+      {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/reviews/followup","variant":"","operationId":"life.reviews.followup.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "life",
+    "authority": null
   },
   {
     "id": "life.write",
@@ -84,13 +218,7 @@
       {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/plan/goals/:goalId/transition","variant":"","operationId":"life.plan.goals.by-goalId.transition.post"},
       {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/plan/purpose","variant":"","operationId":"life.plan.purpose.post"},
       {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/plan/values","variant":"","operationId":"life.plan.values.post"},
-      {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/plan/values/reorder","variant":"","operationId":"life.plan.values.reorder.post"},
-      {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/reviews","variant":"","operationId":"life.reviews.create.post"},
-      {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/reviews/load","variant":"","operationId":"life.reviews.load.post"},
-      {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/reviews/save","variant":"","operationId":"life.reviews.save.post"},
-      {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/reviews/moments","variant":"","operationId":"life.reviews.moments.post"},
-      {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/reviews/seal","variant":"","operationId":"life.reviews.seal.post"},
-      {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/reviews/followup","variant":"","operationId":"life.reviews.followup.post"}
+      {"surfaceId":"http.life","channel":"http","operation":"POST /api/v1/life/plan/values/reorder","variant":"","operationId":"life.plan.values.reorder.post"}
     ],
     "sensitive": true,
     "effects": ["read","write"],

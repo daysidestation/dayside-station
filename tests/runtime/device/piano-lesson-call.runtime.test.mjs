@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { resolve as absolute } from 'node:path'
 import { test, expect, chromium } from '@playwright/test'
 import { build as bundle } from 'esbuild'
-import { sassPlugin } from './sassText.mjs'
+import { sassPlugin, viteQueries } from './sassText.mjs'
 import express from 'express'
 import { WebSocketServer } from 'ws'
 import { CallLeaseService } from '../../../__capabilities/calling/server/application/CallLeaseService.mjs'
@@ -50,13 +50,13 @@ test.beforeAll(async () => {
         ? <PianoMidiProvider><div className="piano-app" style={{ position: 'relative', height: '100vh', background: '#111', color: '#fff' }}>
             <PianoLessonCall deviceId="den-tablet"><Heard /><Open /></PianoLessonCall></div></PianoMidiProvider>
         : <MantineProvider><MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls: { ...calls, Tutor: PianoTutor,
-            pianos: async () => ({ pianos: [{ id: 'den-tablet', name: 'Den Piano', location: 'Den', answer: 'ask', busy: false }] }) } }} /></MemoryRouter></MantineProvider>)
+            places: async () => ({ places: [{ id: 'den-tablet', name: 'Den Piano', location: 'Den', answer: 'ask', kind: 'piano', busy: false }] }) } }} /></MemoryRouter></MantineProvider>)
     ` },
     alias: { '@shared-contracts': absolute('shared/contracts'), '@shared-interaction': absolute('shared/interaction'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
       'react-dom': absolute('frontend/node_modules/react-dom'), '@mantine': absolute('frontend/node_modules/@mantine') },
     nodePaths: [absolute('frontend/node_modules')],
     define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
-    loader: { '.js': 'jsx', '.svg': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.mp3': 'dataurl', '.png': 'dataurl' }, plugins: [sassPlugin()],
+    loader: { '.js': 'jsx', '.svg': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.mp3': 'dataurl', '.png': 'dataurl' }, plugins: [viteQueries(), sassPlugin()],
     jsx: 'automatic', write: false, bundle: true, minify: true, outdir: '/out',
   })
   const file = end => outputFiles.find(f => f.path.endsWith(end))?.text ?? ''
@@ -134,7 +134,7 @@ async function open() {
   await teacher.goto(origin + '/teacher')
   return { tablet, teacher }
 }
-const call = teacher => teacher.getByRole('button', { name: 'Call' }).click()
+const call = teacher => teacher.getByRole('button', { name: 'Call Den Piano' }).click()
 const lit = (page, label, note) => page.getByRole('group', { name: label }).locator(`[data-note="${note}"].active`)
 const hears = page => page.evaluate(() => { const a = document.querySelector('audio'); return Boolean(a?.srcObject?.getAudioTracks().some(t => t.readyState === 'live' && !t.muted)) && !a.paused })
 
@@ -200,7 +200,7 @@ test('a teacher drops in: voice both ways, both keyboards shown, and their notes
   await teacher.getByRole('button', { name: 'End call' }).click()
   await expect(tablet.getByRole('region', { name: 'Lesson with Jordan' })).toHaveCount(0)
   await expect.poll(() => tablet.evaluate(() => window.sent.some(([s, n, v]) => n === 60 && ((s & 0xf0) === 0x80 || v === 0)))).toBe(true)
-  await expect(teacher.getByRole('button', { name: 'Call' })).toBeEnabled()
+  await expect(teacher.getByRole('button', { name: 'Call Den Piano' })).toBeEnabled()
   expect(lease.hasActive('den-tablet')).toBe(false)
 })
 

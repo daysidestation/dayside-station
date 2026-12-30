@@ -1070,6 +1070,11 @@ describe('ContentCombobox search pending placeholders', () => {
     expect(screen.getAllByTestId('combobox-loading-row').length).toBeGreaterThan(0);
     expect(screen.queryByText(/No results/)).toBeNull();
   });
+  it('a list opened from a row waits in the same rows', () => {
+    currentHook = makeHook({ state: { ...initialState(''), mode: Modes.BROWSE, browse: { ...initialState('').browse, loading: true } } });
+    renderCombobox();
+    expect(screen.getAllByTestId('combobox-loading-row').length).toBeGreaterThan(0);
+  });
   it('once those words settle empty, says so', () => {
     currentHook = makeHook({
       state: { ...initialState(''), mode: Modes.SEARCH, search: 'hospi', results: [] },

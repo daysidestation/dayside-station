@@ -65,14 +65,14 @@ function Moving({ progress, readAt, children }) {
   return children(progress ? currentAt(progress, readAt, Math.max(now, readAt)) : null);
 }
 
-function Details({ entry, readAt }) {
+function Details({ entry, readAt, pictured }) {
   const p = entry.payload;
   const people = entry.audience?.people ?? p.audience?.people
     ?? entry.contexts?.find(c => c.schema === 'audience' && c.version === 1)?.payload.people;
   const riders = entry.schema === 'fitness.workout' && entry.version === 1 ? p.participants : null;
   const progress = progressOf(entry);
   const next = activityNext(entry);
-  const picture = entry.primary ? pictureItemOf(entry) : null;
+  const picture = entry.primary && pictured ? pictureItemOf(entry) : null;
   return <>
     {picture && <ArtFrame item={picture} iconSize={28} className="fleet-card-thumb" />}
     <Moving progress={progress} readAt={readAt}>{at => <>
@@ -89,7 +89,7 @@ function Details({ entry, readAt }) {
   </>;
 }
 
-export function ActivityView({ snapshot, compact = false }) {
+export function ActivityView({ snapshot, compact = false, pictured = true }) {
   const { status, lastContactAt } = snapshot;
   const readAt = useMemo(() => Date.now(), [snapshot]);
   const activities = useFreshActivities(snapshot).filter((entry, _at, all) => !isScreenItself(entry) && !isPlayerOfAnother(entry, all));
@@ -109,7 +109,7 @@ export function ActivityView({ snapshot, compact = false }) {
     const session = entry.schema === 'media.playback' && entry.version === 1 ? entry.payload.sessionId : undefined;
     return <div key={session ? 'session:' + session : 'activity:' + entry.id}
       data-activity-id={entry.id} data-session-id={session} style={{ paddingInlineStart: entry.parentId ? '1em' : 0 }}>
-      <Details entry={entry} readAt={readAt}/>
+      <Details entry={entry} readAt={readAt} pictured={pictured}/>
       {children.get(entry.id).map(row)}
     </div>;
   }

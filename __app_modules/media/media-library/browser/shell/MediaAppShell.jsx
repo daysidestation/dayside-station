@@ -4,7 +4,7 @@
 // player, dispatch tray) docks between canvas and tab bar on mobile.
 import { PlaybackFrame } from '@/lib/ui/AppFrame.jsx';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
-import React, { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NavProvider, useNav } from "./NavProvider.jsx";
 import { DismissStackProvider } from "@/lib/ui/dismiss/DismissStackProvider.jsx";
 import { Dock } from "./Dock.jsx";
@@ -18,7 +18,10 @@ import { ReconnectingNote } from "./ReconnectingNote.jsx";
 import { LocalPlaybackOutcomes } from "./LocalPlaybackOutcomes.jsx";
 import { RemoteScreenProblems } from "./RemoteScreenProblems.jsx";
 import { LocalStopFeedbackProvider, useLocalStopFeedbackCount } from "./LocalStopFeedbackContext.jsx";
+import { DisplaysProvider } from "../browse/DisplaysProvider.jsx";
 import { SearchLauncherContext } from "./SearchLauncherContext.js";
+import { PickForContext, makePick } from "../search/pickFor.js";
+import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { SearchContext } from "../search/SearchProvider.jsx";
 import { PlaybackQualityHost } from "../quality/PlaybackQualityProvider.jsx";
 import mediaLog from "../logging/mediaLog.js";
@@ -35,33 +38,55 @@ function ShellInner({ baseDismissRef }) {
     const target = searchInputRef.current?.getClientRects().length ? searchInputRef.current : searchButtonRef.current;
     target?.focus({ preventScroll: true });
   }, []);
-  const { pop, depth } = useNav();
+  const { pop, depth, view, params } = useNav();
   const search = useContext(SearchContext);
   const setScopeKey = search?.setScopeKey ?? null;
   const [searchOpen, setSearchOpen] = useState(false);
   // Add to this queue: the one search, for one addition to one screen.
   const [searchAddTo, setSearchAddTo] = useState(null);
+  // Search for one device, for one pick (search/pickFor.js).
+  const [pickFor, setPickFor] = useState(null);
+  const fleet = useContext(FleetContext);
+  const { devices, registry, identity } = fleet ?? {};
+  // `clear` ends its own pick only: an answer to an old send can come after a newer search was opened.
+  const pick = useMemo(() => {
+    const made = makePick(pickFor, { devices, screens: registry?.byId, localId: identity?.deviceId });
+    return made && { ...made, clear: () => setPickFor((now) => (now === pickFor ? null : now)) };
+  }, [pickFor, devices, registry?.byId, identity?.deviceId]);
   // True while the sheet is open because the person came back from an info
   // view it opened: the same search session, so its narrowing stays.
   const [searchReturned, setSearchReturned] = useState(false);
   const searchLauncher = React.useMemo(() => ({
     searchOpen,
     // The phone tab bar's Search: the one search, at the thumb (RELY.12a).
-    openSearch: () => { setSearchAddTo(null); setSearchReturned(false); setSearchOpen(true); },
+    openSearch: () => { setPickFor(null); setSearchAddTo(null); setSearchReturned(false); setSearchOpen(true); },
     // A start-page Find area: the one search, already narrowed to that scope.
     // The header's box when it is on screen, else the sheet (keeping the scope).
     openSearchIn: (scopeKey) => {
       // For the words typed next: it holds through clearing any words still in the box.
       if (typeof scopeKey === 'string' && scopeKey) setScopeKey?.(scopeKey, { forNextWords: true });
+      setPickFor(null);
       const input = searchInputRef.current;
       if (input?.getClientRects().length) { input.focus(); return; }
       setSearchAddTo(null);
       setSearchReturned(true);
       setSearchOpen(true);
     },
+    // A magnifier on Devices: the one search, for one pick on that device.
+    openSearchFor: ({ deviceId, name = null, returnFocusRef = null }) => {
+      if (typeof deviceId !== 'string' || !deviceId) return;
+      mediaLog.pickForOpened({ deviceId });
+      setPickFor({ deviceId, ...(name ? { name } : {}), returnFocusRef });
+      const input = searchInputRef.current;
+      if (input?.getClientRects().length) { input.focus(); return; }
+      setSearchAddTo(null);
+      setSearchReturned(false);
+      setSearchOpen(true);
+    },
     openAddToQueue: ({ deviceId, name = null }) => {
       if (typeof deviceId !== 'string' || !deviceId) return;
       mediaLog.addToQueueOpened({ deviceId });
+      setPickFor(null);
       setSearchAddTo({ deviceId, name });
       setSearchReturned(false);
       setSearchOpen(true);
@@ -78,6 +103,15 @@ function ShellInner({ baseDismissRef }) {
     setSearchOpen(true);
     mediaLog.searchReturned({ contentId, surface: 'sheet' });
   }, [searchOpen]));
+  // The pick lasts through a page opened from its results (a film, a show's list) and back from it. Anywhere else ends it.
+  const lastPlaceRef = useRef({ view, params, depth });
+  useEffect(() => {
+    const last = lastPlaceRef.current;
+    lastPlaceRef.current = { view, params, depth };
+    const opened = view === 'detail' || (view === 'browse' && !!params?.path);
+    const backToSearch = last.view === 'detail' && last.params?.from === 'search' && depth < last.depth;
+    if (!opened && !backToSearch) setPickFor(null);
+  }, [view, params, depth]);
   const queueKeptCount = useLocalStopFeedbackCount();
   useLayoutEffect(() => {
     baseDismissRef.current = () => { if (depth > 1) pop(); };
@@ -97,6 +131,7 @@ function ShellInner({ baseDismissRef }) {
 
   return (
     <SearchLauncherContext.Provider value={searchLauncher}>
+    <PickForContext.Provider value={pick}>
       <PlaybackFrame className="media-shell" data-testid="media-shell"
         header={<Dock searchInputRef={searchInputRef} destinationControlRef={destinationControlRef} />}
         controls={<>
@@ -121,7 +156,7 @@ function ShellInner({ baseDismissRef }) {
         navigation={<TabBar searchButtonRef={searchButtonRef} />}
         overlays={<>
           <PlaybackQualityHost />
-          {searchOpen && <SearchMode restoreSearchFocus={restoreSearchFocus} addTo={searchAddTo} keepScope={searchReturned} onClose={() => { setSearchOpen(false); setSearchAddTo(null); setSearchReturned(false); }} />}
+          {searchOpen && <SearchMode restoreSearchFocus={restoreSearchFocus} addTo={searchAddTo} keepScope={searchReturned} onClose={({ navigated = false } = {}) => { setSearchOpen(false); setSearchAddTo(null); setSearchReturned(false); if (!navigated) setPickFor(null); }} />}
         </>}
       >
         <div className="media-shell-body ds-playback-body">
@@ -129,6 +164,7 @@ function ShellInner({ baseDismissRef }) {
           <Canvas destinationControlRef={destinationControlRef} />
         </div>
       </PlaybackFrame>
+    </PickForContext.Provider>
     </SearchLauncherContext.Provider>
   );
 }
@@ -140,7 +176,7 @@ export function MediaAppShell() {
     <DismissStackProvider onBaseDismiss={() => baseDismissRef.current?.()}>
       <NavProvider>
         <LocalStopFeedbackProvider>
-          <ShellInner baseDismissRef={baseDismissRef} />
+          <DisplaysProvider><ShellInner baseDismissRef={baseDismissRef} /></DisplaysProvider>
         </LocalStopFeedbackProvider>
       </NavProvider>
     </DismissStackProvider>

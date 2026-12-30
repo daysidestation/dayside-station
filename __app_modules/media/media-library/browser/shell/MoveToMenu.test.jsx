@@ -127,12 +127,12 @@ describe('MoveToMenu', () => {
     expect(screen.queryByTestId('move-to-speaker-red')).toBeNull();
   });
 
-  it('This device and three screens, the rest under More', async () => {
+  it('This browser and three screens, the rest under More', async () => {
     localStorage.clear();
     const house = [{ id: 'kitchen', name: 'Kitchen TV', content_control: {} },
       ...['a', 'b', 'c', 'd', 'e'].map((x) => ({ id: `tv-${x}`, name: `TV ${x.toUpperCase()}`, content_control: {} }))];
     renderMenu(house, { contentId: 'plex:2', title: 'Song', format: 'audio' });
-    await screen.findByTestId('move-to-local');
+    expect(await screen.findByTestId('move-to-local')).toHaveTextContent('This browser');
     expect(screen.getAllByRole('menuitem').filter((el) => /^move-to-(local|tv-)/.test(el.dataset.testid)).map((el) => el.dataset.testid))
       .toEqual(['move-to-local', 'move-to-tv-a', 'move-to-tv-b', 'move-to-tv-c']);
     expect(screen.getByTestId('move-to-more')).toHaveTextContent('More (2)');

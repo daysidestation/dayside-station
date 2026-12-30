@@ -93,7 +93,7 @@ function PersonalRewards({ learner, session, onClose, onOpenBank, idleMs = 45_00
         onLogin={() => { setLogin(false); session?.refresh?.(); }} />
         : view || loading ? <>
           {view?.mode === 'dry-run' && <p role="status">Preview only</p>}
-          <RewardCollection view={view} loading={loading} learner={learner} error={error} period={period} onPeriodChange={value => {
+          <RewardCollection layout="paged" view={view} loading={loading} learner={learner} error={error} period={period} onPeriodChange={value => {
             if (value === period) return;
             changingWeek.current = true;
             setPeriod(value);

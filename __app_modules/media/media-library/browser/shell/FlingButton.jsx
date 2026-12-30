@@ -83,6 +83,7 @@ function FlingControl({ fleet, outcomes, onTransferred, position: placement = 't
     kind: itemKind(item),
     preferredIds: usual && usual.source !== 'here' ? usual.targetIds : [],
     weights: screenWeightsFor(item),
+    screens: fleet.registry?.byId,
   });
   const available = !!item && ACTIVE_STATES.has(snapshot?.state)
     && typeof controller?.portability?.capture === 'function'

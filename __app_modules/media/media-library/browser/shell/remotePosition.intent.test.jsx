@@ -28,7 +28,6 @@ vi.mock("../house/useHouseSignals.js", () => ({
   useStartStatuses: () => new Map(), useStartedByAll: () => new Map(), useStartedBy: () => null,
 }));
 vi.mock("../house/HouseQuietControls.jsx", () => ({ HouseQuietBar: () => null }));
-vi.mock("../fleet/FleetPlayPicker.jsx", () => ({ FleetPlayPicker: () => null }));
 vi.mock("../cast/useStartingOn.js", () => ({ useStartingOn: () => ({ startingList: () => [] }) }));
 vi.mock("../household/ItemMenu.jsx", () => ({ ItemMenu: () => null }));
 
@@ -236,9 +235,8 @@ describe('the fleet card asks for a clock only when it has one to read (review f
     expect(officeRead).toHaveBeenCalled();
   });
 
-  it("this device's own card (by identity) never reads a remote controller's clock", async () => {
-    world.identity = { deviceId: 'browser:den' };
-    world.devices = [{ id: 'browser:den', name: 'This browser' }];
+  it("this device's own card never reads a remote controller's clock", async () => {
+    world.devices = [{ id: 'browser:den', name: 'This browser', isLocal: true }];
     report('browser:den', 'playing', 10, T0);
     const read = vi.spyOn(browserCtl.clock, 'read');
     render(<Providers><FleetView /></Providers>);
@@ -270,6 +268,16 @@ describe('a held seek on a paused screen (review fix 5)', () => {
     expect(screen.getByTestId('fleet-card-office')).toHaveTextContent('0:42');
     await act(async () => { ctl.transport.seekAbs(100); });
     expect(screen.getByTestId('fleet-card-office')).toHaveTextContent('1:40');
+  });
+
+  it('Home shows a new held spot at once', async () => {
+    report('office', 'paused', 42, T0);
+    const entries = [{ deviceId: 'office', contentId: 'plex:1', title: 'Bluey' }];
+    render(<Providers><PlayingNow entries={entries} nameFor={() => 'Office'} run={() => {}} favourites={new Set()} /></Providers>);
+    const bar = () => screen.getByTestId('home-now-office').querySelector('[role="progressbar"]');
+    expect(bar()).toHaveAttribute('aria-valuenow', String((100 * 42) / 600));
+    await act(async () => { ctl.transport.seekAbs(100); });
+    expect(bar()).toHaveAttribute('aria-valuenow', String((100 * 100) / 600));
   });
 });
 

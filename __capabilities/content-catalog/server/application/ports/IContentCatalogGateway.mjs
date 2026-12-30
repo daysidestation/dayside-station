@@ -13,6 +13,11 @@ export class IContentCatalogGateway {
   /** getList(resolution, contentRef, {viewer, participantLaunchVersion}) forwards request context to a source. */
   getList() { throw new Error('getList must be implemented'); }
   /**
+   * readList(resolution, contentRef): getList for a caller that must tell a list it could not read (throws) from an
+   * empty one, and from one the source does not have (null).
+   */
+  async readList(resolution, contentRef) { return (await this.getList(resolution, contentRef)) ?? null; }
+  /**
    * Optional: one `{ skip, take }` window of a container as `{ items, total }`,
    * or null when the source cannot page it (the caller then uses getList).
    */
@@ -68,7 +73,7 @@ export class IContentCatalogGateway {
    * `{ contentId, source, title, capabilities }`. Empty when there are none.
    */
   async findAlternates() { return []; }
-  /** `{ item, presence }`, presence one of found | missing | unreachable. */
+  /** `{ item, presence }`, presence one of found | missing | unreachable. Takes getItem's options. */
   async findItem() { return { item: null, presence: 'unreachable' }; }
   async getMetadata() { return null; }
   async getThumbnailUrl() { return null; }

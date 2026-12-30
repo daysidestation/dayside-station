@@ -259,7 +259,7 @@ function Note({ testId, children, tone = 'plain' }) {
 
 export function DispatchTargetPicker({ source, onComplete, autoFocus = true, verb = 'Cast', intent = 'dispatch', heading = null }) {
   const {
-    devices, audioOutputs, audioOutputsDisabled, kind, selected, multi, mode, asksKeepOrStop, canSubmit, localPlaying, moveUnavailable, dispatchError,
+    devices, audioOutputs, audioOutputsDisabled, kind, selected, aimed, multi, mode, asksKeepOrStop, canSubmit, localPlaying, moveUnavailable, dispatchError,
     usualIds, here, pendingId, localNow, canTop,
     select, toggleMulti, setMode, submit, playHere, confirmReplace,
   } = useDispatchTargetPicker({ source, onComplete, intent });
@@ -356,7 +356,7 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
             <HereRow
               device={here.device}
               intent={intent}
-              selected={isDestination && selected.size === 0}
+              selected={isDestination && !aimed}
               pending={pendingId === HERE_ID}
               verb={verb}
               localNow={localNow}

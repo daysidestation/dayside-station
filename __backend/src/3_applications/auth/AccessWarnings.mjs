@@ -54,7 +54,10 @@ export class AccessWarnings {
   #liveUnchecked = new Map();
   #alreadyRefused = new Map();
   #failed = new Map();
-  #totals = { checked: 0, wouldRefuse: 0, unchecked: 0, failed: 0, alreadyRefused: 0 };
+  #totals = {
+    checked: 0, wouldRefuse: 0, unchecked: 0, failed: 0, alreadyRefused: 0,
+    alreadyRefused401: 0, alreadyRefused403: 0, alreadyRefused409: 0, alreadyRefusedOther4xx: 0, alreadyRefused5xx: 0,
+  };
   #reported = { ...this.#totals };
   #capped = false;
 
@@ -82,9 +85,16 @@ export class AccessWarnings {
   }
 
   /** A request today's checks had already answered 400 or above. It is counted and not judged. */
-  skipped(route) {
+  skipped(route, status) {
     this.#totals.alreadyRefused += 1;
     this.#countApi(this.#alreadyRefused, route);
+    // An unknown code still counts toward the total. The report can detect the missing detail.
+    if (!Number.isInteger(status) || status < 400 || status > 599) return;
+    if (status === 401) this.#totals.alreadyRefused401 += 1;
+    else if (status === 403) this.#totals.alreadyRefused403 += 1;
+    else if (status === 409) this.#totals.alreadyRefused409 += 1;
+    else if (status < 500) this.#totals.alreadyRefusedOther4xx += 1;
+    else this.#totals.alreadyRefused5xx += 1;
   }
 
   #countApi(counts, route) {

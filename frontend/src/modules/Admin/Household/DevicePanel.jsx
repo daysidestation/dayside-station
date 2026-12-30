@@ -8,7 +8,7 @@ import { useRefreshableRead } from '../../../lib/hooks/useRefreshableRead.js';
 import { StationMonitor } from './StationMonitor.jsx';
 import { DeviceScreens } from './DeviceScreens.jsx';
 import { facts, when } from './devicesModel.js';
-import { progressText } from '../../../lib/deviceActivity/progress.js';
+import { progressLine } from '../../../lib/deviceActivity/activityLine.js';
 
 const EVENTS = 8;
 
@@ -39,7 +39,7 @@ export function DevicePanel({ device, names, now, hasConsole, inHousehold, onClo
         <h2 ref={heading} tabIndex={-1}>{device.name}</h2>
         <ActionIcon variant="subtle" color="gray" size={44} aria-label="Close" onClick={onClose}><IconX size={20} /></ActionIcon>
       </header>
-      {device.now && <p className="devices__panel-now">{device.now.title}<small>{progressText(device.now.progress)}</small></p>}
+      {device.now && <p className="devices__panel-now">{device.now.title}<small>{progressLine(device.now.progress)}</small></p>}
       {(hasConsole || inHousehold) && (
         <div className="devices__actions">
           {hasConsole && <Button component={Link} to={`/admin/household/devices/${encodeURIComponent(id)}/console`}>Open console</Button>}

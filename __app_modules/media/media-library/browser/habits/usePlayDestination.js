@@ -6,7 +6,8 @@ import { useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
 import { CastTargetContext } from "../cast/CastTargetProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { habitsStore, itemKind, screenWeights } from "./mediaHabits.js";
-import { resolvePlayDestination, destinationLabels } from "./playDestination.js";
+import { AIM_UNKNOWN, resolvePlayDestination, destinationLabels } from "./playDestination.js";
+import { usePickFor } from "../search/pickFor.js";
 import mediaLog from "../logging/mediaLog.js";
 
 const NO_AIM = Object.freeze([]);
@@ -30,9 +31,12 @@ export function usePlayDestination({ aimIds: aimOverride, here: hereOverride } =
   // shells) get "here" for everything.
   const aim = useContext(CastTargetContext);
   const fleet = useContext(FleetContext);
-  const aimIds = aimOverride ?? aim?.targetIds ?? NO_AIM;
-  const here = hereOverride ?? aim?.here === true;
+  // A search opened for one device (search/pickFor.js) goes there, whatever is chosen or learned.
+  const pick = usePickFor();
+  const aimIds = aimOverride ?? pick?.targetIds ?? aim?.targetIds ?? NO_AIM;
+  const here = hereOverride ?? (pick ? pick.here : aim?.here === true);
   const devices = fleet?.devices ?? NO_AIM;
+  const screens = fleet?.registry?.byId;
   const localId = fleet?.identity?.deviceId ?? null;
 
   // A restored aim not yet confirmed (CastTargetProvider: the app-screen list
@@ -40,13 +44,13 @@ export function usePlayDestination({ aimIds: aimOverride, here: hereOverride } =
   const aimUnconfirmed = aim?.unconfirmed === true && aimIds === aim?.targetIds;
   const destinationFor = useCallback((item) => {
     const kind = itemKind(item);
-    if (aimUnconfirmed) return { targetIds: [], source: 'ask', devices: [] };
+    if (aimUnconfirmed) return AIM_UNKNOWN;
     return resolvePlayDestination({
-      aimIds, here, learnedIds: kind ? store.screenFor(kind) : null, devices, localId, kind,
+      aimIds, here, learnedIds: kind ? store.screenFor(kind) : null, devices, localId, kind, screens,
     });
   // snapshot: re-resolve when something new is learned.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aimIds, aimUnconfirmed, here, devices, localId, store, snapshot]);
+  }, [aimIds, aimUnconfirmed, here, devices, screens, localId, store, snapshot]);
 
   const labelsFor = useCallback((item, opts) => destinationLabels(destinationFor(item), opts), [destinationFor]);
 
@@ -65,12 +69,13 @@ export function usePlayDestination({ aimIds: aimOverride, here: hereOverride } =
   /** A deliberate play of `item` went to `targetIds` ([] = here). */
   const recordPlay = useCallback((item, targetIds) => {
     const kind = itemKind(item);
-    if (!kind) return;
+    // One pick for one device is no habit.
+    if (!kind || pick) return;
     const ids = (targetIds ?? []).filter(id => id !== localId);
     if (store.recordScreen(kind, ids)) {
       mediaLog.habitScreenRecorded({ kind, targetIds: ids });
     }
-  }, [store, localId]);
+  }, [store, localId, pick]);
 
   /** The person chose `item` for the words `text`. */
   const recordPick = useCallback((text, item, via) => {

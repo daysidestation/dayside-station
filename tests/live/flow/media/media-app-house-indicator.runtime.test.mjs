@@ -65,7 +65,7 @@ async function startArrival(context, sender, phone) {
 
 /** Where the house's activity shows: the header's indicator, or on a phone the bar's Devices. */
 const indicatorOn = (page, phone) => page.getByTestId(phone ? 'app-tab-devices' : 'house-indicator');
-const nameOf = (words, phone) => (phone ? `Devices (${words})` : words);
+const nameOf = (state, phone) => (phone ? `Devices (1 ${state})` : state === 'playing' ? /^Arrival ?, playing$/ : 'Arrival · Paused');
 
 async function pauseThroughPeek(sender, native, phone) {
   await sender.getByTestId(phone ? 'app-tab-devices' : 'app-nav-devices').click();
@@ -89,9 +89,9 @@ for (const [label, viewport, phone] of sizes) {
     test('one truthful shared indicator opens Fleet from every Canvas view', async ({ context, page }) => {
       test.setTimeout(150000);
       const { receiver, native } = await startArrival(context, page, phone);
-      await expect(indicatorOn(page, phone)).toHaveAccessibleName(nameOf('1 playing', phone));
+      await expect(indicatorOn(page, phone)).toHaveAccessibleName(nameOf('playing', phone));
       await pauseThroughPeek(page, native, phone);
-      await expect(indicatorOn(page, phone)).toHaveAccessibleName(nameOf('1 paused', phone));
+      await expect(indicatorOn(page, phone)).toHaveAccessibleName(nameOf('paused', phone));
 
       for (const view of views) {
         await page.goto(`/media${view.query}`, { waitUntil: 'domcontentloaded' });
@@ -104,7 +104,7 @@ for (const [label, viewport, phone] of sizes) {
         const indicator = indicatorOn(page, phone);
         await expect(indicator).toHaveCount(1);
         await expect(indicator).toBeVisible();
-        await expect(indicator).toHaveAccessibleName(nameOf('1 paused', phone));
+        await expect(indicator).toHaveAccessibleName(nameOf('paused', phone));
         await indicator.click();
         await expect(page.getByTestId('fleet-view')).toBeVisible();
       }

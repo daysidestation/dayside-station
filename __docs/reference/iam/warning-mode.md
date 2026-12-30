@@ -118,6 +118,26 @@ keys of background services are not touched.
 | `iam.policy.defaults_added` | A build declared new permissions and their default grants were added to the saved policy. Gives the new revision and the number of grants. |
 | `iam.policy.retired_grants_ignored` | The saved policy holds grants for permissions this build does not declare. |
 
+When a matched route sets an HTTP error status, Warn records the status on
+response close and skips the policy comparison. The summary splits
+`alreadyRefused` into five counters for that interval. A response code
+alone cannot identify the cause. For example, a 409 can mean the screen
+state changed while a command was in flight.
+
+| Summary field | HTTP status |
+| --- | --- |
+| `alreadyRefused401` | 401 Unauthorized |
+| `alreadyRefused403` | 403 Forbidden |
+| `alreadyRefused409` | 409 Conflict |
+| `alreadyRefusedOther4xx` | All remaining 400–499 responses |
+| `alreadyRefused5xx` | 500–599 |
+
+In **Warnings → Not covered**, open **Already refused by a route** to
+see household counts by status. The text report shows the same breakdown.
+Older summaries still contribute to the total. If any interval lacks reliable
+detail, both reports mark the breakdown unavailable. A recorded zero means
+the server counted no responses of that kind.
+
 Each summary can include `alreadyRefusedRoutes` and `failedRoutes` as JSON
 strings. Each encodes up to 100 rows within 16 KiB, drawn from the first 500
 distinct HTTP patterns seen for that outcome during the interval. The fields
@@ -142,7 +162,8 @@ and completeness before interpreting a quiet period.
 | `assignment_role_unavailable` | Check the requested role. It must have at least one assignable permission on the installed routes. |
 | `host_required` | The person has `gaming.write`. A game host must start a seated game or a game for anyone else. A player can start an unseated game for themselves. |
 | `meeting_device_grant_required` | The person has the action but lacks an explicit grant for that meeting destination. Review the grant for that device. |
-| `no_rule_for_route` | The route has no reviewed permission, or its contract is not installed. With `DAYSIDE_IAM_CONTRACTS=1` the device contract (meeting approvals, triggers, phone tags, card enrolment, tablet escape) is installed only once its [review is filed](api-contracts.md#nfc-activation-and-rollback). |
+| `device_review_pending` | The device contract declares the route. Contracts are on and the station found neither a review nor an activation record. Check the enrolled phones and [complete the NFC review](api-contracts.md#nfc-activation-and-rollback). The two meeting permissions remain available during review. |
+| `no_rule_for_route` | No active rule covered this request. Check whether the rule is installed and active before declaring a new one. Older events also used this reason for pending device reviews. The route alone cannot tell you which happened. |
 | `no_permission_for_topic` | A live-update topic has no row in the [topic table](live-updates.md). Roles and enrollment cannot fix this: the topic needs one in code. |
 | `rules_unavailable` | The rules could not decide, and enforcement would answer 503. |
 

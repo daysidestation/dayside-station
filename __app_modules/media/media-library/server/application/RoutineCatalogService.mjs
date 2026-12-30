@@ -16,7 +16,8 @@
  * Routine → screen links come from #domains/media/routineCatalog.mjs and are
  * by stable screen id, so renames never break them.
  */
-import { extractRoutines, matchRoutines, routinesTargeting, validateRoutineImport } from "../domain/routineCatalog.mjs";
+import { extractRoutines, matchRoutines, parseLoadQuery, routinesTargeting, validateRoutineImport } from "../domain/routineCatalog.mjs";
+import { loadLabel } from "../domain/routineHistory.mjs";
 
 const DEFAULT_CACHE_TTL_MS = 60 * 1000;
 const LEDGER_OBSERVED_DAYS = 30;
@@ -37,6 +38,7 @@ export class RoutineCatalogService {
   #clock;
   #ttl;
   #logger;
+  #permittedIds;
   /** @type {Map<string, {at:number, value:Object}>} */
   #cache = new Map();
   /** @type {Map<string, Promise<Object>>} */
@@ -48,8 +50,11 @@ export class RoutineCatalogService {
    * @param {import('./ports/IRoutineSnapshotDatastore.mjs').IRoutineSnapshotDatastore} [deps.snapshots]
    * @param {{load: Function}} [deps.history] - routine history runs (observed routines)
    * @param {{plays: Function}} [deps.playLedger] - ledger starts with routine origins (observed routines)
+   * @param {(ids: string[]) => Promise<Set<string>>} [deps.permittedIds] - which of these the current caller may see
    */
-  constructor({ liveSources = [], snapshots = null, history = null, playLedger = null, clock = Date, cacheTtlMs = DEFAULT_CACHE_TTL_MS, logger = console } = {}) {
+  constructor({ liveSources = [], snapshots = null, history = null, playLedger = null, clock = Date, cacheTtlMs = DEFAULT_CACHE_TTL_MS, logger = console,
+    permittedIds = async (ids) => new Set(ids) } = {}) {
+    this.#permittedIds = permittedIds;
     this.#live = liveSources;
     this.#snapshots = snapshots;
     this.#history = history;
@@ -151,6 +156,15 @@ export class RoutineCatalogService {
     const value = { routines: [...routines, ...observed], sources };
     this.#cache.set(key, { at: this.#clock.now(), value });
     return value;
+  }
+
+  /** The catalog as the caller may see it: a target that loads an item they may not see does not say what it loads. */
+  async listForCaller({ householdId } = {}) {
+    const { routines, sources } = await this.list({ householdId });
+    const askedOf = ({ query }) => { const { contentId, value } = loadLabel(parseLoadQuery(query)); return contentId ?? value; };
+    const allowed = await this.#permittedIds(routines.flatMap((r) => (r.targets || []).map(askedOf)).filter(Boolean));
+    const shown = (target) => { const asked = askedOf(target); return !asked || allowed.has(asked) ? target : { ...target, query: '' }; };
+    return { sources, routines: routines.map((r) => (r.targets ? { ...r, targets: r.targets.map(shown) } : r)) };
   }
 
   /**

@@ -1,4 +1,6 @@
 import React, { useCallback, useContext, useSyncExternalStore } from 'react';
+import { findDevice } from '../fleet/findDevice.js';
+import { thisPage } from '../fleet/thisPage.js';
 import { deviceLocation, deviceName, displayDeviceName } from "../fleet/deviceDisplay.js";
 import { useCastTarget } from "./useCastTarget.js";
 import { useFleetContext } from "../fleet/useFleetContext.js";
@@ -46,33 +48,33 @@ export function busyOriginName(targetIds = [], devices = [], entries = EMPTY_FLE
 }
 
 export function aimName(targetIds = [], devices = [], localName = null) {
-  // A made-up "Browser 4778f429" is no name: an unnamed browser is just "This device".
+  // A made-up "Browser 4778f429" is no name: an unnamed browser is just "This browser" ("This phone" in the phone app).
   const named = localName ? displayDeviceName(localName, { fallback: '' }) : '';
-  if (targetIds.length === 0) return named ? `This device · ${named}` : 'This device';
+  if (targetIds.length === 0) return named ? `${thisPage().name} · ${named}` : thisPage().name;
   if (targetIds.length > 1) {
     // PLACE.4a/AC2: "Kitchen + Living Room". A screen this device does not
     // know (yet) or a long list reads as a count — never a raw id.
-    const known = targetIds.map((id) => devices.find((candidate) => candidate.id === id) ?? null);
+    const known = targetIds.map((id) => findDevice(devices, id));
     if (targetIds.length <= 3 && known.every(Boolean)) return known.map((device) => deviceName(device, device.id)).join(' + ');
     return `${targetIds.length} screens`;
   }
   const targetId = targetIds[0];
-  const device = devices.find((candidate) => candidate.id === targetId);
+  const device = findDevice(devices, targetId);
   const location = deviceLocation(device) || device?.room?.trim?.() || '';
   return `${deviceName(device, targetId)}${location ? ` · ${location}` : ''}`;
 }
 
 /**
  * The destination control's name: where the next Play goes, in one phrase.
- * This browser reads its own name ("Mac") or "this device" when unnamed;
+ * This page reads its own name ("Mac"), or "This browser" / "This phone" when unnamed;
  * several screens read "Kitchen + Living Room". Never a hash.
  */
 export function destinationName(targetIds = [], devices = [], localName = null) {
-  if (targetIds.length === 0) return displayDeviceName(localName, { fallback: 'This device' });
+  if (targetIds.length === 0) return displayDeviceName(localName, { fallback: thisPage().name });
   const label = aimName(targetIds, devices, localName);
   // A single screen's name reads alone here; its room is the picker's detail.
   if (targetIds.length === 1) {
-    const device = devices.find((candidate) => candidate.id === targetIds[0]);
+    const device = findDevice(devices, targetIds[0]);
     return deviceName(device, targetIds[0]) || label;
   }
   return label;

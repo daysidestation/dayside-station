@@ -399,6 +399,8 @@ function andFold(text) {
 export class PlexAdapter {
   /** getItem(id, { strict: true }) answers null only for an item Plex does not have. */
   reportsMissing = true;
+  /** getList(id, { strict: true }) throws where it otherwise answers [] for a failure. */
+  reportsListFailure = true;
 
   #httpClient;
   // part id -> rating key for every part URL this adapter hands out. Plex has
@@ -627,6 +629,9 @@ export class PlexAdapter {
       return null;
     }
   }
+
+  /** Its facts for content limits are looked up by id, so an id alone can be checked. */
+  get limitFactsById() { return true; }
 
   /** Facts for content limits. Throws when Plex cannot answer, so the caller hides the items. */
   contentFactsFor(items) {
@@ -947,9 +952,10 @@ export class PlexAdapter {
    * @param {string|Object} input - Container path/rating key (string) or query object
    * @param {string} [input.from] - Container path when input is object
    * @param {string} [input['plex.libraryName']] - Filter playlists by library name
+   * @param {{strict?: boolean}} [opts] - `strict`: throw a failure in place of []
    * @returns {Promise<ListableItem[]>}
    */
-  async getList(input) {
+  async getList(input, { strict = false } = {}) {
     try {
       // Normalize input - support both string ID and query object
       const localId = typeof input === 'string'
@@ -1082,6 +1088,7 @@ export class PlexAdapter {
         error: err.message,
         stack: err.stack,
       });
+      if (strict) throw err;
       return [];
     }
   }
@@ -4291,6 +4298,46 @@ export class PlexAdapter {
       }
     }
     return { items: out, failed: failed.length ? failed : null };
+  }
+
+  /**
+   * The films of one library, by when they were last played and by rating (a query's `films` line). "Not played for"
+   * means played once, and not since: Plex knows only the plays that reached it, so "never played" is not offered.
+   * What Plex answers is checked against the rule again. Longest ago first; without `notPlayedFor`, by title.
+   * `newest` answers that many of the last added instead, and cannot be asked with `notPlayedFor`.
+   * Throws when Plex cannot be read.
+   * @param {{libraryId: string|number, notPlayedFor?: number|null, ratings?: string[]|null, newest?: number|null, limit?: number}} rule
+   *   `notPlayedFor`: days; `ratings`: content ratings, a film with none of them left out
+   * @returns {Promise<{items: PlayableItem[]}>}
+   */
+  async getFilms({ libraryId, notPlayedFor = null, ratings = null, newest = null, limit = 1000 } = {}) {
+    const id = String(libraryId ?? '');
+    if (!/^\d+$/.test(id)) throw new Error(`getFilms: "${id}" is not a library`);
+    if (notPlayedFor !== null && !(Number(notPlayedFor) > 0)) throw new Error(`getFilms: notPlayedFor "${notPlayedFor}" is not a number of days`);
+    if (newest !== null && (!Number.isInteger(newest) || newest < 1 || newest > limit)) throw new Error(`getFilms: newest "${newest}" is not a number of films`);
+    if (newest !== null && notPlayedFor !== null) throw new Error('getFilms: newest and notPlayedFor cannot be asked together');
+    const before = notPlayedFor === null ? null : Math.floor(this.#clock() / 1000) - Number(notPlayedFor) * 86400;
+    const allowed = Array.isArray(ratings) && ratings.length ? ratings.map(String) : null;
+    const query = ['type=1'];
+    // `lastViewedAt<` alone also answers the films never played.
+    if (before !== null) query.push(`lastViewedAt%3C=${before}`, 'viewCount%3E=1', 'sort=lastViewedAt:asc');
+    else query.push(newest === null ? 'sort=titleSort:asc' : 'sort=addedAt:desc');
+    if (allowed) query.push(`contentRating=${allowed.map(encodeURIComponent).join(',')}`);
+    query.push('X-Plex-Container-Start=0', `X-Plex-Container-Size=${newest ?? limit}`);
+    const container = (await this.client.getContainer(`/library/sections/${id}/all?${query.join('&')}`))?.MediaContainer;
+    const read = container?.Metadata ?? [];
+    const total = Number(container?.totalSize);
+    if (newest === null && total > read.length) this.logger.warn?.('plex.films.cut', { libraryId: id, read: read.length, total });
+    const films = read.filter((film) => film.type === 'movie'
+      && (before === null || (Number(film.lastViewedAt) > 0 && Number(film.lastViewedAt) <= before))
+      && (!allowed || allowed.includes(film.contentRating)));
+    return {
+      items: this._toContainerItems(films.map((film) => ({
+        ...film,
+        librarySectionID: film.librarySectionID ?? container.librarySectionID ?? Number(id),
+        librarySectionTitle: film.librarySectionTitle ?? container.librarySectionTitle ?? null,
+      }))),
+    };
   }
 
   async getItemsByLabel(labels, opts = {}) {

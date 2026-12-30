@@ -79,7 +79,6 @@ export const EMPTY_SEARCH_STATE = Object.freeze({
   phase: SEARCH_PHASE.IDLE,
   failedSources: Object.freeze([]),
   top: null,          // { items, groups }: the leading rows as the server picked them, set once
-  topExpected: false, // the server said it will send them
 });
 
 function phaseFor({ sources, results, terminal = false, transportFailed = false }) {
@@ -109,7 +108,6 @@ export function searchStateReducer(state, event) {
         phase: SEARCH_PHASE.LOADING,
         failedSources,
         top: event.preserveResults ? state.top : null,
-        topExpected: false,
       };
     }
     case 'PENDING': {
@@ -118,8 +116,6 @@ export function searchStateReducer(state, event) {
       for (const source of pending) if (sources[source] !== 'failed') sources[source] = 'pending';
       return { ...state, sources, phase: phaseFor({ sources, results: state.results }) };
     }
-    case 'TOP_EXPECTED':
-      return { ...state, topExpected: true };
     case 'TOP':
       return state.top ? state : { ...state, top: { items: event.items ?? [], groups: event.groups ?? [] } };
     case 'RESULTS': {
@@ -398,7 +394,6 @@ export function useStreamingSearch(endpoint, extraQueryString = '', options = {}
           if (request.source) request.sourcePending = true;
           else primaryPendingRef.current = new Set(Array.isArray(data.sources) ? data.sources : []);
           recomputePending();
-          if (data.top && !request.source) dispatchState({ type: 'TOP_EXPECTED' });
         } else if (data.event === 'top') {
           if (!request.source) dispatchState({ type: 'TOP', items: data.items, groups: data.groups });
         } else if (data.event === 'results') {

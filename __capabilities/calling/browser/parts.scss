@@ -1,0 +1,5 @@
+.call-level {
+  display: inline-flex; align-items: center; gap: .6rem; white-space: nowrap;
+  input { width: 8rem; accent-color: hsl(200 90% 50%); cursor: pointer; }
+}
+.call-face { max-width: 100%; &[data-mirrored] { transform: scaleX(-1); } }

@@ -7,7 +7,10 @@ import React, { useId, useState } from 'react';
 import { Text } from '@mantine/core';
 import { IconChevronDown, IconChevronRight, IconChevronUp } from '@tabler/icons-react';
 import { ArtCollection } from "../shared/ArtCollection.jsx";
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '@/lib/ui/dataOutcome.js';
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
+import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { resultSubtitle } from "../search/resultPresentation.js";
@@ -56,10 +59,38 @@ export function DetailFacts({ item, table = false }) {
   );
 }
 
-/** A collection's first rows. `onOpen(row)` opens one; `onOpenAll()` opens the collection's page. */
+/** The rows of a collection before they are read: its heading and as many rows as are shown. */
+export function DetailContentsShape() {
+  return (
+    <div className="detail-contents" aria-hidden="true">
+      <div className="detail-contents__head"><span className="detail-contents__title"><SkeletonText width="6em" /></span></div>
+      <div className="detail-contents__list">
+        {Array.from({ length: SHOWN }, (_, i) => (
+          <div key={i} className="detail-contents__row">
+            <ArtShape />
+            <span className="detail-contents__text">
+              <span className="detail-contents__name"><SkeletonText width="70%" /></span>
+              <span className="detail-contents__sub"><SkeletonText width="40%" /></span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A collection's first rows, in all four outcomes. `onOpen(row)` opens one; `onOpenAll()` opens the collection's page. */
 export function DetailContents({ item, contentId, onOpen, onOpenAll }) {
-  const { items, total } = useShelfRows(contentId ? browseListUrl(pathFor(contentId), { modifiers: { expand: true }, take: 50 }) : null);
-  if (!items?.length) return null;
+  const { data, items, total, settled, error, reload } = useShelfRows(contentId ? browseListUrl(pathFor(contentId), { modifiers: { expand: true }, take: 50 }) : null);
+  return (
+    <DataSlot name="what is in it" data-testid="detail-contents-slot" placeholder={DetailContentsShape} onRetry={reload}
+      outcome={dataOutcome({ data, loading: !settled, error, isEmpty: (found) => !found.items?.length })}>
+      {items?.length > 0 && <ContentsRows item={item} items={items} total={total} onOpen={onOpen} onOpenAll={onOpenAll} />}
+    </DataSlot>
+  );
+}
+
+function ContentsRows({ item, items, total, onOpen, onOpenAll }) {
   const rows = items.slice(0, SHOWN);
   const rowSubtitle = (row) => (String(row.type ?? row.metadata?.type) === 'episode' ? episodeSubtitle(row) : resultSubtitle(row, { context: false }));
   return (

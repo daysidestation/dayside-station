@@ -1,0 +1,57 @@
+// browse/DisplaysProvider.jsx
+// On display for the whole Library: whether the menu has the entry, and whose
+// answers are read (displaysMemory.js). The entry is there only while something
+// is on display for this person. It holds its place from the first paint when it
+// was there last time, so the menu does not move when the answer comes.
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
+import { getUser, subscribeToken } from '@/lib/auth.js';
+import { useApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
+import { useVisibleRefresh } from '../../../../../frontend/src/lib/hooks/useVisibleRefresh.js';
+import { householdResourceLogger } from '../household/useHousehold.js';
+import { answersKey, displaysVisit } from './displaysMemory.js';
+import { isNotServed } from './useDisplays.js';
+import { useAskAgain } from './useAskAgain.js';
+
+const REFRESH_MS = 30 * 60 * 1000;
+
+/** `{shown, visit}`: is there an entry, and what is remembered for whom. */
+export const DisplaysContext = createContext(null);
+const NO_VISIT = Object.freeze({ shown: false, visit: displaysVisit('') });
+export const useDisplaysVisit = () => useContext(DisplaysContext) ?? NO_VISIT;
+
+/** Who the server says is signed in. `change` counts the sign-ins and sign-outs of this visit. */
+function usePerson() {
+  const said = useContext(PublicAuthContext)?.owner;
+  // While the sign-in is being read again nobody is named: it is still the same person until the answer.
+  const [owner, setOwner] = useState(said);
+  if (said !== undefined && said !== owner) setOwner(said);
+  const [change, setChange] = useState(0);
+  useEffect(() => subscribeToken(() => setChange((n) => n + 1)), []);
+  return { person: JSON.stringify([said ?? owner ?? null, getUser()?.sub ?? null]), change };
+}
+
+function DisplaysOf({ person, answers, children }) {
+  const visit = useMemo(() => displaysVisit(person, answers), [person, answers]);
+  // As they were when this person came. The tab is the one the menu would open: its answer is then there already.
+  const [start, setStart] = useState(() => ({ visit, expected: visit.on(), tab: visit.tab() }));
+  if (start.visit !== visit) setStart({ visit, expected: visit.on(), tab: visit.tab() });
+  const { expected, tab } = start;
+  const read = useApiResource(visit.tabPath(tab), { swr: true, label: 'media-displays', logger: householdResourceLogger });
+  useAskAgain(read);
+  useVisibleRefresh({ intervalMs: REFRESH_MS, reload: read.poll });
+  const { data } = read;
+  // A server without On display (one put back to an older version) has nothing on display.
+  const known = isNotServed(read.error) ? false : data && (data.tabs?.length > 0 || !data.pending) ? data.tabs?.length > 0 : null;
+  useEffect(() => { if (known !== null) visit.keepOn(known); }, [known, visit]);
+  const shown = known ?? expected;
+  const value = useMemo(() => ({ shown, visit }), [shown, visit]);
+  return <DisplaysContext.Provider value={value}>{children}</DisplaysContext.Provider>;
+}
+
+export function DisplaysProvider({ children }) {
+  const { person, change } = usePerson();
+  return <DisplaysOf person={person} answers={answersKey(`${person}|${change}`)}>{children}</DisplaysOf>;
+}
+
+export default DisplaysProvider;

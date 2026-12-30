@@ -39,8 +39,13 @@ describe('house-wide controls (RQ-STEER-13)', () => {
     expect(screen.queryByTestId('house-stop-all')).toBeNull();
     expect(screen.queryByTestId('house-quiet-bar')).toBeNull();
   });
-  it('shows only Stop all when something is paused but nothing plays', () => {
-    quiet.value = { ...quiet.value, playingCount: 0, activeCount: 1, canResume: false };
+  it('offers them for more than one device only: one has its own buttons', () => {
+    quiet.value = { ...quiet.value, playingCount: 1, activeCount: 1, canResume: false };
+    wrap(<HouseQuietBar shown={1} />);
+    expect(screen.queryByTestId('house-quiet-bar')).toBeNull();
+  });
+  it('shows only Stop all when two are paused and nothing plays', () => {
+    quiet.value = { ...quiet.value, playingCount: 0, activeCount: 2, canResume: false };
     wrap(<HouseQuietBar />);
     expect(screen.queryByTestId('house-pause-all')).toBeNull();
     expect(screen.getByTestId('house-stop-all')).toBeEnabled();

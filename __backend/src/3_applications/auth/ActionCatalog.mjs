@@ -200,6 +200,8 @@ export function createFoundationActionCatalog() {
   const catalog = new ActionCatalog([
     ...personalActions.map(id => ({ id, scope: 'person', relationship: 'subject', ...browser,
       surfaces: id === 'nutrition.write' ? ['browser', 'service'] : browser.surfaces })),
+    // Reviews require explicit grants. Do not include them in foundationGrants.
+    ...['life.reviews.read', 'life.reviews.write'].map(id => ({ id, scope: 'person', relationship: 'subject', ...browser })),
     ...['camera', 'home', 'screens', 'piano'].flatMap(domain => ['read', 'control'].map(operation => ({
       id: domain + '.' + operation, scope: 'household', ...browser,
     }))),

@@ -1,0 +1,82 @@
+// browse/DisplayView.jsx
+// One shelf of On display opened whole: what fills it in words, then every title in
+// full rows, sixty at a time.
+import React, { useEffect, useRef, useState } from 'react';
+import { IconChevronLeft } from '@tabler/icons-react';
+import { Button } from '@/lib/ui/Button.jsx';
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
+import { StateMessage } from '@/lib/ui/states.jsx';
+import { PlainButton } from '../shared/PlainButton.jsx';
+import { useNav } from '../shell/NavProvider.jsx';
+import { CoverRows, CoverRowsShape, howMany } from './CoverShelf.jsx';
+import { useDisplaysVisit } from './DisplaysProvider.jsx';
+import { useDisplayTitles } from './useDisplays.js';
+import { useOpenTitle } from './useOpenTitle.js';
+
+// The next page is asked for this far before the end comes into sight.
+const AHEAD_PX = 800;
+
+const aboutShelf = ({ filledWith, note, total }) => `${[...filledWith, note, howMany(total)].filter(Boolean).join('. ')}.`;
+const OneRow = () => <CoverRowsShape rows={1} />;
+
+/** Stands where the next titles will, and asks for them as it comes near. */
+function MoreTitles({ more, onNear }) {
+  const ref = useRef(null);
+  const { busy, failed } = more;
+  useEffect(() => {
+    if (busy || failed) return undefined;
+    if (typeof IntersectionObserver !== 'function') { onNear(); return undefined; }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some(({ isIntersecting }) => isIntersecting)) onNear();
+    }, { root: ref.current.closest('.media-canvas'), rootMargin: `${AHEAD_PX}px 0px` });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [busy, failed, onNear]);
+  return (
+    <div ref={ref} className="display-more" data-testid="display-more">
+      <DataSlot name="more titles" outcome={failed ? 'failed' : 'loading'} placeholder={OneRow} onRetry={onNear} />
+    </div>
+  );
+}
+
+function Opened({ visit, id, label }) {
+  const { pop, backDestination, nameEntry, goToArea } = useNav();
+  const { shelf, titles, outcome, gone, refreshFailed, retry, hasMore, more, loadMore } = useDisplayTitles(visit, id);
+  const openTitle = useOpenTitle();
+  const name = shelf?.name ?? label ?? null;
+  useEffect(() => { if (shelf?.name) nameEntry?.(shelf.name); }, [nameEntry, shelf?.name]);
+  return (
+    <div className="display-view" data-testid="display-view">
+      <PlainButton className="display-back" data-testid="display-back" onClick={pop}>
+        <IconChevronLeft size={18} stroke={1.6} aria-hidden />{backDestination}
+      </PlainButton>
+      {gone ? (
+        <StateMessage state="empty" titleAs="h1" data-testid="display-gone" title="This shelf is not on display" detail="It may have been taken down.">
+          <Button density="compact" variant="secondary" onClick={() => goToArea('display')}>See what is on display</Button>
+        </StateMessage>
+      ) : (
+        <>
+          <h1 className="display-view__title">{name ?? <SkeletonText width="12ch" />}</h1>
+          <p className="display-view__about">{shelf ? aboutShelf(shelf) : <SkeletonText width="24ch" />}</p>
+          <DataSlot name={name ?? 'this shelf'} outcome={outcome} placeholder={CoverRowsShape} onRetry={retry} refreshFailed={refreshFailed}>
+            {titles && (
+              <CoverRows titles={titles} more={hasMore} onTitle={(title, position) => openTitle(title, { display: id, position })} />
+            )}
+            {titles && hasMore && <MoreTitles key={titles.length} more={more} onNear={loadMore} />}
+          </DataSlot>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** @param {{display: string, label?: string|null}} props - its id, and its name when the page before knew it */
+export function DisplayView({ display, label = null }) {
+  const { visit } = useDisplaysVisit();
+  // The name was read by whoever opened the page.
+  const [opener] = useState(visit.key);
+  return <Opened key={`${visit.key} ${visit.person}`} visit={visit} id={display} label={visit.key === opener ? label : null} />;
+}
+
+export default DisplayView;

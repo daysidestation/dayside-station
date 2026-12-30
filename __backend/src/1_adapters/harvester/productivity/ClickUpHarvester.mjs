@@ -179,7 +179,16 @@ export class ClickUpHarvester extends IHarvester {
         const list = (await this.#http.get(ClickUpHarvester.API_BASE + '/list/' + encodeURIComponent(id), {
           headers
         }))?.data;
-        if (!list || providerId(list.id) !== id || !Object.hasOwn(spaces, String(list.space?.id))) throw observationError('INVALID_PROVIDER_SCOPE');
+        // ClickUp still answers for a deleted list, alone or with its space. It has no work left to read, and must not
+        // keep every other list from being read.
+        if (list?.deleted === true && providerId(list.id) === id) {
+          this.#logger?.warn?.('clickup.harvest.deleted-list', { listId: id });
+          continue;
+        }
+        if (!list || providerId(list.id) !== id || !Object.hasOwn(spaces, String(list.space?.id))) {
+          this.#logger?.warn?.('clickup.harvest.unknown-list', { listId: id });
+          throw observationError('INVALID_PROVIDER_SCOPE');
+        }
         containers.push({
           ...list,
           id,

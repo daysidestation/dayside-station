@@ -300,6 +300,7 @@ export class LaserPrinterAdapter {
    * Callers (`IssueDocument`, `school.yml printing.duplex`) just pass intent.
    */
   async printPdf(pdf, {
+    onOutcome,
     jobName = 'dayside-print', user = 'dayside', copies = 1, duplex = this.#duplex,
   } = {}) {
     if (!Buffer.isBuffer(pdf) || pdf.length === 0) {
@@ -430,6 +431,7 @@ export class LaserPrinterAdapter {
     if (Number.isInteger(sent.jobId)) {
       this.awaitJobOutcome(sent.jobId)
         .then((outcome) => {
+          onOutcome?.({ jobId: sent.jobId, outcome: outcome.outcome });
           this.#logger.info?.('laser-printer.job-outcome', {
             host: this.#host, jobName, jobId: sent.jobId,
             outcome: outcome.outcome, state: outcome.state,

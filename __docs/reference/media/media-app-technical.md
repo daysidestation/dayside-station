@@ -978,6 +978,26 @@ suggestions (§2.9) and the picks (§2.9a). No build is kept.
 - One build 45 s after the media runtime is composed (`warmCarryOn`) has the
   catalog's answers ready.
 
+**Whose limits.** Titles, pictures, season lists and book parts are remembered for the
+household, so they are read without anyone's content limits (`forHousehold`), and a
+person's limits never decide what another is told. Every answer is then checked for the
+caller by id (`permittedIds`): carry on, continue listening, recent, history, plays,
+favourites, `describeMany`, suggestions, picks, occasions, played here, played
+earlier and the removed list. What the caller may not see is left out, not blanked; so is an item of an
+unknown source, or one whose source cannot say within 4 s (recent, carry on, continue
+listening and history then answer `degraded: true`). Plays are left out before history groups
+them, so no count or time tells of them. Where leaving a row out would mislead, the row stays
+without the item: a started-by `playing` and a routine run's `played` have null id and title, a
+run's `what` and a routine target's `query` are empty, and a next episode's `after` is null.
+The household queue keeps the place of such an item as `{queueId, hidden: true}`, so indexes
+hold; the stored queue and the one sent to screens are whole, and a `PUT /queue` that sends
+the placeholder back keeps the stored item. The day's picks are chosen
+and stored for the household and checked on each read. A caller without limits is not
+checked. The check is `createCallerContent` (see
+[content sources](../content/content-sources.md)); Plex facts for it are used
+up to 5 min (after 1 min they are read again behind the answer), so a changed rating or
+label holds within 5 min; a changed rule of a role holds at once.
+
 Lookups nobody waits for have lanes of their own (2 at once for the house, 2 for
 outside sites), so they never hold a place a request wants; waiting for a place
 counts against the request's deadline.
@@ -1781,6 +1801,171 @@ calls made, the error), `.rebuild-skipped` (no gateway), `.fresh` (debug),
 `server/adapters/occasions/ContentListsOccasionSource.test.mjs`,
 `server/composition/occasions-job.test.mjs`, `server/api/media.occasions.test.mjs`,
 `browser/browse/OccasionTiles.test.jsx`, `browser/browse/HomeView.test.jsx`.
+
+
+### 2.9c On display: the rules and the titles
+
+Shelves of titles facing out. A *display* is a saved query plus how it is shown; a *tab* is a
+named, ordered list of displays, and each tab is a page of its own.
+`__app_modules/media/media-library/server/domain/displays.mjs` is pure: it is
+handed one page's displays, their titles and the local date.
+
+| Rule | How |
+|---|---|
+| Up or not | `up: {from, to}` in `seasonCalendar` anchors (`11-15`, `epiphany`), both days included, across New Year too; without it, always. A display whose dates cannot be read is left out and named in `problems` |
+| Tabs up | `tabsUp`: not hidden, up on the date, and with a display that is up, in the order given. Without `tabs`, one tab with every display. An id that does not exist is named in `problems` |
+| Page order | the order given |
+| Order on a shelf | `pins`, held by the query or not; then the rest without `leaveOut`. A pin wins over `leaveOut` |
+| `turn` | `never` keeps the query's order; `daily` and `weekly` (from Monday) reorder it. Each title's place comes from the display, the period and its own id, so every screen agrees, and a title that comes or goes during the week moves no other |
+| Facing out | at most **12** a shelf; a title faces out once per page, on the upper shelf. On another tab it can face out again |
+| Empty | a shelf with nothing to face out is left out |
+| Note | the display's `note`, else "Until 6 January", else "Changes every Monday" or "Changes every day" |
+
+`arrangePage` leaves titles out of a lower shelf only for that page. Keep a
+display's whole `shelfOrder` and arrange each tab from it, not the twelve.
+
+**What a query holds.** `createQueryTitles` (content catalog
+`composition/installation.mjs`) makes a `QueryTitlesService`. `titlesOf(name)`
+answers a saved query's `titles`, `list`, `newest` and `films` lines
+([Content configuration](../content/content-configuration.md#saved-queries)),
+each title once; null when there is no such query. `describe(ids)` does the same
+for ids alone, such as pins.
+
+```json
+{ "title": "Sample shelf",
+  "titles": [ { "id": "plex:10011", "title": "…", "type": "movie", "parentTitle": null, "art": { "url": "…", "shape": "tall" }, "facts": { "librarySectionID": 6 } } ],
+  "lines": [ { "type": "list", "count": 30 } ],
+  "missing": [],
+  "failed": [ { "type": "newest", "id": "komga:series:a", "source": "komga", "reason": "timeout" } ] }
+```
+
+- `failed` names what could not be read: `timeout`, `unreachable`, or
+  `unsupported` for a line it does not know. The other lines still answer.
+- `missing` holds ids their source says it does not have. An empty list is in
+  neither.
+- A list entry with no type (a menu's) is looked up by id with the gateway's
+  `findItem`; it keeps the menu's own name and picture.
+- `facts` are what a content limit may ask of the title (`limitFactsOf`,
+  content catalog `adapters/CallerContent.mjs`). They stay on the server.
+- `fillOf(name)` gives the query's lines and what they are in words, reading no source.
+- Limits: **8 s** a build, **5 s** a read, **4** reads at once per source. A slow
+  source holds up no other.
+- Lists are read with the gateway's `readList`, which throws when a source cannot
+  be read and answers null for a list that is gone; `getList` answers `[]` for both.
+
+Log events: `content.query_titles.incomplete`, `plex.films.cut` (warn),
+`content.query_titles.built`, `.read_failed` (debug).
+
+**The household's file**, `household/media/displays.yml`, only read by the server:
+
+```yaml
+tabs:                       # their order on the page; without it, one page with every display
+  - { id: main, name: Main, displays: [winter, comics] }
+  - { id: winter, name: Winter, up: { from: "12-01", to: "02-28" }, displays: [winter] }
+  - { id: later, name: Later, hidden: true, displays: [comics] }
+displays:
+  - id: winter              # letters, numbers, - and _
+    name: Winter films
+    query: display-winter   # content/lists/queries/display-winter.yml
+    up: { from: "12-01", to: "02-28" }
+    turn: weekly            # never | daily | weekly
+    pins: ["plex:10011"]
+    leaveOut: ["plex:10012"]
+```
+
+No file is an empty page. A file that cannot be read, or is no displays file, keeps
+the last one read. What cannot be used in an entry is left out of that display or
+tab only, and logged with its id (`readableDisplays`); one id without a list is a
+list of one; a tab whose `hidden` is neither true nor false is hidden.
+
+**Reading it** (`media.read`, optional `?household=`):
+
+`GET /api/v1/media/displays?tab=<id>`: one tab. Without `tab`, or for one that is
+unknown, not up or empty for the caller, the first; `tab` says which. Nothing on
+display: `tab: null` and empty lists, `pending: false`.
+
+```json
+{ "date": "2026-01-05", "pending": false, "tab": "main", "tabs": [ { "id": "main", "name": "Main" } ],
+  "displays": [ { "id": "winter", "name": "Winter films", "note": "Until 28 February", "total": 30,
+    "titles": [ { "id": "plex:10011", "title": "…", "type": "movie", "parentTitle": null, "art": { "url": "…", "shape": "tall" } } ] } ] }
+```
+
+`pending: true`: a source did not say in time what this caller may see. The shelves
+that are known are there; with none, `tab` is null and the lists are empty. Draw it
+as loading and ask again; the source's answer is kept, so the next one has it.
+
+`GET /api/v1/media/displays/:id?skip=0&take=60&order=`: one display's titles in their
+order, `take` 1 to 200. `filledWith` says in words what fills it and names no list, rating or number.
+404 `DISPLAY_NOT_FOUND` for one that does not exist, is not up, or has nothing for
+the caller, without saying which; 400 `INVALID_PAGE`; 501 when not wired.
+While it cannot be checked: `{ "date": "…", "id": "winter", "pending": true }`. A caller
+with limits then gets that for the three cases of 404 too, so they stay alike.
+
+`order` marks the order the titles stand in, made from the titles this caller may see. Send it back with every next page: a
+week that turns or a title that is added then moves nothing between pages. The
+order before is kept for 30 minutes, not across a restart. 409 `ORDER_CHANGED`
+says the mark is no longer known: start again from the first page, without it.
+
+```json
+{ "date": "2026-01-05", "id": "winter", "pending": false, "name": "Winter films", "note": "Until 28 February",
+  "filledWith": [ "Everything in the chosen lists" ], "order": "m1x9.4", "total": 30, "skip": 0, "take": 60, "titles": [ … ] }
+```
+
+**What is kept.** `DisplaysService` reads what fills a display once, on however many
+tabs it stands, and keeps it in memory and in `household/media/displays-front/<id>.yml`:
+the query's titles and the pins, for the household and with `facts`. The order is
+worked out from that for each answer. The file is written only when its content changed.
+
+| When | What happens |
+|---|---|
+| Start | 60 s after it, what is due is read, the first tab first |
+| A new day or week, `leaveOut`, a pin already held | in the next answer, without a source |
+| Another query, or other lines in it (seen within a minute) | the next answer waits for the new titles; the old ones are never shown under the name |
+| A pin not held yet, or 6 hours pass | read again behind the next answer |
+| A source fails | the good titles stay; tried again after 5 minutes. With none yet, what could be read is served and not saved |
+| A line that had titles comes back with none | the titles stay and a warning is logged; believed when it is still so 6 hours later |
+| A line holds nothing | read again every hour, so titles that come back are soon there |
+
+**Content limits.** Builds run without anyone's limits (`callerContent.unrestricted`).
+Each answer checks the whole display with `callerContent.permitted` before it is
+arranged, counted or paged, and is not kept. A shelf or tab with nothing left for
+the caller is not listed. For the tabs not open, 24 titles of each display are
+checked first, and the rest only when none of those is allowed.
+
+Log events: `media.displays.built` (info); `media.displays.incomplete`,
+`.line_emptied`, `.build_failed`, `.file_problems`, `.tab_problems`, `.file_unreadable`,
+`.query_unreadable`, `.shelf_unreadable`, `.save_failed`, `.refresh_failed`,
+`.warm_failed` (warn).
+
+**The page** (`browser/browse/DisplaysView.jsx`, `DisplayView.jsx`). Tab and display names all
+come from the server. A cover opens the title's page and never plays.
+
+| Part | How |
+|---|---|
+| Covers (`CoverShelf.jsx`, `shelfFit.js`) | Whole, in one of three frames (2:3, 1:1, 16:9) by `art.shape`; without one, the frame most of its shelf has. No picture is measured. One height a shelf: as many covers as come nearest the usual height, then the height that fills the row. With too few for that, up to 1.3 times the usual height |
+| Shelves on a page | The first is large, the second full. From 1080 px of page: then two side by side and one full, in turn; one too short for a full row stands beside the next |
+| Tabs (`DisplayTabs.jsx`) | A tab list for keyboard and screen reader; arrow keys open a tab. A switch replaces the address, so Back leaves the page. The row stays at the top; on a phone it takes the place of the name. With one tab there is no row |
+| Remembered on the device (`displaysMemory.js`, `media.displays`) | For one person: whether anything was on display, the tabs' ids, the tab last open today, and the frames on each tab. No title |
+| Answers | In memory only, each under the key of the person it was given to (a fragment on the address, which a browser does not send), so another person's is never shown |
+| Waiting | The shape is drawn from the frames this tab had last time with the same measures, so nothing moves. Known shelves stay during a refresh (every 30 minutes) |
+| `pending` | Loading. Asked again after 1, 2, 4, 8, 15 and 30 s while the page is in sight; then failed, with Retry (`useAskAgain.js`) |
+| 404 or 501 (an older server) | Nothing on display: no menu entry, and the page says so |
+| Order of reading (`useDisplays.js`) | The open tab and the covers within 200 px of the screen; then the other tabs' answers one by one; then, when the browser is idle and not told to save data, the covers of their first shelves. A tab someone points at goes first |
+| An opened shelf | 60 titles at a time, 800 px before the end. A last row that is not full waits for the next page. After `ORDER_CHANGED` it starts again from the first page. Back finds every page it had |
+
+Client log events: `displays.shown`, `displays.tab-picked`, `displays.shelf-opened`,
+`displays.title-opened`, `displays.order-changed` (info), `displays.load-failed` (warn).
+
+**Verified by:** `browser/browse/{shelfFit,CoverShelf,DisplaysView,DisplaysProvider}.test.*`,
+`tests/isolated/e2e/browser-platform/media-displays.runtime.test.mjs`,
+`__app_modules/media/media-library/server/domain/displays.test.mjs`,
+`__app_modules/media/media-library/server/application/DisplaysService.test.mjs`,
+`__app_modules/media/media-library/server/adapters/persistence/YamlDisplaysDatastore.test.mjs`,
+`__app_modules/media/media-library/server/api/mediaHouse.displays.test.mjs`,
+`__capabilities/content-catalog/server/application/QueryTitlesService.test.mjs`,
+`__capabilities/content-catalog/server/composition/installation.queryTitles.test.mjs`,
+`__capabilities/content-catalog/server/adapters/RegistryContentCatalogGateway.readList.test.mjs`,
+`__capabilities/content-catalog/server/adapters/providers/plex/PlexAdapter.films.test.mjs`.
 
 ### 2.10 Client use — start page, item verbs, Played earlier
 

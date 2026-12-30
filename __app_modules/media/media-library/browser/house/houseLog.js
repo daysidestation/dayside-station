@@ -30,6 +30,7 @@ export const houseLog = {
   screenRestored:       info('house.screen-restored'),
   adminActionFailed:    warn('house.admin-action-failed'),
   startStatus:          sampled('house.start-status'),
+  startFailureShown:    info('house.start-failure-shown'),
   startStatusFailed:    warn('house.start-status-failed'),
   startedByLoaded:      debug('house.started-by-loaded'),
   startedByFailed:      warn('house.started-by-failed'),

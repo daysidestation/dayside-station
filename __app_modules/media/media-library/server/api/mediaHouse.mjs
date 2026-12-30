@@ -25,6 +25,10 @@
  * - GET    /suggestions                 — start-page rows (?deviceId=, else the X-Dayside-Device header)
  * - GET    /picks                       — "Something for now": today's picks, each with its reason
  *
+ * On display (§2.9c), each answer within the caller's content limits:
+ * - GET    /displays                    — one tab: { date, pending, tab, tabs, displays } (?tab=, else the first)
+ * - GET    /displays/:id                — one display's titles, a page at a time (?skip=&take=&order=)
+ *
  * Routines (RQ-AUTO-02, RQ-AUTO-05):
  * - GET    /routines                    — { routines, sources }
  * - PUT    /routines/catalog            — import { routines, source? } (extracted where the HA config is readable)
@@ -39,6 +43,8 @@ import { asyncHandler } from '#system/http/middleware/index.mjs';
 
 const SCREEN_ID = /^(fleet|browser|screen):[A-Za-z0-9._-]{1,96}$/;
 
+const DISPLAY_PAGE_MAX = 200;
+
 const ERROR_STATUS = {
   INVALID_NAME: 400,
   INVALID_ROOM: 400,
@@ -52,6 +58,7 @@ const ERROR_STATUS = {
   CONFIRM_REQUIRED: 409,
   NOT_MERGED: 404,
   HOUSEHOLD_NOT_FOUND: 404,
+  ORDER_CHANGED: 409,
 };
 
 function sendDomainError(res, error) {
@@ -69,12 +76,13 @@ function sendDomainError(res, error) {
  * @param {Object} [config.screenPlayback] - ScreenPlaybackService
  * @param {Object} [config.suggestions] - MediaSuggestionsService
  * @param {Object} [config.picks] - MediaPicksService
+ * @param {Object} [config.displays] - DisplaysService
  * @param {(householdId: string) => boolean} [config.householdExists] - unknown `?household=` → 404
  * @param {Object} [config.logger]
  * @returns {express.Router}
  */
 export function createMediaHouseRouter({ screenRegistry = null, routineCatalog = null, routineHistory = null,
-  screenPlayback = null, suggestions = null, picks = null, householdExists = null, logger = console } = {}) {
+  screenPlayback = null, suggestions = null, picks = null, displays = null, householdExists = null, logger = console } = {}) {
   const router = express.Router();
 
   // `?household=` must name a household: 404 before any service touches paths.
@@ -229,12 +237,30 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
     res.json(await picks.picks({ householdId: hid(req) }));
   }));
 
+  // ── On display ───────────────────────────────────────────────────────────
+  const onDisplay = requireService(displays, 'Displays');
+
+  router.get('/displays', onDisplay, guarded(async (req, res) => {
+    res.json(await displays.page({ householdId: hid(req), tab: str(req.query.tab) }));
+  }));
+
+  router.get('/displays/:id', onDisplay, guarded(async (req, res) => {
+    const { skip = '0', take = '60' } = req.query;
+    if (![skip, take].every((value) => /^\d{1,6}$/.test(value)) || Number(take) < 1 || Number(take) > DISPLAY_PAGE_MAX) {
+      return res.status(400).json({ error: `skip must be 0 or more and take 1 to ${DISPLAY_PAGE_MAX}`, code: 'INVALID_PAGE' });
+    }
+    const display = await displays.display({ householdId: hid(req), id: req.params.id, skip: Number(skip), take: Number(take), order: str(req.query.order) });
+    // The same for one that does not exist and one with nothing for this caller.
+    if (!display) return res.status(404).json({ error: 'Nothing on display under this name', code: 'DISPLAY_NOT_FOUND' });
+    res.json(display);
+  }));
+
   // ── Routines ─────────────────────────────────────────────────────────────
   const catalog = requireService(routineCatalog, 'Routine catalog');
   const history = requireService(routineHistory, 'Routine history');
 
   router.get('/routines', catalog, guarded(async (req, res) => {
-    res.json(await routineCatalog.list({ householdId: hid(req) }));
+    res.json(await routineCatalog.listForCaller({ householdId: hid(req) }));
   }));
 
   router.put('/routines/catalog', catalog, guarded(async (req, res) => {

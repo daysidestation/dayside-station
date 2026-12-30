@@ -1,0 +1,71 @@
+// The muted line under a device's name: what it is doing, then its room when the name does not say it already.
+import { BROWSER_UNCERTAIN_AFTER_MS, silenceMs } from './browserLiveness.js';
+import { deviceLocation } from './deviceDisplay.js';
+import { deviceStateLabel } from '../shell/stateCopy.js';
+import { activityTitle } from '../../../../../shared/contracts/device-activity/title.mjs';
+import { shownActivities } from './houseNow.js';
+
+const PLAYING = new Set(['playing', 'paused', 'buffering', 'stalled']);
+
+/** "6 min ago". */
+export function agoWords(ms) {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 1) return 'less than a minute ago';
+  if (minutes < 60) return `${minutes} min ago`;
+  return `${Math.round(minutes / 60)} h ago`;
+}
+
+/** How long ago a silent device was last heard: "Not sure, last heard 6 min ago", after a day "Not heard from since Tuesday". */
+function silence(ms) {
+  if (!Number.isFinite(ms)) return 'Not sure';
+  if (ms < 86_400_000) return `Not sure, last heard ${agoWords(ms)}`;
+  const day = new Date(Date.now() - ms);
+  return `Not heard from since ${ms < 6 * 86_400_000 ? day.toLocaleDateString([], { weekday: 'long' }) : day.toLocaleDateString([], { month: 'short', day: 'numeric' })}`;
+}
+
+/**
+ * @param {object} device
+ * @param {string} [device.said] its state in words; without it `on` says On or Off
+ * @param {boolean} [device.known] false when its last report is old
+ * @param {string} [device.app] what is open on it
+ * @param {boolean} [device.tellApart] another device in the list has the same name: say when this one was last heard
+ */
+export function statusLine({ name = '', room = '', on = false, said = null, known = true, heardAgoMs = null, app = null, tellApart = false }) {
+  const doing = known ? (app ? `In use: ${app}` : said ?? (on ? 'On' : 'Off')) : silence(heardAgoMs);
+  const heard = tellApart && known && Number.isFinite(heardAgoMs) && `last heard ${agoWords(heardAgoMs)}`;
+  const elsewhere = room && !name.toLowerCase().includes(room.toLowerCase());
+  return [doing, heard, elsewhere && room].filter(Boolean).join(' · ');
+}
+
+/**
+ * A device's own line, from what is known of it.
+ * @returns {{ text: string, is: 'on'|'off'|'unsure' }} `unsure`: not heard from, which is never shown as off
+ */
+export function deviceStatus(device, { name, state, now = null, entry = null, activity = null, statesKnown = true, tellApart = false }) {
+  const offline = entry?.offline === true || state === 'off';
+  // It said so itself, which outweighs what was read of it before.
+  const off = offline && !now?.sure && !device.isLocal;
+  const heardAt = entry?.receivedAt ?? entry?.lastSeenAt ?? activity?.lastContactAt;
+  // It has given no state of its own, and it answers: a device that is there.
+  const answers = state === 'unknown' && activity?.lastContactAt != null && !activity.stale && activity.status?.reachable !== false
+    && silenceMs({ receivedAt: activity.lastContactAt }) < BROWSER_UNCERTAIN_AFTER_MS;
+  // Never heard is "Not reporting"; heard once, and no longer, says how long ago.
+  const known = off || (state !== 'uncertain' && now?.sure !== false && !(state === 'unknown' && !answers && !now && statesKnown && heardAt != null && !device.isLocal));
+  const open = !offline && !activity?.stale && activity?.status?.reachable !== false
+    ? shownActivities(activity).find((row) => ['app.running', 'navigation.browse'].includes(row.schema)) : null;
+  const said = off ? 'Off'
+    : now?.kind === 'inUse' ? 'In use'
+    : now && !PLAYING.has(state) ? deviceStateLabel(now.kind)
+    : device.isLocal && !now ? 'You are using it now'
+    : answers ? 'On'
+    : state === 'unknown' && statesKnown === false ? 'Not known'
+    : deviceStateLabel(state);
+  return {
+    text: statusLine({
+      name, room: deviceLocation(device), said, known, tellApart,
+      heardAgoMs: heardAt == null ? null : silenceMs({ receivedAt: heardAt }),
+      app: !now && open ? activityTitle(open) : null,
+    }),
+    is: device.isLocal || now?.sure || open || answers ? 'on' : offline ? 'off' : known && state !== 'unknown' ? 'on' : 'unsure',
+  };
+}

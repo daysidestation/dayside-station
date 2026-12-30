@@ -67,6 +67,10 @@ const unusable = (message, bookId) => new InfrastructureError(message, {
  * Implements IContentSource for accessing Komga comic/manga server.
  */
 export class KomgaAdapter {
+  /** getItem(id, { strict: true }) answers null only for an item Komga does not have. */
+  reportsMissing = true;
+  /** getList(id, { strict: true }) throws where it otherwise answers [] for a failure. */
+  reportsListFailure = true;
   #client;
   #proxyPath;
   #readContents;
@@ -220,7 +224,7 @@ export class KomgaAdapter {
    * @param {string} id - Compound ID (komga:book-123, komga:series:abc or komga:lib:abc)
    * @returns {Promise<ReadableItem|ListableItem|null>}
    */
-  async getItem(id) {
+  async getItem(id, { strict = false } = {}) {
     try {
       const localId = this.#stripPrefix(id);
 
@@ -242,6 +246,7 @@ export class KomgaAdapter {
       return this.#toReadableItem(book);
     } catch (err) {
       console.error('[KomgaAdapter] getItem error:', err.message);
+      if (strict) throw err;
       return null;
     }
   }
@@ -314,9 +319,10 @@ export class KomgaAdapter {
   /**
    * Get list of items
    * @param {string} id - Empty for libraries, lib:xyz for series, series:xyz for books
+   * @param {{strict?: boolean}} [opts] - `strict`: throw a failure in place of []
    * @returns {Promise<ListableItem[]>}
    */
-  async getList(id) {
+  async getList(id, { strict = false } = {}) {
     try {
       const localId = this.#stripPrefix(id);
 
@@ -345,6 +351,7 @@ export class KomgaAdapter {
       return [];
     } catch (err) {
       console.error('[KomgaAdapter] getList error:', err.message);
+      if (strict) throw err;
       return [];
     }
   }

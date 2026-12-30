@@ -30,18 +30,18 @@ import { StateMessage } from '@/lib/ui/states.jsx';
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { browserPreference } from "../../../../../frontend/src/lib/browserPreference.js";
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
-import Skeleton from '@/lib/ui/Skeleton.jsx';
-import { SectionSlot } from '../shared/SectionSlot.jsx';
+import { dataOutcome } from '@/lib/ui/dataOutcome.js';
+import { SectionSlot, SectionHead } from '../shared/SectionSlot.jsx';
 import { useNav } from "../shell/NavProvider.jsx";
 import { AREA_LABEL } from "../shell/navContext.js";
 import mediaLog from "../logging/mediaLog.js";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { HomeTile } from "./HomeTile.jsx";
 import { collapseEditions, editionsLabel, presentTitle, progressPercent } from "./tilePresentation.js";
-import { TileLine, TileGrid } from "./TileLine.jsx";
+import { TileLine, TileGrid, TileLineShape } from "./TileLine.jsx";
 import { PicksLine } from "./PicksLine.jsx";
-import { OccasionTiles, occasionsPath } from "./OccasionTiles.jsx";
-import { PlayingNow } from "./PlayingNow.jsx";
+import { OccasionTiles, OccasionsShape, occasionsPath } from "./OccasionTiles.jsx";
+import { PlayingNow, PlayingNowShape } from "./PlayingNow.jsx";
 import { FindSection } from "./FindSection.jsx";
 import { findAreas } from "./findAreas.js";
 import { kindLabel } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
@@ -58,23 +58,13 @@ function tileTestId(rowId, id) {
   return `home-tile-${rowId}-${id}`;
 }
 
-// A placeholder in the shape of Carry on (its lead, then rows), so nothing
-// jumps when the real section arrives.
-function LineSkeleton() {
-  return (
-    <div className="home-row home-row--loading" data-testid="home-loading">
-      <Skeleton height={26} width={140} radius="sm" />
-      <div className="home-line">
-        <Skeleton className="home-skeleton-lead" radius="md" />
-        {[0, 1, 2].map(i => <Skeleton key={i} height={64} radius="md" />)}
-      </div>
-    </div>
-  );
-}
-
 // The most items a section shows on the start page: its lead and four rows
 // (Favourites, which has no lead, three rows). The rest is under See all.
 export const SECTION_LIMIT = Object.freeze({ 'carry-on': 5, picks: 5, favourites: 3 });
+
+const CarryOnShape = () => <TileLineShape id="carry-on" lead="landscape" rows={SECTION_LIMIT['carry-on'] - 1} />;
+const PicksShape = () => <TileLineShape id="picks" rows={SECTION_LIMIT.picks} />;
+const FavouritesShape = () => <TileLineShape id="favourites" rows={SECTION_LIMIT.favourites} />;
 
 // The page, by job (media-app.md "The start page, section by section"):
 // what is on, what to carry on, the occasions we are about to start (job 3),
@@ -302,9 +292,17 @@ export function HomeView({ section = null }) {
   // ── One section opened whole (See all) ────────────────────────────────────
   if (section && EXPANDABLE.has(section)) {
     const back = () => (typeof pop === 'function' ? pop() : goToArea('today'));
+    const resource = section === 'picks' ? picks : suggestions;
+    const known = section === 'picks' ? pickItems : section === 'favourites' ? favouriteItems : carryItems;
+    const slot = {
+      name: SECTION_TITLES[section], onRetry: resource.reload, refreshFailed: Boolean(resource.error) && !resource.revalidating,
+      outcome: dataOutcome({ ...resource, isEmpty: () => known.length === 0 }),
+    };
     let body;
-    if (section === 'picks' && pickItems.length) {
-      body = <PicksLine items={pickItems} expanded onSurprise={surprise} onBack={back} backTo={backDestination}
+    if (slot.outcome === 'loading' || slot.outcome === 'failed') {
+      body = <TileGrid id={section} title={SECTION_TITLES[section]} tiles={[]} onBack={back} backTo={backDestination} slot={slot} />;
+    } else if (section === 'picks' && pickItems.length) {
+      body = <PicksLine items={pickItems} expanded onSurprise={surprise} onBack={back} backTo={backDestination} slot={slot}
         tileFor={(item, position) => tileFor('picks', item, null, position, { large: position === 0 })} />;
     } else if (section === 'favourites' && !favouriteItems.length) {
       // Nothing saved yet: say how a favourite is made, and offer what the
@@ -324,7 +322,7 @@ export function HomeView({ section = null }) {
       ].map(group => ({ ...group, rows: offered.map(([rowId, raw], position) => ({ rowId, raw, position })).filter(row => row.rowId === group.id) }))
         .filter(group => group.rows.length);
       body = (
-        <TileGrid id="favourites" title="Favourites" tiles={[]} onBack={back} backTo={backDestination} empty={(
+        <TileGrid id="favourites" title="Favourites" tiles={[]} onBack={back} backTo={backDestination} slot={slot} empty={(
           <div className="home-empty" data-testid="home-favourites-empty" data-offers={offers.length}>
             <Callout icon={IconHeart} className="home-empty-note"
               action={<Button density="compact" variant="primary" data-testid="home-favourites-browse" onClick={() => goToArea('catalog')}>Browse the catalog</Button>}>
@@ -363,7 +361,7 @@ export function HomeView({ section = null }) {
         tiles = tilesFor(section, items, { firstLarge: true });
       }
       body = (
-        <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tiles} labels={labels} onBack={back} backTo={backDestination}
+        <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tiles} labels={labels} onBack={back} backTo={backDestination} slot={slot}
           empty={(
             <StateMessage state="empty" className="home-empty-state" data-testid="home-section-empty"
               title={section === 'carry-on' ? 'Nothing to carry on' : 'No picks today'}
@@ -375,7 +373,7 @@ export function HomeView({ section = null }) {
     }
     return (
       <div data-testid="home-section-view" className="home-view home-view--section">
-        {suggestions.loading && !suggestions.data ? <LineSkeleton /> : body}
+        {body}
         {overlays}
       </div>
     );
@@ -384,19 +382,19 @@ export function HomeView({ section = null }) {
   // ── The start page ───────────────────────────────────────────────────────
 
   const carryOnSection = (
-    <SectionSlot name="Carry on" errorKind="suggestions" resource={suggestions} items={carryItems} rows={5}
+    <SectionSlot name="Carry on" resource={suggestions} items={carryItems} placeholder={CarryOnShape}
       className="home-area--carry" data-testid="home-carry-on-region">
       <TileLine id="carry-on" title="Carry on" limit={SECTION_LIMIT['carry-on']}
         tiles={tilesFor('carry-on', carryItems, { firstLarge: true })} onSeeAll={seeAll('carry-on')} />
     </SectionSlot>
   );
   const occasionsSection = (
-    <SectionSlot name="Occasions" resource={occasions} items={occasionItems} rows={3} className="home-area--occasions">
+    <SectionSlot name="Occasions" resource={occasions} items={occasionItems} placeholder={OccasionsShape} className="home-area--occasions">
       <OccasionTiles occasions={occasionItems} nameFor={nameFor} run={run} deviceId={deviceId} />
     </SectionSlot>
   );
   const picksSection = (
-    <SectionSlot name="Something for now" errorKind="picks" resource={picks} items={pickItems} rows={5}
+    <SectionSlot name="Something for now" resource={picks} items={pickItems} placeholder={PicksShape}
       className="home-area--picks" data-testid="home-picks-region">
       <PicksLine items={pickItems} limit={SECTION_LIMIT.picks} onSurprise={surprise} onSeeAll={seeAll('picks')}
         tileFor={(item, position) => tileFor('picks', item, null, position)} />
@@ -404,7 +402,8 @@ export function HomeView({ section = null }) {
   );
   const findSection = (
     <FindSection areas={areas} resource={config}>
-      <SectionSlot name="Favourites" resource={suggestions} items={favouriteItems} rows={3}>
+      <SectionSlot name="Favourites" resource={suggestions} items={favouriteItems} placeholder={FavouritesShape}
+        header={<SectionHead title="Favourites" level={3} />}>
         <TileLine id="favourites" title="Favourites" level={3} limit={SECTION_LIMIT.favourites}
           tiles={tilesFor('favourites', favouriteItems)} onSeeAll={seeAll('favourites')} />
       </SectionSlot>
@@ -416,7 +415,7 @@ export function HomeView({ section = null }) {
     <div data-testid="home-view" className="home-page">
       <Title order={1} className="home-title">{AREA_LABEL.today}</Title>
       <div className="home-view home-view--start">
-        <SectionSlot name="Playing now" resource={carryOn} items={nowOn} className="home-area--now" reserve={expectNowOn}
+        <SectionSlot name="Playing now" resource={carryOn} items={nowOn} placeholder={PlayingNowShape} className="home-area--now" reserve={expectNowOn}
           empty={playing}>
           {playing}
         </SectionSlot>

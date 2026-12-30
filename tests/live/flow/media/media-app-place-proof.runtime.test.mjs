@@ -63,9 +63,9 @@ for (const [label, vp] of Object.entries(VIEWPORTS)) {
   });
 }
 
-test('[PLACE.1a/AC2] the aim reads as the screen\'s name and room, "This device (name)", or a list or count of screens', async ({ browser }) => {
+test('[PLACE.1a/AC2] the aim reads as the screen\'s name and room, "This browser · name", or a list or count of screens', async ({ browser }) => {
   const vp = VIEWPORTS.laptop;
-  // The full aim label (name and room, This device with its name, a list or a
+  // The full aim label (name and room, This browser with its name, a list or a
   // count) is on a screen's Remote; details lead with PLAY and the search box
   // chip names one destination.
   // Read on another screen's Remote: a Remote does not repeat an aim at the
@@ -74,7 +74,7 @@ test('[PLACE.1a/AC2] the aim reads as the screen\'s name and room, "This device 
     await openRemote(pg, steer, viewport);
     return pg.getByTestId('peek-panel').getByTestId('aim-label');
   };
-  // This device, named: the browser knows its own name.
+  // This browser, named: it knows its own name.
   const named = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
   await pinBrowserIdentity(named, { clientId: 'dad-phone', name: "Dad's phone" });
   const namedPage = await named.newPage();
@@ -82,7 +82,7 @@ test('[PLACE.1a/AC2] the aim reads as the screen\'s name and room, "This device 
   await gotoMedia(namedPage);
   await aimHere(namedPage);
   let label = await remoteAim(namedPage, vp);
-  await expect(label).toContainText('This device');
+  await expect(label).toContainText('This browser');
   await expect(label).toContainText("Dad's phone");
   await named.close();
 
@@ -214,9 +214,9 @@ test('[PLACE.5a/AC1][PLACE.5a/AC2] each screen choice shows name, room and wheth
 
   // AC2: two minutes without hearing from a screen: it reads uncertain in the house overview.
   await goArea(page, vp, 'fleet');
-  await expect(page.getByTestId(`fleet-state-${SCRIPTED.POWER}`)).not.toContainText(/uncertain/i);
+  await expect(page.getByTestId(`fleet-state-${SCRIPTED.POWER}`)).not.toContainText(/not sure/i);
   await clock.advance(121_000);
-  await expect(page.getByTestId(`fleet-state-${SCRIPTED.POWER}`)).toContainText(/uncertain/i, { timeout: 15000 });
+  await expect(page.getByTestId(`fleet-state-${SCRIPTED.POWER}`)).toContainText(/not sure/i, { timeout: 15000 });
   await context.close();
   await idleReceiver.context.close();
 });

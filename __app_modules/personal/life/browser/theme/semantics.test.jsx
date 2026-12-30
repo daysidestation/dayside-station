@@ -3,23 +3,23 @@ import { goalStateColor, beliefConfidenceColor, driftStatusColor, priorityTypeMe
 
 describe('life semantic colors', () => {
   it('maps every goal state to one stable color', () => {
-    expect(goalStateColor('committed')).toBe('green');
-    expect(goalStateColor('dream')).toBe('grape');
-    expect(goalStateColor('nonsense')).toBe('gray');
+    expect(goalStateColor('committed')).toBe('var(--ds-success)');
+    expect(goalStateColor('dream')).toBe('var(--ds-accent)');
+    expect(goalStateColor('nonsense')).toBe('var(--ds-text-mid)');
   });
   it('bands belief confidence', () => {
-    expect(beliefConfidenceColor(0.9)).toBe('green');
-    expect(beliefConfidenceColor(0.6)).toBe('yellow');
-    expect(beliefConfidenceColor(0.2)).toBe('red');
+    expect(beliefConfidenceColor(0.9)).toBe('var(--ds-success)');
+    expect(beliefConfidenceColor(0.6)).toBe('var(--ds-warning)');
+    expect(beliefConfidenceColor(0.2)).toBe('var(--ds-danger)');
   });
   it('colors drift status without leaking the enum', () => {
-    expect(driftStatusColor('aligned')).toBe('green');
-    expect(driftStatusColor('reconsidering')).toBe('red');
-    expect(driftStatusColor('insufficient_data')).toBe('gray');
+    expect(driftStatusColor('aligned')).toBe('var(--ds-success)');
+    expect(driftStatusColor('reconsidering')).toBe('var(--ds-danger)');
+    expect(driftStatusColor('insufficient_data')).toBe('var(--ds-text-mid)');
   });
   it('exposes priority metadata for the four alert types plus new ones', () => {
     expect(priorityTypeMeta.ceremony_due.label).toBe('Ritual');
-    expect(priorityTypeMeta.drift_alert.color).toBe('yellow');
+    expect(priorityTypeMeta.drift_alert.color).toBe('var(--ds-warning)');
     expect(priorityTypeMeta.plan_gap).toBeTruthy();
   });
 });

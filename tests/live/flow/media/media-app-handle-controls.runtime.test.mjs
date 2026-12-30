@@ -354,7 +354,7 @@ test('PLACE.9a — Move to… from a screen\'s Remote: to the other screen (it p
   const page = await context.newPage();
   await openRemote(page, A, VIEWPORTS.tablet);
   await page.getByTestId('peek-move-to').click();
-  await expect(page.getByTestId('move-to-local')).toHaveText('This device');
+  await expect(page.getByTestId('move-to-local')).toHaveText('This browser');
   await expect(page.getByTestId(`move-to-${B}`)).toContainText(B_NAME);
   await shot(page, 'move-to-menu-tablet');
   const atMove = (await receiverState(request, A))?.position ?? 0;

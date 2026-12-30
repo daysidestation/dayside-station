@@ -10,10 +10,61 @@ slot. People appear by their picture, or the house picture when they have none.
 workspace. Both `/school/teacher` and `/school/teacher-next` open inside the same
 shell, including bookmarked records, study days, return links and fragments.
 
+## Visit a place in the house
+
+**Lessons** opens with every place that takes a call: pianos, and household screens with a camera. Press **Call**
+beside one. A piano opens [its own lesson](#call-a-piano). A screen opens a visit, which is a video call that you can
+open things in: a book, or a set list. Any place takes either.
+
+- The screen rings, with its camera and microphone off, until someone presses **Answer** or **Not now**. It gives up
+  after a minute.
+- With nothing open, both ends show the two faces. **Stop camera** and **Mute** work at any time.
+- Either end can change the layout of the other screen: **Faces**, **Book and faces** or **Book only**. In **Book only**
+  its buttons go away after five seconds and come back with any press.
+- Television remote: the arrows move between the buttons, or turn pages for whoever leads. Back goes to **Leave**, and
+  back again leaves.
+- A reload at the screen returns to the visit and the same page. The end of a visit puts back what the screen had open.
+- Both ends must be on the home network.
+
+### Read a book together
+
+1. Search under **Lineup**, before the call or during it. A series has **Look inside**. **Add** keeps a book in the
+   lineup of this browser, so it is ready for the next visit too.
+2. Once they answer, press **Read** beside a book. It opens on both screens at page 1.
+3. Turn the pages with the arrow keys or by pressing a side of the page. The other screen follows.
+4. **Let them turn pages** hands the pages over, and yours follow. **Take back the pages** returns them to you.
+5. **Close book** goes back to the faces. The visit goes on.
+
+Books come from the Komga library. A shared book is not counted in anyone's reading history.
+
+### Coach a workout
+
+1. Under **Lineup**, open **Write a set list** and write one exercise on each line, such as `Squat 3x10`.
+2. Once they answer, press **Start**. The exercise, the set and a large count show on both screens.
+3. Count each repetition with the green button, the space bar or `+`. `-` takes one off. **Set done**, or Enter, writes the
+   set down, starts the rest clock and brings up what is next. Press an exercise to change the order.
+4. **Let them count** hands the buttons to the other screen, and **Take back the count** returns them.
+
+What was counted stays under the set list in this browser. It is not added to a Fitness session.
+
+The gym's screen keeps Fitness open. The call rings at the bottom of the page, and **Smaller** puts the visit in a corner
+so a ride or a video stays in view. An emergency lockdown covers the visit.
+
+### Offer a screen
+
+A screen that takes Home Line calls is offered already. For any other, or to change how one answers, set `visits` on
+the device in `devices.yml`. A device without `content_control`, such as the gym's, is visited over the Fitness page it
+already has open:
+
+| `visits` | An instructor's visit |
+| --- | --- |
+| `ask` (default for a screen with `video_call: true`) | Rings until someone answers |
+| `drop-in` | Opens by itself, with the camera and microphone on |
+| `off` | The screen is not offered |
+
 ## Call a piano
 
-**Lessons** opens with the pianos of the house. Press **Call** beside one to teach whoever is
-there. Nobody at the piano signs in, and no assignment or schedule is needed.
+Press **Call** beside a piano in **Lessons** to teach whoever is there. Nobody at the piano signs in, and no assignment or schedule is needed.
 
 - Voice goes both ways. The piano tablet has no camera. **Show my face** sends the teacher's
   webcam to it and can be switched on or off during the call.
@@ -43,7 +94,7 @@ piano, or inside one entry of `pianos`:
 | `drop-in` | Opens by itself, with the microphone on |
 | `off` | The piano is not offered |
 
-A change applies to the next call. Listing pianos needs `instruct.calls.read` and calling one needs
+A change applies to the next call. Listing places needs `instruct.calls.read` and calling one needs
 `instruct.calls.write`. Both belong to a household administrator. [How a call works](../call/README.md#a-teachers-call-to-a-piano).
 
 ## Teach a lesson
@@ -139,15 +190,16 @@ lesson connection checks the session, the role and the policy with every message
 one record per ten minutes says who directed. Clips can be found, planned and played.
 
 Nobody else signs in. On a screen at home, the picked profile says who the learner is.
-School and Piano show **My assignments** when that learner has a released lesson. The
+School and Piano show **My assignments** when that learner has a released lesson. Fitness, where
+several people share one screen, shows it when any household profile in its settings has one, and
+asks whose when more than one does. The
 learner can read it there, and the instructor can call that screen from the lesson with
 voice, camera or a shared screen. The learner accepts each call, and their microphone,
 camera and screen start off. Anyone on the home network can pick a profile, so this
 shows as much as School and Piano do. A page from outside the home network is refused.
 
 Not available in this mode: instructors who are not administrators and the approvals
-written for them, handing direction to the learner's screen, and **My assignments** in
-Fitness, where several people share one screen. The permissions are listed in
+written for them, and handing direction to the learner's screen. The permissions are listed in
 [`householdInstruct.mjs`](../../../__backend/src/5_composition/access/householdInstruct.mjs).
 
 Without scoped sign-in, the old Teacher addresses still open School's instructor tools

@@ -78,20 +78,6 @@ function dockerRead(filePath) {
   }
 }
 
-function parseSimpleYaml(text) {
-  // Minimal YAML parser for flat key: value files
-  const obj = {};
-  for (const line of text.split('\n')) {
-    const match = line.match(/^\s*([^#][^:]+):\s*(.+)$/);
-    if (match) {
-      const key = match[1].trim();
-      const val = match[2].trim().replace(/^['"]|['"]$/g, '');
-      obj[key] = val;
-    }
-  }
-  return obj;
-}
-
 let _credentials = null;
 
 async function getCredentials() {

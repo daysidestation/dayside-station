@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Group, Text, Button } from '@mantine/core';
+import { Group, Text } from '@mantine/core';
 import { Link } from 'react-router-dom';
-import { IconCheck, IconCircleFilled, IconPencil, IconAlertCircle } from '@tabler/icons-react';
-import { useRetryRegion } from '@/lib/ui';
+import { IconAlertCircle } from '@tabler/icons-react';
+import { Button, UiIcon, useRetryRegion } from '@/lib/ui';
 import { LoadingState, SectionCard } from "../../components/index.js";
 import getLogger from "../../../../../../frontend/src/lib/logging/Logger.js";
 
@@ -30,13 +30,13 @@ export function TriageSummaryCard({ summary, loading = false, error = null, onRe
     return (
       <section aria-label="Triage summary" {...regionProps}>
         {failed ? (
-          <Group gap="xs" role="status">
-            <IconAlertCircle size={16} color="var(--mantine-color-dimmed)" />
-            <Text size="sm" c="dimmed">Triage unavailable</Text>
-            {onRetry && <Button variant="subtle" size="compact-xs" onClick={retry}>retry</Button>}
+          <Group gap="var(--ds-space-sm)" role="status">
+            <IconAlertCircle size={16} color="var(--ds-text-mid)" />
+            <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)">Triage unavailable</Text>
+            {onRetry && <Button variant="plain" density="compact" onClick={retry}>retry</Button>}
           </Group>
         ) : loading ? <LoadingState label="triage summary" rows={1} />
-          : <Text role="status" size="sm" c="dimmed">Triage is not set up for this member.</Text>}
+          : <Text role="status" fz="var(--ds-type-detail)" c="var(--ds-text-mid)">Triage is not set up for this member.</Text>}
       </section>
     );
   }
@@ -49,32 +49,32 @@ export function TriageSummaryCard({ summary, loading = false, error = null, onRe
   const dry = summary.mode === 'dryRun';
   const reconnect = summary.mailbox === 'reconnect_needed';
   const total = needCall + drafted;
-  const icon = (Icon, color) => <Icon size={14} color={color} aria-hidden />;
+  const icon = (name, color) => <UiIcon name={name} color={color} />;
 
   const parts = [];
   if (dry) {
     const w = summary.wouldHave ?? {};
-    parts.push({ key: 'dry', icon: icon(IconCheck, 'var(--mantine-color-dimmed)'), text: `Dry run: would have archived ${w.archived ?? 0} · closed ${w.closed ?? 0}` });
+    parts.push({ key: 'dry', icon: icon('check', 'var(--ds-text-mid)'), text: `Dry run: would have archived ${w.archived ?? 0} · closed ${w.closed ?? 0}` });
   } else {
-    parts.push({ key: 'archived', icon: icon(IconCheck, 'var(--mantine-color-teal-6)'), text: `${plural(pre.archived ?? 0, 'email', 'emails')} archived` });
-    parts.push({ key: 'closed', icon: icon(IconCheck, 'var(--mantine-color-teal-6)'), text: plural(pre.closed ?? 0, 'stale todo', 'stale todos') });
+    parts.push({ key: 'archived', icon: icon('check', 'var(--ds-success)'), text: `${plural(pre.archived ?? 0, 'email', 'emails')} archived` });
+    parts.push({ key: 'closed', icon: icon('check', 'var(--ds-success)'), text: plural(pre.closed ?? 0, 'stale todo', 'stale todos') });
   }
-  parts.push({ key: 'call', icon: icon(IconCircleFilled, 'var(--mantine-color-orange-6)'), text: `${needCall} need your call` });
-  parts.push({ key: 'drafted', icon: icon(IconPencil, 'var(--mantine-color-dimmed)'), text: `${plural(drafted, 'reply', 'replies')} drafted` });
+  parts.push({ key: 'call', icon: icon('circleFilled', 'var(--ds-warning)'), text: `${needCall} need your call` });
+  parts.push({ key: 'drafted', icon: icon('edit', 'var(--ds-text-mid)'), text: `${plural(drafted, 'reply', 'replies')} drafted` });
 
   return (
     <section aria-label="Triage summary" {...regionProps}>
       <SectionCard title="Triage">
-        <Group justify="space-between" align="center" wrap="wrap" gap="sm">
-          <Group gap="md" wrap="wrap">
+        <Group justify="space-between" align="center" wrap="wrap" gap="var(--ds-space-sm)">
+          <Group gap="var(--ds-space-md)" wrap="wrap">
             {parts.map((p) => (
-              <Group key={p.key} gap={4} wrap="nowrap">{p.icon}<Text size="sm">{p.text}</Text></Group>
+              <Group key={p.key} gap="var(--ds-space-sm)" wrap="nowrap">{p.icon}<Text fz="var(--ds-type-detail)">{p.text}</Text></Group>
             ))}
           </Group>
-          <Button component={Link} to="/life/now/triage" className="ds-touch-target" size="xs"
-            onClick={() => logger.info('life.triage.card.start', { open: total })}>Start triage →</Button>
+          <Link to="/life/now/triage" className="life-action ds-touch-target"
+            onClick={() => logger.info('life.triage.card.start', { open: total })}>Start triage →</Link>
         </Group>
-        {reconnect && <Text size="sm" c="red" mt="xs">Reconnect {summary.mailboxName || 'your mailbox'}: mail can&apos;t be archived until it is reconnected.</Text>}
+        {reconnect && <Text fz="var(--ds-type-detail)" c="var(--ds-danger)" mt="var(--ds-space-sm)">Reconnect {summary.mailboxName || 'your mailbox'}: mail can&apos;t be archived until it is reconnected.</Text>}
       </SectionCard>
     </section>
   );

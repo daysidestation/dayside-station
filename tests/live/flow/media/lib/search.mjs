@@ -64,6 +64,17 @@ export async function waitForSearchSettled(page) {
   }, { timeout: 40000, message: 'the search stream should settle' }).toBe(true);
 }
 
+/** On Devices: a device's magnifier opens the one search for it, and a result's own play sends it there. */
+export async function playFromDevices(page, deviceId, query, id) {
+  await page.getByTestId(`fleet-find-${deviceId}`).click();
+  await expect(page.getByTestId('search-pick-for').filter({ visible: true })).toBeVisible();
+  const phone = await page.getByTestId('search-mode-input').isVisible().catch(() => false);
+  await (phone ? page.getByTestId('search-mode-input') : page.getByRole('textbox', { name: 'Search the library…', exact: true })).fill(query);
+  const row = page.getByTestId(phone ? `search-mode-result-${id}` : `combobox-option-${id}`);
+  await expect(row).toBeVisible({ timeout: 40000 });
+  await page.locator('.result-row, [role="option"]').filter({ has: row }).or(row).locator('.result-play-label').first().click();
+}
+
 /** Where the person is: area, address, and how far the page is scrolled. */
 export async function whereAmI(page) {
   return page.evaluate(() => ({

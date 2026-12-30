@@ -52,10 +52,10 @@ describe('itemMenuEntries', () => {
     expect(entries.some((e, i) => e.divider && entries[i + 1]?.divider)).toBe(false);
   });
 
-  it('Move to… names this device the same way everywhere', () => {
-    const move = moveMenuEntries([{ id: 'tv', label: 'Living Room TV' }]);
+  it('Move to… starts with this page, by the name it is given', () => {
+    const move = moveMenuEntries([{ id: 'tv', label: 'Living Room TV' }], 'This browser');
     expect(move.heading).toBe(MENU_LABELS.moveHeading);
-    expect(move.entries.map((e) => e.label)).toEqual(['This device', 'Living Room TV']);
+    expect(move.entries.map((e) => e.label)).toEqual(['This browser', 'Living Room TV']);
   });
 });
 
@@ -121,9 +121,9 @@ describe('splitItemMenu (smart long lists)', () => {
 
 describe('resume names its point (jellyfin study rec 10, owner-approved 2026-11-27)', () => {
   it('PLAY reads Resume … · 42:10 and More offers From the start', () => {
-    expect(resumeLabel('Play on Office Screen', 2530)).toBe('Resume on Office Screen · 42:10');
-    expect(resumeLabel('Play here', 3723)).toBe('Resume here · 1:02:03');
-    expect(resumeLabel('Play on Office Screen', null)).toBe('Resume on Office Screen');
+    expect(resumeLabel('Play on Office Screen', 2530)).toEqual({ words: 'Resume on Office Screen', time: '42:10' });
+    expect(resumeLabel('Play here', 3723)).toEqual({ words: 'Resume here', time: '1:02:03' });
+    expect(resumeLabel('Play on Office Screen', null)).toEqual({ words: 'Resume on Office Screen', time: null });
     const entries = itemMenuEntries({ surface: 'detail', kind: 'leaf', resumable: true });
     expect(entries[0]).toEqual({ kind: 'fromStart', label: 'From the start' });
     expect(itemMenuEntries({ surface: 'detail', kind: 'leaf' }).map((e) => e.kind)).not.toContain('fromStart');

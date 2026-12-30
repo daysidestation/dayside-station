@@ -6,7 +6,7 @@ import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { createSessionStore } from "../session/sessionStore.js";
 import { LocalSessionContext } from "../session/LocalSessionContext.js";
 
-// ── Mocks (hook-level, per repo convention — see FleetPlayPicker.test.jsx) ──
+// ── Mocks (hook-level) ──
 const dispatchToTarget = vi.fn();
 vi.mock("./useDispatch.js", () => ({
   useDispatch: () => ({ dispatchToTarget }),
@@ -63,6 +63,7 @@ vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
 import { DispatchTargetPicker } from "./DispatchTargetPicker.jsx";
+import { PickForContext } from "../search/pickFor.js";
 import { habitsStore } from "../habits/mediaHabits.js";
 import { CastTargetContext } from "./CastTargetProvider.jsx";
 
@@ -461,6 +462,47 @@ describe('DispatchTargetPicker — several screens (PLACE.4a)', () => {
     expect(mediaLog.aimDriftWarned).toHaveBeenCalledWith(expect.objectContaining({ state: 'shown', rooms: ['Living Room'] }));
   });
 
+  describe('an aimed device that is not in the list is never a target', () => {
+    const aimAt = (...targetIds) => { castTargetState = { targetIds, mode: 'fork' }; };
+
+    it('two aimed and the list not read: the button is off until a known one is chosen, and only that one is sent to', async () => {
+      aimAt('gone-one', 'gone-two');
+      fleetDevices = [];
+      const { rerender } = render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
+      expect(screen.getByTestId('picker-submit')).toBeDisabled();
+      expect(screen.getByTestId('picker-submit')).toHaveTextContent('Choose screens');
+      fireEvent.click(screen.getByTestId('picker-submit'));
+      expect(dispatchToTarget).not.toHaveBeenCalled();
+
+      fleetDevices = [{ id: 'livingroom-tv', name: 'Living Room TV' }, { id: 'office-tv', name: 'Office TV' }];
+      rerender(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
+      expect(screen.getByTestId('picker-submit')).toBeDisabled();
+      fireEvent.click(screen.getByTestId('picker-device-office-tv'));
+      expect(screen.getByTestId('picker-submit')).toHaveTextContent('Cast to Office TV');
+      fireEvent.click(screen.getByTestId('picker-submit'));
+      await waitFor(() => expect(dispatchToTarget).toHaveBeenCalledWith(expect.objectContaining({ targetIds: ['office-tv'] })));
+    });
+
+    it('one known and one not: only the known one is ticked, named and sent to', async () => {
+      aimAt('gone-one', 'office-tv');
+      render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);
+      expect(screen.getByTestId('picker-device-office-tv')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByTestId('picker-submit')).toHaveTextContent('Cast to Office TV');
+      fireEvent.click(screen.getByTestId('picker-submit'));
+      await waitFor(() => expect(dispatchToTarget).toHaveBeenCalledWith(expect.objectContaining({ targetIds: ['office-tv'] })));
+    });
+
+    it('the aim is ticked once the list has it, and this device is not ticked in its place', () => {
+      aimAt('office-tv');
+      fleetDevices = [];
+      const { rerender } = render(<DispatchTargetPicker intent="destination" />);
+      expect(screen.getByTestId('picker-this-device')).toHaveAttribute('aria-pressed', 'false');
+      fleetDevices = [{ id: 'office-tv', name: 'Office TV' }];
+      rerender(<DispatchTargetPicker intent="destination" />);
+      expect(screen.getByTestId('picker-device-office-tv')).toHaveAttribute('aria-pressed', 'true');
+    });
+  });
+
   it('updates the drift warning when a selected screen changes rooms while the picker is open', async () => {
     const picker = <DispatchTargetPicker source={{ play: 'plex:1', title: 'Song' }} />;
     const { rerender } = renderView(withFleet(picker));
@@ -683,5 +725,44 @@ describe('a document', () => {
     fireEvent.click(screen.getByText('Office TV'));
     await waitFor(() => expect(dispatchToTarget).toHaveBeenCalled());
     expect(dispatchToTarget.mock.lastCall[0]).toMatchObject({ targetIds: ['office-tv'], document: source.document, mode: 'fork', title: 'Kaziranga' });
+  });
+});
+
+describe('a search opened for one device ends with any send', () => {
+  const film = { contentId: 'plex:1', id: 'plex:1', title: 'Arrival', type: 'movie' };
+  const source = { play: 'plex:1', title: 'Arrival', itemAction: { kind: 'playNow', item: film } };
+  const picking = (props, clear, controller = null) => render(
+    <PickForContext.Provider value={{ deviceId: 'livingroom-tv', targetIds: ['livingroom-tv'], here: false, clear }}>
+      <LocalSessionContext.Provider value={controller ? { controller } : null}><DispatchTargetPicker {...props} /></LocalSessionContext.Provider>
+    </PickForContext.Provider>,
+  );
+
+  it('to another device, once it is sent and not when it fails', async () => {
+    const clear = vi.fn();
+    dispatchToTarget.mockResolvedValueOnce([]).mockResolvedValueOnce(['d1']);
+    picking({ source }, clear);
+    fireEvent.click(screen.getByTestId('picker-device-office-tv'));
+    expect(await screen.findByTestId('picker-dispatch-failed')).toBeInTheDocument();
+    expect(clear).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('picker-device-office-tv'));
+    await waitFor(() => expect(clear).toHaveBeenCalledOnce());
+  });
+
+  it('to this page', async () => {
+    const clear = vi.fn();
+    const snapshot = { currentItem: null, state: 'idle' };
+    const execute = vi.fn(async () => ({ ok: true }));
+    picking({ source }, clear, { subscribe: () => () => {}, getSnapshot: () => snapshot, execute });
+    fireEvent.click(screen.getByTestId('picker-this-device'));
+    await waitFor(() => expect(clear).toHaveBeenCalledOnce());
+  });
+
+  it('a change of the lasting destination is no send', async () => {
+    const clear = vi.fn();
+    const onComplete = vi.fn();
+    picking({ intent: 'destination', onComplete }, clear);
+    fireEvent.click(screen.getByTestId('picker-device-office-tv'));
+    await waitFor(() => expect(onComplete).toHaveBeenCalled());
+    expect(clear).not.toHaveBeenCalled();
   });
 });

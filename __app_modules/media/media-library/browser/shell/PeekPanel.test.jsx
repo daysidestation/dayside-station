@@ -45,8 +45,8 @@ vi.mock("./PageRemote.jsx", () => ({ default: ({ title, stale, otherwise, childr
 vi.mock("../household/PlayedEarlier.jsx", () => ({ PlayedEarlier: () => <div data-testid="mock-played-earlier" /> }));
 vi.mock("../peek/usePeek.js", () => ({ usePeek: () => ({ enterPeek, exitPeek }) }));
 vi.mock("../fleet/useDevice.js", () => ({ useDevice: () => ({ device: { id: 'tv-1', name: 'Living Room TV' }, entry: state.entry }) }));
-vi.mock("../fleet/deviceDisplay.js", () => ({
-  deviceName: () => 'Living Room TV', deviceIcon: () => 'TV', deviceLocation: () => 'Living room',
+vi.mock("../fleet/deviceDisplay.js", async (original) => ({
+  ...(await original()), deviceName: () => 'Living Room TV', deviceIcon: () => 'TV', deviceLocation: () => 'Living room',
 }));
 const startedBy = { info: { startedBy: { kind: 'routine', name: 'Kitchen button' }, at: null } };
 vi.mock("../house/useHouseSignals.js", () => ({ useStartedBy: () => startedBy.info }));
@@ -59,9 +59,10 @@ import { PeekPanel } from "./PeekPanel.jsx";
 const emptyFleetEntries = new Map();
 const peekFleetStore = { subscribeAll: () => () => {}, getAll: () => emptyFleetEntries, getEntry: () => null,
   getDocument: () => state.document, subscribeDocument: () => () => {}, watch: () => () => {} };
+const retryList = vi.fn();
 function PeekTestProviders({ deviceId = 'tv-1', extraDevices = [] }) {
   return (
-    <FleetContext.Provider value={{ devices: [{ id: 'tv-1', name: 'Office TV', location: 'Office' }, ...extraDevices], store: peekFleetStore }}>
+    <FleetContext.Provider value={{ devices: [{ id: 'tv-1', name: 'Office TV', location: 'Office' }, ...extraDevices], store: peekFleetStore, statesSettled: state.settled, retryList }}>
       <CastTargetProvider><MantineProvider><PeekPanel deviceId={deviceId} /></MantineProvider></CastTargetProvider>
     </FleetContext.Provider>
   );
@@ -93,6 +94,68 @@ beforeEach(() => {
     queue: { items: [{ queueItemId: 'q1', contentId: 'plex:arrival', title: 'Arrival' }], currentIndex: 0, upNextCount: 0 },
     config: { shuffle: false, repeat: 'off', volume: 70 },
   };
+});
+
+describe('PeekPanel before the screens have answered', () => {
+  afterEach(() => { state.settled = undefined; });
+
+  it('holds the space of the player and the queue, and claims nothing about either', () => {
+    state.snapshot = null;
+    state.settled = false;
+    const view = renderPeekPanel();
+    expect(screen.getByRole('heading', { name: /Living Room TV/ })).toBeInTheDocument();
+    const shape = screen.getByTestId('peek-loading');
+    expect(shape.querySelectorAll('.np-art, .np-seekbar, .np-transport')).toHaveLength(3);
+    expect(shape.querySelectorAll('button, a, input')).toHaveLength(0);
+    expect(screen.queryByText(/has not said|queue is empty|not known/)).toBeNull();
+    expect(screen.queryByTestId('peek-add-to-queue')).toBeNull();
+
+    state.settled = true;
+    view.rerender(<PeekTestProviders />);
+    expect(screen.queryByTestId('peek-loading')).toBeNull();
+    expect(screen.getByText('Living Room TV has not said what it is playing')).toBeInTheDocument();
+    expect(screen.getByTestId('queue-unknown')).toBeInTheDocument();
+  });
+
+  it('says so when no answer comes, holds the space, and Retry asks again', () => {
+    vi.useFakeTimers();
+    try {
+      state.snapshot = null;
+      state.settled = false;
+      renderPeekPanel();
+      act(() => { vi.advanceTimersByTime(5_100); });
+      const failed = screen.getByRole('alert');
+      expect(failed).toHaveTextContent('Couldn’t load what is on Living Room TV');
+      expect(document.querySelectorAll('.np-art, .np-seekbar, .np-transport')).toHaveLength(3);
+      expect(document.querySelector('.peek-queue').children).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(retryList).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('alert')).toBeNull();
+      act(() => { vi.advanceTimersByTime(5_100); });
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('waits in the layout a screen with nothing on had last time: no queue, what played earlier beside it', () => {
+    state.snapshot = { ...state.snapshot, currentItem: null, state: 'idle', queue: { items: [], currentIndex: 0, upNextCount: 0 } };
+    const seen = renderPeekPanel();
+    expect(screen.getByTestId('peek-panel')).toHaveClass('peek-panel--noqueue');
+    seen.unmount();
+    state.snapshot = null;
+    state.settled = false;
+    renderPeekPanel();
+    expect(screen.getByTestId('peek-panel')).toHaveClass('peek-panel--noqueue');
+    expect(screen.getByTestId('peek-loading').querySelector('.np-seekbar')).toBeNull();
+    expect(screen.queryByText(/queue is empty/i)).toBeNull();
+    localStorage.removeItem('media.device.idle');
+  });
+
+  it('shows what the screen said as soon as it said it, without waiting for the others', () => {
+    state.settled = false;
+    renderPeekPanel();
+    expect(screen.queryByTestId('peek-loading')).toBeNull();
+    expect(screen.getByTestId('peek-item-title')).toHaveTextContent('Arrival');
+  });
 });
 
 describe('PeekPanel with a document open on the screen', () => {
@@ -154,7 +217,7 @@ describe('PeekPanel shared target controls', () => {
       mode: 'transfer', targetIds: [], activityAt: Date.now(), exemptionStartedAt: null,
     }));
     renderPeekPanel();
-    expect(screen.getByTestId('aim-label')).toHaveTextContent('Your next Play goes to This device');
+    expect(screen.getByTestId('aim-label')).toHaveTextContent('Your next Play goes to This browser');
     expect(screen.getByTestId('aim-label')).not.toHaveTextContent('Office TV');
     expect(screen.getByTestId('peek-panel').querySelector('.peek-status')).toHaveTextContent(/^Playing$/);
   });
@@ -289,9 +352,9 @@ describe('PeekPanel shared target controls', () => {
   });
 
   it.each([
-    ['offline retained playback', { offline: true }, 'This device is offline'],
-    ['stale retained playback', { isStale: true }, 'This device state is out of date'],
-    ['missing playback state', {}, 'Playback state is unavailable for this device'],
+    ['offline retained playback', { offline: true }, 'Living Room TV is off'],
+    ['stale retained playback', { isStale: true }, 'Living Room TV has not reported for a while'],
+    ['missing playback state', {}, 'Living Room TV has not said what it is playing'],
   ])('disables actual remote methods for %s', (_case, entry, reason) => {
     state.entry = entry;
     state.snapshot = _case === 'missing playback state' ? null : {

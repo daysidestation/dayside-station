@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { deviceName, deviceIcon, deviceLocation, displayDeviceName, isMachineDeviceLabel } from "./deviceDisplay.js";
+import { deviceName, deviceLabel, deviceIcon, deviceLocation, displayDeviceName, isMachineDeviceLabel } from "./deviceDisplay.js";
 
 describe('deviceName', () => {
   it('prefers the configured name', () => {
@@ -65,5 +65,9 @@ describe('displayDeviceName — no hash ever reaches the UI', () => {
     expect(deviceName({ id: 'browser:4778f429aa11' })).toBe('a browser');
     expect(deviceName({ id: 'browser:4778f429aa11', name: 'Browser 4778f429' })).toBe('a browser');
     expect(deviceName({ id: 'browser:4778f429aa11', name: 'Dad phone' })).toBe('Dad phone');
+  });
+  it('a label that stands by itself starts with a capital', () => {
+    expect(deviceLabel({ id: 'browser:4778f429aa11' })).toBe('A browser');
+    expect(deviceLabel({ id: 'den-tv' })).toBe('Den TV');
   });
 });

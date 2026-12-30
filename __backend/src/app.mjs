@@ -33,7 +33,7 @@ import { createCanvasImageUseCase } from '../../__app_modules/media/art/server/c
 import { createArtScreenPresets } from '../../__app_modules/media/art/server/composition/screen-presets.mjs';
 import { createSchoolLearnerDirectory } from '../../__app_modules/learning/school/server/composition/learner-directory.mjs';
 import { restrictedInstructionSession } from '#api/middleware/restrictedInstructionSession.mjs';
-import { wireInstructRouter, designatedInstallation } from './5_composition/instruct.mjs';
+import { wireInstructRouter, designatedInstallation, pageVisitKind, visitCallKind, visitPlaces } from './5_composition/instruct.mjs';
 import { isSchoolLifecycleEnabled, isSchoolConfigured } from '../../__app_modules/learning/school/server/lifecycle-runtime.mjs';
 import { createSchoolLearnerWork } from '../../__app_modules/learning/school/server/composition/learner-work.mjs';
 import { getScreenOverrideService } from '#composition/modules/screenOverride.mjs';
@@ -63,6 +63,7 @@ import {createMediaMemoryValidator} from "../../__app_modules/media/media-librar
 import { createMediaApiRuntime, mountHouseholdPlaylists, createMediaQueueCommands, createPlaybackAudiencePolicy, playbackRuleFor } from "../../__app_modules/media/media-library/server/composition/api-runtime.mjs";
 import { AgendaContentId } from "../../__app_modules/household/agenda/portable/AgendaContentId.mjs";
 import { homelineCallKinds } from "../../__app_modules/household/homeline/server/composition.mjs";
+import { HOMELINE_TOPIC } from '#shared/contracts/media/topics.mjs';
 import { createPianoLessonCalls } from "../../__app_modules/learning/piano/server/composition/lesson-calls.mjs";
 import { createCallLease, createCallVolumeHoldStore } from "../../__capabilities/calling/server/composition.mjs";
 import { createAmbientScheduler, createAmbienceRuntime, startAmbienceReceiver, YamlAmbienceCatalog } from "../../__app_modules/household/screens/server/ambient-runtime.mjs";
@@ -3849,7 +3850,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
   const ambienceRemote = await ambienceRuntime.configureRemote();
   const pianoLessonCalls = createPianoLessonCalls({ configService, deviceService: deviceServices.deviceService, broadcast: broadcastEvent, scheduler: new NodeApplicationScheduler(), logger: rootLogger.child({ module: 'piano-lesson-calls' }) });
-  callLeaseService = createCallLease({ kinds: { ...homelineCallKinds, lesson: pianoLessonCalls.kind }, deviceService: deviceServices.deviceService, wakeAndLoadService, volumeService: deviceFleetService, volumeHoldStore: createCallVolumeHoldStore({ configService }), deviceOf: id => deviceScreens.deviceOf(id), logger: rootLogger.child({ module: 'homeline-lease' }), clock: { now: () => Date.now() }, scheduler: new NodeApplicationScheduler() });
+  const pageVisits = pageVisitKind({
+    announce: (deviceId, message) => broadcastEvent({ topic: HOMELINE_TOPIC(deviceId), ...message }),
+    wakeScreen: async deviceId => { const device = deviceServices.deviceService.get(deviceId); if (device?.getCapabilities().deviceControl) await device.powerOn(); },
+    wait: ms => new NodeApplicationScheduler().wait(ms), logger: rootLogger.child({ module: 'instruct-visits' }),
+  });
+  callLeaseService = createCallLease({ kinds: { ...homelineCallKinds, lesson: pianoLessonCalls.kind, visit: visitCallKind, 'page-visit': pageVisits }, deviceService: deviceServices.deviceService, wakeAndLoadService, volumeService: deviceFleetService, volumeHoldStore: createCallVolumeHoldStore({ configService }), deviceOf: id => deviceScreens.deviceOf(id), logger: rootLogger.child({ module: 'homeline-lease' }), clock: { now: () => Date.now() }, scheduler: new NodeApplicationScheduler() });
   setCallLeaseAuthority(callLeaseService);
 
   // ==========================================================================
@@ -4031,7 +4037,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const instructRouter = wireInstructRouter(() => ({
     displayName: learnerDisplayName, fitness: fitnessInstruction,
     ancestorLabels: new RegistryMediaPolicyCatalog({ contentRegistry }).ancestorLabels,
-    lessonCalls: { pianos: pianoLessonCalls.pianos, line: () => callLeaseService },
+    lessonCalls: { places: () => [...pianoLessonCalls.pianos(), ...visitPlaces(deviceServices.deviceService.listDevices())], line: () => callLeaseService },
     presentation, screens: () => deviceServices.deviceService.listDevices(),
     authorizePlayback: householdInstruct?.authorizePlayback ?? (input => playbackPolicy().authorizePlayback(input)),
     contentQueryService: contentServices.contentQueryService, contentCatalog: contentServices.contentCatalog,

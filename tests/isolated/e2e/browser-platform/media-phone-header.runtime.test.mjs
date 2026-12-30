@@ -60,6 +60,25 @@ for (const width of [360, 390]) {
   });
 }
 
+test('six buttons stand side by side at 360px, each at least 44px, their words on one line', async ({ page, baseURL }) => {
+  await open(page, baseURL, { width: 360, height: 780 }, { ...IDLE, playing: true, onDisplay: true });
+  const bar = page.getByTestId('app-tabbar');
+  await expect(bar.getByRole('button')).toHaveText(['Today', 'On display', 'Catalog', /^Devices/, 'History', 'Search']);
+  const measure = () => bar.evaluate((nav) => [...nav.querySelectorAll('button')].map((button) => {
+    const label = button.querySelector('.media-nav-label');
+    const words = document.createRange();
+    words.selectNodeContents(label.firstChild);
+    const { left, right, width, height } = button.getBoundingClientRect();
+    const text = words.getBoundingClientRect();
+    return { width, height, inside: text.left >= left && text.right <= right, lines: words.getClientRects().length };
+  }));
+  for (const text of ['100%', '200%']) {
+    await page.addStyleTag({ content: `html { font-size: ${text} !important; }` });
+    const buttons = await measure();
+    expect(buttons.filter(({ width, height, inside, lines }) => width < 44 || height < 44 || !inside || lines !== 1)).toEqual([]);
+  }
+});
+
 test('the destination list and the naming card open inside a 360px screen', async ({ page, baseURL }) => {
   await open(page, baseURL, { width: 360, height: 780 }, { ...IDLE, firstUseCard: true });
   const inside = async (locator) => {
@@ -106,14 +125,18 @@ test('sixty seconds without the house, nothing in the header or the bottom bar l
   await serveHousehold(page, new URL(baseURL).origin, { ...IDLE, playing: true, inUse: true, dropSocket: true });
   await page.goto('/media');
   const devices = page.getByTestId('app-tab-devices');
-  await expect(devices).toHaveAccessibleName('Devices (1 playing)');
+  // The house goes away about a second after the film is heard of.
+  await expect.poll(() => devices.innerText(), { intervals: [50] }).toContain('1 playing, 1 in use');
   await expect(page.getByTestId('media-reconnecting')).toBeVisible();
   await page.clock.fastForward(60_000);
-  await expect(devices).toHaveAccessibleName('Devices (2 in use, out of date)');
-  await expect(page.getByTestId('app-tab-devices-mark')).toHaveAttribute('data-state', 'old');
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.getByTestId('house-indicator')).toHaveAccessibleName('Out of date: 2 active devices');
-  await expect(page.locator('.media-house-dot--playing')).toHaveCount(0);
+  await expect(devices).toHaveAccessibleName('Devices (what is on is not known)');
+  await expect(page.getByTestId('app-tab-devices-mark')).toHaveAttribute('data-state', 'unknown');
+  for (const width of [820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByTestId('house-indicator')).toHaveAccessibleName('What is on is not known');
+    await expect(page.getByTestId('house-indicator').locator('.media-house-dot--unknown')).toBeVisible();
+    expect(await overflowing(page)).toEqual([]);
+  }
 });
 
 for (const width of [770, 780, 820, 900]) {

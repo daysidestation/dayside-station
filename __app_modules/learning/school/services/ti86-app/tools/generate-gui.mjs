@@ -8,18 +8,15 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
 import QRCode from 'qrcode';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GUI_DIR = path.resolve(HERE, '../gui');
 const OUTPUT = path.join(GUI_DIR, 'screens.yml');
 const WIDTH = 128;
 const HEIGHT = 64;
 const BODY_TOP = 9;
 const BODY_HEIGHT = 46;
-const BODY_ROWS = 7;
 
 const typeSpec = yaml.load(fs.readFileSync(path.join(GUI_DIR, 'type.yml'), 'utf8'));
 const iconSpec = yaml.load(fs.readFileSync(path.join(GUI_DIR, 'icons.yml'), 'utf8'));

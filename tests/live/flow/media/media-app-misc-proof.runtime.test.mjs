@@ -58,10 +58,9 @@ test('[AUTO.3a/AC3] a device left open in the app shows, in the house overview, 
   await gotoMedia(page);
   await openHouse(page, vp);
   // Idle: this device's own card is there and says it is this device.
-  const mine = page.locator('[data-testid^="fleet-this-device-"]').first();
-  await expect(mine).toBeVisible({ timeout: 60000 });
-  await expect(mine).toHaveText('This device');
-  const cardId = (await mine.getAttribute('data-testid')).replace('fleet-this-device-', '');
+  const mine = page.getByTestId('fleet-group-here').locator('[data-testid^="fleet-card-"]');
+  await expect(mine).toContainText('You are using it now', { timeout: 60000 });
+  const cardId = (await mine.getAttribute('data-testid')).replace('fleet-card-', '');
   await expect(page.getByTestId(`fleet-card-${cardId}`)).toBeVisible();
   // Playing: still there, now with what it plays.
   const input = await openSearch(page, vp);
@@ -73,7 +72,7 @@ test('[AUTO.3a/AC3] a device left open in the app shows, in the house overview, 
   // which reopens the list): go straight to the house overview.
   await openHouse(page, vp);
   await expect(page.getByTestId(`fleet-card-${cardId}`)).toContainText('Faith', { timeout: 60000 });
-  await expect(mine).toHaveText('This device');
+  await expect(page.getByTestId(`fleet-card-${cardId}`)).toContainText('This browser');
   await context.close();
 });
 

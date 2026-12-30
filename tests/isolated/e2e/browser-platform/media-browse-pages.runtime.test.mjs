@@ -24,7 +24,7 @@ test('Media Browse keeps focus within the results during a first-page retry', as
   const browse = page.getByTestId('browse-view');
   const crumb = browse.getByTestId('browse-crumb-current');
   try {
-    await browse.getByRole('button', { name: 'Try again', exact: true }).press('Enter');
+    await browse.getByRole('button', { name: 'Retry', exact: true }).press('Enter');
     await expect.poll(() => reads).toEqual([null, null]);
     await expect(browse).toBeFocused();
     await expect(browse).toHaveAttribute('aria-busy', 'true');

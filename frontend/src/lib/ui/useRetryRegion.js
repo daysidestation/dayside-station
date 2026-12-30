@@ -20,7 +20,7 @@ export function useRetryRegion(onRetry, busy) {
   return { regionProps, focus, retry };
 }
 
-/** Recover focus if a result refresh removes the currently focused control. */
+/** Recover focus if a result refresh removes the currently focused control. `focus` is given the control that went. */
 export function useFocusAfterRemoval(focus) {
   const lastFocused = useRef(null);
 
@@ -28,7 +28,7 @@ export function useFocusAfterRemoval(focus) {
     const previous = lastFocused.current;
     if (!previous || previous.isConnected) return;
     lastFocused.current = null;
-    if (previous.ownerDocument.activeElement === previous.ownerDocument.body) focus();
+    if (previous.ownerDocument.activeElement === previous.ownerDocument.body) focus(previous);
   });
 
   return {

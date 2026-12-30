@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { markFirstUseDone } from './lib/firstUse.mjs';
 import { aimAt } from './lib/aim.mjs';
+import { playFromDevices } from './lib/search.mjs';
 
 // Steering a screen from anywhere (P0 features), against a REAL mounted virtual
 // receiver (a screen page) and the real Media app:
@@ -62,9 +63,7 @@ async function goTo(page, area) {
 async function sendFromHouseRow(page, query, id) {
   await goTo(page, 'devices');
   await expect(page.getByTestId(`fleet-card-${DEVICE}`)).toBeVisible({ timeout: 30000 });
-  await page.getByTestId(`fleet-play-${DEVICE}`).click();
-  await page.getByTestId(`fleet-play-input-${DEVICE}`).fill(query);
-  await page.getByTestId(`fleet-play-result-${id}`).click();
+  await playFromDevices(page, DEVICE, query, id);
 }
 
 for (const [size, viewport] of Object.entries(VIEWPORTS)) {

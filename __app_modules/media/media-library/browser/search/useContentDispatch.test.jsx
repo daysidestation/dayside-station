@@ -38,7 +38,7 @@ vi.mock("../cast/useCastTarget.js", () => ({
   useCastTarget: () => castTargetState,
 }));
 
-let fleetDevices = [{ id: 'livingroom-tv', name: 'Living Room TV' }, { id: 'office-tv', name: 'Office TV' }];
+let fleetDevices = [{ id: 'livingroom-tv', name: 'Living Room TV' }, { id: 'office-tv', name: 'Office TV' }, { id: 'speaker-red', name: 'Red Speaker' }];
 vi.mock("../fleet/useFleetContext.js", () => ({
   useFleetContext: () => ({ devices: fleetDevices }),
 }));
@@ -48,6 +48,9 @@ vi.mock('@mantine/notifications', () => ({
   notifications: { show: (...a) => notificationsShow(...a) },
 }));
 
+import React from 'react';
+import { FleetContext } from "../fleet/FleetProvider.jsx";
+import { PickForContext, makePick } from "./pickFor.js";
 import { useContentDispatch } from "./useContentDispatch.js";
 import { createLocalSessionController } from "../session/LocalSessionController.js";
 import { habitsStore as seedHabits } from "../habits/mediaHabits.js";
@@ -58,8 +61,9 @@ beforeEach(() => { seedHabits().recordScreen('video', []); });
 
 // Helper: render the hook and return bound dispatch/playContainerAsQueue
 // functions (call-through, so `act` around the caller's own call still works).
+const withFleet = ({ children }) => <FleetContext.Provider value={{ devices: fleetDevices }}>{children}</FleetContext.Provider>;
 function setup() {
-  const { result, rerender } = renderHook(() => useContentDispatch());
+  const { result, rerender } = renderHook(() => useContentDispatch(), { wrapper: withFleet });
   return {
     rerender,
     dispatch: (...args) => result.current.dispatch(...args),
@@ -82,7 +86,7 @@ beforeEach(() => {
   navState = { view: 'home', params: {} };
   castTargetState = { targetIds: [], mode: 'transfer' };
   dispatchesState = new Map();
-  fleetDevices = [{ id: 'livingroom-tv', name: 'Living Room TV' }, { id: 'office-tv', name: 'Office TV' }];
+  fleetDevices = [{ id: 'livingroom-tv', name: 'Living Room TV' }, { id: 'office-tv', name: 'Office TV' }, { id: 'speaker-red', name: 'Red Speaker' }];
 });
 
 describe('useContentDispatch', () => {
@@ -223,7 +227,7 @@ describe('useContentDispatch', () => {
   });
 
   it('returns the branch it took', () => {
-    const { result, rerender } = renderHook(() => useContentDispatch());
+    const { result, rerender } = renderHook(() => useContentDispatch(), { wrapper: withFleet });
     let route;
     act(() => { route = result.current.dispatch('plex:1', { title: 'A' }); });
     expect(route).toBe('detail');
@@ -540,6 +544,35 @@ describe('useContentDispatch', () => {
       expect(notificationsShow).not.toHaveBeenCalled();
       expect(retry).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('useContentDispatch in a search opened for one device', () => {
+  const film = { id: 'plex:1', title: 'Arrival', type: 'movie' };
+  const setupFor = (pick) => renderHook(() => useContentDispatch(), {
+    wrapper: ({ children }) => withFleet({ children: <PickForContext.Provider value={pick}>{children}</PickForContext.Provider> }),
+  }).result;
+
+  it('sends the pick there and not to the aim, ends the pick, and learns nothing', () => {
+    castTargetState = { targetIds: ['office-tv'], mode: 'transfer' };
+    const clear = vi.fn();
+    const result = setupFor({ ...makePick({ deviceId: 'livingroom-tv' }, { devices: fleetDevices }), clear });
+    const learned = seedHabits().screenFor('video');
+    act(() => { result.current.dispatchLeafVerb('playNow', film.id, film); });
+    expect(dispatchToTarget).toHaveBeenCalledWith(expect.objectContaining({ targetIds: ['livingroom-tv'], play: 'plex:1', mode: 'fork' }));
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(seedHabits().screenFor('video')).toEqual(learned);
+  });
+
+  it('a whole show goes there too, and opening one keeps the pick', () => {
+    const clear = vi.fn();
+    const result = setupFor({ ...makePick({ deviceId: 'livingroom-tv' }, { devices: fleetDevices }), clear });
+    const show = { id: 'plex:9', title: 'Bluey', type: 'show', itemType: 'container' };
+    act(() => { result.current.dispatch(show.id, show); });
+    expect(clear).not.toHaveBeenCalled();
+    act(() => { result.current.playContainerAsQueue(show.id, show); });
+    expect(dispatchToTarget).toHaveBeenCalledWith(expect.objectContaining({ targetIds: ['livingroom-tv'], play: 'plex:9' }));
+    expect(clear).toHaveBeenCalledTimes(1);
   });
 });
 

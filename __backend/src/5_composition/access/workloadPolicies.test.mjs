@@ -8,11 +8,11 @@ describe('installed workload policies', () => {
     const catalog = new ActionCatalog();
     const { mounted: installed, opaque } = await inspectInstalledCli(catalog);
     expect(opaque).toEqual([]);
-    expect(installed).toHaveLength(77);
+    expect(installed).toHaveLength(85);
 
     const { mounted, pending } = registerWorkloadPolicies(catalog, installed);
     expect(mounted).not.toBe(installed);
-    expect(pending).toHaveLength(65);
+    expect(pending).toHaveLength(73);
     expect(catalog.surfaces()).toHaveLength(12);
 
     const find = operation => mounted.find(row => row.operation === operation);
@@ -23,11 +23,13 @@ describe('installed workload policies', () => {
     expect(catalog.action(recovery.action).proof).toEqual(['service']);
     expect(pending).toContain(find('identity-access inventory'));
     expect(pending).toContain(find('dscli memory write'));
+    expect(pending).toContain(find('dscli life journal'));
+    expect(pending).toContain(find('dscli life record'));
     expect(find('dscli health periods').inheritedPolicy.kind).toBe('command');
     expect(installed.every(row => row.surfaceId === 'unattributed-cli')).toBe(true);
     const scoped = new ActionCatalog();
     expect(registerWorkloadPolicies(scoped, installed, { scopedCli: true }).pending).toEqual([]);
-    expect(scoped.surfaces()).toHaveLength(77);
+    expect(scoped.surfaces()).toHaveLength(85);
   });
 
   it('requires installed delegated dispatch and leaves unknown jobs outside the catalog', () => {
@@ -158,7 +160,7 @@ it('refuses independently installed targets and kinds changed in a fresh declara
 it('retains installed CLI declarations while separately reporting whether the operator listener is configured', async () => {
   for (const listenerConfigured of [false, true]) {
     const report = await inspectInstalledCli(undefined, { listenerConfigured });
-    expect(report.mounted).toHaveLength(77);
+    expect(report.mounted).toHaveLength(85);
     expect(report.mounted.every(row => row.workloadListenerConfigured === listenerConfigured)).toBe(true);
     expect(report.mounted.every(row => row.workloadListenerListening === false)).toBe(true);
     expect(registerWorkloadPolicies(new ActionCatalog(), report.mounted, { scopedCli: true }).pending).toEqual([]);

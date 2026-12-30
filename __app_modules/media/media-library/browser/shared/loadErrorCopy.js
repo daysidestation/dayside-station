@@ -2,12 +2,7 @@
 // codes and adapter messages ("HTTP 403: Forbidden - ...") are for the log,
 // never for the screen: a household member can do nothing with them.
 const NOUNS = {
-  suggestions: 'suggestions',
-  picks: 'picks for now',
-  recent: 'recent items',
-  history: 'history',
   section: 'this section',
-  item: 'this item',
   document: 'these pages',
   search: 'search results',
 };

@@ -101,7 +101,7 @@ test('Media Peek dismisses Switch screen before Back and shows live playback on 
 
 test('Media Peek dismisses Move to before Back and moves remote playback here on selection', async ({ page }) => {
   const { menu, commands } = await reopenAfterEscape(page, 'Move to…');
-  await menu.getByRole('menuitem', { name: 'This device' }).click();
+  await menu.getByRole('menuitem', { name: 'This browser' }).click();
   await expect.poll(() => commands).toEqual(['/api/v1/device/den/session/claim']);
   await expect(page).toHaveURL(/view=nowPlaying/);
   const playing = await page.waitForFunction(() => [...document.querySelectorAll('audio,video')]

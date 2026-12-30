@@ -11,6 +11,7 @@ import { PeekContext } from "../peek/PeekContext.js";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
 import { createLocalSessionController } from "../session/LocalSessionController.js";
 import { createRemoteSessionController } from "../peek/RemoteSessionController.js";
+import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { createFleetStore } from "../fleet/fleetStore.js";
 import { createAckRouter } from "../peek/ackRouter.js";
 import { SessionControlsPanel, SessionControlMenuItems } from "./SessionControlsPanel.jsx";
@@ -43,6 +44,8 @@ function memoryStorage() {
   const data = new Map();
   return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)) };
 }
+
+const noHouse = { devices: [], store: createFleetStore() };
 
 function localSetup() {
   const controller = createLocalSessionController({
@@ -78,11 +81,11 @@ function Providers({ local, remote, outcomes, children }) {
   return (
     <MantineProvider>
       <DispatchContext.Provider value={outcomes}>
-        <LocalSessionContext.Provider value={{ controller: local }}>
+        <FleetContext.Provider value={noHouse}><LocalSessionContext.Provider value={{ controller: local }}>
           <PeekContext.Provider value={{ getController: () => remote ?? null }}>
             {children}
           </PeekContext.Provider>
-        </LocalSessionContext.Provider>
+        </LocalSessionContext.Provider></FleetContext.Provider>
       </DispatchContext.Provider>
     </MantineProvider>
   );
@@ -172,7 +175,7 @@ describe('SessionControlsPanel — this device', () => {
     render(<Providers local={local} outcomes={outcomes}><Controls target="local" /></Providers>);
     expect(screen.getByTestId('add-only-toggle').disabled).toBe(true);
     // In a person's words (Now Playing ruling 2026-11-27), never "Add only is for a screen…".
-    expect(screen.getByTestId('add-only-unsupported').textContent).toBe('This device only plays what you start on it.');
+    expect(screen.getByTestId('add-only-unsupported').textContent).toBe('This browser only plays what you start on it.');
     expect(document.body.textContent).not.toMatch(/Add only/);
   });
 

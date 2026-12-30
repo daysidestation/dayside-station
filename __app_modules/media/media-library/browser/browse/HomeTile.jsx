@@ -19,7 +19,8 @@ import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconCast, IconCheck } from '@tabler/icons-react';
 import { useUnwatchedCount } from "./unwatchedCounts.js";
 import { ItemMenu } from "../household/ItemMenu.jsx";
-import { ArtFrame, useHeldShape } from "../shared/ArtFrame.jsx";
+import { ArtFrame, useHeldShape, ArtShape } from "../shared/ArtFrame.jsx";
+import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { usePlayingOn } from "../fleet/usePlayingOn.js";
 import { useStartingOn } from "../cast/useStartingOn.js";
 import { PlayChoice, DISC_HOLD_MS } from "../search/PlayChoice.jsx";
@@ -170,6 +171,23 @@ export function HomeTile({
             playingOn={on}
           />
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** The place of one item before it is known: a row in its list's frame, or a section's lead in `frame`. */
+export function TileShape({ lead = false, frame = 'landscape', context = false, at = 0 }) {
+  return (
+    <div className={`home-tile ${lead ? `home-tile--large home-tile--${frame} home-tile--as-lead` : 'home-tile--normal home-tile--as-row'}`} aria-hidden="true">
+      <span className="home-tile-picture"><ArtShape alone={lead} frame={lead ? frame : null} /></span>
+      <div className="home-tile-head">
+        <div className="home-tile-body">
+          {context && <span className="home-tile-context"><SkeletonText width="4em" /></span>}
+          <span className="home-tile-title"><SkeletonText width={['70%', '55%', '80%', '60%'][at % 4]} /></span>
+          <span className="home-tile-line"><SkeletonText width={['45%', '60%', '40%'][at % 3]} /></span>
+        </div>
+        {lead && <Skeleton height="44px" width="8em" radius="sm" />}
       </div>
     </div>
   );

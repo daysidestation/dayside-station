@@ -1005,7 +1005,7 @@ export const operations = new Map([
     sites: ['import:93', 'import:94'],
   }],
   ['tools/cli/_commands.mjs', {
-    digest: '22330f737ee7340d6aa2e31f339d1d5095ed70bd7727e20d444eb384cfaa9f66',
+    digest: '1a10a2eb61d5eb6a55a8c5bff8524d0a5f86ea17cd1f6203a8efe2b4bf2e6e08',
     type: 'host-source', purpose: 'Frozen command registry with membership check',
     sites: ['import:6'],
     targets: [
@@ -1016,6 +1016,7 @@ export const operations = new Map([
       'tools/cli/commands/finance.mjs',
       'tools/cli/commands/concierge.mjs',
       'tools/cli/commands/health.mjs',
+      'tools/cli/commands/life.mjs',
       'tools/cli/commands/packs.mjs',
       'tools/cli/commands/connections.mjs',
       'tools/cli/commands/device.mjs',

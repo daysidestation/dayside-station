@@ -55,7 +55,7 @@
         capability/screen-host/terminal: __capabilities/screen-host/android/webview-host/payload/build.gradle
         capability/screen-host/shell: __capabilities/screen-host/android/webview-host/shell/build.gradle
   baseline:
-    source: 68d1589050bb4830c6eb0ba9caad69f8be10d9effb43f26992ecf6c19e58762d
+    source: 496407253ee22f91cce7d0699bc92ac9e5dd0fd9a3a44270f8c2f349cbf743b3
     permissions:
       phone: 9173d03e7de4923a83fe615649e9b24bcc1ba700f369d857e3daf98047ce6fd3
       piano: d7318340b082c227ed73290950f2f8f623c4cc434f42f4829aa8574df3c28168
@@ -81,7 +81,7 @@
       piano: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
       portal: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
       shield: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
-    commands: 9b1c6612289b5a9b94633f765b148e909f76ff1a2f241e0d5c803ef0af03d8c9
+    commands: 62a5b8e57a2247275b631f2e3d062326de6491d52f169265bef193e117ff069d
     recipe: 724af22de4144ea68de57ee43bd6b165b6deab73febe89f5f46105a8a872b8dd
     registration:
       phone: e33e67eadeff049907bd52d896bad39566aa612aa2dceb104e28ba1437a66aab
@@ -421,8 +421,8 @@
   fixed:
     common: ti86.cli.mjs
   baseline:
-    source: 7ca3a11193147cceaca176bcc27e89efcb9c7f11df3f7b673bdafee303ae88f2
-    commands: ca19bdcc534efeddf0a5ec05c8689b75dbb13879a0a1b5764e358a480dafbffe
+    source: 37394a0825d9ec6260e4230a013a442ad5e46bd105738b4562c294f4faaccc92
+    commands: 480339d3fba13eff385a90146f8bc21470658ad69d52c15e88428490d8489d66
     recipe: 81a1692180c1a8760fe8c97193b40aac68feca4cc6a44f4d0acfc5fd04221ab1
     registration:
       calculator: 3036e2a735cfe232d87b475dd1e9a55b1a3f47d4a714288e5ecfd86c0dcec953
@@ -649,9 +649,9 @@
       firmware/test/tilem/tilem_virtual_relay_main.cpp: __app_modules/learning/school/esp32/ticalc/test/tilem/tilem_virtual_relay_main.cpp
       firmware/test/virtual/virtual_relay_main.cpp: __app_modules/learning/school/esp32/ticalc/test/virtual/virtual_relay_main.cpp
   baseline:
-    source: cc0a916e6ecef9f2d4b0eda207ad68775fdbd17f99fa91c888a18318f9cbce89
+    source: f759a69f555bb56436a87f7eb2296a771eb0aa2c48503b3b4a20c4c98c5f3b55
     protocols: 69be3ec63c97940965b0ff732c82b45d6e92124e1e619c4763d4ac4c37dc2b3a
-    commands: 73bab95cc62c663833e1bed978d0bfd1a012a0d8b8dbaa4d2e4814e0c14c9886
+    commands: eec02a601b39fb7402acb624d8d109a430740860ead85e8cc5b94201fb550a3f
     recipe: 5911531cc457fd6f78ffc057e67e95bd3cba8e88e3f70355451aae5a1fa06054
     registration:
       m5-atom: 2f82fb15c48d3ebc17b781cb67a36d678ff4dcd8be302facef5a3dcf67c76c76

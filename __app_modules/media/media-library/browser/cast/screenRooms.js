@@ -7,6 +7,7 @@
 // in the same room and in neighbouring rooms. A screen the registry does not
 // know falls back to its configured fleet location. The rooms Map carries the
 // adjacency as `rooms.adjacency` (lower-case room → Set of lower-case rooms).
+import { findDevice } from '../fleet/findDevice.js';
 import { deviceLocation, deviceName } from "../fleet/deviceDisplay.js";
 
 const bareId = (id) => String(id ?? '').replace(/^fleet:/, '');
@@ -40,7 +41,7 @@ export function screenRoomsFromRegistry(registry) {
 export function sharedRoomGroups(targetIds = [], devices = [], rooms = new Map()) {
   const byRoom = new Map();
   for (const id of targetIds) {
-    const device = devices.find((candidate) => candidate.id === id) ?? null;
+    const device = findDevice(devices, id);
     const room = rooms.get(bareId(id)) || deviceLocation(device) || device?.room || '';
     if (!norm(room)) continue;
     const key = norm(room);
@@ -59,7 +60,7 @@ export function neighbouringRoomGroups(targetIds = [], devices = [], rooms = new
   if (!adjacency?.size) return [];
   const byRoom = new Map();
   for (const id of targetIds) {
-    const device = devices.find((candidate) => candidate.id === id) ?? null;
+    const device = findDevice(devices, id);
     const room = rooms.get(bareId(id)) || deviceLocation(device) || device?.room || '';
     if (!norm(room)) continue;
     const key = norm(room);

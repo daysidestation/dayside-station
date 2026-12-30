@@ -31,13 +31,7 @@
 .home-view--start [data-job] {
   min-width: 0;
   &:empty:not([data-reserved]) { display: none; }
-  > .ds-slot > h2 { margin: 0 0 10px; font-size: 1.25rem; }
 }
-.home-area--now:is(:not(:empty), [data-reserved]) { min-height: 152px; }
-.home-area--carry:not(:empty) { min-height: 540px; }
-.home-area--picks:not(:empty) { min-height: 440px; }
-.home-area--occasions:not(:empty) { min-height: 272px; }
-.home-area--find > [data-job="Find"] { min-height: 192px; }
 
 // Wide: the jobs side by side. A picture list fills its column from the top
 // (under Playing now, when that is there) to the page's last row; the side
@@ -88,6 +82,8 @@
     align-items: center;
     gap: var(--mantine-spacing-md);
     flex: 0 0 auto;
+    // The words are enough on the narrowest phones, and the heading keeps its one line.
+    @media (max-width: 389px) { .home-link svg { display: none; } }
   }
 
   .home-row-title {
@@ -152,8 +148,6 @@
     align-items: start;
   }
 }
-
-.home-skeleton-lead { width: 100%; aspect-ratio: 16 / 9; height: auto; }
 
 // A section opened whole (See all): the lead at the start, the rest as rows
 // beside it; one column on a phone.

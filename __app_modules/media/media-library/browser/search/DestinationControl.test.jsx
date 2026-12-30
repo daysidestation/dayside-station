@@ -12,6 +12,7 @@ import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { habitsStore, resetHabitsStoreForTests } from "../habits/mediaHabits.js";
 import mediaLog from "../logging/mediaLog.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
+import { PickForContext, makePick } from "./pickFor.js";
 import { DestinationControl, describeDestination } from "./DestinationControl.jsx";
 
 vi.mock("../logging/mediaLog.js", () => {
@@ -80,6 +81,15 @@ beforeEach(() => {
 });
 
 describe('DestinationControl', () => {
+  it('while searching for one device: says it is just this once, and is no button', () => {
+    aimAt(['office-tv']);
+    const pick = makePick({ deviceId: 'livingroom-tv' }, { devices: DEVICES });
+    render(<PickForContext.Provider value={pick}>{tree()}</PickForContext.Provider>);
+    expect(screen.getByTestId('search-destination-once')).toHaveTextContent('Just this onceLiving Room TV');
+    expect(screen.queryByTestId('search-destination-chip')).toBeNull();
+    expect(screen.getByTestId('aim-probe')).toHaveTextContent('office-tv');
+  });
+
   it('a browser with nothing stored starts on This browser', () => {
     render(tree());
     expect(control()).toHaveTextContent('Plays on This browser');
@@ -139,9 +149,9 @@ describe('DestinationControl', () => {
 
   // Nothing chosen is no longer stored (an old record reads as this browser),
   // but the state still exists in memory: it reads as what ▶ would do.
-  const unaimedTree = (props = {}) => (
+  const unaimedTree = (props = {}, fleet = fleetValue()) => (
     <MantineProvider>
-      <FleetContext.Provider value={fleetValue()}>
+      <FleetContext.Provider value={fleet}>
         <CastTargetContext.Provider value={{ targetIds: [], here: false, mode: 'transfer', setTargets: vi.fn() }}>
           <DestinationControl {...props} />
           <FilmPlayProbe />
@@ -181,12 +191,41 @@ describe('DestinationControl', () => {
     expect(mediaLog.searchDestinationStale).toHaveBeenCalledWith({ targetIds: ['livingroom-tv'] });
   });
 
-  it('keeps a remembered aim while the fleet is still loading, named neutrally', () => {
+  it('keeps a remembered aim while the fleet is still loading, its name held by a shape', () => {
     aimAt(['office-tv']);
     const { rerender } = render(tree(fleetValue({ devices: [], loading: true })));
-    expect(control()).toHaveTextContent('Plays on Screen');
+    expect(control()).toHaveAccessibleName('Reading which device this plays on. Change where things play');
+    expect(screen.getByTestId('search-destination-announcement')).toHaveTextContent('Reading which device this plays on');
+    expect(control().querySelector('.media-destination-control-name .ds-skeleton-line')).not.toBeNull();
     expect(control().textContent).not.toMatch(/office-tv/);
     act(() => { rerender(tree(fleetValue())); });
+    expect(control()).toHaveTextContent('Plays on Office Screen');
+  });
+
+  it('says the device is not known when the devices could not be read, or take too long, and names it once they come', () => {
+    aimAt(['office-tv']);
+    const failed = fleetValue({ devices: [], error: new Error('no') });
+    const late = { ...fleetValue({ devices: [], loading: true }), unread: { list: true, names: false } };
+    const { rerender } = render(tree(failed));
+    for (const fleet of [failed, late]) {
+      rerender(tree(fleet));
+      expect(control()).toHaveTextContent('Plays on Unknown device');
+      expect(control().querySelector('.ds-skeleton-line')).toBeNull();
+      expect(control()).toHaveAccessibleName('Plays on Unknown device. Change where things play');
+      expect(control().textContent).not.toMatch(/office-tv/);
+    }
+    act(() => { rerender(tree(fleetValue())); });
+    expect(control()).toHaveTextContent('Plays on Office Screen');
+  });
+
+  it('nothing chosen, a learned film device still being read: it waits for the name and does not ask', () => {
+    habitsStore().recordScreen('video', ['office-tv']);
+    const { rerender } = render(unaimedTree({}, fleetValue({ devices: [], loading: true })));
+    expect(control()).toHaveAccessibleName(/^Reading which device/);
+    expect(control()).not.toHaveTextContent('Choose where to play');
+    rerender(unaimedTree({}, { ...fleetValue({ devices: [], loading: true }), unread: { list: true, names: false } }));
+    expect(control()).toHaveTextContent('Choose where to play');
+    rerender(unaimedTree());
     expect(control()).toHaveTextContent('Plays on Office Screen');
   });
 
@@ -242,8 +281,8 @@ describe('DestinationControl', () => {
 describe('describeDestination (pure)', () => {
   it('an errored or loading fleet is not an answer: the aim is named, not stale', () => {
     const d = describeDestination({ targetIds: ['gone'], devices: [office], settled: false });
-    expect(d).toMatchObject({ source: 'aim', label: 'Screen', stale: false });
-    expect(describeDestination({ targetIds: ['a', 'b'], devices: [], settled: false }).label).toBe('2 screens');
+    expect(d).toMatchObject({ source: 'aim', label: 'Unknown device', stale: false });
+    expect(describeDestination({ targetIds: ['a', 'b'], devices: [], settled: false }).label).toBe('2 devices');
   });
 
   it('a settled fleet without the aimed screen reads as stale', () => {

@@ -1,4 +1,5 @@
 import { Button } from '@/lib/ui';
+import { Chip } from '@mantine/core';
 
 const CATEGORIES = [
   { value: 'health', label: 'Health' },
@@ -14,14 +15,12 @@ const CATEGORIES = [
 export function CategoryFilter({ selected = [], journal = true, onChange }) {
   return (
     <div role="group" aria-label="Filter log by category" className="life-log-filters">
-      {CATEGORIES.filter(c => journal || c.value !== 'journal').map(({ value, label }) => (
-        <label key={value}>
-          <input type="checkbox" checked={selected.includes(value)}
-            onChange={event => onChange(event.target.checked ? [...selected, value] : selected.filter(v => v !== value))} />
-          {label}
-        </label>
-      ))}
-      {selected.length > 0 && <Button bare className="life-action" onClick={() => onChange([])}>Clear filters</Button>}
+      <Chip.Group multiple value={selected} onChange={onChange}>
+        {CATEGORIES.filter(c => journal || c.value !== 'journal').map(({ value, label }) => (
+          <Chip key={value} value={value}>{label}</Chip>
+        ))}
+      </Chip.Group>
+      {selected.length > 0 && <Button variant="plain" density="compact" onClick={() => onChange([])}>Clear filters</Button>}
     </div>
   );
 }

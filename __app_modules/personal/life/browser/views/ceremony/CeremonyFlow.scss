@@ -1,17 +1,16 @@
 .life-ceremony {
   max-width: 44rem;
   display: grid;
-  gap: 1.5rem;
+  gap: var(--ds-space-xxl);
   &__steps {
     display: flex;
     flex-wrap: wrap;
     list-style: none;
-    gap: 0.45rem 1.25rem;
-    color: var(--life-muted);
-    padding: 0 0 0.8rem;
+    gap: var(--ds-space-sm) var(--ds-space-xl);
+    color: var(--ds-text-mid);
+    padding: 0 0 var(--ds-space-md);
     margin: 0;
-    font-size: .95rem;
-    li[aria-current] { color: var(--life-link); font-weight: 600; }
+    li[aria-current] { color: var(--ds-accent); font-weight: 600; }
   }
   fieldset {
     display: grid;
@@ -19,29 +18,20 @@
     padding: 0;
     margin: 0;
     border: 0;
-    gap: 1rem;
+    gap: var(--ds-space-lg);
   }
   blockquote {
-    border-inline-start: 2px solid var(--life-line);
-    font: 1.25rem/1.5 var(--life-serif);
+    border-inline-start: 2px solid var(--ds-border);
+    font-size: var(--ds-type-heading);
     white-space: pre-wrap;
     margin: 0;
-    padding-inline-start: 1rem;
+    padding-inline-start: var(--ds-space-lg);
   }
-  ul { margin: 0; padding-inline-start: 1.2rem; }
-  li { margin-block: .2rem; }
+  ul { margin: 0; padding-inline-start: var(--ds-space-xl); }
+  li { margin-block: var(--ds-space-sm); }
   &__prompt {
     display: grid;
-    gap: .55rem;
-    textarea {
-      font: inherit;
-      resize: vertical;
-      min-width: 0;
-      background: var(--ds-surface);
-      color: var(--life-ink);
-      padding: .625rem;
-      border: 1px solid var(--life-line);
-      border-radius: var(--ds-control-compact-radius);
-    }
+    gap: var(--ds-space-sm);
+    textarea { resize: vertical; min-width: 0; }
   }
 }

@@ -15,6 +15,7 @@ import { chapterTarget } from '../../../../../__capabilities/playback/browser/ch
 import { adjustableNonMusic } from '../../../../../__capabilities/playback/browser/contracts.mjs';
 import { supportsPlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
 import { useSessionTimeline } from '../controller/useSessionTimeline.js';
+import Skeleton from '@/lib/ui/Skeleton.jsx';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { ActionIcon, Menu, Tooltip } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -218,7 +219,7 @@ function useVolumeDrag({ onSet, throttleMs }) {
  * aria value, never a printed number in the bar. `onStep(n)` counts from the
  * asked level on a screen (the intent), not the last report.
  */
-function VolumeControl({ volume, disabled, onSet, onStep, coarse, throttleMs, intentAttr, step = 1, stepSize = VOLUME_STEP }) {
+export function VolumeControl({ label: name = 'Volume', volume, disabled, onSet, onStep, coarse, throttleMs, intentAttr, step = 1, stepSize = VOLUME_STEP }) {
   const drag = useVolumeDrag({ onSet, throttleMs });
   const shown = drag.dragValue ?? volume;
   const label = `${shown}%`;
@@ -236,7 +237,7 @@ function VolumeControl({ volume, disabled, onSet, onStep, coarse, throttleMs, in
             max={100}
             step={step}
             value={shown}
-            aria-label="Volume"
+            aria-label={name}
             aria-valuetext={label}
             disabled={disabled}
             data-intent={intentAttr}
@@ -250,7 +251,7 @@ function VolumeControl({ volume, disabled, onSet, onStep, coarse, throttleMs, in
     );
   }
   return (
-    <span className="np-volume-group np-volume-group--steps" role="group" aria-label="Volume" data-testid="np-volume" data-intent={intentAttr} title={`Volume ${label}`}>
+    <span className="np-volume-group np-volume-group--steps" role="group" aria-label={name} data-testid="np-volume" data-intent={intentAttr} title={`Volume ${label}`}>
       <ActionIcon
         className="np-volume-step"
         variant="subtle"
@@ -708,6 +709,24 @@ export function TransportBar({
           />
         </Sheet>
       )}
+    </div>
+  );
+}
+
+/** The bar before it is known what plays: the round controls, then the sound and the rest. */
+export function TransportShape() {
+  const round = (key, primary = false) => (
+    <span key={key} className={`np-icon-btn np-icon-btn--shape${primary ? ' np-icon-btn--primary' : ''}`}><Skeleton circle height="100%" /></span>
+  );
+  return (
+    <div className="np-transport" aria-hidden="true">
+      <div className="np-bar np-bar--idle">
+        <div className="np-bar-centre">{round(0)}{round(1)}{round(2, true)}{round(3)}{round(4)}</div>
+        <div className="np-bar-end">
+          <span className="np-volume-group np-volume-group--slider"><Skeleton height=".375rem" width="8em" radius="sm" /></span>
+          {round(5)}{round(6)}
+        </div>
+      </div>
     </div>
   );
 }

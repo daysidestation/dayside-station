@@ -1,11 +1,13 @@
 import React from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { AimLabel } from "./AimLabel.jsx";
+import { AimLabel, destinationName } from "./AimLabel.jsx";
 
 const office = { id: 'office-tv', name: 'Office TV', room: 'Office' };
 
 describe('AimLabel', () => {
+  afterEach(() => { delete window.dayside; });
+
   it.each(['Play', 'Add to queue', 'Open', 'Move to', 'Play next'])(
     'keeps the same explicit aim beside the %s verb',
     (verb) => {
@@ -15,15 +17,21 @@ describe('AimLabel', () => {
     }
   );
 
-  it('names this device and its human name for a local aim', () => {
+  it('says "This phone" only in the phone app', () => {
+    window.dayside = { deviceId: 'phone' };
+    render(<AimLabel targetIds={[]} devices={[]} localName="Mum's phone" />);
+    expect(screen.getByTestId('aim-label')).toHaveTextContent("This phone · Mum's phone");
+    expect(destinationName([], [], null)).toBe('This phone');
+  });
+
+  it('names this browser and its human name for a local aim', () => {
     render(<AimLabel targetIds={[]} devices={[]} localName="Kitchen iPad" />);
-    expect(screen.getByTestId('aim-label')).toHaveTextContent('This device');
-    expect(screen.getByTestId('aim-label')).toHaveTextContent('Kitchen iPad');
+    expect(screen.getByTestId('aim-label')).toHaveTextContent('This browser · Kitchen iPad');
   });
 
   it('on another screen\'s page it names the next Play, not where that screen plays', () => {
     render(<AimLabel targetIds={[]} devices={[]} localName="Mac" prefix="Your next Play goes to" />);
-    expect(screen.getByTestId('aim-label')).toHaveTextContent('Your next Play goes to This device · Mac');
+    expect(screen.getByTestId('aim-label')).toHaveTextContent('Your next Play goes to This browser · Mac');
     expect(screen.getByTestId('aim-label')).not.toHaveTextContent('Playing on');
   });
 

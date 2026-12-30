@@ -8,6 +8,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { useDevices } from "../fleet/useDevices.js";
+import { LIST_WAIT_MS } from "../fleet/useConnection.js";
+import { inTime } from "../shared/waits.jsx";
 import { deviceKind } from "./castCopy.js";
 import { DispatchContext } from "./DispatchProvider.jsx";
 import mediaLog from "../logging/mediaLog.js";
@@ -18,7 +20,7 @@ export const KEEPS_REFRESH_MS = 20_000;
 export const PhoneKeepsContext = createContext(null);
 
 const NONE = Object.freeze({
-  phones: [], views: {}, targets: [],
+  phones: [], devicesKnown: false, listFailed: false, views: {}, failures: {}, targets: [],
   forItem: () => ({ entries: [], lines: [] }),
   run: () => false,
   watch: () => () => {},
@@ -33,36 +35,53 @@ function failureReason(err) {
 }
 
 export function PhoneKeepsProvider({ children }) {
-  const { devices } = useDevices();
+  const { devices, loading: listing, error: listError, refresh: refreshList } = useDevices();
   const phones = useMemo(
     () => (devices ?? []).filter((d) => deviceKind(d) === 'phone').map((d) => ({ id: d.id, name: d.name || d.id })),
     [devices],
   );
   const outcomes = useContext(DispatchContext);
   const [views, setViews] = useState({});
+  // Phones whose last read failed. What an earlier read said stays in `views`.
+  const [failures, setFailures] = useState({});
   const [watchers, setWatchers] = useState(0);
-  const inFlight = useRef(false);
+  const reading = useRef(false);
+  const latest = useRef({}); // phone id -> its newest read: an older one that answers late is not taken in
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const read = useCallback(async () => {
-    if (inFlight.current || phones.length === 0) return;
-    inFlight.current = true;
+  // One phone. It has its time like the house's other devices; an answer after that still counts.
+  const readPhone = useCallback(async (phone) => {
+    const mine = {};
+    latest.current[phone.id] = mine;
+    const current = () => alive.current && latest.current[phone.id] === mine;
+    const answer = DaysideAPI(`api/v1/device/${encodeURIComponent(phone.id)}/keeps`).then((view) => {
+      if (!current()) return;
+      setViews((prev) => ({ ...prev, [phone.id]: view }));
+      setFailures((prev) => ({ ...prev, [phone.id]: null }));
+      mediaLog.phoneKeepsRead({ deviceId: phone.id, installs: view?.installs?.length ?? 0, waiting: view?.waiting?.length ?? 0 });
+    });
     try {
-      for (const phone of phones) {
-        try {
-          const view = await DaysideAPI(`api/v1/device/${encodeURIComponent(phone.id)}/keeps`);
-          if (!alive.current) return;
-          setViews((prev) => ({ ...prev, [phone.id]: view }));
-          mediaLog.phoneKeepsRead({ deviceId: phone.id, installs: view?.installs?.length ?? 0, waiting: view?.waiting?.length ?? 0 });
-        } catch (err) {
-          mediaLog.phoneKeepsReadFailed({ deviceId: phone.id, error: err?.message });
-        }
-      }
-    } finally {
-      inFlight.current = false;
+      await inTime(answer, LIST_WAIT_MS);
+    } catch (err) {
+      if (!current()) return;
+      setFailures((prev) => ({ ...prev, [phone.id]: err }));
+      mediaLog.phoneKeepsReadFailed({ deviceId: phone.id, error: err?.message });
     }
-  }, [phones]);
+  }, []);
+  const read = useCallback(async () => {
+    if (reading.current) return;
+    reading.current = true;
+    for (const phone of phones) if (alive.current) await readPhone(phone);
+    reading.current = false;
+  }, [phones, readPhone]);
+  // Asked for by a person: this phone now, whatever read is under way. Without it among the
+  // devices, the list of devices is what to read again.
+  const refresh = useCallback(async (deviceId) => {
+    const phone = phones.find((p) => p.id === deviceId);
+    if (phone) await readPhone(phone);
+    else await refreshList();
+  }, [phones, readPhone, refreshList]);
 
   // Read while anything keepable is shown and the page is visible; never otherwise.
   useEffect(() => {
@@ -134,7 +153,10 @@ export function PhoneKeepsProvider({ children }) {
     return true;
   }, [targets, phones, outcomes, read]);
 
-  const value = useMemo(() => ({ phones, views, targets, forItem, run, watch, refresh: read }), [phones, views, targets, forItem, run, watch, read]);
+  const listFailed = !!listError && !listing;
+  const devicesKnown = !listing && !listError;
+  const value = useMemo(() => ({ phones, devicesKnown, listFailed, views, failures, targets, forItem, run, watch, refresh }),
+    [phones, devicesKnown, listFailed, views, failures, targets, forItem, run, watch, refresh]);
   return <PhoneKeepsContext.Provider value={value}>{children}</PhoneKeepsContext.Provider>;
 }
 

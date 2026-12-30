@@ -10,7 +10,7 @@ const validDay = date => /^\d{4}-\d{2}-\d{2}$/.test(date) && !!formatDate(date);
 
 function Notice({ error, retry, children }) {
   return <p role={error ? 'alert' : 'status'} className={error ? undefined : 'life-muted'}>
-    {children}{retry && <> <Button bare className="life-action" onClick={retry}>Retry</Button></>}
+    {children}{retry && <> <Button variant="plain" density="compact" onClick={retry}>Retry</Button></>}
   </p>;
 }
 

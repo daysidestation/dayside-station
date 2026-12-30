@@ -63,6 +63,7 @@
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:party-games","variant":"","operationId":"browser.screen.app.party.games"},
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:school","variant":"","operationId":"browser.screen.app.school"},
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:videocall","variant":"","operationId":"browser.screen.app.videocall"},
+      {"surfaceId":"shared","channel":"spa","operation":"screen-app:visit","variant":"","operationId":"browser.screen.app.visit"},
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:screen-view","variant":"","operationId":"browser.screen.app.screen-view"},
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:webcam","variant":"","operationId":"browser.screen.app.webcam"},
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:websocket","variant":"","operationId":"browser.screen.app.websocket"},

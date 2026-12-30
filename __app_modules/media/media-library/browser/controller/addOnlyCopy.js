@@ -3,10 +3,12 @@
 // reasons a session cannot offer it. The internal name "Add only" never
 // reaches the screen (Now Playing ruling 2026-11-27: "Queue what others send").
 
+import { thisPage } from '../fleet/thisPage.js';
+
 export const ADD_ONLY_COPY = Object.freeze({
   label: 'Queue what others send',
   explain: 'Plays sent from other devices join the queue instead of replacing what is on.',
-  unavailable: 'This device only plays what you start on it.',
+  get unavailable() { return `${thisPage().name} only plays what you start on it.`; },
   /** The Devices row notice while it is on. */
   onNotice: 'Queue what others send is on: plays from other devices join the queue.',
   turnedOff: (name) => `Stopped queueing what others send on ${name}`,

@@ -3,7 +3,7 @@
 // screen notes (§9.14 controls.notes), rename history, house-wide actions and
 // routine runs (§2.6). Everything returned is meant for a person; raw ids,
 // step names and codes stop here.
-import { startStepLabel, friendlyStepLabel, friendlyStepPhrase } from "../cast/castCopy.js";
+import { friendlyStepLabel, startStepLabel } from "../cast/castCopy.js";
 import { isPlaceholderName } from "../identity/browserIdentity.js";
 
 const STARTED_SHOWN_MS = 60_000;
@@ -37,37 +37,36 @@ export function clockTime(iso, now = Date.now()) {
   return `${day}, ${time}`;
 }
 
-function timeSuffix(iso, now) {
-  const time = clockTime(iso, now);
-  return time ? ` at ${time}` : '';
-}
+// What a device did not do, by the step its start stopped at. The machine's own reason ("timeout") stays in the log.
+const DID_NOT = {
+  power: { tv: "didn't turn on", phone: "couldn't be reached", other: "didn't wake up" },
+  verify: { other: "didn't answer" },
+};
+const LATER_STEPS = new Set(['volume', 'prepare', 'prewarm', 'load', 'playback']);
 
-function failureText({ step, error, at }, kind, now) {
-  // A sentence from the backend ("The screen did not confirm playback") says
-  // it best; a bare code ("timeout") needs the step it happened in.
-  if (typeof error === 'string' && /\s/.test(error.trim())) return `Couldn't start${timeSuffix(at, now)}: ${error.trim()}`;
-  const phrase = friendlyStepPhrase(step, kind);
-  const what = phrase ? `${phrase} failed` : 'it failed';
-  return `Couldn't start${timeSuffix(at, now)}: ${what}${error ? ` (${error})` : ''}`;
+function failureLine(name, { step = null, error = null, at = null }, kind, now) {
+  const did = DID_NOT[step]?.[kind] ?? DID_NOT[step]?.other ?? (LATER_STEPS.has(step) ? "didn't start playing" : "didn't start");
+  return { tone: 'failed', text: [`${name} ${did}`, clockTime(at, now)].filter(Boolean).join(', '), failure: { step, error, at } };
 }
 
 /**
  * A house row's start line (RQ-HOUSE-04): the start under way, or the last
  * failure, for everyone. Null when there is nothing worth saying.
- * @returns {{tone: 'progress'|'ok'|'failed', text: string}|null}
+ * @returns {{tone: 'progress'|'ok'|'failed', text: string, failure?: {step, error, at}}|null} `failure`: for the log
  */
-export function startStatusLine(status, { kind = 'screen', now = Date.now() } = {}) {
+export function startStatusLine(status, { name = 'It', kind = 'screen', now = Date.now() } = {}) {
   if (!status || typeof status !== 'object') return null;
   const { phase, step, detail, error, updatedAt, lastFailure, stale } = status;
-  if (phase === 'failed') return { tone: 'failed', text: failureText({ step, error, at: updatedAt }, kind, now) };
+  if (phase === 'failed') return failureLine(name, { step, error, at: updatedAt }, kind, now);
   if ((phase === 'starting' || phase === 'delivered') && stale) {
-    return { tone: 'failed', text: `A start stopped reporting${timeSuffix(updatedAt, now)}` };
+    const text = [`${name} stopped answering while it was starting`, clockTime(updatedAt, now)].filter(Boolean).join(', ');
+    return { tone: 'failed', text, failure: { step, error: 'stopped-reporting', at: updatedAt } };
   }
   if (phase === 'starting' || phase === 'delivered') {
     if (step === 'playback' && detail && kind !== 'speaker') return { tone: 'progress', text: startStepLabel({ step, detail }, kind) };
     return { tone: 'progress', text: `Starting: ${friendlyStepLabel(step ?? 'load', kind)}` };
   }
-  if (lastFailure) return { tone: 'failed', text: failureText(lastFailure, kind, now) };
+  if (lastFailure) return failureLine(name, lastFailure, kind, now);
   const updated = ms(updatedAt);
   const fresh = updated != null && now - updated < STARTED_SHOWN_MS;
   if (phase === 'queued' && fresh) return { tone: 'ok', text: 'Added to its queue' };

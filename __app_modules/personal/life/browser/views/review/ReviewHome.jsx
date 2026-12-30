@@ -107,7 +107,7 @@ export function ReviewHome() {
     <div className="life-review">
       <h2>Reflect</h2>
       <p className="life-muted">{account ? 'These reviews are private to ' + account + '.' : 'Only the signed-in account can open these reviews.'}</p>
-      {failed && <Text role="alert" size="sm" c="red">{failed}</Text>}
+      {failed && <Text role="alert" size="sm" c="var(--ds-danger)">{failed}</Text>}
       <div className="life-review-layout">
         <section>
           <h3>Start a review</h3>

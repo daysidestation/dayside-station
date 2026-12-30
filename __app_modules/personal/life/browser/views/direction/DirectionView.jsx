@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { IconDownload, IconFolderOpen } from '@tabler/icons-react';
-import { Button, Select } from '@/lib/ui';
+import { Button, FieldRow, Select } from '@/lib/ui';
 import { localDateKey } from '@/lib/calendarDay.js';
 import { lifeModules, useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { useLifePlan } from '../../hooks/useLifePlan.js';
@@ -61,7 +61,7 @@ export function useDirectionSearch(query = '') {
 function PlanContext({ sources, moduleId }) {
   const { plan, loading, error, refetch } = useLifePlan();
   if (loading) return <p role="status">Reading your plan…</p>;
-  if (error) return <p role="alert">Your plan is unavailable. <Button bare className="life-action" onClick={refetch}>Retry</Button></p>;
+  if (error) return <p role="alert">Your plan is unavailable. <Button variant="plain" density="compact" onClick={refetch}>Retry</Button></p>;
   const rules = (plan?.qualities ?? []).flatMap(item => item.rules || []);
   const groups = {
     purpose: ['Purpose', [plan?.purpose?.statement]],
@@ -88,29 +88,29 @@ function EntryForm({ book, draft, edit, submit, cancel, revising }) {
   const bind = key => ({ value: draft[key], onChange: e => edit({ ...draft, [key]: e.target.value }) });
   return <form onSubmit={submit} className="life-direction__form">
     <label>{book.subject}
-      <input type="text" {...bind('subject')} required maxLength={250} />
+      <input className="ds-input" type="text" {...bind('subject')} required maxLength={250} />
     </label>
-    <div className="life-direction__row">
+    {(book.stages || book.date || book.details) && <FieldRow min="10rem">
       {book.stages && <label>Status
         <Select density="compact" {...bind('stage')}>
           {book.stages.map(s => <option key={s}>{s}</option>)}
         </Select>
       </label>}
       {book.date && <label>{book.date}
-        <input type="date" {...bind('until')} min="0100-01-01" max="9999-12-31" required={book.dateRequired} />
+        <input className="ds-input" type="date" {...bind('until')} min="0100-01-01" max="9999-12-31" required={book.dateRequired} />
       </label>}
       {Object.entries(book.details || {}).map(([key, label]) =>
-        <label key={key}>{label}<input type="text" maxLength={250} {...bind(key)} /></label>)}
-    </div>
+        <label key={key}>{label}<input className="ds-input" type="text" maxLength={250} {...bind(key)} /></label>)}
+    </FieldRow>}
     <label>{book.body}<span className="life-muted">{book.hint}</span>
-      <textarea rows={4} {...bind('body')} maxLength={20000} />
+      <textarea className="ds-input" rows={4} {...bind('body')} maxLength={20000} />
     </label>
-    <label>{book.action}<textarea rows={2} {...bind('action')} maxLength={10000} /></label>
+    <label>{book.action}<textarea className="ds-input" rows={2} {...bind('action')} maxLength={10000} /></label>
     <div className="life-direction__row">
-      <Button bare className="life-primary" type="submit" disabled={!draft.subject.trim()}>
+      <Button density="compact" type="submit" disabled={!draft.subject.trim()}>
         {revising ? 'Keep revision' : 'Add ' + book.noun}
       </Button>
-      {cancel && <Button bare className="life-action" onClick={cancel}>Cancel</Button>}
+      {cancel && <Button variant="plain" density="compact" onClick={cancel}>Cancel</Button>}
     </div>
   </form>;
 }
@@ -206,14 +206,14 @@ function Workbook({ moduleId, state, patch }) {
       <h2>{book.title}</h2>
       <div className="life-direction__row">
         <input type="file" ref={picker} hidden aria-label="Choose a workbook" accept=".md,text/markdown" onChange={open} />
-        <Button bare className="life-action" disabled={busy || changed || unsaved} onClick={() => picker.current.click()}>
+        <Button variant="plain" density="compact" wrapLabel={false} disabled={busy || changed || unsaved} onClick={() => picker.current.click()}>
           <IconFolderOpen size={18} aria-hidden />Open file
         </Button>
-        {entries.length > 0 && <Button bare className="life-action" onClick={download} disabled={changed || busy}>
+        {entries.length > 0 && <Button variant="plain" density="compact" wrapLabel={false} onClick={download} disabled={changed || busy}>
           <IconDownload size={18} aria-hidden />Download copy
         </Button>}
         {entries.length > 0 && !changed && !unsaved &&
-          <Button bare className="life-action" onClick={close} disabled={busy}>Close file</Button>}
+          <Button variant="plain" density="compact" onClick={close} disabled={busy}>Close file</Button>}
       </div>
     </header>
     {error && <p role="alert">{error}</p>}
@@ -227,9 +227,9 @@ function Workbook({ moduleId, state, patch }) {
           <>
             <Snapshot book={book} row={versions[0]} />
             <div className="life-direction__row">
-              {draft ? <Button bare className="life-primary" onClick={() => patch({ showDraft: true })}>Resume draft</Button> : <>
-                <Button bare className="life-action" onClick={() => begin(selected)}>Revise</Button>
-                <Button bare className="life-action" onClick={() => begin(null)}>New {book.noun}</Button>
+              {draft ? <Button density="compact" onClick={() => patch({ showDraft: true })}>Resume draft</Button> : <>
+                <Button variant="plain" density="compact" onClick={() => begin(selected)}>Revise</Button>
+                <Button variant="plain" density="compact" onClick={() => begin(null)}>New {book.noun}</Button>
               </>}
             </div>
             {versions.length > 1 && <details key={selected}>
@@ -244,12 +244,12 @@ function Workbook({ moduleId, state, patch }) {
         </p>
       </div>
       {hasSidebar && <aside>
-        {entries.length > 0 && <section>
+        {entries.length > 0 && <section className="life-direction__entries">
           <h3>In this file</h3>
-          {entries.map(([row], i) => <Button bare key={i} className="life-action life-direction__subject"
+          {entries.map(([row], i) => <Button key={i} density="compact" variant={!composing && i === selected ? 'secondary' : 'plain'}
             aria-current={!composing && i === selected ? 'true' : undefined}
             onClick={() => patch({ selected: i, showDraft: false })}>
-            {row.subject}<span className="life-muted">{row.stage || formatDate(row.date)}</span>
+            {row.subject} <small className="life-muted">{row.stage || formatDate(row.date)}</small>
           </Button>)}
         </section>}
         {sources.length > 0 && <PlanContext sources={sources} moduleId={moduleId} />}

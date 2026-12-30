@@ -33,6 +33,9 @@ export function letterPathOf(indexPath, letter) {
   return `${indexPath}/${encodeURIComponent(encodeURIComponent(letter))}`;
 }
 
+/** The letters a library files its titles under, for as long as it has not said which of them it has. */
+export const USUAL_LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+
 /** The letters of an index list, in its order. */
 export function lettersOf(items) {
   if (!Array.isArray(items)) return [];

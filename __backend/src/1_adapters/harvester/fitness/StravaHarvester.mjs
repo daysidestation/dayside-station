@@ -17,7 +17,6 @@
 import { workoutPulse } from '../../../../../shared/contracts/workoutPulse.mjs';
 import path from 'path';
 import moment from 'moment-timezone';
-import crypto from 'crypto';
 import { IHarvester, HarvesterCategory } from '#apps/harvester/ports/IHarvester.mjs';
 import { CircuitBreaker } from '../CircuitBreaker.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
@@ -36,8 +35,6 @@ function hydrateStoredTimeline(data) {
   }
   return { ...data, timeline: { ...data.timeline, series } };
 }
-
-const md5 = (string) => crypto.createHash('md5').update(string).digest('hex');
 
 // Strava ids above 2^53 (issued from 2027-06-01) arrive as digit strings —
 // see stravaJson.mjs — and Number() would round two of them to one value.

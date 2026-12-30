@@ -134,6 +134,17 @@ describe('dismissQuizRequest (reason delivered as a note — advocacy A5)', () =
       .rejects.toThrow(/reason/);
   });
 
+  it('keeps new requests that arrive during note delivery', async () => {
+    const later = { userId: 'learner4', unitId: 'another', at: 'later' };
+    const svc = new SchoolService({
+      datastore: ds(), userService: users, logger: silent, now: () => 1000,
+      teacherGate: { assert: () => {} },
+      teacherNotesRef: () => ({ append: async () => { requests = [...requests, later]; } }),
+    });
+    await svc.dismissQuizRequest({ unitId: 'plex:123', userId: 'learner4', dismissedBy: 'teacher', reason: 'Done' });
+    expect(saved).toEqual([requests[1], later]);
+  });
+
   it('removes the entry AND delivers the reason to the child', async () => {
     const noteStore = notes();
     const svc = new SchoolService({

@@ -192,3 +192,4 @@
   background: var(--ds-surface);
   > * { max-width: 60rem; margin-inline: auto; }
 }
+.assignment-people { display: flex; flex-wrap: wrap; gap: 1rem; }

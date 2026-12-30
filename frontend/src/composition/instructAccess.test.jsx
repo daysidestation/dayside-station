@@ -91,11 +91,11 @@ it('opens Instruct for the household administrator with a piano to call and a le
   cleanup();
   const plain = fetch.getMockImplementation();
   fetch.mockImplementation(async url => (String(url).endsWith('/instruct/calls')
-    ? Response.json({ pianos: [{ id: 'den', name: 'Den Piano', location: 'Den', answer: 'ask', busy: false }] })
+    ? Response.json({ places: [{ id: 'den', name: 'Den Piano', location: 'Den', answer: 'ask', kind: 'piano', busy: false }] })
     : String(url).endsWith('/instruct/sessions') ? (asked.push(String(url)), Response.json({ sessions: [] })) : plain(url)));
   mount('/instruct?view=live', administrator, 'instruct', <Instruct />);
   expect(await screen.findByText('Den Piano', {}, { timeout: 10_000 })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Call' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Call Den Piano' })).toBeTruthy();
   expect(await screen.findByRole('button', { name: 'Prepare lesson' })).toBeTruthy();
   expect(asked.filter(path => /relationships|auth\/me/.test(path))).toEqual([]);
 });
@@ -127,6 +127,26 @@ it('offers My assignments for a picked learner only when a lesson waits', async 
   answer([{ assignmentId: 'one' }]);
   fireEvent.click(await screen.findByRole('button', { name: 'My assignments' }));
   expect(await screen.findByText('piano lessons of robin')).toBeTruthy();
+});
+
+it('asks whose assignments on a screen several people share', async () => {
+  const sockets = [];
+  vi.stubGlobal('WebSocket', class { constructor() { this.sent = []; sockets.push(this); }
+    send(text) { this.sent.push(JSON.parse(text)); } close() { this.onclose?.({}); } });
+  const Panel = ({ host, learner }) => <p>{host} lessons of {learner}</p>;
+  const people = [{ id: 'sam', name: 'Sam' }, { id: 'robin', name: 'Robin' }, { id: 'ash', name: 'Ash' }];
+  render(<MantineProvider><PublicAuthContext.Provider value={{ data: { householdId: 'home' } }}>
+    <InstructAccess assignments={Panel}><AssignmentLauncher host="fitness" learners={people} /></InstructAccess>
+  </PublicAuthContext.Provider></MantineProvider>);
+  expect(sockets).toHaveLength(3);
+  const answer = (ws, count) => act(() => { ws.onopen(); ws.onmessage({ data: JSON.stringify({ type: 'assignments', assignments: Array(count).fill({}) }) }); });
+  answer(sockets[2], 0);
+  expect(screen.queryByText('My assignments')).toBeNull();
+  answer(sockets[0], 1); answer(sockets[1], 2);
+  fireEvent.click(screen.getByRole('button', { name: 'My assignments' }));
+  expect(screen.queryByRole('button', { name: 'Ash' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Robin' }));
+  expect(await screen.findByText('fitness lessons of robin')).toBeTruthy();
 });
 
 it('opens a picked learner’s lessons without asking who is signed in', async () => {

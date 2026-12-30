@@ -66,6 +66,7 @@ import { readingOf } from "../lib/reading.js";
 import { usePlaybackQuality } from "../quality/PlaybackQualityProvider.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { aimKey } from "../habits/aimKey.js";
+import { usePickFor } from "./pickFor.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { isContainerInput } from "../session/containerExpansion.js";
 import { mediaPlayContext, containerLaunch } from "../lib/mediaPlayContext.js";
@@ -119,6 +120,10 @@ function withPlayContext(input, id, item, opts, { remote = false, resumed = fals
 // belongs in the Office Screen's queue, not this device's idle one. Only
 // plays that START something teach where things are watched.
 const PLAY_KINDS = new Set(['playNow', 'shuffle']);
+const mustAsk = (dest, kind) => dest?.source === 'ask' && (dest.aimUnknown === true || PLAY_KINDS.has(kind));
+
+/** The list to open for a verb that answered 'ask': where to play it, or where to add it. */
+export const askKind = (verb) => (PLAY_KINDS.has(verb) ? 'playOn' : 'addOn');
 
 // History's ▶ replays at most this many of a sitting's items (the server keeps 50).
 export const MAX_QUEUE_ITEMS = 50;
@@ -128,7 +133,11 @@ const LOCAL_KIND = { playNow: 'play', shuffle: 'shuffle', add: 'add', playNext: 
 export function useContentDispatch() {
   const { push } = useNav();
   const { dispatchToTarget, recordLocal, resolveLocal } = useDispatch();
-  const { targetIds, mode } = useCastTarget();
+  const aim = useCastTarget();
+  // A search opened for one device (pickFor.js): every verb goes there, and the first one sent ends it.
+  const pick = usePickFor();
+  const targetIds = pick?.targetIds ?? aim.targetIds;
+  const mode = pick ? 'fork' : aim.mode;
   const { controller, queue, config } = useSessionController('local');
   const quality = usePlaybackQuality();
   const peek = useContext(PeekContext);
@@ -190,8 +199,9 @@ export function useContentDispatch() {
     const explicit = Array.isArray(opts.targetIds);
     const played = !explicit ? destinationFor(item) : null;
     // A film nobody has chosen a screen for: the caller opens Play on…
-    // instead (its ▶ read "Play on…"). Queue edits just stay here.
-    if (played?.source === 'ask' && PLAY_KINDS.has(kind)) return 'ask';
+    // instead (its ▶ read "Play on…"). Queue edits just stay here, unless the
+    // chosen device cannot be named now: then they ask too.
+    if (mustAsk(played, kind)) return 'ask';
     const actionTargets = explicit ? opts.targetIds : (played ? played.targetIds : targetIds);
     const oneOff = explicit || played?.source === 'learned';
     const remote = actionTargets.length > 0;
@@ -307,6 +317,8 @@ export function useContentDispatch() {
     // FIND.8b/AC3: a camera or single photo shows on the device in hand,
     // whatever is aimed; "Show on…" is how it goes to another screen.
     if (item && isShowItem(item)) {
+      // Searching for one device, it shows there.
+      if (pick) return runAction('playNow', id, item, { entry: opts.entry });
       mediaLog.shownHere({ contentId: id, aimed: targetIds.length });
       // Showing a camera here is looking, not a choice of where films play.
       if (controller) return runAction('playNow', id, item, { targetIds: [], noLearn: true, entry: opts.entry, launchedFrom: opts.launchedFrom });
@@ -328,7 +340,7 @@ export function useContentDispatch() {
     if (opts.replaceHistoryEntry) push('detail', detailParams, { replaceEntry: true });
     else push('detail', detailParams);
     return 'detail';
-  }, [push, targetIds, queue, controller, runAction, confirmLocal]);
+  }, [push, targetIds, queue, controller, runAction, confirmLocal, pick]);
 
   // Explicit leaf actions from the ResultRow ⋯ menu share the aimed-target
   // route without inheriting selection's clearRest policy: More → Play Now
@@ -359,7 +371,7 @@ export function useContentDispatch() {
     if (controller || Object.keys(quality?.getOverrides(id) ?? {}).length || !['playNow', 'add'].includes(kind)) return runAction(kind, id, item, opts);
     const title = item?.title ?? null;
     const dest = Array.isArray(opts.targetIds) ? { targetIds: opts.targetIds, source: 'chosen' } : destinationFor(item);
-    if (dest.source === 'ask' && kind === 'playNow') return 'ask';
+    if (mustAsk(dest, kind)) return 'ask';
     if (dest.targetIds.length > 0) {
       castTo(dest.targetIds, modeFor(dest), id, title, { verb: verb === 'add' ? 'queue' : 'play' });
       return 'cast';
@@ -431,6 +443,7 @@ export function useContentDispatch() {
     if (controller || Object.keys(quality?.getOverrides(id) ?? {}).length) return runAction('add', id, { ...item, itemType: 'container' }, { entry: opts.entry });
     const title = item?.title ?? null;
     const dest = destinationFor(item);
+    if (mustAsk(dest, 'add')) return 'ask';
     if (dest.targetIds.length > 0) {
       castTo(dest.targetIds, modeFor(dest), id, title, { verb: 'queue' });
       return 'cast';
@@ -451,10 +464,15 @@ export function useContentDispatch() {
     return 'add-to-screen';
   }, [runAction]);
 
-  return useMemo(
-    () => ({ dispatch, dispatchLeafVerb, playContainerAsQueue, playItemsAsQueue, addContainerToQueue, addToScreen }),
-    [dispatch, dispatchLeafVerb, playContainerAsQueue, playItemsAsQueue, addContainerToQueue, addToScreen]
-  );
+  return useMemo(() => {
+    const verbs = { dispatch, dispatchLeafVerb, playContainerAsQueue, playItemsAsQueue, addContainerToQueue, addToScreen };
+    if (!pick) return verbs;
+    return Object.fromEntries(Object.entries(verbs).map(([name, verb]) => [name, (...args) => {
+      const route = verb(...args);
+      if (route === 'cast' || route === 'local') pick.clear();
+      return route;
+    }]));
+  }, [pick, dispatch, dispatchLeafVerb, playContainerAsQueue, playItemsAsQueue, addContainerToQueue, addToScreen]);
 }
 
 export default useContentDispatch;

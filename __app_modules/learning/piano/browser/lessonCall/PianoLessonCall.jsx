@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { IconArrowsMaximize, IconArrowsMinimize, IconMicrophone, IconMicrophoneOff, IconPhone, IconPhoneOff } from '@tabler/icons-react';
 import { HOMELINE_TOPIC } from '@shared-contracts/media/topics.mjs';
-import { useCallLine } from '../../../../../__capabilities/calling/browser/public.mjs';
+import { Face, Level, useCallLine, useLevel, Voice } from '../../../../../__capabilities/calling/browser/public.mjs';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import wsService from '../../../../../frontend/src/services/WebSocketService.js';
@@ -11,7 +11,7 @@ import { checkBridgeMediaVolume } from '../PianoKiosk/bridgeAudioVolume.js';
 import { usePianoMidi } from '../PianoKiosk/PianoMidiContext.jsx';
 import { useKeepScreenAwake } from '../PianoKiosk/usePianoScreensaverHooks.js';
 import { studentView } from '../studentView.js';
-import { Face, Keys, Level, Player, useLevel, Voice } from './CallParts.jsx';
+import { Keys, Player } from './CallParts.jsx';
 import { createKeyBoard } from './keyBoard.js';
 import { openRoomMicrophone } from './roomMicrophone.js';
 import './lessonCall.scss';
@@ -221,7 +221,7 @@ export function PianoLessonCall({ deviceId, children }) {
   // The page going away (a reload keeps the call; the station lets it go if the page does not come back).
   useKeepScreenAwake('lesson-call', Boolean(session || ringing));
 
-  const leave = () => { hangUp('closed_on_piano'); onEnd('closed_here'); };
+  const leave = () => { hangUp('closed'); onEnd('closed_here'); };
   const refuse = () => {
     over.current = ringing.callId;
     setRinging(null);

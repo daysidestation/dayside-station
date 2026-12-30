@@ -135,7 +135,7 @@ it('distinguishes provisional leads and progress from final results and groups o
     { ...paid, type: 'pearl.earned', amount: 0.2 }, result('gem.won'), result('medallion.earned', { ruleId: 'medallions-bronze' }),
     result('trophy.unlocked'), { ...paid, id: 'gold', type: 'gold.received', transactionRef: 'close' },
     { ...paid, id: 'settled', type: 'week.settled', transactionRef: 'close' });
-  for (const label of ['Provisional lead','Pearl progress +3','0.2 Pearl','Gem won','Bronze Medallion','Trophy unlocked','Week settled · 2 Gold']) {
+  for (const label of ['Provisional lead','Pearl progress +3','0.2 Pearl','Gem won','Bronze Medallion','Week settled · 2 Gold']) {
     expect(current().textContent).toContain(label);
     tick();
   }

@@ -268,6 +268,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
   const openApi = baseDocument();
   const observed = new Map();
   const observedVariants = new Map();
+  const browserPaths = new Set();
   const owners = new Set();
   const actions = new Map();
   const declared = new Map();
@@ -283,6 +284,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
     if (row.observed !== true) continue;
     if (observed.has(key(row))) report('duplicate', row);
     observed.set(key(row), row);
+    if (row.channel === 'spa') browserPaths.add(row.operation);
     if (row.variant) {
       const variants = observedVariants.get(parentKey(row)) ?? new Set();
       variants.add(row.variant);
@@ -295,6 +297,13 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
     return errors.length ? [] : [declaration];
   });
   const installed = mountedDeclaration(expanded, row => observed.has(key(row)), absent);
+  // A misclassified IAM page still has a mount. Only a genuinely absent
+  // page may be skipped by a server that installs a subset of the contracts.
+  for (const entry of installed.left) {
+    if (entry.owner === '__capabilities/iam' && entry.channel === 'spa' && browserPaths.has(entry.operation)) {
+      report('invalid_browser_entry', entry);
+    }
+  }
   for (const declaration of installed.declarations) {
     const { owner } = declaration;
     if (!isContractOwnerPath(owner)) report('invalid_owner', declaration);
@@ -353,10 +362,10 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
       if ((catalog.legacySurface(entry)?.kind === 'unavailable' || observed.get(key(entry))?.unavailable === true)
           && entry.access !== 'refused') report('invalid_refusal', entry);
       const permission = permissions.get(entry.action);
-      if (entry.channel === 'spa' && entry.owner === 'frontend' && !entry.browserEntry) report('invalid_browser_entry', entry);
+      if (entry.channel === 'spa' && ['frontend', '__capabilities/iam'].includes(owner) && !entry.browserEntry) report('invalid_browser_entry', entry);
       if (entry.browserEntry) {
         const binding = catalog.legacySurface(entry);
-        if (!validBrowserEntry(entry, observed.get(key(entry)), permission, catalog.action(entry.action), binding)) {
+        if (!validBrowserEntry(entry, observed.get(key(entry)), permission, actions.get(entry.action) ?? catalog.action(entry.action), binding)) {
           report('invalid_browser_entry', entry);
         } else if (entry.browserEntry.retainRegistration) joined.push(binding);
       }

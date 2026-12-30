@@ -4,6 +4,8 @@
 // the same moment and the original stops (cast/screenMove.js). The result is
 // one outcome, named with the destination. Remote controls can open Now
 // Playing after moving to this device.
+import { findDevice } from '../fleet/findDevice.js';
+import { thisPage } from '../fleet/thisPage.js';
 import React, { useContext, useState } from 'react';
 import { Button, Menu } from '@mantine/core';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
@@ -15,7 +17,7 @@ import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
 import { PeekContext } from "../peek/PeekContext.js";
 import { moveScreenPlayback, moveFailureReason } from "../cast/screenMove.js";
-import { canPlayOn } from "../habits/playDestination.js";
+import { canPlayOn, deviceWords } from "../habits/playDestination.js";
 import { rankScreens, SCREEN_TOP_N } from "../fleet/screenRanking.js";
 import { moveMenuEntries } from "../actions/itemMenuTable.js";
 import { itemKind } from "../habits/mediaHabits.js";
@@ -31,16 +33,16 @@ import "./SessionControls.scss";
  * (fleet/screenRanking.js): `preferredIds` first (the screen this browser
  * usually uses), then habit `weights`, then what is on now, then by name.
  */
-export function moveDestinations(devices = [], sourceId, { kind = null, preferredIds = [], weights = null } = {}) {
+export function moveDestinations(devices = [], sourceId, { kind = null, preferredIds = [], weights = null, screens } = {}) {
   return rankScreens(devices.filter((device) => typeof device?.id === 'string'
     && device.id !== sourceId
     && !device.id.startsWith('browser:')
     && (device.content_control || device.fleet === true)
-    && canPlayOn(device, kind)), { preferredIds, weights });
+    && canPlayOn(device, kind, deviceWords(device, screens))), { preferredIds, weights });
 }
 
 export function MoveToMenu({ sourceId, available = true, title = null, captureLocalMoveNavigation }) {
-  const { devices = [], store, identity: fleetIdentity } = useFleetContext();
+  const { devices = [], store, registry, identity: fleetIdentity } = useFleetContext();
   const localController = useContext(LocalSessionContext)?.controller ?? null;
   const identity = useContext(ClientIdentityContext);
   const outcomes = useContext(DispatchContext);
@@ -56,20 +58,21 @@ export function MoveToMenu({ sourceId, available = true, title = null, captureLo
     kind: itemKind(playing),
     preferredIds: usual && usual.source !== 'here' ? usual.targetIds : [],
     weights: screenWeightsFor(playing),
+    screens: registry?.byId,
   });
-  // Addendum item 7: the heading and "This device" come from the one menu table.
+  // Addendum item 7: the heading and the order come from the one menu table.
   const menu = moveMenuEntries(choices.map((device) => ({
     id: device.id,
     label: `${deviceName(device, device.id)}${deviceLocation(device) ? ` · ${deviceLocation(device)}` : ''}`,
-  })));
+  })), thisPage().name);
 
   const move = async (destinationId) => {
     if (moving) return;
     const navigateAfterMove = destinationId === 'local' ? captureLocalMoveNavigation?.() : null;
     setMoving(true);
-    const destinationName = destinationId === 'local' ? null : deviceName(devices.find((d) => d.id === destinationId), destinationId);
+    const destinationName = destinationId === 'local' ? null : deviceName(findDevice(devices, destinationId), destinationId);
     // PLACE.7a/AC3: the confirmation says which screen it came from.
-    const sourceName = deviceName(devices.find((d) => d.id === sourceId) ?? { id: sourceId }, sourceId);
+    const sourceName = deviceName(findDevice(devices, sourceId) ?? { id: sourceId }, sourceId);
     const originId = fleetIdentity?.deviceId ?? (identity?.clientId ? `browser:${identity.clientId}` : null);
     const attemptId = outcomes?.recordLocal?.({
       kind: 'move', phase: 'running', item: { title: title ?? 'what was playing' },
@@ -110,7 +113,7 @@ export function MoveToMenu({ sourceId, available = true, title = null, captureLo
       }
     >
       <Menu.Label>{menu.heading}</Menu.Label>
-      {/* This device, then the first few screens; the rest under More. */}
+      {/* This page, then the first few screens; the rest under More. */}
       <TopMoreMenu
         items={menu.entries}
         n={SCREEN_TOP_N + 1}
