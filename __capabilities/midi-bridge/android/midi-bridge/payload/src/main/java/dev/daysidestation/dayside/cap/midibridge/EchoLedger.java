@@ -69,7 +69,9 @@ final class EchoLedger {
             if (s.pitch == pitch && atMs - s.dueMs >= -EARLY_MS) {
                 it.remove();
                 long ms = atMs - s.dueMs;
-                if (rtt != null) rtt.record(ms);
+                // With the same pitch sent twice, a lost echo would hand its send to the next one and read as a
+                // very late note. Only a pitch with one send waiting says how long the trip took.
+                if (rtt != null && !waiting(pitch, atMs)) rtt.record(ms);
                 if (s.drop) {
                     echoHeld[pitch]++;
                     echoHeldAt[pitch] = atMs;
@@ -79,6 +81,12 @@ final class EchoLedger {
             }
         }
         return null;
+    }
+
+    /** Whether another send of this pitch could also have been the one that just echoed. */
+    private boolean waiting(int pitch, long atMs) {
+        for (Sent s : sent) if (s.pitch == pitch && atMs - s.dueMs >= -EARLY_MS) return true;
+        return false;
     }
 
     /** An incoming note-off: true when it closes an echo we dropped, so it is dropped too. */

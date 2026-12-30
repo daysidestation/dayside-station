@@ -717,6 +717,7 @@ none.
 | `debug-tools` | `debug.evalTimeoutMs` | INTEGER | 5000 | 100 to 60000 |
 | `debug-tools` | `debug.soundOrigins` | STRING | empty |  |
 | `midi-bridge` | `midi.enabled` | BOOLEAN | true |  |
+| `midi-bridge` | `midi.fastLink` | BOOLEAN | true |  |
 | `midi-bridge` | `midi.serviceUuid` | STRING | the BLE-MIDI service UUID |  |
 | `midi-bridge` | `midi.targetMac` | STRING | empty |  |
 | `midi-bridge` | `midi.targetName` | STRING | empty |  |
@@ -1316,7 +1317,7 @@ the capabilities that subscribed (the synth first) and then to the WebSocket.
 
 Settings: `midi.targetMac`, `midi.targetName`, `midi.blocklistMacs`
 (comma-separated), `midi.scanTimeoutMs` (15000), `midi.reconnectDelayMs` (3000),
-`midi.enabled` (true), `midi.serviceUuid`. Changing any of them except the name
+`midi.enabled` (true), `midi.fastLink` (true), `midi.serviceUuid`. Changing any of them except the name
 rebuilds the link. It offers the `midi` role to `bluetooth-controls`.
 `doctor.jamcorderUrl` (empty) is the piano's MIDI router, for the doctor's first two
 layers; empty skips them. `doctor.autoFix` (true): off, the doctor still checks and

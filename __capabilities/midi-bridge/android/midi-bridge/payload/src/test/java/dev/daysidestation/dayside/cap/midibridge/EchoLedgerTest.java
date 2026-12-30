@@ -56,6 +56,13 @@ public class EchoLedgerTest {
         assertEquals(250, rtt.snapshot().getInt("max"));
     }
 
+    @Test public void aRepeatedPitchIsNoSampleWhileAnotherSendOfItWaits() throws Exception {
+        ledger.noteSent(60, 1000, true);   // its echo is lost
+        ledger.noteSent(60, 1900, true);
+        assertTrue(ledger.onNoteOn(60, 1950).drop);
+        assertEquals("950 ms was never measured", 0, rtt.snapshot().getInt("n"));
+    }
+
     @Test public void timingStatsForgetPastTheWindow() throws Exception {
         TimingStats s = new TimingStats(1000, () -> now[0]);
         s.record(5);
