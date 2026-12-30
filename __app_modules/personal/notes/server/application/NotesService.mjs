@@ -85,7 +85,8 @@ export class NotesService {
 
   /** `{ type, data }`. What it is comes from its bytes, whatever the store says. */
   async picture(id) {
-    const { data } = await this.#notes.readPicture(this.#id(id));
+    if (!isNewNoteId(String(id).toLowerCase())) throw new InvalidNote('Invalid picture ID');
+    const { data } = await this.#notes.readPicture(id);
     const type = pictureType(data);
     if (!type) throw new InvalidPicture();
     return { type, data };
