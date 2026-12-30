@@ -171,6 +171,38 @@ describe('the report of what enforcement would refuse', () => {
     expect(item.nextStep).not.toMatch(/\bcaller\b/i);
   });
 
+  it('explains a pending device review only when the warning recorded it, even beside older summaries', () => {
+    const route = 'POST /api/v1/device/:deviceId/nfc/taps';
+    const event = { callerKind: 'program', route, operationId: 'nfc.taps' };
+    const report = buildReport({
+      rows: [
+        { ...event, at: at('10:00:00'), reason: 'no_rule_for_route', count: '2' },
+        { ...event, at: at('10:10:00'), reason: 'device_review_pending', count: '3' },
+        { ...event, at: at('10:10:00'), route: 'GET /private', operationId: null, reason: 'no_rule_for_route' },
+      ],
+      summaries: [summary('10:00:00', { wouldRefuse: '2' }), summary('10:10:00', { wouldRefuse: '4' })],
+    });
+    expect(report).toMatchObject({ refusals: 6, total: 3, notJudged: { summaries: 2, checked: 20 } });
+    const explanation = 'The device contract is waiting for its review.';
+    const printed = reportLines(report, { since: '1h' }).join('\n');
+    for (const item of report.kinds) {
+      expect(item.classification).toBe('wrong_declaration');
+      expect(printed).toContain(item.reason);
+      expect(printed).toContain(item.nextStep);
+      if (item.reason === 'device_review_pending') {
+        expect(item).toMatchObject({ route, count: 3 });
+        expect(printed).toContain(explanation);
+        expect(item.nextStep).toMatch(/check|verify|follow/i);
+        expect(item.nextStep).not.toMatch(/declare|write a rule/i);
+      } else {
+        expect(item.reason).toBe('no_rule_for_route');
+        expect(item.nextStep).toMatch(/check.*active.*declar/i);
+        expect(item.nextStep).not.toContain(explanation);
+      }
+    }
+    expect(printed.split(explanation)).toHaveLength(2);
+  });
+
   it('distinguishes the old phone declaration from the same call after its correction', () => {
     const row = { at: at('10:00:00'), callerKind: 'program', route: 'POST /api/v1/device/:deviceId/keeps',
       reason: 'sign_in_or_enrolled_device_required', operationId: 'device.deviceId.keeps.post' };

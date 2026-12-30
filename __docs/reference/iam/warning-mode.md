@@ -162,7 +162,8 @@ and completeness before interpreting a quiet period.
 | `assignment_role_unavailable` | Check the requested role. It must have at least one assignable permission on the installed routes. |
 | `host_required` | The person has `gaming.write`. A game host must start a seated game or a game for anyone else. A player can start an unseated game for themselves. |
 | `meeting_device_grant_required` | The person has the action but lacks an explicit grant for that meeting destination. Review the grant for that device. |
-| `no_rule_for_route` | The route has no reviewed permission, or its contract is not installed. With `DAYSIDE_IAM_CONTRACTS=1` the device contract (meeting approvals, triggers, phone tags, card enrolment, tablet escape) is installed only once its [review is filed](api-contracts.md#nfc-activation-and-rollback). |
+| `device_review_pending` | The device contract declares the route. Contracts are on and the station found neither a review nor an activation record. Check the enrolled phones and [complete the NFC review](api-contracts.md#nfc-activation-and-rollback). The two meeting permissions remain available during review. |
+| `no_rule_for_route` | No active rule covered this request. Check whether the rule is installed and active before declaring a new one. Older events also used this reason for pending device reviews. The route alone cannot tell you which happened. |
 | `no_permission_for_topic` | A live-update topic has no row in the [topic table](live-updates.md). Roles and enrollment cannot fix this: the topic needs one in code. |
 | `rules_unavailable` | The rules could not decide, and enforcement would answer 503. |
 

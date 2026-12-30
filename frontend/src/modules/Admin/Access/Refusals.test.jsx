@@ -274,6 +274,38 @@ it('puts reasons and times in plain words', () => {
   expect(REFUSAL_KINDS.every(kind => shortReason(kind.reason) !== kind.reason.replaceAll('_', ' '))).toBe(true);
 });
 
+it('distinguishes a pending device review from a missing rule in short and full explanations', () => {
+  expect(shortReason('device_review_pending')).toMatch(/device.*review/i);
+  expect(shortReason('device_review_pending')).not.toBe('device review pending');
+  expect(refusalReason({ reason: 'device_review_pending' })).toContain('The device contract is waiting for its review.');
+  expect(shortReason('no_rule_for_route')).toMatch(/rule/i);
+  expect(refusalReason({ reason: 'no_rule_for_route' })).toMatch(/no active rule/i);
+  for (const reason of ['no_rule_for_route', null, undefined]) {
+    expect(shortReason(reason)).not.toMatch(/pending|waiting for.*review/i);
+    expect(refusalReason({ reason })).not.toMatch(/pending|waiting for.*review/i);
+  }
+  expect(refusalReason({})).toBe('Reason not recorded.');
+});
+
+it('shows the recorded reason and next step for each route in Warnings', () => {
+  const legacy = REFUSAL_KINDS.find(row => row.reason === 'no_rule_for_route');
+  const device = { ...legacy, route: 'POST /api/v1/admin/household/nfc' };
+  const pending = { ...device, reason: 'device_review_pending', nextStep: 'Check the device review before activating the contract.' };
+  const missing = { ...legacy, nextStep: 'Check whether the rule is active before declaring a new one.' };
+  const report = refusalsFixture({ kinds: [pending, missing, { ...device, reason: null }] });
+  home({ [REFUSALS]: report });
+  const rows = [...block().querySelectorAll('li')].filter(row => row.querySelector('.access__row-why'));
+  const forRoute = route => rows.filter(row => row.textContent.includes(route)).map(row => row.textContent);
+  const deviceRows = forRoute(device.route);
+  expect(deviceRows).toHaveLength(2);
+  expect(deviceRows.filter(text => text.includes('The device contract is waiting for its review.'))).toHaveLength(1);
+  expect(deviceRows.find(text => text.includes(pending.nextStep))).toContain('The device contract is waiting for its review.');
+  expect(deviceRows.find(text => text.includes('Reason not recorded.'))).not.toMatch(/waiting for.*review|pending/i);
+  const [uncovered] = forRoute(missing.route);
+  expect(uncovered).toContain(missing.nextStep);
+  expect(uncovered).not.toMatch(/waiting for.*review|pending/i);
+});
+
 // ---- A role given to a group ---------------------------------------------------
 const GROUP = { id: 'policy.helpers', personIds: ['adult-two', 'adult-three'] };
 const GROUP_ROW = { id: 'assignment.group.tutor', roleId: 'tutor', subject: { kind: 'group', id: GROUP.id }, resource: null };
