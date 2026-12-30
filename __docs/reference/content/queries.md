@@ -151,8 +151,11 @@ One way to ask a query, whoever asks. **The player asks it**: `/queue`, `/play`,
   and `until` say which conditions held and when the answer may change, and `dependsOn` what it rests on (`played`),
   also when a source goes by it itself, as fresh videos do.
 - An order drawn for each ask (`random` without `per`) says with `until` that nobody may keep it.
-- What a title opens into is the player's (`application/queries/QueryPlay.mjs`). A `plex` entry stands for all that it
-  holds (`whole`, which the source of the entry's kind says) and is opened into all of it. Any other title is left for its turn: see below.
+- What a title opens into is the player's (`application/queries/QueryPlay.mjs`). Whether it stands for all that it holds
+  (`whole`) or for the one part that is next is a **setting of the entry**, and no fact about the title: a series that a
+  `plex` entry names is opened into all its episodes, and the same series on a shelf is left for its turn (see below).
+  Today the entry's kind sets it, and only `plex` does. A file has no word for it yet. Whoever adds one reads it where the
+  source of the kind marks its titles (`application/queries/titleSources.mjs`); the player needs no change.
 - `QueryAnswers` checks the caller's content limits for all titles at once, between the two steps. A check or a fact that
   could not be read makes the answer `pending`, which is not empty.
 - Whoever asks says how long it can wait. A shelf reads for 8 seconds, 5 for one read. For a player **no clock cuts what is
