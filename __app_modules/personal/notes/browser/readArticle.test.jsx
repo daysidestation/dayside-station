@@ -65,3 +65,8 @@ it('reads what a page says of itself', () => {
   expect(readBookmark('<p>Hi</p>', 'https://example.org/')).toEqual({ title: '', text: '', image: '' });
   expect(readBookmark('<meta property="og:image" content="javascript:alert(1)">', 'https://example.org/').image).toBe('');
 });
+
+it('ends with the last thing to read, not with a heading over links that stayed behind', () => {
+  const { body } = readArticle(page([1, 2, 3, 4].map(para).join('') + '<h2>Swarming</h2><p>They leave in May, all at once.</p><h2>Related</h2><h3>More on bees</h3>'), 'https://example.org/a');
+  expect(body).toMatch(/## Swarming\n\nThey leave in May, all at once\.$/);
+});

@@ -1156,8 +1156,8 @@ built from `economyApi` (`composition/economyApi.mjs`).
   `zero_days_alert` and `mode` are read on every run, and null turns the alert
   off. In `dry-run` the digest shows no silver figure and ends `Coins not live
   yet`; with `off` coins are not mentioned.
-- **School: personal rewards, bank door and bank screen.** Each chest shows
-  authorized available Silver and opens an individual modal. Only a verified
+- **School: personal rewards, bank door and bank screen.** Each closed
+  chest hides the balance and opens an individual modal, which shows it. Only a verified
   self projection offers Bank log. The checked door precedes `GET …/bank`.
   See [School rewards and bank details](../school/agenda-and-completion.md#the-coin-window).
   School forwards `economy.coins-changed` to the Portal's `school` topic

@@ -8,13 +8,4 @@
     padding: 0;
     touch-action: manipulation;
   }
-  .ec-balance {
-    font-size: clamp(.7rem, 1.5vh, .9rem);
-    gap: .15rem;
-    line-height: 1.15;
-    flex-wrap: wrap;
-    justify-content: center;
-    b { font-size: 1.4em; }
-    svg { width: 1.35em; height: 1.35em; }
-  }
 }

@@ -1,4 +1,6 @@
 .article-clip {
+  // The rest of the window. The page in it gives way to whatever line is added, so Save stays where it can be reached.
+  height: max(16.75rem, 100dvh - 9.5rem);
   .mantine-Input-input { height: 2.5rem; min-height: 2.5rem; }
   &__title { font-weight: 600; font-size: .9375rem; }
   &__notebook { flex: 0 1 11rem; min-width: 0; .mantine-Input-input { text-overflow: ellipsis; } }
@@ -10,7 +12,7 @@
   // The picture and what the page says of itself, side by side.
   &__card { display: flex; gap: .75rem; align-items: flex-start; img { flex: none; width: 7rem; height: 5rem; object-fit: cover; } }
   &__page {
-    box-sizing: border-box; height: max(7rem, 100dvh - 19.25rem); overflow-y: auto; padding: .625rem .75rem; border-radius: .25rem;
+    box-sizing: border-box; flex: 1; min-height: 0; overflow-y: auto; padding: .625rem .75rem; border-radius: .25rem;
     background: color-mix(in srgb, currentColor 4%, transparent); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere;
     > .mantine-Skeleton-root + .mantine-Skeleton-root { margin-top: .75rem; }
     > :first-child { margin-top: 0; }

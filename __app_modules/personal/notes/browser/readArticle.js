@@ -100,7 +100,8 @@ function toMarkdown(html, base) {
   for (const table of [...page.querySelectorAll('table')].reverse()) plainTable(table, page);
   const service = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced', emDelimiter: '*' });
   service.use(gfm);
-  return service.turndown(page.body).replace(/\n{3,}/g, '\n\n').trim();
+  // A heading with nothing under it, as Related above links that stayed behind, is not the article's end.
+  return service.turndown(page.body).replace(/\n{3,}/g, '\n\n').trim().replace(/(\n+#{1,6} [^\n]*)+$/, '');
 }
 
 const WORDS_A_MINUTE = 230;
