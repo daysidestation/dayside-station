@@ -1805,8 +1805,7 @@ calls made, the error), `.rebuild-skipped` (no gateway), `.fresh` (debug),
 
 ### 2.9c On display: the rules and the titles
 
-**No page yet** (2026-12-29). Shelves of titles
-facing out. A *display* is a saved query plus how it is shown; a *tab* is a
+Shelves of titles facing out. A *display* is a saved query plus how it is shown; a *tab* is a
 named, ordered list of displays, and each tab is a page of its own.
 `__app_modules/media/media-library/server/domain/displays.mjs` is pure: it is
 handed one page's displays, their titles and the local date.
@@ -1938,7 +1937,27 @@ Log events: `media.displays.built` (info); `media.displays.incomplete`,
 `.query_unreadable`, `.shelf_unreadable`, `.save_failed`, `.refresh_failed`,
 `.warm_failed` (warn).
 
-**Verified by:** `__app_modules/media/media-library/server/domain/displays.test.mjs`,
+**The page** (`browser/browse/DisplaysView.jsx`, `DisplayView.jsx`). Tab and display names all
+come from the server. A cover opens the title's page and never plays.
+
+| Part | How |
+|---|---|
+| Covers (`CoverShelf.jsx`, `shelfFit.js`) | Whole, in one of three frames (2:3, 1:1, 16:9) by `art.shape`; without one, the frame most of its shelf has. No picture is measured. One height a shelf: as many covers as come nearest the usual height, then the height that fills the row. With too few for that, up to 1.3 times the usual height |
+| Shelves on a page | The first is large, the second full. From 1080 px of page: then two side by side and one full, in turn; one too short for a full row stands beside the next |
+| Tabs (`DisplayTabs.jsx`) | A tab list for keyboard and screen reader; arrow keys open a tab. A switch replaces the address, so Back leaves the page. The row stays at the top; on a phone it takes the place of the name. With one tab there is no row |
+| Remembered on the device (`displaysMemory.js`, `media.displays`) | For one person: whether anything was on display, the tabs' ids, the tab last open today, and the frames on each tab. No title |
+| Answers | In memory only. Dropped and read again when another person signs in or out |
+| Waiting | The shape is drawn from the frames this tab had last time with the same measures, so nothing moves. Known shelves stay during a refresh (every 30 minutes) |
+| `pending` | Loading. Asked again after 1, 2, 4, 8, 15 and 30 s while the page is in sight; then failed, with Retry (`useAskAgain.js`) |
+| Order of reading (`useDisplays.js`) | The open tab and the covers within 200 px of the screen; then the other tabs' answers one by one; then, when the browser is idle and not told to save data, the covers of their first shelves. A tab someone points at goes first |
+| An opened shelf | 60 titles at a time, 800 px before the end. A last row that is not full waits for the next page. After `ORDER_CHANGED` it starts again from the first page. Back finds every page it had |
+
+Client log events: `displays.shown`, `displays.tab-picked`, `displays.shelf-opened`,
+`displays.title-opened`, `displays.order-changed` (info), `displays.load-failed` (warn).
+
+**Verified by:** `browser/browse/{shelfFit,CoverShelf,DisplaysView,DisplaysProvider}.test.*`,
+`tests/isolated/e2e/browser-platform/media-displays.runtime.test.mjs`,
+`__app_modules/media/media-library/server/domain/displays.test.mjs`,
 `__app_modules/media/media-library/server/application/DisplaysService.test.mjs`,
 `__app_modules/media/media-library/server/adapters/persistence/YamlDisplaysDatastore.test.mjs`,
 `__app_modules/media/media-library/server/api/mediaHouse.displays.test.mjs`,

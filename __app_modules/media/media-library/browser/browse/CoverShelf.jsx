@@ -115,9 +115,16 @@ function RowShape({ frames, height, gap }) {
   return <Row height={height} gap={gap}>{frames.map((frame, i) => <CoverShape key={i} frame={frame} height={height} />)}</Row>;
 }
 
-const howMany = (total) => `${total} title${total === 1 ? '' : 's'}`;
+export const howMany = (total) => `${total} title${total === 1 ? '' : 's'}`;
 /** What stands beside a shelf's name: its note and how many titles it holds. */
 export const shelfFacts = ({ note, total }) => [note, howMany(total)].filter(Boolean).join(' · ');
+
+/** The pictures a tab opens with: those of its first shelf, as they are drawn on a page this wide. */
+export function coversAtOnce(shelves, width) {
+  const frames = shelves.map(({ titles }) => framesOf(titles));
+  const [first] = layShelves(frames.map((shelf) => shelf.map((frame) => RATIO[frame])), width || ANY_WIDTH);
+  return first ? shelves[0].titles.slice(0, first.count).map((title, i) => coverUrl(title, frames[0][i], first.height)).filter(Boolean) : [];
+}
 
 function useShelves(frames) {
   const [ref, width] = useWidth();

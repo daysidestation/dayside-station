@@ -4,8 +4,8 @@
 //
 // Answers stay in memory for the visit and belong to the person signed in: when
 // that changes they are dropped and read again. On the device stays only whether
-// there was anything on display, the tab last open today, and the shapes of the
-// covers on each tab (never a title), so that waiting has the page's own size.
+// there was anything on display, the tabs' ids, the one last open today, and the shapes
+// of the covers on each (never a title), so that waiting has the page's own size.
 import { browserPreference } from '../../../../../frontend/src/lib/browserPreference.js';
 import { registerResourcePersistence } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 
@@ -56,7 +56,14 @@ export function displaysVisit(person) {
     keepOn: (on) => keep({ on }),
     tab: (now) => { const { tab, day } = read(); return typeof tab === 'string' && day === localDay(now) ? tab : null; },
     keepTab: (tab, now) => keep({ tab, day: localDay(now) }),
-    shapesOf: (tab) => { const { shapes } = read(); return Array.isArray(shapes?.[tab]) ? shapes[tab] : null; },
-    keepShapes: (tab, shapes) => { const { shapes: was } = read(); keep({ shapes: { ...(was && typeof was === 'object' ? was : {}), [tab]: shapes } }); },
+    /** How many tabs there were. */
+    tabCount: () => read().tabs?.length ?? 0,
+    /** The covers of a tab's shelves (`frameCodes`); without an id the first tab's. */
+    shapesOf: (tab) => { const { shapes, tabs } = read(); const kept = shapes?.[tab ?? tabs?.[0]]; return Array.isArray(kept) && kept.length ? kept : null; },
+    /** `tabs`: the ids there are now; what is kept of any other goes. */
+    keepShapes: (tab, shapes, tabs) => {
+      const all = { ...read().shapes, [tab]: shapes };
+      keep({ tabs, shapes: Object.fromEntries(tabs.filter((id) => all[id]).map((id) => [id, all[id]])) });
+    },
   };
 }

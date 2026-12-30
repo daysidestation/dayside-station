@@ -6,14 +6,15 @@
 .display-shelves {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 22px;
+  // The two lines kept under every cover are part of the space between shelves.
+  gap: 12px;
   min-width: 0;
-  @include tablet-up { gap: 28px; }
+  @include tablet-up { gap: 18px; }
 }
 // Two side by side where the page has room for them (shelfFit.js decides which).
 .display-shelves:has(> [data-size='half']) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 30px 48px;
+  gap: 20px 48px;
   > :not([data-size='half']) { grid-column: 1 / -1; }
 }
 .display-shelf { min-width: 0; }
@@ -35,13 +36,16 @@
   &:hover .display-shelf__name { text-decoration: underline; text-decoration-color: var(--ds-text-low); text-underline-offset: 3px; }
 }
 .display-shelf__name {
+  // The facts give way first; the name only when it is wider than the row.
+  flex: none;
+  max-width: calc(100% - 34px);
   overflow: hidden;
   text-overflow: ellipsis;
   font: 600 1.125rem/1.35 var(--ds-font-heading);
   @include tablet-up { font-size: 1.25rem; }
 }
 .display-shelf__facts {
-  flex: 0 100 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -121,3 +125,105 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+// ---- The head: the page's name and the row of tabs, on a line ----
+.display-head {
+  position: sticky;
+  // At the very top of the page's scroller, over its padding.
+  top: calc(-1 * var(--mantine-spacing-md));
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  margin: -12px calc(-1 * var(--media-gutter)) 8px;
+  background: var(--media-ink);
+  @include tablet-up {
+    gap: 20px;
+    margin: -8px 0 10px;
+  }
+  &[data-row] {
+    padding-top: 4px;
+    border-bottom: 1px solid var(--media-line);
+  }
+  // Nothing to choose between: the name alone, where a page's name stands.
+  &:not([data-row]) { position: static; margin: 0 0 6px; }
+}
+.display-head__title, .display-view__title {
+  flex: none;
+  margin: 0;
+  color: var(--media-text);
+  font: 650 1.375rem/1.3 var(--ds-font-heading);
+}
+// On a phone the row takes the place of the name.
+.display-head[data-row] .display-head__title {
+  @include mobile-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.display-tabs {
+  --before: black;
+  --after: black;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding-left: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, var(--before), black 28px calc(100% - 36px), var(--after));
+  &::-webkit-scrollbar { display: none; }
+  &[data-more-before] { --before: transparent; }
+  &[data-more-after] { --after: transparent; }
+  @include tablet-up { padding-left: 0; }
+}
+.display-tab {
+  position: relative;
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--media-muted);
+  font: 600 1.0625rem/44px var(--ds-font-heading);
+  white-space: nowrap;
+  cursor: pointer;
+  @include tablet-up { font-size: 1.125rem; }
+  &:focus-visible { outline: 2px solid var(--media-accent); outline-offset: -2px; }
+  &:hover { color: var(--media-text); }
+  &[aria-selected='true'] {
+    color: var(--media-text);
+    font-weight: 700;
+    &::after {
+      position: absolute;
+      right: 12px;
+      bottom: 0;
+      left: 12px;
+      height: 3px;
+      border-radius: 2px;
+      background: currentColor;
+      content: '';
+    }
+  }
+}
+.displays-panel { min-width: 0; outline: 0; }
+
+// ---- One shelf opened ----
+.display-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: -8px 0 0 -4px;
+  color: var(--media-muted);
+  &:hover { color: var(--media-text); }
+}
+.display-view__about {
+  max-width: 70ch;
+  margin: 4px 0 14px;
+  color: var(--media-muted);
+}
+.display-more { margin-top: 18px; @include tablet-up { margin-top: 22px; } }

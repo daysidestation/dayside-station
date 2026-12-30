@@ -240,6 +240,13 @@ export const mediaLog = {
   browseShuffleToggled:   info('browse.shuffle-toggled'),
   browseSoleSeason:       info('browse.sole-season'),
   browseSummaryExpanded:  info('browse.summary-expanded'),
+  // On display (tech doc §2.9c): a tab shown, switched to or not to be read; a shelf or a title opened.
+  displaysShown:          info('displays.shown'),
+  displaysTabPicked:      info('displays.tab-picked'),
+  displaysFailed:         warn('displays.load-failed'),
+  displayOpened:          info('displays.shelf-opened'),
+  displayTitleOpened:     info('displays.title-opened'),
+  displayOrderChanged:    info('displays.order-changed'),
   browsePrefetched:       debug('browse.prefetched'),
   browseCrumbOpened:      info('browse.crumb-opened'),
   playFromStart:          info('play.from-start'),
