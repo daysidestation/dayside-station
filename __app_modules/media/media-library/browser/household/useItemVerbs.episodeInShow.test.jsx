@@ -1,5 +1,6 @@
 // A Carry on / History ▶ on a TV episode names the episode's show, so the play
 // is the show begun at the episode (useContentDispatch `showId`).
+import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
@@ -19,6 +20,9 @@ const carryOnEntry = {
   parentId: '59494', grandparentId: '59493', parentTitle: 'Season 1', grandparentTitle: 'Bluey (2018)', spots: [],
 };
 
+/** What the list of devices was opened with. */
+const picker = (result) => React.Children.toArray(result.current.overlays.props.children).find((child) => child.props.action !== undefined)?.props.action;
+
 beforeEach(() => dispatchLeafVerb.mockClear());
 
 describe('useItemVerbs: an episode plays in its show', () => {
@@ -26,6 +30,28 @@ describe('useItemVerbs: an episode plays in its show', () => {
     const { result } = renderHook(() => useItemVerbs());
     act(() => { result.current.run('playNow', { id: 'plex:266151', title: 'Hospital', type: 'episode' }, { entry: carryOnEntry }); });
     expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:266151', expect.anything(), expect.objectContaining({ showId: 'plex:59493' }));
+  });
+
+  it('a next episode starts at its beginning, whatever place it once had, also where the device is asked for', () => {
+    const { result } = renderHook(() => useItemVerbs());
+    const next = { ...carryOnEntry, reason: 'next-episode', playhead: 0, earlierSpots: [{ deviceId: 'fleet:den-tv', playhead: 200, duration: 437 }] };
+    const item = { id: 'plex:266151', title: 'Hospital', type: 'episode' };
+    for (const kind of ['playNow', 'playHere']) {
+      act(() => { result.current.run(kind, item, { entry: next }); });
+      expect(dispatchLeafVerb.mock.calls.at(-1)[3]).toMatchObject({ startAt: 0 });
+    }
+    dispatchLeafVerb.mockReturnValueOnce('ask');
+    act(() => { result.current.run('playNow', item, { entry: next }); });
+    expect(picker(result)).toMatchObject({ kind: 'playOn', startAt: 0 });
+    act(() => { result.current.run('playOn', item, { entry: next }); });
+    expect(picker(result)).toMatchObject({ kind: 'playOn', startAt: 0 });
+  });
+
+  it('asking for the device keeps the place', () => {
+    const { result } = renderHook(() => useItemVerbs());
+    dispatchLeafVerb.mockReturnValueOnce('ask');
+    act(() => { result.current.run('playNow', { id: 'plex:266151', title: 'Hospital', type: 'episode' }, { entry: carryOnEntry }); });
+    expect(picker(result)).toMatchObject({ kind: 'playOn', startAt: 245 });
   });
 
   it('a film names no show', () => {

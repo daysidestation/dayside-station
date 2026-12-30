@@ -19,6 +19,7 @@ import { FleetContext } from "../../fleet/FleetProvider.jsx";
 import { ClientIdentityContext } from "../../identity/ClientIdentityProvider.jsx";
 import { isPlaceholderName } from "../../identity/browserIdentity.js";
 import { deviceName } from "../../fleet/deviceDisplay.js";
+import { verbsOf } from "../../shared/itemVerbs.js";
 import { usePickFor } from '../pickFor.js';
 import { usePlayDestination } from "../../habits/usePlayDestination.js";
 import { linkCandidate, previewCard, linkDestinations, primaryDestination, formatLength } from "./linkCandidate.js";
@@ -108,13 +109,14 @@ export function useLinkResult(text, { debounceMs = LINK_PREVIEW_DEBOUNCE_MS, api
       linkProvider: card.provider,
       subtitle: status ?? line,
     };
+    const { to, onScreen } = verbsOf(item);
     const rowLabels = {
       play: primary.name,
-      playTitle: `Play ${card.title} on ${primary.name}`,
+      playTitle: `${to} ${card.title} on ${primary.name}`,
       playElsewhere: true,
       playBusy: sending?.phase === 'sending' && sending.target === primary.target,
       subtitle: status ?? line ?? undefined,
-      menu: destinations.map((d) => ({ kind: `${PLAY_KIND}${d.target}`, label: `Play on ${d.name}` })),
+      menu: destinations.map((d) => ({ kind: `${PLAY_KIND}${d.target}`, label: `${onScreen} on ${d.name}` })),
     };
     return { item, rowLabels, onAction, playPrimary };
   }, [card, primary, destinations, send, url, onAction, playPrimary]);

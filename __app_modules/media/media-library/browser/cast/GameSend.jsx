@@ -17,6 +17,7 @@ import { gameFacts, takesGame } from './gameTargets.js';
 import { playersQuestion } from './gamePlayers.js';
 import { useCastTarget } from './useCastTarget.js';
 import { useGamePlayers } from './useGamePlayers.js';
+import { sendVerbOf } from '../shared/itemVerbs.js';
 import { GamePlayerChoice } from './GamePlayerChoice.jsx';
 import { DispatchTargetPicker } from './DispatchTargetPicker.jsx';
 
@@ -125,7 +126,7 @@ function Steps({ item, contentId, library, question, named, pickedFor, onComplet
         <span>{chosen ? chosen.words : 'On which screen?'}</span>
         {chosen && <PlainButton className="cast-picker__multi" onClick={() => setChosen(null)}>Change</PlainButton>}
       </div>
-      <DispatchTargetPicker source={source} verb="Play" sendTo={sendsTo} onComplete={onComplete} />
+      <DispatchTargetPicker source={source} verb={sendVerbOf(item)} sendTo={sendsTo} onComplete={onComplete} />
     </div>
   );
 }

@@ -1136,7 +1136,8 @@ details), has the same verbs: Play now, Play next, Play first, Add to queue,
 Play on…, Add on…, Details, Add to / Remove from favourites, Mark watched /
 unwatched (playable items), and — in Carry on, Favourites and the picks —
 **Remove from household list**. A removal disappears from every list on every screen and
-is undone from its notice for 10 seconds. Favourites are shared by the household;
+is undone from its notice for 10 seconds. Playing the item again brings it back; finishing
+it on another screen does not bring back the place that was removed. Favourites are shared by the household;
 anyone can remove one. Each of these changes reports through the one outcome
 system, never a separate toast.
 
@@ -1387,6 +1388,18 @@ click opens the list too. Where it goes (`habits/playDestination.js`):
    and episodes are one kind, music and audiobooks another), if that screen is
    still in the house, can play it, and is not another app's screen;
 4. otherwise a film asks (the list opens) and anything else plays here.
+
+**The verb and the unit come from the kind of thing** (`browser/shared/itemVerbs.js`, one
+table for every surface, held by `itemVerbs.surfaces.test.js`; the files still to switch are
+listed there): a film, a show, music, a talk or a game is **Play**ed, and goes on
+with **Resume**; an audiobook, a podcast, poems and scripture are **Listen**ed to and go on
+with **Continue**; radio is listened to and has no place to go on from; a magazine, a comic or an ebook is **Read**, then **Continue reading**; photos
+are **View**ed here and **Show**n on a screen. A row that came without its type goes by a
+source that holds one kind of thing (Komga is read); one nobody can name is played, and no
+place is said.
+How far one is comes from the same table (`progressLine`): "44 min left", "Part 3 of 8 · 6 h
+3 min left", "Page 41 of 212"; a game and photos have none. A book whose part is not known
+yet leaves its line empty until the household's lists have answered.
 
 The ⋯ menus' Play Now carry the same words, and offer **Play here** when the
 ▶ goes elsewhere. Shuffle and the queue verbs (Play next, Play first, Add to
@@ -2302,7 +2315,7 @@ Paths are under `B/` unless they start elsewhere.
 - Length: contents rows are cut with an ellipsis (`Browse.scss:830-831`); the title wraps.
 - Count: no contents, no section (`DetailAside.jsx:62`); the first rows, then "See all N" (`DetailAside.jsx:68-73`).
 - Outcome, A4: Play is a spinner over its label until the resume read answers (`ItemActionRow.jsx:228`). The page and its contents list hold their own shapes while they are read and after a failure, with Retry (`DetailShape`, `DetailContentsShape`).
-- Kind: something to read gets Read and "Read on…", and its place is "Page n of m" (`ItemActionRow.jsx`, `ReadActionRow.jsx`, `DetailView.jsx`). A game gets "Play on <screen>" or "Play on…" (`GameActionRow.jsx`).
+- Kind: something to read gets Read and "Read on…", and its place is "Page n of m"; every kind takes its verb and its line from `shared/itemVerbs.js`. A game gets "Play on <screen>" or "Play on…" (`GameActionRow.jsx`).
 - Input: all buttons; ▾ also opens with the Down key (`ItemActionRow.jsx:268-272`).
 - Target ability: the ▾ list leaves out screens that cannot take the item (`search/DestinationList.jsx:67`); Play's main part asks when the aim cannot take it.
 - Viewer, E4: none.
@@ -2313,7 +2326,7 @@ Paths are under `B/` unless they start elsewhere.
 - Length: one line with an ellipsis (`shell/MediaShell.scss:772-796`).
 - Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:475-479`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
 - Outcome: results are shown as they arrive, and the leading rows go above them when they come. Skeleton rows while nothing is found yet; after a failure with nothing found, a line with Retry over the rows' room.
-- Kind: something to read has no ▶, nor has a console; a game's ▶ opens the dialog that asks where (`search/useRowLabels.js`).
+- Kind: something to read has no ▶, nor has a console; a game's ▶ opens the dialog that asks where (`search/useRowLabels.js`). Every row takes its verb from `shared/itemVerbs.js`.
 - Input: Up and Down move through results (`ContentCombobox.jsx:571-573`, `SearchMode.jsx:595`); row actions are buttons.
 - Target ability; Viewer, E4: none.
 
@@ -2950,7 +2963,13 @@ to carry on is correct, and leads with search and Catalog.
   "Finished" is the library's own completion rule (`watch_completion`, by the
   progress namespace and the length; 90% where the household set none), and
   nothing else ends an item: the next episode is offered by the same rule, so
-  a series always has one or the other. Forty candidates are read before the cut so
+  a series always has one or the other. A place left on another screen holds
+  the next episode back only while its own row would show: once it is too old,
+  or was removed, the next episode comes. A next episode always starts at its
+  beginning; an old place of its own is the second choice on its page. An item
+  that Play would start at its beginning (a short look) has no row: a row, here
+  and in Continue listening, always says the place its press plays.
+  Forty candidates are read before the cut so
   dropped ones do not starve the list.
 - *Never provisional.* An item is a row only once it has a name: from the
   catalog, or as the play ledger wrote it down. The name is its own title (an

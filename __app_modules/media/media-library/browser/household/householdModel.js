@@ -111,7 +111,10 @@ function apart(spots) {
 export const differingSpots = (entry) => apart(openSpots(entry));
 
 /** The newest place left open from before the item was finished: a second choice, never where a play goes by itself. */
-export const earlierPlace = (entry) => openSpots(entry, { over: true })[0] ?? null;
+export const earlierPlace = (entry) => entry?.earlierSpots?.[0] ?? openSpots(entry, { over: true })[0] ?? null;
+
+/** Where a play starts whatever places are known: a next episode at its beginning. Empty: the places decide. */
+export const fixedStart = (entry) => (entry?.reason === 'next-episode' ? { startAt: 0 } : {});
 
 /** Find an item in priority order, waiting for a higher-priority cold read. It comes back as it stands, not as its row does. */
 export function resolveHouseholdEntry(contentId, ...resources) {
@@ -159,6 +162,10 @@ export function toItem(entry) {
   const item = { id, title: entry.title ?? null, thumbnail: entry.thumbnail ?? null, type: entry.type ?? null };
   // The shape of its picture, as the server said it (browse/artShape.js).
   if (entry.art) item.art = entry.art;
+  // What it is, where the server or its library says so (shared/itemVerbs.js).
+  if (entry.terms) item.terms = entry.terms;
+  if (entry.libraryKind) item.libraryKind = entry.libraryKind;
+  if (entry.librarySectionTitle) item.librarySectionTitle = entry.librarySectionTitle;
   if (entry.kind === 'collection') item.itemType = 'container';
   else if (entry.kind === 'item') item.itemType = 'leaf';
   return item;

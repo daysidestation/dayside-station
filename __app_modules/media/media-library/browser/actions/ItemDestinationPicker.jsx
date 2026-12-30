@@ -6,7 +6,7 @@ import { GameSend } from "../cast/GameSend.jsx";
 import { isGame } from "../cast/gameTargets.js";
 import { resultToQueueInput } from "../search/resultToQueueInput.js";
 import { isContainerInput } from "../session/containerExpansion.js";
-import { isShowItem } from "../search/showOn.js";
+import { sendVerbOf, verbsOf, whereHeading } from "../shared/itemVerbs.js";
 import { readingOf } from "../lib/reading.js";
 import { mediaPlayContext, containerLaunch } from "../lib/mediaPlayContext.js";
 import { compactCollection } from '@shared-contracts/media/item-action.mjs';
@@ -28,14 +28,14 @@ export function ItemDestinationPicker({ action, onClose, returnFocusRef }) {
   const modalProps = { opened: true, onClose, returnFocus: !returnFocusRef, zIndex: PICKER_Z_INDEX };
   const item = resultToQueueInput(action.item);
   if (isGame(action.item)) {
-    return <FormDialog {...modalProps} title={item.title ? `Play ${item.title}` : 'Play this game'}>
+    return <FormDialog {...modalProps} title={`${verbsOf(action.item).to} ${item.title || 'this game'}`}>
       <GameSend item={action.item} onComplete={onClose} />
     </FormDialog>;
   }
   if (readingOf(action.item)) {
-    return <FormDialog {...modalProps} title={pickerHeading('Read', item.title)}>
+    return <FormDialog {...modalProps} title={pickerHeading(sendVerbOf(action.item), item.title)}>
       <DispatchTargetPicker source={{ show: { contentId: item.contentId }, title: item.title, item: { contentId: item.contentId, title: item.title, mediaType: 'document' } }}
-        verb="Read" why={action.why} onComplete={onClose} />
+        verb={sendVerbOf(action.item)} why={action.why} onComplete={onClose} />
     </FormDialog>;
   }
   if (action.kind === 'showBrieflyOn') {
@@ -45,7 +45,6 @@ export function ItemDestinationPicker({ action, onClose, returnFocusRef }) {
     </FormDialog>;
   }
   const adding = action.kind === 'addOn';
-  const showing = !adding && isShowItem(action.item);
   // Sent to a screen, whose Player reports how it started (media tech doc,
   // "The item channel"). `action.entry` / `action.launchedFrom`: where the tap was.
   const container = isContainerInput(item);
@@ -66,7 +65,7 @@ export function ItemDestinationPicker({ action, onClose, returnFocusRef }) {
       ...(collectionItems ? { collectionItems } : {}),
     }),
   };
-  return <FormDialog {...modalProps} title={pickerHeading(adding ? 'Add' : (showing ? 'Show' : 'Play'), item.title)}>
-    <DispatchTargetPicker source={source} verb={adding ? 'Add' : (showing ? 'Show' : 'Play')} why={action.why} onComplete={onClose} />
+  return <FormDialog {...modalProps} title={adding ? pickerHeading('Add', item.title) : `${whereHeading(action.item, item.title)}…`}>
+    <DispatchTargetPicker source={source} verb={adding ? 'Add' : sendVerbOf(action.item)} why={action.why} onComplete={onClose} />
   </FormDialog>;
 }

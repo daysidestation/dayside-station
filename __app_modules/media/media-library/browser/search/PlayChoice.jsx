@@ -10,6 +10,7 @@
 import React, { cloneElement, useCallback, useEffect, useRef, useState } from 'react';
 import { isGame } from "../cast/gameTargets.js";
 import { DestinationMenu, currentRowId } from "./DestinationList.jsx";
+import { whereHeading } from "../shared/itemVerbs.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { useDestinationInteraction } from "../cast/destinationInteraction.js";
 
@@ -126,7 +127,7 @@ export function PlayChoice({ item, children, onPlayOn, onChooseSeveral = null, e
       checkedId={currentRowId(destinationFor(item))}
       onPick={(ids) => onPlayOn(ids)}
       onChooseSeveral={onChooseSeveral}
-      heading={title ? `Play ${title} on` : 'Play on'}
+      heading={whereHeading(item, title)}
       via={via}
       openOnTargetClick={false}
       returnFocusRef={anchorRef}

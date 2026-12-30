@@ -47,6 +47,7 @@ import { deviceKind, startStepLabel, failureReason } from "../cast/castCopy.js";
 import { refusedForGood } from "../cast/refusedSends.js";
 import { executeItemAction } from "../actions/itemAction.js";
 import { UndoAction } from "../cast/DispatchProgressTray.jsx";
+import { verbsOf } from "../shared/itemVerbs.js";
 import { useNav } from "./NavProvider.jsx";
 import { isGame } from "../cast/gameTargets.js";
 import { itemName } from "../../../../../shared/contracts/media/itemName.mjs";
@@ -275,7 +276,7 @@ function PlayBar({ record }) {
         )}
         {!isGame(record.item) && (
           <PlainButton className="screen-handle-action" data-testid="screen-handle-play-here" onClick={playHere}>
-            <IconDeviceLaptop size={16} aria-hidden /> Play here
+            <IconDeviceLaptop size={16} aria-hidden /> {verbsOf(record.item).verb} here
           </PlainButton>
         )}
         <PlainButton className="np-icon-btn" data-testid="screen-handle-dismiss" aria-label="Dismiss" onClick={dismiss}>

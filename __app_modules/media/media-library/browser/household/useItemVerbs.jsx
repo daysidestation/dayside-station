@@ -17,7 +17,7 @@ import { isGame } from "../cast/gameTargets.js";
 import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { HOUSEHOLD_PATHS } from "./householdApi.js";
-import { resolveHouseholdEntry, resumePlan } from "./householdModel.js";
+import { fixedStart, resolveHouseholdEntry, resumePlan } from "./householdModel.js";
 import { useHouseholdActions, useScreenNamer } from "./useHousehold.js";
 import { SpotChooser } from "./SpotChooser.jsx";
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
@@ -44,10 +44,7 @@ export function useItemVerbs() {
   const [oneShot, setOneShot] = useState(null);
   const [choice, setChoice] = useState(null);
 
-  const playLeaf = useCallback((item, entry, from) => {
-    // A game goes on from its own save, not from a spot in it.
-    if (isGame(item)) return 'ask';
-    const record = entry === undefined ? householdEntryFor(item.id) : entry;
+  const playLeaf = useCallback((item, record, from) => {
     const plan = resumePlan(record, item);
     // A TV episode plays in its show: the show begun at the episode, its later
     // episodes after it (useContentDispatch `showId`). The household entry
@@ -61,9 +58,13 @@ export function useItemVerbs() {
     }
     // Continue from the named spot itself, the one the page shows; the server
     // decides again when it plays (mediaSpots.mjs `placeToResume`).
-    return plan.kind === 'continue'
-      ? dispatchLeafVerb('playNow', item.id, item, { ...from, startAt: plan.spot.playhead })
-      : dispatchLeafVerb('playNow', item.id, item, from);
+    if (plan.kind === 'continue') from = { ...from, startAt: plan.spot.playhead };
+    const route = dispatchLeafVerb('playNow', item.id, item, from);
+    // A film nobody has chosen a screen for: ask where (Play on…), and keep the place.
+    if (route !== 'ask') return route;
+    const { targetIds, showId: _show, ...kept } = from;
+    setOneShot({ kind: 'playOn', item, ...kept });
+    return 'picker';
   }, [dispatchLeafVerb]);
 
   // `ctx.entry` is the item's household entry (its saved spots).
@@ -79,6 +80,8 @@ export function useItemVerbs() {
       ...(ctx.entryPoint ? { entry: ctx.entryPoint } : {}),
       ...(ctx.launchedFrom ? { launchedFrom: ctx.launchedFrom } : {}),
     };
+    const record = collection ? null : ctx.entry === undefined ? householdEntryFor(item.id) : ctx.entry;
+    const start = fixedStart(record);
     switch (kind) {
       // A tap is a look: a collection opens its list, an item opens its
       // detail page. Playing is the tile's ▶ (`playNow`), never the tap.
@@ -89,11 +92,13 @@ export function useItemVerbs() {
         push('detail', { contentId: item.id });
         return 'detail';
       case 'playNow': {
+        // A game goes on from its own save, not from a spot in it, and its screen is always asked.
+        if (isGame(item)) { setOneShot({ kind: 'playOn', item, ...from }); return 'picker'; }
         // `ctx.targetIds`: one play somewhere else, picked from the
         // destination list (the remembered destination stays).
         const at = Array.isArray(ctx.targetIds) ? { ...from, targetIds: ctx.targetIds } : from;
-        const route = collection ? playContainerAsQueue(item.id, item, at) : playLeaf(item, ctx.entry, at);
-        // A film nobody has chosen a screen for: ask where (Play on…).
+        if (!collection) return playLeaf(item, record, { ...at, ...start });
+        const route = playContainerAsQueue(item.id, item, at);
         if (route === 'ask') { setOneShot({ kind: 'playOn', item, ...from }); return 'picker'; }
         return route;
       }
@@ -109,7 +114,7 @@ export function useItemVerbs() {
       }
       case 'playHere':
         return dispatchLeafVerb('playNow', item.id, collection ? { ...item, itemType: 'container' } : item,
-          collection ? { ...from, targetIds: [], collection: true } : { ...from, targetIds: [] });
+          collection ? { ...from, targetIds: [], collection: true } : { ...from, ...start, targetIds: [] });
       case 'shuffle': {
         const route = playContainerAsQueue(item.id, item, { ...from, shuffle: true });
         if (route === 'ask') { setOneShot({ kind: 'playOn', item, ...from }); return 'picker'; }
@@ -125,7 +130,7 @@ export function useItemVerbs() {
       }
       case 'playOn':
       case 'addOn':
-        setOneShot({ kind, item, ...from, why: ctx.why });
+        setOneShot({ kind, item, ...from, ...(kind === 'playOn' ? start : {}), why: ctx.why });
         return 'picker';
       case 'favourite':
       case 'unfavourite':
@@ -148,7 +153,7 @@ export function useItemVerbs() {
     setChoice(null);
     if (!current) return;
     mediaLog.spotChosen({ contentId: current.item.id, startAt, deviceId: spot?.deviceId ?? null });
-    if (dispatchLeafVerb('playNow', current.item.id, current.item, { ...current.from, startAt }) === 'ask') setOneShot({ kind: 'playOn', item: current.item, ...current.from });
+    if (dispatchLeafVerb('playNow', current.item.id, current.item, { ...current.from, startAt }) === 'ask') setOneShot({ kind: 'playOn', item: current.item, ...current.from, startAt });
   }, [choice, dispatchLeafVerb]);
 
   const overlays = (

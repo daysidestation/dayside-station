@@ -144,6 +144,12 @@ describe('buildCarryOn (RQ-FIND-12, RQ-PLAY-09)', () => {
     expect(items[0].spots.map((s) => s.deviceId)).toEqual(['fleet:livingroom-tv']);
     expect(items[0].reason).toBe('unfinished');
   });
+  it('an item somebody removed does not come back because another screen finished it', () => {
+    const film = records[0]; // left on the living-room TV on 10-01, finished in the office on 10-02
+    const after = (at) => buildCarryOn([film], { removed: markRemoved({}, 'plex:film', at) }).items.map((e) => e.contentId);
+    expect(after('2026-10-01T22:00:00')).toEqual([]);
+    expect(after('2026-10-01T20:00:00')).toEqual(['plex:film']);
+  });
   it('drops finished items and items under 5 min / 5%', () => {
     const { items } = buildCarryOn(records, { removed, nowPlaying, limit: 10 });
     expect(items.find((e) => e.contentId === 'plex:done')).toBeUndefined();

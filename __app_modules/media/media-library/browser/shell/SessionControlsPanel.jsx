@@ -28,6 +28,7 @@ import { ADD_ONLY_COPY } from "../controller/addOnlyCopy.js";
 import { useIntent } from "../peek/useIntent.js";
 import { showsIntent, intentCue, intentWords, INTENT_SEND_DROPPED, INTENT_DROPPED_WORDS } from "../peek/intent.js";
 import { PUT_BACK_PREFIX, PUT_BACK_REASONS } from "../peek/intentControls.js";
+import { verbsOf } from "../shared/itemVerbs.js";
 import "./SessionControls.scss";
 
 export const SLEEP_MINUTE_CHOICES = [15, 30, 45, 60, 90];
@@ -232,7 +233,7 @@ export function SessionControlsPanel({ target, targetName = null }) {
               leftSection={<IconPlayerTrackNext size={16} />}
               onClick={() => run('startNextNow', 'the next episode', () => actions.startNextNow())}
             >
-              Play now
+              {verbsOf(countdown.next).verb} now
             </Button>
             <Button
               data-testid="countdown-cancel" className="session-controls-btn" size="sm" variant="default"
@@ -256,15 +257,15 @@ export function SessionControlsPanel({ target, targetName = null }) {
               >
                 {/* An at-end sleep leaves the item ended; Play restarts it. */}
                 {snapshot?.state === 'ended'
-                  ? 'Play it again'
-                  : `Continue where it stopped (${formatClock(snapshot?.position ?? 0)})`}
+                  ? `${verbsOf(snapshot.currentItem).to} it again`
+                  : `${verbsOf(snapshot?.currentItem).resumeVerb} where it stopped (${formatClock(snapshot?.position ?? 0)})`}
               </Button>
             )}
             <Button
               data-testid="sleep-continue-set" className="session-controls-btn" size="sm" variant="light"
               onClick={() => run('resumeSleep', 'the sleep timer', () => actions.resumeSleep())}
             >
-              Continue from {formatClock(sleepResume.position)}, where the timer was set
+              {verbsOf(snapshot?.currentItem).resumeVerb} from {formatClock(sleepResume.position)}, where the timer was set
             </Button>
           </Group>
         </div>

@@ -7,18 +7,19 @@ import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useItemVerbs } from '../household/useItemVerbs.jsx';
 import { useFavourites } from '../household/useHousehold.js';
 import { MENU_LABELS } from '../actions/itemMenuTable.js';
+import { itemLabels } from '../shared/itemVerbs.js';
 import { usePlayDestination } from '../habits/usePlayDestination.js';
 
 export function GameActionRow({ item, contentId, playRef = null, children = null }) {
   const { run, overlays } = useItemVerbs();
-  const { labelsFor } = usePlayDestination();
+  const { destinationFor } = usePlayDestination();
   const favourite = useFavourites().has(contentId);
   const game = { ...item, id: contentId };
   return (
     <>
       <ActionRow className="detail-actions" data-testid="detail-game-row"
         main={(
-          <MainAction ref={playRef} data-testid="detail-play" label={labelsFor(game).sentence} icon="cast"
+          <MainAction ref={playRef} data-testid="detail-play" label={itemLabels(game, destinationFor(game)).sentence} icon="cast"
             onKeyDown={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }}
             onClick={() => run('playNow', game)} />
         )}>

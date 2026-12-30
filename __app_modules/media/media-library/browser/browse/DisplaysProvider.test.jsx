@@ -42,7 +42,7 @@ describe('the menu entry', () => {
     api.mockResolvedValue({ ...nothing, mayArrange: true });
     render(home());
     await says('true');
-    expect(displaysVisit(JSON.stringify(['ada', null])).mayArrange()).toBe(true);
+    await waitFor(() => expect(displaysVisit(JSON.stringify(['ada', null])).mayArrange()).toBe(true));
   });
 
   it('holds its place from the first paint when it was there last time for this person, also when the read fails', async () => {
@@ -70,7 +70,8 @@ describe('the menu entry', () => {
       const { unmount } = render(home());
       expect(screen.getByRole('status')).toHaveTextContent('true');
       await says('false');
-      expect(displaysVisit(JSON.stringify(['ada', null])).on()).toBe(false);
+      // Written just after it is drawn.
+      await waitFor(() => expect(displaysVisit(JSON.stringify(['ada', null])).on()).toBe(false));
       expect(displaysVisit(JSON.stringify(['ada', null])).mayArrange()).toBe(false);
       unmount();
     }

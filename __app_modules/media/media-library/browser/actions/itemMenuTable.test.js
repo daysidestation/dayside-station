@@ -130,9 +130,9 @@ describe('splitItemMenu (smart long lists)', () => {
 
 describe('resume names its point (jellyfin study rec 10, owner-approved 2026-11-27)', () => {
   it('PLAY reads Resume … · 42:10 and More offers From the start', () => {
-    expect(resumeLabel('Play on Office Screen', 2530)).toEqual({ words: 'Resume on Office Screen', time: '42:10' });
-    expect(resumeLabel('Play here', 3723)).toEqual({ words: 'Resume here', time: '1:02:03' });
-    expect(resumeLabel('Play on Office Screen', null)).toEqual({ words: 'Resume on Office Screen', time: null });
+    expect(resumeLabel('Resume on Office Screen', 2530)).toEqual({ words: 'Resume on Office Screen', time: '42:10' });
+    expect(resumeLabel('Continue here', 3723)).toEqual({ words: 'Continue here', time: '1:02:03' });
+    expect(resumeLabel('Resume on Office Screen', null)).toEqual({ words: 'Resume on Office Screen', time: null });
     const entries = itemMenuEntries({ surface: 'detail', kind: 'leaf', resumable: true });
     expect(entries[0]).toEqual({ kind: 'fromStart', label: 'From the start' });
     expect(itemMenuEntries({ surface: 'detail', kind: 'leaf' }).map((e) => e.kind)).not.toContain('fromStart');

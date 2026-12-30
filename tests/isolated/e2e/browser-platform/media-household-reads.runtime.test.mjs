@@ -566,7 +566,7 @@ test('Media detail offers the authoritative resume spots and closes their choose
   }] } });
   await expect(playNow).toContainText('Resume');
   await playNow.click();
-  const chooser = page.getByRole('dialog', { name: 'Continue First Fixture Film from…' });
+  const chooser = page.getByRole('dialog', { name: 'Resume First Fixture Film from…' });
   await expect(chooser.getByRole('button', { name: '12:00 on Kitchen Tablet' })).toBeVisible();
   await expect(chooser.getByRole('button', { name: '1:20:00 on Lounge TV' })).toBeVisible();
 
