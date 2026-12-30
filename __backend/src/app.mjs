@@ -1861,7 +1861,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const userLoadCurrent = (username, service) => dataService.user.read(`current/${service}`, username);
   const { ArchiveService, loadArchiveConfig } = await configureLifelogArchive({ dataService, configService, rootLogger });
   const entropyServices = createEntropyServices({
-    io: { userLoadFile, userLoadCurrent },
+    io: { userLoadFile, userLoadCurrent, userFileSignature: (username, service, source) => dataService.user.signature(`${source}/${service}`, username) },
     archiveService: ArchiveService,
     configService,
     logger: rootLogger.child({ module: 'entropy' })

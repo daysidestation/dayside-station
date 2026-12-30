@@ -20,10 +20,13 @@ export class YamlEntropyReader extends IEntropyReader {
   #io;
   #archiveService;
   #logger;
+  // user + dataset + options -> { signature, observation }. Bounded by the configured sources.
+  #latest = new Map();
 
   /**
    * @param {Object} config
-   * @param {Object} config.io - IO functions { userLoadFile, userLoadCurrent }
+   * @param {Object} config.io - IO functions { userLoadFile, userLoadCurrent, userFileSignature }.
+   *   `userFileSignature(username, datasetId, dataSource)` changes whenever the file does; without it every read parses the file.
    * @param {Object} [config.archiveService] - Archive service for fast path
    * @param {Object} [config.logger] - Logger instance
    */
@@ -54,6 +57,25 @@ export class YamlEntropyReader extends IEntropyReader {
    * @returns {Promise<{ timestamp: number, date: string, data: any } | null>}
    */
   async readLatestObservation(username, datasetId, options = {}) {
+    // The report is asked for every couple of minutes, and parsing every full
+    // history for it held the event loop about a second each time (CPU
+    // profile, 2026-12-29). Only the small answer is kept, not the history.
+    // The signature is taken before the read, so a write in between is seen next time.
+    const signature = this.#io.userFileSignature?.(username, datasetId, options.dataSource ?? 'lifelog') ?? null;
+    const key = JSON.stringify([username, datasetId, options]);
+    const kept = this.#latest.get(key);
+    if (signature && kept?.signature === signature) return kept.observation;
+    const observation = this.#findLatestObservation(username, datasetId, options);
+    if (signature && observation) this.#latest.set(key, { signature, observation });
+    else this.#latest.delete(key);
+    return observation;
+  }
+
+  /**
+   * Read the dataset and find its most recent entry
+   * @private
+   */
+  #findLatestObservation(username, datasetId, options) {
     const {
       dateField = 'date',
       filter = null,

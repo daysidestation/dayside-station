@@ -1520,7 +1520,7 @@ export function createHomebotServices(config) { return createOwnedHomebotService
 /**
  * Create entropy domain services
  * @param {Object} config
- * @param {Object} config.io - IO functions { userLoadFile, userLoadCurrent }
+ * @param {Object} config.io - IO functions { userLoadFile, userLoadCurrent, userFileSignature }
  * @param {Object} [config.archiveService] - ArchiveService for fast path
  * @param {Object} config.configService - ConfigService for entropy config
  * @param {Object} [config.logger] - Logger instance
