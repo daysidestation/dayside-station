@@ -1,0 +1,56 @@
+// Beside each other in a small window, the page on the left. Its height never depends on which page is open.
+.page-remote {
+  --page-height: 12.5rem;
+  display: grid;
+  grid-template: 'stage side' var(--page-height) / minmax(0, 1fr) minmax(0, 13rem);
+  gap: .5rem .75rem;
+  height: 16.5rem;
+  &:not([data-rail]) { --page-height: 16.5rem; }
+  &[data-rail] { grid-template: 'stage side' var(--page-height) 'rail rail' 3.5rem / minmax(0, 1fr) minmax(0, 13rem); }
+  // The /share page on its own, in a window with room for a larger page.
+  @media (min-width: 40rem) and (min-height: 45rem) {
+    --page-height: 26rem;
+    height: auto;
+    &:not([data-rail]) { --page-height: 30rem; }
+  }
+
+  &__stage { grid-area: stage; container-type: size; display: grid; place-items: center; overflow: hidden; border-radius: var(--mantine-radius-sm); background: var(--mantine-color-dark-8); }
+  // As large as fits, whichever side it meets first.
+  &__pages {
+    position: relative;
+    display: flex;
+    overflow: hidden;
+    aspect-ratio: var(--shape);
+    width: min(100cqw, 100cqh * var(--shape));
+    touch-action: none;
+    user-select: none;
+    cursor: zoom-in;
+    &[data-near] { cursor: grab; &:active { cursor: grabbing; } }
+    img { display: block; min-width: 0; height: 100%; pointer-events: none; background: var(--mantine-color-dark-6); }
+  }
+  // What the screen does not show is darker.
+  &__frame { position: absolute; box-sizing: border-box; border: 2px solid var(--mantine-color-blue-4); border-radius: 2px; box-shadow: 0 0 0 100rem rgb(0 0 0 / 55%); pointer-events: none; }
+
+  &__side { grid-area: side; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+  &__name { min-height: 3rem; }
+  &__turns { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: auto; }
+  &__place { font-variant-numeric: tabular-nums; }
+  .mantine-ActionIcon-root[data-disabled] { background: none; opacity: .4; }
+  &__zoom { display: flex; justify-content: space-between; width: 100%; [aria-pressed='true'] { color: var(--mantine-color-blue-4); } }
+  &__turns, &__zoom { margin-inline: -.5rem; width: calc(100% + 1rem); }
+  // What went wrong stands where the last control was, so nothing moves when something does.
+  &__last { min-height: 2.75rem; display: flex; align-items: center; }
+
+  &__rail {
+    grid-area: rail;
+    position: relative;
+    display: flex;
+    gap: .375rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    button { flex: none; display: flex; padding: 0; height: 3.5rem; overflow: hidden; border: 2px solid transparent; border-radius: 4px; background: none; cursor: pointer; opacity: .6; }
+    button:hover { opacity: 1; }
+    button[aria-current] { border-color: var(--mantine-color-blue-4); opacity: 1; }
+    img { display: block; height: 100%; background: var(--mantine-color-dark-6); }
+  }
+}

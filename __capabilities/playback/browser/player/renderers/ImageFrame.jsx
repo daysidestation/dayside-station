@@ -5,6 +5,7 @@ import './ImageFrame.scss';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { SlideshowMetadataOverlay } from '../components/SlideshowMetadataOverlay.jsx';
 import { computeZoomTarget } from './imageFrameZoomTarget.js';
+import { usePhotoView } from './usePhotoView.js';
 
 const logger = getLogger().child({ component: 'ImageFrame' });
 
@@ -19,16 +20,20 @@ const LONG_FRAME_THRESHOLD_MS = 50;
  * the inactive layer and cross-dissolves with the outgoing layer. Thumbnails
  * display immediately, then upgrade to originals in the background. The next
  * image in the queue is preloaded for instant transitions.
+ *
+ * A photo sent by itself (`alone`, with no slideshow asked for) is looked at, not passed by: it stays, whole and still,
+ * until something else is put on or it is closed. A remote may show any part of a photo (usePhotoView.js).
  */
 export function ImageFrame({
   media,
   advance,
   manualAdvance = advance,
-  clear: _clear,
+  clear,
   shader: _shader,
   resilienceBridge,
   ignoreKeys: _ignoreKeys,
   nextMedia,
+  alone = false,
 }) {
   const containerRef = useRef(null);
   const layerARef = useRef(null);
@@ -61,7 +66,8 @@ export function ImageFrame({
   const slideshow = useMemo(() => media?.slideshow || {}, [media?.slideshow]);
   const duration = (slideshow.duration || 5) * 1000;
   const zoom = slideshow.zoom || 1.2;
-  const effect = slideshow.effect || 'kenburns';
+  const stays = alone && !media?.slideshow;
+  const effect = slideshow.effect || (stays ? 'none' : 'kenburns');
   const focusPerson = slideshow.focusPerson || null;
   const people = useMemo(() => media?.metadata?.people || [], [media?.metadata?.people]);
   useMemo(() => people.some(p => p.faces?.length > 0), [people]);
@@ -223,11 +229,27 @@ export function ImageFrame({
   const zoomTargetRef = useRef(zoomTarget);
   zoomTargetRef.current = zoomTarget;
 
+  const elementRef = useRef(null);
+  const { reset: resetView } = usePhotoView({
+    boxRef: containerRef,
+    image: () => (activeLayerRef.current === 'a' ? layerARef : layerBRef).current,
+    // The slow zoom of a slideshow would draw over the part asked for, and the next photo would take its place.
+    hold: () => {
+      elementRef.current?.pause();
+      Object.values(animationRefs.current).forEach((animation) => animation?.cancel());
+    },
+    release: () => { void elementRef.current?.play(); },
+    turn: (step) => (stays || (step > 0 && !nextMedia) ? false : (manualAdvanceRef.current?.(step), true)),
+    close: clear,
+  });
+  const resetViewRef = useRef(resetView);
+  resetViewRef.current = resetView;
+
   // Resilience bridge registration — exposes a mock media element so the
   // Player's pause/play imperative calls work for the image slideshow.
   useEffect(() => {
     if (typeof resilienceBridge?.onRegisterMediaAccess === 'function') {
-      const mockMediaEl = {
+      const mockMediaEl = elementRef.current = {
         get paused() { return pausedRef.current; },
         pause: () => {
           if (pausedRef.current) return;
@@ -254,8 +276,8 @@ export function ImageFrame({
           if (activeAnim) activeAnim.play();
           // Resume advance timer for remaining duration
           const remaining = remainingRef.current;
-          if (remaining > 0) {
-            startTimeRef.current = Date.now();
+          if (remaining > 0) startTimeRef.current = Date.now();
+          if (remaining > 0 && !stays) {
             timerRef.current = setTimeout(() => {
               logger.debug('image-frame-advance', { imageId: expectedIdRef.current, durationSec: remaining / 1000 });
               advanceRef.current?.();
@@ -303,7 +325,7 @@ export function ImageFrame({
         resilienceBridge.onRegisterMediaAccess({});
       }
     };
-  }, [resilienceBridge, duration]);
+  }, [resilienceBridge, duration, stays]);
 
   // Preload next image in queue — refs kept alive to prevent GC before load completes
   const preloadRef = useRef({ thumb: null, orig: null, thumbDone: false, origDone: false });
@@ -499,7 +521,7 @@ export function ImageFrame({
       pausedRef.current = false;
       remainingRef.current = duration;
       startTimeRef.current = Date.now();
-      timerRef.current = setTimeout(() => {
+      if (!stays) timerRef.current = setTimeout(() => {
         logger.debug('image-frame-advance', { imageId: currentId, durationSec: duration / 1000 });
         advanceRef.current?.();
       }, duration);
@@ -538,6 +560,7 @@ export function ImageFrame({
     };
 
     // Prepare incoming layer
+    resetViewRef.current(incomingImg);
     incomingImg.style.opacity = isFirstImage ? '1' : '0';
     incomingImg.onload = onIncomingLoad;
     incomingImg.onerror = () => {
@@ -559,7 +582,7 @@ export function ImageFrame({
     };
   }, [
     media?.id, media?.mediaUrl, media?.thumbnail, media?.title,
-    duration, effect, zoom, focusPerson, slideshow.showMetadata, perfFlush, perfLog,
+    duration, effect, zoom, focusPerson, slideshow.showMetadata, stays, perfFlush, perfLog,
   ]);
 
   // Full cleanup on unmount
@@ -625,4 +648,5 @@ ImageFrame.propTypes = {
   }),
   ignoreKeys: PropTypes.bool,
   nextMedia: PropTypes.object,
+  alone: PropTypes.bool,
 };
