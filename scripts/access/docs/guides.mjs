@@ -104,15 +104,22 @@ export function resolveGuides(files, rows, expected = new Map()) {
     check(doc && !doc.note, 'Unknown guide ' + id);
     active.add(id);
     const { guide, links, anchors } = doc;
-    const closure = new Set(guide.operations);
+    const closure = new Set();
     for (const other of guide.related) {
       for (const key of visit(other).operations) closure.add(key);
     }
-    for (const key of closure) {
+    const visiting = new Set();
+    function visitOperation(key) {
+      if (closure.has(key)) return;
+      check(!visiting.has(key), id + ' operation cycle at ' + key);
+      visiting.add(key);
       const row = operations.get(key);
       check(row?.publication?.visibility === 'published', id + ' unavailable operation ' + key);
-      for (const dependency of row.documentation?.related ?? []) closure.add(dependency);
+      for (const dependency of row.documentation?.related ?? []) visitOperation(dependency);
+      visiting.delete(key);
+      closure.add(key);
     }
+    for (const key of guide.operations) visitOperation(key);
 
     const notes = new Set();
     let body = guide.body;

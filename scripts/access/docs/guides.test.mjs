@@ -44,6 +44,18 @@ test('follows related operations transitively and refuses unpublished prerequisi
   expect(() => resolveGuides(files, chain)).toThrow(/guide.tags.*sample.extra/);
 });
 
+test('rejects operation dependency cycles but allows shared prerequisites', () => {
+  const dependencies = (readDeps, mapDeps) => rows.map(row => ({
+    ...row, documentation: { ...row.documentation, related: row.id === tag ? readDeps : mapDeps },
+  }));
+  expect(() => resolveGuides(files, dependencies([map], [tag])))
+    .toThrow(/guide.tags.*operation cycle.*nfc.household~read/);
+  expect(() => resolveGuides(files, dependencies([], [map])))
+    .toThrow(/guide.assign-tag.*operation cycle.*nfc.household~map/);
+  expect(affectedGuides(resolveGuides(files, dependencies([], [tag])), tag))
+    .toEqual(['guide.assign-tag', 'guide.tags']);
+});
+
 test('checks published owner notes against the declaring contract and its anchors', () => {
   const note = owner + '/api.docs/revisions.md';
   const input = { ...files, [note]: guide({ id: 'note.revisions' }, '# Fresh revision'),
