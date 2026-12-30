@@ -71,6 +71,12 @@
     .home-tile-head .home-tile-body { flex: 1 0 100%; margin-right: 0; }
     &.home-tile--tall, &.home-tile--square { --art-size: 150px; max-width: none; grid-template-columns: auto minmax(0, 1fr); align-items: start; column-gap: 16px; }
     &.home-tile--tall { --art-size: 210px; }
+    // An ordinary phone: the picture leaves the button room for a device's name in two lines.
+    @container today-section (max-width: 22rem) { &.home-tile--square { --art-size: 120px; } }
+    @container today-section (max-width: 19rem) {
+      &.home-tile--tall { --art-size: 156px; }
+      &.home-tile--square { --art-size: 104px; }
+    }
     // Large text on a phone: the picture gives way, so the button still says what it does.
     @container today-section (max-width: 14rem) {
       &.home-tile--tall { --art-size: 144px; }
@@ -419,6 +425,7 @@
     user-select: none;
     -webkit-touch-callout: none;
     touch-action: manipulation;
+    .home-tile-play-sign { display: flex; }
     &:hover, &:focus-visible, &.home-tile-play--on { color: var(--media-text); }
   }
 
@@ -545,7 +552,7 @@
     // Never wider than its column with ⋯ (44px) beside it: a long device
     // name is cut at its end, the sign and "Play on" stay whole.
     max-width: calc(100% - 48px);
-    svg { flex: none; }
+    .home-tile-play-sign { flex: none; }
     .home-tile-play-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     &:hover, &:focus-visible, &.home-tile-play--on { color: $on-accent; }
     &:hover { background: var(--mantine-primary-color-filled-hover); }
@@ -560,12 +567,38 @@
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
     column-gap: 12px;
-    .home-tile-play { padding: 0 12px 0 10px; }
+    // The words are never cut to one line's room. What does not fit beside them goes, in this order: the sign, "here",
+    // and a device's name takes a second line. A part that goes wraps to a line of its own, which has no height.
+    .home-tile-play {
+      height: auto;
+      min-height: 44px;
+      padding: 0 12px 0 10px;
+      flex-wrap: wrap-reverse;
+      justify-content: center;
+      align-content: center;
+      gap: 0 8px;
+      line-height: 1.2;
+      .home-tile-play-sign, .home-tile-play-here { align-self: stretch; overflow: hidden; }
+      .home-tile-play-sign { align-items: center; > * { margin-block: -24px; } }
+      .home-tile-play-words {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        white-space: normal;
+      }
+      .home-tile-play-words--here { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 0.25em; }
+      .home-tile-play-here > span { display: block; height: 0; }
+      // While it starts, the turning sign stands in the words' place: it is always to be seen, and the button keeps its size.
+      &[data-busy] {
+        position: relative;
+        .home-tile-play-sign { overflow: visible; > * { position: absolute; inset: 0; margin: auto; } }
+        .home-tile-play-words { opacity: 0; }
+      }
+    }
     &.home-tile--tall { --art-size: 150px; max-width: none; }
     &.home-tile--square { --art-size: 120px; max-width: none; }
-    .home-tile-head { flex-wrap: wrap; row-gap: 6px; container-type: inline-size; }
-    // Large text in a narrow column: the words "Resume on" need the sign's room.
-    @container (max-width: 7rem) { .home-tile-play svg { display: none; } }
+    .home-tile-head { flex-wrap: wrap; row-gap: 6px; }
     .home-tile-head .home-tile-body { flex: 1 0 100%; margin-right: 0; }
   }
 }

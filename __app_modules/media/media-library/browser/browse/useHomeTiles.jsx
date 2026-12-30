@@ -171,7 +171,7 @@ export function useHomeTiles({ carryOn, section = null }) {
         layout={large ? 'lead' : 'row'}
         context={episode ? null : tileContext(raw) ?? tileContext(entry)}
         when={section && when !== 'none' ? tileWhen(entry, { short: when === 'short' }) : null}
-        playWords={itemLabels(item, goesTo, { resume }).sentence}
+        playWords={itemLabels(item, goesTo, { resume })}
         quick={quick ? quick(item) : null}
         testId={testId}
         chapter={rowId === 'carry-on' && <ChapterContext item={entry ?? raw} seconds={entry?.playhead ?? raw.playhead} />}
