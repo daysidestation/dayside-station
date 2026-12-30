@@ -318,4 +318,12 @@ public class PlayPathTest {
         assertTrue(service.contains("android:exported=\"false\""));
         assertFalse("no process of its own, nor the screen's or the app's", manifest.contains("android:process"));
     }
+
+    @Test public void aFrameWhosePlaceWasNotSaidHasNone() throws Exception {
+        ScreenSnapshot snap = ScreenSnapshot.parse(new JSONObject(PLAYING.replaceAll("\"position\":[0-9.]+", "\"position\":0,\"positionKnown\":false")));
+        assertFalse(snap.positionGiven);
+        FirstFrame f = FirstFrame.screen(snap, "office-tv", 5_000);
+        assertEquals(-1, f.positionAt(9_000));
+        assertEquals(-1f, f.fractionAt(9_000), 0);
+    }
 }

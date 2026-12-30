@@ -26,7 +26,7 @@ final class NowPlayingNotes {
                 m.title == null ? "" : m.title.toString(), artist,
                 m.artworkUri == null ? "" : m.artworkUri.toString(),
                 playing, p.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT) && p.hasNextMediaItem() || nextSong(p),
-                Math.max(0, p.getCurrentPosition()), duration == C.TIME_UNSET ? -1 : duration,
+                NodeItems.placeUnread(item) ? -1 : Math.max(0, p.getCurrentPosition()), duration == C.TIME_UNSET ? -1 : duration,
                 SystemClock.elapsedRealtime(), new NowPlayingNote.Transport() {
                     @Override public void playPause() {
                         if (p.getPlayWhenReady() && p.getPlaybackState() != Player.STATE_ENDED) { p.pause(); return; }

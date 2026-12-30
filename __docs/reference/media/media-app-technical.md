@@ -4186,6 +4186,7 @@ session that is moved or taken over with an unread level leaves the destination 
 track is): 0 stands in for it. Read it with `reportedPosition(snapshot)`. No resume, move or
 Plex session is given that 0, a hub speaker refuses a ±10 s step from it in plain words, and
 the seek bar draws a dash.
+The phone and the Mac app read both flags the same way (`ScreenSnapshot.java`, `PlayingSession.swift`).
 
 **`config.playbackRate`** is the rate the screen's media element actually
 plays at (the Player's effective rate: a remote's `rate`, else the item's or

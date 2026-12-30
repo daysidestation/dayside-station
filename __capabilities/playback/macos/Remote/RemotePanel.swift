@@ -99,6 +99,8 @@ struct PlayingDeck: View {
                     }
                     .controlSize(.small).accessibilityLabel("Volume")
                     Text("\(Int((volume ?? min(100, level)).rounded()))").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
+                } else if playing.isVolumeUnread {
+                    Label("Volume not known", systemImage: "speaker.fill").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 if playing.takes(.rate(1)) { speed }
@@ -145,15 +147,15 @@ struct PlaceBar: View {
             Text("Live").font(.caption).foregroundStyle(.secondary)
         } else if length > 0 {
             TimelineView(.periodic(from: .now, by: 1)) { time in
-                let place = dragged ?? playing.session.position(at: time.date)
+                let place = dragged ?? playing.session.place(at: time.date)
                 VStack(spacing: 2) {
-                    Slider(value: Binding(get: { min(length, place) }, set: { dragged = $0 }), in: 0...length) { editing in
+                    Slider(value: Binding(get: { min(length, place ?? 0) }, set: { dragged = $0 }), in: 0...length) { editing in
                         if !editing, let to = dragged { house.press(.seek(to: to), on: playing); dragged = nil }
                     }
                     .controlSize(.small).disabled(!playing.isSeekable).accessibilityLabel("Position")
-                    .accessibilityValue("\(Self.clock(place)) of \(Self.clock(length))")
+                    .accessibilityValue(place.map { "\(Self.clock($0)) of \(Self.clock(length))" } ?? "Not known yet")
                     HStack {
-                        Text(Self.clock(place))
+                        Text(place.map(Self.clock) ?? "Place not known")
                         Spacer()
                         Text(Self.clock(length))
                     }

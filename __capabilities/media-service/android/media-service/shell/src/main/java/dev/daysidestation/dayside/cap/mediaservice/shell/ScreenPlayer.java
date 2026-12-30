@@ -102,6 +102,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
     private boolean stalled;
     /** A screen that reports position 0 for what it plays is carried forward, not frozen (RemoteProgress). */
     private RemoteProgress progress = new RemoteProgress();
+    private final RemotePlace spot = new RemotePlace();
     /** A seek sent to the screen that it has not finished: the bar stays at the target meanwhile (PendingSeek). */
     private PendingSeek pendingSeek = new PendingSeek();
     /** The other controls' intents against what the screen reports (Intent; the UI shows the intent, the screen owns the outcome). */
@@ -296,7 +297,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
             boolean keep = misses < MISS_LIMIT || SystemClock.elapsedRealtime() - firstMissAt < MISS_KEEP_MS;
             if (keep && !snap.failed() && snap.reach != ScreenSnapshot.Reach.NOT_ON && device != null) {
                 // Keep showing what the screen last said; commands wait until it answers again.
-                pendingSeek.onSnapshot(snap.positionMs, snap.state, SystemClock.elapsedRealtime(), false);
+                pendingSeek.onSnapshot(spot.ms(), snap.state, SystemClock.elapsedRealtime(), false);
                 Log.w(TAG, "remote read failed " + misses + "/" + MISS_LIMIT + ", keeping the last answer");
                 invalidateState();
                 publishStatus();
@@ -317,9 +318,11 @@ final class ScreenPlayer extends SimpleBasePlayer {
             samples.advance();
             pendingSeek = new PendingSeek();
             progress = new RemoteProgress();
+            spot.newItem();
             repeat = false;
         }
         long nowMs = SystemClock.elapsedRealtime();
+        if (!repeat) spot.onAnswer(answer.positionGiven, answer.positionMs, progress.positionAt(nowMs, spot.ms(), snapAt, before == null ? 0 : before.durationMs));
         snap = answer;
         document = read.document;
         screens = read.screens;
@@ -328,10 +331,10 @@ final class ScreenPlayer extends SimpleBasePlayer {
         if (!repeat) snapAt = nowMs;
         reportIntents(answer, nowMs, false);
         if (!repeat) {
-            progress.onAnswer(now == null ? "" : now.queueItemId, "playing".equals(answer.state) && answer.online(), answer.positionMs, snapAt);
+            progress.onAnswer(now == null ? "" : now.queueItemId, "playing".equals(answer.state) && answer.online(), spot.ms(), snapAt);
             stalled = "playing".equals(answer.state) && !progress.moving();
         }
-        pendingSeek.onSnapshot(answer.positionMs, answer.state, nowMs, moving());
+        pendingSeek.onSnapshot(spot.ms(), answer.state, nowMs, moving());
         invalidateState();
         publishStatus();
     }
@@ -544,6 +547,10 @@ final class ScreenPlayer extends SimpleBasePlayer {
         said.put(MoveSource.DISPATCH, dispatchId);
         said.put(MoveSource.OCCURRENCE, e.queueItemId);
         if (e == askedSong) said.put(NodeItems.EXTRA_COMING_SONG, true);
+        if (e == snap.currentEntry()) {
+            if (!spot.known() && !pendingSeek.held(SystemClock.elapsedRealtime())) said.put(NodeItems.EXTRA_PLACE_UNREAD, true);
+            if (snap.volume < 0) said.put(NodeItems.EXTRA_VOLUME_UNREAD, true);
+        }
         if (!said.isEmpty()) {
             android.os.Bundle extras = new android.os.Bundle();
             for (java.util.Map.Entry<String, Object> x : said.entrySet()) {
@@ -653,12 +660,12 @@ final class ScreenPlayer extends SimpleBasePlayer {
         ScreenSnapshot.Entry current = snap.currentEntry();
         long nowMs = SystemClock.elapsedRealtime();
         if (pendingSeek.held(nowMs)) {
-            long at = pendingSeek.shown(snap.positionMs, nowMs);
+            long at = pendingSeek.shown(spot.ms(), nowMs);
             // Arrived without proof (the screen's clock is not trusted): the target, then on from it while it plays.
             return pendingSeek.unconfirmed(nowMs) && moving
                     ? PositionSupplier.getExtrapolating(at, 1f) : PositionSupplier.getConstant(at);
         }
-        long at = progress.positionAt(nowMs, snap.positionMs, snapAt, current == null ? 0 : current.durationMs);
+        long at = progress.positionAt(nowMs, spot.ms(), snapAt, current == null ? 0 : current.durationMs);
         return moving ? PositionSupplier.getExtrapolating(at, 1f) : PositionSupplier.getConstant(at);
     }
 

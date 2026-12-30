@@ -208,7 +208,7 @@ private struct Accepted: Decodable {}
         var action = action
         let session = playing.session
         // Previous goes back to the start first, as on the phone.
-        if action == .previous, playing.isSeekable, session.position(at: .now) > 3 || playing.neighbour(-1) == nil { action = .seek(to: 0) }
+        if action == .previous, playing.isSeekable, (session.place(at: .now) ?? 0) > 3 || playing.neighbour(-1) == nil { action = .seek(to: 0) }
         switch action {
         case .play, .pause:
             let wanted = action == .play
@@ -216,10 +216,12 @@ private struct Accepted: Decodable {}
         case .next, .previous:
             if let entry = playing.neighbour(action == .next ? 1 : -1) { askItem(entry, on: playing) }
         case .seek(let to):
-            ask("seek", on: playing, isMet: { abs($0.position(at: .now) - to) < 8 }) { $0.hold(at: to) }
+            ask("seek", on: playing, isMet: { $0.place(at: .now).map { abs($0 - to) < 8 } ?? false }) { $0.hold(at: to) }
         case .skip(let by):
-            let to = min(max(0, session.position(at: .now) + by), session.currentItem?.duration ?? .infinity)
-            ask("seek", on: playing, isMet: { abs($0.position(at: .now) - to) < 5 }) { $0.hold(at: to) }
+            // The screen takes the step itself. Where it lands shows once the screen says.
+            guard let from = session.place(at: .now) else { break }
+            let to = min(max(0, from + by), session.currentItem?.duration ?? .infinity)
+            ask("seek", on: playing, isMet: { $0.place(at: .now).map { abs($0 - to) < 5 } ?? false }) { $0.hold(at: to) }
         case .rate(let rate):
             ask("rate", on: playing, isMet: { $0.config?.playbackRate == rate }) { $0.hold(); $0.config?.playbackRate = rate }
         case .stop: break

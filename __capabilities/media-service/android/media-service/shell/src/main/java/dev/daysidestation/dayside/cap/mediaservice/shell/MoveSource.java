@@ -20,7 +20,7 @@ final class MoveSource {
     private final Link link;
     private String pauseStamp = "";
     private long position = -1;
-    private boolean sent;
+    private boolean paused, sent;
 
     MoveSource(String moveId, String from, String to, String label, String session, String occurrence, String dispatch,
                String content, boolean alreadyPaused, Link link) {
@@ -52,7 +52,16 @@ final class MoveSource {
                 && content.equals(item.mediaId()) && !snapshot.locks("transport") ? snapshot : null;
     }
 
+    /** Where it stands paused; -1 when it did not say, and the target then resumes at the saved place. */
     long positionMs() { return position; }
+
+    /** The source reported the pause this Move waits for. */
+    boolean paused() { return paused; }
+
+    private boolean pausedAt(ScreenSnapshot said) {
+        position = said.positionGiven ? said.positionMs : -1;
+        return paused = true;
+    }
 
     boolean pause(BooleanSupplier current) {
         try {
@@ -61,8 +70,7 @@ final class MoveSource {
             if (before == null || before.locks("move") || !current.getAsBoolean()) return false;
             if (alreadyPaused) {
                 if (!"paused".equals(before.state)) return false;
-                position = before.positionMs;
-                return true;
+                return pausedAt(before);
             }
             if (!ScreenCommands.playWhenReady(before)) return false;
             // Both timestamps come from the same publisher. No phone wall clock comparison.
@@ -76,9 +84,8 @@ final class MoveSource {
                 if (observed.isAfter(latest)) {
                     latest = observed;
                     if ("paused".equals(after.state)) {
-                        position = after.positionMs;
                         pauseStamp = after.updatedAt;
-                        return true;
+                        return pausedAt(after);
                     }
                 }
                 link.waitForReport();
@@ -90,14 +97,14 @@ final class MoveSource {
     }
 
     JSONObject send(JSONObject request, float rate, BooleanSupplier current) throws Exception {
-        if (position < 0 || sent || !current.getAsBoolean()) return null;
+        if (!paused || sent || !current.getAsBoolean()) return null;
         sent = true;
         return link.command(ScreenCommands.handedOff(request, position, rate, alreadyPaused));
     }
 
     boolean stillPaused() throws Exception {
         ScreenSnapshot snapshot = read();
-        return snapshot != null && "paused".equals(snapshot.state) && snapshot.positionMs == position
+        return snapshot != null && "paused".equals(snapshot.state) && (!snapshot.positionGiven || position < 0 || snapshot.positionMs == position)
                 && !snapshot.locks("move") && (alreadyPaused || pauseStamp.equals(snapshot.updatedAt));
     }
 }

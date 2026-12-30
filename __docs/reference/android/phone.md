@@ -1380,6 +1380,11 @@ the existing session command (`screen-command shuffle`: `PUT
 /api/v1/device/<id>/session/shuffle {enabled, commandId}`). With one item queued on a screen
 the row says there is nothing to shuffle. A speaker's snapshot read again between its heartbeats (the same
 `meta.updatedAt`, state, item and position) does not re-base the position (`ScreenSnapshot.sameReport`).
+An answer with `positionKnown: false` has no place in it: the bar goes on from the last one said (`RemotePlace`),
+and before any was said it shows a dash, "Place not known yet" to a screen reader. A Move, a hand-back and Resume on
+this phone then send no place, so the item resumes at the saved one. With `config.volumeKnown: false` the phone never
+works out a level: the volume keys use the screen's own hardware step where home has one, a speaker's buttons are off,
+and a Move carries no volume.
 
 ### The frame
 
@@ -1826,7 +1831,7 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
     under its cap); the status line says "Volume 56 on <name>" or why not. On a speaker the
     buttons are the volume keys' path exactly (a session volume command through the speaker's
     player, `ScreenCommands.VOLUME_STEP` from its level), and are dimmed until its player
-    offers volume.
+    offers volume, which it does not while its level is not known (`config.volumeKnown: false`).
 - **The toggle.** For a screen, the header's D-pad toggle is the way to change face. It is an icon
   in a 48 dp target: the D-pad glyph
   (`dayside_np_dpad`) while the player shows, the play mark (`dayside_np_play`) while the pad is

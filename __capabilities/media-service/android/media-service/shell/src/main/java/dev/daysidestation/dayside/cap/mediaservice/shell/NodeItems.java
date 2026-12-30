@@ -114,6 +114,16 @@ final class NodeItems {
     /** On a song asked for with Next that the screen has not started: music, though its length is not known yet. */
     static final String EXTRA_COMING_SONG = "comingSong";
 
+    /** On a screen's item when it has not said where it is, or how loud: its player's position and volume are then no reading. */
+    static final String EXTRA_PLACE_UNREAD = "placeUnread", EXTRA_VOLUME_UNREAD = "volumeUnread";
+
+    static boolean placeUnread(MediaItem item) { return says(item, EXTRA_PLACE_UNREAD); }
+    static boolean volumeUnread(MediaItem item) { return says(item, EXTRA_VOLUME_UNREAD); }
+
+    private static boolean says(MediaItem item, String extra) {
+        return item != null && item.mediaMetadata.extras != null && item.mediaMetadata.extras.getBoolean(extra, false);
+    }
+
     static boolean isComingSong(MediaItem item) {
         return item != null && item.mediaMetadata.extras != null && item.mediaMetadata.extras.getBoolean(EXTRA_COMING_SONG, false);
     }
