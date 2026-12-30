@@ -743,11 +743,7 @@ export const API_PAGE = {
   tryIt: 'Try it', openExplorer: 'Open this request in the API Explorer',
   install: { required: 'Required by the contract', 'when-configured': 'Only when configured' },
   unavailable: 'Unavailable here. This session has no verified match in the API Explorer.',
-  input: {
-    ws: 'Under enforcement, use a current session and the named topic or upgrade path. A refusal stops the request or delivery. Live rule',
-    cli: 'Supply command arguments and operator proof. A refusal stops dispatch. Authority',
-    job: 'Use the configured schedule and bound service identity. A refusal skips the work. Authority',
-  },
+  input: 'Input', output: 'Result', errors: 'Errors', authority: 'Authority',
   projection: 'Data selection', effect: 'Command target',
   documentation: 'Documentation only', openDocumentation: 'View the documentation in the API Explorer',
 };

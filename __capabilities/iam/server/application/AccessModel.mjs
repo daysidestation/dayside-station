@@ -4,6 +4,7 @@ import { resolveGrants } from '../domain/resolveGrants.mjs';
 import { builtInPatterns, describeRoles, expandRoleGrants, isPatternReachable, roleAssignmentMatches } from '../domain/roleGrants.mjs';
 import { administratorLevel, parsePattern, patternLabel, permissionPath, rolePatterns } from '../domain/permissionPatterns.mjs';
 import { harnessRoleList } from '../domain/harnessRoles.mjs';
+import { dispatchReference } from './dispatchReference.mjs';
 import { createGrouping } from './accessGroups.mjs';
 import { covered, notCovered, unknown } from './AccessCoverage.mjs';
 
@@ -95,7 +96,7 @@ export function createAccessModel({
       // An API that needs no permission is under the first part of its path; anything else that needs none, under its owner.
       const area = row.channel === 'spa' ? viewArea(row, action, serviceId)
         : row.channel === 'http' && !permissions.has(action) ? firstPart(row.operation.split(' ')[1]) : serviceId;
-      // Only publish reviewed reference fields in the administrator's tree.
+      // Publish reviewed fields on the tree and standalone administrator reads.
       const dispatch = row.registeredDispatch;
       const reference = manifest.invalid ? {} : {
         surfaceId: row.surfaceId, variant: row.variant, installed: row.installed ?? 'required',
@@ -103,6 +104,7 @@ export function createAccessModel({
         ...(row.selector && { selector: row.selector }),
         ...(['job', 'cli', 'ws'].includes(row.channel) && dispatch && {
           dispatch: {
+            reference: dispatchReference(row),
             authority: dispatch.socketPolicy ?? dispatch.workloadAuthority,
             ...(dispatch.projectionId && { projectionId: dispatch.projectionId }),
             ...(dispatch.effectTarget && { effectTarget: dispatch.effectTarget }),
@@ -723,7 +725,7 @@ export function createAccessModel({
       if (!row) return null;
       const permission = permissions.get(row.action);
       return {
-        ...row,
+        ...row, ...placed.get(id),
         permission: permission ? { id: permission.id, path: pathOf(permission.id), serviceId: permission.serviceId, sensitive: permission.sensitive } : null,
         alsoNeeds: row.alsoNeeds ?? prerequisites.get(row.id) ?? [],
         callers: callers(row),

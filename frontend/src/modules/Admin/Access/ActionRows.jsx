@@ -226,7 +226,13 @@ export function EntryDetail({ entry, map, navigation }) {
     {entry.reason && <p>{entry.reason}</p>}
     {entry.selector && <p><code>{entry.selector.in} · {entry.selector.name} = {entry.selector.value}</code></p>}
     {entry.dispatch && <div>
-      <p>{API_PAGE.input[entry.channel]} <code>{entry.dispatch.authority}</code></p>
+      <p>{API_PAGE.authority} <code>{entry.dispatch.authority}</code></p>
+      {entry.dispatch.reference && <>
+        <p>{API_PAGE.input} <code>{entry.dispatch.reference.input}</code></p>
+        <p>{API_PAGE.output} <code>{entry.dispatch.reference.output}</code></p>
+        <p>{API_PAGE.errors} <code>{entry.dispatch.reference.errors}</code></p>
+        {entry.dispatch.reference.source !== entry.dispatch.source && <code>{entry.dispatch.reference.source}</code>}
+      </>}
       <p>{entry.dispatch.projectionId ? API_PAGE.projection : API_PAGE.effect} <code>{entry.dispatch.projectionId ?? entry.dispatch.effectTarget}</code></p>
       {entry.dispatch.source && <code>{entry.dispatch.source}</code>}
     </div>}

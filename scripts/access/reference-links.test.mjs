@@ -1,3 +1,4 @@
+import { createAccessModel } from '../../__capabilities/iam/server/public.mjs';
 import { readFileSync } from 'node:fs';
 import yaml from 'js-yaml';
 import { expect, it } from 'vitest';
@@ -59,4 +60,32 @@ it('keeps documentation, explicit refusal and mismatched destinations separate',
   expect(run().issues[0].code).toBe('rationale');
   paths['/api/v1/old'] = paths['/api/v1/sample'];
   expect(run().issues.map(issue => issue.code)).toContain('duplicate-publication');
+});
+
+it('blocks a new CLI selector until its arguments, result and errors are documented', () => {
+  const { operation, run, paths } = fixture();
+  delete paths['/api/v1/sample'];
+  Object.assign(operation, { channel: 'cli', operation: 'dscli concierge satellites',
+    registeredDispatch: { workloadAuthority: 'delegated-cli', projectionId: 'sample.result',
+      source: 'tools/cli/commands/concierge.mjs' } });
+  expect(run()).toMatchObject({ complete: true, rows: [{ dispatch: { reference: {
+    input: 'No arguments', output: '{satellites[], count}', errors: 'config_error',
+  } } }] });
+  operation.operation = 'dscli concierge unknown';
+  expect(run().issues).toContainEqual({ id: 'sample', code: 'dispatch-reference' });
+});
+
+it('publishes selectors for standalone Explorer links and distinct socket and job interfaces', () => {
+  const model = createAccessModel({ manifests: readContractManifests(['__capabilities/device-dispatch', '__backend']) });
+  const read = model.operation('nfc.household~read');
+  expect(read).toMatchObject({ variant: 'read', selector: { in: 'body', name: 'op', value: 'read' } });
+  const plain = model.operationTree({ channel: 'http', rows: true }).items.find(row => row.variant === '');
+  expect(model.operation(plain.id).variant).toBe('');
+  const job = model.operation('job.fitness.recap-sweep').dispatch.reference;
+  expect(job.input).toContain('fitness:recap-sweep');
+  expect(job.output).toContain('principalId');
+  expect(job.errors).toContain('Job scope unavailable');
+  const socket = model.operation('socket.publish.media.command').dispatch.reference;
+  expect(socket.input).toContain('contentId');
+  expect(socket.output).toContain('no direct reply');
 });

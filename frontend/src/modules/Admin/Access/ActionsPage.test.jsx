@@ -1352,11 +1352,13 @@ it.each([['ws', 'live'], ['cli', 'command'], ['job', 'job']])(
   'shows the %s dispatch reference under the permission', async (channel, type) => {
     const entry = fixture.entries.find(row => row.channel === channel);
     Object.assign(entry, { owner: 'fixture', surfaceId: 'sample', installed: 'when-configured',
-      dispatch: { authority: 'sample-auth', effectTarget: 'sample-target' } });
+      dispatch: { authority: 'sample-auth', effectTarget: 'sample-target',
+        reference: { source: 'example.mjs', input: 'sample-input', output: 'sample-output', errors: 'sample-error' } } });
     await open({ mode: 'apis', type, operation: entry.id });
     const detail = within(screen.getByRole('article'));
     expect(detail.getByText('sample-auth')).toBeVisible();
     expect(detail.getByText('sample-target')).toBeVisible();
+    for (const field of Object.values(entry.dispatch.reference)) expect(detail.getByText(field)).toBeVisible();
     expect(detail.getByText(/Only when configured/)).toBeVisible();
     expect(detail.queryByRole('link', { name: /Explorer/ })).toBeNull();
   });

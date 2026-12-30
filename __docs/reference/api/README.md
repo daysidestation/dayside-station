@@ -49,7 +49,7 @@ The [backend manifest](../../../__backend/api.contract.yml) registers `fitness:r
 
 ### Other channels
 
-In Actions, choose APIs and the channel to see the literal selector, authority, source where available and returned projection or effect target. Use the permission link for proof and scope. Document the specific payload, result and failure in the owner's tests alongside this dispatch information.
+In Actions, choose APIs and the channel to see the literal selector, authority, source where available and returned projection or effect target. Use the permission link for proof and scope. Maintain the [dispatch reference](../../../__capabilities/iam/server/application/dispatchReference.mjs) with each command or protocol change. Use a shared description only when the handler, inputs, outputs and failures agree. The link report checks for input, output, errors and a source file. Exercise those fields in the owner's tests.
 
 | Channel | Input and output under enforcement | Failure to exercise |
 | --- | --- | --- |

@@ -1,7 +1,7 @@
 // Exercise the same Admin read model, link selection and example loader as the UI.
 // This union check never grants access or asserts visibility for a specific viewer.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { createAccessModel } from '../../__capabilities/iam/server/public.mjs';
@@ -81,6 +81,11 @@ export function referenceLinks(inventory, compiled, manifests) {
         || !(dispatch.projectionId || dispatch.effectTarget)
         || dispatch.projectionId !== op.registeredDispatch.projectionId
         || dispatch.effectTarget !== op.registeredDispatch.effectTarget)) fail('dispatch');
+    if (['ws', 'job', 'cli'].includes(channel)) {
+      const reference = dispatch?.reference;
+      if (['input', 'output', 'errors', 'source'].some(field => !reference?.[field]?.trim())
+          || !existsSync(reference.source)) fail('dispatch-reference');
+    }
     const type = API_TYPES.find(row => row.channel === channel)?.type;
     const adminUrl = mapTo({ mode: channel === 'spa' ? 'pages' : 'apis', type, operation: id });
     const route = readMapLocation(new URL(adminUrl, 'https://fixture.invalid'));
