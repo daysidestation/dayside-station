@@ -251,7 +251,8 @@ function meetingHandler(meetings) {
         || Object.keys(body).length !== 2 || typeof body.url !== 'string' || typeof body.dispatchId !== 'string'
         || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(body.dispatchId)
         || Buffer.byteLength(JSON.stringify(body)) > 4096)) return invalidMeeting(res);
-    if (!meetings) return res.status(503).json({ status: 'unavailable' });
+    // No device here has Zoom, which is no fault.
+    if (!meetings) return req.method === 'POST' ? res.status(503).json({ status: 'unavailable' }) : res.status(422).json({ status: 'unsupported' });
     const authorize = () => access.authorize(meetings.phone);
     try {
       if (!await authorize()) return res.status(403).json({ status: 'forbidden' });
@@ -345,25 +346,32 @@ export function createDeviceRouter({ meetings, activityService, logger = console
       let principal = await req.activityAccess(id);
       if (!principal?.canView) return res.sendStatus(req.activityAccess.refusal?.(id) ?? 403);
       if (!id) {
-        const devices = [];
+        // A device this viewer may not see, or that cannot be told of now, is left out and counted.
+        let devices = [];
+        let withheld = 0;
         for (const deviceId of activityService.knownDeviceIds()) {
+          // An old name: the device answers under its own.
+          if (canonical(deviceId) !== deviceId) continue;
           const reader = await req.activityAccess(deviceId);
-          if (!reader?.canView) continue;
-          if (canonical(deviceId) !== deviceId) return res.sendStatus(403);
+          if (!reader?.canView) { withheld += 1; continue; }
           if (reader.policyRevision !== principal.policyRevision) return res.sendStatus(403);
           const page = activityService.summary(deviceId,reader);
-          if (typeof page.status === 'number') return res.sendStatus(page.status);
+          if (typeof page.status === 'number') { withheld += 1; continue; }
           devices.push(page);
         }
-        // Discard partial results if a previously authorized device has
-        // been revoked or any decision belongs to another policy revision.
-        for (const {deviceId} of devices) {
-          const fresh = await req.activityAccess(deviceId);
-          if (!fresh?.canView || fresh.policyRevision !== principal.policyRevision) return res.sendStatus(403);
+        // A device revoked while this was read is left out too. Discard the
+        // whole if any decision belongs to another policy revision.
+        const allowed = [];
+        for (const page of devices) {
+          const fresh = await req.activityAccess(page.deviceId);
+          if (!fresh?.canView) { withheld += 1; continue; }
+          if (fresh.policyRevision !== principal.policyRevision) return res.sendStatus(403);
+          allowed.push(page);
         }
+        devices = allowed;
         const fleet = await req.activityAccess();
         if (!fleet?.canView || fleet.policyRevision !== principal.policyRevision) return res.sendStatus(403);
-        return res.json({devices});
+        return res.json({devices,withheld});
       }
       if (since !== undefined && activityService.revision(id) === Number(since)) {
         await new Promise(resolve => {

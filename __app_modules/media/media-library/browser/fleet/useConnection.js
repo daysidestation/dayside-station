@@ -26,6 +26,16 @@ export function afterSeen(run, ms) {
   return cancel;
 }
 
+/** Runs `run` once, when somebody comes back to the page after `ms` have passed. Returns what calls it off. */
+export function onReturn(run, ms) {
+  const from = Date.now() + ms;
+  const back = () => { if (!document.hidden && Date.now() >= from) { cancel(); run(); } };
+  const cancel = () => { window.removeEventListener('focus', back); document.removeEventListener('visibilitychange', back); };
+  window.addEventListener('focus', back);
+  document.addEventListener('visibilitychange', back);
+  return cancel;
+}
+
 /**
  * 'connecting' until the first open; 'connected'; 'lost' once there has been
  * no link for the grace time, after a drop as at the start. A shorter gap

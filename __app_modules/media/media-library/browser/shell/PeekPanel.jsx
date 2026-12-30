@@ -4,7 +4,7 @@ import { QualityMenuItem } from "../quality/PlaybackQualityButtons.jsx";
 // this panel draws the screen's intents (peek/intent.js) over its reported
 // state: play/pause and the item asked for (Next, Previous, a jump) show at
 // once, rather than a second set of transport controls.
-import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Button, Title, Text, Menu } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { PlayedEarlier } from "../household/PlayedEarlier.jsx";
@@ -60,17 +60,24 @@ import { zoomAvailability } from '../meetings/zoomApi.js';
 import { readableTitle } from '../household/householdModel.js';
 
 function PeekZoom({ deviceId, name }) {
-  const [available, setAvailable] = useState(false);
+  const [answer, setAnswer] = useState(null);
+  const [attempt, ask] = useReducer((n) => n + 1, 0);
   const [opened, setOpened] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     zoomAvailability(deviceId, { signal: controller.signal }).then(result => {
-      if (!controller.signal.aborted) setAvailable(result.available);
+      if (!controller.signal.aborted) setAnswer(result);
     });
     return () => controller.abort();
-  }, [deviceId]);
+  }, [deviceId, attempt]);
 
-  if (!available) return null;
+  // Only a device without Zoom has no button. One this person may not use, or whose answer was lost, says so.
+  if (!answer || (!answer.available && !answer.reason)) return null;
+  if (answer.reason === 'failed') return <Button variant="light" title={`Couldn’t check Zoom on ${name}`} onClick={ask}>Check Zoom again</Button>;
+  if (answer.reason) {
+    const words = answer.reason === 'signed-out' ? `Sign in to join Zoom on ${name}` : `You can’t join Zoom on ${name} from here`;
+    return <p className="peek-zoom-refused" role="note">{words}</p>;
+  }
   return (
     <>
       <Button variant="light" onClick={() => setOpened(true)}>Join Zoom</Button>

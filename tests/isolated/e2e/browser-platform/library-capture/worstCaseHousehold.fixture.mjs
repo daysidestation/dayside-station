@@ -247,7 +247,12 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
   ] }];
   if (path === 'media/screens') return ['screens', { screens: screensIn({ longNames, everyDevice }).map(({ id, name, room }) => ({ id: id.includes(':') ? id : `fleet:${id}`, name, room })) }];
   if (path === 'device/config') return ['devices', { devices: Object.fromEntries(screensIn({ longNames, everyDevice }).filter(({ type }) => type !== 'browser').map(({ id, name, type }) => [id, { name, type, fleet: true, content_control: { provider: 'dayside-android' } }])) }];
-  if (path === 'device/activities') return ['devices', { devices: [] }];
+  // Every configured screen's summary in one answer; its rows are read from the screen.
+  if (path === 'device/activities') {
+    if (!signedIn) return ['activity', null, 401];
+    const ids = screensIn({ longNames, everyDevice }).filter(({ type }) => type !== 'browser').map(({ id }) => id);
+    return ['activity', { withheld: 0, devices: ids.map((id) => activityAnswer(id, new URLSearchParams(), { signedIn, playing, inUse, longNames, states })[1]) }];
+  }
   if (path === 'media/suggestions') return ['suggestions', { generatedAt: '2026-01-01T00:00:00.000Z', degraded: false, unresolved: 0, rows: [
     { id: 'carry-on', title: 'Carry on', items: NAMED.map(suggestion) },
     // The section with one item.

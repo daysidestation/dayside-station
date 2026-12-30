@@ -535,6 +535,20 @@ vi.mock('../meetings/zoomApi.js', () => ({
 import { zoomAvailability, joinZoom } from '../meetings/zoomApi.js';
 
 describe('Peek Zoom destination', () => {
+  it.each([['signed-out', /Sign in to join Zoom/], ['not-permitted', /You can’t join Zoom/]])('says why there is no Zoom button: %s', async (reason, words) => {
+    zoomAvailability.mockResolvedValueOnce({ available: false, reason });
+    render(<PeekTestProviders deviceId="livingroom-tv" />);
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Zoom/ })).toBeNull();
+  });
+
+  it('offers a lost answer again', async () => {
+    zoomAvailability.mockResolvedValueOnce({ available: false, reason: 'failed' }).mockResolvedValueOnce({ available: true, wakeable: false });
+    render(<PeekTestProviders deviceId="livingroom-tv" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Check Zoom again' }));
+    expect(await screen.findByRole('button', { name: 'Join Zoom' })).toBeInTheDocument();
+  });
+
   const link = 'https://zoom.us/j/123456789?pwd=synthetic';
   async function openInvite() {
     localStorage.setItem('media-app.cast-target', JSON.stringify({

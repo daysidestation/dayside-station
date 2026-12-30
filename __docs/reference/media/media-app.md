@@ -842,6 +842,16 @@ Devices answers two questions: what is playing, and where something could play
   is on is not known, with a hollow, dashed mark. While the first link is being made there is no
   warning: `connection` is `connecting`, `connected` or `lost`. The warning
   stands first on the page, above everything else.
+- **Signed out**, away from home or where signing in is required, the page says
+  "Sign in to see everything your devices are doing." with **Sign in**, and the
+  devices stay listed with what they say themselves. One refused read ends all of
+  them; nothing asks again on a timer. They are asked again after a sign-in, a
+  reconnect, a tap on Retry, or on coming back to the page after a minute. A device
+  whose activities this person may not read is listed without them; that says
+  nothing about controlling it, which the station decides. At home nobody has to
+  sign in for this. Zoom on a device's page says in the same way whether it needs a
+  sign-in, is not open to this person or could not be read, with **Check Zoom
+  again**; a station without Zoom shows nothing.
 - **With no answer at all** (the link never opened) the page says "Not known yet
   what is on." and a device says "Not known", not "Not reporting": nobody has asked
   it (`statesKnown`).
@@ -2077,7 +2087,7 @@ the work in the legend.
 | Search results (desktop) | ok | ok | ok | ok | ok | ok | ok | D2 | E4 |
 | Search sheet (phone) | ok | ok | ok | ok | ok | ok | ok | D2 | E4 |
 | History | ok | ok | ok | C2 | ok | C3 | ok | D2 | E4 |
-| Devices list | ok | ok | ok | ok | ok | ok | D3 | D2 | E1 |
+| Devices list | ok | ok | ok | ok | ok | ok | D3 | D2 | ok |
 | Plays-on list | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
 | Play-on picker | n/a | B1 | ok | ok | B1 | ok | ok | ok | E4 |
 | Remote · queue | n/a | ok | ok | ok | ok | n/a | ok | ok | E4 |
@@ -2113,7 +2123,6 @@ name does not already say it, by whole words ("Office TV" in Office is just
 | C3 | The verb and the progress unit come from the kind of item (play, listen, read, view). |
 | D2 | A target that cannot take the item, or no longer exists, is never offered or used without saying so. |
 | D3 | Row actions are reachable by touch, keyboard and D-pad, never by hover alone. |
-| E1 | Devices when signed out or not permitted: one request, a visible state, no retries on a timer. |
 | E4 | Content surfaces, pickers, the Remote and Screens tell "signed out" and "not permitted" from "failed", and say what a child sees. (New: no earlier piece of work covers the viewer outside Devices.) |
 | H3 | Accessibility and physical touchpoints pass (D-pad, keypad, hardware volume, reader settings). |
 
@@ -2262,7 +2271,7 @@ Paths are under `B/` unless they start elsewhere.
 - Kind: the step buttons follow what is on, a player or a document (`STEP_BUTTONS`, `fleet/DeviceCards.jsx`).
 - Input: a device's magnifier is always shown, a full touch target (`fleet/FindButton.jsx`).
 - Target ability: the search it opens leaves out what that device can't take (`search/pickFor.js`).
-- Viewer, E1: the signed-out set exists in the context and this page never reads it (`fleet/FleetProvider.jsx:254`).
+- Viewer: signed out, one callout offers Sign in and the rows stay; a device whose activities this person may not read is listed without them (`activityAccess`, `fleet/FleetProvider.jsx`).
 
 **Plays-on list** (`search/DestinationList.jsx`)
 - Art shape: rows are screens, with icons.

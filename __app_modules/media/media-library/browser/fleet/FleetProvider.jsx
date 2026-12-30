@@ -14,7 +14,7 @@ import { useDeviceTopics } from "../net/useDeviceTopics.js";
 import { screenIdFor, deviceIdForScreen } from "../house/houseApi.js";
 import { useDevices } from "./useDevices.js";
 import { RECONNECTING_GRACE_MS } from "../shell/ReconnectingNote.jsx";
-import { afterSeen, useConnection, useFirstAnswers, useOverdue } from "./useConnection.js";
+import { afterSeen, onReturn, useConnection, useFirstAnswers, useOverdue } from "./useConnection.js";
 import { useAppScreens } from "./useAppScreens.js";
 import { markAppScreens } from "./appScreens.js";
 import { createFleetStore } from "./fleetStore.js";
@@ -22,6 +22,7 @@ import { documentOf } from "./openDocument.js";
 import mediaLog from "../logging/mediaLog.js";
 import { useClientIdentity } from "../identity/useClientIdentity.js";
 import { TIMING } from "../constants.js";
+import { getDeviceId } from '../../../../../frontend/src/lib/deviceIdentity.js';
 import { UNNAMED_BROWSER } from "./deviceDisplay.js";
 import { canonicalFleetEntries, canonicalFleetId, sortFleetDevices } from "./browserLiveness.js";
 import { useScreenRegistry, mergeRegistryNames, registryLagsLiveNames } from "../house/useScreenRegistry.js";
@@ -272,11 +273,27 @@ export function FleetProvider({ children }) {
 
 export default FleetProvider;
 
+/** While nobody is signed in the page does not ask by itself: it asks again when somebody comes back to it after this. */
+const SIGNED_OUT_REST_MS = 60_000;
+/** How long the reads of the single screens wait for the one that covers them all. */
+const SUMMARIES_WAIT_MS = 2_000;
+
+/** A household screen proves itself and has nobody to sign in: it goes on asking, a person's page waits for the sign-in. */
+const isStation = () => getDeviceId().startsWith('fleet:');
+
+/** What every screen this viewer may see has on now, in one read. */
+async function readSummaries(signal) {
+  const response = await daysideApiResponse('/api/v1/device/activities?version=1', { signal, withContentType: false });
+  if (!response.ok) throw Object.assign(new Error('Activity read failed'), { status: response.status });
+  const { devices } = await response.json();
+  return Array.isArray(devices) ? devices.map(readSnapshot) : [];
+}
+
 // Fetch every page before validation so parent references and the primary
 // survive page boundaries. Never keep a partial or previously authorized set.
-async function readActivities(deviceId, since, signal) {
+async function readActivities(deviceId, since, signal, known) {
   const reader = deviceActivityReader(deviceId, { signal });
-  const { revision } = await reader.summary(since);
+  const revision = known ?? (await reader.summary(since)).revision;
   const { rows: activities, last: page } = await reader.rows('detail', revision);
   const snapshot = readSnapshot({ ...page, activities });
   if (Number.isSafeInteger(page.lastContactAt)) snapshot.lastContactAt = page.lastContactAt;
@@ -285,7 +302,7 @@ async function readActivities(deviceId, since, signal) {
 
 // The server holds a read open only for a few seconds, so one that hangs has failed: it must not keep its place among
 // the open reads, or keep what was read before it from being marked as old.
-function readInTime(deviceId, since, signal) {
+function readInTime(deviceId, since, signal, known) {
   const own = new AbortController();
   let stop;
   const ended = new Promise((_, reject) => {
@@ -293,7 +310,7 @@ function readInTime(deviceId, since, signal) {
   });
   const timer = setTimeout(stop, TIMING.ACTIVITY_READ_TIMEOUT_MS);
   signal.addEventListener('abort', stop, { once: true });
-  return Promise.race([readActivities(deviceId, since, own.signal), ended]).finally(() => {
+  return Promise.race([readActivities(deviceId, since, own.signal, known), ended]).finally(() => {
     clearTimeout(timer);
     signal.removeEventListener('abort', stop);
   });
@@ -307,19 +324,24 @@ export function useActivityDirectory(enabled) {
     if (!enabled) { setDevices([]); return; }
     const controller = new AbortController();
     let timer;
+    let offReturn;
     async function refresh() {
       let rows = [];
+      let nobody = false;
       try {
-        const response = await daysideApiResponse('/api/v1/device/activities?version=1',
-          {signal:controller.signal,withContentType:false});
-        if (response.ok) rows = (await response.json()).devices.map(page=>({id:readSnapshot(page).deviceId}));
-      } catch { /* A previous viewer's directory must not survive a failed refresh. */ }
+        rows = (await readSummaries(controller.signal)).map(({deviceId})=>({id:deviceId}));
+      } catch (error) {
+        // A previous viewer's directory must not survive a failed refresh.
+        nobody = error.status === 401;
+      }
       if (controller.signal.aborted) return;
       setDevices(rows);
-      timer=setTimeout(refresh,rows.length ? 15000 : 30000);
+      if (nobody && !isStation()) offReturn = onReturn(refresh,SIGNED_OUT_REST_MS);
+      else timer=setTimeout(refresh,rows.length ? 15000 : 30000);
     }
     void refresh();
-    return ()=>{ controller.abort(); clearTimeout(timer); };
+    const offToken = subscribeToken(()=>{ clearTimeout(timer); offReturn?.(); void refresh(); });
+    return ()=>{ controller.abort(); clearTimeout(timer); offReturn?.(); offToken(); };
   },[enabled]);
   return enabled ? devices : [];
 }
@@ -330,9 +352,10 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
   // an alias does not change the viewer's access. Signing in or pairing can.
   const [session, changeSession] = useReducer(n => n + 1, 0);
   useEffect(() => subscribeToken(changeSession), []);
-  const viewer = useMemo(() => ({ denied: new Set(), signedOut: new Set(), read: new Set(), readAt: new Map(), empty: new Map() }), [clientId, session]);
+  const viewer = useMemo(() => ({ denied: new Set(), access: 'unknown', outAt: 0, read: new Set(), readAt: new Map(), empty: new Map() }), [clientId, session]);
   const [frames, setFrames] = useState(null);
   useEffect(() => () => store?.forgetDocuments(), [viewer, store]);
+  const wasLost = useRef(false);
   const accessListener = useRef(onAccess);
   const readListener = useRef(onRead);
   useEffect(() => { accessListener.current = onAccess; readListener.current = onRead; }, [onAccess, onRead]);
@@ -342,7 +365,8 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
     const timers = new Map();
     // Devices whose last answer still stands though a read of it was lost: id -> what calls the end of the grace off.
     const standing = new Map();
-    const { denied, signedOut } = viewer;
+    const { denied } = viewer;
+    let offReturn;
     // What this viewer last read stands until it is read again; while the house is out of touch it is marked as old.
     setFrames(previous => {
       if (previous?.viewer !== viewer) return { viewer, activities: viewer.empty };
@@ -351,9 +375,40 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
     });
     readListener.current?.(new Set(viewer.read));
     function publishAccess() {
-      accessListener.current?.({ denied: new Set(denied), signedOut: new Set(signedOut), retry });
+      accessListener.current?.({ state: viewer.access, denied: new Set(denied), retry });
     }
+    /** 'unknown' until the first answer, then 'signed-in' or 'signed-out': one state for the page, set by any read. */
+    function setAccess(access) {
+      if (viewer.access === access) return;
+      viewer.access = access;
+      publishAccess();
+    }
+    // Nobody is signed in here, which no other screen's read would answer differently: they all end. They start again
+    // with a sign-in (`session`), a new connection, a tap, or somebody coming back to the page.
+    function signedOut() {
+      viewer.outAt = Date.now();
+      pending.length = 0;
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+      for (const callOff of standing.values()) callOff();
+      standing.clear();
+      fresh.clear();
+      for (const id of ids) { store?.receiveDocument(id, undefined); viewer.read.add(id); }
+      setFrames({ viewer, activities: viewer.empty });
+      readListener.current?.(new Set(viewer.read));
+      setAccess('signed-out');
+      rest();
+    }
+    function rest() {
+      offReturn?.();
+      if (isStation()) {
+        const timer = setTimeout(start, SIGNED_OUT_REST_MS);
+        offReturn = () => clearTimeout(timer);
+      } else offReturn = onReturn(start, Math.max(0, viewer.outAt + SIGNED_OUT_REST_MS - Date.now()));
+    }
+    /** `retry(id)` asks again for a refused screen; `retry()` for all of them while nobody was signed in. */
     function retry(id) {
+      if (id === undefined && viewer.access === 'signed-out' && !controller.signal.aborted) { offReturn?.(); void start(); return; }
       if (controller.signal.aborted || !ids.includes(id) || !denied.delete(id)) return;
       publishAccess();
       subscribe(id);
@@ -361,18 +416,18 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
     // Limit open long polls so media and transport can use the same HTTP origin.
     const pending = [];
     let running = 0;
-    function subscribe(id, revision) {
+    function subscribe(id, revision, known) {
       // An open remote does not wait behind the other screens' reads.
-      if (store?.isWatched(id)) { void poll(id, revision); return; }
-      pending.push({ id, revision });
+      if (store?.isWatched(id)) { void poll(id, revision, known); return; }
+      pending.push({ id, revision, known });
       if (running >= 3) return;
       resume();
     }
     function resume() {
       if (controller.signal.aborted || !pending.length) return;
-      const { id, revision } = pending.shift();
+      const { id, revision, known } = pending.shift();
       running++;
-      poll(id, revision).finally(() => {
+      poll(id, revision, known).finally(() => {
         running--;
         resume();
       });
@@ -382,7 +437,7 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
       const last = previous.activities.get(id);
       return last ? { viewer, activities: new Map(previous.activities).set(id, { ...last, stale: true }) } : previous;
     });
-    async function poll(id, since) {
+    async function poll(id, since, known) {
       let frame;
       let delay = 100;
       let raced = false;
@@ -390,7 +445,7 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
       let nobody = false;
       let hung = false;
       try {
-        frame = await readInTime(id, since, controller.signal);
+        frame = await readInTime(id, since, controller.signal, known);
       } catch (error) {
         // Retry a racing revision from summary. Back off on legacy servers.
         raced = error.status === 409;
@@ -401,13 +456,12 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
         else if (!raced) delay = refused ? 60000 : 5000;
       }
       if (controller.signal.aborted) return;
+      if (nobody) { if (viewer.access !== 'signed-out') signedOut(); return; }
+      // Asked before another read found nobody signed in.
+      if (viewer.access === 'signed-out') return;
+      if (frame) setAccess('signed-in');
       // The screen moved on between the two reads: what was read before stands until the next one.
       if (raced) { timers.set(id, setTimeout(() => subscribe(id), delay)); return; }
-      // 401: nobody is signed in here. Signing in starts these reads again (`session`).
-      if (nobody !== signedOut.has(id) && (nobody || frame || refused)) {
-        if (nobody) signedOut.add(id); else signedOut.delete(id);
-        publishAccess();
-      }
       if (frame || refused) store?.receiveDocument(id, frame ? documentOf(frame) : undefined);
       else store?.loseDocument(id);
       if (frame) viewer.readAt.set(id, Date.now());
@@ -447,12 +501,50 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
     }
     const offWatch = store?.onWatch((id) => {
       const at = pending.findIndex((row) => row.id === id);
-      if (at >= 0) subscribe(id, pending.splice(at, 1)[0].revision);
+      if (at < 0) return;
+      const [row] = pending.splice(at, 1);
+      subscribe(id, row.revision, row.known);
     });
     publishAccess();
-    for (const id of ids) if (!denied.has(id)) subscribe(id);
+    let starting = false;
+    /** One read for all screens says who is signed in and what each has on; then each is followed by itself. */
+    async function start() {
+      const wanted = () => ids.filter((id) => !denied.has(id));
+      if (starting || controller.signal.aborted) return;
+      let known = new Map();
+      if (wanted().length > 1) {
+        starting = true;
+        const own = new AbortController();
+        const stop = () => own.abort();
+        const timer = setTimeout(stop, SUMMARIES_WAIT_MS);
+        controller.signal.addEventListener('abort', stop, { once: true });
+        const ended = new Promise((_, reject) => { own.signal.addEventListener('abort', () => reject(new Error('The summaries took too long')), { once: true }); });
+        try {
+          known = new Map((await Promise.race([readSummaries(own.signal), ended])).map((page) => [page.deviceId, page.revision]));
+        } catch (error) {
+          if (!controller.signal.aborted && error.status === 401) { starting = false; signedOut(); return; }
+          // A server without this read, or a refusal of the whole list: each screen is asked for by itself.
+        } finally {
+          clearTimeout(timer);
+          controller.signal.removeEventListener('abort', stop);
+          starting = false;
+        }
+        if (controller.signal.aborted) return;
+        if (known.size) setAccess('signed-in');
+      }
+      if (viewer.access === 'signed-out') viewer.access = 'unknown';
+      for (const id of wanted()) subscribe(id, undefined, known.get(id));
+    }
+    // Rows that come and go do not ask again for somebody who is not there.
+    if (viewer.access === 'signed-out' && !wasLost.current) {
+      for (const id of ids) viewer.read.add(id);
+      readListener.current?.(new Set(viewer.read));
+      rest();
+    } else void start();
+    wasLost.current = !connected;
     return () => {
       controller.abort();
+      offReturn?.();
       offWatch?.();
       for (const timer of timers.values()) clearTimeout(timer);
       for (const callOff of standing.values()) callOff();

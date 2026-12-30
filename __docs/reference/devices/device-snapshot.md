@@ -74,7 +74,7 @@ A browser screen sends a change half a second after it happens, together with an
 
 | Path | Result and UTF-8 JSON budget |
 | --- | --- |
-| `/activities?version=1` | Object with `devices` array of permitted summaries known to Station. No polling cursor or configured-roster guarantee. |
+| `/activities?version=1` | Object with a `devices` array of the summaries this caller may see, one per device, and `withheld`: how many were left out. No polling cursor or configured-roster guarantee. |
 | `/:deviceId/activities?version=1` | Summary, 8 KiB per device. Append `&since=N` to wait up to five seconds if unchanged. Even a timeout can return the same revision. |
 | Same path plus `&view=detail&revision=N` | Visible activities, primary first, 32 KiB per page. |
 | Same path plus `&view=extended&revision=N` | Visible queue `items` in place of `activities`, 128 KiB per page. Each item includes its `activityId`. |

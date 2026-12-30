@@ -43,6 +43,19 @@ it('stops waiting after wake and launch time out, without a retry', async () => 
 it('discards server details from a refusal and hides unauthorized targets', async () => {
   daysideApiResponse.mockResolvedValueOnce(Response.json({ available: true }, { status: 403 }))
     .mockResolvedValueOnce(Response.json({ status: 'busy', detail: url }, { status: 409 }));
-  expect(await zoomAvailability('tv')).toEqual({ available: false });
+  expect(await zoomAvailability('tv')).toEqual({ available: false, reason: 'not-permitted' });
   expect(await joinZoom('tv', { url, dispatchId })).toEqual({ status: 'busy' });
+});
+
+it.each([[422, undefined], [404, undefined], [401, 'signed-out'], [403, 'not-permitted'], [503, 'failed']])('tells a device without Zoom from a refusal and a failure: %s', async (status, reason) => {
+  daysideApiResponse.mockResolvedValueOnce(Response.json({ status: 'x' }, { status }));
+  expect(await zoomAvailability('tv')).toEqual({ available: false, ...(reason && { reason }) });
+});
+
+it('asks nothing for what is no household device, and says a lost connection is a failure', async () => {
+  daysideApiResponse.mockClear();
+  expect(await zoomAvailability('browser:one')).toEqual({ available: false });
+  expect(daysideApiResponse).not.toHaveBeenCalled();
+  daysideApiResponse.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  expect(await zoomAvailability('tv')).toEqual({ available: false, reason: 'failed' });
 });

@@ -3,8 +3,10 @@ import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 const failures = new Set(['invalid', 'forbidden', 'busy', 'conflict', 'not_installed', 'not_allowed', 'refused', 'unavailable', 'unsupported']);
 const directFetch = (url, options) => fetch(url, { ...options, redirect: 'error', cache: 'no-store' });
 
+const takesZoom = (deviceId) => typeof deviceId === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(deviceId);
+
 async function request(deviceId, signal, data) {
-  if (typeof deviceId !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(deviceId)) return null;
+  if (!takesZoom(deviceId)) return null;
   const abort = new AbortController();
   const cancel = () => abort.abort();
   if (signal?.aborted) return null;
@@ -16,7 +18,7 @@ async function request(deviceId, signal, data) {
       signal: abort.signal, method: data ? 'POST' : 'GET', data,
     }, directFetch);
     const body = await response.json();
-    return abort.signal.aborted ? null : { ok: response.ok, body };
+    return abort.signal.aborted ? null : { ok: response.ok, status: response.status, body };
   } catch {
     return null;
   } finally {
@@ -25,11 +27,16 @@ async function request(deviceId, signal, data) {
   }
 }
 
+/**
+ * Whether Zoom can be opened on a device: `available`, and where that is false `reason`:
+ * 'signed-out', 'not-permitted' or 'failed'. No reason: the device has no Zoom.
+ */
 export async function zoomAvailability(deviceId, { signal } = {}) {
+  if (!takesZoom(deviceId)) return { available: false };
   const result = await request(deviceId, signal);
-  return result?.ok && result.body?.available === true
-    ? { available: true, wakeable: result.body.wakeable === true }
-    : { available: false };
+  if (result?.ok) return result.body?.available === true ? { available: true, wakeable: result.body.wakeable === true } : { available: false };
+  if ([404, 422].includes(result?.status)) return { available: false };
+  return { available: false, reason: { 401: 'signed-out', 403: 'not-permitted' }[result?.status] ?? 'failed' };
 }
 
 export async function joinZoom(deviceId, { url, dispatchId, signal }) {
