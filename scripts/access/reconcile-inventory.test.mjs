@@ -128,3 +128,21 @@ it('requires the catalog route only when contracts are enabled', () => {
   input.captures.disabled.mounted.push(route);
   expect(reconcile(input).differences).toContainEqual(expect.objectContaining({ cause: 'unexpected-catalog-mount' }));
 });
+
+it.each(['POST /relative', 'POST /fixture'])('distinguishes a legacy registration at %s from an explicit parent mount', operation => {
+  const input = fixture();
+  const { disabled } = input.captures;
+  const parent = { surfaceId: 'web', channel: 'http', operation, action: 'legacy', owner: '__backend' };
+  disabled.registrations.surfaces.push(parent);
+  const concrete = { ...parent, operation: 'POST /fixture' };
+  expect(reconcile(input).differences).toEqual([]);
+  const membership = () => withAssemblies([concrete], joinAssemblies(input.captures).assemblies)[0].assemblies;
+  expect(membership()).toEqual([]);
+  disabled.mounted.push(concrete);
+  expect(membership()).toEqual(['disabled']);
+  expect(reconcile(input).differences).toContainEqual(expect.objectContaining({
+    assembly: 'disabled', cause: 'undeclared-mount', operation: concrete.operation, variant: '',
+  }));
+  disabled.mounted[0].variants.push('');
+  expect(reconcile(input).differences).toContainEqual(expect.objectContaining({ assembly: 'disabled', cause: 'duplicate' }));
+});

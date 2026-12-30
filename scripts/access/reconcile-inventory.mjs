@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { operationKey } from '#composition/access/operationInventory.mjs';
 import { httpPath } from '#composition/access/contractCatalog.mjs';
-import { inventory } from './api-inventory.mjs';
+import { assemblyInventory } from './preflight/assemblies.mjs';
 import { contractTree, declarationsAt } from './contract-tree.mjs';
 import audit from './audit-owner-counts.json' with { type: 'json' };
 
@@ -89,7 +89,7 @@ export function reconcile({ revision, captures, manifests, previous, baseline = 
       for (const row of rows.values()) row.assemblies[name] = { installation: 'unknown' };
       continue;
     }
-    const survey = inventory(report);
+    const survey = assemblyInventory(report);
     const opaque = survey.issues.some(issue => issue.code === 'opaque');
     if (opaque) assemblies[name].status = 'unknown';
     for (const issue of survey.issues) {
