@@ -192,6 +192,13 @@ export function speakerRefusal(d) {
   return speakerRefusalText(error ?? d?.refusal) ?? speakerRefusalText(d?.refusal) ?? null;
 }
 
+/** What kept this device from it: words as they came, and for a code the words we have for it, else none. */
+export function wordsOfReason(reason) {
+  if (typeof reason !== 'string' || !reason) return null;
+  if (!/^[A-Z][A-Z0-9_]+$/.test(reason)) return reason;
+  return reason === 'EMPTY_COLLECTION' ? 'There is nothing in it to play.' : null;
+}
+
 export function failureReason(d, phase, kind) {
   if (d?.said) return d.said;
   if (phase === 'failed' || phase === 'not-sent') {

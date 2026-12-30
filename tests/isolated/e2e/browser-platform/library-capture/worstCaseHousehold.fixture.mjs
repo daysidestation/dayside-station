@@ -54,7 +54,7 @@ const PARTWAY_ON = { 0: 'den-tv', 3: 'playroom-tv' };
 const NAMED = CASES.filter((entry) => entry.title);
 const suggestion = (entry) => ({ ...withArt(entry), id: entry.contentId, kind: 'item' });
 const carried = (entry, index) => ({
-  ...entry, playhead: 600, percent: 20 + index * 10, finished: false, lastPlayed: hoursAgo(2 + index * 20), deviceId: 'fleet:den-tv',
+  ...entry, playhead: 600, percent: 20 + index * 10, finished: false, lastPlayed: hoursAgo(2 + index * 20), playedOn: { deviceId: `fleet:${PARTWAY_ON[index] ?? 'den-tv'}` },
   // The first two were stopped before their end, each on a device of its own; the rest are only next.
   ...(PARTWAY_ON[index] && { reason: 'unfinished', spots: [{ deviceId: `fleet:${PARTWAY_ON[index]}`, playhead: 600, duration: entry.duration ?? 1800, open: true, lastPlayed: hoursAgo(2 + index * 20) }] }),
 });

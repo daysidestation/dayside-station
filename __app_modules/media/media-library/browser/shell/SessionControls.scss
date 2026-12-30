@@ -109,9 +109,9 @@
 // The choices are words on one line; only the chosen one is filled.
 .queue-end-options.queue-end-segmented {
   display: inline-flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 0;
-  border-radius: 999px;
+  border-radius: 22px;
 }
 
 .queue-end-option__content {
@@ -189,7 +189,7 @@
       flex: 0 0 22px;
       text-align: right;
       color: var(--mantine-color-dark-2);
-      font-size: 12px;
+      font-size: 0.75rem;
       font-variant-numeric: tabular-nums;
     }
 
@@ -222,7 +222,7 @@
     .queue-item-length {
       flex-shrink: 0;
       color: var(--mantine-color-dark-1);
-      font-size: 12px;
+      font-size: 0.75rem;
       font-variant-numeric: tabular-nums;
     }
 

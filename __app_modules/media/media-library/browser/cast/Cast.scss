@@ -401,7 +401,7 @@
   background: var(--mantine-color-dark-6);
   border-top: 1px solid chalk(0.06);
   flex-shrink: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .cast-tray-row {
@@ -425,7 +425,7 @@
 
 .cast-tray-row--quiet {
   min-height: 32px;
-  font-size: 13px;
+  font-size: 0.8125rem;
 
   .cast-tray-primary { font-weight: 500; color: var(--mantine-color-dark-1); }
 }
@@ -475,7 +475,7 @@
 
 .cast-tray-secondary {
   color: var(--mantine-color-dark-2);
-  font-size: 12px;
+  font-size: 0.75rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -505,7 +505,7 @@
   border-radius: var(--mantine-radius-sm);
   color: var(--mantine-color-dark-0);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   padding: 6px 10px;
   cursor: pointer;
 

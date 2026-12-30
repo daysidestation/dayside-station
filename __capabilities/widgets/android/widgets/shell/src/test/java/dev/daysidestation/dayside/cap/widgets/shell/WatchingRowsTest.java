@@ -86,7 +86,7 @@ public class WatchingRowsTest {
     /** Carry-on's real row: playhead 463 of 857 seconds. A tap starts there, whatever the queue item carries. */
     @Test public void aTapStartsWhereCarryOnSaysItWasLeft() throws Exception {
         assertEquals(463_000, WatchingRows.resumeAtMs(new JSONObject().put("playhead", 463).put("duration", 857)));
-        assertEquals("an offer starts where home says", -1, WatchingRows.resumeAtMs(new JSONObject().put("upNext", true).put("playhead", 0)));
+        assertEquals("a next episode starts at its beginning, whatever old place home holds", 0, WatchingRows.resumeAtMs(new JSONObject().put("upNext", true).put("playhead", 0)));
         assertEquals("no place, no explicit start", -1, WatchingRows.resumeAtMs(new JSONObject()));
     }
 }

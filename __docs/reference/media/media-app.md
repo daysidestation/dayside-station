@@ -3790,6 +3790,9 @@ NF-A11Y, NF-DEV):
   line, the handle's controls stay on screen.
 - **Reduced motion.** Under `prefers-reduced-motion` the shell, menus, dialogs
   and the search dropdown stop animating (spinners keep turning).
+- **Large text.** Every text size of the Library is in `rem`, so all of it grows
+  with the reader's own setting (`browser/shared/readerSettings.test.js`).
+  Names on buttons take a second line before anything is cut.
 - **Contrast** of text and confirmations is at least 4.5:1; the aim line is
   14 px or more. The edge of every control you press or type in (search field,
   destination control, secondary and transport buttons, scope chips) is at
