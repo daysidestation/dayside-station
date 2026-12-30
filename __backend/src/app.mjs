@@ -2431,6 +2431,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const { householdMediaMemory, mediaHouse, occasions: mediaOccasions } = await createMediaApiRuntime({
     configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf: (id) => handlerCapabilities.of(id), leftAt: (id) => handlerCapabilities.leftAt(id), lastGameWordsOf: (id) => handlerCapabilities.lastGameWordsOf(id), playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService,
     mayArrange: mayUse({ runtime: scopedAuthRuntime, enforced: rollout.required }, { action: 'media.write', owner: 'media' }),
+    mayArrangeMine: mayUse({ runtime: scopedAuthRuntime, enforced: rollout.required }, { action: 'media.own.write' }),
+    personOf: req => launch.senderOf(req),
     // Occasions (job 3): one typed decision per candidate, nightly only.
     decisionGateway: scopedGateway(decisionGateway, { app: 'media', feature: 'occasions' }),
     // A series as an occasion list, named by the agenda's own content id.

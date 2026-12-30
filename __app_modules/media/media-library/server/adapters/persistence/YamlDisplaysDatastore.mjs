@@ -8,24 +8,32 @@
  *   household[-{id}]/media/displays-versions/        the file as it was before each of the last 50 changes
  *   household[-{id}]/media/displays-front/<id>.yml   what fills a display (DisplaysService),
  *     for the household: unfiltered, with the facts content limits read. Never sent as it is.
+ *
+ * `ownDisplaysDatastore`: the same three under users/<person>/apps/media/, for a person's own displays.
+ * There a method's first argument is the person, and a display holds its `lines` itself or names a query.
  */
 import path from 'path';
 import { amendYamlText, openYamlText, replaceYamlText } from '#system/utils/yamlAmend.mjs';
 import { readHouseholdYamlFile, writeHouseholdYamlFile } from './HouseholdYamlFile.mjs';
 
-const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/;
+const SAFE_ID = /^~?[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/;
 
 export class YamlDisplaysDatastore {
   #configService;
+  #folder;
 
-  /** @param {{configService: Object}} config - resolves household paths */
-  constructor({ configService } = {}) {
+  /**
+   * @param {{configService: Object, folder?: (place: string|undefined) => string}} config - `folder`: where the files of a
+   *   place are; the household's without it
+   */
+  constructor({ configService, folder = null } = {}) {
     if (!configService?.getHouseholdPath) throw new TypeError('YamlDisplaysDatastore requires configService');
     this.#configService = configService;
+    this.#folder = folder ?? ((householdId) => configService.getHouseholdPath('media', householdId));
   }
 
-  #path(householdId, ...rest) {
-    return path.join(this.#configService.getHouseholdPath('media', householdId), ...rest);
+  #path(place, ...rest) {
+    return path.join(this.#folder(place), ...rest);
   }
 
   /** The id is the file's name, so one that is no plain word is refused. */
@@ -96,6 +104,27 @@ export class YamlDisplaysDatastore {
   async saveShelf(householdId, id, shelf) {
     writeHouseholdYamlFile(this.#shelfPath(householdId, id), shelf);
   }
+}
+
+const PERSON = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
+
+/** The displays of single people. `uses(query)`: whether anybody's names this household query; when a file cannot be read, it may. */
+export function ownDisplaysDatastore({ configService }) {
+  const store = new YamlDisplaysDatastore({
+    configService,
+    folder: (person) => {
+      if (!PERSON.test(person ?? '')) throw new Error('This is nobody\'s name');
+      return path.join(configService.getUserDir(person), 'apps', 'media');
+    },
+  });
+  store.uses = (query) => [...(configService.getAllUserProfiles?.() ?? new Map()).keys()].some((person) => {
+    try {
+      return (store.open(person).file.displays ?? []).some((display) => display?.query === query);
+    } catch {
+      return true;
+    }
+  });
+  return store;
 }
 
 export default YamlDisplaysDatastore;

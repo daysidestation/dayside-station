@@ -18,8 +18,13 @@
  * whoever asked. Every answer is checked for its caller BEFORE it is arranged, counted
  * or cut into pages, and is not kept. The facts the check reads, and what went wrong,
  * stay here. A check that got no answer in time makes the answer `pending`, never empty.
+ *
+ * A person's own displays come from a file of theirs, behind the household's on a tab or on a
+ * tab of their own. `person` is who the caller proved to be; without one an answer is the
+ * household's alone. In here such a display carries its `person`, and all that is kept of it
+ * is kept under them. The log names neither them nor what is theirs.
  */
-import { arrangePage, noteOf, orderMark, pageOrder, pinsToDescribe, readableDisplays, shelfOrder, tabsUp, turnPeriod } from '../domain/displays.mjs';
+import { arrangePage, isOwn, noteOf, orderMark, pageOrder, pinsToDescribe, readableDisplays, shelfOrder, tabsUp, turnPeriod, withOwn } from '../domain/displays.mjs';
 
 const REBUILD_MS = 6 * 60 * 60 * 1000;
 const EMPTY_LINE_MS = 60 * 60 * 1000;
@@ -34,8 +39,12 @@ const PROBE = 24;
 const shown = ({ id, title, type, parentTitle, art }) => ({ id, title, type, parentTitle, art });
 const sameIds = (a, b) => a.length === b.length && a.every(({ id }, i) => id === b[i].id);
 
+/** What is kept of a display, and what runs for it, by whose it is. */
+const placeOf = (householdId, person) => (person ? `~${person}` : householdId ?? '');
+
 export class DisplaysService {
   #store;
+  #ownStore;
   #queries;
   #limits;
   #nowLocal;
@@ -61,19 +70,21 @@ export class DisplaysService {
   /**
    * @param {Object} deps
    * @param {{load: Function, loadShelf: Function, saveShelf: Function}} deps.store - YamlDisplaysDatastore
-   * @param {{titlesOf: Function, describe: Function, fillOf: Function}} deps.queries - the catalog's QueryTitlesService
+   * @param {{load: Function, loadShelf: Function, saveShelf: Function}} [deps.ownStore] - the same for a person's own
+   * @param {{titlesOf: Function, titlesIn: Function, describe: Function, fillOf: Function, fillOfLines: Function}} deps.queries - the catalog's QueryTitlesService
    * @param {{permitted: Function, limited: () => boolean, unrestricted: Function}} deps.callerContent - the catalog's createCallerContent
    * @param {() => string} deps.nowLocal - local `YYYY-MM-DD HH:mm:ss`
    * @param {() => number} [deps.clock]
    * @param {Object} [deps.logger]
    */
-  constructor({ store, queries, callerContent, nowLocal, clock = () => Date.now(), logger = console }) {
+  constructor({ store, ownStore = null, queries, callerContent, nowLocal, clock = () => Date.now(), logger = console }) {
     if (!store?.loadShelf) throw new TypeError('DisplaysService requires store');
     if (!queries?.titlesOf) throw new TypeError('DisplaysService requires queries');
     // Without it nobody's limits would hold, so there is no default.
     if (!callerContent?.permitted) throw new TypeError('DisplaysService requires callerContent');
     if (typeof nowLocal !== 'function') throw new TypeError('DisplaysService requires nowLocal');
     this.#store = store;
+    this.#ownStore = ownStore;
     this.#queries = queries;
     this.#limits = callerContent;
     this.#nowLocal = nowLocal;
@@ -85,17 +96,18 @@ export class DisplaysService {
    * One tab as this caller sees it. No `tab`, or one not up or with nothing for them: the first.
    * `pending`: something could not be checked for them yet, so ask again. What is known is
    * there; with nothing known, `tab` is null.
-   * @param {{householdId?: string, tab?: string|null}} [q]
-   * @returns {Promise<{date: string, pending: boolean, tab: string|null, tabs: Array<{id: string, name: string}>,
-   *   displays: Array<{id: string, name: string, note: string|null, total: number, titles: Object[]}>}>}
+   * @param {{householdId?: string, person?: string|null, tab?: string|null}} [q]
+   * @returns {Promise<{date: string, pending: boolean, tab: string|null, tabs: Array<{id: string, name: string, mine?: true}>,
+   *   displays: Array<{id: string, name: string, mine?: true, note: string|null, total: number, titles: Object[]}>}>}
    */
-  async page({ householdId, tab: asked = null } = {}) {
+  async page({ householdId, person = null, tab: asked = null } = {}) {
     const date = this.#today();
-    const up = await this.#tabs(householdId, date);
+    const household = await this.#tabs(householdId, date);
+    const up = person ? withOwn({ tabs: household, own: await this.#ownFile(person), date }) : household;
     try {
       return await this.#page(householdId, up, asked, date);
     } finally {
-      this.#refresh(householdId, up);
+      this.#refresh(householdId, up, person);
     }
   }
 
@@ -110,14 +122,15 @@ export class DisplaysService {
       const pending = checked.some(([, { sure }]) => !sure);
       const titles = new Map(checked.map(([id, held]) => [id, held.sure ? held.titles : []]));
       const { shelves } = arrangePage({ displays: open.displays, titles, date });
-      if (shelves.length) {
+      // A household tab with nothing of the household's for them is not told because of a display of their own.
+      if (shelves.some(({ id }) => open.mine || !isOwn(id))) {
         const listed = await this.#listed(householdId, tabs, open, date);
         return {
           date,
           pending: pending || !listed.sure,
           tab: open.id,
-          tabs: listed.tabs.map(({ id, name }) => ({ id, name })),
-          displays: shelves.map((shelf) => ({ ...shelf, titles: shelf.titles.map(shown) })),
+          tabs: listed.tabs.map(({ id, name, mine }) => ({ id, name, ...(mine && { mine }) })),
+          displays: shelves.map((shelf) => ({ ...shelf, ...(isOwn(shelf.id) && { mine: true }), titles: shelf.titles.map(shown) })),
         };
       }
       // Which tab it is may not be for them to know: nothing is named.
@@ -133,14 +146,15 @@ export class DisplaysService {
    * mark no longer kept. Null for one that does not exist, is not up, or has nothing for the
    * caller. `{date, id, pending: true}` while it cannot be checked for them, and then also for
    * those: they are never told apart.
-   * @param {{householdId?: string, id: string, skip?: number, take?: number, order?: string|null}} q
+   * @param {{householdId?: string, person?: string|null, id: string, skip?: number, take?: number, order?: string|null}} q
    * @returns {Promise<{date: string, id: string, pending: false, name: string, note: string|null, filledWith: string[],
    *   order: string, total: number, skip: number, take: number, titles: Object[]}|{date: string, id: string, pending: true}|null>}
    */
-  async display({ householdId, id, skip = 0, take = 60, order: asked = null }) {
+  async display({ householdId, person = null, id, skip = 0, take = 60, order: asked = null }) {
     const date = this.#today();
     const { displays } = await this.#file(householdId);
-    const up = pageOrder(displays, date).displays;
+    const own = person ? (await this.#ownFile(person)).displays : [];
+    const up = pageOrder([...displays, ...own], date).displays;
     const display = up.find((entry) => entry.id === id);
     const pending = { date, id, pending: true };
     if (!display) return await this.#unsure(householdId, up, date) ? pending : null;
@@ -173,6 +187,15 @@ export class DisplaysService {
 
   // ── For arranging (DisplayArrangementService) ─────────────────────────────
 
+  /** The household's tabs as this caller may see them today: `{tabs: [{id, name}], sure}`. */
+  async tabsNow({ householdId }) {
+    const date = this.#today();
+    const up = await this.#tabs(householdId, date);
+    const { tabs, sure } = await this.#listed(householdId, up, null, date);
+    if (!sure) this.#refresh(householdId, up);
+    return { tabs: tabs.map(({ id, name }) => ({ id, name })), sure };
+  }
+
   /**
    * What fills each of these: id → `{shelf, partial}`, with every title of the household, so nothing of
    * it goes out unchecked. Null for one not read yet: it is read now (`wait`), or behind the answer.
@@ -182,7 +205,7 @@ export class DisplaysService {
     await Promise.all(displays.map((display) => this.#recall(householdId, display)));
     if (wait) await Promise.all(displays.filter((display) => this.#due(householdId, display)).map((display) => this.#build(householdId, display)));
     const missing = displays.filter((display) => !this.#shelf(householdId, display));
-    if (missing.length && !wait) this.#refresh(householdId, [{ displays: missing }]);
+    if (missing.length && !wait) this.#refresh(householdId, [{ displays: missing }], missing[0].person);
     return new Map(displays.map((display) => {
       const shelf = this.#shelf(householdId, display);
       return [display.id, shelf && { shelf, partial: Boolean(this.#held.get(this.#key(householdId, display))?.partial) }];
@@ -222,6 +245,18 @@ export class DisplaysService {
       if (!this.#files.has(key)) throw error;
     }
     return this.#files.get(key);
+  }
+
+  /** What can be used of a person's own file, each display with whose it is. One nobody can read takes nothing from the household's page. */
+  async #ownFile(person) {
+    const key = placeOf(null, person);
+    try {
+      const file = readableDisplays(await this.#ownStore.load(person), { own: true });
+      this.#files.set(key, { ...file, displays: file.displays.map((display) => ({ ...display, person })) });
+    } catch (error) {
+      this.#logger.warn?.('media.displays.own_file_unreadable', { code: error.code ?? null });
+    }
+    return this.#files.get(key) ?? { tabs: null, displays: [] };
   }
 
   async #tabs(householdId, date) {
@@ -267,8 +302,9 @@ export class DisplaysService {
     let sure = true;
     const holds = await Promise.all(tabs.map(async (tab) => {
       if (tab === open) return true;
-      await Promise.all(tab.displays.map((display) => this.#recall(householdId, display)));
-      const orders = tab.displays.map((display) => this.#order(householdId, display, date)?.titles ?? null);
+      const counted = tab.displays.filter((display) => tab.mine || !display.person);
+      await Promise.all(counted.map((display) => this.#recall(householdId, display)));
+      const orders = counted.map((display) => this.#order(householdId, display, date)?.titles ?? null);
       if (!limited) return orders.some((titles) => !titles || titles.length > 0);
       const any = async (lists) => {
         const checked = await Promise.all(lists.map((titles) => this.#allowed(titles)));
@@ -318,11 +354,24 @@ export class DisplaysService {
   // ── What fills a display ─────────────────────────────────────────────────
 
   #key(householdId, display) {
-    return `${householdId ?? ''}|${display.id}`;
+    return `${placeOf(householdId, display.person)}|${display.id}`;
   }
 
-  /** What fills a display, by its query, read again after a minute. Null when there is no such query. */
-  #fillOf({ query }) {
+  /** Where what was built for a display is kept: the store, and what it calls the place. */
+  #shelves(householdId, { person }) {
+    return person ? [this.#ownStore, person] : [this.#store, householdId];
+  }
+
+  #warn(event, display, data) {
+    const { error, failed, ...rest } = data;
+    if (!display.person) this.#logger.warn?.(event, data);
+    // What went wrong names titles and files: of a person's own only the kind is said.
+    else this.#logger.warn?.(event, { ...rest, ...(failed && { failed: failed.map(({ type, source, reason }) => ({ type, source, reason })) }) });
+  }
+
+  /** What fills a display: its own lines, or its query, read again after a minute. Null when there is no such query. */
+  #fillOf({ query, lines }) {
+    if (query === null) return { words: this.#queries.fillOfLines(lines).words, lines: JSON.stringify(lines) };
     const kept = this.#fills.get(query);
     if (kept && this.#clock() - kept.at < QUERY_KEPT_MS) return kept.fill;
     let fill = null;
@@ -369,9 +418,10 @@ export class DisplaysService {
     if (this.#held.has(key)) return;
     let shelf = null;
     try {
-      shelf = await this.#store.loadShelf(householdId, display.id);
+      const [store, place] = this.#shelves(householdId, display);
+      shelf = await store.loadShelf(place, display.id);
     } catch (error) {
-      this.#logger.warn?.('media.displays.shelf_unreadable', { display: display.id, error: error.message });
+      this.#warn('media.displays.shelf_unreadable', display, { display: display.id, error: error.message });
     }
     if (!shelf || this.#held.has(key)) return;
     this.#held.set(key, { shelf, key: JSON.stringify([shelf.query, shelf.filledBy, shelf.pins]), next: this.#nextOf(shelf, shelf.builtAt), partial: false });
@@ -379,8 +429,8 @@ export class DisplaysService {
   }
 
   /** Read what is due, tab after tab, once at a time. An answer does not wait for it. */
-  #refresh(householdId, tabs) {
-    const key = householdId ?? '';
+  #refresh(householdId, tabs, person = null) {
+    const key = `${householdId ?? ''}|${placeOf('', person)}`;
     if (!this.#refreshing.has(key)) {
       const run = (async () => {
         for (const { displays } of tabs) {
@@ -406,7 +456,7 @@ export class DisplaysService {
       key,
       run: Promise.resolve(under?.run)
         .then(() => this.#limits.unrestricted(() => this.#make(householdId, display)))
-        .catch((error) => this.#logger.warn?.('media.displays.build_failed', { display: display.id, error: error.message }))
+        .catch((error) => this.#warn('media.displays.build_failed', display, { display: display.id, error: error.message }))
         .finally(() => { if (this.#building.get(at) === build) this.#building.delete(at); }),
     };
     this.#building.set(at, build);
@@ -426,18 +476,18 @@ export class DisplaysService {
     let found;
     let pinned = { titles: [], failed: [] };
     try {
-      found = await this.#queries.titlesOf(display.query);
+      found = display.query === null ? await this.#queries.titlesIn(display.lines) : await this.#queries.titlesOf(display.query);
       if (!found) throw new Error(`there is no query "${display.query}"`);
       const pins = pinsToDescribe(display, found.titles);
       if (pins.length) pinned = await this.#queries.describe(pins);
     } catch (error) {
-      this.#logger.warn?.('media.displays.build_failed', { ...log, kept: Boolean(good), error: error.message });
+      this.#warn('media.displays.build_failed', display, { ...log, kept: Boolean(good), error: error.message });
       soon(base);
       return;
     }
     let shelf = { ...base, lines: found.lines, titles: found.titles, pinned: pinned.titles };
     const failed = [...found.failed, ...pinned.failed];
-    if (failed.length) this.#logger.warn?.('media.displays.incomplete', { ...log, kept: Boolean(good), failed });
+    if (failed.length) this.#warn('media.displays.incomplete', display, { ...log, kept: Boolean(good), failed });
     // A line of a type nobody knows will not be there next time either: it holds nothing back.
     if (failed.some(({ reason }) => reason !== 'unsupported')) {
       soon(shelf);
@@ -476,10 +526,11 @@ export class DisplaysService {
     const content = this.#content(shelf);
     if (this.#saved.get(at) === content) return;
     try {
-      await this.#store.saveShelf(householdId, display.id, shelf);
+      const [store, place] = this.#shelves(householdId, display);
+      await store.saveShelf(place, display.id, shelf);
       this.#saved.set(at, content);
     } catch (error) {
-      this.#logger.warn?.('media.displays.save_failed', { display: display.id, error: error.message });
+      this.#warn('media.displays.save_failed', display, { display: display.id, error: error.message });
     }
   }
 }

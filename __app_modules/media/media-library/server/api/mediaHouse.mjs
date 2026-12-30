@@ -38,6 +38,10 @@
  * - POST   /displays                    — a new display { revision, name, … }
  * - PUT    /displays/:id                — change one display { revision, … }
  * - DELETE /displays/:id                — remove it from every tab (?revision=); its query stays
+ * The displays "Only for me" of whoever is signed in, on a device of their own (409 for nobody). They stand in the two
+ * reads above with `mine: true`, and have the same reads and changes as the household's:
+ * - GET|PUT /my-display-tabs, POST /my-display-tabs/undo, GET /my-displays/:id/settings
+ * - POST /my-displays, PUT|DELETE /my-displays/:id
  *
  * Routines (RQ-AUTO-02, RQ-AUTO-05):
  * - GET    /routines                    — { routines, sources }
@@ -100,13 +104,16 @@ function sendDomainError(res, error) {
  * @param {Object} [config.picks] - MediaPicksService
  * @param {Object} [config.displays] - DisplaysService
  * @param {Object} [config.arrangement] - DisplayArrangementService
+ * @param {Object} [config.ownArrangement] - DisplayArrangementService for a person's own displays
  * @param {(req: Object) => Promise<boolean>} [config.mayArrange] - whether this caller may use the changes below
+ * @param {(req: Object) => Promise<boolean>} [config.mayArrangeMine] - whether they may change their own
+ * @param {(req: Object) => string|null} [config.personOf] - the member who asks, on a device that proves it is them
  * @param {(householdId: string) => boolean} [config.householdExists] - unknown `?household=` → 404
  * @param {Object} [config.logger]
  * @returns {express.Router}
  */
 export function createMediaHouseRouter({ screenRegistry = null, routineCatalog = null, routineHistory = null,
-  screenPlayback = null, suggestions = null, picks = null, displays = null, arrangement = null, mayArrange = async () => true, householdExists = null, logger = console } = {}) {
+  screenPlayback = null, suggestions = null, picks = null, displays = null, arrangement = null, ownArrangement = null, mayArrange = async () => true, personOf = () => null, mayArrangeMine = async () => true, householdExists = null, logger = console } = {}) {
   const router = express.Router();
 
   // `?household=` must name a household: 404 before any service touches paths.
@@ -117,6 +124,11 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
     return res.status(404).json({ error: `Household not found: ${household}`, code: 'HOUSEHOLD_NOT_FOUND' });
   });
   const hid = (req) => (typeof req.query.household === 'string' && req.query.household ? req.query.household : undefined);
+  /** The member who asks, in the household they are signed in to; null for nobody, and on a shared screen. */
+  const ownPerson = (req) => {
+    const person = ownArrangement ? personOf(req) : null;
+    return person && person !== 'guest' && (!hid(req) || hid(req) === req.householdId) ? person : null;
+  };
   const str = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
   const requireService = (service, name) => (req, res, next) => {
@@ -265,8 +277,10 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
   const onDisplay = requireService(displays, 'Displays');
 
   router.get('/displays', onDisplay, guarded(async (req, res) => {
-    const page = await displays.page({ householdId: hid(req), tab: str(req.query.tab) });
-    res.json({ ...page, mayArrange: arrangement ? await mayArrange(req) : false });
+    const person = ownPerson(req);
+    const page = await displays.page({ householdId: hid(req), person, tab: str(req.query.tab) });
+    if (person) res.set('Cache-Control', 'private, no-store');
+    res.json({ ...page, mayArrange: arrangement ? await mayArrange(req) : false, ...(person && { mayArrangeMine: await mayArrangeMine(req) }) });
   }));
 
   router.get('/displays/:id', onDisplay, guarded(async (req, res) => {
@@ -274,44 +288,76 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
     if (![skip, take].every((value) => /^\d{1,6}$/.test(value)) || Number(take) < 1 || Number(take) > DISPLAY_PAGE_MAX) {
       return res.status(400).json({ error: `skip must be 0 or more and take 1 to ${DISPLAY_PAGE_MAX}`, code: 'INVALID_PAGE' });
     }
-    const display = await displays.display({ householdId: hid(req), id: req.params.id, skip: Number(skip), take: Number(take), order: str(req.query.order) });
-    // The same for one that does not exist and one with nothing for this caller.
+    const person = ownPerson(req);
+    if (person) res.set('Cache-Control', 'private, no-store');
+    const display = await displays.display({ householdId: hid(req), person, id: req.params.id, skip: Number(skip), take: Number(take), order: str(req.query.order) });
+    // The same for one that does not exist, one with nothing for this caller and one that is somebody else's.
     if (!display) return res.status(404).json({ error: 'Nothing on display under this name', code: 'DISPLAY_NOT_FOUND' });
     res.json(display);
   }));
 
   const arranging = requireService(arrangement, 'Arranging');
   const bodyOf = (req) => (req.body !== null && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
+  // Only what may be set is passed on by name: whose it is, `take` and the household are not the body's to say.
+  const settingsOf = ({ householdId: _household, person: _person, take: _take, id: _id, ...changes }) => changes;
 
-  router.get('/display-tabs', arranging, guarded(async (req, res) => {
-    res.json(await arrangement.arrangement({ householdId: hid(req), title: str(req.query.title) || null }));
-  }));
+  /** The same reads and changes for the household's displays and for a person's own. `whose(req)`: the household, and the person of their own. */
+  const arrangeAt = ({ tabs, displays: at, service, first, whose }) => {
+    router.get(tabs, ...first, guarded(async (req, res) => {
+      res.json(await service.arrangement({ ...whose(req), title: str(req.query.title) || null }));
+    }));
 
-  router.put('/display-tabs', arranging, guarded(async (req, res) => {
-    const { revision, tabs } = bodyOf(req);
-    res.json(await arrangement.saveTabs({ householdId: hid(req), revision, tabs }));
-  }));
+    router.put(tabs, ...first, guarded(async (req, res) => {
+      const { revision, tabs: list } = bodyOf(req);
+      res.json(await service.saveTabs({ ...whose(req), revision, tabs: list }));
+    }));
 
-  router.post('/display-tabs/undo', arranging, guarded(async (req, res) => {
-    res.json(await arrangement.undo({ householdId: hid(req), revision: bodyOf(req).revision }));
-  }));
+    router.post(`${tabs}/undo`, ...first, guarded(async (req, res) => {
+      res.json(await service.undo({ ...whose(req), revision: bodyOf(req).revision }));
+    }));
 
-  router.get('/displays/:id/settings', arranging, guarded(async (req, res) => {
-    const { take = '60' } = req.query;
-    if (!/^\d{1,4}$/.test(take) || Number(take) < 1 || Number(take) > ARRANGE_MAX) {
-      return res.status(400).json({ error: `take must be 1 to ${ARRANGE_MAX}`, code: 'INVALID_PAGE' });
-    }
-    let has = null;
-    if (req.query.has !== undefined) {
-      try { has = JSON.parse(str(req.query.has)); } catch { /* refused below: no list */ }
-      if (!Array.isArray(has) || !has.length || has.length > HAS_MAX || has.some((one) => typeof one !== 'string' || !one)) {
-        return res.status(400).json({ error: `has must be a list of 1 to ${HAS_MAX} ids`, code: 'INVALID_PAGE' });
+    router.get(`${at}/:id/settings`, ...first, guarded(async (req, res) => {
+      const { take = '60' } = req.query;
+      if (!/^\d{1,4}$/.test(take) || Number(take) < 1 || Number(take) > ARRANGE_MAX) {
+        return res.status(400).json({ error: `take must be 1 to ${ARRANGE_MAX}`, code: 'INVALID_PAGE' });
       }
-    }
-    const display = await arrangement.display({ householdId: hid(req), id: req.params.id, take: Number(take), has });
-    if (!display) return res.status(404).json({ error: 'Nothing on display under this name', code: 'DISPLAY_NOT_FOUND' });
-    res.json(display);
-  }));
+      let has = null;
+      if (req.query.has !== undefined) {
+        try { has = JSON.parse(str(req.query.has)); } catch { /* refused below: no list */ }
+        if (!Array.isArray(has) || !has.length || has.length > HAS_MAX || has.some((one) => typeof one !== 'string' || !one)) {
+          return res.status(400).json({ error: `has must be a list of 1 to ${HAS_MAX} ids`, code: 'INVALID_PAGE' });
+        }
+      }
+      const display = await service.display({ ...whose(req), id: req.params.id, take: Number(take), has });
+      if (!display) return res.status(404).json({ error: 'Nothing on display under this name', code: 'DISPLAY_NOT_FOUND' });
+      res.json(display);
+    }));
+
+    router.post(at, ...first, guarded(async (req, res) => {
+      res.status(201).json(await service.makeDisplay({ ...settingsOf(bodyOf(req)), ...whose(req) }));
+    }));
+
+    router.put(`${at}/:id`, ...first, guarded(async (req, res) => {
+      res.json(await service.saveDisplay({ ...settingsOf(bodyOf(req)), ...whose(req), id: req.params.id }));
+    }));
+
+    router.delete(`${at}/:id`, ...first, guarded(async (req, res) => {
+      res.json(await service.removeDisplay({ ...whose(req), id: req.params.id, revision: str(req.query.revision) }));
+    }));
+  };
+
+  arrangeAt({ tabs: '/display-tabs', displays: '/displays', service: arrangement, first: [arranging], whose: (req) => ({ householdId: hid(req) }) });
+
+  // A person's own, for whoever the caller proved to be: never one the address or the body names.
+  const somebody = (req, res, next) => {
+    if (!ownPerson(req)) return res.status(409).json({ error: 'Sign in on a phone or computer of your own for this', code: 'NOBODY_SIGNED_IN' });
+    res.set('Cache-Control', 'private, no-store');
+    return next();
+  };
+  arrangeAt({
+    tabs: '/my-display-tabs', displays: '/my-displays', service: ownArrangement, first: [requireService(ownArrangement, 'Arranging'), somebody],
+    whose: (req) => ({ householdId: hid(req), person: ownPerson(req) }),
+  });
 
   router.get('/display-lines', arranging, guarded(async (req, res) => {
     let lines = null;
@@ -321,21 +367,6 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
 
   router.get('/film-libraries', arranging, guarded(async (req, res) => {
     res.json(await arrangement.filmLibraries());
-  }));
-
-  // Only what may be set is passed on by name: `take` and the household are not the body's to say.
-  const settingsOf = ({ householdId: _household, take: _take, id: _id, ...changes }) => changes;
-
-  router.post('/displays', arranging, guarded(async (req, res) => {
-    res.status(201).json(await arrangement.makeDisplay({ ...settingsOf(bodyOf(req)), householdId: hid(req) }));
-  }));
-
-  router.put('/displays/:id', arranging, guarded(async (req, res) => {
-    res.json(await arrangement.saveDisplay({ ...settingsOf(bodyOf(req)), householdId: hid(req), id: req.params.id }));
-  }));
-
-  router.delete('/displays/:id', arranging, guarded(async (req, res) => {
-    res.json(await arrangement.removeDisplay({ householdId: hid(req), id: req.params.id, revision: str(req.query.revision) }));
   }));
 
   // ── Routines ─────────────────────────────────────────────────────────────

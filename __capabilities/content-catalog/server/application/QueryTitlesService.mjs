@@ -133,7 +133,11 @@ export class QueryTitlesService {
   fillOf(name) {
     const query = this.#savedQueries.getQuery(name);
     if (!query) return null;
-    const lines = Array.isArray(query.items) ? query.items : [];
+    return this.fillOfLines(Array.isArray(query.items) ? query.items : []);
+  }
+
+  /** The same for lines that stand in no query. */
+  fillOfLines(lines) {
     return { lines, words: linesInWords(lines) };
   }
 
