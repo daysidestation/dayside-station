@@ -122,7 +122,7 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
         }
 
         // NF-TAP-04: from anywhere, the queue of what is playing.
-        await d.page.getByTestId(d.phone ? 'app-tab-home' : 'app-nav-home').click();
+        await d.page.getByTestId(d.phone ? 'app-tab-today' : 'app-nav-today').click();
         await resetTaps(d.page);
         await d.page.getByTestId('mini-player-open-nowplaying').click();
         await expect(d.page.getByTestId('queue-panel')).toBeVisible({ timeout: 15000 });
@@ -263,8 +263,8 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
     const screenB = await openScreen(context, request, B, `/screen/${SCREEN_B}`);
     const d = await newDevice(browser, viewport, `Persona ${size} ${RUN}`);
     const page = d.page;
-    const homeTab = page.getByTestId(d.phone ? 'app-tab-home' : 'app-nav-home');
-    const fleetTab = page.getByTestId(d.phone ? 'app-tab-fleet' : 'app-nav-fleet');
+    const homeTab = page.getByTestId(d.phone ? 'app-tab-today' : 'app-nav-today');
+    const fleetTab = page.getByTestId(d.phone ? 'app-tab-devices' : 'app-nav-devices');
     try {
       await test.step('Seeker: a half-remembered name becomes playback in one tap', async () => {
         await typeQuery(d);

@@ -27,7 +27,7 @@ vi.mock("../controller/usePlaybackPosition.js", () => ({
 }));
 vi.mock("../session/usePlayerHost.js", () => ({ usePlayerHost: (...args) => hostClaimSpy(...args) }));
 const pop = vi.fn();
-let backDestination = 'Browse';
+let backDestination = 'Catalog';
 vi.mock("./NavProvider.jsx", () => ({ useNav: () => ({ pop, push: vi.fn(), view: 'nowPlaying', backDestination }) }));
 vi.mock("./QueuePanel.jsx", () => ({ QueuePanel: () => <div data-testid="queue-stub" /> }));
 vi.mock("../household/PlayedEarlier.jsx", () => ({ PlayedEarlier: () => <div data-testid="played-earlier-stub" /> }));

@@ -8,7 +8,7 @@ const dispatchLeafVerb = vi.fn();
 const queuePlayNow = vi.fn();
 const pop = vi.fn();
 const navPush = vi.fn();
-let backDestination = 'Browse';
+let backDestination = 'Catalog';
 const nameEntry = vi.fn();
 let contentState;
 const apiMock = vi.fn(() => Promise.resolve({ items: [] }));
@@ -64,7 +64,7 @@ beforeEach(() => {
   resetApiResourceCache();
   resetPreparedStarts();
   contentState = { info: { title: 'Episode 3', type: 'episode', thumbnail: 'episode.jpg' }, loading: false, error: null };
-  backDestination = 'Browse';
+  backDestination = 'Catalog';
   readOn = { elsewhere: false, label: 'Read' };
   apiMock.mockReset();
   apiMock.mockImplementation(() => Promise.resolve({ items: [] }));
@@ -365,10 +365,10 @@ describe('DetailView Play Now', () => {
     expect(nameEntry).toHaveBeenCalledWith('Episode 3');
   });
   it('shows a Back destination and uses the route pop seam', () => {
-    backDestination = 'Home';
+    backDestination = 'Today';
     render(<MantineProvider><DetailView contentId="plex:685088" /></MantineProvider>);
 
-    expect(screen.getByTestId('detail-back')).toHaveTextContent('Home');
+    expect(screen.getByTestId('detail-back')).toHaveTextContent('Today');
     fireEvent.click(screen.getByTestId('detail-back'));
     expect(pop).toHaveBeenCalledTimes(1);
   });
@@ -381,7 +381,7 @@ describe('DetailView Play Now', () => {
     contentState = nextContentState;
     render(<MantineProvider><DetailView contentId="plex:685088" /></MantineProvider>);
 
-    expect(screen.getByTestId('detail-back')).toHaveTextContent('Browse');
+    expect(screen.getByTestId('detail-back')).toHaveTextContent('Catalog');
     fireEvent.click(screen.getByTestId('detail-back'));
     expect(pop).toHaveBeenCalledTimes(1);
   });

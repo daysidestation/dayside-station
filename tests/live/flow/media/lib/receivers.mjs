@@ -139,7 +139,7 @@ export async function gotoMedia(page, path = '/media') {
 
 /** Open the house overview (phone: tab, wider: nav). */
 export async function openHouse(page, viewport) {
-  const nav = viewport.width < 768 ? page.getByTestId('app-tab-fleet') : page.getByTestId('app-nav-fleet');
+  const nav = viewport.width < 768 ? page.getByTestId('app-tab-devices') : page.getByTestId('app-nav-devices');
   await expect(nav).toBeVisible({ timeout: 30000 });
   await nav.click();
 }

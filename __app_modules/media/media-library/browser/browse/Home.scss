@@ -26,12 +26,14 @@
   align-content: start;
 }
 
+.home-title.mantine-Title-root { margin-bottom: var(--mantine-spacing-md); font-size: 1.5rem; line-height: 1.25; }
+
 .home-section-slot { min-width: 0; }
 .home-section-slot:empty { display: none; }
 
 // Wide: the jobs side by side. A picture list fills its column from the top
 // (under Playing now, when that is there) to the page's last row; the side
-// column stacks Occasions, Find and History and the spare height falls under
+// column stacks Occasions and Find and the spare height falls under
 // them (the last row is the flexible one).
 @mixin home-list-column($column) {
   grid-column: $column;
@@ -45,12 +47,12 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     > .home-row--now-on { grid-column: 1 / -1; }
     > .home-area--carry, > .home-area--picks { grid-column: 1; }
-    > .home-row--occasions, > .home-row--find, > .home-history { grid-column: 2; align-self: start; }
+    > .home-row--occasions, > .home-row--find { grid-column: 2; align-self: start; }
 
     &[data-lists="0"] { grid-template-columns: minmax(0, 640px); > * { grid-column: 1; } }
 
     &[data-lists="1"] {
-      grid-template-rows: repeat(4, auto) 1fr;
+      grid-template-rows: repeat(3, auto) 1fr;
       > .home-area--carry, > .home-area--picks { @include home-list-column(1); }
       &:has(> .home-row--now-on) { > .home-area--carry, > .home-area--picks { grid-row: 2 / -1; } }
     }
@@ -59,17 +61,14 @@
   @media (min-width: 1280px) {
     &[data-lists="2"] {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 392px);
-      grid-template-rows: repeat(4, auto) 1fr;
+      grid-template-rows: repeat(3, auto) 1fr;
       > .home-area--carry { @include home-list-column(1); }
       > .home-area--picks { @include home-list-column(2); }
-      > .home-row--occasions, > .home-row--find, > .home-history { grid-column: 3; }
+      > .home-row--occasions, > .home-row--find { grid-column: 3; }
       &:has(> .home-row--now-on) { > .home-area--carry, > .home-area--picks { grid-row: 2 / -1; } }
     }
   }
 }
-
-// Find and History read as one list: History sits close under it.
-.home-view--start > .home-history { margin-top: calc(-1 * var(--home-gap)); }
 
 .home-row {
   display: flex;
@@ -443,7 +442,7 @@
   min-width: 0;
 }
 
-// Browse everything and History lead out of the page: the text tone.
+// Everything in the catalog leads out of the page: the text tone.
 .home-find-area--all.home-find-area--all { color: var(--media-text); }
 
 .home-find-area {
@@ -454,12 +453,6 @@
   font-weight: 400;
   color: var(--media-muted);
   &:hover, &:focus-visible { color: var(--media-text); text-decoration: underline; }
-}
-
-.home-history {
-  justify-self: start;
-  width: fit-content;
-  &:hover .home-find-area, &:focus-visible .home-find-area { color: var(--media-text); text-decoration: underline; }
 }
 
 .home-row--find .home-row--favourites { margin-top: var(--mantine-spacing-sm); }

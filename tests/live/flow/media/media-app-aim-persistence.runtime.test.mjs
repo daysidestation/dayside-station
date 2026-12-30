@@ -78,11 +78,11 @@ for (const [label, viewport, surface] of surfaces) {
       await expect(page.getByTestId('browse-dispatch-header')).toBeVisible();
       // The phone header's control names the same aim.
       await expect.poll(() => aimLabel(page)).toContain('Acceptance');
-      await page.getByTestId('app-tab-home').click();
+      await page.getByTestId('app-tab-today').click();
     } else {
       // The search box chip is another live view of the same shared target state.
       await expect.poll(() => aimLabel(page)).toBe('Acceptance receiver');
-      await page.getByTestId('app-nav-home').click();
+      await page.getByTestId('app-nav-today').click();
     }
 
     await page.reload();

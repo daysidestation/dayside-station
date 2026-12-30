@@ -26,7 +26,7 @@ vi.mock("../cast/DispatchTargetPicker.jsx", () => ({ DispatchTargetPicker: () =>
 function NavigationSurface() {
   const { view, params, goToArea, pop } = useNav();
   return <div data-testid="scroll-host">
-    <button onClick={() => goToArea('browse')}>Browse area</button>
+    <button onClick={() => goToArea('catalog')}>Browse area</button>
     {view === 'browse'
       ? <BrowseView {...params} />
       : view === 'detail'

@@ -63,7 +63,7 @@ test.describe('LibraryApp — Start over', () => {
     await expect(page.getByRole('button', { name: /^Plays on Acceptance receiver/ }).first()).toBeVisible({ timeout: 30000 });
 
     // One step from anywhere: the settings gear lives in the persistent dock.
-    await page.getByTestId('app-nav-fleet').click();
+    await page.getByTestId('app-nav-devices').click();
     await page.getByTestId('settings-menu-trigger').click();
     await page.getByRole('menuitem', { name: 'Start over in this browser' }).click();
     const dialog = startFresh(page);

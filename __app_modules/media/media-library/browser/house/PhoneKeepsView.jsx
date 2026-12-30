@@ -88,7 +88,7 @@ function LibraryAreas() {
   const launcher = useContext(SearchLauncherContext);
   const config = useApiResource(CONFIG_PATH, { label: 'Media search scopes' });
   const areas = useMemo(() => findAreas(config.data?.searchScopes).filter((area) => AREA_ICONS[area.icon]), [config.data]);
-  const browse = () => (goToArea ? goToArea('browse') : push('browse', {}));
+  const browse = () => (goToArea ? goToArea('catalog') : push('browse', {}));
   const open = (area) => {
     if (area.action.kind === 'browse') push('browse', { path: area.action.path, label: area.action.label });
     else if (launcher?.openSearchIn) launcher.openSearchIn(area.action.scopeKey);
@@ -110,7 +110,7 @@ function LibraryAreas() {
         })}
         <li>
           <PlainButton className="keeps-area keeps-area--all" data-testid="phone-keeps-browse" onClick={browse}>
-            <IconLayoutGrid size={18} stroke={1.6} aria-hidden /><span>Browse the library</span><IconChevronRight size={16} aria-hidden />
+            <IconLayoutGrid size={18} stroke={1.6} aria-hidden /><span>Browse the catalog</span><IconChevronRight size={16} aria-hidden />
           </PlainButton>
         </li>
       </ul>

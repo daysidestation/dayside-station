@@ -83,9 +83,9 @@ async function openMedia(page) {
 }
 
 async function openHouse(page) {
-  const rail = page.getByTestId('app-nav-fleet');
+  const rail = page.getByTestId('app-nav-devices');
   if (await rail.isVisible().catch(() => false)) await rail.click();
-  else await page.getByTestId('app-tab-fleet').click();
+  else await page.getByTestId('app-tab-devices').click();
   await expect(page.getByTestId('fleet-view')).toBeVisible({ timeout: 30000 });
 }
 

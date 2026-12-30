@@ -353,12 +353,29 @@
   display: flex;
   justify-content: space-around;
   align-items: stretch;
-  height: var(--media-tabbar-h);
+  height: auto;
+  min-height: var(--media-tabbar-h);
   background: var(--media-ink);
   border-top: 1px solid var(--media-line);
   flex-shrink: 0;
 
-  .media-nav-item { flex: 1; border-radius: 0; }
+  .media-nav-item { flex: 1 1 0; min-width: 0; padding-inline: 2px; border-radius: 0; }
+  // Grows with the person's text size until five words would no longer fit side
+  // by side; --media-tabbar-h stops growing at the same width.
+  .media-nav-label { font-size: min(0.8125rem, 4.2vw); line-height: 1.4; white-space: nowrap; }
+  // Search is a button beside the four pages, never one of them.
+  .media-nav-item--search {
+    .media-nav-icon-wrap { color: var(--media-accent); }
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 12px;
+      bottom: 12px;
+      width: 1px;
+      background: var(--media-line);
+    }
+  }
   .media-nav-item--active::before {
     content: '';
     position: absolute;

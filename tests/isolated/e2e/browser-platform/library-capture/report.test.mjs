@@ -23,7 +23,7 @@ describe('summarise', () => {
   });
 
   it('reports a measured layout shift over the limit as a measurement, with the row it came from', () => {
-    const result = summarise({ rows: [row({ layoutShift: { score: 0.31, total: 0.4, shifts: 3, worst: [] } }), row({ page: 'home', pageName: 'Home' })], sweeps: [sweep()], expected: { rows: 2, sweeps: 1 }, runnerFailed: false });
+    const result = summarise({ rows: [row({ layoutShift: { score: 0.31, total: 0.4, shifts: 3, worst: [] } }), row({ page: 'today', pageName: 'Today' })], sweeps: [sweep()], expected: { rows: 2, sweeps: 1 }, runnerFailed: false });
     expect(result.harness).toBe('ok');
     expect(result.exitCode).toBe(EXIT.overLimit);
     expect(result.layoutShift.ok).toBe(false);
@@ -37,7 +37,7 @@ describe('summarise', () => {
   });
 
   it('reports ragged art and a top bar past its edge the same way', () => {
-    const ragged = row({ page: 'home', art: { collections: [], failures: [{ container: 'home-line-carry-on', code: 'boxes-differ-undeclared' }] } });
+    const ragged = row({ page: 'today', art: { collections: [], failures: [{ container: 'home-line-carry-on', code: 'boxes-differ-undeclared' }] } });
     const result = summarise({ rows: [ragged], sweeps: [sweep({ failures: [{ width: 800, parent: 'media-dock', name: 'settings', by: 12 }] })], expected: { rows: 1, sweeps: 1 }, runnerFailed: false });
     expect(result.exitCode).toBe(EXIT.overLimit);
     expect(result.raggedArt).toMatchObject({ ok: false, failures: 1 });
@@ -58,13 +58,13 @@ describe('summarise', () => {
 
   it('reports a button past its right edge as over the limit, with the page and what it was', () => {
     const edges = { ok: false, measured: 40, failures: [{ name: 'play', within: 'tile', by: 126.5 }] };
-    const run = { rows: [row(), row({ page: 'home', pageName: 'Home', set: 'long-names', width: 360, edges })], sweeps: [sweep()], expected: { rows: 2, sweeps: 1 }, runnerFailed: false };
+    const run = { rows: [row(), row({ page: 'today', pageName: 'Today', set: 'long-names', width: 360, edges })], sweeps: [sweep()], expected: { rows: 2, sweeps: 1 }, runnerFailed: false };
     const result = summarise(run);
     expect(result.exitCode).toBe(EXIT.overLimit);
-    expect(result.rightEdges).toEqual({ ok: false, measured: 1, over: [{ set: 'long-names', page: 'home', width: 360, failures: edges.failures }] });
+    expect(result.rightEdges).toEqual({ ok: false, measured: 1, over: [{ set: 'long-names', page: 'today', width: 360, failures: edges.failures }] });
     const table = renderMarkdown({ commit: 'abc1234', build: 'fresh', takenAt: 'now', rows: run.rows, sweeps: run.sweeps, summary: result });
     expect(table).toMatch(/Buttons and labels inside their right edge, long names: FAIL \(1 of 1 loads over\)/);
-    expect(table).toMatch(/home at 360 px: play passes tile by 126.5 px/);
+    expect(table).toMatch(/today at 360 px: play passes tile by 126.5 px/);
     expect(table).toMatch(/FAIL \(right edge\)/);
   });
 
@@ -77,7 +77,7 @@ describe('summarise', () => {
     expect(failed.exitCode).toBe(EXIT.harnessBroke);
   });
 
-  it('judges the done rule on Devices, Home and Browse, signed in and signed out', () => {
+  it('judges the done rule on Devices, Today and Catalog, signed in and signed out', () => {
     const history = row({ page: 'history', pageName: 'History', layoutShift: { score: 0.5, total: 0.5, shifts: 1, worst: [] } });
     const result = summarise({ rows: [row(), history], sweeps: [sweep()], expected: { rows: 2, sweeps: 1 }, runnerFailed: false });
     expect(result.layoutShift.ok).toBe(false);
@@ -117,11 +117,11 @@ describe('conditions and the lost-touch warning', () => {
 
 describe('the other arrival order', () => {
   it('counts in the done rule, and its rows say which order they met', () => {
-    const reversed = row({ set: 'signed-out-reversed', answerOrder: 'reversed', page: 'home', pageName: 'Home', layoutShift: { score: 0.2, total: 0.2, shifts: 1, worst: [] } });
+    const reversed = row({ set: 'signed-out-reversed', answerOrder: 'reversed', page: 'today', pageName: 'Today', layoutShift: { score: 0.2, total: 0.2, shifts: 1, worst: [] } });
     const result = summarise({ rows: [reversed], sweeps: [sweep()], expected: { rows: 1, sweeps: 1 }, runnerFailed: false });
     expect(result.doneRule.layoutShift).toBe(false);
     const text = renderMarkdown({ commit: 'abc1234', dirty: false, build: 'fresh', takenAt: 'now', summary: result, rows: [reversed], sweeps: [sweep()] });
-    expect(text).toMatch(/\| Home \| 1440 \| no \| not showing \| no \| reversed \|/);
+    expect(text).toMatch(/\| Today \| 1440 \| no \| not showing \| no \| reversed \|/);
   });
 });
 

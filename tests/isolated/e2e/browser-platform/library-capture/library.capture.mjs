@@ -122,7 +122,7 @@ for (const conditions of CONDITION_SETS.filter((set) => set.sweep)) {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: SWEEP.from, height: 900 });
     const { unanswered, delivered } = await serveHousehold(page, new URL(baseURL).origin, conditions);
-    await page.goto('/media');
+    await page.goto('/library');
     await expect(page.getByTestId('home-view')).toBeVisible();
     // The bar is measured once its own reads are in: the search filters and the screens.
     await expect.poll(() => BAR_READS.every((read) => delivered.answered.has(read)), { timeout: 20_000 }).toBe(true);
@@ -158,7 +158,7 @@ test('control · socket-closed · the warning is seen when the house goes away',
   await page.setViewportSize({ width: 1440, height: 900 });
   const { delivered } = await serveHousehold(page, new URL(baseURL).origin, { ...CONTROL_CONDITIONS, dropSocket: true });
   await page.addInitScript(watchConditions);
-  await page.goto('/media?view=fleet');
+  await page.goto('/library?view=fleet');
   await expect(page.getByTestId('fleet-view')).toBeVisible();
   await expect.poll(() => delivered.socketClosed, { timeout: 20_000 }).toBe(true);
   // Not an assertion: a control that stays quiet is recorded, and judged with the rest.
@@ -181,7 +181,7 @@ test('control · socket-closed · the warning is seen when the house goes away',
 test('control · bar-overflow · a child pushed past the bar is measured as past it', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { delivered } = await serveHousehold(page, new URL(baseURL).origin, CONTROL_CONDITIONS);
-  await page.goto('/media');
+  await page.goto('/library');
   await expect(page.getByTestId('home-view')).toBeVisible();
   await expect.poll(() => BAR_READS.every((read) => delivered.answered.has(read)), { timeout: 20_000 }).toBe(true);
   await settled(page);

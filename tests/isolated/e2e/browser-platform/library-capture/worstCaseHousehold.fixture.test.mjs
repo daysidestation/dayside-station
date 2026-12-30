@@ -129,13 +129,13 @@ describe('the sample household', () => {
   it('measures the done-rule pages signed in, with a screen in use, under the reversed order', () => {
     const reversed = CONDITION_SETS.find((set) => set.id === 'signed-in-reversed');
     expect(reversed).toMatchObject({ signedIn: true, inUse: true, playing: false, answerOrder: 'reversed' });
-    expect(pagesFor(reversed).map((page) => page.id)).toEqual(['devices', 'home', 'browse-root']);
+    expect(pagesFor(reversed).map((page) => page.id)).toEqual(['devices', 'today', 'catalog']);
   });
 
   it('measures the done-rule pages signed out under the reversed order as well', () => {
     const reversed = CONDITION_SETS.find((set) => set.id === 'signed-out-reversed');
     expect(reversed).toMatchObject({ signedIn: false, firstUseCard: false, playing: false, answerOrder: 'reversed', sweep: false });
-    expect(pagesFor(reversed).map((page) => page.id)).toEqual(['devices', 'home', 'browse-root']);
+    expect(pagesFor(reversed).map((page) => page.id)).toEqual(['devices', 'today', 'catalog']);
     expect(pagesFor(CONDITION_SETS[0])).toHaveLength(PAGES.length);
     expect(EXPECTED.rows).toBe((4 * PAGES.length + 6 + 3) * VIEWPORTS.length);
   });

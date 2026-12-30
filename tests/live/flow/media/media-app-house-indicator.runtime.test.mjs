@@ -64,11 +64,11 @@ async function startArrival(context, sender, phone) {
 }
 
 /** Where the house's activity shows: the header's indicator, or on a phone the bar's Devices. */
-const indicatorOn = (page, phone) => page.getByTestId(phone ? 'app-tab-fleet' : 'house-indicator');
+const indicatorOn = (page, phone) => page.getByTestId(phone ? 'app-tab-devices' : 'house-indicator');
 const nameOf = (words, phone) => (phone ? `Devices (${words})` : words);
 
 async function pauseThroughPeek(sender, native, phone) {
-  await sender.getByTestId(phone ? 'app-tab-fleet' : 'app-nav-fleet').click();
+  await sender.getByTestId(phone ? 'app-tab-devices' : 'app-nav-devices').click();
   await sender.getByTestId('fleet-peek-acceptance-media').click();
   const toggle = sender.getByTestId('np-toggle');
   await expect(toggle).toHaveAttribute('aria-label', 'Pause');

@@ -51,7 +51,7 @@ test('Media Played earlier offers Retry when a refresh fails after an empty cach
   await expect(history.getByTestId('played-earlier-empty')).toBeVisible();
   await expect.poll(() => reads).toBe(1);
 
-  await page.getByTestId('app-nav-fleet').click();
+  await page.getByTestId('app-nav-devices').click();
   await expect(page).toHaveURL(/view=fleet/);
   await page.goBack();
   await expect(page).toHaveURL(/view=nowPlaying/);
@@ -134,7 +134,7 @@ test('Media can dismiss the slideshow stop guard before keeping the music on Fle
   await more.click();
   await stop.click();
   await page.getByTestId('pf-stop-keep-music').click();
-  await page.getByTestId('app-nav-fleet').click();
+  await page.getByTestId('app-nav-devices').click();
 
   const stopAll = page.getByTestId('fleet-view').getByRole('button', { name: 'Stop all' });
   await expect(stopAll).toBeEnabled();

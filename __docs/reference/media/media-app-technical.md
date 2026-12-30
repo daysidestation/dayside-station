@@ -1813,7 +1813,7 @@ How the Media frontend consumes §2.4–2.9 (`__app_modules/media/media-library/
 
 Log events (frontend, `mediaLog`): `home.shown` (`sections`, counts), `home.see-all`
 (`section`, `shown`, `hidden`), `home.line-fit` (debug), `home.find-opened` (`area`, `kind`),
-`home.surprise` (`contentId`, `reason`), `home.history-opened`, `home.playing-now-command`
+`home.surprise` (`contentId`, `reason`), `home.playing-now-command`
 (`deviceId`, `action`), `home.picks-failed` (and the section shows "Couldn't load picks for
 now." with Try again), `household.load-failed`,
 `household.favourite-toggled`, `household.removed`, `household.restored`,
@@ -4052,7 +4052,7 @@ do. The web app's pages say those words:
 - **Person** (`personOf`): the credits with role `maker`, never the container's owner.
 - **Links** (`goToOf`): each `tree` entry with an id, and a maker with an id, each once.
   A maker with no id is plain text: no route opens a search with words in it. The info
-  view shows every link. In Browse the parent chip (`parentOf`: the artist, author or show)
+  view shows every link. In Catalog the parent chip (`parentOf`: the artist, author or show)
   is always shown, also under a breadcrumb that names it; any other container only where
   neither the breadcrumb nor that chip has it.
 - **Library pages** (`textLibraryPageOf`): a poem's `tree` names its folder
@@ -4060,7 +4060,7 @@ do. The web app's pages say those words:
   `text:poem/<collection>`. A talk maps to `text:talk/<series>/<conference>` by the same
   rule, but its `tree` is empty, so it has no link.
 - **Shuffle** (`offersShuffle`): not offered where `terms.inOrder` is true, unless the
-  words are `unsure`. A Browse page opened from a row ignores its remembered switch until
+  words are `unsure`. A Catalog page opened from a row ignores its remembered switch until
   the page's info arrives or fails. This device and every screen shuffle for themselves, so
   the owner they share (`actions/itemActionOwner.js`) has the rule too: a `shuffle` whose
   expanded items are all `inOrder`, none `unsure`, keeps their order and sets
@@ -4659,12 +4659,12 @@ backend and never reads a real household's data. About seven minutes.
 
 | Measurement | How |
 |---|---|
-| Layout shift | Devices, Home, Browse root, Browse > a library, the item page, a device's page and History, each at 1440, 900, 390 and 360 px, under each set of conditions. The score is every layout shift in the 16 s load added up, with the elements that moved. Limit: under 0.1. The browser's own figure (the worst burst) is printed beside it and not judged: see 13.5. |
+| Layout shift | Devices, Today, Catalog, a library in Catalog, the item page, a device's page and History, each at 1440, 900, 390 and 360 px, under each set of conditions. The score is every layout shift in the 16 s load added up, with the elements that moved. Limit: under 0.1. The browser's own figure (the worst burst) is printed beside it and not judged: see 13.5. |
 | Timed screenshots | The same loads at 0.15, 0.5, 1, 2, 4, 8 and 16 s after the page starts to load. |
 | Ragged art | Every collection on those pages: a container with two or more cover pictures. Each picture's natural size, its drawn box and its fit are recorded with the container's `data-art-mix`. A picture that did not load fails. |
-| Top bar | Home at every width from 1500 down to 340 px in steps of 10, signed in, signed out and with the long names. Fails where a child's right edge passes its parent's, anywhere inside the bar. Text cut with an ellipsis is inside its box; the box itself is judged. A search filter drawn in the bar at rest fails too. |
+| Top bar | Today at every width from 1500 down to 340 px in steps of 10, signed in, signed out and with the long names. Fails where a child's right edge passes its parent's, anywhere inside the bar. Text cut with an ellipsis is inside its box; the box itself is judged. A search filter drawn in the bar at rest fails too. |
 | Phone header | Every load at 390 and 360 px. Fails when the header is over 57 px, when a control is on a second row, or when one of its three controls (brand, destination, gear) is missing. |
-| Right edges | Home, Browse root and the item page with the long names, at every width. Fails when a button or a label reaches past the right edge of a box around it or of the window. Measured on the page as it loaded, then with the list of devices open, where a title of 90 characters is playing. Text cut with an ellipsis ends where its box ends; what scrolls sideways is left out. |
+| Right edges | Today, Catalog and the item page with the long names, at every width. Fails when a button or a label reaches past the right edge of a box around it or of the window. Measured on the page as it loaded, then with the list of devices open, where a title of 90 characters is playing. Text cut with an ellipsis ends where its box ends; what scrolls sideways is left out. |
 
 Every result row carries its conditions: commit, width, signed in or out,
 whether the first-use card was showing, whether something was playing, and
@@ -4689,11 +4689,11 @@ row's verdict says `lost touch`, and the summary and the done rule count it.
 | `signed-in-reversed` | yes | answered | no, but a lesson is open on one screen |
 | `long-names` | yes | answered | one screen plays the 90-character title |
 
-The two reversed sets load Devices, Home and Browse root only, with the data
+The two reversed sets load Devices, Today and Catalog only, with the data
 answers arriving in the opposite order (13.5). Their rows say `reversed` under
 "Answer order" and count in the done rule.
 
-`long-names` loads Home, Browse root and the item page, with a device whose name is 42
+`long-names` loads Today, Catalog and the item page, with a device whose name is 42
 characters as the destination. It is there for the header and the right edges.
 
 ### 13.2 The ragged-art rules
@@ -4766,7 +4766,7 @@ build was not made by the run and may not match the commit. A run that breaks le
 | 2 | The harness could not measure (build failed, a probe is broken, a page never drew its content, rows missing, a page did not meet its planned conditions, a request had no answer, a control did not trip). Trust nothing in the table. |
 
 The summary also gives the done rule apart from the rest: layout shift on
-Devices, Home and Browse, signed in and signed out, under both answer orders.
+Devices, Today and Catalog, signed in and signed out, under both answer orders.
 
 ### 13.5 Controls, and why two runs agree
 

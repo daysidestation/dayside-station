@@ -4,7 +4,7 @@
 // from its own trailing ▶ icon, named for where it plays ("Play <title> on
 // Office Screen" — habits/playDestination.js); the header says where once. List-API
 // containers are addressed by id, not accumulated path, so the breadcrumb is
-// Home / [Back] / current label — never a raw id.
+// the pages it was reached through, then its own label — never a raw id.
 //
 // Browse headers (owner report 2026-11-27): a page for a person, show,
 // season, album or collection opens with BrowseHeader — picture, parent chip,
@@ -23,11 +23,11 @@
 // container-level browse view opens with a Play / Shuffle / Queue header
 // (icons, not unicode glyphs — see Task 16), all three acting on the WHOLE
 // container; Play names where it plays, like every other ▶. Root/category
-// browse levels (Home's source/mediaType cards, the plain "Browse" nav item)
+// browse levels (Today's source/mediaType cards, the menu's Catalog)
 // never pass a containerItem, so the header stays absent there — nothing
 // single to play.
 //
-// Index pages (2026-12-26): the root is "Library" — the featured source's
+// Index pages (2026-12-26): the root is "Catalog" — the featured source's
 // libraries as a table per kind (the kind's lead library first, larger), and
 // one line that leads to the other sources' own page ("Other sources", the
 // path `sources`): a table by what they are for, ending with the names of the
@@ -40,6 +40,7 @@ import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconChevronRight } from '@tabler/icons-react';
 import { useListBrowse } from "./useListBrowse.js";
 import { useNav } from "../shell/NavProvider.jsx";
+import { AREA_LABEL } from "../shell/navContext.js";
 import { useContentDispatch } from "../search/useContentDispatch.js";
 import { containerLaunch } from "../lib/mediaPlayContext.js";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
@@ -305,8 +306,7 @@ export function BrowseView({
   const letterIndexPath = letterPage?.indexPath ?? letterIndexPathOf(segments.join('/'));
   const letterShelf = useShelfRows(letterIndexPath ? browseListUrl(letterIndexPath, { take: 50 }) : null);
   const letters = useMemo(() => lettersOf(letterShelf.items), [letterShelf.items]);
-  const crumbLabel = letterPage ? letterPage.letter : label ?? pageInfo?.title ?? (segments.length === 0 ? 'Library'
-    : isSources ? 'Other sources'
+  const crumbLabel = isRoot ? AREA_LABEL.catalog : letterPage ? letterPage.letter : label ?? pageInfo?.title ?? (isSources ? 'Other sources'
     : segments.length === 1 ? (sourceLabel(segments[0]) ?? segments[0]) : '…');
 
   const pageTitle = isRoot || crumbLabel === '…' ? null : crumbLabel;
@@ -351,7 +351,7 @@ export function BrowseView({
   // address) the content's own parents.
   const trail = breadcrumbs.length > 0
     ? breadcrumbs
-    : isSources ? [{ path: '', label: 'Library' }]
+    : isSources ? [{ path: '', label: AREA_LABEL.catalog }]
     // A letter's page opened by its address sits under its library.
     : letterPage ? [{ path: letterPage.allPath, label: pageInfo?.title ?? 'Library' }]
     : ancestorsOf(pageInfo).map((a) => ({ path: pathFor(a.contentId), label: a.title }));
@@ -456,7 +456,7 @@ export function BrowseView({
     pushFromBrowse('browse', {
       path: OTHER_SOURCES_PATH,
       label: 'Other sources',
-      breadcrumbs: [{ path: '', label: 'Library' }],
+      breadcrumbs: [{ path: '', label: AREA_LABEL.catalog }],
     }, OTHER_SOURCES_FOCUS_ID);
   };
 
@@ -699,7 +699,7 @@ export function BrowseView({
 
       {titled && (
         <div className={`browse-page-head${!isRoot && !isSources ? ' browse-page-head--ruled' : ''}`}>
-          <Title order={1} className="browse-page-title" data-testid="browse-page-title">{isRoot ? 'Library' : crumbLabel}</Title>
+          <Title order={1} className="browse-page-title" data-testid="browse-page-title">{crumbLabel}</Title>
           {isSources && !loading && !error && items.length > (featuredRow ? 1 : 0) && (
             <Text component="span" className="browse-page-count">{`${items.length - (featuredRow ? 1 : 0)} sources`}</Text>
           )}

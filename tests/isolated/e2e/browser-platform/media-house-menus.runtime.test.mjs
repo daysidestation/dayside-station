@@ -44,7 +44,7 @@ async function openMedia(page, baseURL, { firstUse = false } = {}) {
 }
 
 const openers = [
-  { menu: 'Whole house', opener: 'mini-house-menu', item: 'Pause all', area: 'Browse', view: 'browse' },
+  { menu: 'Whole house', opener: 'mini-house-menu', item: 'Pause all', area: 'Catalog', view: 'browse' },
   { menu: 'screen stop options', opener: 'fleet-stop-more-fixture', item: 'Stop and turn the screen off', area: 'Devices', view: 'fleet' },
 ];
 
@@ -87,7 +87,7 @@ for (const fixture of openers) {
 test('Media dismisses first-use and cast settings before Browse Back', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1440, height: 850 });
   const { playbackTime, playbackCommands } = await openMedia(page, baseURL, { firstUse: true });
-  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Browse', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Catalog', exact: true }).click();
   await expect(page).toHaveURL(/view=browse/);
   const firstUse = page.getByRole('dialog', { name: 'What should we call this device?' });
   await firstUse.getByRole('textbox', { name: 'Name for this device' }).focus();
@@ -120,7 +120,7 @@ test('Media dismisses first-use and cast settings before Browse Back', async ({ 
 
 test('Media Play on a screen returns focus before Browse Back without sending a command', async ({ page, baseURL }) => {
   const { playbackTime, playbackCommands } = await openMedia(page, baseURL);
-  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Browse', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Catalog', exact: true }).click();
   await expect(page).toHaveURL(/view=browse/);
   const opener = page.getByRole('button', { name: 'Play on a screen', exact: true });
   await opener.press('Enter');
@@ -138,18 +138,22 @@ test('Media Play on a screen returns focus before Browse Back without sending a 
   expect(playbackCommands).toEqual([]);
 });
 
-test('browser Back closes an open device list and leaves the item on the page', async ({ page, baseURL }) => {
+test('browser Back closes an open device list first, then goes to the page before', async ({ page, baseURL }) => {
   await openMedia(page, baseURL);
   await page.goto('/library?view=detail&contentId=plex%3A42');
   const item = page.getByTestId('detail-view');
   await expect(item).toBeVisible();
-  // A page before this one, so that a Back that went too far would show.
-  const opener = page.getByTestId('search-destination-chip');
-  await opener.click();
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Devices', exact: true }).click();
+  const devices = page.getByTestId('fleet-view');
+  await expect(devices).toBeVisible();
+  await page.getByTestId('search-destination-chip').click();
   const list = page.getByRole('menu', { name: /Change where things play/ });
   await expect(list).toBeVisible();
   await page.evaluate(() => window.history.back());
   await expect(list).toBeHidden();
+  await expect(devices).toBeVisible();
+  await expect(page).toHaveURL(/view=fleet/);
+  await page.evaluate(() => window.history.back());
   await expect(item).toBeVisible();
   await expect(page).toHaveURL(/view=detail/);
 });

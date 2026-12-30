@@ -63,7 +63,7 @@ for (const width of [390, 1440]) {
 test('Media Start over owns Escape before Browse Back and returns focus to Settings', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 850 });
   await page.goto('/media');
-  await page.getByTestId('app-nav-browse').click();
+  await page.getByTestId('app-nav-catalog').click();
   await expect(page).toHaveURL(/view=browse/);
   const settings = page.getByRole('button', { name: 'Settings', exact: true });
   await settings.click();
@@ -120,7 +120,7 @@ test('desktop Media retries and widens when the same scoped query is entered aga
   });
 
   await page.goto('/media');
-  await page.getByTestId('app-nav-browse').click();
+  await page.getByTestId('app-nav-catalog').click();
   const scope = page.getByRole('button', { name: 'Video', exact: true });
   const search = page.getByRole('textbox', { name: /^Search (the library|Video)…$/ });
   await search.click();
@@ -145,8 +145,8 @@ test('desktop Media closes results before Back when Escape restores input focus'
   await page.setViewportSize({ width: 1440, height: 850 });
   const item = await installMediaSearchResult(page);
   await page.goto('/media');
-  const browse = page.getByTestId('app-nav-browse');
-  const home = page.getByTestId('app-nav-home');
+  const browse = page.getByTestId('app-nav-catalog');
+  const home = page.getByTestId('app-nav-today');
   await browse.click();
   await expect(browse).toHaveAttribute('aria-current', 'page');
   await expect(page).toHaveURL(/view=browse/);
@@ -370,8 +370,8 @@ test('phone Media gives More native Tab order and lets the destination picker di
   await page.setViewportSize({ width: 390, height: 850 });
   const item = await installMediaSearchResult(page);
   await page.goto('/media');
-  const home = page.getByTestId('app-tab-home');
-  const browse = page.getByTestId('app-tab-browse');
+  const home = page.getByTestId('app-tab-today');
+  const browse = page.getByTestId('app-tab-catalog');
   await browse.click();
   await expect(browse).toHaveAttribute('aria-current', 'page');
   const launcher = page.getByTestId('app-tab-search');
@@ -482,8 +482,11 @@ test('phone Media gives focus to Search when the picked row is replaced during s
     await page.keyboard.press(backTab);
     await expect(preferredMore).toBeFocused();
     await openSearchPlayOnWithKeyboard(page);
+    // Back takes the open list away first, then the search under it.
     await page.goBack();
     await expect(picker).toBeHidden();
+    await expect(search).toHaveValue(title);
+    await page.goBack();
     await expect(search).toBeHidden();
     await expect(launcher).toBeFocused();
     await expect.poll(() => page.evaluate(() => !!history.state?.mediaSearchMode)).toBe(false);

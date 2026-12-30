@@ -45,6 +45,7 @@ function ShellInner({ baseDismissRef }) {
   // view it opened: the same search session, so its narrowing stays.
   const [searchReturned, setSearchReturned] = useState(false);
   const searchLauncher = React.useMemo(() => ({
+    searchOpen,
     // The phone tab bar's Search: the one search, at the thumb (RELY.12a).
     openSearch: () => { setSearchAddTo(null); setSearchReturned(false); setSearchOpen(true); },
     // A start-page Find area: the one search, already narrowed to that scope.
@@ -65,7 +66,7 @@ function ShellInner({ baseDismissRef }) {
       setSearchReturned(false);
       setSearchOpen(true);
     },
-  }), [setScopeKey]);
+  }), [searchOpen, setScopeKey]);
   // Back from an info view the phone search opened: the search comes back
   // with the same words (SearchMode restores them). On a wider screen the
   // dock's box refocuses instead (MediaContentSearch).

@@ -10,39 +10,39 @@ import { readNavFromSearch, writeNavToSearch } from "../lib/urlParams.js";
 import { canonicalBrowsePath } from "../browse/browsePath.js";
 import mediaLog from "../logging/mediaLog.js";
 
-import { NavContext } from "./navContext.js";
+import { AREA_LABEL, NavContext } from "./navContext.js";
 
 // Canvas owns these view names. This is the area a page belongs to when a link
 // opens it: with a menu page on the trail, that page's area wins (areaOf).
 const AREA_FOR_VIEW = Object.freeze({
-  home: 'home',
-  // One start-page section opened whole (its See all).
-  'home-section': 'home',
-  browse: 'browse',
-  detail: 'browse',
+  home: 'today',
+  // One section of Today opened whole (its See all).
+  'home-section': 'today',
+  browse: 'catalog',
+  detail: 'catalog',
   // A document open in the reader on this device.
-  read: 'browse',
-  nowPlaying: 'home',
-  // History (job 6): plays in sittings, reached from the start page.
-  history: 'home',
-  fleet: 'fleet',
-  peek: 'fleet',
+  read: 'catalog',
+  nowPlaying: 'today',
+  // History (job 6): plays in sittings.
+  history: 'history',
+  fleet: 'devices',
+  peek: 'devices',
   // House admin (RQ-HOUSE-08) and routine history (RQ-AUTO-05).
-  screens: 'fleet',
-  routines: 'fleet',
+  screens: 'devices',
+  routines: 'devices',
   // What is on a phone (Keep on Phone, lifecycle spec §3.2).
-  'phone-keeps': 'fleet',
+  'phone-keeps': 'devices',
 });
 
-const AREA_LABEL = Object.freeze({ home: 'Home', browse: 'Browse', fleet: 'Devices' });
 const AREA_TOP = Object.freeze({
-  home: { view: 'home', params: {} },
-  browse: { view: 'browse', params: { path: '' } },
-  fleet: { view: 'fleet', params: {} },
+  today: { view: 'home', params: {} },
+  catalog: { view: 'browse', params: { path: '' } },
+  devices: { view: 'fleet', params: {} },
+  history: { view: 'history', params: {} },
 });
 
 // The menu pages' own views.
-const AREA_ROOTS = Object.freeze({ home: 'home', browse: 'browse', fleet: 'fleet' });
+const AREA_ROOTS = Object.freeze({ home: 'today', browse: 'catalog', fleet: 'devices', history: 'history' });
 
 /** The entry to light: the last menu page on the trail, else the page's own area. */
 function areaOf(stack) {
@@ -51,14 +51,14 @@ function areaOf(stack) {
 }
 
 const VIEW_TITLES = Object.freeze({
-  home: 'Home', history: 'History', fleet: 'Devices', nowPlaying: 'Now playing',
+  home: AREA_LABEL.today, history: AREA_LABEL.history, fleet: AREA_LABEL.devices, nowPlaying: 'Now playing',
   screens: 'Rename or remove devices', routines: 'What started by itself',
 });
 
 /** A page's title, for the Back button of the page opened from it. "Back" while nobody has said it. */
 function placeTitle({ view, params }) {
   if (params?.label) return params.label;
-  if (view === 'browse' && !params?.path) return AREA_LABEL.browse;
+  if (view === 'browse' && !params?.path) return AREA_LABEL.catalog;
   return VIEW_TITLES[view] ?? 'Back';
 }
 
@@ -76,7 +76,7 @@ function normalizeEntry(entry) {
 function normalizeStack(entries) {
   if (!Array.isArray(entries) || entries.length === 0) return [{ view: 'home', params: {} }];
   // An unrecognised URL/state cannot be rendered truthfully. Replace its
-  // whole in-app model with Home rather than merely letting Canvas fall back.
+  // whole in-app model with Today rather than merely letting Canvas fall back.
   if (entries.some((entry) => !AREA_FOR_VIEW[entry?.view])) return [{ view: 'home', params: {} }];
   return entries.map(normalizeEntry);
 }
@@ -218,7 +218,7 @@ export function NavProvider({ children }) {
   // plain push, browse would sit ON TOP of that marker — the surface's own
   // exit path would then have to traverse back over it, which lands on the
   // marker's PRE-search nav stack and instantly un-navigates the user (they
-  // tap a show and end up on Home). Replacing lets the browse route take the
+  // tap a show and end up on Today). Replacing lets the browse route take the
   // marker's place: one entry, and Back from browse goes where it did before
   // the search started.
   const push = useCallback((view, params = {}, opts = {}) => {

@@ -42,6 +42,6 @@ it('opens a page at its top, and Back returns to where the page before was left'
 
 it('pressing the lit entry again goes to the top of its page', () => {
   scrollTo(300);
-  act(() => nav.goToArea('home'));
+  act(() => nav.goToArea('today'));
   expect(canvas().scrollTop).toBe(0);
 });

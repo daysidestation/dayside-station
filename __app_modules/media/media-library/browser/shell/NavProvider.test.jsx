@@ -81,7 +81,7 @@ describe('Back and what is open on the page', () => {
     act(() => nav().pop());
     await waitFor(() => expect(nav().arrival.how).toBe('back'));
     const before = nav().arrival;
-    act(() => nav().goToArea('home'));
+    act(() => nav().goToArea('today'));
     expect(nav().arrival).not.toBe(before);
     expect(nav().arrival.how).toBe('fresh');
   });
@@ -90,7 +90,7 @@ describe('Back and what is open on the page', () => {
     render(<NavProvider><Probe /></NavProvider>);
     act(() => nav().push('browse', { path: '' }));
     act(() => nav().push('detail', { contentId: 'plex:1' }, { currentPatch: { path: '', scrollTop: 420, focusedId: 'plex:1', loadedCount: 9 } }));
-    act(() => nav().goToArea('browse'));
+    act(() => nav().goToArea('catalog'));
     await waitFor(() => expect(probe()).toHaveAttribute('data-view', 'browse'));
     expect(nav().params).toEqual({ path: '' });
     expect(nav().arrival.how).toBe('fresh');
@@ -124,31 +124,31 @@ describe('NavProvider area and browser-history contract', () => {
   it('lights the last menu page on the trail, whatever is opened from it', () => {
     render(<NavProvider><Probe /></NavProvider>);
     act(() => nav().push('detail', { contentId: 'plex:arrival' }));
-    expect(probe()).toHaveAttribute('data-area', 'home');
+    expect(probe()).toHaveAttribute('data-area', 'today');
     act(() => nav().push('peek', { deviceId: 'tv-1' }));
-    expect(probe()).toHaveAttribute('data-area', 'home');
+    expect(probe()).toHaveAttribute('data-area', 'today');
 
-    act(() => nav().goToArea('fleet'));
+    act(() => nav().goToArea('devices'));
     act(() => nav().push('nowPlaying'));
     act(() => nav().push('detail', { contentId: 'plex:arrival' }));
-    expect(probe()).toHaveAttribute('data-area', 'fleet');
+    expect(probe()).toHaveAttribute('data-area', 'devices');
   });
 
   it.each([
-    ['view=detail&contentId=plex:1', 'browse', 'Browse'],
-    ['view=peek&deviceId=tv-1', 'fleet', 'Devices'],
-    ['view=screens', 'fleet', 'Devices'],
-    ['view=nowPlaying', 'home', 'Home'],
-  ])('a page opened by a link (%s) lights its own entry, and Back goes there', (query, area, name) => {
+    ['view=detail&contentId=plex:1', 'catalog', 'Catalog', 'browse'],
+    ['view=peek&deviceId=tv-1', 'devices', 'Devices', 'fleet'],
+    ['view=screens', 'devices', 'Devices', 'fleet'],
+    ['view=nowPlaying', 'today', 'Today', 'home'],
+  ])('a page opened by a link (%s) lights its own entry, and Back goes there', (query, area, name, view) => {
     window.history.replaceState(null, '', `/media?${query}`);
     render(<NavProvider><Probe /></NavProvider>);
     expect(probe()).toHaveAttribute('data-area', area);
     expect(probe()).toHaveAttribute('data-back-destination', name);
     act(() => nav().pop());
-    expect(nav()).toMatchObject({ view: area, area, backDestination: null });
+    expect(nav()).toMatchObject({ view, area, backDestination: null });
   });
 
-  it('reselecting Browse returns to its top without another Back stop', async () => {
+  it('reselecting Catalog returns to its top without another Back stop', async () => {
     render(<NavProvider><Probe /></NavProvider>);
     act(() => nav().push('browse', { path: '' }));
     act(() => nav().push('detail', { contentId: 'plex:arrival' }));
@@ -160,7 +160,7 @@ describe('NavProvider area and browser-history contract', () => {
       return nativeGo(delta);
     };
 
-    try { act(() => nav().goToArea('browse')); } finally { window.history.go = nativeGo; }
+    try { act(() => nav().goToArea('catalog')); } finally { window.history.go = nativeGo; }
 
     await waitFor(() => expect(probe()).toHaveAttribute('data-view', 'browse'));
     expect(location.search).toBe('?view=browse');
@@ -180,7 +180,7 @@ describe('NavProvider area and browser-history contract', () => {
     act(() => nav().push('detail', { contentId: 'plex:arrival' }));
     const historyGo = vi.spyOn(window.history, 'go').mockImplementation(() => {});
 
-    act(() => nav().goToArea('browse'));
+    act(() => nav().goToArea('catalog'));
 
     expect(historyGo).toHaveBeenCalledWith(-1);
     expect(probe()).toHaveAttribute('data-view', 'detail');
@@ -196,8 +196,8 @@ describe('NavProvider area and browser-history contract', () => {
     act(() => nav().push('detail', { contentId: 'plex:arrival' }));
     const historyGo = vi.spyOn(window.history, 'go').mockImplementation(() => {});
 
-    act(() => nav().goToArea('browse'));
-    act(() => nav().goToArea('fleet'));
+    act(() => nav().goToArea('catalog'));
+    act(() => nav().goToArea('devices'));
     expect(probe()).toHaveAttribute('data-view', 'detail');
 
     act(() => {
@@ -243,7 +243,7 @@ describe('NavProvider area and browser-history contract', () => {
     const historyGo = vi.spyOn(window.history, 'go').mockImplementation(() => {});
     const historyBack = vi.spyOn(window.history, 'back').mockImplementation(() => {});
 
-    act(() => nav().goToArea('browse'));
+    act(() => nav().goToArea('catalog'));
     act(() => nav().pop());
     act(() => {
       window.history.replaceState(browseState, '', '/media?view=browse');
@@ -263,8 +263,9 @@ describe('NavProvider area and browser-history contract', () => {
   });
 
   it.each([
-    ['Home', 'home', {}],
-    ['Browse', 'browse', { path: '' }],
+    ['Today', 'home', {}],
+    ['Catalog', 'browse', { path: '' }],
+    ['History', 'history', {}],
     ['Devices', 'fleet', {}],
     ['Now playing', 'nowPlaying', {}],
     ['Movies', 'browse', { path: 'plex/1', label: 'Movies' }],
@@ -289,28 +290,28 @@ describe('NavProvider area and browser-history contract', () => {
     expect(window.history.state.mediaNavStack[1].params).toEqual({ contentId: 'plex:1', label: 'Arrival' });
   });
 
-  it('normalizes an unknown view URL to canonical Home state and URL', () => {
+  it('normalizes an unknown view URL to canonical Today state and URL', () => {
     window.history.replaceState(null, '', '/media?view=nope');
     render(<NavProvider><Probe /></NavProvider>);
 
     expect(probe()).toHaveAttribute('data-view', 'home');
-    expect(probe()).toHaveAttribute('data-area', 'home');
+    expect(probe()).toHaveAttribute('data-area', 'today');
     expect(location.pathname).toBe('/media');
     expect(location.search).toBe('');
   });
 
-  it('History has a stable URL of its own, under Home, with Back to Home', () => {
+  it('History is a menu page of its own: its address lights it, and there is no Back button on it', () => {
     window.history.replaceState(null, '', '/media?view=history');
     render(<NavProvider><Probe /></NavProvider>);
-    expect(probe()).toHaveAttribute('data-view', 'history');
-    expect(probe()).toHaveAttribute('data-area', 'home');
+    expect(nav()).toMatchObject({ view: 'history', area: 'history', backDestination: null });
     expect(location.search).toBe('?view=history');
   });
 
-  it('pushing History from Home writes ?view=history and Back names Home', () => {
+  it('a page opened from History keeps History lit, and Back names it', () => {
     render(<NavProvider><Probe /></NavProvider>);
-    act(() => nav().push('history'));
+    act(() => nav().goToArea('history'));
     expect(location.search).toBe('?view=history');
-    expect(probe()).toHaveAttribute('data-back-destination', 'Home');
+    act(() => nav().push('detail', { contentId: 'plex:arrival' }));
+    expect(nav()).toMatchObject({ area: 'history', backDestination: 'History' });
   });
 });

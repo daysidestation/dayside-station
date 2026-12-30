@@ -315,8 +315,8 @@ export function NowPlayingView({ destinationControlRef = null }) {
             )}
             {!shown && (
               <div className="np-empty-actions">
-                <Button variant="primary" density="compact" data-testid="np-empty-browse" onClick={() => goToArea?.('browse')}>
-                  Browse
+                <Button variant="primary" density="compact" data-testid="np-empty-browse" onClick={() => goToArea?.('catalog')}>
+                  Browse the catalog
                 </Button>
               </div>
             )}

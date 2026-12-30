@@ -214,7 +214,7 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
           <Text c="dimmed" size="sm" className="queue-empty-text">
             {playingSolo
               ? 'Nothing queued up next.'
-              : remoteId ? 'The queue is empty.' : 'The queue is empty. Add something from Search or Browse.'}
+              : remoteId ? 'The queue is empty.' : 'The queue is empty. Add something from Search or Catalog.'}
           </Text>
           {playingSolo && soloRepeat}
           {/* A single playing item still ends, unless it repeats: its end-of-queue choice applies. */}

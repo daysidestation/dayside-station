@@ -125,7 +125,7 @@ async function seekNearEnd(page, scope) {
 
 async function openRemote(page, id, viewport) {
   await gotoMedia(page);
-  const nav = viewport.width < 768 ? page.getByTestId('app-tab-fleet') : page.getByTestId('app-nav-fleet');
+  const nav = viewport.width < 768 ? page.getByTestId('app-tab-devices') : page.getByTestId('app-nav-devices');
   await expect(nav).toBeVisible({ timeout: 30000 });
   await nav.click();
   await expect(page.getByTestId(`fleet-peek-${id}`)).toBeVisible({ timeout: 30000 });
@@ -459,7 +459,7 @@ test('PLACE.4a — several screens: labelled, aim names both, same-room drift wa
   await expect.poll(async () => (await receiverState(request, B))?.position ?? 0, { timeout: 30000 }).toBeGreaterThan(590);
   // ... and A was not steered with it (AC4: steered separately).
   expect((await receiverState(request, A))?.position ?? 0).toBeLessThan(300);
-  await page.getByTestId('app-tab-fleet').click();
+  await page.getByTestId('app-tab-devices').click();
   await page.getByTestId(`fleet-peek-${A}`).click();
   const lineUp = page.getByTestId(`line-up-${B}`);
   await expect(lineUp).toHaveText(`Line up with ${B_NAME}`, { timeout: 15000 });

@@ -52,9 +52,9 @@ test('Media Home item menu owns Escape before Back and returns focus from Qualit
     .find(media => media.currentSrc.includes('fixture-audio.wav') && !media.paused && media.currentTime > 0));
   const playbackTime = () => original.evaluate(media => media.isConnected && !media.paused ? media.currentTime : -1);
   const primary = page.getByRole('navigation', { name: 'Primary' });
-  await primary.getByRole('button', { name: 'Browse', exact: true }).click();
+  await primary.getByRole('button', { name: 'Catalog', exact: true }).click();
   await expect(page).toHaveURL(/view=browse/);
-  await primary.getByRole('button', { name: 'Home', exact: true }).click();
+  await primary.getByRole('button', { name: 'Today', exact: true }).click();
 
   const opener = page.getByRole('button', { name: 'More actions for Item menu fixture film' });
   const menu = page.getByRole('menu', { name: 'More actions for Item menu fixture film' });
@@ -73,7 +73,7 @@ test('Media Home item menu owns Escape before Back and returns focus from Qualit
   const afterBack = await playbackTime();
   expect(afterBack).toBeGreaterThan(0);
   await expect.poll(playbackTime).toBeGreaterThan(afterBack);
-  await primary.getByRole('button', { name: 'Home', exact: true }).click();
+  await primary.getByRole('button', { name: 'Today', exact: true }).click();
 
   await opener.click();
   await expect(page).not.toHaveURL(/view=detail/);

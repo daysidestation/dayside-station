@@ -1,4 +1,4 @@
-// The Browse index pages (2026-12-25): the catalog root ("Library") and a
+// The Browse index pages (2026-12-25): the root ("Catalog") and a
 // source whose rows are libraries ("Movies & TV"). An index row names a shelf,
 // says what is on it (its first titles) and how much (a count); its play and
 // menu controls wait for the pointer or the keyboard. The words and the order
