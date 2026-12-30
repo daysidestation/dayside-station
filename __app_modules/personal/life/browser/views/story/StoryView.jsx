@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
-import { IconBooks, IconDownload, IconFilePlus, IconFolderOpen, IconPencil, IconSearch } from '@tabler/icons-react';
-import { Button, Select } from '@/lib/ui';
+import { IconBooks, IconCheck, IconDownload, IconFilePlus, IconFolderOpen, IconPencil, IconSearch } from '@tabler/icons-react';
+import { Button, FieldRow, Select } from '@/lib/ui';
 import { localDateKey } from '@/lib/calendarDay.js';
 import { formatDate } from '../../lib/format.js';
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
@@ -162,15 +162,15 @@ function LocalArchive({ stay = false }) {
     <h3>Local archive</h3>
     <p className="life-muted">Open LifeArchive indexes, YAML or Markdown. Files close when you reload, leave Life or switch members.</p>
     <div className="life-story__actions">
-      <Button bare className="life-action" disabled={busy} onClick={() => picker.current.click()}>
+      <Button variant="plain" density="compact" wrapLabel={false} disabled={busy} onClick={() => picker.current.click()}>
         <IconBooks size={18} aria-hidden />Open files
       </Button>
       <input aria-label="Choose archive files" ref={picker} hidden type="file" multiple accept=".md,.yaml,.yml" onChange={open} />
-      <Button bare className="life-action" disabled={busy} onClick={() => directory.current.click()}>
+      <Button variant="plain" density="compact" wrapLabel={false} disabled={busy} onClick={() => directory.current.click()}>
         <IconFolderOpen size={18} aria-hidden />Open folder
       </Button>
       <input aria-label="Choose archive folder" ref={directory} hidden type="file" multiple webkitdirectory="" onChange={open} />
-      {!!stories.length && <Button bare className="life-action" disabled={busy} onClick={clear}>Close files</Button>}
+      {!!stories.length && <Button variant="plain" density="compact" disabled={busy} onClick={clear}>Close files</Button>}
     </div>
     <div role="status">{busy ? 'Reading local files…' : notice}</div>
   </div>;
@@ -215,8 +215,8 @@ function LinkedProfiles() {
   return <section className="life-story__selected" aria-label="Linked profiles">
     <h4>From Volume Zero</h4>
     {draft.related.map(item => <div className="life-story__actions" key={item.key}>
-      <Button bare className="life-action" onClick={() => volumeZero(item.key)}>{item.name}</Button>
-      <Button bare className="life-action" aria-label={'Unlink ' + item.name} onClick={() =>
+      <Button variant="plain" density="compact" onClick={() => volumeZero(item.key)}>{item.name}</Button>
+      <Button variant="plain" density="compact" aria-label={'Unlink ' + item.name} onClick={() =>
         setDraft({ ...draft, related: draft.related.filter(row => row.key !== item.key) })}>Unlink</Button>
     </div>)}
   </section>;
@@ -243,7 +243,7 @@ function Writer() {
   if (!draft.editing) return <>
     <LinkedProfiles />
     <StorySources draft={draft} setDraft={setDraft} stories={stories} prompt={prompt} dirty={dirty} clearDraft={clearDraft} />
-    {!dirty && removed && <Button bare className="life-action" onClick={() => {
+    {!dirty && removed && <Button variant="plain" density="compact" onClick={() => {
       setDraft(removed);
       setRemoved(null);
     }}>Undo clear</Button>}
@@ -251,33 +251,33 @@ function Writer() {
   return <form onSubmit={download} className="life-story__writer">
     <div className="life-story__actions">
       <h3>{prompt ? 'Reflection' : formatFor(draft.kind).name}</h3>
-      <Button bare className="life-action" onClick={() => setDraft({ ...draft, editing: false })}>Choose sources</Button>
+      <Button variant="plain" density="compact" onClick={() => setDraft({ ...draft, editing: false })}>Choose sources</Button>
     </div>
     {prompt && <p className="life-muted">{prompt}</p>}
-    <label>Title<input required maxLength={200} {...field('title')} /></label>
-    <div className="life-story__fields">
-      <label>{draft.endDate ? 'From' : 'Date'}<input type="date" {...field('date')} /></label>
-      {!['daily','milestone','memory'].includes(draft.kind) && <label>Through<input type="date" min={draft.date} {...field('endDate')} /></label>}
-    </div>
-    <label>Your story<textarea required rows={7} {...field('body')} /></label>
+    <label>Title<input className="ds-input" required maxLength={200} {...field('title')} /></label>
+    <FieldRow min="11rem" className="life-story__period">
+      <label>{draft.endDate ? 'From' : 'Date'}<input className="ds-input" type="date" {...field('date')} /></label>
+      {!['daily','milestone','memory'].includes(draft.kind) && <label>Through<input className="ds-input" type="date" min={draft.date} {...field('endDate')} /></label>}
+    </FieldRow>
+    <label>Your story<textarea className="ds-input" required rows={7} {...field('body')} /></label>
     <details>
       <summary>{draft.reflection ? 'Edit reflection' : 'Add a reflection'}</summary>
-      <label>What does this mean to you now?<textarea rows={3} {...field('reflection')} /></label>
+      <label>What does this mean to you now?<textarea className="ds-input" rows={3} {...field('reflection')} /></label>
     </details>
     <details>
       <summary>People, places and themes</summary>
       <p className="life-muted">Separate names with commas.</p>
-      <div className="life-story__fields">
-        <label>People<input {...field('people')} /></label>
-        <label>Places<input {...field('places')} /></label>
-        <label>Themes<input {...field('themes')} /></label>
-      </div>
+      <FieldRow>
+        <label>People<input className="ds-input" {...field('people')} /></label>
+        <label>Places<input className="ds-input" {...field('places')} /></label>
+        <label>Themes<input className="ds-input" {...field('themes')} /></label>
+      </FieldRow>
     </details>
     <div className="life-story__actions">
-      <Button bare type="submit" className="life-primary" disabled={!draft.body.trim() || !draft.title.trim() || busy}>
+      <Button density="compact" wrapLabel={false} type="submit" disabled={!draft.body.trim() || !draft.title.trim() || busy}>
         <IconDownload size={18} aria-hidden />Download story
       </Button>
-      {dirty && <Button bare className="life-action" onClick={clearDraft}>Clear draft</Button>}
+      {dirty && <Button variant="plain" density="compact" onClick={clearDraft}>Clear draft</Button>}
       <span className="life-muted">Save as Markdown to keep a copy beyond this visit.</span>
     </div>
     <LinkedProfiles />
@@ -291,12 +291,15 @@ function Shelf({ items, heading = 'Open stories' }) {
   const filtered = items.filter(item => includes(item.title, query));
   return <div className="life-story__shelf">
     <h3>{heading}</h3>
-    {items.length > 5 && <input type="search" placeholder="Filter titles" aria-label="Filter titles"
+    {items.length > 5 && <input className="ds-input" type="search" placeholder="Filter titles" aria-label="Filter titles"
       value={query} onChange={event => setQuery(event.target.value)} />}
     {!filtered.length && <p className="life-muted">No matching titles. Try another name.</p>}
     <div className="life-story__list">
-      {filtered.map(item => <Button bare key={item.path} className="life-story__row" aria-current={selected === item.path || undefined}
-        onClick={() => select(item.path, item.section)}>{item.title}{item.dates && <span>{item.dates}</span>}</Button>)}
+      {filtered.map(item => <Button variant="plain" density="compact" wrapLabel={false} key={item.path} className="life-story__row"
+        aria-current={selected === item.path || undefined} onClick={() => select(item.path, item.section)}>
+        <span>{selected === item.path && <IconCheck size={16} aria-hidden />} {item.title}</span>
+        {item.dates && <span className="life-muted">{item.dates}</span>}
+      </Button>)}
     </div>
   </div>;
 }
@@ -316,7 +319,7 @@ function Reader({ story, onSelectSource }) {
     {enabled('story-zero') && story.subjects.length > 0 && <details>
       <summary>In Volume Zero</summary>
       <div className="life-story__actions">
-        {story.subjects.map(item => <Button bare className="life-action" key={item.key}
+        {story.subjects.map(item => <Button variant="plain" density="compact" key={item.key}
           onClick={() => volumeZero(item.key)}>{item.name}</Button>)}
       </div>
     </details>}
@@ -331,8 +334,8 @@ function Reader({ story, onSelectSource }) {
     {years.map(({ year, annual, weeklies }) => <details key={year}>
       <summary>{year}{weeklies.length ? ` (${weeklies.length} weekly accounts)` : ''}</summary>
       <div className="life-story__list">
-        {annual && <Button bare className="life-story__row" onClick={() => select(annual.path)}>Read {annual.title}</Button>}
-        {weeklies.map(item => <Button bare className="life-story__row" key={item.path} onClick={() => select(item.path)}>{item.title}</Button>)}
+        {annual && <Button variant="plain" density="compact" wrapLabel={false} className="life-story__row" onClick={() => select(annual.path)}>Read {annual.title}</Button>}
+        {weeklies.map(item => <Button variant="plain" density="compact" wrapLabel={false} className="life-story__row" key={item.path} onClick={() => select(item.path)}>{item.title}</Button>)}
       </div>
     </details>)}
     {markdown && <Prose body={markdown} />}
@@ -348,7 +351,7 @@ function Reader({ story, onSelectSource }) {
         {item.text && <p>{item.text}</p>}
         {item.quote.length > 0 && <blockquote>{item.quote.map((line, i) => <p key={i}>{line}</p>)}</blockquote>}
         {item.source && <small className="life-muted">{item.source}</small>}
-        <div><Button bare className="life-action" onClick={() => onSelectSource({
+        <div><Button variant="plain" density="compact" onClick={() => onSelectSource({
           ...archiveSource(story), key: JSON.stringify([story.path, group.name, index]),
           label: [story.title, item.title || group.name].join(' · '), date: item.date || story.dates,
           text: [item.text, ...item.quote].filter(Boolean).join('\n') || item.title,
@@ -371,17 +374,21 @@ function Collections({ formats, current, choose }) {
   const { enabled } = useLifeFeatures();
   const groups = ['By time', 'By story'].map(name => ({ name, items: formats.filter(item => item.group === name) }))
     .filter(group => group.items.length);
-  const button = (value, text) => <Button bare key={value} className="life-story__row"
-    aria-current={current === value || undefined} onClick={() => choose(value)}>{text}</Button>;
+  const button = (value, text) => <Button variant="plain" density="compact" wrapLabel={false} key={value} className="life-story__row"
+    aria-current={current === value || undefined} onClick={() => choose(value)}>
+    {text}{current === value && <IconCheck size={16} aria-hidden />}
+  </Button>;
   return <aside className="life-story__collections" aria-label="Story collections">
-    <Select aria-label="Story collection" value={current} onChange={event => choose(event.target.value)}>
-      <option value="">Current chapter</option>
-      {enabled('story-zero') && <option value="zero">Volume Zero</option>}
-      {groups.map(({ name, items }) => <optgroup key={name} label={name}>
-        {items.map(item => <option key={item.kind} value={item.kind}>{item.label}</option>)}
-      </optgroup>)}
-    </Select>
-    <div>
+    <div className="life-story__picker">
+      <Select density="compact" aria-label="Story collection" value={current} onChange={event => choose(event.target.value)}>
+        <option value="">Current chapter</option>
+        {enabled('story-zero') && <option value="zero">Volume Zero</option>}
+        {groups.map(({ name, items }) => <optgroup key={name} label={name}>
+          {items.map(item => <option key={item.kind} value={item.kind}>{item.label}</option>)}
+        </optgroup>)}
+      </Select>
+    </div>
+    <div className="life-story__rail">
       {button('', 'Current chapter')}
       {enabled('story-zero') && button('zero', 'Volume Zero')}
       {groups.map(({ name, items }) => <div key={name}>
@@ -407,9 +414,9 @@ function Collection({ format }) {
     </>}
     <p>{format.prompt}</p>
     {dirty ? <>
-      <Button bare className="life-action" onClick={() => select('')}>Continue {draft.title || 'current chapter'}</Button>
+      <Button variant="plain" density="compact" onClick={() => select('')}>Continue {draft.title || 'current chapter'}</Button>
       <p className="life-muted">Download or clear your current draft before starting another.</p>
-    </> : <Button bare className="life-primary" onClick={start}>New {format.name.toLowerCase()}</Button>}
+    </> : <Button density="compact" onClick={start}>New {format.name.toLowerCase()}</Button>}
   </section>;
 }
 
@@ -470,11 +477,11 @@ export function StoryView() {
     <header>
       <h2>My Story</h2>
       {story && <div className="life-story__actions">
-        {fromZero && enabled('story-zero') && <Button bare className="life-action"
+        {fromZero && enabled('story-zero') && <Button variant="plain" density="compact"
           onClick={() => volumeZero(zero.key)}>Back to Volume Zero</Button>}
-        <Button bare className="life-action" onClick={() => useSource(archiveSource(story))}>Use as a source</Button>
-        {story.markdown && !story.reference && !dirty && <Button bare className="life-action" onClick={editCopy}>Edit a copy</Button>}
-        <Button bare className="life-action" onClick={() => select('')}>
+        <Button variant="plain" density="compact" onClick={() => useSource(archiveSource(story))}>Use as a source</Button>
+        {story.markdown && !story.reference && !dirty && <Button variant="plain" density="compact" onClick={editCopy}>Edit a copy</Button>}
+        <Button variant="plain" density="compact" wrapLabel={false} onClick={() => select('')}>
           <IconPencil size={18} aria-hidden />{dirty ? 'Resume writing' : 'Back to current chapter'}
         </Button>
       </div>}
@@ -532,21 +539,24 @@ export function AtlasView() {
         ? 'Choose an index with people, places, threads or themes.'
         : 'Open a volume or a folder of stories to follow a person, place or theme through different years.'}</p>
     </div> : <>
-      <div className="life-story__actions">
+      <FieldRow className="life-story__filters">
         <label className="life-story__search"><IconSearch size={18} aria-hidden />
-          <input type="search" aria-label="Search Atlas" placeholder="Search Atlas" value={filter}
+          <input className="ds-input" type="search" aria-label="Search Atlas" placeholder="Search Atlas" value={filter}
             onChange={event => setFilter(event.target.value)} />
         </label>
         <Select aria-label="Subject type" density="compact" value={type} onChange={event => setType(event.target.value)}>
           <option value="">All subjects</option>
           {[...new Set(atlas.map(item => item.type))].map(t => <option key={t}>{t}</option>)}
         </Select>
-      </div>
-      {!current ? <p>No matches. <Button bare className="life-action" onClick={() => { setFilter(''); setType(''); }}>Clear filters</Button></p>
+      </FieldRow>
+      {!current ? <p>No matches. <Button variant="plain" density="compact" onClick={() => { setFilter(''); setType(''); }}>Clear filters</Button></p>
         : <div className="life-story__layout life-story__atlas">
           <div className="life-story__list">
-            {matches.map(item => <Button bare key={item.key} className="life-story__row" aria-current={item === current || undefined}
-              onClick={() => setSubject(item.key)}>{item.name}<span>{item.type}</span></Button>)}
+            {matches.map(item => <Button variant="plain" density="compact" wrapLabel={false} key={item.key} className="life-story__row"
+              aria-current={item === current || undefined} onClick={() => setSubject(item.key)}>
+              <span>{item === current && <IconCheck size={16} aria-hidden />} {item.name}</span>
+              <span className="life-muted">{item.type}</span>
+            </Button>)}
           </div>
           <article>
             <h3>{current.name}</h3>

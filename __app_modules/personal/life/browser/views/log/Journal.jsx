@@ -1,5 +1,5 @@
 import { entriesFrom } from './journalEntries.js';
-import { Button } from '@/lib/ui';
+import { Button, SubmitButton } from '@/lib/ui';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useJournalDraft } from '../../hooks/useJournalDraft.jsx';
@@ -34,7 +34,7 @@ function JournalHistory({ revision, date }) {
     return () => controller.abort();
   }, [revision, retry]);
 
-  if (result.error) return <p role="alert">{result.error} <Button bare className="life-action" onClick={() => setRetry(n => n + 1)}>Retry</Button></p>;
+  if (result.error) return <p role="alert">{result.error} <Button variant="plain" density="compact" onClick={() => setRetry(n => n + 1)}>Retry</Button></p>;
   if (!result.days) return <p role="status">Reading your journal…</p>;
   if (!result.days.length) return <p className="life-muted">No entries yet. Write your first entry above.</p>;
 
@@ -44,10 +44,10 @@ function JournalHistory({ revision, date }) {
     <section className="life-journal-history" aria-label="Previous entries">
       <div className="life-log-tools">
         <h3>Previous entries</h3>
-        <input type="search" aria-label="Search journal" placeholder="Find a word or date" value={search}
+        <input className="ds-input" type="search" aria-label="Search journal" placeholder="Find a word or date" value={search}
           onChange={event => { setSearch(event.target.value); setCount(10); }} />
       </div>
-      {!days.length && <p role="status">No matching entries. <Button bare className="life-action" onClick={() => setSearch('')}>Clear search</Button></p>}
+      {!days.length && <p role="status">No matching entries. <Button variant="plain" density="compact" onClick={() => setSearch('')}>Clear search</Button></p>}
       {days.slice(0, count).map(({ date, entries }, i) => (
         <article className="life-journal-day" key={i}>
           <h4>{date}</h4>
@@ -56,7 +56,7 @@ function JournalHistory({ revision, date }) {
           ))}</div>
         </article>
       ))}
-      {count < days.length && <Button bare className="life-action" onClick={() => setCount(count + 10)}>Earlier entries</Button>}
+      {count < days.length && <Button variant="plain" density="compact" onClick={() => setCount(count + 10)}>Earlier entries</Button>}
     </section>
   );
 }
@@ -81,16 +81,16 @@ export function Journal() {
       <h2>Journal</h2>
       <form onSubmit={save}>
         <label htmlFor="life-journal-text">What would you like to remember?</label>
-        <textarea ref={area} id="life-journal-text" rows={5} value={text} readOnly={busy}
+        <textarea className="ds-input" ref={area} id="life-journal-text" rows={5} value={text} readOnly={busy}
           onChange={event => edit(event.target.value)} />
         <div className="life-log-tools">
-          <Button bare type="submit" className="life-primary" disabled={busy || !text.trim()}>{busy ? 'Saving…' : 'Save entry'}</Button>
+          <SubmitButton density="compact" pending={busy} disabled={!text.trim()}>{busy ? 'Saving…' : 'Save entry'}</SubmitButton>
           {error ? <span role="alert">{error}</span> : <span className="life-muted" role="status">{revision && !text
             ? 'Entry saved. It may take a moment to appear.'
             : account ? 'This is the private journal for ' + account + '.' : 'Only the signed-in account can open this journal.'}</span>}
         </div>
       </form>
-      {revision > 0 && !text && <Button bare className="life-action" onClick={showRecent}>Refresh recent entries</Button>}
+      {revision > 0 && !text && <Button variant="plain" density="compact" onClick={showRecent}>Refresh recent entries</Button>}
       <div ref={history} tabIndex={-1}>
         <JournalHistory key={state?.date + ':' + refresh} date={refresh ? null : state?.date} revision={revision} />
       </div>

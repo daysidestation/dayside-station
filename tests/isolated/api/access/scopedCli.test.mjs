@@ -29,12 +29,19 @@ it('checks operator proof before reading scoped logs and rejects unbound persona
     });
     await expect(guardLocalWorkload('dscli health aggregate', env, fetchImpl,
       { subcommand: 'health', flags: {} }, bootstrap)).rejects.toThrow('explicit user');
+    const life = { subcommand: 'life', flags: {} };
+    await expect(guardLocalWorkload('dscli life context', env, fetchImpl, life, bootstrap)).rejects.toThrow('explicit user');
+    expect(await guardLocalWorkload('dscli life context', { ...env, DSCLI_USER_ID: 'alice' }, fetchImpl, life, bootstrap)).toBe('primary');
+    expect(life.flags.user).toBe('alice');
+    expect(JSON.parse(fetchImpl.mock.calls[1][1].body)).toEqual({
+      operation: 'dscli life context', personId: 'alice', dataRoot: data, householdId: 'primary',
+    });
     live = false;
     const createInventory = vi.fn();
     const code = await main(['inventory', '--since', 'start', '--until', 'end'],
       { env, createInventory, fetchImpl, errors: { write: vi.fn() } });
     expect(code).toBe(1);
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
     expect(createInventory).not.toHaveBeenCalled();
   } finally { rmSync(root, { recursive: true }); }
 });
@@ -60,7 +67,7 @@ it('requires operator authentication and a live exact grant for each installed d
   const { inspectInstalledCli, createJobDispatch } = await import('#composition/access/workloadSurfaceInventory.mjs');
   const { mounted } = await inspectInstalledCli();
   const commands = mounted.filter(row => row.operation.startsWith('dscli '));
-  expect(commands).toHaveLength(64);
+  expect(commands).toHaveLength(72);
   for (const { operation } of commands) {
     const [, owner, verb] = operation.split(' ');
     const id = 'cli.' + owner + '.' + verb;
@@ -76,9 +83,15 @@ it('requires operator authentication and a live exact grant for each installed d
       checkCliDispatch: request => checkCliDispatch({ dispatch, householdId: 'home', dataRoot: '/data',
         ready: () => true }, request),
     });
-    const input = { operation, householdId: 'home', personId: owner === 'health' ? 'alice' : null, dataRoot: '/data' };
+    const personal = ['health', 'life'].includes(owner);
+    const input = { operation, householdId: 'home', personId: personal ? 'alice' : null, dataRoot: '/data' };
     await expect(authority.authorizeCli(input, 'expired')).rejects.toThrow();
     expect(verifyWorkload).not.toHaveBeenCalled();
+    if (personal) {
+      for (const personId of [null, ' ', 'bob']) {
+        await expect(authority.authorizeCli({ ...input, personId }, 'valid')).rejects.toThrow();
+      }
+    }
     await expect(authority.authorizeCli(input, 'valid')).resolves.toEqual({ authorized: true });
     live = false;
     await expect(authority.authorizeCli(input, 'valid')).rejects.toThrow();

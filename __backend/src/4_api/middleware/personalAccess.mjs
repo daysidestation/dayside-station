@@ -1,5 +1,6 @@
 import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
+import { personalHttpPolicy } from '../utils/personalHttpPolicy.mjs';
 
 const domains = new Set(['health', 'nutrition', 'life', 'journalist', 'feed', 'triage']);
 
@@ -48,7 +49,7 @@ export function personalAccess({ scopedAuth, sessionCurrent, appRoutes }) {
           || [data.personId, data.userId, data.username, data.user, data.ownerId].some(x => x !== undefined
             && x !== personId && x !== member.storageKey)) return res.sendStatus(403);
       }
-      const action = domain + (read ? '.history' : '.write');
+      const { id: action } = personalHttpPolicy(domain, req.method, req.path);
       // A named relationship satisfies only the subject check. The policy must
       // independently allow this domain's history for a non-self subject.
       const resource = { type: 'person', id: personId, householdId, ownerId: personId };

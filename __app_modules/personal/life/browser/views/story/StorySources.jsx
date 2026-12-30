@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Select } from '@/lib/ui';
+import { IconCheck } from '@tabler/icons-react';
+import { Button, FieldRow, Select } from '@/lib/ui';
 import { getUser, subscribeToken } from '@/lib/auth.js';
 import { addCalendarDays, localDateKey } from '@/lib/calendarDay.js';
 import { useLifeUsername } from '../../hooks/useLifeUser.js';
@@ -20,7 +21,7 @@ const validDay = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && formatDate(value)
 function LogSources({ date, weekly, renderItems, openDate }) {
   const start = addCalendarDays(date, -6);
   const { loading, error, refetch, days } = useLogActivity({ start, end: date });
-  if (error) return <p role="alert">Couldn’t load Lifelog. <Button bare className="life-action" onClick={refetch}>Retry</Button></p>;
+  if (error) return <p role="alert">Couldn’t load Lifelog. <Button variant="plain" density="compact" onClick={refetch}>Retry</Button></p>;
   if (loading) return <p role="status">Gathering records…</p>;
   const range = Object.keys(days).filter(day => day >= start && day <= date).sort().reverse();
   const items = (weekly ? range : [date]).flatMap(day =>
@@ -38,7 +39,7 @@ function LogSources({ date, weekly, renderItems, openDate }) {
     <Link className="life-action" state={{ fromLife: 'My Story' }} to={'/life/log/' + date}>Open {formatDate(date)} in Lifelog</Link>
     {nearby.length > 0 && <section className="life-story__nearby">
       <h4>Other days to revisit</h4>
-      {nearby.map(({ day, sources }) => <Button bare className="life-story__row" key={day} onClick={() => openDate(day)}>
+      {nearby.map(({ day, sources }) => <Button variant="plain" density="compact" wrapLabel={false} className="life-story__row" key={day} onClick={() => openDate(day)}>
         {formatDate(day, { weekday: 'short', month: 'short', day: 'numeric' })}
         <span>{sources.map(sourceLabel).join(', ')}</span>
       </Button>)}
@@ -55,7 +56,7 @@ function ArchiveSources({ stories, renderItems }) {
   const [query, setQuery] = useState('');
   const matches = stories.filter(story => (story.title + ' ' + story.dates).toLowerCase().includes(query.trim().toLowerCase()));
   return <>
-    {stories.length > 5 && <input type="search" aria-label="Find a story" placeholder="Title or date" value={query} onChange={e => setQuery(e.target.value)} />}
+    {stories.length > 5 && <input className="ds-input" type="search" aria-label="Find a story" placeholder="Title or date" value={query} onChange={e => setQuery(e.target.value)} />}
     {matches.length ? renderItems(matches.map(archiveSource)) : <p>No matching stories.</p>}
   </>;
 }
@@ -64,7 +65,7 @@ function SourceChoice({ item, checked, toggle }) {
   return <label className="life-story__choice">
     <input type="checkbox" checked={checked} onChange={() => toggle(item)} />
     {item.thumbnail && <img src={item.thumbnail} loading="lazy" alt="" />}
-    <span><strong>{item.label}</strong>{item.date && <small>{validDay(item.date) || item.date}</small>}
+    <span><strong>{item.label}</strong>{item.date && <small className="life-muted">{validDay(item.date) || item.date}</small>}
       {item.text && <span className="life-story__excerpt">{item.text.length > 420 ? item.text.slice(0, 420) + '…' : item.text}</span>}
     </span>
   </label>;
@@ -83,9 +84,9 @@ export function SourcesUsed({ sources, remove, open, stories = [] }) {
         : item.kind === 'log' && enabled('timeline') ? '/life/log/' + item.date : '');
       const local = open && item.kind === 'archive' && stories.some(s => s.path === item.path);
       return <div key={item.key || index} className="life-story__citation">
-        {local ? <Button bare className="life-action" onClick={() => open(item.path)}>{name}</Button>
+        {local ? <Button variant="plain" density="compact" onClick={() => open(item.path)}>{name}</Button>
           : target ? <Link className="life-action" to={target} state={{ date: item.date, fromLife: 'My Story' }}>{name}</Link> : <span>{name}</span>}
-        {remove && <Button bare className="life-action" aria-label={'Remove ' + name} onClick={() => remove(item)}>Remove</Button>}
+        {remove && <Button variant="plain" density="compact" aria-label={'Remove ' + name} onClick={() => remove(item)}>Remove</Button>}
         {item.text && <details><summary>Read excerpt</summary><p>{item.text}</p></details>}
       </div>;
     })}
@@ -140,21 +141,23 @@ export function StorySources({ draft, setDraft, stories, prompt, dirty, clearDra
   }
   const weekly = kind === 'weekly' && current === 'log';
   return <div className="life-story__gather">
-    <div className="life-story__fields">
+    <FieldRow min="11rem" className="life-story__period">
       {formats.some(item => item.kind === kind) && formats.length > 1 ? <label>Format<Select density="compact" value={kind} onChange={e => {
         setMode('');
         changeWindow(e.target.value, date);
       }}>{formats.map(item => <option value={item.kind} key={item.kind}>{item.name}</option>)}</Select></label> : <h3>{format.name}</h3>}
       {current && !['archive','review'].includes(current) && <label>{weekly ? 'Week ending' : 'Source date'}
-        <input type="date" value={date} onChange={event => changeWindow(kind, event.target.value)} /></label>}
-    </div>
+        <input className="ds-input" type="date" value={date} onChange={event => changeWindow(kind, event.target.value)} /></label>}
+    </FieldRow>
     <h3>{prompt || format.prompt}</h3>
     {dirty && date && date !== (draft.endDate || draft.date) && <p className="life-muted">
       Adding to {draft.title || (draft.endDate ? formatDateRange(draft.date, draft.endDate) : formatDate(draft.date)) || 'your draft'}
     </p>}
     {(options.length > 1 || options[0]?.[0] === 'review') && <div className="life-story__tabs" role="group" aria-label="Gather from">
-      {options.map(([id, label]) => <Button bare className="life-action" key={id} aria-pressed={current === id}
-        onClick={() => setMode(id)}>{label}</Button>)}
+      {options.map(([id, label]) => <Button variant="plain" density="compact" wrapLabel={false} key={id}
+        aria-pressed={current === id} onClick={() => setMode(id)}>
+        {current === id && <IconCheck size={16} aria-hidden />}{label}
+      </Button>)}
     </div>}
     {current === 'review' ? <ReviewSources renderItems={renderItems} />
       : current === 'archive' ? <ArchiveSources stories={stories} renderItems={renderItems} />
@@ -170,10 +173,10 @@ export function StorySources({ draft, setDraft, stories, prompt, dirty, clearDra
     {sources.length > 0 && <p className="life-muted">Selections stay in this tab. Save your finished story as Markdown.</p>}
     <div className="life-story__actions">
       {own && enabled('story-ai') && !draft.body && <StoryDistiller sources={sources} kind={kind} onUse={edit} />}
-      {sources.length > 0 && !draft.body && <Button bare className="life-action" onClick={() =>
+      {sources.length > 0 && !draft.body && <Button variant="plain" density="compact" onClick={() =>
         edit(sources.map(item => [item.label, item.text].filter(Boolean).join('\n')).join('\n\n'))}>Start with excerpts</Button>}
-      <Button bare className="life-action" onClick={() => edit()}>{draft.body || draft.title ? 'Back to draft' : 'Write in my own words'}</Button>
-      {dirty && <Button bare className="life-action" onClick={clearDraft}>Clear draft</Button>}
+      <Button variant="plain" density="compact" onClick={() => edit()}>{draft.body || draft.title ? 'Back to draft' : 'Write in my own words'}</Button>
+      {dirty && <Button variant="plain" density="compact" onClick={clearDraft}>Clear draft</Button>}
     </div>
   </div>;
 }

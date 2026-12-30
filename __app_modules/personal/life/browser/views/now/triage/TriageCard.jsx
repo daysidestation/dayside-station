@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Anchor, Button, Group, Text, Textarea, UnstyledButton } from '@mantine/core';
-import { IconExternalLink, IconCheck } from '@tabler/icons-react';
+import { Group, Text, Textarea } from '@mantine/core';
+import { Button, UiIcon } from '@/lib/ui';
 import { AnswerInput } from "./AnswerInput.jsx";
 import { ActionLog } from "./ActionLog.jsx";
 
@@ -25,17 +25,17 @@ function CardHead({ card }) {
   const meta = [card.source ?? d.source ?? null, who, ago(d.at)].filter(Boolean).join(' · ');
   return (
     <div className="life-triage__head">
-      {meta && <Text size="xs" c="dimmed" className="life-triage__meta">{meta}</Text>}
-      <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
+      {meta && <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)" className="life-triage__meta">{meta}</Text>}
+      <Group justify="space-between" align="flex-start" wrap="nowrap" gap="var(--ds-space-sm)">
         <Text fw={600} className="life-triage__title">{d.title || 'Untitled'}</Text>
         {d.url && (
-          <Anchor href={d.url} target="_blank" rel="noopener noreferrer" aria-label="Open the original" className="life-triage__open">
-            <IconExternalLink size={16} />
-          </Anchor>
+          <a href={d.url} target="_blank" rel="noopener noreferrer" aria-label="Open the original" className="life-action life-triage__open">
+            <UiIcon name="external" />
+          </a>
         )}
       </Group>
       {d.snippet && <div className="life-triage__snippet">{d.snippet}</div>}
-      {card.why && <Text size="sm" className="life-triage__why">{card.why}</Text>}
+      {card.why && <Text fz="var(--ds-type-detail)" className="life-triage__why">{card.why}</Text>}
     </div>
   );
 }
@@ -47,8 +47,11 @@ function Choices({ card, onChoice, busy, exclude = [] }) {
       {list.map((c, i) => {
         const suggested = c.key === card.suggested;
         return (
-          <UnstyledButton
+          <Button
             key={c.key}
+            variant="secondary"
+            density="compact"
+            wrapLabel={false}
             className={`life-triage__choice${suggested ? ' life-triage__choice--suggested' : ''}`}
             onClick={() => onChoice(c.key)}
             disabled={busy}
@@ -56,7 +59,7 @@ function Choices({ card, onChoice, busy, exclude = [] }) {
             <span className="life-triage__letter" aria-hidden>{LETTERS[i] ?? ''}</span>
             <span className="life-triage__choice-label">{c.label}</span>
             {suggested && <span className="life-triage__suggested">suggested</span>}
-          </UnstyledButton>
+          </Button>
         );
       })}
     </div>
@@ -88,10 +91,9 @@ function ReplyBody({ card, busy, highlightSend, onSend, onDraftChange, onSkip, o
         <div className="life-triage__draft" aria-label="Reply draft">{body}</div>
       )}
       <div className="life-triage__actions">
-        <Button size="sm" variant="default" onClick={onSkip} disabled={busy}>Skip</Button>
-        <Button size="sm" variant="default" onClick={() => setEditing((v) => !v)} disabled={busy}>{editing ? 'Done' : 'Edit'}</Button>
-        <Button size="sm"
-          color="green"
+        <Button variant="plain" density="compact" onClick={onSkip} disabled={busy}>Skip</Button>
+        <Button variant="plain" density="compact" onClick={() => setEditing((v) => !v)} disabled={busy}>{editing ? 'Done' : 'Edit'}</Button>
+        <Button density="compact"
           className={highlightSend ? 'life-triage__send--highlight' : undefined}
           onClick={() => onSend(edited ? body.trim() : null)}
           disabled={busy || !body.trim()}
@@ -99,12 +101,12 @@ function ReplyBody({ card, busy, highlightSend, onSend, onDraftChange, onSkip, o
           Send
         </Button>
       </div>
-      {highlightSend && <Text size="sm" fw={600} c="green" mt={6}>Tap Send to send it.</Text>}
+      {highlightSend && <Text fz="var(--ds-type-detail)" fw={600} c="var(--ds-success)" mt="var(--ds-space-sm)">Tap Send to send it.</Text>}
       {others.length > 0 && (
-        <Group gap={6} mt="sm" className="life-triage__others">
-          <Text size="xs" c="dimmed">Or:</Text>
+        <Group gap="var(--ds-space-sm)" mt="var(--ds-space-sm)" className="life-triage__others">
+          <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)">Or:</Text>
           {others.map((c) => (
-            <Button key={c.key} size="compact-sm" variant="subtle" onClick={() => onChoice(c.key)} disabled={busy}>{c.label}</Button>
+            <Button key={c.key} variant="plain" density="compact" onClick={() => onChoice(c.key)} disabled={busy}>{c.label}</Button>
           ))}
         </Group>
       )}
@@ -125,16 +127,16 @@ function RecapBody({ card, mode, wouldHave, busy, onChoice, onUndo, onLoadLog })
     <>
       <div className="life-triage__stats">
         {rows.map(([label, n]) => (
-          <div key={label} className="life-triage__stat"><span>{!dry && <IconCheck size={14} aria-hidden />} {label}</span><span>{n}</span></div>
+          <div key={label} className="life-triage__stat"><span>{!dry && <UiIcon name="check" />} {label}</span><span>{n}</span></div>
         ))}
       </div>
-      {dry && <Text size="xs" c="dimmed" mt="xs">{DRY_RUN_NOTE}</Text>}
+      {dry && <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)" mt="var(--ds-space-sm)">{DRY_RUN_NOTE}</Text>}
       {showLog && <div className="life-triage__log-wrap"><ActionLog loadLog={onLoadLog} onUndo={onUndo} /></div>}
       <div className="life-triage__actions">
-        <Button size="sm" variant="default" onClick={() => setShowLog((v) => !v)} disabled={!onLoadLog}>
+        <Button variant="plain" density="compact" onClick={() => setShowLog((v) => !v)} disabled={!onLoadLog}>
           {showLog ? 'Hide' : 'Review'}
         </Button>
-        <Button size="sm" onClick={() => onChoice('ok')} disabled={busy}>Got it →</Button>
+        <Button density="compact" onClick={() => onChoice('ok')} disabled={busy}>Got it →</Button>
       </div>
     </>
   );
@@ -145,10 +147,10 @@ function ApplyingBody({ card, busy, onResolve }) {
   return (
     <div className="life-triage__doubt" role="group" aria-label="Did this go through?">
       <Text fw={600}>Did this go through?</Text>
-      <Text size="sm" c="dimmed">We tried {what} but couldn&apos;t confirm it. Check, then tell us.</Text>
+      <Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)">We tried {what} but couldn&apos;t confirm it. Check, then tell us.</Text>
       <div className="life-triage__actions">
-        <Button size="sm" variant="default" onClick={() => onResolve(false)} disabled={busy}>No, it didn&apos;t</Button>
-        <Button size="sm" onClick={() => onResolve(true)} disabled={busy}>Yes, it did</Button>
+        <Button variant="plain" density="compact" onClick={() => onResolve(false)} disabled={busy}>No, it didn&apos;t</Button>
+        <Button density="compact" onClick={() => onResolve(true)} disabled={busy}>Yes, it did</Button>
       </div>
     </div>
   );
@@ -166,7 +168,7 @@ export function TriageCard({
     return (
       <article className="life-triage__card">
         <Text fw={600} className="life-triage__title">{mode === 'dryRun' ? 'What I would have done' : 'Done for you'}</Text>
-        <Text size="xs" c="dimmed">Since your last session</Text>
+        <Text fz="var(--ds-type-label)" c="var(--ds-text-mid)">Since your last session</Text>
         <RecapBody card={card} mode={mode} wouldHave={wouldHave} busy={busy} onChoice={onChoice} onUndo={onUndo} onLoadLog={onLoadLog} />
       </article>
     );
@@ -194,7 +196,7 @@ export function TriageCard({
             label={reply ? 'Answer in your own words, e.g. "make it shorter, ask about Friday"' : undefined}
           />
           {!reply && (
-            <Button variant="subtle" size="compact-sm" color="gray" className="life-triage__skip" onClick={onSkip} disabled={busy}>Skip for now</Button>
+            <Button variant="plain" density="compact" tone="muted" className="life-triage__skip" onClick={onSkip} disabled={busy}>Skip for now</Button>
           )}
         </>
       )}

@@ -53,12 +53,12 @@ export default function CoachChat({ userId }) {
         {member?.displayName && <p>Planning with {member.displayName}</p>}
         {available.length > 1 && <>
           <label>Topic
-            <Select value={current.id} onChange={event => setChosen(event.currentTarget.value)}>
+            <Select density="compact" value={current.id} onChange={event => setChosen(event.currentTarget.value)}>
               {available.map(topic => <option key={topic.id} value={topic.id}>{topic.label}</option>)}
             </Select>
           </label>
           <div>{available.map(topic => (
-            <Button bare className="life-action" key={topic.id} aria-pressed={topic.id === current.id}
+            <Button variant={topic.id === current.id ? "secondary" : "plain"} density="compact" key={topic.id} aria-pressed={topic.id === current.id}
               onClick={() => setChosen(topic.id)}>{topic.label}</Button>
           ))}</div>
         </>}

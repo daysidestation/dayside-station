@@ -44,13 +44,13 @@ export function TrackingFields({ draft, setDraft, name }) {
   const suggestion = source === 'plan' && options.find(({ value }) => GOAL_SOURCES[value].suggest?.test(name));
   const choose = source => setDraft({ ...draft, source, sourceId: '', target: '' });
   const showFocus = enabled('lately') && enabled('focus');
-  return <Stack gap="sm" className="life-tracking">
+  return <Stack gap="sm">
     <NativeSelect label="Track with" data={options} value={source}
       onChange={event => choose(event.currentTarget.value)} />
-    {suggestion && <Button bare className="life-action" onClick={() => choose(suggestion.value)}>Use {suggestion.label}</Button>}
+    {suggestion && <Group><Button variant="plain" density="compact" onClick={() => choose(suggestion.value)}>Use {suggestion.label}</Button></Group>}
     {spec.kind === 'check-in' && <Text size="sm">Check in once a day in Goals or on Lately. Skipped weekdays won’t break a streak.</Text>}
     {spec.kind === 'target' && <>
-      <TextInput label={'Daily target (' + spec.unit + ')'} type="number" min={1} max={spec.max} step={1} required
+      <TextInput maw="10rem" label={'Daily target (' + spec.unit + ')'} type="number" min={1} max={spec.max} step={1} required
         value={draft.target ?? ''} onChange={event => update({ target: event.currentTarget.value })} />
       {!feed.loading && !feed.error && <Text size="sm">{feed.value == null
         ? 'No reading for today yet.' : 'Today · ' + feed.value + ' ' + spec.unit}</Text>}
@@ -70,7 +70,7 @@ export function TrackingFields({ draft, setDraft, name }) {
       <fieldset className="life-schedule">
         <legend>Scheduled days</legend>
         <div>{WEEK.map((day, index) => (
-          <Button bare key={day} className="life-action" aria-pressed={days.includes(index)}
+          <Button key={day} density="compact" variant={days.includes(index) ? 'primary' : 'secondary'} aria-pressed={days.includes(index)}
             onClick={() => update({ days: EVERY_DAY.filter(d => d === index ? !days.includes(d) : days.includes(d)) })}>
             {day}
           </Button>
@@ -114,7 +114,7 @@ export function CheckIn({ goal, today, updateTracking }) {
     finally { setBusy(false); }
   };
   return <>
-    <Button bare className="life-action" disabled={busy} onClick={toggle}
+    <Button variant="plain" density="compact" disabled={busy} onClick={toggle}
       aria-label={done ? 'Undo check-in for ' + goal.name : 'Mark ' + goal.name + ' done'}>
       {busy ? 'Saving…' : done ? 'Undo' : 'Mark done'}
     </Button>
