@@ -10,8 +10,9 @@ import {
   collectArt, countPictures, forceTopBarOverflow, loadEveryPicture, filtersInTopBar, measurePhoneHeader, measureRightEdges, measureTopBar, observeConditions, picturesSettled,
   recordBrokenPictures, recordLayoutShifts, watchConditions,
 } from './pageProbes.mjs';
-import { CONDITION_SETS, PHONE_BELOW, SCREENSHOT_MARKS_MS, SWEEP, VIEWPORTS, pagesFor } from './plan.mjs';
-import { LONG_DEVICE_NAME, serveHousehold } from './worstCaseHousehold.fixture.mjs';
+import { CONDITION_SETS, PHONE_BELOW, SCREENSHOT_MARKS_MS, STEERED_AT, SWEEP, VIEWPORTS, pagesFor } from './plan.mjs';
+import { CASES, LONG_DEVICE_NAME, serveHousehold } from './worstCaseHousehold.fixture.mjs';
+import { createLiveHouse } from './liveHouse.fixture.mjs';
 
 const OUT = process.env.LIBRARY_CAPTURE_OUT;
 const COMMIT = process.env.LIBRARY_CAPTURE_COMMIT ?? 'unknown';
@@ -35,18 +36,29 @@ const detail = (failure, images) => {
   return `${image.src} ${image.naturalWidth}x${image.naturalHeight} drawn ${image.boxWidth}x${image.boxHeight} (${image.fit}): ${share}`;
 };
 
+/** A house with a film on, which other people change at the planned times. */
+function steeredHouse() {
+  const house = createLiveHouse({ 'den-tv': { state: 'playing', items: [CASES[0], CASES[3]], position: 600 }, kitchen: {} });
+  const begin = () => STEERED_AT.map(([at, id, action]) => setTimeout(() => (action === 'start'
+    ? house.answer('POST', `device/${id}/session/queue/play-now`, null, { commandId: `other-${at}`, ...CASES[3] })
+    : house.answer('POST', `device/${id}/session/transport`, null, { commandId: `other-${at}`, action })), at));
+  return { house, begin };
+}
+
 for (const conditions of CONDITION_SETS) {
   for (const target of pagesFor(conditions)) {
     for (const viewport of VIEWPORTS) {
       test(`${conditions.id} · ${target.name} · ${viewport.width}`, async ({ page, baseURL }) => {
         test.setTimeout(60_000);
         await page.setViewportSize(viewport);
-        const { unanswered, delivered } = await serveHousehold(page, new URL(baseURL).origin, conditions);
+        const steered = conditions.steered ? steeredHouse() : null;
+        const { unanswered, delivered } = await serveHousehold(page, new URL(baseURL).origin, steered ? { ...conditions, playing: false, house: steered.house } : conditions);
         await page.addInitScript(recordLayoutShifts);
         await page.addInitScript(watchConditions);
         await page.addInitScript(recordBrokenPictures);
 
         await page.goto(target.url, { waitUntil: 'commit' });
+        const others = steered?.begin() ?? [];
         const shots = [];
         for (const mark of SCREENSHOT_MARKS_MS) {
           const now = await page.evaluate(() => performance.now());
@@ -56,6 +68,7 @@ for (const conditions of CONDITION_SETS) {
           await page.screenshot({ path: path.join(OUT, file) });
           shots.push({ at: mark, takenAt, file });
         }
+        others.forEach(clearTimeout);
         const seen = await page.evaluate(observeConditions);
         // The page must have drawn its own content, or nothing above measured it:
         // the view's wrapper is there for a loading state and an error as well.
@@ -109,6 +122,7 @@ for (const conditions of CONDITION_SETS) {
           connectionLost: delivered.socketClosed, lostTouch: seen.lostTouch,
           header, edges, layoutShift, art: { collections, failures, covers: pictures.covers }, shots, unanswered: [...unanswered].sort(),
         });
+        steered?.house.close();
       });
     }
   }

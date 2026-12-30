@@ -485,6 +485,15 @@ describe('FleetView: what is on leads, then every device', () => {
     expect(card.getByText('30 min left')).toBeInTheDocument();
   });
 
+  it('does not call it at its beginning once the device has stopped', () => {
+    fleet.devices = [{ id: 'den-tv', name: 'Den TV', type: 'shield-tv', state: 'idle' }];
+    fleet.entries = { 'den-tv': { snapshot: { state: 'idle', currentItem: null, position: 0 } } };
+    const payload = { state: 'playing', position: 1800, currentItem: { contentId: 'plex:1', title: 'Arrival', duration: 3600 } };
+    fleet.activities = new Map([['den-tv', { version: 1, revision: 2, status: { reachable: true }, lastContactAt: Date.now(), activities: [{ id: 'p', schema: 'media.playback', version: 1, label: 'Arrival', primary: true, payload }] }]]);
+    renderFleet();
+    expect(within(screen.getByTestId('fleet-card-den-tv')).getByText('30 min left')).toBeInTheDocument();
+  });
+
   it('shows a playing device large with one main action, and the others in their groups', () => {
     fleet.devices = [
       { id: 'speaker-a', name: 'Bedroom Speaker', type: 'speaker', state: 'idle' },
