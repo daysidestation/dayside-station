@@ -21,4 +21,18 @@ describe('isAudioOnlyDevice', () => {
     expect(canPlayOn(speaker, 'audio')).toBe(true);
     expect(canPlayOn(speaker, 'video')).toBe(false);
   });
+  it('a speaker or phone that itself says it shows a picture takes video, whatever type it was set up as', () => {
+    const says = (load) => ({ transport: ['play'], load, reading: [] });
+    for (const type of ['speaker', 'phone']) {
+      const device = { id: 'kitchen', type };
+      expect(canPlayOn(device, 'video', says(['play-now', 'display']))).toBe(true);
+      expect(isAudioOnlyDevice(device, says(['play-now', 'display']))).toBe(false);
+      expect(canPlayOn(device, 'video', says(['play-now']))).toBe(false);
+      expect(isAudioOnlyDevice(device, says(['play-now']))).toBe(true);
+      expect(canPlayOn(device, 'document', { ...says(['display']), reading: ['turn'] })).toBe(true);
+    }
+  });
+  it('one removed from the household is no place to play', () => {
+    expect(canPlayOn({ id: 'old', type: 'shield-tv', removed: true }, 'audio')).toBe(false);
+  });
 });

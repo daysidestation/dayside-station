@@ -36,13 +36,14 @@ function doingWords({ on = false, said = null, known = true, heardAgoMs = null, 
  * @param {string} [device.said] its state in words; without it `on` says On or Off
  * @param {boolean} [device.known] false when its last report is old
  * @param {string} [device.app] what is open on it
+ * @param {boolean} [device.removed] taken out of the household, and still listed for what it has on
  * @param {boolean} [device.tellApart] another device in the list has the same name: say when this one was last heard
  */
-export function statusLine({ name = '', room = '', tellApart = false, ...told }) {
+export function statusLine({ name = '', room = '', tellApart = false, removed = false, ...told }) {
   const { known = true, heardAgoMs = null } = told;
   const doing = doingWords(told);
   const heard = tellApart && known && Number.isFinite(heardAgoMs) && `last heard ${agoWords(heardAgoMs)}`;
-  return [doing, heard, placeBeside(name, room)].filter(Boolean).join(' · ');
+  return [doing, heard, placeBeside(name, room), removed && 'removed from your devices'].filter(Boolean).join(' · ');
 }
 
 /**
@@ -82,7 +83,7 @@ export function deviceStatus(device, { name, state, now = null, entry = null, ac
     app: !needsApp && !now && open ? activityTitle(open) : null,
   };
   return {
-    text: statusLine({ name, room: deviceLocation(device), tellApart, ...told }),
+    text: statusLine({ name, room: deviceLocation(device), tellApart, removed: device.removed === true, ...told }),
     doing: doingWords(told),
     ...(needsApp && { needsApp }),
     is: needsApp ? (offline ? 'off' : 'unsure') : device.isLocal || now?.sure || open || answers ? 'on' : offline ? 'off' : known && state !== 'unknown' ? 'on' : 'unsure',

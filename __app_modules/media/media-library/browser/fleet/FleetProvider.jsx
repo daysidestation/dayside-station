@@ -24,6 +24,7 @@ import { useClientIdentity } from "../identity/useClientIdentity.js";
 import { TIMING } from "../constants.js";
 import { getDeviceId } from '../../../../../frontend/src/lib/deviceIdentity.js';
 import { UNNAMED_BROWSER } from "./deviceDisplay.js";
+import { deviceNow } from './houseNow.js';
 import { canonicalFleetEntries, canonicalFleetId, sortFleetDevices } from "./browserLiveness.js";
 import { useScreenRegistry, mergeRegistryNames, registryLagsLiveNames } from "../house/useScreenRegistry.js";
 
@@ -207,7 +208,7 @@ export function FleetProvider({ children }) {
 
   const entries = useMemo(() => canonicalFleetEntries(browserEntries, registry.byId),
     [browserEntries, registry.byId, uncertaintyTick]);
-  const fleetDevices = useMemo(() => {
+  const everyDevice = useMemo(() => {
     const rows = new Map();
     for (const device of devices) {
       const id = canonicalFleetId(device.id, registry.byId);
@@ -228,20 +229,33 @@ export function FleetProvider({ children }) {
         lastHeardAt: entry.lastSeenAt,
       });
     }
-    // One the household removed is gone from every list, and an aim at it with it. This page itself stays.
-    const kept = [...rows.values()].filter(device => device.isLocal || device.id === browserDeviceId(clientId)
-      || !registry.byId?.get?.(screenIdFor(device.id))?.retiredAt);
-    const merged = kept.map(device => {
+    const merged = [...rows.values()].map(device => {
+      // This page itself stays, whatever the household's list says.
+      const removed = !device.isLocal && device.id !== browserDeviceId(clientId) && !!registry.byId?.get?.(screenIdFor(device.id))?.retiredAt;
       const entry = entries.get(device.id);
       const state = entry?.displayState ?? device.state ?? 'unknown';
       return {
-        ...device, state, displayState: state,
+        ...device, state, displayState: state, ...(removed && { removed }),
         ...(entry && entry.sourceId !== device.id ? { sourceId: entry.sourceId } : {}),
         ...(entry?.sourceId === browserDeviceId(clientId) ? { isLocal: true } : {}),
       };
     });
     return markAppScreens(sortFleetDevices(mergeRegistryNames(merged, registry.byId)), appScreens);
   }, [devices, entries, clientId, displayName, registry.byId, appScreens]);
+
+  // Playback can arrive before the registry. Don't start a poll under
+  // an alias while its canonical activity grant is still being resolved.
+  const [activityAccess, setActivityAccess] = useState(null);
+  // Read again when the house is lost or found, not when the first link opens.
+  const [activitiesRead, setActivitiesRead] = useState(() => new Set());
+  const activities = useFleetActivities(namesReady ? everyDevice : [], connection !== 'lost',
+    { clientId, onAccess: setActivityAccess, onRead: setActivitiesRead, store });
+  // One the household removed is gone from every list, but while something is on: it has to be stopped somewhere.
+  const fleetDevices = useMemo(() => everyDevice.filter(device => {
+    if (!device.removed) return true;
+    const now = deviceNow(device, { entry: entries.get(device.id), activity: activities.get(device.id), lost: connection === 'lost' });
+    return !!now && (now.sure || connection === 'lost');
+  }), [everyDevice, entries, activities, connection]);
 
   // Another device was renamed since the list was read: re-read it (at most
   // every 10 s) so its room and "(was …)" catch up too.
@@ -254,13 +268,6 @@ export function FleetProvider({ children }) {
     refreshRegistry();
   }, [clientId, fleetDevices, registry.byId, refreshRegistry]);
 
-  // Playback can arrive before the registry. Don't start a poll under
-  // an alias while its canonical activity grant is still being resolved.
-  const [activityAccess, setActivityAccess] = useState(null);
-  // Read again when the house is lost or found, not when the first link opens.
-  const [activitiesRead, setActivitiesRead] = useState(() => new Set());
-  const activities = useFleetActivities(namesReady ? fleetDevices : [], connection !== 'lost',
-    { clientId, onAccess: setActivityAccess, onRead: setActivitiesRead, store });
   // What a screen is in use for decides where it is drawn, so the page waits for that too.
   const { settled: statesSettled, known: statesKnown } = useFirstAnswers({
     connection, ids: stateIds, idsKnown: !loading && namesReady,

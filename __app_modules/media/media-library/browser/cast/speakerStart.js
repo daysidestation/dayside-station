@@ -12,6 +12,10 @@
 //                                     Retry is the person's)
 //   playing after that             → confirmed after all
 //
+// A list of unknown kind is sent as it is. What is in it is read beside that:
+// with nothing the hub can play (it takes rows with a `mediaUrl`), the start
+// ends at once with that said, instead of waiting out the 120 s.
+//
 // Spec: ops:docs/superpowers/specs/2026-12-01-cast-to-hub-speaker-design.md §3.
 import { outcomePhase } from './dispatchReducer.js';
 import { HUB_SPEAKER_ID_PREFIX } from '../../../../../shared/contracts/media/hubSpeaker.mjs';
@@ -19,6 +23,9 @@ import { HUB_SPEAKER_ID_PREFIX } from '../../../../../shared/contracts/media/hub
 export { HUB_SPEAKER_ID_PREFIX };
 export const SPEAKER_CONNECT_TIMEOUT_MS = 120_000; // a cold bulb took 44 s on 2026-12-11; the old 60 s left no room for a retry or two
 export const SPEAKER_DID_NOT_CONNECT = 'speaker-did-not-connect';
+/** The hub took it, and nothing in what was sent is sound it can play. */
+export const SPEAKER_NOTHING_TO_PLAY = 'speaker-nothing-to-play';
+export const nothingToPlayWords = (title, name) => `Nothing in ${title ?? 'it'} could be played on ${name}`;
 export const SPEAKER_REPORTED_PLAYING = 'speaker-reported-playing';
 
 const START_KINDS = new Set(['play', 'shuffle', 'playNow']);

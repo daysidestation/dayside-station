@@ -21,7 +21,7 @@ import { deviceName } from '../../fleet/deviceDisplay.js';
 import { FleetContext } from '../../fleet/FleetProvider.jsx';
 import { inTime } from '../../shared/waits.jsx';
 import { getUser } from '@/lib/auth.js';
-import { canPlayOn, ownComputer, readsDocuments } from '../../habits/playDestination.js';
+import { canPlayOn, deviceWords, ownComputer, readsDocuments } from '../../habits/playDestination.js';
 import { PeekContext } from '../../peek/PeekContext.js';
 import mediaLink from './mediaLink.js';
 import zoomLink from './zoomLink.js';
@@ -54,7 +54,7 @@ export function useScreenSender(url, sent = null, tabTitle = null) {
   const peek = useContext(PeekContext);
   const live = useRef({});
   const devices = fleet?.devices ?? [];
-  const readers = devices.filter(device => !device.isLocal && canPlayOn(device, 'document') && readsDocuments(device, fleet?.registry?.byId));
+  const readers = devices.filter(device => !device.isLocal && canPlayOn(device, 'document', deviceWords(device, fleet?.registry?.byId)) && readsDocuments(device, fleet?.registry?.byId));
   live.current = { devices, readers, peek };
   const controllerFor = id => live.current.peek.getController(id);
   const plays = Boolean(url) && mayPlay(url, sent, tabTitle);

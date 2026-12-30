@@ -1076,7 +1076,9 @@ with no picture shows the sign for its kind, never a letter. From the top:
    what starting it would do under that, and at the line's end **Start** as a
    word, or, on a line that already says "Pick from 17", the sign for a list
    that opens (its name is "Pick from <occasion>"). The likeliest is first and its name a size larger. A length
-   over three hours reads in hours.
+   over three hours reads in hours. When its screen is not among the devices or
+   cannot take it, Start opens the list of devices with the reason on it. Pressed
+   before the devices are known, it waits for them and then starts there.
 4. **Something for now** (job 5): today's picks from the household's own
    library (`GET /picks`, technical §2.9a), at most five, chosen once for the
    day (kept across a restart; only what is playing, removed or marked watched
@@ -1203,7 +1205,9 @@ browser learned about devices only orders the lists and marks the usual one. A s
 has answered without it the aim is let go (`search.destination-stale`), the
 control falls back to this page itself and a notice says so once ("Den TV is no
 longer among the devices. Things play on This browser now.", `cast/AimNotice.jsx`).
-A device removed from the household has left it too; while the fleet is loading or unreachable
+A device removed from the household has left it too. One that still has something
+on stays among the devices, marked "removed from your devices", so that it can be
+stopped; it is offered no play, and leaves when it stops. While the fleet is loading or unreachable
 the aim keeps its name if it is known, else a line's shape while the devices
 are read and "Unknown device" after that. ▶, Play, Read and the queue verbs then
 ask where (`habits/playDestination.js`, `AIM_UNKNOWN`): no name is made from an
@@ -1324,7 +1328,11 @@ click opens the list too. Where it goes (`habits/playDestination.js`):
 
 1. the aim, when a screen is aimed; while it is not among the devices read, or
    when it cannot take the thing, it asks (Add and Play Next too), and the list
-   says why: "Kitchen Speaker can’t show video". Nothing is sent and the aim stays;
+   says why: "Kitchen Speaker can’t show video". Nothing is sent and the aim stays.
+   A speaker or the phone app takes sound only, unless the device itself says that
+   it shows a picture or pages: its own word outweighs the type it was set up as.
+   A playlist counts as what its source says is in it (`playlistType`); a list of
+   unknown kind is sent as it is;
 2. otherwise **This device**, when that is the choice (`here`, and where a new
    browser starts);
 3. otherwise the screen this browser last played that kind of thing on (films
@@ -1551,9 +1559,11 @@ wake and load ([technical §2.3](media-app-technical.md#get-apiv1deviceidload)).
 The backend answers as soon as the hub takes it, but a speaker that is off can
 take 12–60 s to page, switch its light on and start, so the same bar reads
 **Starting on <speaker>…** (no wake step named) until that speaker's own state
-reads playing, then its session as for a screen. Not playing within 60 s, it
+reads playing, then its session as for a screen. Not playing within 120 s, it
 reads **Didn't connect**, with Retry and Play here; nothing retries on its own,
-and the speaker playing later clears it. A refusal reads **<speaker> didn't start · <why>**,
+and the speaker playing later clears it. For a list of unknown kind its queue is
+read once the hub has taken it; with nothing in it that a speaker can play the bar
+says so at once: **Nothing in <list> could be played on <speaker>**. A refusal reads **<speaker> didn't start · <why>**,
 in the hub's own sentence when it sends one, else plain words for its reason
 (**The speaker is busy with another request**, **The playback hub doesn't know
 this speaker**, **This can't play on a speaker** for anything but a Plex item,

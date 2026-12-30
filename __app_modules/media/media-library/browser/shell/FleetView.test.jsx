@@ -347,6 +347,15 @@ describe('FleetView: what a device offers', () => {
     expect(screen.getByTestId('fleet-state-livingroom-tv')).toHaveTextContent(/^Off$/);
   });
 
+  it('a removed device that still plays can be stopped, says that it was removed, and is offered nothing new', () => {
+    fleet.devices = [{ id: 'old-tv', name: 'Old TV', type: 'shield-tv', state: 'playing', removed: true }];
+    fleet.entries = { 'old-tv': { receivedAt: Date.now(), snapshot: { sessionId: 's', state: 'playing', currentItem: { contentId: 'plex:1', title: 'Up' } } } };
+    renderFleet();
+    expect(screen.getByTestId('fleet-state-old-tv')).toHaveTextContent(/removed from your devices$/);
+    expect(screen.getByRole('button', { name: /^Stop/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('fleet-find-old-tv')).toBeNull();
+  });
+
   it('what a phone keeps is a link in those words, with the count once it is known', () => {
     fleet.devices = [{ id: 'browser:p', name: 'Phone', type: 'phone', kind: 'phone', state: 'idle' }];
     const { unmount } = renderFleet();

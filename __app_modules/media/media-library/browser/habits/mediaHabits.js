@@ -37,6 +37,9 @@ export function itemKind(item) {
   if (mediaType === 'video' || mediaType.endsWith('_video')) return 'video';
   if (mediaType === 'audio' || mediaType.endsWith('_audio')) return 'audio';
   if (mediaType === 'document') return 'document';
+  // A playlist's source says what is in it (Plex: audio, video, photo).
+  const holds = String(item.playlistType ?? item.metadata?.playlistType ?? '').toLowerCase();
+  if (holds === 'audio' || holds === 'video') return holds;
   const type = String(item.type ?? item.metadata?.type ?? '').toLowerCase();
   if (VIDEO_TYPES.has(type)) return 'video';
   if (AUDIO_TYPES.has(type)) return 'audio';

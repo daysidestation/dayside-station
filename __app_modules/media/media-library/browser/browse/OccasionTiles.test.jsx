@@ -80,6 +80,31 @@ describe('OccasionTiles', () => {
     expect(run).toHaveBeenLastCalledWith('playNow', expect.anything(), expect.objectContaining({ targetIds: ['office-tv'] }));
   });
 
+  it('says why it asks', async () => {
+    const run = vi.fn();
+    const at = (fleet) => <MantineProvider><FleetContext.Provider value={fleet}><OccasionTiles occasions={[MORNINGS]} run={run} nameFor={(id) => names[id] ?? null} deviceId="browser:me" /></FleetContext.Provider></MantineProvider>;
+    const { rerender } = render(at({ devices: [] }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Start Mornings/ }));
+    expect(run.mock.lastCall[2].why).toBe('Office TV is not among the devices now');
+    rerender(at({ devices: [{ id: 'office-tv', name: 'Office TV', fleet: true }] }));
+    fireEvent.click(screen.getByRole('button', { name: /^Start Mornings/ }));
+    expect(run.mock.lastCall[2].why).toBe('Office TV can’t play this');
+  });
+
+  it('a press before the devices are known waits for them, then goes to its usual screen, once', async () => {
+    const run = vi.fn();
+    const at = (fleet) => <MantineProvider><FleetContext.Provider value={fleet}><OccasionTiles occasions={[MORNINGS]} run={run} nameFor={(id) => names[id] ?? null} deviceId="browser:me" /></FleetContext.Provider></MantineProvider>;
+    const { rerender } = render(at({ devices: [], loading: true }));
+    const button = await screen.findByRole('button', { name: /^Start Mornings/ });
+    fireEvent.click(button); fireEvent.click(button);
+    expect(run).not.toHaveBeenCalled();
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    rerender(at({ devices: [{ id: 'office-tv', type: 'linux-pc', content_control: { provider: 'ws' } }], loading: false }));
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledWith('playNow', expect.anything(), expect.objectContaining({ targetIds: ['office-tv'] }));
+    expect(button).not.toHaveAttribute('aria-busy', 'true');
+  });
+
   it('Pick opens the list', async () => {
     const run = renderTiles([EVENING]);
     fireEvent.click(await screen.findByRole('button', { name: 'Pick from Family Evening' }));

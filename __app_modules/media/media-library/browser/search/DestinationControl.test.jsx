@@ -175,6 +175,13 @@ describe('DestinationControl', () => {
     expect(screen.queryByText(/no longer among/)).toBeNull();
   });
 
+  it('lets go of a removed device though it is still listed for what it plays', () => {
+    aimAt(['office-tv']);
+    render(tree(fleetValue({ devices: [livingRoom, { ...office, removed: true }] })));
+    expect(screen.getByTestId('aim-probe')).toHaveTextContent('here');
+    expect(control()).toHaveTextContent('Plays on This browser');
+  });
+
   it('a film with a speaker chosen asks, and the list says why', () => {
     aimAt(['speaker-red']);
     const speaker = { id: 'speaker-red', type: 'speaker', name: 'Kitchen Speaker', content_control: { provider: 'hub' } };

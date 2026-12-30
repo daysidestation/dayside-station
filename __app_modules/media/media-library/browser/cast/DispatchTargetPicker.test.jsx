@@ -115,6 +115,11 @@ describe('DispatchTargetPicker / useDispatchTargetPicker', () => {
     expect(screen.getByTestId('picker-why')).toHaveTextContent('Kitchen Speaker can’t show video');
   });
 
+  it('says the reason it was opened for, when it was given one', () => {
+    render(<DispatchTargetPicker source={{ play: 'plex:1' }} why="Office TV is not among the devices now" />);
+    expect(screen.getByTestId('picker-why')).toHaveTextContent('Office TV is not among the devices now');
+  });
+
   it('says once that a device that is not reporting can still be played on, and nothing when all report', () => {
     fleetDevices = ['office-tv', 'den-tv'].map((id) => ({ id, name: id, type: 'linux-pc' }));
     const { unmount } = render(<DispatchTargetPicker source={{ play: 'plex:1' }} />);

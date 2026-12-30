@@ -260,12 +260,14 @@ function Note({ testId, children, tone = 'plain' }) {
   );
 }
 
-export function DispatchTargetPicker({ source, onComplete, autoFocus = true, verb = 'Cast', intent = 'dispatch', heading = null }) {
+export function DispatchTargetPicker({ source, onComplete, autoFocus = true, verb = 'Cast', intent = 'dispatch', heading = null, why: givenWhy = null }) {
   const {
     devices, audioOutputs, audioOutputsDisabled, kind, selected, aimed, multi, mode, asksKeepOrStop, canSubmit, localPlaying, moveUnavailable, dispatchError,
-    usualIds, here, pendingId, why, localNow, canTop,
+    usualIds, here, pendingId, why: learnedWhy, localNow, canTop,
     select, toggleMulti, setMode, submit, playHere, confirmReplace,
   } = useDispatchTargetPicker({ source, onComplete, intent });
+  // The reason this list was opened for, when whoever opened it had one.
+  const why = givenWhy ?? learnedWhy;
 
   const fleet = useFleetContext();
   const isDestination = intent === 'destination';

@@ -120,7 +120,7 @@ export function useItemVerbs() {
       }
       case 'playOn':
       case 'addOn':
-        setOneShot({ kind, item, ...from });
+        setOneShot({ kind, item, ...from, why: ctx.why });
         return 'picker';
       case 'favourite':
       case 'unfavourite':

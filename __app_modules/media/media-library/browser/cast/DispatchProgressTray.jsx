@@ -30,7 +30,7 @@ import { rankScreens, SCREEN_TOP_N } from "../fleet/screenRanking.js";
 import { canPlayOn, deviceWords } from "../habits/playDestination.js";
 import { itemKind } from "../habits/mediaHabits.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
-import { isHubSpeaker, SPEAKER_CONNECT_TIMEOUT_MS, SPEAKER_DID_NOT_CONNECT } from "./speakerStart.js";
+import { isHubSpeaker, SPEAKER_CONNECT_TIMEOUT_MS, SPEAKER_DID_NOT_CONNECT, SPEAKER_NOTHING_TO_PLAY, nothingToPlayWords } from "./speakerStart.js";
 import "./Cast.scss";
 
 // Confirmed playback lingers long enough to be seen, then clears.
@@ -243,6 +243,7 @@ function farCopy(d, phase, name, kind) {
     case 'unconfirmed':
       if (isAdd) return { primary: `The item may not have been added to ${name}`, secondary: title };
       if (d.reason === SPEAKER_DID_NOT_CONNECT) return { primary: "Didn't connect", secondary: title ? `${title} · ${name}` : name };
+      if (d.reason === SPEAKER_NOTHING_TO_PLAY) return { primary: nothingToPlayWords(title, name), secondary: null };
       return {
         primary: `It may not have ${isRead ? 'opened' : 'started'} on ${name}`,
         secondary: title ? `${title} · check it or try again` : 'Check it or try again',

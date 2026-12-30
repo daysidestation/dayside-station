@@ -21,9 +21,9 @@ import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
 import { inTime } from "../shared/waits.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
-import { findDevice } from "../fleet/findDevice.js";
+import { findPlace } from "../fleet/findDevice.js";
 import { itemKind } from "../habits/mediaHabits.js";
-import { canPlayOn, deviceWords } from "../habits/playDestination.js";
+import { canPlayOn, deviceWords, unableWords } from "../habits/playDestination.js";
 import { contentIdToBrowsePath } from "./browsePath.js";
 
 export const OCCASIONS_PATH = 'api/v1/media/occasions';
@@ -125,19 +125,27 @@ function OccasionTile({ occasion, preview, large, position, nameFor, run }) {
   const item = { id: occasion.target, title: name, type: kind ?? undefined, itemType: 'container' };
   const entryPoint = { point: 'home', section: 'occasions', position };
   const fleet = useContext(FleetContext);
+  const fleetId = dispatchIdOf(occasion.usualScreen);
+  const device = fleetId ? findPlace(fleet?.devices, fleetId) : null;
+  // Pressed before the devices are known: it starts when they are.
+  const [waiting, setWaiting] = useState(false);
+  const reading = !!fleetId && !device && fleet?.loading === true && !fleet.unread?.list;
   const start = () => {
-    const fleetId = dispatchIdOf(occasion.usualScreen);
+    if (reading) { setWaiting(true); return; }
+    setWaiting(false);
     const targetIds = fleetId ? [fleetId] : undefined;
     mediaLog.homeOccasionStarted({ id: occasion.id, target: occasion.target, screen: occasion.usualScreen, position });
     const launchedFrom = { kind: kind ?? 'list', id: occasion.target, name };
-    // Its usual screen is not there now, or takes no such thing: ask where.
-    const device = fleetId && fleet ? findDevice(fleet.devices ?? [], fleetId) : null;
+    // Its usual screen is not there now, or takes no such thing: ask where, and say why.
     if (fleetId && fleet && !(device && canPlayOn(device, itemKind(item), deviceWords(device, fleet.registry?.byId)))) {
-      run('playOn', item, { entryPoint, launchedFrom });
+      const why = device ? unableWords({ unable: [device] }, itemKind(item))
+        : fleet.error || fleet.unread?.list ? 'Your devices could not be read' : `${screen} is not among the devices now`;
+      run('playOn', item, { entryPoint, launchedFrom, why });
       return;
     }
     run('playNow', item, { entryPoint, targetIds, launchedFrom });
   };
+  useEffect(() => { if (waiting && !reading) start(); }); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = () => {
     mediaLog.homeOccasionPicked({ id: occasion.id, target: occasion.target, position });
     run('open', item, { via: 'occasion' });
@@ -157,6 +165,7 @@ function OccasionTile({ occasion, preview, large, position, nameFor, run }) {
         className={`occasion-tile-action occasion-tile-action--${isStart ? 'start' : 'pick'}`}
         aria-label={isStart ? `Start ${name}${screen ? ` on ${screen}` : ''}` : `Pick from ${name}`}
         title={isStart ? undefined : `Pick from ${name}`}
+        aria-busy={waiting || undefined}
         onClick={isStart ? start : pick}
       >
         {/* Start is the one worded action. A Pick line already says "Pick from 17":

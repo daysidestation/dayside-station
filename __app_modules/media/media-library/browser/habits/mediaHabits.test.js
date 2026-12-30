@@ -206,3 +206,11 @@ describe('habits: screensFor (the whole weighted list, for long screen lists)', 
     expect(Object.fromEntries(weights)).toEqual({ 'office-tv': 3, 'kitchen-tv': 1 });
   });
 });
+
+describe('itemKind of a playlist', () => {
+  it('is what its source says is in it, and unknown when it says nothing', () => {
+    expect(itemKind({ type: 'playlist', metadata: { playlistType: 'audio' } })).toBe('audio');
+    expect(itemKind({ type: 'playlist', metadata: { playlistType: 'video' } })).toBe('video');
+    expect(itemKind({ type: 'playlist' })).toBeNull();
+  });
+});
