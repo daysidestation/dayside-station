@@ -16,6 +16,16 @@ export function authenticatedGamingViewer(req) {
   return participantId ? { role: 'participant', participant_id: participantId } : {};
 }
 
+export function sessionCreationError(body) {
+  const reserved = ['sessionId', 'session_id', 'creationKey', 'creation_key', 'pinnedArtifacts', 'pinned_artifacts',
+    'participantEvidence', 'participant_evidence', 'executionMetadata', 'execution_metadata'];
+  if (reserved.some(key => Object.hasOwn(body, key)) || Object.hasOwn(body.setup || {}, '_reserved_creation')) {
+    return 'reserved_creation_fields';
+  }
+  if (typeof body.definition_id !== 'string') return 'definition_id_required';
+  return null;
+}
+
 function requireViewer(req) {
   const viewer = authenticatedGamingViewer(req);
   if (!viewer.role) throw Object.assign(new Error('Gaming authentication is required'), { code: 'authentication_required', status: 401 });
@@ -33,8 +43,9 @@ function requireHost(req) {
  * ruleModuleErrors), `{ <code>: { status, refusal?, ruleset } }`. A declared start
  * refusal is logged as `gaming.start.refused` with the session's experience id.
  */
-export function createGamingRouter({ hostScreens = () => [], gamingApplication, gamingDiagnostics = null, gamingSessionRestarts = null, gamingMediaService = null, broadcastEvent = null, logger = null, sendFileResource = sendLocalFileResource, ruleErrors = {} }) {
+export function createGamingRouter({ authorizeGamingSessionCreation, hostScreens = () => [], gamingApplication, gamingDiagnostics = null, gamingSessionRestarts = null, gamingMediaService = null, broadcastEvent = null, logger = null, sendFileResource = sendLocalFileResource, ruleErrors = {} }) {
   if (!gamingApplication) throw new Error('createGamingRouter: gamingApplication required');
+  if (typeof authorizeGamingSessionCreation !== 'function') throw new Error('createGamingRouter: authorizeGamingSessionCreation required');
   const router = express.Router();
   const applicationFor = (sessionId) => {
     if (!String(sessionId).startsWith('diagnostic:')) return gamingApplication;
@@ -101,16 +112,13 @@ export function createGamingRouter({ hostScreens = () => [], gamingApplication, 
   router.post('/sessions', handle(async (req, res) => {
     const body = req.body || {};
     const viewer = requireViewer(req);
-    if (['sessionId','session_id','creationKey','creation_key','pinnedArtifacts','pinned_artifacts','participantEvidence','participant_evidence','executionMetadata','execution_metadata'].some(key => Object.hasOwn(body,key)) || Object.hasOwn(body.setup || {}, '_reserved_creation')) return res.status(400).json({error:'reserved_creation_fields'});
-    if (typeof body.definition_id !== 'string') return res.status(400).json({ error: 'definition_id_required' });
+    const error = sessionCreationError(body);
+    if (error) return res.status(400).json({ error });
     const participants = body.participants || [];
-    if (viewer.role !== 'host' && (participants.length === 0
-      || participants.some((participant) => String(participant.id || participant.user_id || '') !== viewer.participant_id)
-      || (body.seats || []).length > 0)) {
-      throw Object.assign(new Error('Participants may create only an unseated session for themselves'), { code: 'authorization_denied', status: 403 });
-    }
+    const seats = body.seats || [];
+    authorizeGamingSessionCreation({ viewer, participants, seats });
     res.status(201).json(await gamingApplication.createSession({
-      definitionId: body.definition_id, surfaceId: body.surface_id, participants, seats: body.seats || [], setup: body.setup || {}, seed: body.seed, viewer,
+      definitionId: body.definition_id, surfaceId: body.surface_id, participants, seats, setup: body.setup || {}, seed: body.seed, viewer,
     }));
   }));
   router.get('/diagnostics/sessions', handle((req, res) => res.json({ sessions: gamingDiagnostics?.listSessions(requireHost(req)) || [] })));

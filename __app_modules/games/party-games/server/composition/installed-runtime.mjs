@@ -12,12 +12,14 @@ import { scopedGateway } from "#apps/common/ports/IAIGateway.mjs";
 import { broadcastEvent } from "#composition/bootstrap.mjs";
 import { YamlGamingAssetCatalog } from "../../../../../__capabilities/gaming/server/adapters/persistence/YamlGamingAssetCatalog.mjs";
 import { listHostScreens } from "../application/listHostScreens.mjs";
-import { createGamingRouter } from "../api/gaming.mjs";
+import { createGamingRouter } from "./gamingHttp.mjs";
 import { GamingMediaService } from "../application/GamingMediaService.mjs";
 import { FilesystemGamingMediaRepository } from "../adapters/FilesystemGamingMediaRepository.mjs";
 
 import { PeopleDirectory } from '../../../../../__capabilities/household-identity/server/public.mjs';
 import { YamlNamedGuestStore } from '../../../../../__capabilities/household-identity/server/adapters/index.mjs';
+
+export { gamingSessionNeedsHost } from './gamingHttp.mjs';
 
 export function createPartyGamesCatalogRuntime({ contentPath, rootLogger,assertIdentityWritable }) {
   const gamingDefinitionStore = new YamlGamingDefinitionStore({
