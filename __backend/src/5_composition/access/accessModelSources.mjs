@@ -19,6 +19,10 @@ import { inventory, operationKey } from './operationInventory.mjs';
  * would propose. It installs nothing and writes nothing.
  * __docs/reference/iam/access-model.md
  */
+export const adminPrerequisites = (appRoutes = {}) => row => row.channel === 'http'
+  && isAdminPath(row.operation.split(' ')[1]?.replace(/^\/api\/v1(?=\/|$)/, '') ?? '', appRoutes)
+  ? ['admin.enter'] : [];
+
 const SERVICE_LIST_SOURCE = '__backend/src/3_applications/auth/backgroundService.mjs';
 
 /**
@@ -291,8 +295,7 @@ export function createAccessModelSources({
       installation: installationPolicy && { policy: installationPolicy,
         rolesOf: member => member.accountId ? runtime.accessService.installationAuthority.rolesFor(member.accountId) : [] },
       // The administration area has a door of its own, in front of each permission.
-      alsoNeeds: row => row.channel === 'http' && isAdminPath(row.operation.split(' ')[1]?.replace(/^\/api\/v1(?=\/|$)/, '') ?? '', appRoutes)
-        ? ['admin.enter'] : [],
+      alsoNeeds: adminPrerequisites(appRoutes),
       // The mode and the live switch exactly as the mode route reports them.
       ...(({ mode, live }) => ({ mode, live }))(readMode()),
       liveState: liveState({ record: rollout(), liveEnforced: liveEnforced() === true }),

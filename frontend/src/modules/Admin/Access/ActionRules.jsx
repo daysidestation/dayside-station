@@ -162,6 +162,7 @@ export function RuleDetails({ row, toRole, nameOf }) {
   const scope = row.scope === 'person' ? ACTIONS.personal : row.scope === 'system' ? ACTIONS.system : ACTIONS.household;
   return <div>
     <h3>{HEADING.rolesGive}</h3>
+    {Array.isArray(row.defaultRoles) && <p>{PERMISSION_PAGE.defaults(row.defaultRoles)}</p>}
     {row.roles == null ? <p>{ACTIONS.roleUnknown}</p> : row.roles.length === 0 ? <p>{ACTIONS.noRole}</p>
       : <dl className="access-map__sources">{row.roles.slice().sort(roleOrder).map(role => <div key={role.id}>
         <dt><Link to={toRole(role.id)}>{nameOf('role', role.id) || role.id}</Link></dt>

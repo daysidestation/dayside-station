@@ -751,7 +751,9 @@ export const PERMISSION_PAGE = {
     roles.length ? `${andList(roles)} ${roles.length === 1 ? 'gives' : 'give'} it` : 'No role gives it'}; ${
     people ? `${counted(people, 'person', 'people')} can use it` : 'nobody can use it'}.`,
   opens: 'APIs and views', nothingAsks: 'Nothing asks for this permission.',
-  roles: 'roles', noRole: 'No role gives it. It reaches a person only through a personal setting.',
+  roles: 'roles', noRole: 'No household role selects this permission.',
+  defaults: names => names.length ? 'Declared defaults include ' + andList(names) + '.'
+    : 'No role is listed by default. Built-in roles and matching patterns can still select eligible actions.',
   how: { direct: 'by name', default: 'as a declared default', inherited: ROLE_EDIT.limitFrom.parent },
   alsoDefault: 'also its default',
 };

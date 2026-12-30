@@ -396,6 +396,7 @@ it.each(['permission', 'operation'])('keeps unreadable people and screens unknow
 });
 
 it('opens the links, inherited pattern, alternatives, and page list from the permission', async () => {
+  fixture.tree.permissions.find(p => p.id === 'nfc.tags.map').defaultRoles = [];
   await open();
   expect(row('Map a tag').textContent).toContain('A role alone isn’t enough');
   expect(row('Map a tag').textContent).toContain('The phone’s owner or the phone itself');
@@ -403,6 +404,7 @@ it('opens the links, inherited pattern, alternatives, and page list from the per
   expect(row('Map a tag').textContent).toContain('Limited assignment');
   fireEvent.click(row('Map a tag'));
   expect(screen.queryByText('A role alone does not establish access for a person.')).toBeNull();
+  expect(screen.getByText(/No role is listed by default/)).toBeTruthy();
   expect(screen.getByText('nfc.*').closest('dd').textContent).toMatch(/reader.*nfc\.\*.*new/i);
   expect(screen.getByText(/phone proof or a valid session/i)).toBeTruthy();
   expect(screen.getByText(/also needs/i, { selector: 'h4' })).toBeTruthy();
