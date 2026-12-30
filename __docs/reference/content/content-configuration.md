@@ -324,55 +324,7 @@ are in [Content navigation](content-navigation.md#programs).
 
 ### Saved queries
 
-A query's items are worked out when it is opened. Each entry has one of these types; any other type gives nothing.
-
-| `type` | Gives |
-|---|---|
-| `freshvideo` | The newest unwatched video of the folders in `sources:` |
-| `immich` | Photos and clips by date, people or tags |
-| `plex` | One named item, playlist or show (`contentId: plex:<id>`) |
-| `surround-segments` | Timed pieces of recordings, shuffled |
-| `reviewed-rotation` | Approved videos, in an order that turns with the day |
-| `titlecard` | One slide of text |
-
-```yaml
-# data/content/lists/queries/dailynews.yml
-title: Daily News
-type: freshvideo
-sources:
-  - news/example_channel
-  - news/another_channel
-```
-
-A query may also hold `items:`, a list of such entries, of `query: <name>` references and of title cards. An entry's
-`days:` keeps it to those days. The photo options, title cards and background music are in
-[Content slideshows](content-slideshows.md). A person may keep queries of their own in `data/users/<name>/config/queries/`;
-the household's query wins when both have the name.
-
-#### Queries that hold titles to look at
-
-Four more types, under `items:`, answer with titles and their covers instead of something to play. They are for shelves
-(On display, [Media app technical reference](../media/media-app-technical.md), 2.9c).
-
-| `type` | Gives |
-|---|---|
-| `titles` | The titles of `ids:`, in that order |
-| `list` | Everything in the container `id:`: a collection, a series, a menu |
-| `newest` | The last title of each container of `ids:`, which for a magazine is its newest issue |
-| `films` | Films of the Plex `library:`, each option by choice: rated one of `ratings:`, and either last played more than `notPlayedFor:` days ago or the last `newest:` added |
-
-```yaml
-# data/content/lists/queries/sample-shelf.yml
-title: Sample shelf
-items:
-  - { type: titles, ids: ["plex:<id>"] }
-  - { type: list, id: "plex:<collection>" }
-  - { type: newest, ids: ["komga:series:<id>"] }
-  - { type: films, library: 1, notPlayedFor: 365, ratings: [G, PG] }
-```
-
-A film that Plex never saw played is not "not played for" any time, and is left out. Opened as a queue, these entries
-play nothing, so search leaves out a query that has no other kind.
+What a query is, every kind there is, and where to put a setting: [Saved queries](queries.md).
 
 ---
 
