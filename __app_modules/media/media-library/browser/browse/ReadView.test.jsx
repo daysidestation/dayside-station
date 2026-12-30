@@ -6,8 +6,9 @@ import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/use
 
 const api = vi.fn();
 const pop = vi.fn();
+const nameEntry = vi.fn();
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ normalizeImageUrl: (url) => url, DaysideAPI: (...args) => api(...args) }));
-vi.mock('../shell/NavProvider.jsx', () => ({ useNav: () => ({ pop, view: 'read', params: { contentId: 'komga:b' } }) }));
+vi.mock('../shell/NavProvider.jsx', () => ({ useNav: () => ({ pop, nameEntry, view: 'read', params: { contentId: 'komga:b' } }) }));
 vi.mock('../../../../../__capabilities/playback/browser/reader.mjs', () => ({
   PagedReader: ({ contentId, initialData, clear }) => <button type="button" onClick={clear}>{`${contentId} ${initialData.manifestUrl}`}</button>,
 }));
@@ -24,6 +25,13 @@ describe('ReadView', () => {
     fireEvent.click(await screen.findByText('komga:b /api/v1/content/manifest/komga/b'));
     expect(api.mock.calls[0][0]).toBe('api/v1/play/komga:b');
     expect(pop).toHaveBeenCalledTimes(1);
+  });
+
+  it('opened by its address, it gives the window its title', async () => {
+    api.mockResolvedValue({ title: 'Sample Issue 14', manifestUrl: '/m' });
+    show();
+    await screen.findByText('komga:b /m');
+    expect(nameEntry).toHaveBeenLastCalledWith('Sample Issue 14');
   });
 
   it('says so when it cannot be opened, and asks again', async () => {

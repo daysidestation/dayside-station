@@ -138,6 +138,8 @@ export function NavProvider({ children }) {
   const [stack, setStack] = useState(() => stackHere(window.history.state));
   // How the page on screen was reached: 'fresh' (it starts at its top), 'back' or 'forward'. A new object each time.
   const [arrival, setArrival] = useState(() => ({ how: 'fresh' }));
+  const arrivalRef = useRef(arrival);
+  arrivalRef.current = arrival;
   // The traversal this app asked for and is waiting on: 'back', 'area' or 'overlay', else false.
   const traversalPendingRef = useRef(false);
   const stackRef = useRef(stack);
@@ -352,14 +354,18 @@ export function NavProvider({ children }) {
     setStack(next);
   }, []);
 
+  // The shown page found that its item is not there. The entry keeps the name it was opened by.
+  const [missingAt, setMissingAt] = useState(null);
+  const showMissing = useCallback((missing) => setMissingAt(missing ? arrivalRef.current : null), []);
+
   const current = stack[stack.length - 1];
   const area = areaOf(stack);
   const previous = stack.at(-2);
   const backDestination = previous ? placeTitle(previous) ?? 'Back' : isTopOf(area, current) ? null : AREA_LABEL[area];
-  const pageName = placeTitle(current);
+  const pageName = missingAt === arrival ? VIEW_TITLES['not-found'] : placeTitle(current);
   const value = useMemo(
-    () => ({ view: current.view, params: current.params, depth: stack.length, area, arrival, pageName, backDestination, push, goToArea, pop, replace, nameEntry, leaveOverlayEntry }),
-    [current, stack.length, area, arrival, pageName, backDestination, push, goToArea, pop, replace, nameEntry, leaveOverlayEntry]
+    () => ({ view: current.view, params: current.params, depth: stack.length, area, arrival, pageName, backDestination, push, goToArea, pop, replace, nameEntry, showMissing, leaveOverlayEntry }),
+    [current, stack.length, area, arrival, pageName, backDestination, push, goToArea, pop, replace, nameEntry, showMissing, leaveOverlayEntry]
   );
 
   return <NavContext.Provider value={value}>{children}</NavContext.Provider>;

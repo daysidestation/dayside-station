@@ -6,7 +6,7 @@ import React, { useMemo, useRef } from 'react';
 import { HomeTile } from "./HomeTile.jsx";
 import { collapseEditions, editionsLabel, progressPercent, tileName } from "./tilePresentation.js";
 import { kindLabel } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
-import { toItem, spotLine, differingSpots, whereLine, playedAtLabel, playedWhen } from "../household/householdModel.js";
+import { goesOn, toItem, spotLine, differingSpots, whereLine, playedAtLabel, playedWhen } from "../household/householdModel.js";
 import { useFavourites } from "../household/useHousehold.js";
 import { continueWith } from "../household/collectionContinue.js";
 import { itemLabels, progressLine } from "../shared/itemVerbs.js";
@@ -153,6 +153,7 @@ export function useHomeTiles({ carryOn, section = null }) {
     const entry = carryById.get(item.id) ?? null;
     // Until the carry-on list is read a play starts at the place the tile shows.
     const from = entry ?? (rowId === 'carry-on' ? raw : null);
+    const resume = goesOn(from, item);
     const episode = rowId === 'carry-on' ? episodeName(raw, entry) : null;
     const title = episode ?? tileName(raw);
     const spoken = title ?? 'this';
@@ -170,7 +171,7 @@ export function useHomeTiles({ carryOn, section = null }) {
         layout={large ? 'lead' : 'row'}
         context={episode ? null : tileContext(raw) ?? tileContext(entry)}
         when={section && when !== 'none' ? tileWhen(entry, { short: when === 'short' }) : null}
-        playWords={itemLabels(item, goesTo).sentence}
+        playWords={itemLabels(item, goesTo, { resume }).sentence}
         quick={quick ? quick(item) : null}
         testId={testId}
         chapter={rowId === 'carry-on' && <ChapterContext item={entry ?? raw} seconds={entry?.playhead ?? raw.playhead} />}
@@ -184,7 +185,7 @@ export function useHomeTiles({ carryOn, section = null }) {
         onPlayOn={(targetIds) => run('playNow', item, { entry: from, entryPoint, targetIds })}
         playAsks={goesTo.source === 'ask'}
         // The same words the detail page's Play uses.
-        playLabel={itemLabels(item, goesTo, { title: spoken }).sentence}
+        playLabel={itemLabels(item, goesTo, { title: spoken, resume }).sentence}
         playElsewhere={goesTo.targetIds.length > 0}
         onVerb={kind => (kind === 'continue' && cont ? run('playNow', cont, { entryPoint }) : run(kind, item, { entry: from, entryPoint }))}
         favourite={favourite}

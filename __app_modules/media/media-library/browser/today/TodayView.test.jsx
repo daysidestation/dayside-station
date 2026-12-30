@@ -332,7 +332,7 @@ describe('TodayView: Up next', () => {
     renderHome();
     const arrival = await screen.findByTestId('home-tile-carry-on-plex:1');
     expect(arrival).toHaveAttribute('data-layout', 'lead');
-    expect(within(arrival).getByTestId('home-tile-carry-on-plex:1-play')).toHaveTextContent(/^Play .*here|in this browser/);
+    expect(within(arrival).getByTestId('home-tile-carry-on-plex:1-play')).toHaveTextContent('Resume here');
     expect(screen.getByTestId('home-tile-carry-on-plex:2')).toHaveAttribute('data-layout', 'row');
     await waitFor(() => expect(lines('plex:1')[0]).toBe('34 min left'));
     expect(lines('plex:1')[1]).toMatch(/^Living Room TV/);
@@ -387,7 +387,7 @@ describe('TodayView: Up next', () => {
     renderHome();
     const arrival = await screen.findByTestId('home-tile-carry-on-plex:1');
     expect(within(arrival).queryByRole('button', { name: /^Play$/ })).toBeNull();
-    expect(within(arrival).getByTestId('home-tile-carry-on-plex:1-play')).toHaveAccessibleName(/^Play .+ here$/);
+    expect(within(arrival).getByTestId('home-tile-carry-on-plex:1-play')).toHaveAccessibleName('Resume Arrival here');
     expect(arrival.querySelector('.home-tile-progress')).not.toBeNull();
     const pick = await screen.findByTestId('home-tile-picks-plex:700');
     expect(pick.querySelector('.home-tile-progress')).toBeNull();
@@ -675,10 +675,26 @@ describe('TodayView: the lead, the rows and what a part belongs to', () => {
     renderHome();
     const lead = await screen.findByTestId('home-tile-carry-on-plex:1');
     expect(lead).toHaveAttribute('data-layout', 'lead');
-    expect(within(lead).getByTestId('home-tile-carry-on-plex:1-play')).toHaveTextContent('Play here');
+    expect(within(lead).getByTestId('home-tile-carry-on-plex:1-play')).toHaveTextContent('Resume here');
     const row = screen.getByTestId('home-tile-carry-on-plex:2');
     expect(row).toHaveAttribute('data-layout', 'row');
     expect(within(row).getByTestId('home-tile-carry-on-plex:2-play')).toHaveTextContent('');
+  });
+
+  it('what one goes on with says so before its place is read; a next part and a pick are played', async () => {
+    const answer = { deviceId: 'browser:me', generatedAt: 'gv', empty: false, rows: [
+      { id: 'carry-on', title: 'Up next', items: [
+        { id: 'plex:1', kind: 'item', type: 'movie', title: 'Arrival', reason: 'unfinished', playhead: 1800, duration: 3840 },
+        { id: 'plex:5', kind: 'item', type: 'audiobook', title: 'Dune', reason: 'unfinished', playhead: 1800, duration: 38400 },
+        { id: 'plex:81', kind: 'item', type: 'episode', title: 'Keepy Uppy', reason: 'next-episode' },
+      ] },
+    ] };
+    routes({ [CARRY]: new Promise(() => {}), [SUGGESTIONS]: answer });
+    renderHome();
+    expect(await screen.findByTestId('home-tile-carry-on-plex:1-play')).toHaveTextContent('Resume here');
+    expect(screen.getByTestId('home-tile-carry-on-plex:5-play')).toHaveAccessibleName('Continue Dune here');
+    expect(screen.getByTestId('home-tile-carry-on-plex:81-play')).toHaveAccessibleName('Play Keepy Uppy here');
+    expect(screen.getByTestId('home-tile-picks-plex:700-play')).toHaveAccessibleName('Play Paddington here');
   });
 
   it('an episode says its show over its title', async () => {

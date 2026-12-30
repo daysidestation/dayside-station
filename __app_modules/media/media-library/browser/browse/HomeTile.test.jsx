@@ -26,14 +26,14 @@ const onPlay = vi.fn();
 const onVerb = vi.fn();
 const onPlayOn = vi.fn();
 
-function mount(outcomes = new Map()) {
+function mount(outcomes = new Map(), item = { id: 'plex:1', title: 'Hospital', itemType: 'leaf' }) {
   return render(
     <MantineProvider>
       <NavContext.Provider value={{ push }}>
         <FleetContext.Provider value={fleet}>
           <PeekContext.Provider value={{ getController: () => ({ transport }) }}>
             <DispatchContext.Provider value={{ outcomes }}>
-              <HomeTile item={{ id: 'plex:1', title: 'Hospital', itemType: 'leaf' }} testId="tile" onPlay={onPlay} onPlayOn={onPlayOn} onVerb={onVerb} meta="Now on Office Screen" />
+              <HomeTile item={item} testId="tile" onPlay={onPlay} onPlayOn={onPlayOn} onVerb={onVerb} meta="Now on Office Screen" />
             </DispatchContext.Provider>
           </PeekContext.Provider>
         </FleetContext.Provider>
@@ -45,6 +45,14 @@ function mount(outcomes = new Map()) {
 beforeEach(() => { vi.clearAllMocks(); for (const k of Object.keys(entries)) delete entries[k]; });
 
 describe('HomeTile', () => {
+  it('a game on a screen has no pause: its disc opens that screen', () => {
+    entries['office-tv'] = { snapshot: { state: 'playing', currentItem: { contentId: 'retroarch:gba/kite' } } };
+    mount(undefined, { id: 'retroarch:gba/kite', title: 'Kite Quest', type: 'game', itemType: 'leaf' });
+    fireEvent.click(screen.getByRole('button', { name: 'Open Office Screen' }));
+    expect(push).toHaveBeenCalledWith('device', { deviceId: 'office-tv' });
+    expect(transport.pause).not.toHaveBeenCalled();
+  });
+
   it('an item on a screen reads "On <screen>" and its disc pauses it there, never a fresh play', () => {
     entries['office-tv'] = { snapshot: { state: 'playing', currentItem: { contentId: 'plex:1' } } };
     mount();

@@ -17,7 +17,7 @@ import React, { useEffect } from 'react';
 import { Loader } from '@mantine/core';
 import { Facts } from "../shared/Facts.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
-import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconCast, IconCheck } from '@tabler/icons-react';
+import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconCast, IconCheck, IconDeviceRemote } from '@tabler/icons-react';
 import { untitled } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { tileName } from "./tilePresentation.js";
 import { itemLabels } from "../shared/itemVerbs.js";
@@ -26,7 +26,7 @@ import { useUnwatchedCount } from "./unwatchedCounts.js";
 import { ItemMenu } from "../household/ItemMenu.jsx";
 import { ArtFrame, useHeldShape, ArtShape } from "../shared/ArtFrame.jsx";
 import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
-import { usePlayingOn } from "../fleet/usePlayingOn.js";
+import { usePlayingOn, wordsOn } from "../fleet/usePlayingOn.js";
 import { useStartingOn } from "../cast/useStartingOn.js";
 import { PlayChoice, DISC_HOLD_MS } from "../search/PlayChoice.jsx";
 
@@ -54,7 +54,7 @@ export function HomeTile({
   // Addendum item 5: on a screen now → "On <screen>", the disc pauses (or
   // resumes) it there and the menu opens its controls — never a fresh ▶.
   // Addendum item 6: the disc alone spins while this item's start is in flight.
-  const { playingOnFor, toggle, open } = usePlayingOn();
+  const { playingOnFor, press, open } = usePlayingOn();
   const { isStarting } = useStartingOn();
   const on = item?.id ? playingOnFor(item.id) : null;
   const starting = !!item?.id && isStarting(item.id);
@@ -72,7 +72,7 @@ export function HomeTile({
     .filter((line) => !onLine || line !== `Now on ${on.name}`);
   const verb = (k) => (k === 'openScreen' && on ? open(on) : onVerb?.(k));
   const discLabel = on
-    ? `${on.paused ? 'Resume' : 'Pause'} ${title} on ${on.name}`
+    ? wordsOn(on, title).label
     : (playLabel ?? itemLabels(item, null, { title }).sentence);
   // The disc plays where it says. A right-click or a long press asks instead:
   // it opens the destination list for this one play and leaves the
@@ -81,7 +81,7 @@ export function HomeTile({
   const canChoose = !on && !starting && typeof onPlayOn === 'function';
   const onDiscClick = (event) => {
     event.stopPropagation();
-    if (on) toggle(on, item.id); else onPlay();
+    if (on) press(on, item.id); else onPlay();
   };
   const lead = layout === 'lead';
   const glyph = lead ? 18 : 16;
@@ -107,9 +107,9 @@ export function HomeTile({
         {starting
           ? <Loader size={18} color={lead ? 'dark.9' : 'gray'} aria-hidden />
           : on
-            ? (on.paused ? <IconPlayerPlayFilled size={glyph} aria-hidden /> : <IconPlayerPauseFilled size={glyph} aria-hidden />)
+            ? !on.pauses ? <IconDeviceRemote size={glyph} aria-hidden /> : (on.paused ? <IconPlayerPlayFilled size={glyph} aria-hidden /> : <IconPlayerPauseFilled size={glyph} aria-hidden />)
             : playElsewhere ? <IconCast size={glyph + 2} aria-hidden /> : <IconPlayerPlayFilled size={glyph} aria-hidden />}
-        {lead && <span className="home-tile-play-words">{on ? (on.paused ? 'Resume' : 'Pause') : playWords ?? itemLabels(item, null).sentence}</span>}
+        {lead && <span className="home-tile-play-words">{on ? wordsOn(on, title).text : playWords ?? itemLabels(item, null).sentence}</span>}
       </PlainButton>
     </PlayChoice>
   );

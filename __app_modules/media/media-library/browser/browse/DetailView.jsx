@@ -163,11 +163,11 @@ export function DetailView({ contentId, focusPlay = false }) {
             {on && !startingOn && (
               <Group gap="sm" className="detail-playing-on" data-testid="detail-playing-on">
                 <Text size="sm" role="status" data-testid="detail-playing-on-text">{on.cue ?? `On ${on.name} · ${on.paused ? 'Paused' : 'Playing'}`}</Text>
-                <Button size="compact-md" variant="default" data-testid="detail-on-toggle"
+                {on.pauses && <Button size="compact-md" variant="default" data-testid="detail-on-toggle"
                   leftSection={on.paused ? <IconPlayerPlayFilled size={14} /> : <IconPlayerPauseFilled size={14} />}
                   onClick={() => toggleOn(on, contentId)}>
                   {on.paused ? 'Resume' : 'Pause'}
-                </Button>
+                </Button>}
                 <Button size="compact-md" variant="default" data-testid="detail-on-open" leftSection={<IconDeviceRemote size={14} />}
                   onClick={() => openOn(on)}>
                   Open {on.name}

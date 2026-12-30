@@ -1328,7 +1328,8 @@ with **Resume**; an audiobook, a podcast, poems and scripture are **Listen**ed t
 with **Continue**; radio is listened to and has no place to go on from; a magazine, a comic or an ebook is **Read**, then **Continue reading**; photos
 are **View**ed here and **Show**n on a screen. A row that came without its type goes by a
 source that holds one kind of thing (Komga is read); one nobody can name is played, and no
-place is said.
+place is said. A tile on Today says Resume (or Continue) exactly when its press goes on from a place
+(`goesOn` in `household/householdModel.js`); a next episode is played.
 How far one is comes from the same table (`progressLine`): "44 min left", "Part 3 of 8 · 6 h
 3 min left", "Page 41 of 212"; a game and photos have none. A book whose part is not known
 yet leaves its line empty until the household's lists have answered.
@@ -1462,7 +1463,8 @@ a look reach outside this device):
    tile, on its info view — and offers **Pause** (or **Resume**) there and
    **Open <screen>** (⋯ on rows and tiles, a button on the info view), never a
    fresh ▶. The info view's PLAY becomes the explicit **Start over on
-   <screen>** (restart there). `fleet/usePlayingOn.js`.
+   <screen>** (restart there). A game has no Pause: its one button is **Open**, to the page that saves and
+   stops it. `fleet/usePlayingOn.js` (`wordsOn`, `press`).
 6. **Only the pressed control spins.** The row ▶, tile disc and info-view PLAY
    of the item being started spin (and take no second press; PLAY beside its words) while that
    start is in flight; nothing else on the page waits
@@ -3746,7 +3748,8 @@ NF-A11Y, NF-DEV):
   line, the handle's controls stay on screen. History shows every name whole, and the page of an item
   puts its art small beside the title and the rest across the page once the words have no room beside it.
 - **Page names.** The window's title starts with the page's name ("Movies · Dayside Library"), also after Back
-  (`shell/PageName.jsx`), and a change of page is said once to a screen reader.
+  (`shell/PageName.jsx`), a reader opened by its address goes by the title of what is read, and a page whose item
+  is gone is named "Not in the Library" (`showMissing`). A change of page is said once to a screen reader.
 - **Contrast.** Facts on a row are at least 4.5:1, also on a row that is raised or stepped back.
 - **Reduced motion.** Under `prefers-reduced-motion` the shell, menus, dialogs
   and the search dropdown stop animating (spinners keep turning).

@@ -22,7 +22,7 @@ import { itemLabels, sendVerbOf, verbsOf } from "../shared/itemVerbs.js";
 import { useStartingOn } from "../cast/useStartingOn.js";
 import { usePickFor } from "./pickFor.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
-import { usePlayingOn } from "../fleet/usePlayingOn.js";
+import { usePlayingOn, wordsOn } from "../fleet/usePlayingOn.js";
 import { useFavourites } from "../household/useHousehold.js";
 import { itemMenuEntries, menuItemKind, splitItemMenu } from "../actions/itemMenuTable.js";
 import { usePutOnDisplay } from '../browse/PutOnDisplay.jsx';
@@ -39,7 +39,7 @@ const logRowMenuMore = (counts) => mediaLog.listMoreExpanded({ surface: 'row-men
 export function useRowExtras() {
   const { isStarting } = useStartingOn();
   const { destinationFor } = usePlayDestination();
-  const { playingOnFor, toggle } = usePlayingOn();
+  const { playingOnFor, press } = usePlayingOn();
   const favourites = useFavourites();
   const phoneKeeps = usePhoneKeeps();
   const putOnDisplay = usePutOnDisplay();
@@ -50,14 +50,16 @@ export function useRowExtras() {
     const elsewhere = where.targetIds.length > 0;
     // Item 5: already on a screen → "On <screen>", Pause (or Resume) there.
     const on = playingOnFor(item.id);
+    const words = on ? wordsOn(on, item.title ?? 'it') : null;
     const playingOn = on ? {
       // The row's own line says where ("On Office Screen"); the button is the verb.
       // While a pause or resume there is open, its words ("Pausing Office…").
       onLine: on.cue ?? `On ${on.name}`,
-      text: on.paused ? 'Resume' : 'Pause',
+      text: words.text,
       paused: on.paused,
-      toggleLabel: `${on.paused ? 'Resume' : 'Pause'} ${item.title ?? 'it'} on ${on.name}`,
-      onToggle: () => toggle(on, item.id),
+      pauses: on.pauses,
+      toggleLabel: words.label,
+      onToggle: () => press(on, item.id),
       deviceId: on.deviceId,
     } : null;
     // Item 7: the ⋯ entries and their words, from the one table.
@@ -75,7 +77,7 @@ export function useRowExtras() {
     }));
     // Item 6: this row's ▶ alone spins while its start is in flight.
     return { menu, onMenuMore: logRowMenuMore, playingOn, playBusy: isStarting(item.id) };
-  }, [isStarting, destinationFor, playingOnFor, toggle, favourites, phoneKeeps, putOnDisplay]);
+  }, [isStarting, destinationFor, playingOnFor, press, favourites, phoneKeeps, putOnDisplay]);
   const screenFor = useCallback((item) => playingOnFor(item?.id)?.deviceId ?? null, [playingOnFor]);
   return { rowExtrasFor, screenFor };
 }

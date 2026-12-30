@@ -145,6 +145,9 @@ export function resumePlan(entry, item = entry) {
   return places.length ? { kind: 'continue', spot: places[0] } : { kind: 'start' };
 }
 
+/** Whether a play of this entry goes on from a place, so its button says Resume and not Play. */
+export const goesOn = (entry, item = entry) => !('startAt' in fixedStart(entry)) && resumePlan(entry, item).kind !== 'start';
+
 /** "1 h 20 m on Living Room TV · 12 m on Kid's tablet" — only when they differ. */
 export function spotsSummary(entry, nameFor) {
   const spots = differingSpots(entry);

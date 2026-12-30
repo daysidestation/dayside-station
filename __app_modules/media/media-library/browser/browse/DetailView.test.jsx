@@ -654,12 +654,12 @@ describe('DetailView: already playing is shown; only PLAY spins (addendum 5, 6)'
     store: { getEntry: (id) => entries[id] ?? null, subscribeAll: () => () => {}, subscribeDevice: () => () => {} },
   };
   const transport = { pause: vi.fn(async () => ({ ok: true })), play: vi.fn(async () => ({ ok: true })), restartCurrent: vi.fn(async () => ({ ok: true })) };
-  const mount = (outcomes = new Map()) => render(
+  const mount = (outcomes = new Map(), contentId = 'plex:266151') => render(
     <MantineProvider>
       <FleetContext.Provider value={fleet}>
         <PeekContext.Provider value={{ getController: () => ({ transport }) }}>
           <DispatchContext.Provider value={{ outcomes }}>
-            <DetailView contentId="plex:266151" />
+            <DetailView contentId={contentId} />
           </DispatchContext.Provider>
         </PeekContext.Provider>
       </FleetContext.Provider>
@@ -688,6 +688,14 @@ describe('DetailView: already playing is shown; only PLAY spins (addendum 5, 6)'
     pickDestination('local');
     await waitFor(() => expect(dispatchLeafVerb).toHaveBeenLastCalledWith('playNow', 'plex:266151', expect.objectContaining({ id: 'plex:266151' }), { entry: { point: 'details' }, targetIds: [] }));
     expect(transport.restartCurrent).not.toHaveBeenCalled();
+  });
+
+  it('a game on a screen has no Pause: its page there saves and stops it', () => {
+    contentState.info = { title: 'Kite Quest', type: 'game' };
+    entries['office-tv'] = { snapshot: { state: 'playing', currentItem: { contentId: 'retroarch:gba/kite' } } };
+    mount(undefined, 'retroarch:gba/kite');
+    expect(screen.getByTestId('detail-on-open')).toHaveTextContent('Open Office Screen');
+    expect(screen.queryByTestId('detail-on-toggle')).toBeNull();
   });
 
   it('a paused item offers Resume', () => {
