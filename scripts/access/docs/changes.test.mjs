@@ -219,3 +219,21 @@ test('a reference switch records the resolved required input in the private revi
   expect(diff.publicChanges).toEqual([{ id, kinds: ['required-input'] }]);
   expect(diff.privateChanges[0]).toMatchObject({ blocked: true, kinds: ['narrowing', 'required-input'] });
 });
+
+test('includes a reviewed IAM-only migration without exposing IAM facts or hidden siblings', () => {
+  const hidden = rows.find(row => row.id === 'nfc.household~map');
+  const base = [{ ...reviewed(), iam: { scope: 'household' } }, { ...hidden, iam: { scope: 'household' } }];
+  const candidate = structuredClone(base);
+  candidate[0].iam.scope = 'system';
+  candidate[1].iam.scope = 'PRIVATE_CANARY';
+  const selection = { beforeIds: [id], afterIds: [id], migrationIds: ['guide.replace'] };
+  const pending = compareDocs(base, candidate, 'beta', [], selection);
+  expect(pending.blocked).toBe(true);
+  expect(pending.privateChanges).toHaveLength(2);
+  const records = pending.privateChanges.map(change => ({ ...approval(change), migration: 'guide.replace' }));
+  const approved = compareDocs(base, candidate, 'beta', records, selection);
+  expect(approved.blocked).toBe(false);
+  expect(approved.publicChanges).toEqual([{ id, kinds: ['auth'], migration: 'guide.replace' }]);
+  candidate[0].iam.scope = 'person';
+  expect(compareDocs(base, candidate, 'beta', records, selection).blocked).toBe(true);
+});

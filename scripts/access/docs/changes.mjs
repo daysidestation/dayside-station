@@ -94,14 +94,20 @@ function index(rows) {
   return result;
 }
 
+// project strips IAM from wire rows. Rejoin only the reviewed byOperation
+// facts for these IDs on the comparison copies. Only kind names leave classify.
+function comparisonRows(rows, snapshot, ids) {
+  return index(project(rows, ids).map(row => ({ ...row, iam: snapshot.get(row.id).iam })));
+}
+
 // Supply the separately approved projection IDs for each revision. Omission
 // selects nothing. Review records and unfiltered snapshots stay private.
 export function compareDocs(before, after, phase, approvals = [], options = {}) {
   if (!['beta', 'stable'].includes(phase)) throw new Error('Unknown release phase');
   const old = index(before);
   const next = index(after);
-  const published = index(project(before, options.beforeIds ?? []));
-  const candidate = index(project(after, options.afterIds ?? []));
+  const published = comparisonRows(before, old, options.beforeIds ?? []);
+  const candidate = comparisonRows(after, next, options.afterIds ?? []);
   const privateChanges = [];
   const publicChanges = [];
 

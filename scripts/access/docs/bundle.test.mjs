@@ -51,7 +51,7 @@ test('rejects a mismatched capture before compiling', async () => {
 
 test('rehearses the unsigned synthetic pilot separately from the release path', async () => {
   const { paths, read, rows: source, revision } = checkout();
-  const { rows, guides } = previewPilot(paths, read, source);
+  const { rows, guides, files } = previewPilot(paths, read, source);
   const { payload } = await compileSelection(rows, guides);
   const fixed = { ...stamp, docsSha: revision, sourceSha: revision };
   const preview = { ...changes, publicChanges: [] };
@@ -68,7 +68,27 @@ test('rehearses the unsigned synthetic pilot separately from the release path', 
     expect(sha(bytes)).toBe(name === 'manifest.json' ? first.digest : first.manifest.files[name]);
     expect(String(bytes)).not.toMatch(/PRIVATE_CANARY|nfc\.household[.~]remove|"remove"|__capabilities|api\.docs\//);
   }
-}, 120000);
+
+  // Exercise the gated path in memory only, using an editorial delta that needs no approval.
+  const snapshot = rows.filter(row => row.operationId === 'nfc.household');
+  const ids = payload.operations.map(row => row.id);
+  const before = JSON.parse(JSON.stringify(snapshot.map(row => ({ ...row, iam: payload.iam.byOperation[row.id] }))));
+  const id = 'nfc.household~read';
+  const prior = before.find(row => row.id === id);
+  prior.documentation.summary = 'PRIVATE_CANARY';
+  const capture = { revision, complete: true, differences: [], rows: snapshot.map(({ id, owner, surfaceId, selector }) =>
+    ({ id, owner, surfaceId, selector, assemblies: { configured: { installation: 'mounted' } } })) };
+  const review = { sourceSha: revision, beforeSha: stamp.sourceSha, before, beforeIds: ids, afterIds: ids, approvals: [] };
+  const { bundle, audit } = await buildRelease({ revision, paths, read: path => files[path] ?? read(path), rows: snapshot },
+    capture, review, review.beforeSha, fixed.buildUtc);
+  expect(audit.digest).toBe(bundle.digest);
+  expect(Object.keys(audit.sources).sort()).toEqual(ids.toSorted());
+  expect(audit.sources[id]).toEqual({ source: prior.owner + '/api.contract.yml', surfaceId: prior.surfaceId });
+  expect(audit.changes.privateChanges[0].before.documentation.summary).toBe('PRIVATE_CANARY');
+  expect(JSON.parse(bundle.files['changes.json'])).toEqual([{ id, kinds: ['editorial'] }]);
+  expect(JSON.parse(bundle.files['operations.json']).some(row => 'iam' in row)).toBe(false);
+  for (const bytes of Object.values(bundle.files)) expect(String(bytes)).not.toMatch(/PRIVATE_CANARY|__capabilities/);
+}, 240000);
 
 test('promotes only an independently pinned Architecture preview without a checkout or rebuild', async () => {
   const { load } = await import('js-yaml');
