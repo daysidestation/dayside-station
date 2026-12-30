@@ -309,3 +309,26 @@ test('14. a parent is not bound by them, also for a child\'s game, and it plays'
   await send(phone);
   await playOn(tv);
 });
+
+test('15. a game goes on from its save alone, and a film sent after it from where it was stopped', async ({ browser, baseURL }) => {
+  await house.saved({ battery: 3, moment: 7 });
+  const place = (contentId, playhead, duration) => ({ contentId, title: contentId === FILM.contentId ? FILM.title : 'Sample Game', playhead, duration,
+    finished: false, reason: 'unfinished', lastPlayed: new Date(Date.now() - 3_600_000).toISOString(), playedOn: { deviceId: 'fleet:den-tv' } });
+  const partway = [place(`retroarch:${SAMPLE}`, 600, 1800), place(FILM.contentId, 10, 22)];
+  const tv = await screen(browser), phone = await library(browser, baseURL, { partway });
+  await expect(phone.getByTestId('detail-play')).toBeVisible();
+  await expect(phone.getByText(/Resume|10:00/)).toHaveCount(0);
+  await send(phone);
+  await playOn(tv);
+  expect(await steps(tv)).toBe(8);
+  expect(JSON.stringify(house.loads)).not.toContain('600');
+
+  const film = await library(browser, baseURL, { aim: 'office-tv', at: FILM.contentId, partway });
+  await expect(film.getByTestId('detail-play-now')).toContainText('Resume');
+  expect(house.reports).toEqual([]);
+  await film.getByTestId('detail-play-now').click();
+  await expect(playing(tv)).toHaveCount(0);
+  expect(await savedSteps()).toBe(8);
+  await filmPlays(tv);
+  expect(await tv.locator('video').evaluate((video) => video.currentTime)).toBeGreaterThanOrEqual(9.5);
+});

@@ -39,6 +39,12 @@ const SCREENS = { 'office-tv': 'Office TV', 'den-tv': 'Den TV' };
 const GAMES = { [SAMPLE]: ['sample-game', 'Sample Game', 'battery'], [OTHER]: ['other-game', 'Other Game', 'battery'], [UNSAVED]: ['unsaved-game', 'Unsaved Game', 'none'] };
 /** A film that plays: 22 seconds of colour, for the made-up one of the household. */
 const CLIP = fileURLToPath(new URL('../../../_fixtures/media/video/school-checkpoint.webm', import.meta.url));
+/** The part of it that was asked for: without parts a browser cannot go to a place in it. */
+const part = (range) => {
+  const clip = fs.readFileSync(CLIP), from = Number(/^bytes=(\d+)-/.exec(range ?? '')?.[1] ?? 0);
+  return { status: 206, contentType: 'video/webm', body: clip.subarray(from),
+    headers: { 'accept-ranges': 'bytes', 'content-range': `bytes ${from}-${clip.length - 1}/${clip.length}` } };
+};
 const quiet = { debug() {}, info() {}, warn() {}, error() {}, child: () => quiet };
 const scheduler = {
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -185,6 +191,8 @@ export async function sendGameHouse() {
   /** Requests a test holds back, by a word in "METHOD /path". */
   const gates = new Map();
   const bridges = new Set();
+  /** Places in a film or a song that a TV wrote down (`play/log`). */
+  const reports = [];
 
   async function toStation(page, who) {
     await page.routeWebSocket('**/ws', (socket) => {
@@ -212,7 +220,7 @@ export async function sendGameHouse() {
   }
 
   return {
-    ...station, gates,
+    ...station, gates, reports,
     /** The save of a member's game as the server holds it now, or null. */
     save: (gameId = 'sample-game', user = 'child-a') => station.saves.read({ system: 'gb', gameId, user }),
     /** A save from before, made on the member's own device: the in-game save at `battery` steps, and where they stopped. */
@@ -235,16 +243,17 @@ export async function sendGameHouse() {
       const film = { id: FILM.contentId, contentId: FILM.contentId, title: FILM.title, format: 'video', mediaType: 'video', mediaUrl: '/film.webm', duration: 22 };
       await page.route((url) => decodeURIComponent(url.pathname) === `/api/v1/play/${FILM.contentId}`, (route) => route.fulfill({ json: film }));
       await page.route((url) => decodeURIComponent(url.pathname) === `/api/v1/queue/${FILM.contentId}`, (route) => route.fulfill({ json: { items: [film] } }));
-      await page.route('**/film.webm*', (route) => route.fulfill({ path: CLIP, contentType: 'video/webm' }));
+      await page.route('**/film.webm*', (route) => route.fulfill(part(route.request().headers().range)));
+      await page.route('**/api/v1/play/log', (route) => { reports.push(route.request().postDataJSON()); return route.fulfill({ json: {} }); });
       await toStation(page, `screen:${id}`);
       await page.goto(`/screen/${id}`);
     },
-    /** A member's own phone or computer, on the page of a game, or of the item `at`. `aim`: the screens it plays on. */
-    async library(page, { who = 'adult-a', game = SAMPLE, aim = null, at = `retroarch:${game}`, origin }) {
+    /** A member's own phone or computer, on the page of a game, or of the item `at`. `aim`: the screens it plays on;
+     *  `partway`: what the household has halfway. */
+    async library(page, { who = 'adult-a', game = SAMPLE, aim = null, partway = [], at = `retroarch:${game}`, origin }) {
       if (aim) await page.addInitScript((ids) => localStorage.setItem('media-app.cast-target', JSON.stringify({ mode: 'fork', targetIds: ids, here: false })), [aim].flat());
       await serveHousehold(page, origin, { signedIn: true, firstUseCard: false, playing: false });
-      // Nobody is partway through anything: a film begins at its beginning, which the clip has.
-      await page.route('**/api/v1/media/household/carry-on*', (route) => route.fulfill({ json: { degraded: false, items: [], nowOn: [] } }));
+      await page.route('**/api/v1/media/household/carry-on*', (route) => route.fulfill({ json: { degraded: false, items: partway, nowOn: [] } }));
       const user = { sub: who, username: who };
       await page.route('**/api/v1/auth/context', (route) => route.fulfill({ json: { needsSetup: false, browserAccess: { signedIn: true, apps: [], user }, user } }));
       await page.route('**/api/v1/info/retroarch/**', (route) => {

@@ -66,6 +66,10 @@ describe('spots', () => {
     expect(resumePlan(entry).kind).toBe('choose');
     expect(resumePlan({ spots: [] })).toEqual({ kind: 'start' });
     expect(resumePlan(null)).toEqual({ kind: 'start' });
+    // A game goes on from its own save: a place in it, from an old record, is none.
+    const game = { ...entry, contentId: 'retroarch:gb/sample-game' };
+    expect(resumePlan(game)).toEqual({ kind: 'start' });
+    expect(resumePlan({ ...game, chosen: game.spots[0] })).toEqual({ kind: 'start' });
     expect(resumePlan({ spots: [], playhead: 300, duration: 3000, percent: 10, finished: false }))
       .toEqual({ kind: 'continue', spot: expect.objectContaining({ playhead: 300 }) });
   });
