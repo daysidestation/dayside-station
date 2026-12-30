@@ -13,8 +13,8 @@
 // play (search/PlayChoice.jsx).
 // The picture's frame has the shape the server says (`art.shape`, artShape.js),
 // or the one the caller states (`kind`), and keeps it from the first paint. A
-// picture of unknown shape stands whole in a square frame. An item with no picture shows the sign for its
-// kind, never a letter.
+// picture that does not fill its frame stands whole in it. An item with no
+// picture shows the sign for its kind, never a letter.
 import React, { useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { Loader } from '@mantine/core';
@@ -55,8 +55,8 @@ export function HomeTile({
     : pictureName;
   const [failedThumbnail, setFailedThumbnail] = useState(null);
   const thumbnailFailed = Boolean(item?.thumbnail) && failedThumbnail === item.thumbnail;
-  // Held for as long as this item is in the tile: a later answer that has
-  // measured the picture never moves the page under someone's finger.
+  // Held for as long as this item is in the tile: a later answer never moves
+  // the page under someone's finger.
   const said = kindOverride ?? artShapeOf(item);
   const [held, setHeld] = useState({ id: item?.id, shape: said });
   const shape = held.id === item?.id ? held.shape : said;

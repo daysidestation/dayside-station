@@ -925,10 +925,11 @@
   .browse-header__art {
     grid-area: art;
     width: 200px;
-    aspect-ratio: 2 / 3;
+    aspect-ratio: 1;
     border-radius: var(--mantine-radius-md);
-    &--round { aspect-ratio: 1; border-radius: 50%; }
-    &--square { aspect-ratio: 1; }
+    &--round { border-radius: 50%; }
+    &--tall { aspect-ratio: 2 / 3; }
+    &--landscape { aspect-ratio: 16 / 9; }
   }
 
   .browse-header__body {

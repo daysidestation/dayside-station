@@ -361,7 +361,7 @@
   overflow: hidden;
   border-radius: var(--mantine-radius-sm);
   background: var(--media-ink);
-  img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  img { width: 100%; height: 100%; object-fit: contain; display: block; }
 }
 
 .home-now-body {

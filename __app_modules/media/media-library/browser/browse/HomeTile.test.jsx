@@ -169,13 +169,13 @@ describe('HomeTile: the shape of its picture', () => {
     expect(screen.getByTestId('tile').className).toBe(before);
   });
 
-  it('does not change shape when a later answer has measured the picture', () => {
-    const { rerender } = render(tile({ type: 'program', art: { url: '/a.svg', shape: null } }));
+  it('does not change shape when a later answer says another', () => {
+    const { rerender } = render(tile({ type: 'program', art: { url: '/a.svg', shape: 'square' } }));
     rerender(tile({ type: 'program', art: { url: '/a.svg', shape: 'tall' } }));
-    expect(frame()).toEqual({ shape: 'unknown', ratio: '1 / 1' });
+    expect(frame()).toEqual({ shape: 'square', ratio: '1 / 1' });
   });
 
-  it('a picture of unknown shape is shown in the neutral frame, and no picture is the sign for its kind', () => {
+  it('a picture whose shape was not said is shown in the square frame, and no picture is the sign for its kind', () => {
     const { container, rerender } = render(tile({ type: 'movie', art: { url: '/a.svg', shape: null } }));
     expect(frame()).toEqual({ shape: 'unknown', ratio: '1 / 1' });
     expect(container.querySelector('img')).not.toBeNull();

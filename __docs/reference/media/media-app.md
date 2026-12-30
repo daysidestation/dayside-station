@@ -1774,8 +1774,8 @@ remain generic filesystem media.
   whose info says only that it lists (a hymnbook opened by its address).
   A library has no picture (the server's stock drawing of its kind is not
   shown: `browseHeaderModel.headerArt`). Otherwise: picture
-  (round for an author or artist, square for an album or book, 2:3 for a show
-  or season, and then 160px wide above a phone's width, so it stands no
+  (round for an author or artist, else whole in the shape the server says,
+  `art.shape`; a tall one is 160px wide above a phone's width, so it stands no
   taller than the words and buttons beside it), the name, the parent as a linked chip with its picture (a book's
   author, an album's artist, a season's show) also when the breadcrumb above
   names the same parent, a chip for any other container the page is in only
@@ -2005,7 +2005,7 @@ what that finds.
 Paths are under `B/` unless they start elsewhere.
 
 **Home · Playing now** (`browse/PlayingNow.jsx`)
-- Art shape, C1: every entry is cropped into one 16:9 box (`browse/Home.scss:358-364`); the list holds no mix state.
+- Art shape, C1: every entry stands whole in one 16:9 box (`browse/Home.scss:358-364`); the list holds no mix state.
 - Presence, C1: an entry with no picture leaves an empty box, with no sign for its kind (`:129`). Title falls back to "Something" (`:83`); the bar is left out when position or duration is not known (`:102-104`, `:136`).
 - Length: two-line clamp, full title in `title` (`Home.scss:376-384`, `:132`).
 - Count: no rows, no section (`:218`); one row per screen with something on.
@@ -2016,7 +2016,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: no state for a viewer who may not see or steer a screen.
 
 **Home · Carry on** (`browse/HomeView.jsx`, `browse/HomeTile.jsx`, `browse/TileLine.jsx`)
-- Art shape, C1: each tile takes the server's `art.shape` (`browse/artShape.js`) and keeps it from the first paint; a shape not known is a square frame with the picture whole in it. The list holds no mix state.
+- Art shape, C1: each tile takes the server's `art.shape` (`browse/artShape.js`) and keeps it from the first paint, with the picture whole in it. The list holds no mix state.
 - Presence, A3: a missing title prints "Untitled" (`HomeView.jsx:237`, `HomeTile.jsx:53`). Missing art shows the kind's icon (`HomeTile.jsx:152`); no progress, no bar (`tilePresentation.js:143-148`).
 - Length: two-line clamp with `title` (`Home.scss:638-647`, `HomeTile.jsx:170`).
 - Count: none, no section (`HomeView.jsx:377`); at most five, then "See all (k)" (`HomeView.jsx:75`, `TileLine.jsx:39-59`).
@@ -2094,7 +2094,7 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome, A2: a separate read with no loading or failed state, inserted above a list already shown.
 
 **Browse · look column** (`browse/BrowseLook.jsx`)
-- Art shape: one picture at a time, so no mix; it knows `tall` and `landscape` and stands anything else, `vertical` included, whole in a square.
+- Art shape: one picture at a time, so no mix; it stands whole in the frame of its `art.shape` (`browse/artShape.js`).
 - Presence: a picture that fails shows the kind's icon (`:56-58`); facts, about and details are each left out when absent.
 - Length: the title wraps; the about text clamps at eight lines (`Browse.scss:321`).
 - Count: it shows one row, and is absent when the list is empty (`BrowseView.jsx:541-544`).
@@ -2248,10 +2248,10 @@ operable, hidden when the row fits) sit at the heading's right end.
 **Tiles** (`browse/HomeTile.jsx`, rules in `browse/tilePresentation.js`):
 
 - *Art first, in its own shape*: the frame has the shape the server says
-  (`art.shape`: landscape 16:9, square 1:1, tall 2:3, vertical 9:16; read by
+  (`art.shape`: landscape 16:9, square 1:1, tall 2:3; read by
   `browse/artShape.js`), never a guess from the type, and keeps it from the
-  first paint. The picture is always whole in it. A shape not known is a square
-  frame; no picture is the sign for the item's kind.
+  first paint. The picture is always whole in it. No picture is the sign for
+  the item's kind.
 - *Title* wraps to two lines (never a single-line ellipsis); *one* muted meta
   line carries the most useful fact — "2 h 39 min left · Garage", "Next
   episode", "Recently added", "4 editions". When screens stopped in different places, a Carry on tile shows one short

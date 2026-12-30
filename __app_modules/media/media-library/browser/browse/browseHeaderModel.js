@@ -77,15 +77,11 @@ export function headerFacts(item, { itemCount = null, durationSeconds = null, un
   return facts.filter(Boolean);
 }
 
-/**
- * The header picture's shape: round for a person, square for a record, a book or a
- * list, and for whatever the server says has a square picture; else null (a poster).
- */
+/** The header picture's shape: round for a person, else the one the server says (artShape.js), or null. */
 export function headerShape(item) {
   const type = typeOf(item);
   if (type === 'artist' || type === 'author') return 'round';
-  if (['album', 'book', 'collection', 'playlist'].includes(type)) return 'square';
-  return wordsOf(item) && artShapeOf(item) === 'square' ? 'square' : null;
+  return artShapeOf(item);
 }
 
 /** The header picture: the poster/thumb, else the background art. */

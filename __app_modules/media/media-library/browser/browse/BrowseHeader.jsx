@@ -54,7 +54,7 @@ export function BrowseHeader({
   }
   return (
     <header className="browse-header" data-testid="browse-dispatch-header" data-kind={kind ?? undefined}>
-      {art && <Image src={art} alt="" className={`browse-header__art${shape}`} data-testid="browse-header-art" fit="cover" />}
+      {art && <Image src={art} alt="" className={`browse-header__art${shape}`} data-testid="browse-header-art" fit={pictureShape === 'round' ? 'cover' : 'contain'} />}
       <div className="browse-header__top">
         <Title order={1} className="browse-header__title" data-testid="browse-header-title">{item?.title}</Title>
         <GoToLinks links={links} person={person} testId="browse-header" onOpen={(to) => onOpenParent?.(to)} onPrefetch={onPrefetchParent} />

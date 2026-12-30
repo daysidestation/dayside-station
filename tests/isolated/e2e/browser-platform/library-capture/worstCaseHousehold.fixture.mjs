@@ -4,11 +4,12 @@
 //
 // What it holds on purpose:
 // - a Carry on of mixed art shapes (poster, wide, square), among them a programme with a
-//   square cover and a saved query with a tall one, whose types say nothing of their shape;
+//   square cover and a saved query with a tall one, which stands whole in a query's square frame;
 // - an item with no art, an item with no title, a 90-character title;
 // - a screen whose name equals its room ("Kitchen" in "Kitchen");
 // - a section with one item (Favourites) and one with none (today's picks).
 import { buildDeviceStateReplayComplete } from '../../../../../shared/contracts/media/envelopes.mjs';
+import { withArt } from '../../../../../__capabilities/content-catalog/server/media-terms.mjs';
 import { shellAnswer } from '../appShell.fixture.mjs';
 
 export const LONG_TITLE = 'The Remarkably Long and Winding Chronicle of the Lighthouse Keepers of the Northern Shores';
@@ -29,10 +30,8 @@ export function artBody(name) {
     + `<circle cx="${width / 2}" cy="${height / 2}" r="${Math.min(width, height) / 4}" fill="#fff" opacity="0.7"/></svg>`;
 }
 const art = (shape, index) => `/fixture-art/${shape}-${index}.svg`;
-/** The `art` a station says for one of these covers: its address and the shape it measured. */
-const SAID = { poster: 'tall', wide: 'landscape', square: 'square' };
-const artSaid = (thumbnail) => ({ url: thumbnail ?? null, shape: SAID[/^\/fixture-art\/(\w+)-/.exec(thumbnail ?? '')?.[1]] ?? null });
-const withArt = (entry) => ({ ...entry, art: artSaid(entry.thumbnail) });
+/** The `art` a station says for an item: its picture's address, and a shape by what the item is. */
+const artSaid = (entry) => withArt(entry).art;
 
 const hoursAgo = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
 
@@ -46,7 +45,7 @@ const NO_TITLE = { contentId: 'plex:105', title: null, type: 'movie', thumbnail:
 const LONG = { contentId: 'plex:106', title: LONG_TITLE, type: 'movie', thumbnail: art('poster', 4), duration: 7200 };
 const PROGRAM = { contentId: 'program:sample-mornings', title: 'Sample Mornings', type: 'program', thumbnail: art('square', 5) };
 const QUERY = { contentId: 'query:sample-shorts', title: 'Sample Shorts', type: 'query', thumbnail: art('poster', 6) };
-export const CASES = Object.freeze([FILM, PROGRAM, QUERY, EPISODE, ALBUM, NO_ART, NO_TITLE, LONG].map(withArt));
+export const CASES = Object.freeze([FILM, PROGRAM, QUERY, EPISODE, ALBUM, NO_ART, NO_TITLE, LONG].map((entry) => withArt(entry)));
 
 const suggestion = (entry) => ({ ...withArt(entry), id: entry.contentId, kind: 'item' });
 const carried = (entry, index) => ({
@@ -54,7 +53,7 @@ const carried = (entry, index) => ({
 });
 const row = (entry, extra = {}) => ({
   id: entry.contentId, title: entry.title, type: entry.type, itemType: 'leaf', duration: entry.duration ?? null,
-  thumbnail: entry.thumbnail, art: artSaid(entry.thumbnail), ...extra,
+  thumbnail: entry.thumbnail, art: artSaid(entry), ...extra,
 });
 
 const LIBRARY_PATH = 'plex/library/sections/6/all';
@@ -76,7 +75,7 @@ const sitting = (id, screen, label, startedAt, items, kind = 'media') => ({
   id: `fleet:${screen}|${startedAt}`, deviceId: `fleet:${screen}`, screenId: screen, kind, surface: 'media', launchedFrom: null, origin: null,
   startedAt, lastStartedAt: items.at(-1)?.startedAt ?? startedAt, count: items.length, label, audience: [], items,
 });
-const played = (entry, startedAt) => ({ contentId: entry.contentId, title: entry.title, thumbnail: entry.thumbnail, art: artSaid(entry.thumbnail), type: entry.type, startedAt });
+const played = (entry, startedAt) => ({ contentId: entry.contentId, title: entry.title, thumbnail: entry.thumbnail, art: artSaid(entry), type: entry.type, startedAt });
 
 // A house with a screen or speaker in most rooms: a short list hides how far a late line pushes the rest.
 // Each one takes content (`content_control`), or no list of devices to play on would name it.
@@ -224,7 +223,7 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
     degraded: false, items: CASES.map(carried),
     nowOn: playing ? [{ ...withArt(filmOn({ longNames })), deviceId: 'fleet:den-tv', playhead: 620 }] : [],
   }];
-  if (path === 'media/household/favourites') return ['other', { items: [{ id: ALBUM.contentId, kind: 'item', title: ALBUM.title, thumbnail: ALBUM.thumbnail, art: artSaid(ALBUM.thumbnail), type: ALBUM.type }] }];
+  if (path === 'media/household/favourites') return ['other', { items: [{ id: ALBUM.contentId, kind: 'item', title: ALBUM.title, thumbnail: ALBUM.thumbnail, art: artSaid(ALBUM), type: ALBUM.type }] }];
   // The section with none.
   if (path === 'media/picks') return ['picks', { date: '2026-01-01', items: [] }];
   if (path === 'media/occasions') return ['occasions', { occasions: [] }];
@@ -260,7 +259,7 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
   if (item) {
     const entry = CASES.find((candidate) => candidate.contentId === `${item[1]}:${item[2]}`) ?? { contentId: `${item[1]}:${item[2]}`, title: `Sample Film ${item[2]}`, type: 'movie', thumbnail: art('poster', 1), duration: 5400 };
     return ['info', {
-      id: entry.contentId, contentId: entry.contentId, title: entry.title, type: entry.type, itemType: 'leaf', thumbnail: entry.thumbnail, art: artSaid(entry.thumbnail),
+      id: entry.contentId, contentId: entry.contentId, title: entry.title, type: entry.type, itemType: 'leaf', thumbnail: entry.thumbnail, art: artSaid(entry),
       duration: entry.duration ?? null, capabilities: ['playable', 'displayable'], format: 'video',
       metadata: { type: entry.type, year: 1962, summary: 'A made-up film about a kite, a long afternoon and a lighthouse. It exists to fill a page with a paragraph of ordinary length.' },
     }];
