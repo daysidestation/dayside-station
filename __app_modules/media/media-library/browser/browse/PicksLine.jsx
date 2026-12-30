@@ -34,8 +34,9 @@ export function surpriseIndex(count, last = null, random = Math.random) {
  * @param {number|null} [props.limit] - the most picks shown on the start page
  * @param {() => void} [props.onBack] - the opened section's way back
  * @param {string} [props.backTo] - the name of the page it goes to
+ * @param {Object} [props.slot] - the opened section's read (TileGrid)
  */
-export function PicksLine({ items, tileFor, onSurprise, onSeeAll = null, expanded = false, limit = null, onBack = null, backTo = null }) {
+export function PicksLine({ items, tileFor, onSurprise, onSeeAll = null, expanded = false, limit = null, onBack = null, backTo = null, slot }) {
   const lastRef = useRef(null);
   if (!items.length) return null;
   const tiles = items.map((item, position) => tileFor(item, position));
@@ -52,7 +53,7 @@ export function PicksLine({ items, tileFor, onSurprise, onSeeAll = null, expande
       Surprise me
     </PlainButton>
   );
-  if (expanded) return <TileGrid id="picks" title="Something for now" tiles={tiles} action={surprise} onBack={onBack} backTo={backTo} />;
+  if (expanded) return <TileGrid id="picks" title="Something for now" tiles={tiles} action={surprise} onBack={onBack} backTo={backTo} slot={slot} />;
   return <TileLine id="picks" title="Something for now" tiles={tiles} limit={limit} onSeeAll={onSeeAll} action={surprise} />;
 }
 

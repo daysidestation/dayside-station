@@ -12,7 +12,7 @@
 // A tile is shown only once its list resolves to at least one item. A failed
 // or empty answer hides the whole section without a word: there is never an
 // empty Occasions section.
-import Skeleton from '@/lib/ui/Skeleton.jsx';
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Title } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -155,6 +155,23 @@ function OccasionTile({ occasion, preview, large, position, nameFor, run }) {
   );
 }
 
+function OccasionShape({ large }) {
+  return (
+    <li className={`occasion-tile${large ? ' occasion-tile--large' : ''}`} aria-hidden="true">
+      <div className="occasion-tile-words">
+        <span className="occasion-tile-head"><span className="occasion-tile-name"><SkeletonText width="9em" /></span></span>
+        <span className="occasion-tile-line"><SkeletonText width="14em" /></span>
+      </div>
+      <span className="occasion-tile-action"><SkeletonText width="3em" /></span>
+    </li>
+  );
+}
+
+/** The occasions before they are known. */
+export function OccasionsShape() {
+  return <ul className="occasion-line" aria-hidden="true">{[0, 1, 2].map((i) => <OccasionShape key={i} large={i === 0} />)}</ul>;
+}
+
 /**
  * @param {{occasions: Object[], nameFor?: (screenId:string)=>string|null, run: Function, deviceId?: string|null}} props
  */
@@ -177,7 +194,7 @@ export function OccasionTiles({ occasions, nameFor = null, run, deviceId = null 
       <div className="home-row-head"><Title order={2} className="home-row-title">Occasions</Title></div>
       <ul className="occasion-line">
         {list.filter(o => previews[o.id] !== null).map((occasion, position) => previews[occasion.id] === undefined
-          ? <li key={occasion.id} className="occasion-tile" aria-busy="true"><Skeleton height={44} /></li> : (
+          ? <OccasionShape key={occasion.id} large={position === 0} /> : (
           <OccasionTile key={occasion.id} occasion={occasion} preview={previews[occasion.id]}
             large={position === 0} position={position} nameFor={nameFor} run={run} />
         ))}

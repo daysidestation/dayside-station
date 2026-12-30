@@ -961,8 +961,10 @@ nothing kept by any install) the steps move to the head of the main column. A
 phone never seen says so in the line under the title, where a seen one says
 whether it is connected ("<phone> has not been seen yet. Open the app on the
 phone. What it keeps shows here once it checks in."), with **Check again**; the
-first read says "Asking home what <phone> keeps…" there with **Retry**, with no
-placeholder rows.
+first read says "Asking home what <phone> keeps…" there, over the shape of what
+is kept (`KeptShape`). A first read that fails keeps that space with "Couldn’t
+load what <phone> keeps" and **Retry**; a later one that fails keeps what was
+known and says so.
 
 On a window 1280px wide or more the page is a pane beside the house's devices
 (`house/KeepsDeviceList.jsx`): the way back to Devices heads a list of every
@@ -1051,7 +1053,7 @@ with no picture shows the sign for its kind, never a letter. From the top:
    last played 64 days ago", "Added this week", "Next in Bluey"). **Surprise
    me** (a link in words at the heading's right) plays one of them where ▶
    plays, and pressed again plays another. A
-   failed read shows one line with **Try again** in the section's place.
+   failed read keeps the section's place under its heading, with **Retry**.
 5. **Find** (job 4): the library's main areas as words, one line per kind
    (video, music, books) led by the kind's sign, one area per search scope in
    the media config (Movies, TV Shows, Music, Audiobooks, …), then **Everything
@@ -2068,7 +2070,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence, A3: a missing title prints "Untitled" (`HomeView.jsx:237`, `HomeTile.jsx:53`). Missing art shows the kind's icon (`HomeTile.jsx:152`); no progress, no bar (`tilePresentation.js:143-148`).
 - Length: two-line clamp with `title` (`Home.scss:638-647`, `HomeTile.jsx:170`).
 - Count: none, no section (`HomeView.jsx:377`); at most five, then "See all (k)" (`HomeView.jsx:75`, `TileLine.jsx:39-59`).
-- Outcome, A2: loading has a skeleton and a failed read has a line with Try again (`HomeView.jsx:374-376`), but empty draws nothing and a degraded answer swaps rows in place ten seconds later (`HomeView.jsx:181`).
+- Outcome, A2: loading and failed hold the section's shape, the second with Retry (`shared/SectionSlot.jsx`), but empty draws nothing and a degraded answer swaps rows in place ten seconds later (`HomeView.jsx:181`).
 - Kind, C3: the lead's words are "Play" for every kind (`HomeView.jsx:231`) and the meta line counts time (`HomeView.jsx:98-111`).
 - Input: ▶ and ⋯ are always drawn; choosing a screen is a right-click or long press and also an entry in ⋯ (`HomeTile.jsx:100-106,184`).
 - Target ability, D2: ▶ goes where `destinationFor` says, and a remembered aim is returned unchecked (`habits/playDestination.js:57-59`).
@@ -2079,7 +2081,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence: the name falls back to the list's title, then "Occasion" (`:113`); the screen is left out when none is usual (`:114,135`); a tile exists only when its list resolves to at least one item (`:160`).
 - Length: the line wraps between facts (`Home.scss:798-802`).
 - Count, C2: none, no section (`:171`); every occasion the server sends is drawn, with no cap or See all.
-- Outcome, A2: nothing while loading, when empty or when failed (`HomeView.jsx:388-392`, `:171`).
+- Outcome: its own shape while loading, only after a visit that had it; empty gives the room up; a failure says so with Retry.
 - Kind: `occasion.mode` chooses Start or Pick and its line (`:50-61`, `:128-148`).
 - Input: one visible button per line (`:139`).
 - Target ability, D2: Start sends to the usual screen without checking that it exists or can take the list (`:118-122`).
@@ -2088,7 +2090,7 @@ Paths are under `B/` unless they start elsewhere.
 **Today · Something for now** (`browse/PicksLine.jsx`)
 - Art shape; Presence, A3; Length; Input: the same tile as Carry on.
 - Count: no picks, an empty slot hidden by CSS (`:39`, `Home.scss:28`); at most five.
-- Outcome, A2: a failed read has its line (`HomeView.jsx:397-398`); loading and empty draw nothing.
+- Outcome: its own shape while loading and after a failure with Retry; empty gives the room up.
 - Kind, C3: "Play" and Surprise me for any kind (`HomeView.jsx:285-288`).
 - Target ability, D2: as Carry on; Surprise me also plays to the aim.
 - Viewer, E4: none.
@@ -2098,7 +2100,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence: an unknown kind gets a folder sign and the name "Other" (`:52-55`).
 - Length: the areas wrap (`Home.scss:451-453`).
 - Count: with no areas the heading and "Everything in the catalog" remain (`:66-74`).
-- Outcome, A2: the areas come from a read with no placeholder and no failed state (`HomeView.jsx:178,202`).
+- Outcome: the areas hold their shape until they are read, and after a failure with Retry; Everything in the catalog waits for nothing.
 - Kind, Target ability: an area is a place to open; nothing plays and nothing is sent (`:39-44`).
 - Input: each area is a button (`:58`).
 - Viewer, E4: the areas are the config's, whatever the viewer may open.
@@ -2106,14 +2108,14 @@ Paths are under `B/` unless they start elsewhere.
 **Today · Favourites** (inside Find, `HomeView.jsx:408-410`)
 - As Carry on for Art shape, Presence (A3), Length, Input, Target ability (D2), Viewer (E4).
 - Count: none, not drawn (`:408`); three rows, then See all (`:75`).
-- Outcome, A2: it rides the suggestions read and has no loading or failed state of its own.
+- Outcome: it rides the suggestions read, with a shape and a Retry of its own; empty gives the room up.
 - Kind, C3: "Play" for every kind; a show adds "Next: <part>" (`:114`).
 
 **Today · a section opened whole** (`TileGrid` in `browse/TileLine.jsx:85-117`)
 - Art shape: as Carry on; the page's column widths follow the lead's shape (`browse/Home.scss`).
 - Presence, A3; Length (three lines on a phone, `Home.scss:770`); Input; Target ability (D2); Kind (C3); Viewer (E4): the same tile.
 - Count, C2: empty has its own words (`HomeView.jsx:297-331,355-361`), one item has a single-column grid (`TileLine.jsx:111`), the count sits by the title (`TileLine.jsx:106`); every item is drawn, with no paging.
-- Outcome, A2: a skeleton while loading (`HomeView.jsx:366`); a failed read shows the empty words ("Nothing to carry on").
+- Outcome: its own shape while loading and after a failure with Retry (`TileGridShape`); only a confirmed empty answer has the empty words.
 
 **Catalog · root** (`browse/BrowseView.jsx`)
 - Art shape: a shelf row has an icon or nothing, never a cover (`:617`, `Browse.scss:428`).
@@ -2132,7 +2134,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence: a missing or failed picture shows the kind's icon (`:619,658-659`); a numbered list shows the number.
 - Length: ellipsis and a two-line clamp (`Browse.scss:98-105,162`).
 - Count: empty (`:759-760`); more rows load as the end nears (`:415-425,890`); a letter index for long lists (`:570-577`); a short list is laid out as few rows (`:162`).
-- Outcome: skeleton, failed with Try again, empty, and "More titles couldn't be loaded" with Retry (`:753-760,882-888`).
+- Outcome: its own shape while loading and after a failure with Retry (`ListingShape`), empty, and "More titles couldn't be loaded" with Retry (`:753-760,882-888`).
 - Kind: something to read has no ▶ and offers "Read on…" (`:268-270`).
 - Input, D3: ▶ and ⋮ appear under a pointer or focus; on touch they are not drawn and a long press opens the menu (`Browse.scss:179-215`).
 - Target ability, D2; Viewer, E4: as the root.
@@ -2220,7 +2222,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence, C2: a row with no title prints its content id (`:281`). A length is shown only when known (`:316-318`).
 - Length: one line with an ellipsis (`shell/MediaShell.scss:586-600`).
 - Count: empty has its words, different when one item plays alone (`:205-218`); a queue of only the current item lists nothing (`:233-244`); otherwise the current item and the next few, with earlier and later folded (`shell/nowPlayingModel.js:15`, `:423-448`) and "n items" (`:372`).
-- Outcome: the Remote says offline, out of date or unavailable and disables its controls (`shell/PeekPanel.jsx:165-168,248-249`, `:384-411`); the local queue has no read to wait for.
+- Outcome: until the device has answered, the Remote's picture, controls and queue hold their shapes (`PeekPlayerShape`, `QueueShape`); then it says offline, out of date or unavailable and disables its controls. A queue nobody has reported reads "What is queued here is not known.", not empty. The local queue has no read to wait for.
 - Kind: something to read is never queued (`browse/ReadActionRow.jsx:1-2`), so every row is a play with a clock length.
 - Input: each row's ⋯ holds Play now, Move up, Move down and Remove; nothing needs a drag (`:268-279,327`).
 - Target ability: the Remote's edits are off when the screen cannot be reached or its controls are locked (`:296,352`). The local queue plays here.
@@ -2231,7 +2233,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence: a readable title is worked out per row (`:75`); no picture, the kind's sign (`:89-91`).
 - Length: ellipsis (`PlayedEarlier.scss:62,70`).
 - Count: the ten most recent, then pages of twenty (`:8,22,105`); none has its words (`:69`).
-- Outcome: loading, failed with Retry, empty (`:67-69`).
+- Outcome: its own shape while loading and after a failure with Retry; empty; Show more and a refresh keep the rows on the page.
 - Kind: the row's menu is built from the item's kind (`household/ItemMenu.jsx:167`).
 - Input: the row and its ⋯ are buttons.
 - Target ability, D2: Play Now from the menu follows the aim.
@@ -2242,7 +2244,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence, B1: "Online now", "Last seen …" or "Not seen yet" (`:36-40`) by a rule of its own, polled every 120 s (`house/useScreenRegistry.js:15`).
 - Length: names wrap (`house/House.scss:242`).
 - Count: grouped by kind with a count each (`:386-392`), a count line (`:400-404`), and folds for unnamed browsers, screens not seen lately and retired ones (`:180-236`).
-- Outcome, A2: before the first answer the page is its title and nothing else; a failed read shows "may be out of date" over whatever it holds, which can be nothing (`:369-376,407-411`).
+- Outcome: the list's shape before the first answer; a first read that fails says so with Retry and gives no count; a failed refresh keeps the list and says so.
 - Input: the whole row is the control; only its chevron waits for hover (`House.scss:229,236-239`).
 - Viewer, E4: no state for who may open the page; a refused action shows the server's error text.
 
@@ -2251,7 +2253,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence: no cover, a music sign (`:43`); size shown only when known (`:330`); a phone never seen says so (`:227-230`).
 - Length: titles wrap (`House.scss:623`).
 - Count: "Nothing kept." (`:275-278`).
-- Outcome, A2: asking (`:176-178`), connected or not (`:221-224`), not seen for 30 days (`:303`) and each item's own state (`:329`) are drawn; a failed read is only logged, and the page keeps asking (`cast/usePhoneKeeps.jsx:58-60`).
+- Outcome: `KeptShape` until the phone's report is known and after a failure with Retry; connected or not, not seen for 30 days and each item's own state are drawn; a failed refresh keeps what was known and says so.
 - Kind, Target ability: only sound is kept, and only on a phone (`cast/phoneKeeps.js:8-11`).
 - Input: buttons, 44 px high for a finger (`House.scss:293,327,355`).
 - Viewer, E4: none.
@@ -2325,13 +2327,31 @@ label goes through `displayDeviceName()` (`fleet/deviceDisplay.js`) — a made-u
 "Browser 4778f429" or raw browser id reads "a browser" (or "this device" for
 the viewer's own browser).
 
-**When something fails to load** (Today rows, Catalog, an item's detail, search):
-one quiet muted line in the place the content would have been ("Couldn't load
-suggestions.", "Couldn't load search results.") and a normal-size secondary
-**Try again** button (44 px, not full width, never filled). The user never sees an
-HTTP code, a server message or "failed to load"; the detail goes to the log
-(`load.failed`, `household.load-failed`). One component and one copy table:
-`shared/LoadErrorLine.jsx` and `shared/loadErrorCopy.js`. A source that merely
+**While something loads, and when it fails.** Every part of a page that waits
+for an answer holds its own shape, by the common rule
+(`__docs/reference/core/loading-shapes.md`): titles, tabs and filters stand at
+once, the shape is drawn with the classes the content has, and it sits where the
+content will. A read that fails keeps that space with "Couldn’t load …" and
+**Retry**. What is already known stays during a refresh, and a refresh that
+fails adds one line, "Couldn’t refresh …", with **Retry**. An empty answer has
+its own words or gives its room up; a failure never reads as empty. The shapes
+are named, and stand beside what they stand for: `CatalogShape`,
+`ListingShape` (rows, a library's latest arrivals, its letters and the look),
+`BrowseHeaderShape`, `DetailShape`, `DetailContentsShape`, `HistoryShape`,
+`TileLineShape`, `TileGridShape`, `OccasionsShape`, `FindShape`,
+`PlayingNowShape`, `PeekPlayerShape`, `QueueShape`, `PlayedEarlierShape`,
+`RoutineRunsShape`, `DevicesShape`, `KeptShape`. Some parts depend on the last
+visit in this browser: a start-page section is as long, and its pictures as
+tall, as when it was last drawn (`browse/sectionShapes.js`: counts and frames,
+no titles). A library's rows say their own letters, so the letter headings among
+them do not wait for the jump index. Playing now and the flagged routines, which are usually absent,
+hold room only if they were there. A device that had nothing on
+waits in the layout it had then (`PeekIdleShape`).
+
+The person never sees an HTTP code, a server message or "failed to load"; the
+detail goes to the log (`load.failed`, `household.load-failed`). The search
+results' own line ("Couldn't load search results.", **Try again**) is
+`shared/LoadErrorLine.jsx`. A source that merely
 did not answer inside a search is said by scope (`failurePlacement`,
 `combobox/StreamStatusLine.jsx`): a scoped search names its own library at the
 top ("Plex did not answer", Retry); a source the scope does not ask for is

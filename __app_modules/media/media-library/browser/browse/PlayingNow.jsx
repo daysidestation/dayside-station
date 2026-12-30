@@ -22,7 +22,8 @@ import {
   IconArrowBarToDown, IconDeviceRemote, IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerStopFilled,
 } from '@tabler/icons-react';
 import { ArtCollection } from "../shared/ArtCollection.jsx";
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
+import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { useNav } from "../shell/NavProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { usePlayingOn } from "../fleet/usePlayingOn.js";
@@ -179,6 +180,22 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
       </div>
       {stopGuardDialog}
     </li>
+  );
+}
+
+/** One device's row before it is known what is on. */
+export function PlayingNowShape() {
+  return (
+    <ArtCollection as="ul" className="home-now-list" items={[]} aria-hidden="true">
+      <li className="home-now-row">
+        <ArtShape className="home-now-picture" />
+        <div className="home-now-body">
+          <span className="home-now-title"><SkeletonText width="60%" /></span>
+          <span className="home-now-line"><SkeletonText width="45%" /></span>
+        </div>
+        <div className="home-now-actions"><Skeleton height="2.75rem" width="6em" radius="sm" /><Skeleton height="2.75rem" width="5em" radius="sm" /></div>
+      </li>
+    </ArtCollection>
   );
 }
 

@@ -1,20 +1,27 @@
 import React, { useLayoutEffect } from 'react';
+import { Title } from '@mantine/core';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
-import Skeleton from '@/lib/ui/Skeleton.jsx';
 import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
-import { LoadErrorLine } from './LoadErrorLine.jsx';
 
-function Rows({ count }) {
-  return <div className="home-row">
-    {Array.from({ length: count }, (_, i) => <Skeleton key={i} height={56} radius="sm" />)}
-  </div>;
+/** A start-page section's heading, as TileLine draws it. */
+export function SectionHead({ title, level = 2 }) {
+  return <div className="home-row-head"><Title order={level} className={`home-row-title${level === 3 ? ' home-row-title--sub' : ''}`}>{title}</Title></div>;
 }
 
-// Keep focus on the same region through retries, even when the answer is empty.
-// `reserve={false}` is for a section that is usually absent: it takes no room until it has something to say.
-export function SectionSlot({ name, resource, items, rows = 1, children, className, empty, errorKind, heading = true, reserve = true, ...props }) {
+/**
+ * A section of a page made of several reads: a DataSlot that also holds the height a
+ * reader has already seen, and can take no room at all until it has something to say.
+ *
+ * `placeholder` is the section's own shape, without its heading: that is `header`,
+ * which stands while the section loads and after a failure (null: the section is
+ * under a heading of its own).
+ * `slotClass` lays the heading out over the shape as the loaded section does.
+ * `reserve={false}` is for a section that is usually absent.
+ */
+export function SectionSlot({ name, resource, items, placeholder, children, className, empty, header = <SectionHead title={name} />, slotClass = 'home-row', reserve = true, ...props }) {
   const outcome = dataOutcome({ ...resource, isEmpty: () => items?.length === 0 });
+  // Keep focus on the same region through retries, even when the answer is empty.
   const { regionProps, retry } = useRetryRegion(resource.reload, outcome === 'loading' || resource.revalidating);
   // Once the bottom edge has painted in view, collapsing this slot would
   // move something the reader can already see. Off-screen slots may shrink.
@@ -38,15 +45,15 @@ export function SectionSlot({ name, resource, items, rows = 1, children, classNa
       window.removeEventListener('scroll', hold, true);
     };
   }, [name, outcome, region, reserve]);
-  const failure = errorKind && resource.error && (
-    <LoadErrorLine kind={errorKind} testId={`home-${errorKind}-error`} onRetry={retry} />
-  );
+  const stands = outcome === 'failed' || (outcome === 'loading' && reserve);
+  const stale = Boolean(resource.error) && !resource.revalidating && (outcome === 'loaded' || outcome === 'empty');
   return (
     <div {...props} {...regionProps} data-job={name} data-outcome={outcome} className={className}>
-      {failure}
-      {outcome === 'empty' ? empty : outcome === 'loaded' ? children : !failure && (reserve || outcome !== 'loading') && (
-        <DataSlot name={name} outcome={outcome} placeholder={Rows} count={rows} onRetry={retry}
-          header={heading && outcome === 'loading' ? <h2 className="home-row-title">{name}</h2> : null} />
+      {outcome === 'empty' ? empty : outcome === 'loaded' ? children : null}
+      {(stands || stale) && (
+        <DataSlot name={name} outcome={outcome} placeholder={placeholder} onRetry={retry} refreshFailed={stale}
+          className={stands && header ? slotClass : ''}
+          header={stands ? header : null} />
       )}
     </div>
   );

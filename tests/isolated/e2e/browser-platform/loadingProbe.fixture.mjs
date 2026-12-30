@@ -5,26 +5,28 @@ const shots = process.env.LOADING_SHOTS;
 
 /**
  * Opens a Library page whose reads a test holds back, and measures whether it keeps still.
- * `slowCode` holds back each script, stylesheet and font of a first visit, the font files longest.
+ * `slowCode` holds back each script and stylesheet of a first visit; its fonts come when `fonts` resolves.
+ * `saved` is what an earlier visit left in this browser.
  * `answer(url)` gives the JSON for a read, or a promise of it; undefined leaves it to the shell.
  */
-export async function openHeld(page, { name, url, width, answer, slowCode = 0 }) {
+export async function openHeld(page, { name, url, width, answer, slowCode = 0, fonts = null, saved = {} }) {
   await page.setViewportSize({ width, height: 900 });
-  await page.addInitScript(() => {
+  await page.addInitScript((kept) => {
     localStorage.setItem('media-app.first-use-done', 'done');
+    for (const [key, value] of Object.entries(kept)) localStorage.setItem(key, value);
     window.shifts = [];
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
         window.shifts.push({ value: entry.value, of: entry.sources.map(({ node }) => node?.className ?? node?.nodeName) });
       }
     }).observe({ type: 'layout-shift', buffered: true });
-  });
+  }, saved);
   let socket = null;
   await page.routeWebSocket('**/*', (connection) => { if (connection.url().endsWith('/ws')) socket = connection; });
   if (slowCode) {
     await page.route(/\.(?:js|css|woff2)(?:\?|$)/, async (route) => {
       const font = route.request().url().includes('.woff2');
-      await new Promise((resolve) => { setTimeout(resolve, slowCode * (font ? 4 : 1)); });
+      await (font && fonts ? fonts : new Promise((resolve) => { setTimeout(resolve, slowCode); }));
       await route.continue().catch(() => {});
     });
   }
@@ -34,7 +36,7 @@ export async function openHeld(page, { name, url, width, answer, slowCode = 0 })
     if (reply?.status) return route.fulfill({ status: reply.status, json: {} }).catch(() => {});
     return route.fulfill({ json: reply ?? shellAnswer(asked.pathname) }).catch(() => {});
   });
-  await page.goto(url);
+  await page.goto(url, { waitUntil: 'commit' });
 
   return {
     /** What a device reports about itself, over the page's link. */

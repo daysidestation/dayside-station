@@ -6,6 +6,7 @@
 // its areas; Everything in the catalog closes the list. The household's favourites
 // follow (HomeView passes them as children).
 import { SectionSlot } from '../shared/SectionSlot.jsx';
+import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import React, { useContext } from 'react';
 import { Title } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -29,6 +30,20 @@ export function areaLines(areas) {
   return lines;
 }
 
+/** The lines of areas before they are known: films and video, music, books. */
+export function FindShape() {
+  return (
+    <ul className="home-find-areas" aria-hidden="true">
+      {[['4em', '5em', '3em'], ['4em', '6em'], ['3em', '6em']].map((words, i) => (
+        <li key={i} className="home-find-line">
+          <span className="home-find-kind"><Skeleton circle height="1.25rem" /></span>
+          <span className="home-find-words">{words.map((width, at) => <span key={at} className="home-find-area"><SkeletonText width={width} /></span>)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * @param {Object} props
  * @param {Array<{key, label, icon, action}>} props.areas
@@ -48,7 +63,7 @@ export function FindSection({ areas, resource = { data: areas }, children = null
       <div className="home-row-head">
         <Title order={2} className="home-row-title" id="home-find-heading">Find</Title>
       </div>
-      <SectionSlot name="Find" resource={resource} rows={3} heading={false}>
+      <SectionSlot name="Find" resource={resource} placeholder={FindShape} header={null}>
       <ul className="home-find-areas">
         {areaLines(areas).map((line) => {
           const Icon = ICONS[line.kind] ?? IconFolder;
@@ -65,6 +80,10 @@ export function FindSection({ areas, resource = { data: areas }, children = null
             </li>
           );
         })}
+      </ul>
+      </SectionSlot>
+      {/* The way to the whole catalog waits for nothing. */}
+      <ul className="home-find-areas">
         <li className="home-find-line">
           <span className="home-find-kind" aria-hidden><IconLayoutGrid size={20} stroke={1.6} /></span>
           <span className="home-find-words">
@@ -75,7 +94,6 @@ export function FindSection({ areas, resource = { data: areas }, children = null
           </span>
         </li>
       </ul>
-      </SectionSlot>
       {children}
     </section>
   );

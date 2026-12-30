@@ -215,7 +215,7 @@ describe('HomeView: sections by job', () => {
     fleetEntries = {};
     renderHome();
     await screen.findByTestId('home-find-music-library');
-    await waitFor(() => expect(screen.queryByTestId('home-loading')).toBeNull());
+    await waitFor(() => expect(document.querySelector('[data-outcome="loading"]')).toBeNull());
     expect(sectionIds()).toEqual(['home-row-find']);
   });
 
@@ -417,19 +417,22 @@ describe('HomeView: Something for now', () => {
     expect(dispatchLeafVerb.mock.calls[0][3]).toEqual({ entry: expect.objectContaining({ point: 'home', section: 'picks' }) });
   });
 
-  it('a failed read shows one line with Try again in the section\'s place, and Try again reads it again', async () => {
+  it('a failed read keeps the section\'s space under its heading, and Retry reads it again', async () => {
     const respond = apiMock.getMockImplementation();
     let fail = true;
     apiMock.mockImplementation((path, ...args) => (path === PICKS && fail
       ? Promise.reject(Object.assign(new Error('HTTP 500'), { status: 500 }))
       : respond(path, ...args)));
+    localStorage.removeItem('media.home.shapes');
     renderHome();
-    const error = await screen.findByTestId('home-picks-error');
-    expect(error).toHaveTextContent("Couldn't load picks for now.");
+    const error = await screen.findByTestId('home-picks-region');
+    await waitFor(() => expect(error).toHaveTextContent('Couldn’t load Something for now'));
+    expect(within(error).getByRole('heading', { name: 'Something for now' })).toBeInTheDocument();
+    expect(error.querySelectorAll('.home-tile--as-row')).toHaveLength(5);
     expect(error).not.toHaveTextContent('500');
     expect(screen.queryByTestId('home-row-picks')).toBeNull();
     fail = false;
-    fireEvent.click(within(error).getByRole('button', { name: 'Try again' }));
+    fireEvent.click(within(error).getByRole('button', { name: 'Retry' }));
     expect(await screen.findByTestId('home-tile-picks-plex:700')).toBeInTheDocument();
     expect(readCount(PICKS)).toBe(2);
   });

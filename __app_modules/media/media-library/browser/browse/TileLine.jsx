@@ -8,11 +8,14 @@
 // is ever cut at an edge: the items past the limit are hidden, never clipped.
 // The rows are one set of covers (shared/ArtCollection.jsx) with one frame; the
 // lead's cover stands apart from it in its own shape.
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { Title } from '@mantine/core';
 import { IconChevronLeft } from '@tabler/icons-react';
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { TileShape } from "./HomeTile.jsx";
+import { rememberSection, sectionShape } from "./sectionShapes.js";
 import mediaLog from "../logging/mediaLog.js";
 
 /**
@@ -29,6 +32,14 @@ export function shownCount(total, limit = null) {
 
 const isLead = (tile) => tile?.props?.layout === 'lead';
 const itemsOf = (tiles) => tiles.map((tile) => tile?.props?.item ?? null);
+
+/** Keeps how the section was drawn, for the shape of the next visit. */
+function useRememberSection(id, lead, rows) {
+  const drawn = lead || rows.length > 0;
+  useEffect(() => {
+    if (drawn) rememberSection(id, { lead: lead?.props?.item ?? null, rows: itemsOf(rows), context: rows.some((tile) => Boolean(tile?.props?.context)) });
+  });
+}
 
 /**
  * @param {Object} props
@@ -53,6 +64,7 @@ export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, acti
   }, [id, shown, total]);
   const titleId = `home-line-${id}-title`;
   const from = isLead(tiles[0]) ? 1 : 0;
+  useRememberSection(id, from ? tiles[0] : null, tiles.slice(from, shown));
   const cell = (tile, index) => (
     <div key={tile?.key ?? index} className="home-line-cell" hidden={index >= shown || undefined}>{tile}</div>
   );
@@ -83,6 +95,37 @@ export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, acti
 }
 
 /**
+ * A section's items before they are known, as this browser last drew them; else
+ * `lead` (the frame of its lead, null for none) and `rows` under it.
+ */
+export function TileLineShape({ id, lead = null, rows }) {
+  const shape = sectionShape(id, { lead, rows, frame: 'square' });
+  return (
+    <div className="home-line" aria-hidden="true">
+      {shape.lead && <div className="home-line-cell"><TileShape lead frame={shape.lead} context={shape.context} /></div>}
+      <ArtCollection className="home-line-rows" items={[]} frame={shape.frame}>
+        {Array.from({ length: shape.rows }, (_, i) => <div key={i} className="home-line-cell"><TileShape at={i} context={shape.context} /></div>)}
+      </ArtCollection>
+    </div>
+  );
+}
+
+// More rows than this are below any window.
+const GRID_ROWS = 8;
+/** An opened section's items before they are known. */
+export function TileGridShape({ id }) {
+  const shape = sectionShape(`${id}/all`, { lead: 'landscape', rows: 6, frame: 'square' });
+  return (
+    <div className={`home-grid${shape.rows ? '' : ' home-grid--single'}`} aria-hidden="true">
+      <div className="home-grid-lead"><TileShape lead frame={shape.lead} context={shape.context} /></div>
+      <ArtCollection className="home-grid-rows" items={[]} frame={shape.frame}>
+        {Array.from({ length: Math.min(GRID_ROWS, shape.rows) }, (_, i) => <TileShape key={i} at={i} context={shape.context} />)}
+      </ArtCollection>
+    </div>
+  );
+}
+
+/**
  * A section opened whole (See all): its lead at the start, every other item
  * as a row beside it (under it on a phone), no limit.
  * @param {Object} props
@@ -94,9 +137,12 @@ export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, acti
  * @param {React.ReactNode} [props.empty] - what the page says when it holds nothing
  * @param {(string|null)[]|null} [props.labels] - a group name per tile (the lead's is unused): the rows are headed by
  *   each new name ("Today", "Yesterday")
+ * @param {{name: string, outcome: string, onRetry: Function, refreshFailed?: boolean}} [props.slot] - how far its read is
  */
-export function TileGrid({ id, title, tiles, onBack = null, backTo = null, action = null, empty = null, labels = null }) {
+export function TileGrid({ id, title, tiles, onBack = null, backTo = null, action = null, empty = null, labels = null, slot = { name: 'this section', outcome: tiles.length ? 'loaded' : 'empty' } }) {
   const [lead, ...rest] = tiles;
+  useRememberSection(`${id}/all`, lead, rest);
+  const Shape = useCallback(() => <TileGridShape id={id} />, [id]);
   const rows = [];
   rest.forEach((tile, i) => {
     const label = labels?.[i + 1] ?? null;
@@ -120,12 +166,12 @@ export function TileGrid({ id, title, tiles, onBack = null, backTo = null, actio
         </Title>
         <div className="home-row-head-actions">{action}</div>
       </div>
-      {tiles.length === 0 ? empty : (
+      <DataSlot {...slot} placeholder={Shape} empty={empty} data-testid={`home-grid-${id}-${slot.outcome}`}>
         <div className={`home-grid${rest.length ? '' : ' home-grid--single'}`}>
           <div className="home-grid-lead">{lead}</div>
           {rest.length > 0 && <ArtCollection className="home-grid-rows" items={itemsOf(rest)}>{rows}</ArtCollection>}
         </div>
-      )}
+      </DataSlot>
     </section>
   );
 }
