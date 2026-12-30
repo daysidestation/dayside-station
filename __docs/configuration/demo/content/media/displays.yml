@@ -1,6 +1,6 @@
 # Demo household only. Each shelf becomes a normal saved query.
 tabs:
-  - { id: discover, name: Discover, displays: [sampler, strength, piano, films, nursery, albums, childhood, gallery, programs] }
+  - { id: discover, name: Discover, displays: [sampler, strength, piano, films, nursery, albums, childhood, gallery, backing] }
   - { id: watch, name: Watch, displays: [films, seasons, gallery] }
   - { id: move, name: Move, displays: [clips, strength, cardio, cycling, dance, easy, drills] }
   - { id: piano, name: Piano, displays: [lessons, piano, backing, first, recital, albums] }
@@ -9,20 +9,17 @@ tabs:
   - { id: lists, name: Household, displays: [programs, queues, menus] }
 displays:
   sampler:
-    name: Try one of each
-    note: A film, song, drill, poem, piano track, score and painting
+    name: Start here
+    note: Watch a film, sing along, hear a piano piece or read a poem
     items:
       - type: titles
         ids:
           - files:video/slow-films/Moonrise.mp4
           - singalong:nursery/1
-          - files:video/workouts/strength/army-fitness-drills/01-maximum-deadlift.mp4
+          - files:audio/piano-albums/written-at-home/03-washing-line.mp3
           - readalong:poetry/childhood/rain
-          - files:audio/piano-albums/old-songs/01-mary-had-a-little-lamb.mp3
-          - files:docs/sheet-music/first-pieces/ode-to-joy.musicxml
-          - files:img/art/classic/demo-a-very-tall-tree/demo-a-very-tall-tree.jpg
   films:
-    name: Slow films
+    name: Quiet films
     note: Three quiet scenes to watch
     items:
       - { type: list, id: 'files:video/slow-films' }
@@ -32,7 +29,7 @@ displays:
     items:
       - { type: list, id: 'files:video/slow-seasons' }
   gallery:
-    name: Art gallery
+    name: Explore the gallery
     note: Eight illustrations from Art Mode
     items:
       - { type: list, id: 'files:img/art/classic/demo-a-very-tall-tree' }
@@ -45,7 +42,7 @@ displays:
       - { type: list, id: 'files:img/art/classic/demo-twelve-hills-and-a-kite' }
   clips:
     name: Try a workout clip
-    note: Individual videos from Army, astronaut and cycling series
+    note: Army and NASA clips plus a cycling sample
     items:
       - type: titles
         ids:
@@ -55,8 +52,8 @@ displays:
           - files:video/workouts/strength/army-fitness-drills/04-sprint-drag-carry.mp4
           - files:video/workouts/strength/astronaut-workout/08-how-do-astronauts-exercise-in-space.mp4
   strength:
-    name: Strength and conditioning
-    note: Army drills, astronaut training and sample workout series
+    name: Explore workout series
+    note: Army drills, astronaut training and demo programs
     items:
       - { type: list, id: 'files:video/workouts/strength' }
       - { type: list, id: 'files:video/workouts/conditioning' }
@@ -95,8 +92,8 @@ displays:
           - files:video/piano-courses/old-songs-two-hands/01-mary.mp4
           - files:video/piano-courses/scales-and-chords/01-c-major.mp4
   piano:
-    name: Piano lessons
-    note: Four video courses from first tunes to chords
+    name: Learn piano
+    note: Choose a course to see the lessons
     items:
       - { type: list, id: 'files:video/piano-courses' }
   backing:
@@ -112,7 +109,7 @@ displays:
           - files:video/piano-backing-tracks/play-along/05-canon-in-d.mp4
           - files:video/piano-backing-tracks/play-along/06-new-world-largo.mp4
   first:
-    name: First pieces • sheet music
+    name: First pieces on sheet music
     items:
       - { type: list, id: 'files:docs/sheet-music/first-pieces' }
   recital:
@@ -144,16 +141,17 @@ displays:
       - { type: list, id: 'files:audio/calm' }
       - { type: list, id: 'files:audio/chimes' }
   nursery:
-    name: Nursery sing-alongs
+    name: Sing with the kids
     note: Follow the words as the tune plays
     items:
       - { type: list, id: 'singalong:nursery' }
   childhood:
-    name: Read along • poems for children
+    name: Poems for children
+    note: Read along at your own pace
     items:
       - { type: list, id: 'readalong:poetry/childhood' }
   classics:
-    name: Read along • classic poetry
+    name: Classic poetry
     items:
       - { type: list, id: 'readalong:poetry/classics' }
   hymns:
