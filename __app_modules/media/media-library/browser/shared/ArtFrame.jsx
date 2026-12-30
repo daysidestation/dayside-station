@@ -6,12 +6,14 @@
 // arrives, and stays when there is none or it fails to load.
 //
 // The picture fills the frame: one of another shape is cut at its edges, evenly.
+// It says which title it is, so a right-click on it opens the title's menu (household/TitleMenu.jsx).
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { artShapeOf, artUrlOf } from "../browse/artShape.js";
 import { sourceIconComponent } from "../browse/sourceIcons.jsx";
 import Skeleton from '@/lib/ui/Skeleton.jsx';
 import { ArtContext } from "./ArtCollection.jsx";
+import { titleProps } from '../household/titleAt.js';
 import './ArtFrame.scss';
 
 /**
@@ -55,10 +57,12 @@ export function ArtShape({ frame = null, alone = false, className = '' }) {
  * @param {number} [props.iconSize]
  * @param {string} [props.testId] - on the frame; `imgTestId` on the picture
  * @param {(url: string) => void} [props.onFailed] - told when the picture does not load
+ * @param {{ onVerb?: (kind: string) => void }|false|null} [props.menu] - what the title's menu does on a surface that
+ *   does it in its own way (a search); false: it has no menu (a pasted link is no title)
  * @param {React.ReactNode} [props.children] - marks drawn over the picture (progress, a badge)
  */
 export function ArtFrame({
-  item, alone = false, icon = null, iconSize = 20, className = '', testId, imgTestId, onFailed = null, children = null,
+  item, alone = false, icon = null, iconSize = 20, className = '', testId, imgTestId, onFailed = null, menu = null, children = null,
 }) {
   const set = useContext(ArtContext);
   const boxed = !alone && !!set;
@@ -79,6 +83,7 @@ export function ArtFrame({
   const KindIcon = icon ?? sourceIconComponent(item);
   return (
     <span
+      {...(menu === false ? {} : titleProps(item, { menu }))}
       className={`art-frame${className ? ` ${className}` : ''}`}
       data-testid={testId}
       data-art-frame={shape}

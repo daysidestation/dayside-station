@@ -4665,6 +4665,7 @@ dot-delimited namespaces. Every event SHOULD include `clientId`,
 | `media-app.mounted` | info | App mounts. | `clientId`, `displayName`, `viewport{width,height}`, `orientation`, `devicePixelRatio` |
 | `media-app.unmounted` | info | App unmounts. | — |
 | `item.opened` | info | A tap opened a playable item's detail page (a look — nothing played). | `contentId`, `via` (`tap`, `tile`, `open`, `played-earlier`) |
+| `title-menu.opened` | info | A title's menu opened where the title is drawn. The title is not logged. | `via` (`pointer`\|`hold`\|`key`) |
 | `dest.list-opened` | info | The destination list opened: the header's "Plays on" control (a press, ↓, or Alt+↓ in the search box), a Play control's ▾, or a right-click / long press on a ▶ or tile disc. Opening contacts nothing. | `current` (row id, `local`, or null when ▶ asks), `screens`, `via` (`header`\|`play-control`\|`row`\|`tile`), `oneOff` |
 | `dest.list-picked` | info | A destination was picked from that list, once per change: the header's sticky choice (`oneOff: false`) or one play somewhere else (`oneOff: true`).  | `from`, `to` (`local` = This device), `via`, `rank`, `oneOff`, `contentId` |
 | `aim.app-screen-released` | info | A destination restored from storage named another app's screen (`play_reading.app_screens`) and was let go. | `targetIds`, `kept` |

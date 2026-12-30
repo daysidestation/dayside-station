@@ -16,9 +16,9 @@ import { householdResourceLogger } from '../household/useHousehold.js';
 import { displayTitle, resultSubtitle } from '../search/resultPresentation.js';
 import { PlainButton } from '../shared/PlainButton.jsx';
 import { ChoiceField } from './ArrangeFields.jsx';
-import { SmallCover, howMany } from './CoverShelf.jsx';
+import { SmallCover } from './CoverShelf.jsx';
 import { addLine, addTitle, sameLine } from './arrangeEdits.js';
-import { FILM_CHOICES, filmsLine, lineWords, linesOf, titleOf } from './displayLines.js';
+import { FILM_CHOICES, filmsLine, lineWords, linesOf, titleOf, howMany } from './displayLines.js';
 
 const MOST_FOUND = 30;
 const FEWEST_LETTERS = 2;

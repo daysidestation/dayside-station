@@ -9,6 +9,9 @@ import Skeleton, { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { sizedPlexImage } from '@/lib/plexImage.js';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { PlainButton } from '../shared/PlainButton.jsx';
+import { titleProps } from '../household/titleAt.js';
+import { titleItem } from './useOpenTitle.js';
+import { howMany } from './displayLines.js';
 import { FOR_WHOM, PAGE_SIZE } from './displaysMemory.js';
 import { artUrlOf } from './artShape.js';
 import { RATIO, columnsFor, fitRows, fitShelf, frameOf, layShelves, sizesFor } from './shelfFit.js';
@@ -73,7 +76,7 @@ function Cover({ title, frame, height, near, onOpen }) {
   const name = title.title ?? 'Untitled';
   const under = underTitle(title);
   return (
-    <li className="cover" style={{ width: RATIO[frame] * height }}>
+    <li className="cover" {...titleProps(titleItem(title))} style={{ width: RATIO[frame] * height }}>
       <PlainButton className="cover__open" aria-label={under ? `${name}, ${under}` : name} title={under ? `${name}, ${under}` : name} onClick={onOpen}>
         <span className="cover__frame" data-frame={frame} data-picture={state ?? 'waiting'} style={{ height }}>
           {near && url && state !== 'none' && (
@@ -133,7 +136,6 @@ export function SmallCover({ title, frame = 'square' }) {
   return <span className="arrange-title__cover" aria-hidden="true">{url && <img src={url} alt="" loading="lazy" decoding="async" draggable={false} style={{ height: Math.min(SMALL, SMALL / RATIO[frame]), width: Math.min(SMALL, SMALL * RATIO[frame]) }} />}</span>;
 }
 
-export const howMany = (total) => `${total} title${total === 1 ? '' : 's'}`;
 /** What stands beside a shelf's name: whether only this person has it, its note and how many titles it holds. */
 export const shelfFacts = ({ mine, note, total }) => [mine && FOR_WHOM.mine, note, howMany(total)].filter(Boolean).join(' · ');
 

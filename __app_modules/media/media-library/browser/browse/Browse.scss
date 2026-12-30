@@ -215,14 +215,12 @@ $support: 0.82;
     }
   }
   // Touch: a tap opens the item, whose page plays it and has every verb;
-  // pressing and holding the row opens its menu (rowHold.js). The ⋮ is not
+  // pressing and holding the row opens its menu (household/TitleMenu.jsx). The ⋮ is not
   // drawn (a mark on each of a page of rows read as a column of buttons), but
   // it stays in the page at the row's end, for a screen reader and to anchor
   // the menu. Only "On <screen>" with its pause stays in view.
   @media (hover: none) {
     .browse-row--item.browse-row--item {
-      -webkit-touch-callout: none;
-      user-select: none;
       .result-play-icon { display: none; }
       .media-result-actions:not(:has(.result-playing-on)) {
         position: absolute;

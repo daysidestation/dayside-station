@@ -6,29 +6,26 @@ import { IconCarouselHorizontal } from '@tabler/icons-react';
 import { ActionRow, MainAction } from '@/lib/ui/ActionRow.jsx';
 import { Button } from '@/lib/ui/Button.jsx';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
-import { useNav } from '../shell/NavProvider.jsx';
 import { useItemVerbs } from '../household/useItemVerbs.jsx';
 import { usePutOnDisplay } from './PutOnDisplay.jsx';
 import { useFavourites } from '../household/useHousehold.js';
 import { MENU_LABELS } from '../actions/itemMenuTable.js';
-import { useReadDestination } from '../habits/useReadDestination.js';
+import { useReading } from '../habits/useReading.js';
 import { closedReason, readingOf } from '../lib/reading.js';
 import { progressLine, verbsOf } from '../shared/itemVerbs.js';
 
 export function ReadActionRow({ item, contentId, entry = null, pendingResume = false, playRef = null, children = null }) {
-  const { push } = useNav();
   const { run, overlays } = useItemVerbs();
   const putOnDisplay = usePutOnDisplay();
   const own = { ...item, id: contentId };
   const favourite = useFavourites().has(contentId);
   const reading = readingOf(item);
   const { verb, resumeVerb } = verbsOf(item);
-  const { elsewhere, asks, label, send, choseHere } = useReadDestination({ verb: progressLine(item, entry) ? resumeVerb : verb });
+  const { elsewhere, asks, label, read } = useReading({ verb: progressLine(item, entry) ? resumeVerb : verb });
   // The place is read after the button is drawn: it has the wider words' room from the start.
   const [waitedFor, setWaitedFor] = useState(null);
   if (pendingResume && waitedFor !== contentId) setWaitedFor(contentId);
   const roomFor = waitedFor === contentId && label.startsWith(verb) ? label.replace(verb, resumeVerb) : null;
-  const here = () => push('read', { contentId, ...(item.title ? { label: item.title } : {}) });
   const choose = () => run('playOn', own);
   return (
     <>
@@ -37,9 +34,9 @@ export function ReadActionRow({ item, contentId, entry = null, pendingResume = f
         main={reading === 'pages' && (
           <MainAction ref={playRef} data-testid="detail-read" label={label} roomFor={roomFor} icon={elsewhere || asks ? 'cast' : 'notebook'}
             onKeyDown={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }}
-            onClick={() => (asks ? choose() : elsewhere ? send({ contentId }, item.title) : here())}
+            onClick={() => { if (read('read', own) === 'ask') choose(); }}
             othersLabel="Other ways to read" others={[
-              (elsewhere || asks) && { label: `${verb} here`, icon: 'notebook', onSelect: () => { choseHere(); here(); } },
+              (elsewhere || asks) && { label: `${verb} here`, icon: 'notebook', onSelect: () => read('readHere', own) },
               { label: 'Another screen…', icon: 'cast', onSelect: choose },
             ]} />
         )}>

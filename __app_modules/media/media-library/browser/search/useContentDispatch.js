@@ -70,6 +70,7 @@ import mediaLog from "../logging/mediaLog.js";
 import { aimKey } from "../habits/aimKey.js";
 import { usePickFor } from "./pickFor.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
+import { READ_KINDS, useReading } from "../habits/useReading.js";
 import { isContainerInput } from "../session/containerExpansion.js";
 import { mediaPlayContext, containerLaunch } from "../lib/mediaPlayContext.js";
 import { compactCollection } from '@shared-contracts/media/item-action.mjs';
@@ -125,7 +126,7 @@ const PLAY_KINDS = new Set(['playNow', 'shuffle']);
 const mustAsk = (dest, kind) => dest?.source === 'ask' && (dest.aimUnknown === true || dest.unable?.length > 0 || PLAY_KINDS.has(kind));
 
 /** The list to open for a verb that answered 'ask': where to play it, or where to add it. */
-export const askKind = (verb) => (PLAY_KINDS.has(verb) ? 'playOn' : 'addOn');
+export const askKind = (verb) => (PLAY_KINDS.has(verb) || READ_KINDS.has(verb) ? 'playOn' : 'addOn');
 
 // History's ▶ replays at most this many of a sitting's items (the server keeps 50).
 export const MAX_QUEUE_ITEMS = 50;
@@ -142,6 +143,7 @@ export function useContentDispatch() {
   const mode = pick ? 'fork' : aim.mode;
   const { controller, queue, config } = useSessionController('local');
   const quality = usePlaybackQuality();
+  const { read } = useReading();
   const peek = useContext(PeekContext);
   const fleetDevices = useContext(FleetContext)?.devices ?? null;
   const { destinationFor, recordPlay } = usePlayDestination({ aimIds: targetIds });
@@ -349,6 +351,8 @@ export function useContentDispatch() {
   // starts this item while retaining the local queue tail. Only these two
   // verbs are centralized here; Play Next/Up Next remain local queue edits.
   const dispatchLeafVerb = useCallback((verb, id, item, opts = {}) => {
+    // `opts.push`: how a surface over the page (a search) opens the reader.
+    if (READ_KINDS.has(verb)) return read(verb, { ...item, id }, opts.push);
     const kind = ({ upNext: 'playFirst', playOn: 'playNow', addOn: 'add' })[verb] ?? verb;
     if (!['playNow', 'add', 'playNext', 'playFirst', 'shuffle'].includes(kind)) return undefined;
     // Something to read is opened, never played or queued: pages in the reader, an ebook on its own page.
@@ -384,7 +388,7 @@ export function useContentDispatch() {
     else queue.add(input);
     confirmLocal(verb === 'playNow' ? 'playNow' : 'add', input);
     return 'local';
-  }, [modeFor, queue, castTo, controller, runAction, confirmLocal, quality, destinationFor, push]);
+  }, [modeFor, queue, castTo, controller, runAction, confirmLocal, quality, destinationFor, push, read]);
 
   // The ▶ verb on a container row: explicitly send the WHOLE container to
   // the current destination, replacing the queue. Same destination

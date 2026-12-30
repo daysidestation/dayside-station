@@ -2,7 +2,7 @@
 // The one place the browser reads the shape of an item's picture. The server
 // says it (`art.shape`, on every list answer); nothing here guesses from a type.
 // The Library draws three shapes: a picture taller still ("vertical", which the
-// phone's player has a box for) stands whole in the tall frame.
+// phone's player has a box for) stands in the tall frame.
 export const ART_SHAPES = ['landscape', 'square', 'tall'];
 
 /** The address of an item's picture, or null when it has none. */

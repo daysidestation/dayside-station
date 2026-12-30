@@ -1536,7 +1536,7 @@ a look reach outside this device):
 7. **One menu table.** Every item menu — a search or Catalog row's ⋯, the ⋯ on a
    tile, Played earlier or a Now-on card, the info view's **More ⋯**, and Move
    to… — takes its entries and words from `actions/itemMenuTable.js`, keyed by
-   item kind (leaf, collection, still) × surface (row, tile, detail). The words
+   item kind (leaf, collection, still) × surface (row, tile, title, detail). The words
    are **Play Now, Play here, Shuffle, Play Next, Play First, Add to Queue, Play
    on… / Show on…, Add on…, Show briefly on…, Open detail, Quality…, More**, the
    household verbs, and Move to…'s **This browser** / **This phone**. A row or tile ⋯ shows four
@@ -1569,6 +1569,29 @@ a look reach outside this device):
    entries, their test ids (`<id>-verb-<kind>`, `<id>-edition-<n>`; the groups
    are `<id>-group-<key>`) and what each does are the same in both forms, and
    the same as before the groups.
+8. **Every title has its menu where it is drawn** (`household/TitleMenu.jsx`,
+   surface `title`): a right-click, a press and hold on touch (half a second
+   without moving), or the menu key or Shift+F10 on the focused title. It is
+   the ⋯ menu, opened at the pointer; under 768px it is the sheet.
+   - First comes the title's own verb at the chosen destination, by name:
+     **Play on Den TV**, **Read on Den TV**, **Show on Den TV**. One press
+     does it and the page stays. Then **Play here** and **Play on…**, then
+     Play Next, Add to Queue and **More**. With nowhere chosen, **Play on…**
+     stands first. A game has the one entry its page has.
+   - A destination that does not report has **Not reporting** beside the
+     first entry.
+   - One listener serves the whole Library. A cover drawn by `ArtFrame` has
+     the menu by itself; a row that is pressable beyond its picture spreads
+     `titleProps(item)` (`household/titleAt.js`). An element that holds
+     several titles answers only on one of them.
+     A cover alone on its page answers for itself, so the text around it keeps
+     the browser's menu.
+     `media-title-menu.runtime.test.mjs` walks the pages and names each cover
+     or row without it.
+   - A click still opens the page, and the release after a hold is not a
+     click. A ▶ keeps its own destination list. With Shift held, and in a
+     text field, the browser's own menu opens. Escape gives the focus back to
+     the title.
 
 **The info view's actions (owner ruling 2026-11-26).** Under the art, facts
 and description, and under the **On <screen> · Playing** status line with
@@ -1681,6 +1704,7 @@ on More opens it and moves focus to the first new row. One shared component
 | Queue panel | the current item and the next 5 | earlier and later items; opened, the whole queue in play order |
 | Subtitles / Audio | Off, the current track and 3 in the languages chosen last | the other tracks |
 | Item ⋯ menu (search and Catalog rows, tiles, Played earlier, Now-on cards) | Play Now (or Continue <part>), Play on… / Show on…, Play Next, Add to Queue — always these | every other verb, with its dividers (`splitItemMenu`) |
+| A title's menu at the pointer (right-click, hold, menu key) | Play on <screen>, Play here, Play on…, Play Next, Add to Queue | the same rest |
 | Played earlier | the 10 most recent | **Show more**, 20 at a time |
 | Routine runs | the 10 most recent | older runs |
 | Devices page | every device | nothing; Stopped partway shows three cards at most, together with what plays |
@@ -1876,10 +1900,9 @@ remain generic filesystem media.
     touch a list does not draw them until one of them holds focus (a television's remote control
     moves focus and points at nothing): a mark on every row of a page read as a column
     of buttons. A tap opens the item, whose page has Play and every verb, and
-    **pressing and holding a row opens its menu** (`browse/rowHold.js`: half a
-    second without moving; Android's long-press context menu does the same;
-    the release is not a tap). The ⋮ stays in the page at the row's end for
-    a screen reader and to anchor the menu. An item that is on a screen keeps
+    **pressing and holding a row opens its menu** (`household/TitleMenu.jsx`,
+    as on every title). The ⋮ stays in the page at the row's end for a
+    screen reader. An item that is on a screen keeps
     its "On <screen>" control with its pause in view.
   - **From 1200px with a pointer the listing has a second column, a look at
     one row** (`browse/BrowseLook.jsx`): the row the pointer or the keyboard

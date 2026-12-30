@@ -123,6 +123,8 @@ export function useItemVerbs() {
         if (route === 'ask') { setOneShot({ kind: 'playOn', item, ...from }); return 'picker'; }
         return route;
       }
+      case 'read':
+      case 'readHere':
       case 'add':
       case 'playNext':
       case 'playFirst': {

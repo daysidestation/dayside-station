@@ -8,6 +8,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { artSizesOf, artUrlOf } from '../browse/artShape.js';
 import { sourceIconComponent } from '../browse/sourceIcons.jsx';
+import { titleProps } from '../household/titleAt.js';
 import { useHeldShape } from './ArtFrame.jsx';
 
 // How wide the page draws it (.detail-layout in browse/Browse.scss).
@@ -40,7 +41,7 @@ export function OwnCover({ item, className = '' }) {
   });
   const KindIcon = sourceIconComponent(item);
   return (
-    <span className={`art-frame own-cover ${className}`.trim()} data-art-frame={shape} data-art-alone="" data-loaded={natural ? '' : undefined}>
+    <span className={`art-frame own-cover ${className}`.trim()} data-art-frame={shape} data-art-alone="" data-loaded={natural ? '' : undefined} {...titleProps(item)}>
       {!natural && <span className="art-frame__sign" aria-hidden><KindIcon size={48} stroke={1.5} /></span>}
       {url && !failed.includes('small') && <img key={url} {...picture('small', small)} />}
       {url && sizes.length > 0 && !failed.includes('large') && (

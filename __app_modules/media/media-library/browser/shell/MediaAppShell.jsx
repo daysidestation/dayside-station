@@ -22,6 +22,7 @@ import { LocalStopFeedbackProvider, useLocalStopFeedbackCount } from "./LocalSto
 import { DisplaysProvider } from "../browse/DisplaysProvider.jsx";
 import { AimNotice } from '../cast/AimNotice.jsx';
 import { PutOnDisplayHost, PutOnDisplayProvider } from '../browse/PutOnDisplay.jsx';
+import { TitleMenuProvider } from '../household/TitleMenu.jsx';
 import { SearchLauncherContext } from "./SearchLauncherContext.js";
 import { PickForContext, makePick } from "../search/pickFor.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -135,6 +136,7 @@ function ShellInner({ baseDismissRef }) {
   return (
     <SearchLauncherContext.Provider value={searchLauncher}>
     <PickForContext.Provider value={pick}>
+    <TitleMenuProvider>
       <PlaybackFrame className="media-shell" data-testid="media-shell"
         header={<Dock searchInputRef={searchInputRef} destinationControlRef={destinationControlRef} />}
         controls={<>
@@ -170,6 +172,7 @@ function ShellInner({ baseDismissRef }) {
           <Canvas destinationControlRef={destinationControlRef} />
         </div>
       </PlaybackFrame>
+    </TitleMenuProvider>
     </PickForContext.Provider>
     </SearchLauncherContext.Provider>
   );

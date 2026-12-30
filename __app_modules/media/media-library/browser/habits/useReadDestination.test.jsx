@@ -7,11 +7,14 @@ let person = 'sam';
 vi.mock('@/lib/auth.js', async (original) => ({ ...(await original()), getUser: () => (person ? { sub: person } : null) }));
 vi.mock('../cast/useDispatch.js', () => ({ useDispatch: () => ({ dispatchToTarget }) }));
 
+vi.mock('../shell/NavProvider.jsx', () => ({ useNav: () => ({ push: vi.fn() }) }));
+
 import { CastTargetContext } from '../cast/CastTargetProvider.jsx';
 import { FleetContext } from '../fleet/FleetProvider.jsx';
 import { PickForContext } from '../search/pickFor.js';
 import { habitsStore } from './mediaHabits.js';
 import { useReadDestination } from './useReadDestination.js';
+import { useReading } from './useReading.js';
 
 const reads = { reading: ['turn', 'close'] };
 const DEVICES = [
@@ -22,7 +25,7 @@ const DEVICES = [
 const article = { contentId: 'komga:book', page: 119, range: [119, 124] };
 let hover = true;
 
-function use({ aim = [], here = true, devices = DEVICES, offline = false, mac = reads, entry = true } = {}) {
+function use({ aim = [], here = true, devices = DEVICES, offline = false, mac = reads, entry = true, hook = useReadDestination } = {}) {
   const fleet = {
     devices, identity: { deviceId: 'browser:me' },
     entries: new Map(entry ? [['study-mac', { offline }]] : []),
@@ -33,7 +36,7 @@ function use({ aim = [], here = true, devices = DEVICES, offline = false, mac = 
       <CastTargetContext.Provider value={{ targetIds: aim, here }}>{children}</CastTargetContext.Provider>
     </FleetContext.Provider>
   );
-  return renderHook(() => useReadDestination(), { wrapper }).result;
+  return renderHook(() => hook(), { wrapper }).result;
 }
 
 describe('where Read opens something', () => {
@@ -108,5 +111,34 @@ describe('where Read opens something', () => {
     const result = use();
     act(() => result.current.choseHere());
     expect(result.current.label).toBe('Read');
+  });
+});
+
+describe('reading from a menu', () => {
+  const magazine = { id: 'komga:book', title: 'Sample Issue' };
+  beforeEach(() => { dispatchToTarget.mockClear(); });
+  const read = (kind, options) => {
+    const push = vi.fn();
+    const { current } = use({ hook: useReading, ...options });
+    let route;
+    act(() => { route = current.read(kind, magazine, push); });
+    return { route, opened: push.mock.calls };
+  };
+
+  it('Read sends it where Read goes and opens no page', () => {
+    person = 'robin';
+    expect(read('read', { aim: ['den-tv'], here: false })).toEqual({ route: 'cast', opened: [] });
+    expect(dispatchToTarget).toHaveBeenCalledWith(expect.objectContaining({ targetIds: ['den-tv'], show: { contentId: 'komga:book' } }));
+  });
+
+  it('Read here opens the reader, whatever is chosen', () => {
+    person = 'robin';
+    expect(read('readHere', { aim: ['den-tv'], here: false })).toEqual({ route: 'read', opened: [['read', { contentId: 'komga:book', label: 'Sample Issue' }]] });
+    expect(dispatchToTarget).not.toHaveBeenCalled();
+  });
+
+  it('asks while the chosen screen cannot be named', () => {
+    person = 'robin';
+    expect(read('read', { aim: ['den-tv'], here: false, devices: [] })).toEqual({ route: 'ask', opened: [] });
   });
 });
