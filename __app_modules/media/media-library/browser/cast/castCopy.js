@@ -5,6 +5,7 @@
 
 import { isHubSpeaker } from "./speakerStart.js";
 import { isReadFormat } from "../../../../../shared/contracts/media/reading.mjs";
+import { cannotUse, refusalOf } from '../shared/refusal.js';
 import { speakerRefusalText } from "../../../../../shared/contracts/media/hubSpeaker.mjs";
 
 export { speakerRefusalText };
@@ -189,7 +190,6 @@ const NOTHING_ON = 'Nothing is playing there now.';
 const CHANGED = 'Something else started there first.';
 const NOT_THERE = 'It cannot do that.';
 const NOT_READY = 'It was not ready. Try again.';
-const NOT_ALLOWED = "You can't use this device from here.";
 const NO_ANSWER = 'It did not answer.';
 const SOMETHING_WRONG = 'Something went wrong. Try again.';
 
@@ -243,7 +243,6 @@ const REASON_TEXT = Object.freeze({
   UNSUPPORTED: NOT_THERE,
   SCREEN_PREVIEW: 'This is a preview, so nothing was sent.',
   STORE_UNAVAILABLE: 'The server could not save it. Try again.',
-  UNAUTHORIZED: NOT_ALLOWED,
 });
 
 /**
@@ -258,7 +257,8 @@ export function wordsOfReason(reason) {
   const status = /^HTTP (\d{3})\b/.exec(reason)?.[1];
   const code = status ? /"code" *: *"([A-Z][A-Z0-9_]+)"/.exec(reason)?.[1] : reason;
   if (REASON_TEXT[code]) return REASON_TEXT[code];
-  if (status === '401' || status === '403') return NOT_ALLOWED;
+  const refusal = code === 'UNAUTHORIZED' ? 'signed-out' : refusalOf({ status });
+  if (refusal) return `${cannotUse(refusal, 'this device')}.`;
   if (status) return Number(status) >= 500 ? 'The server could not do it. Try again.' : SOMETHING_WRONG;
   if (UNANSWERED.test(reason)) return NO_ANSWER;
   if (PROGRAM.test(reason)) return SOMETHING_WRONG;

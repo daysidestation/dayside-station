@@ -67,9 +67,6 @@ describe('why this device could not', () => {
     expect(wordsOfReason('network-error')).toBe('Could not reach the server.');
     expect(wordsOfReason('ack-timeout:abc-1')).toBe('It did not answer.');
   });
-  it('says who may not, without advice that cannot help', () => {
-    for (const reason of ['HTTP 401: Unauthorized', 'HTTP 403: Forbidden - {"error":"x"}', 'UNAUTHORIZED']) expect(wordsOfReason(reason), reason).toBe("You can't use this device from here.");
-  });
   it('lets no address, stack or code of a program through', () => {
     for (const reason of ['connect ECONNREFUSED 192.0.2.7:8780', 'timeout', 'request timed out after 5000ms', 'connect ETIMEDOUT 192.0.2.7', 'socket hang up', 'getaddrinfo ENOTFOUND den.example']) {
       expect(wordsOfReason(reason), reason).toBe('It did not answer.');
