@@ -23,6 +23,8 @@ export function displayPath(id, { skip = 0, order = null } = {}) {
   return `${BASE}/${encodeURIComponent(id)}?${query}`;
 }
 
+// Answers key and shelf id → the shelf's name, for its heading while it is read.
+const names = new Map();
 const keys = new Map();
 /** A short name for whose answers these are; says nothing about the person. */
 export function answersKey(owner) {
@@ -58,6 +60,8 @@ export function displaysVisit(person, key = '') {
     person,
     tabPath: (tab) => own(displaysPath(tab)),
     titlesPath: (id, page) => own(displayPath(id, page)),
+    nameOf: (id) => names.get(`${key}|${id}`) ?? null,
+    keepName: (id, name) => { names.set(`${key}|${id}`, name); },
     on: () => read().on === true,
     keepOn: (on) => keep({ on }),
     tab: (now) => { const { tab, day } = read(); return typeof tab === 'string' && day === localDay(now) ? tab : null; },

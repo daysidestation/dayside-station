@@ -1,7 +1,7 @@
 // browse/DisplayView.jsx
 // One shelf of On display opened whole: what fills it in words, then every title in
 // full rows, sixty at a time.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { IconChevronLeft } from '@tabler/icons-react';
 import { Button } from '@/lib/ui/Button.jsx';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
@@ -40,12 +40,16 @@ function MoreTitles({ more, onNear }) {
   );
 }
 
-function Opened({ visit, id, label }) {
+function Opened({ visit, id }) {
   const { pop, backDestination, nameEntry, goToArea } = useNav();
   const { shelf, titles, outcome, gone, refreshFailed, retry, hasMore, more, loadMore } = useDisplayTitles(visit, id);
   const openTitle = useOpenTitle();
-  const name = shelf?.name ?? label ?? null;
-  useEffect(() => { if (shelf?.name) nameEntry?.(shelf.name); }, [nameEntry, shelf?.name]);
+  const name = shelf?.name ?? visit.nameOf(id);
+  useEffect(() => {
+    if (!shelf?.name) return;
+    visit.keepName(id, shelf.name);
+    nameEntry?.(shelf.name);
+  }, [id, nameEntry, shelf?.name, visit]);
   return (
     <div className="display-view" data-testid="display-view">
       <PlainButton className="display-back" data-testid="display-back" onClick={pop}>
@@ -71,12 +75,10 @@ function Opened({ visit, id, label }) {
   );
 }
 
-/** @param {{display: string, label?: string|null}} props - its id, and its name when the page before knew it */
-export function DisplayView({ display, label = null }) {
+/** @param {{display: string}} props - its id */
+export function DisplayView({ display }) {
   const { visit } = useDisplaysVisit();
-  // The name was read by whoever opened the page.
-  const [opener] = useState(visit.key);
-  return <Opened key={`${visit.key} ${visit.person}`} visit={visit} id={display} label={visit.key === opener ? label : null} />;
+  return <Opened key={`${visit.key} ${visit.person}`} visit={visit} id={display} />;
 }
 
 export default DisplayView;

@@ -21,7 +21,7 @@ function renderView(view, params, destinationControlRef) {
     case 'history': return <HistoryView />;
     case 'home-section': return <HomeView key={params.section} section={params.section ?? null} />;
     case 'displays': return <DisplaysView tab={params.tab ?? null} />;
-    case 'display': return <DisplayView key={params.display} display={params.display} label={params.label ?? null} />;
+    case 'display': return <DisplayView key={params.display} display={params.display} />;
     case 'browse': return <BrowseView path={params.path ?? ''} label={params.label} containerItem={params.containerItem ?? null}
       breadcrumbs={params.breadcrumbs ?? []} scrollTop={params.scrollTop ?? 0} focusedId={params.focusedId ?? null}
       loadedCount={params.loadedCount ?? 0} />;

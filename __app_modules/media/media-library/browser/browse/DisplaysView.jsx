@@ -72,7 +72,7 @@ function Page({ tab: addressed }) {
           )}>
           {page?.tab && (
             <DisplayShelves key={page.tab} shelves={page.displays}
-              onShelf={({ id, name: label }) => { mediaLog.displayOpened({ display: id, tab: page.tab }); push('display', { display: id, label }); }}
+              onShelf={({ id, name: label }) => { mediaLog.displayOpened({ display: id, tab: page.tab }); visit.keepName(id, label); push('display', { display: id }); }}
               onTitle={(title, position, shelf) => openTitle(title, { display: shelf.id, tab: page.tab, position })} />
           )}
         </DataSlot>
