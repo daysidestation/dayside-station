@@ -1,6 +1,6 @@
 # Browser extension shell
 
-One extension, Dayside Dispatch. The shell owns its name, toolbar button, settings page, right-click menu, `ds` address-bar keyword and station address. It names no feature. The device record chooses them:
+One extension, [Dayside Dispatch](../../../__docs/reference/dispatch/README.md): that page is about installing and using it, this one about changing it. The shell owns its name, toolbar button, settings page, right-click menu, `ds` address-bar keyword and station address. It names no feature. The device record chooses them:
 
 ```yaml
 platform: chromium
@@ -51,12 +51,6 @@ a small window instead (Settings). `ds` and the right-click menu open the same p
 hang it from. `popup.js` tells the screens about the tab they were opened from: how far it has played, its HTML, and that a screen
 plays it now. These count only while the tab still shows the same page.
 
-`shell-worker.js` is bundled with `frontend/src/dispatch/worker.js`. It delivers the [outbox](../../../__docs/reference/core/share.md#dispatch-without-a-connection)
+`shell-worker.js` is bundled with `frontend/src/dispatch/worker.js`. It delivers the [outbox](../../../__docs/reference/dispatch/README.md#without-a-connection)
 with the popout closed, keeps the sign-in for as long as the browser runs, and puts the number of waiting entries on the button.
 The station's address is set only by the extension's own start, from Settings. Another address restarts the extension.
-
-## Pairing
-
-Dispatch is [paired](../../../__docs/reference/core/prepared-builds.md) as a device with an owner, by the program that installs it or with a code in
-Settings. Its private key is made in the browser and cannot be read out. Without a pairing it is whoever is signed in to the station in
-that browser. The package holds no key and no address.
