@@ -16,17 +16,17 @@ public class BookmarksTest {
     }
 
     @Test public void parsesLinesAndSkipsEmptySlots() {
-        Bookmarks b = Bookmarks.parse(Arrays.asList("feed|Feed|open|/feed", "", "  ", "media|Media|play|/media?tab=recent"));
+        Bookmarks b = Bookmarks.parse(Arrays.asList("feed|Feed|open|/feed", "", "  ", "library|Library|play|/library?from=phone"));
         assertEquals(2, b.items.size());
         assertEquals("feed", b.items.get(0).id);
         assertEquals("Feed", b.items.get(0).label);
         assertEquals("open", b.items.get(0).icon);
-        assertEquals("/media?tab=recent", b.find("media").path);
+        assertEquals("/library?from=phone", b.find("library").path);
         assertNull(b.find("call"));
     }
 
     @Test public void namesTheSlotOfABadLine() {
-        assertTrue(message("feed|Feed|open|/feed", "media|Media|/media").contains("bookmarks.2: expected id|label|icon|path"));
+        assertTrue(message("feed|Feed|open|/feed", "library|Library|/library").contains("bookmarks.2: expected id|label|icon|path"));
     }
 
     @Test public void rejectsABadIdLabelIconOrPath() {

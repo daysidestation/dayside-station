@@ -24,10 +24,11 @@ final class CallCapturePolicy {
 
     static boolean serviceRoot(String launch, String current) {
         String origin = OriginPolicy.originOf(launch);
-        String path = path(launch);
+        // The station answers a shortcut's old /media with /library.
+        String path = "/media".equals(path(launch)) ? "/library" : path(launch);
         return origin != null && origin.equals(OriginPolicy.originOf(current)) && path != null
                 && path.equals(path(current)) && ("/health".equals(path) || "/home".equals(path)
-                || "/media".equals(path) || "/life/log".equals(path) || "/call".equals(path));
+                || "/library".equals(path) || "/life/log".equals(path) || "/call".equals(path));
     }
 
     private static String path(String url) {

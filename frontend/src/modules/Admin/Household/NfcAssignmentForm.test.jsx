@@ -66,7 +66,7 @@ it('drops hidden fields and handles keyboard cancellation', () => {
   change('Assignment type', 'action');
   change('Action', 'open');
   change('Target', 'desk');
-  change('Path', '/media');
+  change('Path', '/library');
   change('Action', 'script');
   expect(screen.queryByLabelText('Target')).toBeNull();
   change('Endpoint', 'test');
@@ -89,7 +89,7 @@ it.each([
     { Endpoint: 'timer', 'Parameters (JSON)': '{"minutes":1}' },
     { endpoint: 'timer', params: { minutes: 1 } },
   ],
-  ['open', { Target: 'desk', Path: '/media' }, { target: 'desk', path: '/media' }],
+  ['open', { Target: 'desk', Path: '/library' }, { target: 'desk', path: '/library' }],
   ['clear', { Target: 'desk' }, { target: 'desk' }],
   ...['play', 'play-next', 'queue'].map((action) => [
     action,

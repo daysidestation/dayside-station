@@ -306,7 +306,9 @@ test('the setup screen has direct destinations for Home and Lifelog', () => {
     const [id, , , path] = row.split('|');
     return [id, path];
   }));
-  assert.deepEqual(bookmarks, {media: '/media', call: '/call', health: '/health', home: '/home', lifelog: '/life/log', showrunner: '/showrunner'});
+  // A phone's file may still say /media: the station answers it with /library.
+  assert.match(bookmarks.media, /^\/(library|media)$/);
+  assert.deepEqual(bookmarks, {media: bookmarks.media, call: '/call', health: '/health', home: '/home', lifelog: '/life/log', showrunner: '/showrunner'});
   const actions = Object.fromEntries(byPrefix('actions.').filter(row => row.includes('|')).map(row => {
     const [id, , , target] = row.split('|');
     return [id, target];

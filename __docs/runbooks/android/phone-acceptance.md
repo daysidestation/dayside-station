@@ -127,8 +127,8 @@ From the plan's list of what was unverified; each is answered only on the phone.
    `dayside://input/photo?to=meal-photo` and `dayside://media/play?id=plex:1`
    with no key: each refused with a message. No recorder, text screen or camera
    opens.
-4. `dayside://open?path=/media` (a bookmarked page) opens; `dayside://open?path=/admin`
-   and `dayside://open?path=/media?tab=1` with no key are refused; the same two
+4. `dayside://open?path=/home` (a bookmarked page) opens; `dayside://open?path=/admin`
+   and `dayside://open?path=/home?tab=1` with no key are refused; the same two
    with `#k=$K` open.
 5. The key in the query is not a key: `dayside://action/journal?k=$K` and
    `dayside://input/photo?to=meal-photo&k=$K` are refused.

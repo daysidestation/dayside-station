@@ -174,7 +174,7 @@ public class BackendTest {
     // ── pages a link may open ─────────────────────────────────────────────────
 
     @Test public void aPagePathIsAPlainPathWithAnOptionalQueryAndFragment() {
-        for (String ok : new String[] { "/", "/feed", "/media/channels", "/media?tab=recent&x=a%20b", "/call#room", "/a.b/c_d-e~f/" }) {
+        for (String ok : new String[] { "/", "/feed", "/media/channels", "/library?tab=recent&x=a%20b", "/call#room", "/a.b/c_d-e~f/" }) {
             assertEquals(ok, Backend.pagePath(ok));
         }
     }

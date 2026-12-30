@@ -199,7 +199,7 @@ Two forms are links:
 
 | Link | Meaning | Needs the install key |
 |---|---|---|
-| `dayside://open?path=/media[#k=<key>]` | Open that page of the site in the app | no, when the path is exactly a configured bookmark's; yes for any other page |
+| `dayside://open?path=/library[#k=<key>]` | Open that page of the site in the app | no, when the path is exactly a configured bookmark's; yes for any other page |
 | `dayside://bookmark/<id>` | Open a configured bookmark | no |
 | `dayside://action/<id>#k=<key>` | Run a one-tap action | yes |
 | `dayside://input/voice?to=<destination id>#k=<key>` | Open the recorder or resume the active recording | yes |

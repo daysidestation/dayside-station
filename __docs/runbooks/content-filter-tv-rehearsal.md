@@ -30,7 +30,7 @@ command; reading the review may start the film's check, as the Admin page does.
 ## 2. The flag round-trip (manual)
 
 1. On the phone, sign in as a grown-up (Admin sign-in).
-2. Open `/library?view=peek&deviceId=<screen>`. The Filter rehearsal panel shows the filtered parts.
+2. Open `/library/devices/<screen>`. The Filter rehearsal panel shows the filtered parts.
 3. Jump to a part (the screen seeks 4 s before it), then press **Flag timing**.
 4. Open Admin, then the film. The part reads "Flagged on TV (<screen name>)" and sorts first. The legend line says
    "Flagged on TV: a grown-up flagged its timing during a TV rehearsal". **Approve** shows "1 part flagged on TV".

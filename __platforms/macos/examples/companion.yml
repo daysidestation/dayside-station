@@ -6,6 +6,6 @@ capabilities: [links, journal-capture, meal-capture, food-reminders, tracker-sta
 # username: your-account
 links:
   - {label: Home, path: /home}
-  - {label: Media, path: /media}
+  - {label: Library, path: /library}
   - {label: Health, path: /health}
 reminders: {lunch: "13:00", evening: "20:00"}

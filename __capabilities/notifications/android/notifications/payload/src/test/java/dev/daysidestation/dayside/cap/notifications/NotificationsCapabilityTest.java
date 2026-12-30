@@ -69,10 +69,10 @@ public class NotificationsCapabilityTest {
     }
 
     @Test public void dispatchesALinkToTheCapabilityThatOwnsItsKind() throws Exception {
-        JSONObject r = link("dayside://open?path=/media");
+        JSONObject r = link("dayside://open?path=/library");
         assertEquals(200, r.getInt("_status"));
         assertEquals("opened", r.getString("message"));
-        assertEquals("[open  {path=/media}]", seen.toString());
+        assertEquals("[open  {path=/library}]", seen.toString());
     }
 
     @Test public void aKeyedLinkWithoutTheKeyIsRefusedAndNeverDispatched() throws Exception {
@@ -88,10 +88,10 @@ public class NotificationsCapabilityTest {
     }
 
     @Test public void theHandlerIsToldWhetherTheLinkCarriedThisInstallsKey() throws Exception {
-        link("dayside://open?path=/media");
-        link("dayside://open?path=/media#k=" + key);
-        link("dayside://open?path=/media#k=" + key.replace(key.charAt(0), 'x'));
-        link("https://kiosk.example/media");
+        link("dayside://open?path=/library");
+        link("dayside://open?path=/library#k=" + key);
+        link("dayside://open?path=/library#k=" + key.replace(key.charAt(0), 'x'));
+        link("https://kiosk.example/library");
         link("dayside://action/lights-off#k=" + key);
         assertEquals("[false, true, false, false, true]", keyedSeen.toString());
         assertEquals("the key itself is never handed on", -1, seen.toString().indexOf(key));
