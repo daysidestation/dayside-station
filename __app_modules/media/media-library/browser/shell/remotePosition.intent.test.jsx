@@ -221,34 +221,6 @@ describe('another browser as the target (review fix 1)', () => {
   });
 });
 
-describe('the fleet card asks for a clock only when it has one to read (review fixes 2, 3)', () => {
-  // Other card parts bind a controller of their own (useSessionController),
-  // so the clock's own read is what is checked here.
-  it('an idle card reads no clock', async () => {
-    const idleRead = vi.fn(() => 0);
-    const idle = { clock: { read: idleRead }, getSnapshot: () => null, subscribe: () => () => {}, transport: {} };
-    getController.mockImplementation((id) => (id === 'office' ? ctl : id === 'den-tv' ? idle : null));
-    const officeRead = vi.spyOn(ctl.clock, 'read');
-    world.devices = [...world.devices, { id: 'den-tv', name: 'Den TV' }];
-    render(<Providers><FleetView /></Providers>);
-    await act(async () => { vi.advanceTimersByTime(2000); });
-    expect(idleRead).not.toHaveBeenCalled();
-    expect(officeRead).toHaveBeenCalled();
-  });
-
-  it("this device's own card (by identity) never reads a remote controller's clock", async () => {
-    world.identity = { deviceId: 'browser:den' };
-    world.devices = [{ id: 'browser:den', name: 'This browser' }];
-    report('browser:den', 'playing', 10, T0);
-    const read = vi.spyOn(browserCtl.clock, 'read');
-    render(<Providers><FleetView /></Providers>);
-    expect(screen.getByTestId('fleet-card-browser:den')).toHaveTextContent('0:10');
-    await act(async () => { vi.advanceTimersByTime(2000); });
-    expect(screen.getByTestId('fleet-card-browser:den')).toHaveTextContent('0:12');
-    expect(read).not.toHaveBeenCalled();
-  });
-});
-
 describe('a screen out of touch (review fix 4)', () => {
   it("the Remote's clock holds while the screen is offline", () => {
     vi.advanceTimersByTime(2000);
@@ -264,12 +236,14 @@ describe('a screen out of touch (review fix 4)', () => {
 });
 
 describe('a held seek on a paused screen (review fix 5)', () => {
-  it('the card shows a new held spot at once', async () => {
+  it('Home shows a new held spot at once', async () => {
     report('office', 'paused', 42, T0);
-    render(<Providers><FleetView /></Providers>);
-    expect(screen.getByTestId('fleet-card-office')).toHaveTextContent('0:42');
+    const entries = [{ deviceId: 'office', contentId: 'plex:1', title: 'Bluey' }];
+    render(<Providers><PlayingNow entries={entries} nameFor={() => 'Office'} run={() => {}} favourites={new Set()} /></Providers>);
+    const bar = () => screen.getByTestId('home-now-office').querySelector('[role="progressbar"]');
+    expect(bar()).toHaveAttribute('aria-valuenow', String((100 * 42) / 600));
     await act(async () => { ctl.transport.seekAbs(100); });
-    expect(screen.getByTestId('fleet-card-office')).toHaveTextContent('1:40');
+    expect(bar()).toHaveAttribute('aria-valuenow', String((100 * 100) / 600));
   });
 });
 

@@ -630,6 +630,9 @@ export class PlexAdapter {
     }
   }
 
+  /** Its facts for content limits are looked up by id, so an id alone can be checked. */
+  get limitFactsById() { return true; }
+
   /** Facts for content limits. Throws when Plex cannot answer, so the caller hides the items. */
   contentFactsFor(items) {
     this.contentFacts ??= new PlexContentFacts({ read: keys => this.client.getMetadata(keys) });

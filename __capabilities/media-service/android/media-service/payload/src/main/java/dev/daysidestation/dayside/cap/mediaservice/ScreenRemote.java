@@ -51,7 +51,6 @@ final class ScreenRemote {
     private final Function<String, String> url;
     private final Supplier<String> name;
     private final Supplier<String> commandIds;
-    private Function<String, String> playingCredential = requestUrl -> "";
 
     private final java.util.function.LongSupplier clock;
 
@@ -454,49 +453,31 @@ final class ScreenRemote {
     }
 
     /**
-     * The players playing now (GET /api/v1/device/playing): {ok, devices:[id…]}, from home's cache
-     * of each player's last state in one call, for the Devices tab's count. A home without the
-     * call (404, 501) answers an empty list.
+     * What the devices are doing, from home's one list of it: {ok, devices:[ids playing now], activities:{id: words},
+     * cards:{id: card}}. The count on the Devices tab and every card come from the same read.
      */
     JSONObject playing() throws Exception {
-        JSONArray ids = null;
-        Exception legacyFailure = null;
-        try {
-            String requestUrl = url.apply("/api/v1/device/playing");
-            String credential = playingCredential.apply(requestUrl);
-            Http.Reply r = credential == null || credential.isEmpty() ? http.get(requestUrl)
-                    : http.get(requestUrl, java.util.Collections.singletonMap("Authorization", "Bearer " + credential));
-            if (!r.ok() && r.status != 404 && r.status != 501) throw new MediaApi.Refused("playing", r.status);
-            if (r.ok()) ids = parse(r.body).optJSONArray("devices");
-        } catch (Exception unavailable) {
-            legacyFailure = unavailable;
+        Http.Reply fleet = activityRead("", "/activities?version=1");
+        if (!fleet.ok()) throw new MediaApi.Refused("playing", fleet.status);
+        JSONArray pages = new JSONObject(fleet.body).getJSONArray("devices"), ids = new JSONArray();
+        JSONObject labels = new JSONObject(), cards = new JSONObject();
+        for (int i = 0; i < pages.length(); i++) {
+            JSONObject page = pages.optJSONObject(i);
+            if (page == null || !(page.opt("deviceId") instanceof String)) continue;
+            String id = page.getString("deviceId");
+            DeviceActivities doing = DeviceActivities.read(page);
+            String label = doing.summary();
+            if (label.isEmpty() || id.equals(self.get()) || id.equals(activityDevice.get())
+                    || !(ID.matcher(id).matches() || BROWSER.matcher(id).matches())) continue;
+            if (doing.playing()) ids.put(id);
+            labels.put(id,label);
+            JSONObject card = doing.card();
+            if (card == null) continue;
+            String shown = picture(card.optString("picture"));
+            if (shown == null) card.remove("picture"); else card.put("picture",shown);
+            cards.put(id,card);
         }
-        JSONObject reply = Replies.ok().put("devices", ids == null ? new JSONArray() : ids);
-        try {
-            Http.Reply fleet = activityRead("", "/activities?version=1");
-            if (fleet.ok()) {
-                JSONArray pages = new JSONObject(fleet.body).getJSONArray("devices");
-                JSONObject labels = new JSONObject(), cards = new JSONObject();
-                for (int i = 0; i < pages.length(); i++) {
-                    JSONObject page = pages.optJSONObject(i);
-                    if (page == null || !(page.opt("deviceId") instanceof String)) continue;
-                    String id = page.getString("deviceId");
-                    DeviceActivities doing = DeviceActivities.read(page);
-                    String label = doing.summary();
-                    if (label.isEmpty() || id.equals(self.get()) || id.equals(activityDevice.get())
-                            || !(ID.matcher(id).matches() || BROWSER.matcher(id).matches())) continue;
-                    labels.put(id,label);
-                    JSONObject card = doing.card();
-                    if (card == null) continue;
-                    String shown = picture(card.optString("picture"));
-                    if (shown == null) card.remove("picture"); else card.put("picture",shown);
-                    cards.put(id,card);
-                }
-                reply.put("activities",labels).put("cards",cards);
-            }
-        } catch (Exception unavailable) { /* Legacy badge remains available. */ }
-        if (legacyFailure != null && !reply.has("activities")) throw legacyFailure;
-        return reply;
+        return Replies.ok().put("devices",ids).put("activities",labels).put("cards",cards);
     }
 
     /** This phone as home's fleet names it, left out of what the other devices are doing. */
@@ -988,12 +969,6 @@ final class ScreenRemote {
 
     /** This phone as a Move's source: its device id (null: not known), set by the capability. */
     private Supplier<String> self = () -> null;
-
-    /** Only fleet discovery's playing request carries this provisioned credential. */
-    ScreenRemote withPlayingCredential(Function<String, String> credential) {
-        playingCredential = credential;
-        return this;
-    }
 
     ScreenRemote withSelf(Supplier<String> deviceId) {
         self = deviceId == null ? () -> null : deviceId;

@@ -141,7 +141,8 @@ export function buildRewardsBoard({ ruleset, week, wallets = {}, mode = 'live' }
   };
 }
 
-// Host filters describe where an activity is relevant. Authorization is
+// Host filters describe where an activity is relevant, its home area first
+// (the screens group by it). Authorization is
 // checked separately against the admitted operation and current roster.
 export function rewardContexts(activity, group) {
   if (['glider-score', 'invaders-score', 'reflex-streak', 'glider-act', 'glider-bells'].includes(activity)) {

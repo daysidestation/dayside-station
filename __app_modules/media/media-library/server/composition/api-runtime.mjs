@@ -11,6 +11,8 @@ import path from "path";
 
 // Carry on is built once this long after the media runtime is composed.
 const CARRY_ON_WARM_DELAY_MS = 45_000;
+// A source that has not said within this long what a person may see shows them nothing.
+const CALLER_CHECK_MS = 4000;
 
 export async function createMediaApiRuntime({ configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf = null, leftAt = null, playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService, decisionGateway = null, agendaListId = null }) {
   // Household media memory — recent across screens, carry on with per-screen
@@ -31,6 +33,8 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
     const { ProgressWriteRuntime } = await import("#system/scheduling/ProgressWriteRuntime.mjs");
     const { MediaDescriber } = await import("../../../../../__capabilities/content-catalog/server/media-describer.mjs");
     const { playOnDemandWithShelfKinds, mediaLibraryKinds } = await import("../../../../../__capabilities/content-catalog/server/media-terms.mjs");
+    const { createCallerContent } = await import("../../../../../__capabilities/content-catalog/server/caller-content.mjs");
+    const { currentContentAccess, runWithContentAccess } = await import("#system/runtime/contentAccess.mjs");
     const runtime = new ProgressWriteRuntime();
     householdMediaMemory = new HouseholdMediaMemoryService({
       progressMemory: mediaProgressMemory,
@@ -80,6 +84,12 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
       progressTimeZone: DEFAULT_TIMEZONE,
       // Shared videos and links: each is described by asking its site.
       outsideSources: ['youtube', 'url'],
+      // Titles are remembered for the household, and answered within the caller's content limits.
+      callerContent: createCallerContent({
+        registry: contentRegistry, current: currentContentAccess, run: runWithContentAccess,
+        deadline: (work) => runtime.withDeadline(work, CALLER_CHECK_MS, 'content limits check timeout'),
+        logger: rootLogger.child({ module: 'caller-content' }),
+      }),
       logger: rootLogger.child({ module: 'household-media-memory' }),
     });
     // The first carry on after a start asks the catalog for some sixty items. Do that once
@@ -115,6 +125,7 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
       store: new YamlOccasionsStore({ configService }),
       decisions: decisionGateway,
       appScreens: () => householdMediaMemory?.appScreens?.() ?? {},
+      permittedIds: (ids) => householdMediaMemory.permittedIds(ids),
       screens: {
         nameOf: async (id, householdId) => (screenRegistry ? screenRegistry.nameOf(id, householdId) : null),
         resolve: async (id, householdId) => (screenRegistry ? screenRegistry.resolve(id, householdId) : id),

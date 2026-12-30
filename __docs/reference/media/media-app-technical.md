@@ -978,6 +978,17 @@ suggestions (§2.9) and the picks (§2.9a). No build is kept.
 - One build 45 s after the media runtime is composed (`warmCarryOn`) has the
   catalog's answers ready.
 
+**Whose limits.** Titles, pictures, season lists and book parts are remembered for the
+household, so they are read without anyone's content limits (`forHousehold`), and a
+person's limits never decide what another is told. Every answer is then checked for the
+caller by id (`permittedIds`): carry on, continue listening, recent, history, plays,
+favourites, `describeMany`, suggestions, picks, occasions, played here and played
+earlier. What the caller may not see is left out, not blanked; so is an item of an
+unknown source, or one whose source cannot say within 4 s. The day's picks are chosen
+and stored for the household and checked on each read. A caller without limits is not
+checked. The check is `createCallerContent` (see
+[content sources](../content/content-sources.md)); Plex facts for it are kept 60 s.
+
 Lookups nobody waits for have lanes of their own (2 at once for the house, 2 for
 outside sites), so they never hold a place a request wants; waiting for a place
 counts against the request's deadline.
