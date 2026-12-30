@@ -2,6 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { createArtAdapter } from "../../../../__app_modules/media/art/server/adapters/ArtAdapter.mjs";
+import { createArtSource } from "../../../../__app_modules/media/art/server/adapters/sources/artSource.mjs";
 import { Jimp } from 'jimp';
 
 const noopLogger = { warn: () => {}, error: () => {}, debug: () => {}, info: () => {} };
@@ -27,6 +28,39 @@ beforeEach(() => {
 afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
 describe('ArtAdapter', () => {
+  it.each(['timeout', 'short frame'])('retries a local JPEG color sample after a %s and caches only success', async (failure) => {
+    const dir = path.join(imgBasePath, 'art', 'classic', 'A painting');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'metadata.yaml'), metaYaml(1600, 1000));
+    const file = path.join(dir, 'paint.JPEG');
+    // A full-size fallback would produce red instead of leaving the matte blank.
+    const original = await new Jimp({ width: 16, height: 10, color: 0xff0000ff }).getBuffer('image/jpeg');
+    fs.writeFileSync(file, original);
+    const calls = [];
+    const exec = async (command, args, options) => {
+      calls.push({ command, args, options });
+      if (calls.length === 1) {
+        if (failure === 'timeout') throw new Error('timed out');
+        return { stdout: Buffer.alloc(32) };
+      }
+      return { stdout: Buffer.alloc(32 * 32 * 4, Buffer.from([10, 50, 90, 255])) };
+    };
+    const artSource = createArtSource({ imgBasePath, logger: noopLogger, exec });
+    const adapter = createArtAdapter({ artSource, logger: noopLogger });
+    const first = await adapter.selectFeatured();
+    expect(first.matte).toBeNull();
+    expect(first.panels[0].image).toBe('/media/img/art/classic/A%20painting/paint.JPEG');
+    expect((await adapter.selectFeatured()).panels[0].color.average).toBe('#0a325a');
+    expect((await adapter.selectFeatured()).panels[0].color.average).toBe('#0a325a');
+    expect(calls).toHaveLength(2);
+    const [{ command, args, options }] = calls;
+    expect(command).toBe('ffmpeg');
+    expect(args[args.indexOf('-i') + 1]).toBe(file);
+    expect(options.timeout).toBeGreaterThan(0);
+    expect(options.maxBuffer).toBe(32 * 32 * 4);
+    expect(fs.readFileSync(file)).toEqual(original);
+  });
+
   it('landscape primary → single, one panel', async () => {
     await writeArt('Land', [117, 135, 156], metaYaml(1600, 1000));
     const adapter = createArtAdapter({ imgBasePath, logger: noopLogger });
