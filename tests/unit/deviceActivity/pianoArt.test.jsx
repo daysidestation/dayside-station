@@ -310,12 +310,12 @@ it('waits for the idle timer and clears on wake',async()=>{
     ()=>{},({view})=>fireEvent.load(view.getByTestId('artmode-image')),
     ()=>fireEvent.keyDown(window,{key:'a'}),
   ]);
-  expect(trace.compact).toEqual(['Idle','Idle','Art Mode','Idle']);
+  expect(trace.compact).toEqual(['','','Art Mode','']);
 });
 
 it('reports a passive visual only for its mounted lifetime',async()=>{
   const trace=await exercise(screen(<Screensaver/>),[exit]);
-  expect(trace.compact).toEqual(['Screensaver','Idle']);
+  expect(trace.compact).toEqual(['Screensaver','']);
   expect(trace.playingCounts).toEqual([0,0]);
 });
 

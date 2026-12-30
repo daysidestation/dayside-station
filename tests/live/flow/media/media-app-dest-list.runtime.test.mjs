@@ -61,8 +61,8 @@ for (const [label, vp] of [['laptop', VIEWPORTS.laptop], ['tablet', VIEWPORTS.ta
     await expect(page.getByTestId(`dest-list-row-${B}`)).toBeVisible();
     await expect(page.getByTestId('dest-list-row-local')).toBeVisible();
     await expect(page.getByTestId(`dest-list-row-${SPEAKER}`)).toHaveCount(0);
-    // Its live state: a screen that never connects reads Asleep.
-    await expect(page.getByTestId(`dest-list-status-${OFFLINE}`)).toHaveText('Asleep · will wake');
+    // Its live state: a screen that never connects reads Off.
+    await expect(page.getByTestId(`dest-list-status-${OFFLINE}`)).toHaveText('Off · will wake');
 
     await page.getByTestId(`dest-list-row-${B}`).click();
     await expect(list).toBeHidden();

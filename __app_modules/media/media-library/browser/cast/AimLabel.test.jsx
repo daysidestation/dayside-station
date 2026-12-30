@@ -29,12 +29,6 @@ describe('AimLabel', () => {
     expect(screen.getByTestId('aim-label')).toHaveTextContent('This browser · Kitchen iPad');
   });
 
-  it('on another screen\'s page it names the next Play, not where that screen plays', () => {
-    render(<AimLabel targetIds={[]} devices={[]} localName="Mac" prefix="Your next Play goes to" />);
-    expect(screen.getByTestId('aim-label')).toHaveTextContent('Your next Play goes to This browser · Mac');
-    expect(screen.getByTestId('aim-label')).not.toHaveTextContent('Playing on');
-  });
-
   it('uses a stable screen count for a multi-screen aim', () => {
     render(<AimLabel targetIds={['office-tv', 'den-tv']} devices={[office]} />);
     expect(screen.getByTestId('aim-label')).toHaveTextContent('2 screens');

@@ -24,7 +24,7 @@ export class IScreenRegistryDatastore {
     throw new Error('IScreenRegistryDatastore.keepRemoved must be implemented');
   }
 
-  /** The newest copy kept of an entry the registry dropped, or null. @param {string} id @param {string} [householdId] @returns {Promise<Object|null>} */
+  /** The newest copy kept of an entry the registry dropped (without an id: of any), or null. @param {string|null} [id] @param {string} [householdId] @returns {Promise<Object|null>} */
   async lastRemoved(id, householdId) {
     throw new Error('IScreenRegistryDatastore.lastRemoved must be implemented');
   }

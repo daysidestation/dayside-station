@@ -145,6 +145,16 @@ describe('browser identity matches the fleet store key', () => {
     unmount();
     _resetDeviceIdForTests();
   });
+
+  it('a place a browser did not say, or did not know, is not made the beginning', () => {
+    const { unmount } = render(<FleetProvider><Probe /></FleetProvider>);
+    const report = (id, place) => playbackSubscribers.at(-1).callback({ topic: 'playback_state', clientId: id, displayName: id, identity: { clientId: id, deviceId: `browser:${id}`, name: id }, deviceId: `browser:${id}`, ownerId: id, revision: 1, sessionId: id, state: 'playing', currentItem: { contentId: 'plex:9' }, queue: [], config: {}, connected: true, lastHeardAt: '2026-09-22T12:00:00.000Z', ...place });
+    act(() => { report('says-none', {}); report('unread', { position: 0, positionKnown: false }); });
+    const entries = new Map(JSON.parse(screen.getByRole('status').textContent).entries);
+    expect(entries.get('browser:says-none').snapshot.position).toBeNull();
+    expect(entries.get('browser:unread').snapshot).toMatchObject({ position: 0, positionKnown: false });
+    unmount();
+  });
 });
 
 describe('FleetProvider configured-device liveness re-render', () => {

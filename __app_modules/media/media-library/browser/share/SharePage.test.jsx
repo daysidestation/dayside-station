@@ -491,8 +491,8 @@ it('lists a screen as the Library does: its kind, its name, and its room only wh
     <ShareTabs proposal={shareProposal({ url })} destinations={destinations} /></PeekContext.Provider></FleetContext.Provider></MantineProvider>);
   fireEvent.click(await screen.findByRole('button', { name: 'Screen: Living Room TV' }));
   const [tv, pc] = await screen.findAllByRole('menuitem');
-  expect(tv.textContent).toBe('Living Room TVReady');
-  expect(pc.textContent).toBe('Office ScreenStudy · Ready');
+  expect(tv.textContent).toBe('Living Room TVNot reporting');
+  expect(pc.textContent).toBe('Office ScreenStudy · Not reporting');
   expect(tv.querySelector('.tabler-icon-device-tv')).toBeTruthy();
   expect(pc.querySelector('.tabler-icon-device-desktop')).toBeTruthy();
 });

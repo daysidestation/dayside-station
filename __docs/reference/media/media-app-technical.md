@@ -1238,18 +1238,38 @@ aliases: {<duplicate id>: {into, mergedAt}}, adjacency?: {<room>: [<neighbouring
 **Dropped by itself.** While it writes for another screen, the registry drops a browser nobody named whose
 last play (its own `playedAt`, or the play ledger's) is more than 24 h ago. It keeps one that has a room, was
 merged with another, is named by a routine, was put back, is online or was heard from in the last 15 min, or
-has no known play. Nothing is dropped (`media.screens.unnamed_kept`, with `why`) when the ledger cannot be
-read (`plays-unread`), when one pass would take more than a fifth of the list and more than two
-(`too-many`: likelier a clock that jumped), or when the copy fails (`copy-failed`); nor in the first 15 min
-after a start. The whole entry goes first to `screens-removed.yml` beside the registry (`{ removed: [{id, name,
+has no known play. There is one pass a day. It drops the longest unplayed first, at most a fifth of the list and
+at least one: more at once is likelier a clock that jumped. `media.screens.unnamed_kept` says why some or all
+stayed, at most once a day for each `why`: `too-many` (the rest wait for the next day), `plays-unread` (the ledger
+could not be read), `copy-failed`. Nothing is dropped in the first 15 min after a start. The whole entry goes first to `screens-removed.yml` beside the registry (`{ removed: [{id, name,
 lastSeen, removedAt, reason, entry}] }`); each one is logged as `media.screens.unnamed_forgotten`.
 **To put one back**, take its `id` from that file and call `POST /api/v1/media/screens/<id>/restore`: the entry
-returns as it stood, with `restoredAt`, and is not dropped again.
+returns as it stood, with `restoredAt`, and is not dropped again. The same call keeps one that came back by itself.
+One that is part of another is refused (409 `SCREEN_MERGED`) until it is unmerged.
 
 An announce from a known screen refreshes an in-memory `lastSeen` and
 persists it at most every 10 min. `lastSeen` also comes from fleet
-`device-state` heartbeats (online/offline) and each screen's newest play-ledger
-start.
+`device-state` heartbeats (online/offline). A play is no heartbeat: each screen's newest
+play-ledger start is `lastPlayed`, a field of its own. Either one keeps a screen out of
+`notSeenLately`.
+
+**What a device is said to be doing** has one rule in the browser, `statusIn(fleet, device, entry)`
+(`fleet/fleetStatus.js`): its live report, its activities, the link to the house, and for a page
+opened since, the registry's row. Devices, every list a play is sent from, "Rename or remove
+devices" and the device's own page show its answer; `screens.mjs` offers it to other apps.
+`fleet/oneStatus.test.js` fails when another file words a state by itself.
+
+- The registry's `online` counts as of its last answer. How long ago a device was heard is
+  `heardAgoMs`, an age measured on the server, dated on the page's clock as `heardAt` when the
+  answer comes; two clocks are never compared.
+- Two limits, because devices report at two rates. One that plays reports every 5 to 10 s, so after
+  25 s (`DEVICE_STALE_AFTER_MS`, `isStale`) what it played is no longer sure and its controls wait
+  ("Waiting to hear from Den TV"). An open browser with nothing on reports every 30 s, and one a
+  minute from a tab in the background, so with nothing on a device is "Not sure, last heard …" only
+  after two minutes (`BROWSER_UNCERTAIN_AFTER_MS`). With the first limit alone it would change
+  between "On" and "Not sure" twice a minute.
+- `needsApp`: a phone whose app is closed hears nothing. Everywhere it says "Open the app on the
+  phone to play here", and a play cannot be sent to it.
 
 Fleet owns the browser's registry snapshot. Fleet rows, household playback
 labels, screen settings and cast room warnings use that snapshot. Confirmed
@@ -1308,7 +1328,7 @@ null when unknown (browsers, or no heartbeat since the backend started).
 
 | Route | Body / query | Response |
 |---|---|---|
-| `GET /screens` | — | `{ screens: [Screen], notSeenLately: [Screen], retired: [Screen], unnamed: [Screen], roomAdjacency }` — by name; `unnamed` = placeholder-named browsers that never played (opened the app only), kept out of `screens`; each Screen has `aliasNames` (`{alias: name it had}`) and `lastPlayed`; `notSeenLately` = silent > **30 days** *(default)* and not online |
+| `GET /screens` | — | `{ screens: [Screen], notSeenLately: [Screen], retired: [Screen], unnamed: [Screen], roomAdjacency }` — by name; `unnamed` = placeholder-named browsers that never played (opened the app only), kept out of `screens`; each Screen has `aliasNames` (`{alias: name it had}`), `lastPlayed` and `heardAgoMs` (how long before this answer it was last heard, null when never); `notSeenLately` = silent > **30 days** *(default)* and not online |
 | `POST /screens` | `{ name, room? }` | **201** `{ screen }` (`screen:<slug>`) |
 | `POST /screens/announce` | `{ id?, name?, room?, playing?, previousId? }` — `id` defaults to `X-Dayside-Device`. A browser nobody named that has not played is **not registered** (`screen: null`); a made-up "Browser 1a2b3c4d" name is ignored. `playing: true` registers it (the playback relay sets it). `previousId` (the browser's old header token) is folded into `id` like a confirmed merge, spots included; a repeat is a no-op, and an id another *named* screen holds is never folded | `{ screen }` |
 | `GET /screens/rooms/adjacency` | — | `{ roomAdjacency: { "<room>": ["<neighbouring room>", …] } }` |
@@ -3130,7 +3150,7 @@ read at send time, so screens name the device in notes.
 `appliedAs: "add"`), resolved by its `queue` step and read as
 "Added X to the queue on Y · Nth in line" (no "Add only" wording; the setting reads "Queue what others send", `controller/addOnlyCopy.js`).
 
-**Add to this queue.** `SearchLauncherContext.openAddToQueue({ deviceId, name })`
+**Add to <screen>’s queue.** `SearchLauncherContext.openAddToQueue({ deviceId, name })`
 (provided by the shell) opens `SearchMode` with `addTo`: every pick is
 `useContentDispatch().addToScreen(deviceId, id, item)` — an `add` item action
 to that one screen — and the surface closes. The aim is not read or written.
@@ -4681,7 +4701,7 @@ Screen session controls (component `ScreenSessionControls` / `ScreenSessionContr
 | `session-controls.sleep-timer` / `.countdown` / `.end-of-queue` | info | This device's controls changed state (set, fading, stopped, cleared; countdown started/ended; similar added / nothing similar / stopped after current). | `target`, `state`, `mode`, `minutes`, `code`, `count` |
 | `session-controls.natural-end` | info | This device's natural end was consulted. | `contentId`, `nextContentId`, `decision` (`session-controls` \| `advance`) |
 | `media-session.bound` / `.unavailable` / `.action` / `.failed` | info/warn | Lock-screen / system controls for local playback. | `actions`, `action`, `seekTime`, `error` |
-| `add-to-queue.opened` / `.closed` | info | Add to this queue opened from a Remote / closed (`added` \| `dismissed`). | `deviceId`, `reason`, `contentId` |
+| `add-to-queue.opened` / `.closed` | info | Add to <screen>’s queue opened from a Remote / closed (`added` \| `dismissed`). | `deviceId`, `reason`, `contentId` |
 | `line-up.requested` / `.failed` | info/warn | Line up with another screen. | `target`, `withId`, `contentId`, `seconds` |
 | `aim.drift-warned` | info | Several screens chosen in one or neighbouring rooms (or the registry was unreadable). | `targetIds`, `rooms`, `neighbouringRooms`, `state` |
 | `screen-move.initiated` / `.succeeded` / `.failed` | info/warn | Move to… between screens / to this device. | `sourceId`, `destinationId`, `operationId`, `path`, `status`, `reason`, `sourceStopped` |

@@ -53,7 +53,7 @@ test('[STEER.1b/AC2] an offline retained session cannot seek or change its queue
   await expect(await queueVerb(panel, 'jump', 'two')).toBeEnabled();
   await closeMenus(page);
   broadcast({ reason: 'offline' });
-  await expect(panel.getByText('Offline', { exact: true })).toBeVisible();
+  await expect(panel.getByTestId('peek-state')).toHaveText('Off');
   const seek = panel.getByTestId('np-seek');
   await seek.focus();
   await page.keyboard.press('ArrowRight');

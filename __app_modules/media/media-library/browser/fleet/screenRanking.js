@@ -11,7 +11,7 @@
 //   4. by name.
 // Browser tabs rank after every screen and never take a top place unless
 // preferred, used before or kept; another app's screen (a piano or Fitness
-// kiosk) takes one only when preferred. Asleep screens fall under More whenever
+// kiosk) takes one only when preferred. Screens that are off fall under More whenever
 // enough better ones exist (a house whose screens are all asleep still shows
 // its first few).
 import { liveRank } from "./browserLiveness.js";

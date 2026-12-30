@@ -49,7 +49,8 @@ function playbackSnapshot(message) {
     state: message.state,
     currentItem: message.currentItem ?? null,
     queue: message.queue ?? [],
-    position: message.position ?? 0,
+    position: message.position ?? null,
+    ...(message.positionKnown === false && { positionKnown: false }),
     config: message.config ?? null,
     displayName: message.displayName,
     meta: {
@@ -140,8 +141,7 @@ export function FleetProvider({ children }) {
     // `staleAfterMs` is left at the store's default (DEVICE_STALE_AFTER_MS,
     // 25s: the server's unsure threshold, so 2.5 missed beats of a 10s heartbeat). `isStale` here feeds
     // several OTHER consumers (RemoteSessionController, PeekPanel,
-    // CastTargetProvider, AimLabel, useRemoteStopFeedback, FleetView's
-    // "Out of date") that all expect this 25s meaning — widening it to the
+    // CastTargetProvider, AimLabel, useRemoteStopFeedback) that all expect this 25s meaning — widening it to the
     // fleet's own two-minute uncertainty window (previously done here)
     // silently widened staleness for all of them too. The two-minute
     // uncertainty re-render below is driven independently, without
