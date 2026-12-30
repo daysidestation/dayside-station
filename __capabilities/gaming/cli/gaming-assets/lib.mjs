@@ -1782,16 +1782,6 @@ export async function renderLayout({ root, manifestPath, out }) {
   return { sprites: layout.sprites.length, out, width, height };
 }
 
-function resolveCatalogFrame(catalog, reference, frameName = 'default') {
-  const [assetId, inlineFrame] = String(reference).split('#');
-  const asset = catalog.assets?.[assetId];
-  if (!asset || asset.status !== 'approved') throw new Error(`scene references unavailable asset: ${assetId}`);
-  const resolvedFrameName = inlineFrame ?? frameName;
-  const frame = asset.frames?.[resolvedFrameName];
-  if (!frame) throw new Error(`asset ${assetId} has no frame: ${resolvedFrameName}`);
-  return { asset, frame, frameName: resolvedFrameName };
-}
-
 function anchorOffset(anchor, width, height, scale = 1) {
   const named = { 'top-left': [0, 0], 'top-center': [width / 2, 0], 'top-right': [width, 0], 'center-left': [0, height / 2], center: [width / 2, height / 2], 'center-right': [width, height / 2], 'bottom-left': [0, height], 'bottom-center': [width / 2, height], 'bottom-right': [width, height] };
   return Array.isArray(anchor?.point) ? anchor.point.map((value) => value * scale) : (named[anchor] ?? named['top-left']);
@@ -1800,10 +1790,6 @@ function anchorOffset(anchor, width, height, scale = 1) {
 function assertKnownFields(value, allowed, prefix) {
   const unknown = Object.keys(value ?? {}).filter((field) => !allowed.has(field));
   if (unknown.length) throw new Error(`${prefix} has unsupported fields: ${unknown.join(', ')}`);
-}
-
-function intersectingViewport(bounds, width, height) {
-  return bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= height;
 }
 
 async function renderPresentationPlan({ root, catalog, plan, out }) {

@@ -41,7 +41,7 @@ const prefix = '/api/v1/fitness';
 const logger = { info() {}, warn() {}, error() {} };
 
 it('reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries', async () => {
-  const catalog = new ActionCatalog([{ id: 'fitness.webhook', scope: 'household', surfaces: ['service'], callerKinds: ['device', 'service'], proof: ['device', 'service'] }]);
+  const catalog = new ActionCatalog([{ id: 'fitness.webhook', scope: 'household', surfaces: ['service'], callerKinds: ['service'], proof: ['service'] }]);
   const member = { householdId: 'home', personId: 'p', storageKey: 'player', accountId: 'a', ageClass: 'adult', roles: ['member'], active: true };
   const directory = new MembershipDirectory({ memberships: { read: () => ({ members: [member] }) } });
   const grants = ['fitness.participant.read', 'fitness.participant.write', 'fitness.receipt.print.write',

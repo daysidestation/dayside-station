@@ -32,3 +32,28 @@ export function activityLinkOf(record) {
   }
   return true;
 }
+
+/** Reconciliation sees one link even in older provider-specific records. */
+export const reconciliationFacts = {
+  id(record) {
+    for (const candidate of [record, ...Object.values(record.participants ?? {})]) {
+      const id = activityLinkOf(candidate);
+      if (id !== true && id != null) return String(id);
+    }
+    return null;
+  },
+  imported: record => ['strava', 'activity'].includes(record.session?.source),
+  metadata: record => blocksOf(record)[0],
+  update(record, fields) {
+    const key = record.strava || !record.activity ? 'strava' : 'activity';
+    record[key] = { ...record[key], ...fields };
+  },
+  checkedAt: record => blocksOf(record)[0]?.last_reconciled_at,
+  checked(record, at) { this.update(record, { last_reconciled_at: at }); },
+  notes: record => record.strava_notes ?? record.activity_notes,
+  setNotes(record, text, at) {
+    const key = record.strava_notes || (!record.activity_notes && !record.activity) ? 'strava_notes' : 'activity_notes';
+    if (text === null) delete record[key];
+    else record[key] = { text, pulled_at: at, source: key === 'strava_notes' ? 'strava_description' : 'activity_description' };
+  },
+};

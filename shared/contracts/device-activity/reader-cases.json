@@ -1137,5 +1137,95 @@
       "ride": {"title":"Workout · Cycling","line":"","picture":null}
     },
     "actions": {"player":null}
+  },
+  {
+    "name": "every viewer describes a game alike",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"team","schema":"game.session","version":1,"label":"Trivia night","primary":true,"payload":{"gameId":"trivia","title":"Trivia night","phase":"answering","turn":"Team 2","scores":[300,-100]},"focused":true,"progress":[{"key":"round","kind":"rounds","unit":"rounds","direction":"up","current":2,"rate":0,"advancing":false,"total":3}]},
+        {"id":"timed","schema":"game.session","version":1,"label":"Charades","primary":false,"payload":{"gameId":"charades","title":"Charades","phase":"performing"},"progress":[{"key":"time","kind":"countdown","unit":"seconds","direction":"down","current":42,"rate":1,"advancing":true}]},
+        {"id":"console","schema":"game.session","version":1,"label":"A platform game","primary":false,"payload":{"gameId":"game:1","title":"A platform game","phase":"playing","playSeconds":754,"systemLabel":"Console"},"progress":[{"key":"played","kind":"elapsed","unit":"seconds","direction":"up","current":754,"rate":1,"advancing":true}]}
+      ]
+    },
+    "expectedIds": ["team","timed","console"],
+    "expectedPrimaryId": "team",
+    "labels": {},
+    "says": {
+      "team": {"title":"Trivia night","line":"Round 2 of 3","picture":null},
+      "timed": {"title":"Charades","line":"0:42 left","picture":null},
+      "console": {"title":"A platform game","line":"12:34","picture":null}
+    },
+    "actions": {"player":null}
+  },
+  {
+    "name": "every viewer describes a lesson alike",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"quiz","schema":"learning.session","version":1,"label":"Quiz","primary":true,"payload":{"courseId":"bank:1","phase":"quiz"},"focused":true,"progress":[{"key":"tasks","kind":"tasks","unit":"tasks","direction":"up","current":2,"rate":0,"advancing":false,"total":5}]},
+        {"id":"film","schema":"learning.session","version":1,"label":"How rivers form","primary":false,"payload":{"courseId":"course:1","phase":"playing"},"progress":[{"key":"video","kind":"elapsed","unit":"seconds","direction":"up","current":80,"rate":1,"advancing":true,"total":300}]},
+        {"id":"gate","schema":"learning.session","version":1,"label":"Checkers challenge","primary":false,"payload":{"courseId":"piano-game-gate","phase":"attempt"}},
+        {"id":"grant","schema":"supervision.session","version":1,"label":"Supervision","primary":false,"payload":{"state":"allowed","remainingSeconds":600},"progress":[{"key":"allowance","kind":"allowance","unit":"seconds","direction":"down","current":600,"rate":1,"advancing":true}]}
+      ]
+    },
+    "expectedIds": ["quiz","film","gate","grant"],
+    "expectedPrimaryId": "quiz",
+    "labels": {},
+    "says": {
+      "quiz": {"title":"Quiz","line":"2 of 5 tasks","picture":null},
+      "film": {"title":"How rivers form","line":"1:20 of 5:00","picture":null},
+      "gate": {"title":"Checkers challenge","line":"","picture":null},
+      "grant": {"title":"Supervision","line":"10:00 left","picture":null}
+    },
+    "actions": {"player":null}
+  },
+  {
+    "name": "every viewer describes a workout alike and can end it",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"ride","schema":"fitness.workout","version":1,"label":"Workout","primary":true,"payload":{"sessionId":"ride","riderCount":1},"focused":true,"progress":[{"key":"elapsed","kind":"elapsed","unit":"seconds","direction":"up","current":1500,"rate":1,"advancing":true}],"contexts":[{"schema":"controls","version":1,"payload":{"activityId":"ride","items":[{"id":"end","label":"End workout","confirm":true}]}}]}
+      ]
+    },
+    "expectedIds": ["ride"],
+    "expectedPrimaryId": "ride",
+    "labels": {},
+    "says": {
+      "ride": {"title":"Workout · 1 rider","line":"25:00","picture":null}
+    },
+    "controls": ["End workout (asks first)"],
+    "actions": {"player":null}
+  },
+  {
+    "name": "every viewer describes a call alike and can hang up",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"call","schema":"call.session","version":1,"label":"Call","primary":true,"payload":{"phase":"ringing"},"focused":true,"contexts":[{"schema":"controls","version":1,"payload":{"activityId":"call","items":[{"id":"end","label":"Hang up","confirm":true}]}}]},
+        {"id":"door","schema":"camera.live","version":1,"label":"Camera","primary":false,"payload":{"feedId":"door"}}
+      ]
+    },
+    "expectedIds": ["call","door"],
+    "expectedPrimaryId": "call",
+    "labels": {},
+    "says": {
+      "call": {"title":"Call · ringing","line":"","picture":null},
+      "door": {"title":"Camera","line":"","picture":null}
+    },
+    "controls": ["Hang up (asks first)"],
+    "actions": {"player":null}
   }
 ]

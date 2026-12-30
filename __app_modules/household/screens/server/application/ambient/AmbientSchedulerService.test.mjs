@@ -22,6 +22,12 @@ describe('AmbientSchedulerService runtime scheduling boundary', () => {
     await vi.waitFor(() => expect(stateStore.save).toHaveBeenCalledTimes(1));
     service.stop();
     expect(cancel).toHaveBeenCalledTimes(1);
+    service.start();
+    service.start();
+    expect(every).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(stateStore.save).toHaveBeenCalledTimes(2));
+    service.stop();
+    expect(cancel).toHaveBeenCalledTimes(2);
   });
 });
 

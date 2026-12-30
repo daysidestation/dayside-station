@@ -1,3 +1,4 @@
+import { EntityNotFoundError } from '#domains/core/errors/index.mjs';
 import { createSchoolReads } from './schoolReads.mjs';
 import { createGuidedLessonRuntime } from './guidedLesson.mjs';
 import { StartCatalogMediaLesson } from '../application/usecases/StartCatalogMediaLesson.mjs';
@@ -690,8 +691,15 @@ try {
       datastore: schoolDatastore,
       printerAdapter: laserPrinter,
       worksheetRenderer: { renderBankWorksheet },
-      // getBank throws on miss; PrintService wants null-on-miss.
-      bankReader: { getBank: (id) => { try { return schoolService.getBank(id); } catch { return null; } } },
+      bankReader: {
+        getBank(id) {
+          try { return schoolService.getBank(id); }
+          catch (error) {
+            if (error instanceof EntityNotFoundError) return null;
+            throw error;
+          }
+        },
+      },
       pdfReader: new FilesystemWorksheetPdfReader({ rootDir: path.join(configService.getDataDir(), 'household', 'content', 'worksheets') }),
       userService,
       paperCertifyBank,

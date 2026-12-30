@@ -96,3 +96,51 @@ test('My Story previews only chosen records, keeps edits across collections and 
   await expect(main.getByRole('article').getByText(edited)).toBeVisible();
   expect(requests).toHaveLength(1);
 });
+
+test('Volume Zero returns to the selected person after reading the original chapter', async ({ page }) => {
+  const member = { username: 'amy', displayName: 'Amy' };
+  const summary = 'My friend from the sailing club.';
+  const unexpected = [];
+  await page.routeWebSocket('**/*', () => {});
+  await page.route('**/api/**', route => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith('/api/v1/ai/') || (pathname.startsWith('/api/v1/life/') && request.method() !== 'GET')
+      || /alex\.md|summer\.yaml|sailing club|Met in summer/.test(request.url() + request.postData())) {
+      unexpected.push(pathname);
+    }
+    if (pathname === '/api/v1/auth/context') return route.fulfill({ json: {
+      needsSetup: false, browserAccess: { signedIn: true, apps: ['life'] }, user: { sub: member.username },
+    } });
+    if (pathname === '/api/v1/life/users') return route.fulfill({ json: { users: [member] } });
+    if (pathname === '/api/v1/life/user') return route.fulfill({ json: member });
+    if (pathname === '/api/v1/life/log/amy/range') return route.fulfill({ json: { days: {} } });
+    return route.fulfill({ json: shellAnswer(pathname) });
+  });
+
+  await page.goto('/life/story');
+  const main = page.getByRole('main');
+  const collection = main.getByRole('combobox', { name: 'Story collection' });
+  await collection.selectOption({ label: 'Volume Zero' });
+  await main.getByLabel('Choose archive files').setInputFiles([
+    { name: 'alex.md', mimeType: 'text/markdown', buffer: Buffer.from([
+      '---', 'storyReference: {type: People, key: People/alex, name: Alex}',
+      'summary: ' + summary, '---', '', 'We learned to sail together.',
+    ].join('\n')) },
+    { name: 'summer.yaml', mimeType: 'application/yaml', buffer: Buffer.from(
+      'volume: Summer\ncast: [{person: alex, line: Met in summer}]\n',
+    ) },
+  ]);
+  await main.getByRole('button', { name: /^Alex/ }).click();
+  await expect(collection.locator('option:checked')).toHaveText('Volume Zero');
+  await expect(main.getByText(summary, { exact: true })).toBeVisible();
+  await main.getByRole('button', { name: /^Summer/ }).click();
+  const chapter = main.getByRole('article');
+  await expect(chapter.getByRole('heading', { name: 'Summer', exact: true })).toBeVisible();
+  await expect(chapter.getByText('Met in summer', { exact: true })).toBeVisible();
+  await main.getByRole('button', { name: 'Back to Volume Zero' }).click();
+  await expect(collection.locator('option:checked')).toHaveText('Volume Zero');
+  await expect(main.getByText(summary, { exact: true })).toBeVisible();
+  await expect(main.getByRole('button', { name: /^Summer/ })).toBeVisible();
+  expect(unexpected).toEqual([]);
+});

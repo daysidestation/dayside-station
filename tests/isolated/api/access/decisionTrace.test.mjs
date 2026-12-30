@@ -11,6 +11,7 @@ import { readContractManifests } from '#composition/access/accessModelSources.mj
 import { checkDocuments, checkHistoryExamples, listedDocuments, registeredDocuments } from './explorerProof.mjs';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { reviewEmptyFleet } from '../../../_lib/emptyFleetReview.mjs';
+import { accessCallerKinds } from '../../../../shared/contracts/access.mjs';
 import { harnessHousehold } from '../../../../scripts/harness/household.mjs';
 import { createInstallation, enforceAccess, mintRunToken, removeInstallation, withInstallation } from '../../../../scripts/harness/installations.mjs';
 
@@ -194,6 +195,36 @@ it('lists for the owner every running HTTP operation their household role covers
   expect(seen.starter.eligible).toEqual([]);
 });
 
+async function checkPermissionCallers(client, token) {
+  const catalog = await client.app(access + '/catalog', { token });
+  const tree = await client.app(access + '/permission-tree', { token });
+  const invalid = new Set();
+  function index(response, callers) {
+    expect(response.status).toBe(200);
+    const rows = response.body?.permissions;
+    expect(Array.isArray(rows) && rows.length > 0).toBe(true);
+    const byId = new Map();
+    for (const row of rows) {
+      const id = row?.id;
+      if (typeof id !== 'string' || !id.trim()) throw new Error('Permission without an ID');
+      const kinds = callers(row);
+      if (byId.has(id) || !Array.isArray(kinds) || !kinds.length
+          || new Set(kinds).size !== kinds.length || !kinds.every(kind => accessCallerKinds.includes(kind))) {
+        invalid.add(id);
+        continue;
+      }
+      byId.set(id, [...kinds].sort().join(','));
+    }
+    return byId;
+  }
+  const listed = index(catalog, row => row.callerKinds);
+  const conditions = index(tree, row => row.conditions?.callerKinds);
+  for (const [id, kinds] of listed) {
+    if (conditions.get(id) !== kinds) invalid.add(id);
+  }
+  expect([...invalid].sort(), 'Permission IDs with missing, duplicate or inconsistent caller kinds').toEqual([]);
+}
+
 async function checkPhoneTemplates(client, token, { device, eligible }) {
   const visible = new Set(eligible.map(row => row[5] === 'protected' ? row[6] : null));
   const permissions = device.permissions.filter(permission => permission.resourceType === 'device');
@@ -243,6 +274,7 @@ it('lists exactly the eligible owner documents and variants after empty-fleet de
       const result = await ownerCatalog(reviewed, client, token);
       checkOwnerCatalog('reviewed', result);
       await checkPhoneTemplates(client, token, result);
+      await checkPermissionCallers(client, token);
       return result;
     });
     const { device, registered, eligible } = coverage;

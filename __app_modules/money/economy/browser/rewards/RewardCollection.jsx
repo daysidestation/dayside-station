@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import getLogger from '@/lib/logging/Logger.js';
 import { loadingView, rememberShape } from './loadingView.js';
 import { IconArrowLeft, IconHistory, IconX } from '@tabler/icons-react';
 import RewardIcon from './RewardIcon.jsx';
 import { useRewards } from './useRewards.js';
 import { Avatar, ContestDetail, GemGrid } from './GemGrid.jsx';
+import { RewardPage, RewardTabs } from './RewardPages.jsx';
 import { GoalDetail, PearlGoals, AchievementCollection } from './PearlGoals.jsx';
 import { WalletSummary, WeeklySummary, RewardAmount, OnTheWay, SettlementPreview, TransactionHistory, TransactionDetail } from './WalletSummary.jsx';
 
@@ -34,7 +35,11 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
   useEffect(() => { if (!loading) rememberShape(context, view); }, [loading, context, view]);
   const { learnerId, learners, week, contests, goals, achievements } = view;
   const display = interaction === 'display';
-  const place = !display && detail ? Object.entries(detail).map(([kind, id]) => kind === 'transaction' ? kind : `${kind}:${id}`)[0] : 'overview';
+  const [chosen, setTab] = useState('overview');
+  // One learner's whole week on one screen, a page for each kind of reward.
+  const tabs = layout === 'paged' && learnerId && !view.actions?.includes('room.view') ? ['overview', 'pearls', 'gems'] : null;
+  const tab = tabs ? chosen : null;
+  const place = !display && detail ? Object.entries(detail).map(([kind, id]) => kind === 'transaction' ? kind : `${kind}:${id}`)[0] : tab ?? 'overview';
   useEffect(() => {
     if (display) return undefined;
     const openedAt = Date.now();
@@ -50,8 +55,7 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
   const wallets = !person && show('wallet') ? learners.filter(row => 'available' in row) : [];
   const personal = person && !room && show('goals');
   const competition = show('contests');
-  const awards = person && !room && show('achievements') && achievements
-    && (achievements.medallions || achievements.trophies?.length > 0 || achievements.trophyUnavailable) && <AchievementCollection achievements={achievements} />;
+  const awards = person && !room && show('achievements') && achievements?.medallions && <AchievementCollection achievements={achievements} />;
   const privateAccess = !room && person && identifiedLearnerId === learnerId;
   const history = privateAccess && ledger?.userId === learnerId && Array.isArray(ledger.history);
   const financial = { learnerId, identifiedLearnerId, ledger };
@@ -85,6 +89,7 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
           <h2>{person ? (person.name || learnerId) + '’s ' + (area === 'Fitness' ? 'fitness ' : '') + 'rewards' : 'Rewards'}</h2>
           {weekLabel && <small aria-hidden={loading || undefined}>Week of {weekLabel}</small>}
         </div>
+        {tabs && !display && <RewardTabs {...{ tabs, tab }} onTab={setTab} />}
         {!display && <nav>
           {onPeriodChange && ['previous','current'].map(value => <button type="button" data-period={value} key={value}
             aria-pressed={period === value} onClick={() => onPeriodChange(value)}>{value === 'current' ? 'This week' : 'Previous'}</button>)}
@@ -92,7 +97,10 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
             <IconHistory />{history || !privateAccess ? 'Coin history' : 'Wallet details'}</button>}
         </nav>}
       </header>}
-      <div className="ec-body" aria-hidden={loading || undefined}>
+      {layout === 'paged' && learnerId ? <div className="ec-page" data-tab={tab ?? 'room'} aria-hidden={loading || undefined}>
+        <RewardPage {...{ view, tab, title }} onTab={setTab} onGoal={open && (g => open({ goal: g.ruleId }))}
+          onContest={open && (c => open({ contest: c.contestId }))} />
+      </div> : <div className="ec-body" aria-hidden={loading || undefined}>
         {(wallet || weekly || personal || awards || wallets.length > 0 || (rings && competition && rings.standings.length > 0)) && <div className="ec-personal">
           {(wallet || weekly) && <div className="ec-panel ec-totals">
             {wallet && <WalletSummary view={view} />}{weekly && <WeeklySummary view={view} />}
@@ -107,7 +115,7 @@ function Collection({ view, context, period = 'current', sections, layout = 'ove
           {rings && competition && rings.standings.length > 0 && <ContestDetail compact contest={rings} learners={learners} />}
         </div>}
         {competition && <GemGrid {...{ contests, learners, title }} onSelect={open && (c => open({ contest: c.contestId }))} />}
-      </div>
+      </div>}
     </>}
     {/* The way out sits bottom right, where a short person can reach it on a tall screen. */}
     {!display && ((page && onBack) || onClose) && <footer className="ec-exits">

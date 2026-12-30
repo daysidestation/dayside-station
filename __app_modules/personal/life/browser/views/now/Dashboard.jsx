@@ -1,6 +1,6 @@
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { useMemo, useEffect } from 'react';
-import { Stack, Paper, Title, Text, Group, SimpleGrid, Button, Anchor } from '@mantine/core';
+import { Stack, Text, Group, SimpleGrid } from '@mantine/core';
 import { Link } from 'react-router-dom';
 import { IconCircleCheck, IconCircle } from '@tabler/icons-react';
 import { useRetryRegion } from '@/lib/ui';
@@ -19,11 +19,11 @@ import { LoadingState, ErrorState, SectionCard } from "../../components/index.js
 import getLogger from "../../../../../../frontend/src/lib/logging/Logger.js";
 
 function ChecklistRow({ done, label, to }) {
-  const action = done ? {} : { component: Link, to, className: 'life-dashboard-link ds-touch-target' };
+  const action = done ? {} : { component: Link, to, className: 'life-action ds-touch-target' };
   return (
-    <Group gap="xs" {...action}>
-      {done ? <IconCircleCheck size={18} color="var(--mantine-color-teal-5)" aria-hidden /> : <IconCircle size={18} color="var(--mantine-color-dimmed)" aria-hidden />}
-      <Text size="sm" c={done ? 'dimmed' : undefined} td={done ? 'line-through' : undefined}>{label}</Text>
+    <Group gap="var(--ds-space-sm)" {...action}>
+      {done ? <IconCircleCheck size={18} color="var(--ds-success)" aria-hidden /> : <IconCircle size={18} color="var(--ds-text-mid)" aria-hidden />}
+      <Text fz="var(--ds-type-detail)" c={done ? 'var(--ds-text-mid)' : undefined} td={done ? 'line-through' : undefined}>{label}</Text>
     </Group>
   );
 }
@@ -73,13 +73,13 @@ export function Dashboard() {
     <section aria-label="Life plan" {...planRegion} className={planBlocked ? undefined : 'life-plan-status--quiet'}>
       {planLoading ? <LoadingState /> : planError
         ? <ErrorState label="Life plan" error={planError} onRetry={retryPlan} />
-        : <Text role="status" size="sm" c="dimmed">{planRevalidating ? 'Refreshing life plan…' : 'Life plan loaded.'}</Text>}
+        : <Text role="status" fz="var(--ds-type-detail)" c="var(--ds-text-mid)">{planRevalidating ? 'Refreshing life plan…' : 'Life plan loaded.'}</Text>}
     </section>
   );
-  if (planBlocked) return <Stack gap="md">{planStatus}</Stack>;
+  if (planBlocked) return <Stack gap="var(--ds-space-md)">{planStatus}</Stack>;
 
   return (
-    <Stack gap="md">
+    <Stack gap="var(--ds-space-md)">
       {planStatus}
       <h2>Alignment</h2>
       {enabled('triage') && <Triage />}
@@ -87,16 +87,14 @@ export function Dashboard() {
 
       {planIsEmpty && (
         <SectionCard>
-          <Stack gap="sm">
-            <Title order={4}>You don&apos;t have a life plan yet</Title>
-            <Text c="dimmed">
+          <Stack gap="var(--ds-space-sm)">
+            <h3>You don&apos;t have a life plan yet</h3>
+            <Text c="var(--ds-text-mid)">
               Your priorities will appear here once you start a plan.
             </Text>
-            <Group gap="md" mt="xs">
-              {enabled('coach') && <Button component={Link} to="/life/coach">Talk to your coach</Button>}
-              {enabled('timeline') && <Anchor component={Link} to="/life/log" size="sm" c="dimmed">
-                Browse my life log first
-              </Anchor>}
+            <Group gap="var(--ds-space-md)" mt="var(--ds-space-sm)">
+              {enabled('coach') && <Link className="life-action" to="/life/coach">Talk to your coach</Link>}
+              {enabled('timeline') && <Link className="life-action" to="/life/log">Browse my life log first</Link>}
             </Group>
           </Stack>
         </SectionCard>
@@ -104,7 +102,7 @@ export function Dashboard() {
 
       {!planIsEmpty && stage === 'scaffolding' && completeness && (
         <SectionCard title="Finish setting up">
-          <Stack gap="xs">
+          <Stack gap="var(--ds-space-sm)">
             {enabled('purpose') && <ChecklistRow done={completeness.hasPurpose} label="Name your purpose" to="/life/plan" />}
             {enabled('values') && <ChecklistRow done={completeness.valueCount >= 2} label="Add a couple of values" to="/life/plan/values" />}
             {enabled('goals') && <ChecklistRow done={completeness.goalCount >= 1} label="Set your first goal" to="/life/plan/goals" />}
@@ -116,19 +114,20 @@ export function Dashboard() {
         <CadenceIndicator cadencePosition={dashboard.cadencePosition} />
       )}
 
-      <SimpleGrid cols={{ base: 1, sm: enabled('values') && dashboard?.valueDrift ? 2 : 1 }} spacing="md">
-        <Paper component="section" aria-label="Priorities" {...priorityRegion} p="md" withBorder>
-          <Title order={5} mb="sm">Priorities</Title>
-          {priorityRead.loading ? <LoadingState label="priorities" rows={2} /> : priorityRead.error ? (
-            <ErrorState label="Priorities" error={priorityRead.error} onRetry={retryPriorities} />
-          ) : <PriorityList priorities={priorityRead.data?.priorities ?? []} />}
-        </Paper>
+      <SimpleGrid cols={{ base: 1, sm: enabled('values') && dashboard?.valueDrift ? 2 : 1 }} spacing="var(--ds-space-md)">
+        <section aria-label="Priorities" {...priorityRegion}>
+          <SectionCard title="Priorities">
+            {priorityRead.loading ? <LoadingState label="priorities" rows={2} /> : priorityRead.error ? (
+              <ErrorState label="Priorities" error={priorityRead.error} onRetry={retryPriorities} />
+            ) : <PriorityList priorities={priorityRead.data?.priorities ?? []} />}
+          </SectionCard>
+        </section>
 
-        <Stack component="section" aria-label="Dashboard summary" {...summaryRegion} className="life-dashboard-summary" gap="md">
+        <Stack component="section" aria-label="Dashboard summary" {...summaryRegion} className="life-dashboard-summary" gap="var(--ds-space-md)">
           {summaryRead.loading && <LoadingState label="dashboard summary" rows={2} />}
           {summaryRead.error && <ErrorState label="Dashboard summary" error={summaryRead.error} onRetry={retrySummary} />}
           {enabled('values') && dashboard?.valueDrift && (
-            <Paper p="md" withBorder>
+            <SectionCard>
               <DriftGauge
                 correlation={dashboard.valueDrift.correlation}
                 status={dashboard.valueDrift.status}
@@ -136,34 +135,32 @@ export function Dashboard() {
               {dashboard.valueDrift.allocation && (
                 <ValueAllocationChart allocation={dashboard.valueDrift.allocation} />
               )}
-            </Paper>
+            </SectionCard>
           )}
           {!dashboard?.valueDrift && summaryRead.data && !summaryRead.loading && !summaryRead.error && (
-            <Text className="life-summary-read-status" role="status" size="sm" c="dimmed">Dashboard summary loaded.</Text>
+            <Text className="life-summary-read-status" role="status" fz="var(--ds-type-detail)" c="var(--ds-text-mid)">Dashboard summary loaded.</Text>
           )}
         </Stack>
       </SimpleGrid>
 
       {enabled('goals') && dashboard?.goalProgress?.length > 0 && (
-        <Paper p="md" withBorder>
-          <Title order={5} mb="sm">Active Goals</Title>
-          <Stack gap="sm">
+        <SectionCard title="Active Goals">
+          <Stack gap="var(--ds-space-sm)">
             {dashboard.goalProgress.map(g => (
               <GoalProgressBar key={g.id} name={g.name} state={g.state} progress={g.progress} />
             ))}
           </Stack>
-        </Paper>
+        </SectionCard>
       )}
 
       {enabled('beliefs') && dashboard?.beliefConfidence?.length > 0 && (
-        <Paper p="md" withBorder>
-          <Title order={5} mb="sm">Beliefs</Title>
-          <Stack gap="xs">
+        <SectionCard title="Beliefs">
+          <Stack gap="var(--ds-space-sm)">
             {dashboard.beliefConfidence.map(b => (
               <BeliefConfidenceChip key={b.id} belief={b} />
             ))}
           </Stack>
-        </Paper>
+        </SectionCard>
       )}
     </Stack>
   );

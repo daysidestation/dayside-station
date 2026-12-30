@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo, useRef } from 'react';
-import { TextInput, Alert } from '@mantine/core';
-import { Button } from '@/lib/ui';
+import { TextInput } from '@mantine/core';
+import { Button, Callout } from '@/lib/ui';
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import './Plan.scss';
 import { IconArrowUp, IconArrowDown } from '@tabler/icons-react';
@@ -59,13 +59,13 @@ export function ValuesView({ username }) {
   }, [values, reorderValue]);
 
   const actions = (!loading && !readError) || opened
-    ? <Button bare className="life-primary" disabled={valuesPending} onClick={() => setOpened(true)}>Add value</Button> : undefined;
+    ? <Button density="compact" disabled={valuesPending} onClick={() => setOpened(true)}>Add value</Button> : undefined;
   let content;
   if (loading) content = <LoadingState />;
   else if (readError) content = <ErrorState label="Values" error={readError} onRetry={refetch} />;
   else content = (
     <div className="life-plan">
-      {error && <Alert color="red" title="Couldn’t reorder values">{error}</Alert>}
+      {error && <Callout tone="danger"><strong>Couldn’t reorder values</strong> {error}</Callout>}
       {valuesPending && <p role="status">Saving value changes…</p>}
       {!values.length && <p className="life-muted">No values defined yet. Which principle guides your hardest decisions?</p>}
       {values.map((v, i) => (
@@ -83,11 +83,11 @@ export function ValuesView({ username }) {
             )}
           </div>
           <div className="life-plan__tools">
-            <Button bare className="life-action" aria-label={`Move ${v.name} up`}
+            <Button variant="plain" density="compact" aria-label={`Move ${v.name} up`}
               disabled={valuesPending || i === 0} onClick={() => run(submissionKey, () => moveValue(i, -1))}>
               <IconArrowUp size={18} />
             </Button>
-            <Button bare className="life-action" aria-label={`Move ${v.name} down`}
+            <Button variant="plain" density="compact" aria-label={`Move ${v.name} down`}
               disabled={valuesPending || i === values.length - 1} onClick={() => run(submissionKey, () => moveValue(i, 1))}>
               <IconArrowDown size={18} />
             </Button>

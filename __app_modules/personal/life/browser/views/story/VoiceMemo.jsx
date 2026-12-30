@@ -68,17 +68,17 @@ function Recorder({ owner, onMemo, discard }) {
   if (busy || isRecording) return <div>
     <div className="life-story__actions">
       {busy ? <span role="status">{busy}</span> : <>
-        <Button bare className="life-action" onClick={finish}>
+        <Button variant="plain" density="compact" wrapLabel={false} onClick={finish}>
           <IconPlayerStopFilled size={16} aria-hidden /> Stop recording
         </Button>
         <span role="timer">Recording · {Math.floor(durationMs / 1000)}s</span>
       </>}
-      <Button bare className="life-action" onClick={discard}>Cancel</Button>
+      <Button variant="plain" density="compact" onClick={discard}>Cancel</Button>
     </div>
     <p className="life-muted">Leaving this page discards the recording.</p>
   </div>;
   return <div>
-    <Button bare className="life-action" disabled={!supported} onClick={record}>
+    <Button variant="plain" density="compact" wrapLabel={false} disabled={!supported} onClick={record}>
       <IconMicrophone size={16} aria-hidden /> Record voice memo
     </Button>
     {!supported && <p className="life-muted">Voice memos need a secure connection and a browser with microphone support.</p>}
@@ -135,21 +135,21 @@ function ReviewMemo({ blob, owner, onMemo, discard }) {
       {owner && !aiOff && !text.trim() && <div className="life-story__actions">
         {busy ? <>
           <span role="status">Transcribing…</span>
-          <Button bare className="life-action" onClick={() => { cancel(); setBusy(false); }}>Cancel transcription</Button>
-        </> : <Button bare className="life-action" onClick={() => transcribe()}>Transcribe</Button>}
+          <Button variant="plain" density="compact" onClick={() => { cancel(); setBusy(false); }}>Cancel transcription</Button>
+        </> : <Button variant="plain" density="compact" onClick={() => transcribe()}>Transcribe</Button>}
         <span className="life-muted">Transcribing sends the audio to OpenAI and may incur a charge.</span>
       </div>}
       {error && !text.trim() && <p role="alert">{error}</p>}
       <label>Voice memo text
-        <textarea rows={3} readOnly={busy} value={text} onChange={event => setText(event.target.value)} />
+        <textarea className="ds-input" rows={3} readOnly={busy} value={text} onChange={event => setText(event.target.value)} />
       </label>
     </>}
     <div className="life-story__actions">
-      {!added && <Button bare className="life-action" disabled={busy || !text.trim()} onClick={() => {
+      {!added && <Button variant="plain" density="compact" disabled={busy || !text.trim()} onClick={() => {
         onMemo(text.trim());
         setAdded(true);
       }}>Add to sources</Button>}
-      <Button bare className="life-action" onClick={discard}>{added ? 'Done' : 'Discard memo'}</Button>
+      <Button variant="plain" density="compact" onClick={discard}>{added ? 'Done' : 'Discard memo'}</Button>
     </div>
   </div>;
 }

@@ -24,7 +24,7 @@ function result({ status, holderIds, contenderIds, tied }) {
   return { state: status === 'unclaimed' ? status : 'unavailable', ids: [] };
 }
 
-function ContestBadge({ contest, learners, onSelect }) {
+export function ContestBadge({ contest, learners, onSelect }) {
   const { label, stone, color, value, activity } = contest;
   const { state, ids } = result(contest);
   const Tag = onSelect ? 'button' : 'div';
@@ -46,11 +46,12 @@ function ContestBadge({ contest, learners, onSelect }) {
   </Tag>;
 }
 
-export function GemGrid({ contests, learners = [], onSelect, title = 'Weekly contests' }) {
+export function GemGrid({ contests, learners = [], onSelect, actions, title = 'Weekly contests' }) {
   const cap = contests[0]?.eligibility.maxPerUser;
   return <section className="ec-panel ec-contests" aria-label={title}>
     <header><h3><RewardIcon type="gems" color="#19dff5" />{title}</h3>
       {cap > 0 && <small>Up to {cap} {cap === 1 ? 'win' : 'wins'} each</small>}
+      {actions}
     </header>
     {!contests.length ? <small>No contests this week</small> :
       <div className="ec-grid" data-density={contests.length > 9 ? "dense" : contests.length <= 6 ? "sparse" : "normal"}>

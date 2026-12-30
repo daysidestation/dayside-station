@@ -3,6 +3,9 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UpNextView, differs, startsIn, until } from './UpNextView.jsx';
+import cases from '../../../../shared/contracts/device-activity/reader-cases.json';
+import { readSnapshot } from '../../../../shared/contracts/device-activity/registry.mjs';
+import { readActivity } from './companionView.js';
 
 const item = { contentId: 'x:2', queueItemId: 'q2', title: 'Second', duration: 200, thumbnail: '/api/art' };
 const seconds = { key: 'playback', unit: 'seconds', direction: 'up', current: 80, total: 200, advancing: true, rate: 1 };
@@ -113,4 +116,17 @@ it('beside a document, shows the pages around the open ones and marks those', ()
     payload: { workId: 'b', title: 'August 2010', nearby }, progress: { kind: 'pages', unit: 'pages', current: 98, to: 99, total: 128 } }} />);
   expect(screen.getAllByRole('listitem').map(row => [row.textContent, row.getAttribute('aria-current')]))
     .toEqual([['97', null], ['98', 'page'], ['99', 'page'], ['100', null]]);
+});
+
+// The Devices page, the phone and Admin are held to these same cases (viewers.test.mjs, DeviceActivitiesTest.java).
+const shared = cases.filter(c => c.says).flatMap(({ name, snapshot, says }) => readSnapshot(snapshot).activities
+  .filter(row => says[row.id] && row.schema !== 'media.playback')
+  .map(row => [`${name}: ${row.id}`, row, says[row.id]]));
+it.each(shared)('says what every other viewer says, %s', (_name, row, { title, line }) => {
+  const now = Date.now();
+  const { container } = render(<UpNextView activity={readActivity(row)} items={[]} readAt={now} />);
+  expect(container.querySelector('h1').textContent).toBe(title);
+  // A timed bar writes its two ends apart, `1:20` and `3:40 left`.
+  const timed = /^(\d+:\d+) of [\d:]+/.exec(line);
+  for (const part of (timed ? line.replace(timed[0], timed[1]) : line).split(' · ').filter(Boolean)) expect(container.textContent).toContain(part);
 });

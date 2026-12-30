@@ -17,7 +17,6 @@ function describe({ type, amount, delta, ruleId }) {
     case 'gem.shared': return ['gems', 'Shared win · 1 Gem'];
     case 'pearl.progressed': return ['pearls', 'Pearl progress +' + delta, true];
     case 'pearl.earned': return ['pearls', '+' + amount + (amount > 1 ? ' Pearls' : ' Pearl')];
-    case 'trophy.unlocked': return ['trophies', 'Trophy unlocked'];
     case 'medallion.earned': {
       const metal = /^medallions-(gold|silver|bronze)$/.exec(ruleId)?.[1];
       return ['medallions', metal ? metal[0].toUpperCase() + metal.slice(1) + ' Medallion' : 'Medallion earned', false, metal];

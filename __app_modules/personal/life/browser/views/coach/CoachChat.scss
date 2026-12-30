@@ -1,53 +1,43 @@
+@use '../../../../../../frontend/src/styles/breakpoints' as bp;
+
 .life-ask {
   height: 100%;
+  max-width: 60rem;
+  margin-inline: auto;
   .life-ask-subjects { display: none; }
 
   &:has(.coach-chat__starters) {
     display: grid;
-    grid-template-columns: minmax(10rem, 1fr) minmax(0, 3fr);
-    grid-template-rows: minmax(0, 1fr);
-    gap: 2rem;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
     .life-ask-subjects {
-      display: flex;
-      flex-direction: column;
-      align-self: center;
-      margin-block: 0;
-      max-height: 100%;
-      overflow: auto;
-      padding: .5rem;
-      border-right: 1px solid var(--life-line);
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      padding-block: var(--ds-space-sm);
+      border-bottom: 1px solid var(--ds-border);
+      p { color: var(--ds-text-mid); margin: 0; grid-column: 1 / -1; }
+      div { display: none; }
+      label { display: flex; align-items: center; gap: var(--ds-space-sm); grid-area: 1 / 2; }
     }
-    .life-ask-subjects p { color: var(--life-muted); margin: .4rem 0 1rem; }
-    .life-ask-subjects div { display: grid; gap: .5rem; }
-    .life-action {
-      justify-content: flex-start;
-      color: var(--life-muted);
-      &[aria-pressed=true] { color: var(--life-link); }
-    }
-    label { display: none; }
-    @media (max-width: 767px) {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto minmax(0, 1fr);
-      gap: 0;
-      > .coach-chat:has(.coach-chat__starters) { justify-content: flex-start; padding-top: min(4vh, 2rem); }
+    @include bp.tablet-up {
+      grid-template-columns: minmax(10rem, 1fr) minmax(0, 3fr);
+      grid-template-rows: minmax(0, 1fr);
+      gap: var(--ds-space-xxl);
       .life-ask-subjects {
-        display: grid;
-        grid-template-columns: 1fr auto;
-        align-items: center;
-        padding: .75rem 1rem;
-        border: 0;
-        border-bottom: 1px solid var(--life-line);
-        div { display: none; }
-      }
-      .life-ask-subjects p { margin: 0; grid-column: 1 / -1; }
-      label {
         display: flex;
-        align-items: center;
-        gap: .5rem;
-        grid-area: 1 / 2;
-        color: var(--life-muted);
+        flex-direction: column;
+        align-items: stretch;
+        align-self: center;
+        max-height: 100%;
+        overflow: auto;
+        padding: var(--ds-space-lg);
+        border: none;
+        border-inline-end: 1px solid var(--ds-border);
+        p { margin: var(--ds-space-sm) 0 var(--ds-space-lg); }
+        div { display: grid; gap: var(--ds-space-sm); }
+        label { display: none; }
       }
-      select { min-height: 44px; font: inherit; padding: .5rem; }
     }
   }
 }

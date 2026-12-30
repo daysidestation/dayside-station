@@ -60,7 +60,7 @@ export function LogBrowser({ username }) {
         <div className="life-log-tools">
           <ScopeSelector value={scope} onChange={nextScope => updateView(nextScope, categories)} />
           <label>{scope === 'day' ? 'On' : 'Ending'}
-            <input type="date" value={selectedDate}
+            <input className="ds-input" type="date" value={selectedDate}
               onChange={event => event.target.value && updateView(scope, categories, event.target.value)} />
           </label>
         </div>

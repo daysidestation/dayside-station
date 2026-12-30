@@ -1,7 +1,6 @@
-import { Button, Select } from '@/lib/ui';
+import { Button, Select, SubmitButton, UiIcon } from '@/lib/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { IconCheck, IconChevronLeft, IconChevronRight, IconPlayerPlay, IconX } from '@tabler/icons-react';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { ASSET, CONTAINER, dateOf, media, resourcePath, video } from './photoResources.js';
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
@@ -41,22 +40,22 @@ function Viewer({ assets, initial, selected, toggle, close }) {
       <div className="life-photo-stage">
         <div className="life-log-tools">
           <span aria-live="polite">{index + 1} of {assets.length}</span>
-          {assets.length > 1 && <Button bare onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Slideshow'}</Button>}
-          <Button bare onClick={() => toggle(current)} aria-pressed={selected.has(current.id)}
+          {assets.length > 1 && <Button variant="plain" density="compact" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Slideshow'}</Button>}
+          <Button variant="plain" density="compact" onClick={() => toggle(current)} aria-pressed={selected.has(current.id)}
             disabled={selected.size >= PLAYLIST_LIMIT && !selected.has(current.id)}>
             {selected.has(current.id) ? 'Remove pick' : 'Select'}
           </Button>
-          <Button bare aria-label="Close viewer" onClick={close}><IconX /></Button>
+          <Button variant="plain" density="compact" aria-label="Close viewer" onClick={close}><UiIcon name="close" /></Button>
         </div>
         <div className="life-photo-frame">
-          {assets.length > 1 && <Button bare aria-label="Previous photo" onClick={() => next(-1)}><IconChevronLeft /></Button>}
+          {assets.length > 1 && <Button variant="plain" density="compact" aria-label="Previous photo" onClick={() => next(-1)}><UiIcon name="back" /></Button>}
           {video(current)
             ? <video key={current.id} src={media(current, true)} poster={media(current)} controls playsInline onPlay={() => setPlaying(false)} />
             : <img key={current.id} src={media(current, true)} alt={current.title} />}
-          {assets.length > 1 && <Button bare aria-label="Next photo" onClick={() => next(1)}><IconChevronRight /></Button>}
+          {assets.length > 1 && <Button variant="plain" density="compact" aria-label="Next photo" onClick={() => next(1)}><UiIcon name="forward" /></Button>}
         </div>
         <div className="life-photo-caption">
-          {formatDate(date) && enabled('timeline') ? <Link to={'/life/log/' + date}>Open {formatDate(date)}</Link> : formatDate(date)}
+          {formatDate(date) && enabled('timeline') ? <Link className="life-action" to={'/life/log/' + date}>Open {formatDate(date)}</Link> : formatDate(date)}
           <strong>{[location, ...people.map(p => p.name)].filter(Boolean).join(' · ')}</strong>
           <span>{[current.title, exif?.model, exif?.lensModel].filter(Boolean).join(' · ')}</span>
         </div>
@@ -92,15 +91,15 @@ function SaveSelection({ items }) {
 
   return (
     <div className="life-log-tools life-photo-save">
-      <Button bare className="life-action" onClick={download}>Download list</Button>
+      <Button variant="plain" density="compact" onClick={download}>Download list</Button>
       <details>
         <summary>Share a playlist</summary>
         <form onSubmit={save}>
           <p>Everyone in your household will see the playlist. Immich albums stay unchanged.</p>
           <div className="life-log-tools">
-            <input required aria-label="Playlist title" maxLength={80} value={title} placeholder="Playlist title"
+            <input className="ds-input" required aria-label="Playlist title" maxLength={80} value={title} placeholder="Playlist title"
               onChange={event => { setTitle(event.target.value); setState(null); }} disabled={state === 'busy'} />
-            <Button bare type="submit" className="life-primary" disabled={!title.trim() || state === 'busy' || state === 'saved'}>Save to household</Button>
+            <SubmitButton density="compact" pending={state === 'busy'} disabled={!title.trim() || state === 'saved'}>Save to household</SubmitButton>
           </div>
           {state === 'saved' && <p role="status">Playlist saved for the household.</p>}
           {state === 'error' && <p role="alert">Could not confirm the save. Check your household playlists before retrying.</p>}
@@ -152,24 +151,24 @@ export function PhotoLibrary() {
             setDate(fields.get('date'));
             setLimit(48);
           }} key={mode + date + terms}>
-            <input type="search" name="terms" defaultValue={terms} placeholder="Album, person or file" aria-label="Search Immich" />
-            <input type="date" name="date" defaultValue={date} aria-label="Photo date" />
-            <Button bare type="submit" className="life-action">Find</Button>
-            {(terms || date) && <Button bare className="life-action" type="button" onClick={() => change(mode)}>Clear</Button>}
+            <input className="ds-input" type="search" name="terms" defaultValue={terms} placeholder="Album, person or file" aria-label="Search Immich" />
+            <input className="ds-input" type="date" name="date" defaultValue={date} aria-label="Photo date" />
+            <Button variant="plain" density="compact" type="submit">Find</Button>
+            {(terms || date) && <Button variant="plain" density="compact" type="button" onClick={() => change(mode)}>Clear</Button>}
           </form>
         )}
-        {picks.length > 0 && mode !== 'Selection' && <Button bare className="life-action" onClick={() => change('Selection')}>View {picks.length} selected</Button>}
+        {picks.length > 0 && mode !== 'Selection' && <Button variant="plain" density="compact" onClick={() => change('Selection')}>View {picks.length} selected</Button>}
       </div>
-      {container && <div className="life-log-tools"><Button bare className="life-action" onClick={() => setContainer(null)}>Back to {terms ? 'results' : mode.toLowerCase()}</Button><h3>{container.title}</h3></div>}
+      {container && <div className="life-log-tools"><Button variant="plain" density="compact" onClick={() => setContainer(null)}>Back to {terms ? 'results' : mode.toLowerCase()}</Button><h3>{container.title}</h3></div>}
       {picks.length === PLAYLIST_LIMIT && <p role="status">Selection full. Remove a photo to select another.</p>}
       {mode === 'Selection' && picks.length > 0 && <p className="life-muted">Picks stay here until you leave Photos. Save them in the order you selected them.</p>}
       {mode === 'Selection' && picks.length > 0 && <SaveSelection key={picks.map(p => p.id).join()} items={picks} />}
       {path && loading ? <p role="status">Loading photos…</p>
-        : path && (error || data?.warnings?.length) && !items.length ? <p role="alert">Could not open Immich. <Button bare className="life-action" onClick={reload}>Retry</Button></p>
+        : path && (error || data?.warnings?.length) && !items.length ? <p role="alert">Could not open Immich. <Button variant="plain" density="compact" onClick={reload}>Retry</Button></p>
         : !items.length ? <p role="status">{mode === 'Selection' ? 'No photos selected.' : 'No photos found.'}{' '}
           {mode === 'Recent' && !terms && !date && !container
-            ? <>Check the Immich connection or browse albums. <Button bare className="life-action" onClick={reload}>Retry</Button></>
-            : <Button bare className="life-action" onClick={() => change('Recent')}>Browse recent photos</Button>}
+            ? <>Check the Immich connection or browse albums. <Button variant="plain" density="compact" onClick={reload}>Retry</Button></>
+            : <Button variant="plain" density="compact" onClick={() => change('Recent')}>Browse recent photos</Button>}
         </p>
         : <div className="life-photo-grid">
           {items.slice(0, limit).map(item => {
@@ -177,25 +176,25 @@ export function PhotoLibrary() {
             const name = item.title || formatDate(dateOf(item)) || 'Untitled';
             return (
               <div key={item.id} className="life-photo-item">
-                <Button bare className="life-photo-open" aria-label={'Open ' + name} onClick={() => {
+                <Button bare className="life-photo-open" aria-label={'Open ' + name} aria-description={video(item) ? 'Video' : undefined} onClick={() => {
                   if (group) { setContainer(item); setLimit(48); return; }
                   const assets = items.filter(i => ASSET.test(i.id));
                   setView({ assets, initial: assets.indexOf(item) });
                 }}>
                   {media(item) && <img src={media(item)} alt="" loading="lazy" />}
                   {group && <span>{name}</span>}
-                  {video(item) && <IconPlayerPlay aria-label="Video" />}
+                  {video(item) && <UiIcon name="play" />}
                 </Button>
                 {!group && <Button bare className="life-photo-pick" aria-label={'Select ' + name}
                   disabled={picks.length >= PLAYLIST_LIMIT && !selected.has(item.id)}
                   aria-pressed={selected.has(item.id)} onClick={() => toggle(item)}>
-                  <IconCheck size={19} />
+                  <UiIcon name={selected.has(item.id) ? 'check' : 'circle'} size={24} />
                 </Button>}
               </div>
             );
           })}
         </div>}
-      {items.length > limit && <Button bare className="life-action" onClick={() => setLimit(limit + 48)}>Show more</Button>}
+      {items.length > limit && <Button variant="plain" density="compact" onClick={() => setLimit(limit + 48)}>Show more</Button>}
       {view && <Viewer {...view} selected={selected} toggle={toggle} close={() => setView(null)} />}
     </section>
   );

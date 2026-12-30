@@ -31,6 +31,7 @@ function printTopLevelHelp(stdout) {
     '  finance   Buxfer accounts and transactions',
     '  concierge List satellites and read transcript files',
     '  health    Health analytics — aggregate, etc.',
+    '  life      Interview, reflect, and update personal records',
     '  packs     Review, install and turn off Starter Library packs',
     '  connections  Connect Plex or Immich',
     '  device    Devices: state, logs, keys, and an audit',
@@ -90,6 +91,7 @@ async function main() {
   const cliSatelliteId = process.env.DSCLI_SATELLITE_ID || 'cli';
 
   const deps = {
+    stdin: process.stdin,
     stdout: process.stdout,
     stderr: process.stderr,
     fetch: globalThis.fetch,
@@ -113,6 +115,7 @@ async function main() {
       const operation = `dscli ${parsed.subcommand} ${parsed.positional[0]}`;
       const owner = await guardLocalWorkload(operation, process.env, globalThis.fetch, parsed, bootstrap);
       if (owner) {
+        deps.householdId = owner;
         deps.getHaGateway = () => bootstrap.getHaGateway(owner);
         deps.getContentQuery = () => bootstrap.getContentQuery(owner);
         deps.getFinance = () => bootstrap.getFinance(owner);

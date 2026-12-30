@@ -10,6 +10,12 @@ export const launchDefinitions = {
       "name": "device"
     }
   },
+  "visit": {
+    "label": "Visit",
+    "param": {
+      "name": "device"
+    }
+  },
   "screen-view": {
     "label": "Shared Screen",
     "param": {
@@ -823,6 +829,19 @@ export const capabilities = {
     "feature": "homeline",
     "launch": {
       "key": "videocall",
+      "requires": [],
+      "optional": [],
+      "modes": [
+        "standalone",
+        "agenda",
+        "remote"
+      ]
+    }
+  },
+  "visit": {
+    "feature": null,
+    "launch": {
+      "key": "visit",
       "requires": [],
       "optional": [],
       "modes": [

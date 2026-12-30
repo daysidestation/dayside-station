@@ -40,9 +40,13 @@ export class ActivityReconciliationService {
   #pause;
   #ensureAccess;
   #health;
+  #facts;
+  #now;
 
   /**
    * @param {Object} config
+   * @param {Object} config.facts - activity link and synchronization metadata adapter
+   * @param {Function} config.now - current time in milliseconds
    * @param {Object} config.activityGateway - IActivityGateway implementation (shared, already authenticated)
    * @param {number} config.lookbackDays - Days of session history to sweep
    * @param {Object} config.selectionConfig - Primary-media selection config (from buildSelectionConfig)
@@ -54,11 +58,15 @@ export class ActivityReconciliationService {
    * @param {{recordSweep: Function}} [config.health] - sync-health monitor (StravaSyncHealth)
    * @param {Object} [config.logger]
    */
-  constructor({ activityGateway, lookbackDays, selectionConfig, timezone, historyRepository, pause = async () => {}, ensureAccess = async () => {}, health = null, logger = console }) {
+  constructor({ facts, now = Date.now, activityGateway, lookbackDays, selectionConfig, timezone, historyRepository, pause = async () => {}, ensureAccess = async () => {}, health = null, logger = console }) {
     if (!historyRepository || typeof historyRepository.list !== 'function'
       || typeof historyRepository.save !== 'function' || typeof historyRepository.remove !== 'function') {
       throw new TypeError('ActivityReconciliationService requires historyRepository with list(), save(), and remove()');
     }
+    if (!['id', 'imported', 'metadata', 'update', 'checkedAt', 'checked', 'notes', 'setNotes']
+      .every(method => typeof facts?.[method] === 'function')) throw new TypeError('Activity reconciliation requires activity facts');
+    this.#facts = facts;
+    this.#now = now;
     this.#activityGateway = activityGateway;
     this.#lookbackDays = lookbackDays;
     this.#selectionConfig = selectionConfig;
@@ -107,18 +115,18 @@ export class ActivityReconciliationService {
       for (const { id: sessionId, data: session } of records) {
 
         // Find strava activityId from session or participants
-        const activityId = this.#extractActivityId(session);
+        const activityId = this.#facts.id(session);
         if (!activityId) continue;
 
         // Integrity is scanned for every Strava-only session, cooldown or not,
         // so the health monitor sees a stable list (no API call involved).
-        const needsTimeline = session.session?.source === 'strava' && !checkSessionIntegrity(session).ok;
+        const needsTimeline = this.#facts.imported(session) && !checkSessionIntegrity(session).ok;
         if (needsTimeline) flagged.add(sessionId);
 
         // Staleness check: skip if reconciled within the last hour
-        const lastReconciled = session.strava?.last_reconciled_at;
+        const lastReconciled = this.#facts.checkedAt(session);
         if (lastReconciled) {
-          const elapsed = Date.now() - new Date(lastReconciled).getTime();
+          const elapsed = this.#now() - new Date(lastReconciled).getTime();
           if (elapsed < RECONCILE_COOLDOWN_MS) continue;
         }
 
@@ -133,7 +141,6 @@ export class ActivityReconciliationService {
           const notes = this.#pass2StravaToSession(session, activity);
           if (notes.pulled) notesPulled++;
           if (notes.dropped) echoesDropped++;
-          const didPull = notes.pulled || notes.dropped;
 
           // Pass 1: Session → Strava (re-enrichment)
           const didEnrich = await this.#pass1SessionToStrava(session, activity, selectionConfig);
@@ -143,7 +150,7 @@ export class ActivityReconciliationService {
           if (didRetitle) titlesSynced++;
 
           // Pass 4: Strava-only timeline integrity (grow-only rebuild)
-          let didRebuild = false;
+          let rebuilt = false;
           if (needsTimeline) {
             const outcome = rebuildBudget > 0
               ? await this.#pass4RebuildTimeline(sessionId, session, activityId)
@@ -151,7 +158,7 @@ export class ActivityReconciliationService {
             if (outcome.rebuilt) {
               rebuildBudget--;
               timelinesRebuilt++;
-              didRebuild = true;
+              rebuilt = true;
               Object.assign(session, outcome.session);
               flagged.delete(sessionId);
             } else if (outcome.reason !== 'budget') {
@@ -160,21 +167,21 @@ export class ActivityReconciliationService {
             }
           }
 
-          // Update staleness tracker
-          if (!session.strava) session.strava = {};
-          session.strava.last_reconciled_at = new Date().toISOString();
-
-          // Save session if anything changed
-          if (didEnrich || didPull || didRetitle || didRebuild || !lastReconciled) {
-            this.#historyRepository.save(sessionId, session);
-          }
+          // Persist a successful observation even when no title or notes changed.
+          const changed = notes.pulled || notes.dropped || didEnrich || didRetitle || rebuilt;
+          // For a timestamp-only update keep edits made during the network wait.
+          const latest = !changed && this.#historyRepository.find
+            ? this.#historyRepository.find(sessionId)?.data : session;
+          if (!latest || this.#facts.id(latest) !== activityId) continue;
+          this.#facts.checked(latest, new Date(this.#now()).toISOString());
+          await this.#historyRepository.save(sessionId, latest);
 
           // Pass 3: Sliver absorption (only for Strava-only sessions).
           // If this session was the result of _createStravaOnlySession (or
           // an equivalent backfill), look for adjacent HR-only home slivers
           // in the same date dir and delete them. Catches the cases where
           // the original webhook either failed to absorb or never fired.
-          if (session.session?.source === 'strava') {
+          if (this.#facts.imported(session)) {
             const result = absorbOverlappingSlivers(activity, records, {
               justCreatedSessionId: session.sessionId || session.session?.id,
               tz,
@@ -243,7 +250,7 @@ export class ActivityReconciliationService {
     const enrichment = buildActivityDescription(session, {}, selectionConfig, { window: activityWindowOf(activity) });
     if (!enrichment) return false;
 
-    const pushed = session.strava?.pushed || {};
+    const pushed = this.#facts.metadata(session)?.pushed || {};
     const updatePayload = {};
 
     // --- Title ---
@@ -274,12 +281,11 @@ export class ActivityReconciliationService {
 
     // Record provenance so future manual edits on Strava are respected and not
     // clobbered by a later reconcile.
-    if (!session.strava) session.strava = {};
-    session.strava.pushed = {
+    this.#facts.update(session, { pushed: {
       name: updatePayload.name ?? pushed.name ?? activity.name ?? null,
       description: updatePayload.description ?? pushed.description ?? activity.description ?? null,
-      at: new Date().toISOString(),
-    };
+      at: new Date(this.#now()).toISOString(),
+    } });
 
     this.#logger.info?.('strava.reconciliation.enriched', {
       activityId: activity.id,
@@ -306,10 +312,10 @@ export class ActivityReconciliationService {
     // our own description are not notes: drop them so they stop feeding the
     // description and stop blocking a real pull. A notes object without text
     // is an unknown shape and is left alone.
-    if (session.strava_notes) {
-      const stored = session.strava_notes.text;
+    if (this.#facts.notes(session)) {
+      const stored = this.#facts.notes(session).text;
       if (typeof stored !== 'string' || extractUserNotes(stored)) return result;
-      delete session.strava_notes;
+      this.#facts.setNotes(session, null);
       result.dropped = true;
       this.#logger.info?.('strava.reconciliation.echo_notes_dropped', {
         activityId: activity.id,
@@ -322,11 +328,7 @@ export class ActivityReconciliationService {
     const text = extractUserNotes(activity.description);
     if (!text) return result;
 
-    session.strava_notes = {
-      text,
-      pulled_at: new Date().toISOString(),
-      source: 'strava_description',
-    };
+    this.#facts.setNotes(session, text, new Date(this.#now()).toISOString());
 
     this.#logger.info?.('strava.reconciliation.notes_pulled', {
       activityId: activity.id,
@@ -385,7 +387,7 @@ export class ActivityReconciliationService {
     let updated = 0;
     for (const date of this.#buildDateRange(this.#lookbackDays, tz)) {
       for (const { id: sessionId, data: session } of this.#historyRepository.list(date)) {
-        if (this.#extractActivityId(session) !== String(activityId)) continue;
+        if (this.#facts.id(session) !== String(activityId)) continue;
         if (this.#syncTitle(session, { id: activityId, name: title }, false)) {
           this.#historyRepository.save(sessionId, session);
           updated++;
@@ -408,32 +410,18 @@ export class ActivityReconciliationService {
    * @returns {boolean} Whether the session title changed
    */
   #syncTitle(session, activity, justPushed) {
-    const current = justPushed ? session.strava?.pushed?.name : activity.name;
-    if (!current?.trim() || !session.strava?.name || session.strava.name === current) return false;
+    const current = justPushed ? this.#facts.metadata(session)?.pushed?.name : activity.name;
+    const previous = this.#facts.metadata(session)?.name;
+    if (!current?.trim() || !previous || previous === current) return false;
 
     this.#logger.info?.('strava.reconciliation.title_synced', {
       activityId: activity.id,
       sessionId: session.sessionId || session.session?.id,
-      from: session.strava.name ?? null,
+      from: previous,
       to: current,
     });
-    session.strava.name = current;
+    this.#facts.update(session, { name: current });
     return true;
-  }
-
-  /**
-   * Extract a Strava activityId from session data.
-   */
-  #extractActivityId(session) {
-    // Check root-level strava
-    if (session.strava?.activityId) return String(session.strava.activityId);
-
-    // Check participants
-    for (const participant of Object.values(session.participants || {})) {
-      if (participant?.strava?.activityId) return String(participant.strava.activityId);
-    }
-
-    return null;
   }
 
   /**
@@ -441,7 +429,7 @@ export class ActivityReconciliationService {
    */
   #buildDateRange(days, tz) {
     const dates = [];
-    const today = moment().tz(tz);
+    const today = moment(this.#now()).tz(tz);
     for (let i = 0; i < days; i++) {
       dates.push(today.clone().subtract(i, 'days').format('YYYY-MM-DD'));
     }

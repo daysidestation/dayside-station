@@ -137,7 +137,7 @@ it('Expose only permitted fields', async () => {
   expect(JSON.stringify(fitness)).not.toContain('gone');
   expect(fitness.contests).toMatchObject([{ activity: 'rings', stone: 'Ruby', value: 5, unit: 'rings',
     tied: true, holderIds: ['a','b'], leaderIds: ['a','b'], standings: [{ learnerId: 'a' }, { learnerId: 'b' }] }]);
-  expect(fitness.learners).toContainEqual({ learnerId: 'b' });
+  expect(fitness.learners).toContainEqual({ learnerId: 'b', name: 'b' });
   expect(fitness.goals).toEqual([]);
   expect(fitness.settlement).toBeNull();
   const all = await service.view({ scope: household });

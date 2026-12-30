@@ -1,3 +1,4 @@
+import { reconciliationFacts as facts } from '../../../../__app_modules/wellness/fitness/server/adapters/persistence/activityFacts.mjs';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('#system/utils/FileIO.mjs', () => ({
@@ -54,7 +55,7 @@ describe('ActivityReconciliationService — Pass 3: sliver absorption', () => {
       getAppConfig: () => ({}),
       getTimezone: () => 'America/Los_Angeles',
     };
-    service = new ActivityReconciliationService({
+    service = new ActivityReconciliationService({ facts,
       activityGateway: stravaClient,
       lookbackDays: 10,
       selectionConfig: {},
@@ -65,7 +66,7 @@ describe('ActivityReconciliationService — Pass 3: sliver absorption', () => {
   });
 
   test('rejects an incomplete history repository at construction', () => {
-    expect(() => new ActivityReconciliationService({
+    expect(() => new ActivityReconciliationService({ facts,
       activityGateway: stravaClient,
       lookbackDays: 10,
       selectionConfig: {},
@@ -249,7 +250,7 @@ describe('ActivityReconciliationService — Pass 1: title/description correction
     };
     stravaClient = { getActivity: vi.fn(), updateActivity: vi.fn().mockResolvedValue({}) };
     listYamlFiles.mockReturnValue(['corrected-session']);
-    service = new ActivityReconciliationService({
+    service = new ActivityReconciliationService({ facts,
       activityGateway: stravaClient,
       lookbackDays: 10,
       selectionConfig: {},
@@ -267,6 +268,16 @@ describe('ActivityReconciliationService — Pass 1: title/description correction
     stravaClient.getActivity.mockResolvedValue({ id: 19004447486, name: FRESH_NAME, description: '' });
     await service.reconcile();
     expect(stravaClient.getActivity).toHaveBeenCalled();
+  });
+
+  test('persists unchanged successful observations across a fresh read', async () => {
+    let stored = makeSession({ activityId: 19004447486, last_reconciled_at: '2000-01-01T00:00:00Z' });
+    loadYamlSafe.mockImplementation(() => structuredClone(stored));
+    saveYaml.mockImplementation((id, value) => { stored = structuredClone(value); });
+    stravaClient.getActivity.mockResolvedValue({ id: 19004447486, name: FRESH_NAME, description: '' });
+    await service.reconcile();
+    await service.reconcile();
+    expect(stravaClient.getActivity).toHaveBeenCalledTimes(1);
   });
 
   test('still skips a session reconciled minutes ago', async () => {
@@ -377,7 +388,7 @@ describe('ActivityReconciliationService — Pass 2: notes pull never echoes our 
     listYamlFiles.mockReturnValue(['20260925140616']);
     stravaClient = { getActivity: vi.fn(), updateActivity: vi.fn().mockResolvedValue({}) };
     logger = { info: vi.fn(), warn: vi.fn() };
-    service = new ActivityReconciliationService({
+    service = new ActivityReconciliationService({ facts,
       activityGateway: stravaClient,
       lookbackDays: 10,
       selectionConfig: {},
@@ -495,7 +506,7 @@ describe('ActivityReconciliationService — title sync (Strava → session)', ()
     });
     listYamlFiles.mockReturnValue(['20260919104104']);
     stravaClient = { getActivity: vi.fn(), updateActivity: vi.fn().mockResolvedValue({}) };
-    service = new ActivityReconciliationService({
+    service = new ActivityReconciliationService({ facts,
       activityGateway: stravaClient,
       lookbackDays: 10,
       selectionConfig: {},
@@ -569,7 +580,7 @@ describe('ActivityReconciliationService — auth + rename webhook', () => {
     const deps = baseDeps({ ensureAccess: vi.fn(async () => order.push('auth')) });
     deps.activityGateway.getActivity.mockImplementation(async () => { order.push('fetch'); return null; });
     loadYamlSafe.mockReturnValue({ sessionId: 's1', strava: { activityId: 5, name: 'x' } });
-    await new ActivityReconciliationService(deps).reconcile();
+    await new ActivityReconciliationService({ ...deps, facts }).reconcile();
     expect(order[0]).toBe('auth');
     expect(order).toContain('fetch');
   });
@@ -577,21 +588,21 @@ describe('ActivityReconciliationService — auth + rename webhook', () => {
   test('skips the sweep when auth fails instead of erroring per session', async () => {
     const deps = baseDeps({ ensureAccess: vi.fn().mockRejectedValue(new Error('no refresh token')) });
     loadYamlSafe.mockReturnValue({ sessionId: 's1', strava: { activityId: 5, name: 'x' } });
-    await new ActivityReconciliationService(deps).reconcile();
+    await new ActivityReconciliationService({ ...deps, facts }).reconcile();
     expect(deps.activityGateway.getActivity).not.toHaveBeenCalled();
     expect(deps.logger.warn).toHaveBeenCalledWith('strava.reconciliation.auth_failed', expect.anything());
   });
 
   test('applyTitle writes a renamed title into the linked session', () => {
     loadYamlSafe.mockReturnValue({ sessionId: 's1', strava: { activityId: 20245291061, name: 'Morning Run' } });
-    const updated = new ActivityReconciliationService(baseDeps()).applyTitle('20245291061', 'Spartan Sprint');
+    const updated = new ActivityReconciliationService({ ...baseDeps(), facts }).applyTitle('20245291061', 'Spartan Sprint');
     expect(updated).toBe(1);
     expect(saveYaml.mock.calls[0][1].strava.name).toBe('Spartan Sprint');
   });
 
   test('applyTitle leaves other activities alone', () => {
     loadYamlSafe.mockReturnValue({ sessionId: 's1', strava: { activityId: 999, name: 'Morning Run' } });
-    expect(new ActivityReconciliationService(baseDeps()).applyTitle('20245291061', 'Spartan Sprint')).toBe(0);
+    expect(new ActivityReconciliationService({ ...baseDeps(), facts }).applyTitle('20245291061', 'Spartan Sprint')).toBe(0);
     expect(saveYaml).not.toHaveBeenCalled();
   });
 });
@@ -626,7 +637,7 @@ describe('ActivityReconciliationService — Pass 4: Strava timeline repair', () 
     };
     repo = { ...historyRepository(), snapshot: vi.fn(() => '/backups/x.yml') };
     health = { recordSweep: vi.fn() };
-    service = new ActivityReconciliationService({
+    service = new ActivityReconciliationService({ facts,
       activityGateway: gateway, lookbackDays: 2, selectionConfig: {}, timezone: 'America/Los_Angeles',
       historyRepository: repo, health, logger: { info: vi.fn(), warn: vi.fn() },
     });

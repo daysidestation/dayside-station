@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { Stack, Text, ScrollArea } from '@mantine/core';
+import { ScrollArea } from '@mantine/core';
 import { startOfCalendarWeek } from '@/lib/calendarDay.js';
-import { getHeatColor } from "./heatColor.js";
+import { getHeatColor, getHeatOpacity } from './heatColor.js';
 
 const CELL_SIZE = 12;
 const GAP = 2;
@@ -53,36 +53,35 @@ export function ActivityHeatmap({ days = {}, countFn, startDate, endDate, weekSt
   }, [days, countFn, startDate, endDate, weekStartsOn]);
 
   if (cells.length === 0) {
-    return <Text size="sm" c="dimmed">No activity data</Text>;
+    return <p className="life-muted">No activity data</p>;
   }
 
   return (
-    <Stack gap={4}>
-      <ScrollArea type="auto" scrollbarSize={6}>
-        <svg
-          width={weeks * (CELL_SIZE + GAP) + GAP}
-          height={DAYS_IN_WEEK * (CELL_SIZE + GAP) + GAP}
-        >
-          {cells.map((cell, i) => {
-            const week = Math.floor(i / DAYS_IN_WEEK);
-            const day = i % DAYS_IN_WEEK;
-            if (!cell.inRange) return null;
-            return (
-              <rect
-                key={cell.date}
-                x={week * (CELL_SIZE + GAP) + GAP}
-                y={day * (CELL_SIZE + GAP) + GAP}
-                width={CELL_SIZE}
-                height={CELL_SIZE}
-                rx={2}
-                fill={getHeatColor(cell.count, maxCount)}
-              >
-                <title>{`${cell.date}: ${cell.count} sources`}</title>
-              </rect>
-            );
-          })}
-        </svg>
-      </ScrollArea>
-    </Stack>
+    <ScrollArea type="auto">
+      <svg
+        width={weeks * (CELL_SIZE + GAP) + GAP}
+        height={DAYS_IN_WEEK * (CELL_SIZE + GAP) + GAP}
+      >
+        {cells.map((cell, i) => {
+          const week = Math.floor(i / DAYS_IN_WEEK);
+          const day = i % DAYS_IN_WEEK;
+          if (!cell.inRange) return null;
+          return (
+            <rect
+              key={cell.date}
+              x={week * (CELL_SIZE + GAP) + GAP}
+              y={day * (CELL_SIZE + GAP) + GAP}
+              width={CELL_SIZE}
+              height={CELL_SIZE}
+              rx={2}
+              fill={getHeatColor(cell.count)}
+              fillOpacity={getHeatOpacity(cell.count, maxCount)}
+            >
+              <title>{`${cell.date}: ${cell.count} sources`}</title>
+            </rect>
+          );
+        })}
+      </svg>
+    </ScrollArea>
   );
 }

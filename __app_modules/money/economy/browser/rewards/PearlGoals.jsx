@@ -37,20 +37,25 @@ function GoalProgress({ goal }) {
   </span>;
 }
 
-export function PearlGoals({ goals, week, onSelect, children }) {
+export function Goal({ goal, week, onSelect, days }) {
   const Tag = onSelect ? 'button' : 'div';
+  return <Tag className="ec-goal" data-goal={goal.ruleId} data-state={goal.state}
+    {...(onSelect && { type: 'button', onClick: () => onSelect(goal) })}>
+    <span className="ec-symbol">{goal.state === 'earned' ? <RewardIcon type="pearls" /> : <ActivityIcon activity={goal.activity} />}</span>
+    <span><b>{goal.label}</b><GoalProgress goal={goal} />
+      {days && goal.days && <RingDays days={goal.days} week={week} />}</span>
+  </Tag>;
+}
+
+export function PearlGoals({ goals, week, onSelect, actions, children }) {
   const price = goals[0]?.value;
   return <section className="ec-panel ec-goals" aria-label="Pearl goals">
     <header><h3><RewardIcon type="pearls" />Pearl goals</h3>
       {price != null && goals.every(g => g.value === price) && <ExchangeValue stone="1 Pearl" value={price} />}
+      {actions}
     </header>
     <div className="ec-goals-list">
-      {goals.map(goal => <Tag key={goal.ruleId} className="ec-goal" data-goal={goal.ruleId} data-state={goal.state}
-        {...(onSelect && { type: 'button', onClick: () => onSelect(goal) })}>
-        <span className="ec-symbol">{goal.state === 'earned' ? <RewardIcon type="pearls" /> : <ActivityIcon activity={goal.activity} />}</span>
-        <span><b>{goal.label}</b><GoalProgress goal={goal} />
-          {goals.length === 1 && goal.days && <RingDays days={goal.days} week={week} />}</span>
-      </Tag>)}
+      {goals.map(goal => <Goal key={goal.ruleId} {...{ goal, week, onSelect }} days={goals.length === 1} />)}
       {!goals.length && <small>No goals this week</small>}
     </div>
     {children}
@@ -76,17 +81,11 @@ function Medallion({ metal, amount }) {
   return <span><RewardIcon type="medallions" metal={metal} /><RewardAmount amount={amount} unit={metal} /></span>;
 }
 
-function Trophy({ trophy }) {
-  return <span><RewardIcon type="trophies" /><b>{trophy.label}</b><small>{trophy.day}</small></span>;
-}
-
 export function AchievementCollection({ achievements }) {
-  const { medallions, trophies, trophyUnavailable } = achievements || {};
-  if (!medallions && !trophies?.length && !trophyUnavailable) return null;
+  const { medallions } = achievements || {};
+  if (!medallions) return null;
   return <div className="ec-achievements">
-    {medallions && <div><b>Sheet music</b>{['bronze','silver','gold'].map(metal =>
-      <Medallion key={metal} metal={metal} amount={medallions[metal]} />)}</div>}
-    {trophies?.length > 0 && <div><b>Trophies</b>{trophies.map((trophy, i) => <Trophy key={i} trophy={trophy} />)}</div>}
-    {trophyUnavailable && <small>Some milestones are unavailable</small>}
+    <div><b>Sheet music</b>{['bronze','silver','gold'].map(metal =>
+      <Medallion key={metal} metal={metal} amount={medallions[metal]} />)}</div>
   </div>;
 }

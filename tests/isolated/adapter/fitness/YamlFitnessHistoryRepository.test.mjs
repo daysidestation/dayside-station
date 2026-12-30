@@ -1,3 +1,5 @@
+import { reconciliationFacts as facts } from '../../../../__app_modules/wellness/fitness/server/adapters/persistence/activityFacts.mjs';
+import { ActivityReconciliationService } from '../../../../__app_modules/wellness/fitness/server/application/ActivityReconciliationService.mjs';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
@@ -23,6 +25,26 @@ describe('YamlFitnessHistoryRepository integrity + snapshot', () => {
   });
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
   const read = () => yaml.load(fs.readFileSync(path.join(root, 'log', '2026-09-19', `${ID}.yml`), 'utf8'));
+
+  it.each(['strava', 'activity'])('persists a successful %s check across restart without losing edits', async field => {
+    const now = () => Date.parse('2026-09-19T15:00:00Z');
+    const data = { sessionId: ID, session: { id: ID }, [field]: { activityId: 42 } };
+    repo.save(ID, data);
+    const getActivity = vi.fn(async () => {
+      repo.save(ID, { ...data, title: 'edited while waiting' });
+      return { id: 42, description: '' };
+    });
+    const run = () => new ActivityReconciliationService({
+      now, facts, timezone: 'UTC', lookbackDays: 1, selectionConfig: {},
+      activityGateway: { getActivity }, logger: { info: vi.fn(), warn: vi.fn() },
+      historyRepository: new YamlFitnessHistoryRepository({ root: path.join(root, 'log') }),
+    }).reconcile();
+    await run();
+    await run();
+    expect(read().title).toBe('edited while waiting');
+    expect(read()[field].last_reconciled_at).toBe(new Date(now()).toISOString());
+    expect(getActivity).toHaveBeenCalledTimes(1);
+  });
 
   it('stamps and warns when a Strava timeline is far shorter than the activity', () => {
     const { integrity } = repo.save(ID, session(208, 4920));

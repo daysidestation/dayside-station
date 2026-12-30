@@ -102,10 +102,13 @@ export class FleetArcadeGameSessionAnnouncer extends IArcadeGameSessionAnnouncer
     const players = new Set((session?.participants ?? []).filter(id => typeof id === 'string' && id.trim()));
     if (browser && typeof userId === 'string' && userId.trim()) players.add(userId);
     const people = [...players].map(id => ({id,role:'player'}));
+    const playSeconds = (session?.playedMs ?? 0) / 1000;
+    const playing = evidence && state === 'playing';
     run.publisher.replace([{
       id, schema:'game.session', version:1, label:title, focused:true, primary:false,
       payload:{gameId:content.contentId, title, phase:evidence ? state : 'unknown',
-        playSeconds:(session?.playedMs ?? 0) / 1000, ...emulation},
+        playSeconds, ...emulation},
+      progress:[{key:'played',kind:'elapsed',unit:'seconds',direction:'up',current:playSeconds,advancing:playing,rate:playing ? 1 : 0}],
       ...(people.length && {audience:{activity:'game',people}}),
       contexts:[
         {schema:'emulation',version:1,payload:emulation},

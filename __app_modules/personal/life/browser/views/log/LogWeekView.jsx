@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom';
-import { IconChevronRight } from '@tabler/icons-react';
+import { UiIcon } from '@/lib/ui';
 import { useLogActivity } from './shared/useLogActivity.js';
 import { sourceLabel } from './shared/SourceIcon.jsx';
 import { LifePage } from '../../components/index.js';
 import { LogReadRegion } from './shared/LogReadRegion.jsx';
 import { formatLogRangeTitle } from './shared/formatLogRangeTitle.js';
 import { formatDate } from '../../lib/format.js';
+import './Log.scss';
 
 export function DailyRows({ days, allSummaries = false }) {
   return Object.keys(days).sort().reverse().map(date => {
@@ -14,13 +15,13 @@ export function DailyRows({ days, allSummaries = false }) {
     if (!sources.length) return null;
     const summaries = day.summaries?.filter(s => s.text) ?? [];
     return (
-      <Link className="life-day-link" state={{ fromLife: 'timeline' }} key={date} to={'/life/log/' + date}>
+      <Link className="life-action life-day-link" state={{ fromLife: 'timeline' }} key={date} to={'/life/log/' + date}>
         <time dateTime={date}>{formatDate(date, { weekday: 'short', month: 'short', day: 'numeric' })}</time>
         <div>
           <strong>{sources.map(sourceLabel).join(', ')}</strong>
           {(allSummaries ? summaries : summaries.slice(0, 1)).map((s, index) => <p key={index}>{s.text}</p>)}
         </div>
-        <IconChevronRight size={18} aria-hidden />
+        <UiIcon name="forward" />
       </Link>
     );
   });
@@ -38,7 +39,7 @@ export function LogWeekView({ username, at, end, categories }) {
             {dates.map(date => {
               const count = Object.keys(read.days[date].sources ?? {}).length;
               return (
-                <Link state={{ fromLife: 'timeline' }} to={'/life/log/' + date} key={date} aria-label={formatDate(date) + ', ' + count + ' sources'}>
+                <Link className="life-action" state={{ fromLife: 'timeline' }} to={'/life/log/' + date} key={date} aria-label={formatDate(date) + ', ' + count + ' sources'}>
                   <time dateTime={date}>{formatDate(date, { weekday: 'short' })}</time>
                   <strong>{Number(date.slice(-2))}</strong>
                   <svg width="36" height="4" aria-hidden>

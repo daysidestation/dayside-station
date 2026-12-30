@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, configure, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter, Route, useLocation, useNavigate } from 'react-router-dom';
 import { actionFixture, currentModel, policyNow } from './accessFixtures.js';
@@ -42,7 +42,6 @@ const button = name => screen.getByRole('button', { name });
 const open = path => render(inAccess(base + path));
 
 beforeEach(() => {
-  configure({ asyncUtilTimeout: 1500 });
   const fixture = actionFixture();
   read.mockImplementation(path => {
     const result = fixture.read(path);
@@ -54,7 +53,6 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener() {}, removeEventListener() {} })));
 });
 afterEach(() => {
-  configure({ asyncUtilTimeout: 15000 });
   cleanup();
   vi.unstubAllGlobals();
   read.mockReset();

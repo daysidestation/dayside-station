@@ -24,7 +24,7 @@ import { ServiceRecord } from "../../domain/entities/ServiceRecord.mjs";
 import { FuelLog } from "../../domain/entities/FuelLog.mjs";
 import { Document } from "../../domain/entities/Document.mjs";
 import {
-  loadYamlSafe, saveYaml, ensureDir, dirExists, listDirs, resolveRealPath,
+  loadYamlSafe, loadYamlForUpdate, saveYaml, ensureDir, dirExists, listDirs, resolveRealPath,
   buildContainedPath, getFileStatsAsync, readBinaryFromPathAsync,
 } from '#system/utils/FileIO.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
@@ -201,21 +201,24 @@ export class YamlVehicleRecordDatastore extends IVehicleRecordRepository {
   #upsert(vehicleId, name, entity, dehydrate) {
     this.#ensureVehicleDir(vehicleId);
     const file = this.#file(vehicleId, name);
-    const rows = loadYamlSafe(file) || [];
+    const { file: resolved, value: rows = [] } = loadYamlForUpdate(file,
+      list => Array.isArray(list) && list.every(row => typeof row?.id === 'string' && row.id));
     const next = dehydrate(entity);
     const index = rows.findIndex((row) => row?.id === next.id);
+    if (index >= 0 && JSON.stringify(rows[index]) === JSON.stringify(next)) return entity;
     if (index === -1) rows.push(next); else rows[index] = next;
     rows.sort(byDateDescending);
-    saveYaml(file, rows, { noRefs: true });
+    saveYaml(resolved ?? file, rows, { noRefs: true });
     return entity;
   }
 
   #remove(vehicleId, name, id) {
     const file = this.#file(vehicleId, name);
-    const rows = loadYamlSafe(file) || [];
+    const { file: resolved, value: rows = [] } = loadYamlForUpdate(file,
+      list => Array.isArray(list) && list.every(row => typeof row?.id === 'string' && row.id));
     const remaining = rows.filter((row) => row?.id !== id);
     if (remaining.length === rows.length) return false;
-    saveYaml(file, remaining, { noRefs: true });
+    saveYaml(resolved ?? file, remaining, { noRefs: true });
     return true;
   }
 }

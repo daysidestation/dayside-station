@@ -1833,7 +1833,7 @@ remain generic filesystem media.
   show and season rows add "8 unwatched" / "All watched". The counts are the
   household's own progress (90 % = watched), not the media server's:
   `GET /api/v1/content/query/unwatched?ids=…` (`ContentQueryService.unwatchedCounts`,
-  ≤ 40 ids, kept a minute), batched on the page by `browse/unwatchedCounts.js`.
+  ≤ 40 ids, kept a minute; read each time for a caller with content limits), batched on the page by `browse/unwatchedCounts.js`.
 - **Episode rows on a show or season page** read "E3 · 12 min · 9 min left" /
   "E3 · 12 min · Watched" — no library name.
 - **A show without a summary** shows its first season's, when that has one.

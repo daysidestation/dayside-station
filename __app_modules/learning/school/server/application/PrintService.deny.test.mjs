@@ -78,7 +78,7 @@ describe('print approval outcomes', () => {
     await expect(svc.approve({ requestId: req.id, approver: 'dad' })).rejects.toThrow('already being approved');
     await svc.deny({ requestId: 'pr_2', approver: 'dad' });
     finish({ ok: true });
-    await expect(approval).resolves.toEqual({ decision: 'printed', pages: 1 });
+    await expect(approval).resolves.toMatchObject({ decision: 'sent', pages: 1 });
     expect(svc.listPending()).toEqual([]);
     expect(svc.listRequestsFor('learner4')).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: req.id, status: 'sent', sentAt: new Date(NOW).toISOString() }),
@@ -89,11 +89,12 @@ describe('print approval outcomes', () => {
     expect(ds.appendPrintLog).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the request pending after a printer error', async () => {
+  it('prevents resending an ambiguous attempt', async () => {
     const printPdf = vi.fn().mockRejectedValueOnce(new Error('Printer offline')).mockResolvedValue({ ok: true });
     const { svc } = makeService({ pending: [req], printPdf });
-    await expect(svc.approve({ requestId: req.id, approver: 'dad' })).rejects.toThrow('Printer offline');
-    expect(svc.listPending()).toEqual([req]);
-    await expect(svc.approve({ requestId: req.id, approver: 'dad' })).resolves.toMatchObject({ decision: 'printed' });
+    await expect(svc.approve({ requestId: req.id, approver: 'dad' })).resolves.toMatchObject({ decision: 'unknown' });
+    expect(svc.listPending()).toEqual([]);
+    await expect(svc.approve({ requestId: req.id, approver: 'dad' })).rejects.toThrow();
+    expect(printPdf).toHaveBeenCalledTimes(1);
   });
 });

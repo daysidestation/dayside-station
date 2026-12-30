@@ -21,7 +21,7 @@ vi.mock('../../../__app_modules/learning/school/browser/identity/SchoolProfileCo
   useSchoolProfile:()=>({status:'ready',currentUser:{id:'student'},isGuest:false}),
 }));
 vi.mock('../../../__app_modules/learning/school/browser/schoolApi.js',()=>({createSchoolApi:()=>({}),schoolApi:{
-  lessonSession:async()=>({ok:true,data:{contentId:'video',learner:{id:'student'},checkpoints:[cp]}}),
+  lessonSession:async()=>({ok:true,data:{contentId:'video',title:'How rivers form',learner:{id:'student'},checkpoints:[cp]}}),
   lessonPosition:async()=>({ok:true}),lessonEnded:async()=>({ok:true,data:{completed:true}}),
   openSession:async()=>({ok:true,data:{sessionId:'run'}}),answer:async()=>({ok:true,data:{correct:true}}),
 }}));
@@ -79,6 +79,7 @@ it('learning contract',async()=>{
   expect(find(gate).progress).toEqual([expect.objectContaining({key:'quiz',advancing:true})]);
   expect(find(gate).contexts).toContainEqual({schema:'attention',version:1,payload:{activityId:find(gate).id,reason:'checkpoint'}});
   expect(find(gate).audience).toBeUndefined();
+  expect(find(gate).label).toBe('How rivers form');
   expect(find(gate).payload).toMatchObject({checkpoint:1,waitingReason:'checkpoint'});
   expect(find(resume).id).toBe(find(gate).id);
   expect(find(resume).progress).toEqual([expect.objectContaining({key:'video',advancing:true})]);
@@ -164,6 +165,7 @@ it('observes quiz, both flashcard runners and typing without answers',async()=>{
   ],{reader:{canView:()=>true,canViewItem:()=>true,canViewPerson:id=>id==='student'}});
   const rows=trace.frames.map(f=>find(f));
   expect(rows[0].payload.phase).toBe('quiz');
+  expect([rows[0],rows[1],rows[4],rows[7]].map(row=>row.label)).toEqual(['Quiz','Flashcards','Flashcards','Typing']);
   expect(rows[0].audience.people[0].id).toBe('student');
   expect(rows[3].payload).toMatchObject({phase:'complete',accuracyPercent:100,cardsPerMinute:expect.any(Number)});
   expect(rows[6].payload).toMatchObject({phase:'complete',accuracyPercent:100});

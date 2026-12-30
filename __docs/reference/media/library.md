@@ -158,6 +158,12 @@ appears, with `covers: []` and no `count`. A shelf's covers and count are kept
 for ten minutes, a failure for thirty seconds; the libraries a source lists for
 Other are kept for ten minutes.
 
+What is kept is the household's, read without anyone's content limits. Each answer has
+only what its caller may see (`createCallerContent`, see
+[content sources](../content/content-sources.md)): covers, panels, items and the Other
+libraries. A caller with limits gets no `count` on a tile and `null` on the `all` panel,
+since the household's count would say how much is hidden.
+
 ## `GET /api/v1/library/shelf/<key>?panel=&page=&take=`
 
 A shelf's contents in the same item format as `GET /api/v1/list/<id>` (what the

@@ -132,7 +132,7 @@ is exactly one. Otherwise, choose a notebook in the editor. Click **Save**
 to create the note. Text sent through the shortcut travels in a URL and
 may appear in host access logs.
 
-The [Dayside Dispatch extension](../../../__platforms/chromium/shell/README.md) opens its share window
+The [Dayside Dispatch extension](../dispatch/README.md) opens its share window
 for `ds` and any text, and its **Note** tab saves to the Inbox. Its button on a page, or **Save page as article** in the context menu, shows the page's article
 and saves it to the Inbox with a **Source** link ([how](../core/share.md)). With words selected, the button makes a note of them with the
 same link. **Save selected text as note** and **Save selected text and page link as note** open a draft in Notes instead.

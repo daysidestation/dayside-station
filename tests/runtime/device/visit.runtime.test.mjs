@@ -1,0 +1,240 @@
+// An instructor visits a screen in the house: the real two pages, a real peer connection and the real lease between
+// them. The screen's content loader is a stand-in, so no device is touched.
+import { createServer } from 'node:http'
+import { randomUUID } from 'node:crypto'
+import { resolve as absolute } from 'node:path'
+import { test, expect, chromium } from '@playwright/test'
+import { build as bundle } from 'esbuild'
+import { sassPlugin, viteQueries } from './sassText.mjs'
+import express from 'express'
+import { WebSocketServer } from 'ws'
+import { CallLeaseService } from '../../../__capabilities/calling/server/application/CallLeaseService.mjs'
+import { createHomelineRouter } from '../../../__app_modules/household/homeline/server/api/homeline.mjs'
+import { pageVisitKind, visitCallKind } from '../../../__app_modules/learning/instruct/server/application/visits.mjs'
+
+let server, origin, browser, lease, context, tv, answer
+const sockets = new Map()
+const svg = (n, wide) => `<svg xmlns="http://www.w3.org/2000/svg" width="${wide}" height="1500" viewBox="0 0 1000 1500"><rect width="1000" height="1500" fill="hsl(${n * 40} 60% 80%)"/><text x="500" y="850" font-size="400" text-anchor="middle">${n}</text></svg>`
+
+test.beforeAll(async () => {
+  const { outputFiles } = await bundle({
+    stdin: { resolveDir: absolute('frontend'), loader: 'jsx', contents: `
+      import '@mantine/core/styles.css'
+      import React, { useState } from 'react'
+      import { createRoot } from 'react-dom/client'
+      import { MantineProvider } from '@mantine/core'
+      import { MemoryRouter } from 'react-router-dom'
+      import InstructApp from '../__app_modules/learning/instruct/browser/InstructApp.jsx'
+      import VisitPlace from '../__app_modules/learning/instruct/browser/visit-screen.mjs'
+      import { VisitDoor } from '../__app_modules/learning/instruct/browser/visit-door.mjs'
+      const post = path => input => fetch('/lesson/' + path, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }).then(r => r.json())
+      const calls = { start: post('start'), ring: post('ring'), end: post('end'), Tutor: () => null,
+        places: async () => ({ places: [{ id: 'den-tv', name: 'Den TV', location: 'Den', answer: 'ask', kind: 'screen', busy: false }, { id: 'gym', name: 'Gym', location: 'Garage', answer: 'ask', kind: 'page', busy: false }] }) }
+      const issue = { id: 'komga:B1', title: 'Issue 1', from: 'Sample Comics', image: null, kind: 'book' }
+      const books = { search: async () => [{ id: 'komga:series:S', title: 'Sample Comics', kind: 'series', image: null, from: null }, issue], inside: async () => [issue] }
+      const screen = location.pathname === '/den-tv'
+      if (screen) window.__DAYSIDE_DEVICE_ID = 'den-tv'
+      const gym = location.pathname === '/gym'
+      if (gym) window.__DAYSIDE_DEVICE_ID = 'gym'
+      function Screen() { const [open, setOpen] = useState(true); return open ? <VisitPlace device="den-tv" clear={() => setOpen(false)} /> : <p>Den TV menu</p> }
+      createRoot(document.getElementById('app')).render(<MantineProvider>{gym ? <main style={{ minHeight: '100vh', background: '#234', color: '#fff' }}><h1>Gym page</h1><VisitDoor deviceId="gym" /></main> : screen ? <Screen />
+        : <MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls, books }} /></MemoryRouter>}</MantineProvider>)
+    ` },
+    alias: { '@shared-contracts': absolute('shared/contracts'), '@shared-interaction': absolute('shared/interaction'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
+      'react-dom': absolute('frontend/node_modules/react-dom'), '@mantine': absolute('frontend/node_modules/@mantine') },
+    nodePaths: [absolute('frontend/node_modules')],
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    loader: { '.js': 'jsx', '.svg': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.mp3': 'dataurl', '.png': 'dataurl' }, plugins: [viteQueries(), sassPlugin()],
+    jsx: 'automatic', write: false, bundle: true, minify: true, outdir: '/out',
+  })
+  const file = end => outputFiles.find(f => f.path.endsWith(end))?.text ?? ''
+  const app = express()
+  app.use(express.json(), (req, _res, next) => { req.isLocal = true; next() })
+  app.get('/app.js', (_req, res) => res.type('js').send(file('.js')))
+  app.get('/app.css', (_req, res) => res.type('css').send(file('.css')))
+  app.post('/lesson/start', async (req, res) => {
+    const { deviceId, attemptId, peerId } = req.body
+    const { kind, body } = await lease.reserve({ deviceId, attemptId, phonePeerId: peerId, kind: deviceId === 'gym' ? 'page-visit' : 'visit', callerId: 'teacher', detail: { name: 'Jordan', answer } })
+    res.json(kind === 'ok' ? { callId: body.callId, attemptId, topic: body.topic, peerId, credential: body.phoneCredential } : { error: 'Busy' })
+  })
+  app.post('/lesson/ring', async (req, res) => {
+    const { kind, body } = await lease.wake(req.body.callId, 'teacher')
+    res.json(kind === 'ok' ? { answered: true } : { answered: false, reason: body?.error })
+  })
+  app.post('/lesson/end', async (req, res) => { await lease.end(req.body.callId, 'teacher', 'instructor_left'); res.json({ ended: true }) })
+  app.use('/api/v1/homeline', (req, res, next) => createHomelineRouter({ leaseService: lease })(req, res, next))
+  app.get('/api/v1/content/manifest/komga/B1', (_req, res) => res.json({ contentId: 'komga:B1', title: 'Issue 1', totalPages: 8, readingDirection: 'ltr', credits: [],
+    pages: Array.from({ length: 8 }, (_, i) => ({ index: i + 1, url: `/api/v1/page/${i + 1}`, width: 1000, height: 1500, label: `Page ${i + 1}`, description: `Page ${i + 1}` })) }))
+  app.get('/api/v1/page/:n', (req, res) => res.type('svg').send(svg(Number(req.params.n), 1000)))
+  app.use('/api', (_req, res) => res.json({}))
+  app.get(/.*/, (_req, res) => res.type('html').send('<!doctype html><link rel=stylesheet href=/app.css><body style="margin:0"><div id=app></div><script src=/app.js></script>'))
+  server = createServer(app)
+  new WebSocketServer({ server }).on('connection', socket => {
+    const id = randomUUID()
+    sockets.set(id, socket)
+    socket.on('close', () => { sockets.delete(id); lease.disconnect(id) })
+    socket.on('message', raw => {
+      const message = JSON.parse(raw)
+      if (message.type === 'homeline-authorize') {
+        return socket.send(JSON.stringify({ type: 'homeline-authorize-ack', topic: message.topic, ...lease.authorize({ ...message, clientId: id }) }))
+      }
+      if (message.type === 'bus_command' || message.action === 'subscribe') return
+      if (!String(message.topic).startsWith('homeline-call:')) return
+      const checked = lease.validateSignal(id, message)
+      if (!checked.ok) return
+      for (const [other, to] of sockets) if (lease.canSubscribe(other, message.topic)) to.send(JSON.stringify(checked.message))
+    })
+  })
+  await new Promise(done => server.listen(0, '127.0.0.1', done))
+  origin = `http://localhost:${server.address().port}`
+  browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] })
+})
+test.afterAll(async () => { await browser?.close(); server?.closeAllConnections(); server?.close() })
+
+test.beforeEach(async () => {
+  answer = 'ask'; tv = null
+  context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
+  await context.addInitScript(() => {
+    const media = navigator.mediaDevices, open = media.getUserMedia.bind(media)
+    window.opened = 0
+    media.getUserMedia = wanted => { window.opened += 1; return open(wanted) }
+  })
+  const device = { getState: async () => ({ power: 'on', content: null }) }
+  lease = new CallLeaseService({ kinds: { visit: visitCallKind, 'page-visit': pageVisitKind({ wait: ms => new Promise(done => setTimeout(done, ms)), wakeScreen: async () => {},
+    announce: (id, message) => { for (const socket of sockets.values()) socket.send(JSON.stringify({ topic: `homeline:${id}`, ...message })) } }) }, deviceService: { get: id => (['den-tv', 'gym'].includes(id) ? device : null) },
+    wakeAndLoadService: { execute: async (_id, query) => { expect(query).toEqual({ open: 'visit/den-tv' }); tv = await context.newPage(); await tv.goto(origin + '/den-tv'); return { ok: true } } },
+    logger: { info() {}, warn() {} }, clock: { now: () => Date.now() },
+    scheduler: { after: (ms, run) => { const t = setTimeout(run, ms); return () => clearTimeout(t) }, wait: ms => new Promise(done => setTimeout(done, ms)) },
+    identityIssuer: { newCallId: randomUUID, newDispatchId: randomUUID, newTvPeerId: randomUUID, newCredential: randomUUID } })
+})
+test.afterEach(() => context.close())
+
+async function visit() {
+  const teacher = await context.newPage()
+  await teacher.setViewportSize({ width: 1440, height: 900 })
+  await teacher.goto(origin + '/teacher')
+  await teacher.getByLabel('Find a book').fill('sample')
+  await teacher.getByRole('button', { name: 'Look inside' }).click()
+  await teacher.getByRole('button', { name: 'Add Issue 1' }).click()
+  await teacher.getByRole('button', { name: 'Call Den TV' }).click()
+  await expect.poll(() => tv, { timeout: 20000 }).not.toBeNull()
+  return teacher
+}
+const shown = page => page.getByTestId('document-reader-spread').getByRole('img')
+const moving = (page, label) => page.getByLabel(label, { exact: true }).evaluate(async video => { const from = video.currentTime; await new Promise(done => setTimeout(done, 700)); return video.videoWidth > 0 && video.currentTime > from })
+
+test('it rings with the camera off, then both see each other, and read a book together', async ({}, info) => {
+  const teacher = await visit()
+  await expect(tv.getByRole('alertdialog', { name: 'Jordan is calling' })).toBeVisible({ timeout: 20000 })
+  await expect(teacher.getByText('Ringing', { exact: true })).toBeVisible({ timeout: 20000 })
+  expect(await tv.evaluate(() => window.opened)).toBe(0)
+  await expect(teacher.getByRole('button', { name: 'Read', exact: true })).toHaveCount(0)
+  await tv.screenshot({ path: info.outputPath('ring.png') })
+  // Answer has the focus: a television remote needs one press.
+  await tv.keyboard.press('Enter')
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  await expect.poll(() => moving(teacher, 'Camera in Den TV'), { timeout: 20000 }).toBe(true)
+  await expect.poll(() => moving(tv, 'Jordan'), { timeout: 20000 }).toBe(true)
+  await teacher.screenshot({ path: info.outputPath('teacher-faces.png') })
+  await tv.screenshot({ path: info.outputPath('faces.png') })
+
+  await teacher.getByRole('button', { name: 'Read', exact: true }).click()
+  for (const page of [teacher, tv]) await expect(shown(page).first()).toHaveAttribute('alt', 'Page 1', { timeout: 20000 })
+  await teacher.keyboard.press('PageDown')
+  const at = page => shown(page).first().getAttribute('alt')
+  await expect.poll(() => at(teacher)).not.toBe('Page 1')
+  await expect.poll(async () => (await shown(tv).evaluateAll(all => all.map(img => img.alt))).includes(await at(teacher))).toBe(true)
+  await teacher.screenshot({ path: info.outputPath('teacher-book.png') })
+  await tv.screenshot({ path: info.outputPath('book.png') })
+
+  // The screen cannot turn the pages until it is handed over.
+  const before = await at(teacher)
+  await tv.keyboard.press('PageDown')
+  await teacher.waitForTimeout(600)
+  expect(await at(teacher)).toBe(before)
+  await teacher.getByRole('button', { name: 'Let them turn pages' }).click()
+  await expect(tv.getByText('You turn the pages')).toBeVisible()
+  await tv.keyboard.press('PageDown'); await tv.keyboard.press('PageDown')
+  await expect.poll(async () => (await shown(teacher).evaluateAll(all => all.map(img => img.alt))).includes(await at(tv))).toBe(true)
+  expect(await at(teacher)).not.toBe(before)
+  await teacher.getByRole('button', { name: 'Take back the pages' }).click()
+
+  // Either end changes how the screen is laid out.
+  await teacher.getByRole('button', { name: 'Book only' }).click()
+  await expect(tv.locator('.visit-screen__faces')).toBeHidden()
+  await tv.screenshot({ path: info.outputPath('full.png') })
+  await tv.getByRole('button', { name: 'Book and faces' }).click()
+  await expect(teacher.getByRole('button', { name: 'Book and faces' })).toHaveAttribute('aria-pressed', 'true')
+  await teacher.getByLabel('Your voice there').fill('50')
+  await expect(tv.getByLabel('Jordan’s voice')).toHaveValue('50')
+
+  // A reload goes on without asking again, at the same page.
+  const page = await at(teacher)
+  await tv.reload()
+  await expect.poll(async () => (await shown(tv).evaluateAll(all => all.map(img => img.alt))).includes(page), { timeout: 30000 }).toBe(true)
+
+  await teacher.getByRole('button', { name: 'Close book' }).click()
+  await expect(tv.locator('.visit-book')).toHaveCount(0)
+  await teacher.getByRole('button', { name: 'End', exact: true }).click()
+  await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 20000 })
+  await expect(teacher.getByRole('heading', { name: 'Drop in' })).toBeVisible()
+})
+
+test('they can say not now, or leave', async () => {
+  let teacher = await visit()
+  await tv.getByRole('button', { name: 'Not now' }).click({ timeout: 20000 })
+  await expect(teacher.getByText('Not now, they said. Try again later.')).toBeVisible({ timeout: 20000 })
+  expect(await tv.evaluate(() => window.opened)).toBe(0)
+  await tv.close(); tv = null; answer = 'drop-in'
+  await teacher.getByRole('button', { name: 'Call Den TV' }).click()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 30000 })
+  await tv.keyboard.press('Escape'); await tv.keyboard.press('Escape')
+  await expect(teacher.getByText('They ended the visit.')).toBeVisible({ timeout: 20000 })
+  await expect(tv.getByText('Den TV menu')).toBeVisible()
+})
+
+test('a coach counts a workout on a page that stays open', async ({}, info) => {
+  const gym = await context.newPage()
+  await gym.goto(origin + '/gym')
+  const coach = await context.newPage()
+  await coach.setViewportSize({ width: 1440, height: 900 })
+  await coach.goto(origin + '/teacher')
+  await coach.getByText('Write a set list', { exact: true }).click()
+  await coach.getByLabel('Set list, one exercise on each line').fill('Goblet squat 2x3\nRow 1x12')
+  await coach.getByRole('button', { name: 'Add set list' }).click()
+  await coach.screenshot({ path: info.outputPath('places.png') })
+  await coach.getByRole('button', { name: 'Call Gym' }).click()
+  await expect(gym.getByRole('alertdialog', { name: 'Jordan is calling' })).toBeVisible({ timeout: 20000 })
+  await expect(gym.getByText('Gym page')).toBeVisible()
+  await gym.screenshot({ path: info.outputPath('gym-ring.png') })
+  await gym.getByRole('button', { name: 'Answer' }).click()
+  await expect(coach.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  await coach.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect.poll(() => moving(coach, 'Camera in Gym'), { timeout: 20000 }).toBe(true)
+  const reps = page => page.locator('.visit-workout__now strong')
+  await expect(gym.getByRole('heading', { name: 'Goblet squat' })).toBeVisible({ timeout: 20000 })
+  await expect(gym.getByRole('button', { name: 'Count one' })).toHaveCount(0)
+  await coach.getByRole('button', { name: 'Count one' }).click()
+  await coach.locator('.visit-workout__now').click()
+  await coach.keyboard.press('Space')
+  await coach.keyboard.press('Space')
+  await expect(reps(gym)).toHaveAttribute('aria-label', '3 of 3 repetitions')
+  await coach.screenshot({ path: info.outputPath('coach.png') })
+  await gym.screenshot({ path: info.outputPath('gym.png') })
+  await coach.getByRole('button', { name: 'Set done' }).click()
+  await expect(gym.getByText(/^Rest/)).toBeVisible()
+  // The person working out counts their own second set.
+  await coach.getByRole('button', { name: 'Let them count' }).click()
+  await gym.getByRole('button', { name: 'Count one' }).click()
+  await gym.getByRole('button', { name: 'Count one' }).click()
+  await gym.getByRole('button', { name: 'Set done' }).click()
+  await expect(coach.getByRole('heading', { name: 'Row' })).toBeVisible()
+  await gym.getByRole('button', { name: 'Smaller' }).click()
+  await expect(gym.getByText('Gym page')).toBeVisible()
+  await gym.screenshot({ path: info.outputPath('gym-small.png') })
+  await gym.reload()
+  await expect(gym.getByRole('heading', { name: 'Row' })).toBeVisible({ timeout: 30000 })
+  await coach.getByRole('button', { name: 'End', exact: true }).click()
+  await expect(gym.locator('.visit-screen')).toHaveCount(0, { timeout: 20000 })
+  await expect(coach.getByText('Done: Goblet squat 3, 2')).toBeVisible()
+})

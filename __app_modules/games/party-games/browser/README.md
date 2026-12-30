@@ -142,7 +142,7 @@ This is the intended design ownership of current building blocks:
 | `PartyGamesApp`, `TeamSetup`, `PartyGamesResults` | Party Games network | Shell flow, setup, and terminal ceremony should not be restyled independently per show. |
 | `PartyGamesHost`, `PartyGamesVerifier` | Party Games network | Private control and adjudication surfaces share behavior; show color may identify context without changing semantics. |
 | `BuzzerArbiter`, `useBuzzers` | Party Games network | Input arbitration is platform behavior. Jeopardy owns when its rules arm the buzzer. |
-| `AudioCueEngine`, `EffectPolicyRunner`, `EffectOverlay` | Party Games network | Policy and safe rendering are shared; actual cues and scenic effects are show-owned. |
+| `AudioCueEngine`, `EffectOverlay` | Party Games network | Policy and safe rendering are shared; actual cues and scenic effects are show-owned. |
 | `TitleCard`, `MemberAvatar`, `Scoreboard`, `TimerRing`, `ControlLegend` | Party Games network | Shared semantic primitives with limited scenic variants. |
 | `RevealPanel`, `MediaCluePlayer`, `OptionalRendererBoundary` | Party Games network | Shared containment and truth/fallback behavior; content and show treatment remain local. |
 | `SegmentedSecretText`, `ImageDecoderDisplay` | Performance/secret game family | Their current `platform/ui/` location should not imply use by unrelated shows. Promote more broadly only if another family proves the same semantics. |
