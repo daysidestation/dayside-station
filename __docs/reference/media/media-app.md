@@ -1315,7 +1315,11 @@ only a film's sound. Toggling it logs `picker.speakers-toggled` (debug).
 `canPlayOn()` remains the can-it-play rule for the learned and header
 destinations. A display listed for the house view only (`fleet: true` with no
 `content_control`, e.g. a gym screen whose page has no receiver) is never
-listed at all. A learned screen is not checked for being awake: sending wakes
+listed at all. Each device also tells the household what it takes
+(`capabilities` in the screen list). One that says it shows pages, and says
+nothing of playing, is offered for something to read and never for films or
+music, in every list and by habit. One that has said nothing is still offered.
+A learned screen is not checked for being awake: sending wakes
 it, as a send to the aim always has. The list is ranked — the screen ▶ would
 use first, then the screens this browser uses for that kind of thing, then
 what is on now, then by name — and shows three before **More (k)** (see

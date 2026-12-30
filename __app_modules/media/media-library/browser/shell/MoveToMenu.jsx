@@ -15,7 +15,7 @@ import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
 import { PeekContext } from "../peek/PeekContext.js";
 import { moveScreenPlayback, moveFailureReason } from "../cast/screenMove.js";
-import { canPlayOn } from "../habits/playDestination.js";
+import { canPlayOn, deviceWords } from "../habits/playDestination.js";
 import { rankScreens, SCREEN_TOP_N } from "../fleet/screenRanking.js";
 import { moveMenuEntries } from "../actions/itemMenuTable.js";
 import { itemKind } from "../habits/mediaHabits.js";
@@ -31,16 +31,16 @@ import "./SessionControls.scss";
  * (fleet/screenRanking.js): `preferredIds` first (the screen this browser
  * usually uses), then habit `weights`, then what is on now, then by name.
  */
-export function moveDestinations(devices = [], sourceId, { kind = null, preferredIds = [], weights = null } = {}) {
+export function moveDestinations(devices = [], sourceId, { kind = null, preferredIds = [], weights = null, screens } = {}) {
   return rankScreens(devices.filter((device) => typeof device?.id === 'string'
     && device.id !== sourceId
     && !device.id.startsWith('browser:')
     && (device.content_control || device.fleet === true)
-    && canPlayOn(device, kind)), { preferredIds, weights });
+    && canPlayOn(device, kind, deviceWords(device, screens))), { preferredIds, weights });
 }
 
 export function MoveToMenu({ sourceId, available = true, title = null, captureLocalMoveNavigation }) {
-  const { devices = [], store, identity: fleetIdentity } = useFleetContext();
+  const { devices = [], store, registry, identity: fleetIdentity } = useFleetContext();
   const localController = useContext(LocalSessionContext)?.controller ?? null;
   const identity = useContext(ClientIdentityContext);
   const outcomes = useContext(DispatchContext);
@@ -56,6 +56,7 @@ export function MoveToMenu({ sourceId, available = true, title = null, captureLo
     kind: itemKind(playing),
     preferredIds: usual && usual.source !== 'here' ? usual.targetIds : [],
     weights: screenWeightsFor(playing),
+    screens: registry?.byId,
   });
   // Addendum item 7: the heading and "This device" come from the one menu table.
   const menu = moveMenuEntries(choices.map((device) => ({

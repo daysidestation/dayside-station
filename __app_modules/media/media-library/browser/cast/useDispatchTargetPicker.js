@@ -19,7 +19,7 @@ import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
 import { describeBusy } from "./castCopy.js";
 import mediaLog from "../logging/mediaLog.js";
 import { itemKind } from "../habits/mediaHabits.js";
-import { canPlayOn, isAudioOnlyDevice, readsDocuments } from "../habits/playDestination.js";
+import { canPlayOn, deviceWords, isAudioOnlyDevice, readsDocuments } from "../habits/playDestination.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { executeItemAction } from "../actions/itemAction.js";
 import { collectionItemsOf } from '@shared-contracts/media/item-action.mjs';
@@ -129,7 +129,8 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   // Screens are what can play this and show a picture; sound-only devices
   // (speakers, headphones, the phone app) are their own list, offered after
   // the screens. For a film they are listed but cannot take it.
-  const playable = fleetDevices.filter(device => canPlayOn(device, kind) && !isAudioOnlyDevice(device)
+  const canPlay = (device) => canPlayOn(device, kind, deviceWords(device, fleet.registry?.byId));
+  const playable = fleetDevices.filter(device => canPlay(device) && !isAudioOnlyDevice(device)
     && (kind !== 'document' || readsDocuments(device, fleet.registry?.byId)));
   const soundOnly = kind === 'document' ? [] : fleetDevices.filter(device => isAudioOnlyDevice(device) && !isLocalDevice(device));
   const weights = screenWeightsFor(sourceItem);
@@ -162,7 +163,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   // what already plays here has nothing to do on this device).
   const here = intent === 'destination'
     ? { device: localDevice }
-    : (kind !== 'document' && !source?.brief && !hasMoveSnapshot && (canRunHere || (fleetLocal && fleetDevices.some(device => canPlayOn(device, kind) && isLocalDevice(device)))))
+    : (kind !== 'document' && !source?.brief && !hasMoveSnapshot && (canRunHere || (fleetLocal && fleetDevices.some(device => canPlay(device) && isLocalDevice(device)))))
       ? { device: localDevice }
       : null;
   const [pendingId, setPendingId] = useState(null);
