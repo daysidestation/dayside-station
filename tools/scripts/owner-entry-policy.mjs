@@ -31,6 +31,9 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   // The names of Instruct's private connections, for a root that asks about a learner's lessons without loading Instruct.
   '__app_modules/learning/instruct/browser/visit-screen.mjs': null,
   '__app_modules/learning/instruct/browser/visit-door.mjs': null,
+  '__app_modules/learning/instruct/browser/visit-activities.mjs': null,
+  '__app_modules/media/media-library/browser/visit.mjs': null,
+  '__app_modules/wellness/fitness/browser/visit.mjs': null,
   '__app_modules/learning/instruct/browser/visit-shape.mjs': null,
   '__app_modules/learning/instruct/portable/activity.mjs': 'domain',
   '__app_modules/learning/instruct/server/composition.mjs': 'composition',

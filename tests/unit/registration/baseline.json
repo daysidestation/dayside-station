@@ -1252,7 +1252,6 @@
   "targets": {
     "StationEntry": "/admin",
     "/finance": "/finances",
-    "/admin/(index)": "content/lists/menus",
     "/admin/*": "content/lists/menus",
     "MediaRedirect": "/library?preview=demo",
     "OfficeRedirect": "/screen/office",
