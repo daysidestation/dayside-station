@@ -60,6 +60,14 @@ describe('FleetArcadeGameSessionAnnouncer', () => {
     expect(published[0][1].snapshot.state).toBe('paused');
   });
 
+  it('says nothing of a game it lost sight of: the screen is then not heard from, and not idle', async () => {
+    const a = announcer(), s = playing(10);
+    await a.progress(s, { state: 'playing' });
+    s.end({ endedAt: at(90), reason: 'lost' });
+    await a.ended(s);
+    expect(published.map(([, { snapshot }]) => snapshot.state)).toEqual(['playing']);
+  });
+
   it('validates in every state the fleet will see, not just the first', async () => {
     const a = announcer();
     const s = playing(10);

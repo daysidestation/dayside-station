@@ -16,7 +16,7 @@ import { ArcadeGameSessionState } from "../../domain/value-objects/ArcadeGameSes
  * value, which keeps this use case free of "is it really gone?" heuristics.
  */
 export class RecordArcadeGameObservation {
-  #sessions; #announcer; #newSessionId; #trustedGapMs; #startFor; #onStartFailed; #onClosed; #logger;
+  #sessions; #announcer; #newSessionId; #trustedGapMs; #startFor; #onStartFailed; #onClosed; #onSeen; #logger;
 
   /**
    * @param {Function} [deps.startFor] ({deviceId, surface, contentId, loadId}) -> {startedBy, player} | null:
@@ -25,8 +25,9 @@ export class RecordArcadeGameObservation {
    *   `code` is one of `gameStartFailures.mjs`.
    * @param {Function} [deps.onClosed] ({deviceId, sendId, why}) -> void|Promise: a game that was sent there was
    *   closed. `why` is one of `gameCloseReasons.mjs`.
+   * @param {Function} [deps.onSeen] ({deviceId, contentId, at}) -> void: that screen shows this game, at that time (ms).
    */
-  constructor({ sessions, announcer = null, newSessionId, trustedGapMs, startFor = () => null, onStartFailed = () => {}, onClosed = () => {}, logger = console }) {
+  constructor({ sessions, announcer = null, newSessionId, trustedGapMs, startFor = () => null, onStartFailed = () => {}, onClosed = () => {}, onSeen = () => {}, logger = console }) {
     if (!sessions) throw new Error('RecordArcadeGameObservation requires a sessions repository');
     if (typeof newSessionId !== 'function') throw new Error('RecordArcadeGameObservation requires newSessionId()');
     if (!Number.isFinite(trustedGapMs) || trustedGapMs <= 0) {
@@ -39,6 +40,7 @@ export class RecordArcadeGameObservation {
     this.#startFor = startFor;
     this.#onStartFailed = onStartFailed;
     this.#onClosed = onClosed;
+    this.#onSeen = onSeen;
     this.#logger = logger;
   }
 
@@ -71,6 +73,14 @@ export class RecordArcadeGameObservation {
       (loadId && session.loadId && loadId !== session.loadId)
       || (!loadId && !session.loadId && nowPlayingId && openContentId && nowPlayingId !== openContentId)
     ));
+
+    // Word of an earlier load that is gone, late because the server could not be reached then: it says nothing of
+    // the load that is there now.
+    if (loaded === false && session?.loadedAt && loadedAt && Date.parse(session.loadedAt) !== Date.parse(loadedAt)) {
+      if (closed) await this.#closed({ deviceId, sendId: closed.sendId, why: closed.why });
+      return { ...result, session };
+    }
+    if (loaded === true && nowPlayingId) this.#seen({ deviceId, contentId: nowPlayingId, at: Date.parse(observedAt) });
 
     // Nothing is loaded any more, or a different game is: the old session is
     // over. Content identity changing is a real end plus a real start, so time
@@ -178,6 +188,11 @@ export class RecordArcadeGameObservation {
     this.#logger.warn?.('arcade.game.start_failed', failed);
     try { await this.#onStartFailed(failed); }
     catch (error) { this.#logger.warn?.('arcade.game.start_failed_unheard', { ...failed, error: error.message }); }
+  }
+
+  #seen(shown) {
+    try { this.#onSeen(shown); }
+    catch (error) { this.#logger.warn?.('arcade.game.seen_unheard', { ...shown, error: error.message }); }
   }
 
   async #closed(closed) {

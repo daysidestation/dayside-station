@@ -918,13 +918,14 @@ describe('createEmulatorRouter', () => {
         expect((await put(as({ user: 'child-b' }).app, 'example-quest', 'child-a')).body.code).toBe('save_identity_mismatch');
       });
 
-      it('the library tells each screen what was sent to it, and a signed-in browser what its person sent', async () => {
+      it('the library tells each screen at home what was sent to it, whoever is signed in there', async () => {
         const { as } = house(send(), send({ sendId: 'send-2', screenId: 'browser:one', player: null }));
         const sentTo = async (caller) => (await request(as(caller).app).get('/api/v1/emulator/library')).body.viewer.sent;
         expect(await sentTo({ screen: 'office-tv' })).toEqual({ sendId: 'send-1', system: 'gb', gameId: 'example-quest', player: 'child-a', startedBy: 'adult-a', start: 'resume' });
         expect(await sentTo({ screen: 'den-tv' })).toBeNull();
         expect(await sentTo({ user: 'adult-a', device: 'browser:one' })).toMatchObject({ sendId: 'send-2', player: null });
-        expect(await sentTo({ user: 'adult-b', device: 'browser:one' })).toBeNull();
+        expect(await sentTo({ user: 'adult-b', device: 'browser:one' })).toMatchObject({ sendId: 'send-2' });
+        expect(await sentTo({ user: 'adult-b', device: 'den-tv' })).toBeNull();
       });
     });
 
@@ -956,6 +957,24 @@ describe('createEmulatorRouter', () => {
         expect(await ask({ screen: 'den-tv' })).toBe(false);
         sentGames.close({ sendId: 'send-1', deviceId: 'office-tv', why: 'player' });
         expect(await ask({ screen: 'office-tv' })).toBe(false);
+      });
+
+      it('a late send opens, whoever is signed in on the screen', async () => {
+        const sentGames = createSentGames();
+        sentGames.record(send);
+        const ask = async (fromHome) => (await request(makeApp({ caller: { user: 'child-b', device: 'fleet:office-tv' }, sentGames, fromHome: () => fromHome,
+          startCheck: async () => { throw closed; } }).app).get(url)).body.allowed;
+        expect([await ask(true), await ask(false)]).toEqual([true, false]);
+      });
+
+      it('a reload goes on with what was being played there', async () => {
+        const wasPlaying = vi.fn(async ({ deviceId, contentId }) => deviceId === 'office-tv' && contentId === 'arcade:gb/example-quest');
+        const ask = async (caller, game = 'example-quest') => (await request(makeApp({ caller, wasPlaying, startCheck: async () => { throw closed; } }).app)
+          .get(url.replace('example-quest', game))).body.allowed;
+        expect([await ask({ screen: 'office-tv' }), await ask({ user: 'child-b', device: 'fleet:office-tv' }), await ask({ screen: 'den-tv' }), await ask({ screen: 'office-tv' }, 'other-quest')])
+          .toEqual([true, true, false, false]);
+        await ask({ user: 'child-b', device: 'browser:one' });
+        expect(wasPlaying).toHaveBeenLastCalledWith({ deviceId: 'browser-one', contentId: 'arcade:gb/example-quest' });
       });
 
       it('answers no page the server does not know, and hides a fault', async () => {

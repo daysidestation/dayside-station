@@ -289,6 +289,21 @@ describe('EmulatorGameWidget arcade shell', () => {
   });
 });
 
+describe('EmulatorGameWidget and the play hours', () => {
+  it('an admin\'s finger opens the garage arcade at any hour: the play hours are not asked', async () => {
+    devHost.value = false;
+    identity.registerAdmin.mockResolvedValue({ matched: true, authz: { admin: true } });
+    api.mockImplementation((path) => Promise.resolve(path === 'api/v1/emulator/library' ? libraryWith('none')
+      : path.endsWith('/start') ? { allowed: false, code: 'OUTSIDE_SCHEDULE', opensAgain: 'today at 3:00 PM' } : {}));
+    render(<EmulatorGameWidget fitnessContext={fitnessContext} deviceId="garage-tv" onClose={() => {}} config={{}} onMount={() => {}} />);
+    await waitFor(() => expect(screen.getByLabelText('Example Quest')).toBeTruthy());
+    fireEvent.pointerDown(screen.getByLabelText('Example Quest'));
+    await screen.findByTestId('console');
+    expect(identity.registerAdmin).toHaveBeenCalledWith('emulator');
+    expect(api.mock.calls.some(([path]) => path.endsWith('/start'))).toBe(false);
+  });
+});
+
 describe('EmulatorGameWidget paid play (household market)', () => {
   function marketRoutes({ grant = { ok: true }, usage = { action: 'continue', remainingMs: 600000 } } = {}) {
     const calls = [];

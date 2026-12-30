@@ -28,6 +28,7 @@ import { PLAY_WINDOW_MS } from './EmulatorAccessPolicy.mjs';
  * @property {'resume'|'new'} start  `new` until the player's progress was reset for this send
  * @property {number} sentAt         the send, ms
  * @property {number} at             the send or the last accepted save, ms
+ * @property {number|null} seenAt    when its screen last showed the game, ms, or null while it has not
  * @property {{ at: number, why: string }|null} closed  when the game was closed and why (gameCloseReasons.mjs)
  */
 
@@ -63,13 +64,14 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
   }
   const isGrant = (row) => [row?.sendId, row?.screenId, row?.system, row?.gameId].every(isText)
     && isPerson(row.player) && isPerson(row.startedBy) && saysWhoSent(row) && ['resume', 'new'].includes(row.start)
-    && Number.isFinite(row.sentAt) && Number.isFinite(row.at) && isClose(row.closed);
+    && Number.isFinite(row.sentAt) && Number.isFinite(row.at) && isClose(row.closed)
+    && (row.seenAt == null || Number.isFinite(row.seenAt));
 
   try {
     const rows = store?.read() ?? [];
     if (!Array.isArray(rows)) throw new Error('not a list');
     const good = rows.filter(isGrant);
-    for (const row of good) grants.set(row.sendId, Object.freeze({ ...row, closed: row.closed ?? null }));
+    for (const row of good) grants.set(row.sendId, Object.freeze({ ...row, seenAt: row.seenAt ?? null, closed: row.closed ?? null }));
     if (good.length < rows.length) logger?.warn?.('emulator.sent_games.rows_damaged', { dropped: rows.length - good.length });
   } catch (error) {
     logger?.warn?.('emulator.sent_games.unreadable', { error: error.message });
@@ -87,6 +89,8 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
   }
   const latest = (matches) => [...grants.values()].findLast((grant) => isLive(grant) && matches(grant)) ?? null;
 
+  const isShown = (grant, { deviceId, contentId }) => meterId(grant.screenId) === meterId(deviceId)
+    && playedGameId({ catalogId: grant.catalogId, system: grant.system, id: grant.gameId }) === contentId;
   const latestOpen = (matches) => latest((grant) => !grant.closed && matches(grant));
 
   return {
@@ -102,7 +106,7 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
       grants.delete(sendId);
       grants.set(sendId, Object.freeze({
         sendId, screenId, system, gameId, catalogId, player, startedBy, start: again ? 'resume' : start, sentAt, at: sentAt,
-        closed: before?.closed ?? null,
+        seenAt: before?.seenAt ?? null, closed: before?.closed ?? null,
       }));
       persist();
     },
@@ -143,6 +147,26 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
       }
       return true;
     },
+    /**
+     * A screen says which game it shows. A sent game that was there, with another one in its place, is over: the page
+     * that showed it is gone, and its own report of that may never have arrived. A send whose game has not been there
+     * yet waits for its page.
+     * @param {{ deviceId: string, contentId: string, at: number }} shown
+     */
+    seen({ deviceId, contentId, at }) {
+      let changed = false;
+      for (const grant of [...grants.values()]) {
+        if (grant.closed || meterId(grant.screenId) !== meterId(deviceId) || !(at > (grant.seenAt ?? -Infinity))) continue;
+        if (isShown(grant, { deviceId, contentId })) {
+          changed ||= grant.seenAt === null;
+          grants.set(grant.sendId, Object.freeze({ ...grant, seenAt: at }));
+        } else if (grant.seenAt !== null) {
+          changed = true;
+          grants.set(grant.sendId, Object.freeze({ ...grant, closed: Object.freeze({ at: now(), why: 'screen' }) }));
+        }
+      }
+      if (changed) persist();
+    },
     /** What is on record of one send, also once it is closed. @returns {SentGame|null} */
     read: (sendId) => grants.get(sendId) ?? null,
     /** The latest game sent to a screen that was not closed, whichever was saved last. @returns {SentGame|null} */
@@ -160,8 +184,7 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
      * @returns {{startedBy: string|null, player: string|null}|null}  null when nobody sent it there, or it was closed since
      */
     sendFor({ deviceId, contentId }) {
-      const grant = latestOpen((sent) => meterId(sent.screenId) === meterId(deviceId)
-        && playedGameId({ catalogId: sent.catalogId, system: sent.system, id: sent.gameId }) === contentId);
+      const grant = latestOpen((sent) => isShown(sent, { deviceId, contentId }));
       return grant && { startedBy: grant.startedBy, player: grant.player };
     },
   };

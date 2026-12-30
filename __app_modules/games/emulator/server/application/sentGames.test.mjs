@@ -247,6 +247,26 @@ describe('createSentGames', () => {
       }
     });
 
+    it('is closed when its screen shows another game after it, and only then', () => {
+      const { open, sent } = setup();
+      const seen = (contentId, at) => sent.seen({ deviceId: 'office-tv', contentId, at });
+      sent.record(grant());
+      // The game that was on the screen goes on until the page of the new one is up.
+      seen('arcade:gb/other-game', START + 1);
+      expect(sent.newest('office-tv')).toMatchObject({ sendId: 'send-1' });
+      seen(played.contentId, START + 2000);
+      seen(played.contentId, START + 9000);
+      // A beat of the other game that was slow to arrive.
+      seen('arcade:gb/other-game', START + 1500);
+      sent.seen({ deviceId: 'den-tv', contentId: 'arcade:gb/other-game', at: START + 9500 });
+      expect(sent.newest('office-tv')).toMatchObject({ sendId: 'send-1' });
+      // It is remembered across a restart that the game was there.
+      const later = open();
+      later.seen({ deviceId: 'office-tv', contentId: 'arcade:gb/other-game', at: START + 10_000 });
+      expect(later.read('send-1').closed).toMatchObject({ why: 'screen' });
+      expect(later.newest('office-tv')).toBeNull();
+    });
+
     it('knows no other reason, and no send that is not on record', () => {
       const { sent } = setup();
       sent.record(grant());

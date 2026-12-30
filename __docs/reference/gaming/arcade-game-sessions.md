@@ -60,7 +60,9 @@ A page that closes a game which was sent to it says so in its last report, with
 (stopped from another device), `time-up`, and `screen` (Back, or something else opened in
 its place; the screen cannot tell who asked). The session ends first, and then the send
 ([Closing ends the send](./emulator-progress.md#closing-ends-the-send)). A page that is
-reloaded, or a save loaded in the middle of play, sends no `closed`.
+reloaded, or a save loaded in the middle of play, sends no `closed`. Such a report is
+repeated until it is heard, so it can come after another load has begun there (`loadedAt`
+tells them apart): it then ends the send, and leaves the session of the newer load alone.
 
 ## What is published
 
@@ -165,7 +167,10 @@ An open session also has its own house-wide liveness owner. If any surface stops
 reporting beyond the configured tolerance (60 seconds at the normal ten-second
 poll), the durable record is settled as `lost` with only witnessed time and the
 normal `arcade.session.ended` event is emitted. This covers browser tabs and other
-push reporters as well as configured console pollers. At startup, reconciliation
+push reporters as well as configured console pollers. `lost` is no word that the game is
+over, so the fleet is not told `idle`: the device state goes "Out of date" and then offline,
+as for any screen that is not heard from, until the game or the page's own idle beat is
+heard again. At startup, reconciliation
 discovers every persisted device id, so a browser-only session cannot survive a
 backend restart indefinitely merely because it is absent from the ADB polling
 configuration. Override the tolerance with
@@ -376,12 +381,19 @@ launch gate is for consoles.
 | Anyone at a TV, a panel or another shared screen, also when a parent is signed in there or unlocked it with a finger | Refused |
 | A parent, signed in on their own phone or computer | Allowed |
 | A child, or nobody signed in, on any device | Refused |
-| Any screen, for a game that was [sent to it](./emulator-progress.md#games-sent-to-a-screen) and not closed | Allowed: it was checked when it was sent |
+| Any screen, for a game that was [sent to it](./emulator-progress.md#games-sent-to-a-screen) and not closed, whoever is signed in there | Allowed: it was checked when it was sent |
+| Any screen, for the game it was playing up to five minutes ago | Allowed: a page that was reloaded goes on, and is no new start |
 
-This covers every page that hosts `GamePlayer`: the game app on a screen
-(`/app/game/…`, or opened there by its id), `/games/play/…`, and the arcade in Fitness,
-which asks before it asks for a finger. A game that is running when the hours end goes on;
-its time is the meter's. After a reload it is a new start. Games earned by piano practice do not
+The last row reads the device's last session (`wasPlaying.mjs`): still open, or given up as
+`lost`. One that was closed, changed for another game or ran out of time is over.
+
+This covers every page that hosts `GamePlayer`, the game app on a screen
+(`/app/game/…`, or opened there by its id) and `/games/play/…`, with one exception by name.
+**The garage arcade in Fitness is not asked** (`playHours: 'fitness-arcade'` in its host):
+it checks who is there itself, so an admin's finger opens a game at any hour, on Sundays
+under the [Sunday rule](../fitness/sunday-game-access.md). No other value has this effect,
+and it has none in a host without an admission check. A game that is running when the hours
+end goes on; its time is the meter's. Games earned by piano practice do not
 use this player and are not bound.
 
 The page asks and obeys, as a kiosk does for an intent. The game file itself is not

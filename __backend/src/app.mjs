@@ -2794,6 +2794,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     fromHome, isPairedScreen: admittedStationRequest,
     // Asked for each start, so after `launch` below exists.
     startCheck: (req, start) => launch.startCheck(req, start),
+    wasPlaying: play => arcadeGameSessionTracking.wasPlaying(play),
   });
   v1Routers.emulator = emulatorRuntime.router;
 
@@ -3648,6 +3649,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     isParent: gamePlayers.isParent,
     sendFor: emulatorRuntime.sentGames.sendFor,
     onClosed: emulatorRuntime.sentGames.close,
+    onSeen: emulatorRuntime.sentGames.seen,
     logger: rootLogger.child({ module: 'arcade-game-sessions' }),
   });
   await arcadeGameSessionTracking.start();

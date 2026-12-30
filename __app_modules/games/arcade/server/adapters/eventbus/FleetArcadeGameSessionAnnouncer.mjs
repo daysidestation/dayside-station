@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { IArcadeGameSessionAnnouncer } from "../../application/ports/IArcadeGameSessionAnnouncer.mjs";
+import { ArcadeGameSessionEndReason } from "../../domain/entities/ArcadeGameSession.mjs";
 import { createEmptyQueueSnapshot } from '#shared/contracts/media/shapes.mjs';
 import { staysHere } from '#shared/contracts/device-activity/moving.mjs';
 import { buildDeviceStateBroadcast } from '#shared/contracts/media/envelopes.mjs';
@@ -49,7 +50,10 @@ export class FleetArcadeGameSessionAnnouncer extends IArcadeGameSessionAnnouncer
   }
 
   async ended(session) {
-    this.#publish(session, 'idle');
+    // Nobody has heard from the game, which is no word that it is over: it may still run on a screen that lost its
+    // connection. Then nothing is said here, and the device reads as not heard from (DeviceLivenessService) until
+    // the game, or the page's own idle beat, is heard again.
+    if (session.endReason !== ArcadeGameSessionEndReason.LOST) this.#publish(session, 'idle');
     if (this.#runs.get(session.deviceId)?.sessionId === session.id) this.#clear(session.deviceId);
   }
 
@@ -103,6 +107,8 @@ export class FleetArcadeGameSessionAnnouncer extends IArcadeGameSessionAnnouncer
     const {state, loaded, loadId, cpuDelta, observedAt} = observation;
     const prior = this.#runs.get(deviceId);
     if (loaded === false) {
+      // Late word of an earlier load of the game.
+      if (prior?.observedAt > Date.parse(observedAt)) return;
       if (!prior?.sessionId && prior?.loadId === loadId) this.#clear(deviceId);
       return;
     }

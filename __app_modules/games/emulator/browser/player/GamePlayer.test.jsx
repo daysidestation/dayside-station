@@ -249,6 +249,22 @@ describe('GamePlayer calls through the host', () => {
       expect(screen.queryByRole('status')).toBeNull();
     });
 
+    it('are not asked about by the one arcade that checks who is there itself, and by no other host', async () => {
+      answering(closed);
+      const first = render(<GamePlayer host={makeHost({ playHours: 'fitness-arcade' })} renderShell={shell} />);
+      fireEvent.click(await screen.findByText('Example Quest'));
+      await screen.findByTestId('console');
+      expect(api.mock.calls.some(([path]) => path.endsWith('/start'))).toBe(false);
+      first.unmount();
+      for (const host of [makeHost({ playHours: 'none' }), makeHost({ playHours: 'fitness-arcade', admission: null })]) {
+        const view = render(<GamePlayer host={host} renderShell={shell} />);
+        fireEvent.click(await screen.findByText('Example Quest'));
+        expect(await screen.findByRole('status')).toHaveTextContent('Games are closed now');
+        expect(screen.queryByTestId('console')).toBeNull();
+        view.unmount();
+      }
+    });
+
     it('that cannot be asked about start nothing', async () => {
       answering(() => Promise.reject(new Error('HTTP 502 <html>')));
       render(<GamePlayer host={makeHost()} renderShell={shell} />);

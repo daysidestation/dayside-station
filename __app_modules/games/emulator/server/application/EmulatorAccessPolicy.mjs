@@ -143,14 +143,16 @@ export class EmulatorAccessPolicy {
 
   /**
    * The caller the auth pipeline established. `deviceId` is the device a signed-in person's page says it is on.
-   * The page chooses it, so it only picks among games that person sent; it opens nothing by itself.
-   * `screenCertain`: a screen that is paired, or at home. Any other only claims its name.
+   * `screenCertain`: a screen that is paired, or at home, whoever is signed in on it. Any other only claims its
+   * name: then the id merely picks among the games that person sent themselves.
    */
   callerOf(req) {
     const userId = typeof req?.user?.sub === 'string' && req.user.sub ? req.user.sub : null;
     const screenId = !userId && typeof req?.screen?.id === 'string' && req.screen.id ? req.screen.id : null;
-    const deviceId = userId && req.deviceIdSource === 'header' ? req.deviceId.replace(/^fleet:/, '') : null;
-    const screenCertain = Boolean(screenId) && (this.#isPairedScreen(req) || this.#fromHome(req));
+    const paired = this.#isPairedScreen(req) ? req.screen?.id ?? null : null;
+    const named = req?.deviceIdSource === 'header' ? req.deviceId.replace(/^fleet:/, '') : null;
+    const deviceId = userId ? paired ?? named : null;
+    const screenCertain = Boolean(screenId ?? deviceId) && (Boolean(paired) || this.#fromHome(req));
     return { userId, screenId, deviceId, screenCertain };
   }
 
@@ -181,11 +183,14 @@ export class EmulatorAccessPolicy {
     const asked = norm(requested);
     if (caller?.userId) {
       const self = norm(caller.userId);
-      if (asked && asked !== self && !this.#mayStartFor(caller.userId, String(requested).trim())) {
+      const user = asked || self;
+      const grant = this.#grantOf(caller, game, user, sendId);
+      // Somebody else's sign-in on the screen a game was sent to: the send opens the saves, as with nobody signed in.
+      if (user !== self && !(grant && caller.screenCertain) && !this.#mayStartFor(caller.userId, String(requested).trim())) {
+        if (caller.screenCertain && sendId && this.#grantOf(caller, game, user)) return { ok: true, user, grant: null, late: true };
         return { ok: false, status: 403, code: 'save_identity_mismatch' };
       }
-      const user = asked || self;
-      return { ok: true, user, grant: this.#grantOf(caller, game, user, sendId) };
+      return { ok: true, user, grant };
     }
     if (caller?.screenId) {
       if (!asked) return { ok: false, status: 400, code: 'player_required' };
@@ -215,14 +220,15 @@ export class EmulatorAccessPolicy {
 
   /**
    * Who started the play a save comes from, by member id, and on which device. A screen without a grant plays for
-   * the player whose finger it read. A signed-in person's device is the one their page says it is.
+   * the player whose finger it read. A signed-in person's device is the one their page says it is. Under a sent game
+   * it is the sender, whoever is signed in on the screen.
    * `actor` is null when a late save's own send has ended: nobody knows.
    * @param {{ caller: object, user: string, grant: object|null, late?: boolean }} who
    * @returns {{ actor: string|null, deviceId: string|null }}
    */
   playedBy({ caller, user, grant, late = false }) {
-    const screenActor = late ? null : (grant ? grant.startedBy : user);
-    return { actor: caller.userId ?? screenActor, deviceId: caller.screenId ?? caller.deviceId };
+    const actor = grant ? grant.startedBy : caller.userId ?? user;
+    return { actor: late ? null : actor, deviceId: caller.screenId ?? caller.deviceId };
   }
 
   /** What the library tells the page about itself. `sent` is the game last sent to this screen. */
@@ -249,7 +255,8 @@ export class EmulatorAccessPolicy {
 /** A sent game is for its screen, once that is certain, or for the signed-in person who sent it, wherever they are. */
 function mayUse(caller, grant) {
   if (!grant) return false;
-  if (caller.screenId) return caller.screenCertain;
+  if (caller.screenCertain) return true;
+  if (caller.screenId) return false;
   return Boolean(grant.startedBy) && norm(grant.startedBy) === norm(caller.userId);
 }
 

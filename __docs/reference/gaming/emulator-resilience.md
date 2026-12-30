@@ -41,6 +41,7 @@ A web game page has three layers:
 | `identity.verify(label)`, `cancel()` | never matches, no-op | `useIdentity` `registerIdentify`, `clearUnlock` |
 | `identity.resolvePerson(id, { viewer })` | the name in the library's `viewer.names`, else the id; photo by id | the fitness roster's display name |
 | `admission.admit(game)` | none: no gate, logged as `admin-gate-skipped` `host-grants-none` | `registerAdmin('emulator')` |
+| `playHours` | `null`: the server is asked whether a game may start now | `'fitness-arcade'`: not asked, the finger decides ([why](./arcade-game-sessions.md#a-game-opened-by-hand-in-a-browser)). Counts only with an `admission` |
 | `createGate(game, { userId, subscribeBudget })` | `serverMeteredGate` on this device's arcade budget (open until a budget arrives; open with no meter) | `buildFitnessGameGate` (coin economy when `config.economy.enabled`) |
 | `useBluetooth`, `btInventory` | none | Bluetooth screen context, `fitnessContext.btInventory` |
 | `overlayData` | none | none |
@@ -161,6 +162,11 @@ never shows the arcade grid.
   screen is then refused. Exit game in the menu takes the same road.
   Closing ends the send ([emulator-progress.md](./emulator-progress.md#closing-ends-the-send));
   the page says why through the host's `closing()`.
+- **Reloads.** A reload that the app itself starts (`reloadPage` in
+  `frontend/src/lib/reloadGuard.js`: a new build, a missing chunk, the `reload` command, Home's
+  last resort, a socket that stays down) waits up to 5 seconds for the running game to save. A
+  reload from outside, by the browser or a kiosk's watchdog, cannot wait: up to 15 seconds of
+  play can be lost. Either way the same game opens again, also outside the play hours.
 - **Time up.** When the play budget is spent the game saves and the app closes by itself.
   If the save is refused, the game stays, stopped, with its message.
 - **Keys.** Escape on a keyboard opens and closes the game menu. Back on a remote

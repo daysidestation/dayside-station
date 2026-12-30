@@ -4,6 +4,7 @@ import { resolveBriefMode } from '@shared-contracts/media/playerFeatures.mjs';
 import { deliverPress } from '../input/deliverPress.js';
 import { pickMoveParams } from '@shared-contracts/media/move.mjs';
 import { reportActivity } from '../../../../frontend/src/lib/kioskBridge.js';
+import { reloadPage } from '../../../../frontend/src/lib/reloadGuard.js';
 import { useDeviceCommandReceiver } from './DeviceCommandReceiver.jsx';
 import { runActivityControl } from '../activity.mjs';
 import { screenHandlerTable } from './screenCapabilities.js';
@@ -329,7 +330,7 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
       }
       if (action === 'reload') {
         ctx?.ack?.({ ok: true });
-        setTimeout(() => window.location.reload(), SYSTEM_RELOAD_DELAY_MS);
+        setTimeout(() => { void reloadPage(); }, SYSTEM_RELOAD_DELAY_MS);
         return undefined;
       }
       if (action === 'reset') {

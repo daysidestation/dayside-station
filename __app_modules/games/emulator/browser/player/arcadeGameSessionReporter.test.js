@@ -56,6 +56,46 @@ describe('arcadeGameSessionReporter', () => {
     expect(posted.at(-1).observation.failure).toBeUndefined();
   });
 
+  describe('a close that the server did not hear', () => {
+    const closed = { sendId: 'send-1', why: 'player' };
+    const closes = () => posted.filter((body) => body.observation.closed);
+    const waits = [];
+    const failing = (errors) => {
+      waits.length = 0;
+      const reporter = build({
+        post: async (body) => { posted.push(body); const error = body.observation.closed && errors.shift(); if (error) throw error; },
+        wait: (fn, ms) => { waits.push({ fn, ms }); },
+      });
+      reporter.started({ content: CONTENT, loadId: 'l1' });
+      reporter.ended(closed);
+    };
+    const settle = async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); };
+    const status = (code) => Object.assign(new Error('HTTP ' + code), { status: code });
+
+    it('is said again, as it was, until it is heard', async () => {
+      failing([new Error('Failed to fetch'), status(502)]);
+      await settle(); waits.at(-1).fn();
+      await settle(); waits.at(-1).fn();
+      await settle();
+      expect(waits).toHaveLength(2);
+      expect(closes()).toHaveLength(3);
+      expect(closes()[2]).toEqual(closes()[0]);
+    });
+
+    it('is not said again when the server refused it', async () => {
+      failing([status(400)]);
+      await settle();
+      expect(waits).toHaveLength(0);
+    });
+
+    it('is given up after two hours, when the send has ended by itself', async () => {
+      failing(Array.from({ length: 2000 }, () => new Error('Failed to fetch')));
+      for (let i = 0; i < 1000; i += 1) { await settle(); if (waits.length > i) waits[i].fn(); }
+      await settle();
+      expect(waits.length * 10_000).toBe(2 * 60 * 60 * 1000);
+    });
+  });
+
   it('beats again for the card that waits after "Try again"', () => {
     const reporter = build();
     reporter.started({ content: CONTENT, loadId: 'l1', state: 'paused' });

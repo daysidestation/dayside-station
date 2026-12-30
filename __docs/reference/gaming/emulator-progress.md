@@ -140,8 +140,14 @@ until the grant would have ended. From then on the send is not in `viewer.sent`,
 nothing and opens no saves. One thing is still taken: a save that names it, so the last
 save arrives however late it was sent within that time. The first report counts.
 
-A reload keeps the send, and so does a page that crashed: the play goes on where it was. If the last
-report never reaches the server, the send ends by its age, as above.
+A last report that is not heard is said again every 10 seconds, for up to two hours, while the page is
+open. A refusal (4xx) ends that. The server also closes a send by itself, as `screen`, when its screen had
+shown the game and now reports another one (`sentGames.seen`). A send whose game has not been on the screen
+yet is left alone.
+
+A reload keeps the send, and so does a page that crashed: the play goes on where it was. A page that
+dies before its last report, on a screen that then opens no other game, leaves the send to end by its age,
+as above.
 
 `GET /library` answers `viewer.sent`: the game last sent to the asking screen and not closed
 (`sendId`, `system`, `gameId`, `player`, `startedBy`, `start`), or null. `start` is
@@ -168,8 +174,11 @@ Which screen is asking:
 - Without it, the header names a declared screen. The check behind that
   (`req.isLocal`) sees only the last hop, so a visitor whom the reverse proxy
   passed on also counts as local and can name any screen.
-- A signed-in browser is matched by the device id it sends and by `startedBy`. The
-  id only picks among games that person sent; the saves still follow the first row.
+- A signed-in page names its device in the same header. At home, or on a paired screen, it
+  is that screen, **whoever is signed in on it**: the send was checked when it was sent, so
+  it opens the game and the named player's saves there, and the play is the sender's.
+- A signed-in page anywhere else is matched by the device id it sends and by `startedBy`.
+  The id only picks among games that person sent.
 
 So a screen known only by its header must also be at home (`arrivesFromHome`,
 `homeArrival.mjs`). Otherwise its `viewer.sent` is null and the grant opens no
@@ -180,8 +189,8 @@ name or address that stays in the house. Any device in the house can still name 
 screen.
 
 A signed-in person and a paired screen may use their grants from anywhere, because
-the server knows who they are: a person sees only their own sends, and the cookie
-proves the screen. The fingerprint rule does not check for home.
+the server knows who they are: away from home a person sees only their own sends, and the
+cookie proves the screen. The fingerprint rule does not check for home.
 
 Players are named by member id (`personId`), which in lower case is also the save
 folder's name. Where a member's storage key differs from their member id, scoped

@@ -83,9 +83,11 @@ export function emulatorLibraryLinks({ configService, logger }) {
  * @param {(req: object) => boolean} deps.isPairedScreen  whether the screen's own cookie proved which it is.
  * @param {(req: object, start: {contentId: string}) => Promise<void>} deps.startCheck  may this page open this game
  *                                      by hand now? Rejects with the refusal (LaunchService).
+ * @param {(play: {deviceId: string, contentId: string}) => Promise<boolean>} deps.wasPlaying  was this game being
+ *                                      played on that screen a moment ago (the arcade meter's record)?
  * @returns {{ router: import('express').Router, sentGames: ReturnType<typeof createSentGames> }}
  */
-export function createEmulatorRuntime({configService,rootLogger,eventBus,haGateway = null,lightingHold = null,ticketSecret = null,mayStartFor,startableBy,personName,deviceName,fromHome,isPairedScreen,startCheck}) {
+export function createEmulatorRuntime({configService,rootLogger,eventBus,haGateway = null,lightingHold = null,ticketSecret = null,mayStartFor,startableBy,personName,deviceName,fromHome,isPairedScreen,startCheck,wasPlaying}) {
     const emulationDir = path.join(configService.getMediaDir(), 'emulation');
     const engineDir = path.join(emulationDir, '_engine');
     const emuLogger = rootLogger.child({ module: 'emulator-api' });
@@ -167,6 +169,7 @@ export function createEmulatorRuntime({configService,rootLogger,eventBus,haGatew
     const router = createEmulatorRouter({
       access,
       startCheck,
+      wasPlaying,
       romTickets,
       effectService,
       logger: emuLogger,

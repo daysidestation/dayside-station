@@ -49,6 +49,9 @@
  *   admission.admit(game, { settings }) may resolve { matched, perLaunch, notice }:
  *                  perLaunch = admit every launch (never unlock the arcade);
  *                  notice = what to tell the player when refused
+ *   playHours      'fitness-arcade' = the server is not asked whether the game may start now: the garage arcade has its
+ *                  own check of who is there, an admin's finger, and its own Sunday rule
+ *                  (fitness/sunday-game-access.md). Counts only with an `admission`. Any other value is asked about.
  *   onStartRefused ({ title, detail }) -> void: the server does not let this page start the game now (play hours);
  *                  null = GamePlayer shows the words itself for a few seconds
  *   onPlayState    (state: 'playing'|'paused') -> void, on every console change
@@ -68,6 +71,8 @@ import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import { createOpenGate } from "../adapters/GovernanceGate.js";
 import { createServerMeteredGate } from "./serverMeteredGate.js";
 
+/** The one host that is not bound by the play hours (`playHours`). */
+export const FITNESS_ARCADE = 'fitness-arcade';
 export const DEFAULT_SURFACE = 'browser-emulator';
 export const STANDALONE_LOG_NAMESPACE = 'game-player';
 
@@ -170,6 +175,7 @@ export function standaloneGameHost(overrides = {}) {
     unsavable: o.unsavable ?? null,
     renderPrompt: o.renderPrompt ?? null,
     chrome: { ...defaultChrome(), ...(o.chrome || {}) },
+    playHours: o.playHours === FITNESS_ARCADE && o.admission ? FITNESS_ARCADE : null,
     onStartRefused: o.onStartRefused ?? null,
     onPlayState: o.onPlayState ?? null,
     onLaunchEnded: o.onLaunchEnded ?? null,

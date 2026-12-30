@@ -46,6 +46,7 @@ import { YamlArcadeGameSessionIntentDatastore } from "../adapters/persistence/Ya
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
 import { LaunchedGames } from "../application/services/LaunchedGames.mjs";
 import { RecordArcadeGameObservation } from "../application/usecases/RecordArcadeGameObservation.mjs";
+import { createWasPlaying } from "../application/usecases/wasPlaying.mjs";
 import { ReconcileOpenArcadeGameSessions } from "../application/usecases/ReconcileOpenArcadeGameSessions.mjs";
 import { ReconcileArcadeGameSessions } from "../application/usecases/ReconcileArcadeGameSessions.mjs";
 import { ArcadeGameObservationWatchdog } from "../application/runtime/ArcadeGameObservationWatchdog.mjs";
@@ -133,6 +134,7 @@ export function buildBezelTable(gamesConfig = null, logger = console) {
  * @param {Function} [config.sendFor]    ({deviceId, contentId}) => {startedBy, player} | null: who sent this game there.
  * @param {Function} [config.onStartFailed] ({deviceId, contentId, code}) => void: a game did not start on that device.
  * @param {Function} [config.onClosed]   ({deviceId, sendId, why}) => void: a game that was sent there was closed.
+ * @param {Function} [config.onSeen]     ({deviceId, contentId, at}) => void: that screen shows this game.
  * @param {Function} [config.createAdbAdapter] `(target, deps) => adbAdapter`; defaults to AdbAdapter.
  * @returns {{ trackers: ArcadeGameSessionTracker[], sessions, intents, start(): Promise<void>, stop(): void,
  *   deviceReconciliation: Promise<void> }}
@@ -152,7 +154,7 @@ export function createArcadeGameSessionTracking(config) {
     devicesConfig, gamesConfig, gamesCatalog = null, arcadeOverlayConfig = null, configService, eventBus, httpClient,
     daysideHost = null, overlayPath = '/arcade-film.html',
     grants = null, haGateway = null, sendPush = null, profileFor = null, assertionsFor = null,
-    timezoneFor = null, isParent = null, sendFor = () => null, onStartFailed = () => {}, onClosed = () => {},
+    timezoneFor = null, isParent = null, sendFor = () => null, onStartFailed = () => {}, onClosed = () => {}, onSeen = () => {},
     intervalMs = DEFAULT_INTERVAL_MS,
     scheduler = new NodeApplicationScheduler(),
     now = () => new Date().toISOString(),
@@ -358,6 +360,7 @@ export function createArcadeGameSessionTracking(config) {
     startFor: ({ surface, ...asked }) => (surface === CONSOLE_SURFACE ? launched.find(asked) : sendFor(asked)),
     onStartFailed,
     onClosed,
+    onSeen,
     logger,
   });
 
@@ -496,6 +499,7 @@ export function createArcadeGameSessionTracking(config) {
     trackers,
     sessions,
     checkEligibility,
+    wasPlaying: createWasPlaying({ sessions, now: () => Date.parse(now()) }),
     /**
      * Overlay geometry per emulated system, already validated.
      *

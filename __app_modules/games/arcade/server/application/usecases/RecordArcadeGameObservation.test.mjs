@@ -101,6 +101,25 @@ describe('RecordArcadeGameObservation — a sent game that was closed', () => {
     expect(logger.warn).toHaveBeenCalledWith('arcade.game.close_unheard', expect.objectContaining({ error: 'nobody there' }));
   });
 
+  it('that is heard of late, after another load began there, does not end that one', async () => {
+    const onClosed = vi.fn(), useCase = closing(onClosed);
+    // A page counts its launches from one again, so only the time tells two loads of a game apart.
+    await useCase.execute(report('playing', { loadedAt: at(-60) }));
+    await useCase.execute(report('playing', { loadedAt: at(20), observedAt: at(21), loadId: 'l2' }));
+    const late = await useCase.execute(report('paused', { loaded: false, loadedAt: at(-60), observedAt: at(5), closed }));
+    expect(late.ended).toBeNull();
+    expect(await sessions.findOpenForDevice('office-tv')).not.toBeNull();
+    expect(onClosed).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells which game a screen shows, each time it says so', async () => {
+    const onSeen = vi.fn(() => { throw new Error('nobody there'); });
+    const useCase = new RecordArcadeGameObservation({ sessions, announcer, newSessionId: () => `ps_${++n}`, trustedGapMs: 25_000, onSeen, logger: { warn: vi.fn(), info: vi.fn() } });
+    await useCase.execute(report('paused'));
+    await useCase.execute(report('paused', { loaded: false }));
+    expect(onSeen.mock.calls).toEqual([[{ deviceId: 'office-tv', contentId: GAME_A.contentId, at: Date.parse(at(0)) }]]);
+  });
+
   it('is not made of a game that ended without a word, as at a reload', async () => {
     const onClosed = vi.fn();
     await closing(onClosed).execute(report('paused', { loaded: false }));

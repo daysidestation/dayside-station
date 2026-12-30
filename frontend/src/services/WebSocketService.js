@@ -17,6 +17,7 @@
  * // Cleanup on unmount
  * useEffect(() => unsubscribe, []);
  */
+import { reloadPage } from '../lib/reloadGuard.js';
 import { createClipQueueWire } from '@shared-contracts/media/clipQueueWire.mjs';
 import getLogger from '../lib/logging/Logger.js';
 import { subscribeToken } from '../lib/auth.js';
@@ -325,7 +326,7 @@ class WebSocketService {
     this.logger.warn('websocket.auto-reload-scheduled', { delayMs: AUTO_RELOAD_DELAY });
     this._autoReloadTimeout = setTimeout(() => {
       this.logger.error('websocket.auto-reload', { delayMs: AUTO_RELOAD_DELAY });
-      window.location.reload();
+      void reloadPage();
     }, AUTO_RELOAD_DELAY);
   }
 

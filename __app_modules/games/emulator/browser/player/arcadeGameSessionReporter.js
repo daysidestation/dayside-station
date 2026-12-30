@@ -12,11 +12,16 @@
  * session is still deliberately open rather than abandoned by a crashed tab.
  *
  * Reporting is fire-and-forget. A meter that cannot be reached must never
- * interrupt a child's game, so every failure is swallowed after one log.
+ * interrupt a child's game, so every failure is swallowed after one log. Only
+ * the close of a sent game is said again until it is heard: until then anybody
+ * could open the game again on the sender's time.
  */
 
 const DEFAULT_HEARTBEAT_MS = 10_000;
 const SURFACE = 'browser-emulator';
+/** A close that was not heard is said again this often, for as long as the send could last (`PLAY_WINDOW_MS`). */
+const CLOSE_RETRY_MS = 10_000;
+const CLOSE_TRIES = (2 * 60 * 60 * 1000) / CLOSE_RETRY_MS;
 
 export function createArcadeGameSessionReporter({
   deviceId,
@@ -24,6 +29,7 @@ export function createArcadeGameSessionReporter({
   heartbeatMs = DEFAULT_HEARTBEAT_MS,
   setTimer = setInterval,
   clearTimer = clearInterval,
+  wait = setTimeout,
   getControllers = () => null,
   logger = null,
 }) {
@@ -43,6 +49,16 @@ export function createArcadeGameSessionReporter({
     }
   };
 
+  let closeTries = 0;
+  const notHeard = (body, error) => {
+    failed(error);
+    // A refusal is an answer. Too busy, or a sign-in that is being renewed, is not one.
+    const refused = error?.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status);
+    if (!body.observation.closed || refused || closeTries >= CLOSE_TRIES) return;
+    closeTries += 1;
+    wait(() => { queue.push(body); dispatchNext(); }, CLOSE_RETRY_MS);
+  };
+
   // Preserve lifecycle order across the network. Without this, a slow playing
   // request can arrive after unload and reopen a ghost session on the server.
   const dispatchNext = () => {
@@ -53,14 +69,14 @@ export function createArcadeGameSessionReporter({
       if (result && typeof result.then === 'function') {
         inFlight = true;
         Promise.resolve(result)
-          .then(() => { failureReported = false; }, failed)
+          .then(() => { failureReported = false; }, (error) => notHeard(body, error))
           .finally(() => { inFlight = false; dispatchNext(); });
       } else {
         failureReported = false;
         dispatchNext();
       }
     } catch (error) {
-      failed(error);
+      notHeard(body, error);
       dispatchNext();
     }
   };

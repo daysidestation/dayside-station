@@ -85,12 +85,13 @@ describe('EmulatorAccessPolicy and a game sent to a screen', () => {
     expect(access.saveUser(outside, 'child-a', game)).toMatchObject({ ok: false, code: 'identity_not_verified' });
   });
 
-  it('a screen is certain when it is paired or the request comes from home; a person is never a screen', () => {
+  it('a screen is certain when it is paired or the request comes from home, whoever is signed in on it', () => {
     const certain = (paired, home, req = { screen: { id: 'office-tv' } }) => new EmulatorAccessPolicy({
       verification: createPlayerVerification(), isPairedScreen: () => paired, fromHome: () => home,
     }).callerOf(req).screenCertain;
     expect([certain(true, false), certain(false, true), certain(false, false)]).toEqual([true, true, false]);
-    expect(certain(true, true, { user: { sub: 'adult-a' }, screen: { id: 'office-tv' } })).toBe(false);
+    const signedIn = { user: { sub: 'adult-b' }, deviceId: 'fleet:office-tv', deviceIdSource: 'header' };
+    expect([certain(false, true, signedIn), certain(false, false, signedIn), certain(false, true, { user: { sub: 'adult-b' } })]).toEqual([true, false, false]);
   });
 
   it('refuses another game, player or screen, an old grant and a game sent for nobody', () => {
@@ -197,6 +198,21 @@ describe('EmulatorAccessPolicy and a game sent to a screen', () => {
     expect(access.viewer({ ...office, screenId: 'den-tv' }).sent).toMatchObject({ sendId: 'send-2', player: null });
     expect(access.viewer({ ...office, screenId: 'garage-tv' }).sent).toBeNull();
     expect(access.viewer({ userId: null, screenId: null }).sent).toBeNull();
+  });
+
+  it('a game sent to a screen is the screen\'s, whoever is signed in on it', () => {
+    const { access, clock, sentGames } = setup(send);
+    const other = { userId: 'child-b', screenId: null, deviceId: 'office-tv', screenCertain: true };
+    expect(access.viewer(other)).toMatchObject({ userId: 'child-b', sent: { sendId: 'send-1', player: 'child-a' } });
+    const save = access.saveUser(other, 'child-a', game, { sendId: 'send-1' });
+    expect(save).toMatchObject({ ok: true, user: 'child-a', grant: { sendId: 'send-1' } });
+    // The sender started it, not the person whose sign-in the screen happens to hold.
+    expect(access.playedBy({ caller: other, ...save })).toEqual({ actor: 'adult-a', deviceId: 'office-tv' });
+    expect(access.saveUser(other, 'child-a', { ...game, gameId: 'other-game' })).toMatchObject({ ok: false, code: 'save_identity_mismatch' });
+    expect(access.viewer({ ...other, screenCertain: false }).sent).toBeNull();
+    clock.now += PLAY_WINDOW_MS + 1;
+    sentGames.record({ ...send, sendId: 'send-2' });
+    expect(access.playedBy({ caller: other, ...access.saveUser(other, 'child-a', game, { sendId: 'send-1' }) }).actor).toBeNull();
   });
 
   it('a signed-in browser sees what its own person sent to it, by the device id it sends', () => {

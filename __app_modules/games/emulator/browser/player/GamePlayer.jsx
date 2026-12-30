@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { DaysideAPI, DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import { isLocalDevHost } from '@/lib/kioskEnv.js';
+import { onAppReload } from "../../../../../frontend/src/lib/reloadGuard.js";
 import { playedGameId } from '@shared-contracts/media/itemFormat.mjs';
 import { wsService } from "../../../../../frontend/src/services/WebSocketService.js";
 import { EmulatorConsole } from "../EmulatorConsole.jsx";
@@ -16,7 +17,7 @@ import { loadEmulatorShaders } from "../shaders/emulatorShaders.js";
 import { createArcadeGameSessionReporter } from "./arcadeGameSessionReporter.js";
 import { formatClock, useArcadeGameBudget } from "./useArcadeGameBudget.js";
 import { findDirectLaunchGame } from "./directLaunch.js";
-import { resolveGameHost } from "./gameHost.js";
+import { FITNESS_ARCADE, resolveGameHost } from "./gameHost.js";
 import { startRefusal } from "./startCheck.js";
 import { createEmulatorFetch, requestDeviceHeaders } from "./emulatorFetch.js";
 
@@ -58,7 +59,7 @@ function HostedConsole({ useBluetooth, ...props }) {
  */
 export default function GamePlayer({ host: hostProp, directLaunch = null, onMount, registerCloseGuard, placeholder: Placeholder = null, renderShell = null }) {
   const host = useMemo(() => resolveGameHost(hostProp), [hostProp]);
-  const { logger, logNamespace: ns, identity, admission, createGate, useBluetooth, chrome } = host;
+  const { logger, logNamespace: ns, identity, admission, createGate, useBluetooth, chrome, playHours } = host;
   // The host's optional session hooks (paid play): read through a ref so a
   // host rebuilt on every render does not re-run effects.
   const hostRef = useRef(host);
@@ -90,6 +91,8 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
     gameExitGuardRef.current = guard; registerCloseGuard?.(guard);
   }, [registerCloseGuard]);
   useEffect(() => () => { launchRef.current = null; identityRequestRef.current++; saversRequestRef.current++; registerCloseGuard?.(null); }, [registerCloseGuard]);
+  // A reload that the app itself starts waits for the running game's save.
+  useEffect(() => onAppReload(() => gameExitGuardRef.current?.()), []);
   // null = this launch's save list has not arrived yet (PlayerPanel holds the
   // row's place). The ref lets a scan that started before it arrived check
   // the list as it stands when the scan ends.
@@ -439,7 +442,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
     }
     // The play hours come first: nobody is asked for a finger, or to pay, for a game that may not start.
     const asked = ++identityRequestRef.current;
-    const refusal = await startRefusal(game, apiOptions);
+    const refusal = playHours === FITNESS_ARCADE ? null : await startRefusal(game, apiOptions);
     if (asked !== identityRequestRef.current) return;
     if (refusal) {
       logger.info(`${ns}.launch-refused`, { game: game.id, reason: 'play-hours', detail: refusal.detail });
@@ -479,7 +482,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
         if (verdict?.notice) setNotice(verdict.notice);
       }
     });
-  }, [viewer, arcadeUnlocked, admission, adminGate, launchFresh, logger, ns, settings, apiOptions]);
+  }, [viewer, arcadeUnlocked, admission, adminGate, launchFresh, logger, ns, settings, apiOptions, playHours]);
 
   // Deep link (Fitness: /fitness/games/:system/:game; /games/play/...). It
   // selects the game once, exactly as a tap on its cover would: through the

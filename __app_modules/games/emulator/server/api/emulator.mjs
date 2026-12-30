@@ -83,6 +83,8 @@ function sendBinary(res, resource, { range, cache = true } = {}) {
  * @param {object} [deps.startablePlayers] ListStartablePlayers: whose saved games a signed-in person may start.
  * @param {(req: object, start: {contentId: string}) => Promise<void>} [deps.startCheck] May this page open this game
  *   by hand now? Rejects with { status: 403, code, details } (LaunchService). Absent: always.
+ * @param {(play: {deviceId: string, contentId: string}) => Promise<boolean>} [deps.wasPlaying] Was this game being
+ *   played on that screen a moment ago, and not ended? `deviceId` is the id the page meters with.
  * @param {(memberId: string) => string|null} [deps.personName] The name people see for a member.
  * @param {function} [deps.publishBtPair]  ({ requestId, durationMs }) => void — broadcasts the bt.pair.request bus topic the garage bridge listens for. Default: warn no-op.
  * @param {function} [deps.makeRequestId]  () => string — injectable for deterministic tests. Default: incrementing counter.
@@ -97,6 +99,7 @@ export function createEmulatorRouter({
   checkpointService,
   startablePlayers = null,
   startCheck = async () => {},
+  wasPlaying = async () => false,
   personName = (id) => id,
   effectService = null,
   publishBtPair = () => { logger.warn('emulator.bt_pair.no_publisher', {}); },
@@ -586,7 +589,15 @@ export function createEmulatorRouter({
   });
 
   // ---- GET /games/:system/:gameId/start ------------------------------------
-  // May this page start this game now? A game that was sent here was checked when it was sent.
+  // May this page start this game now? A game that was sent here was checked when it was sent, and a page that was
+  // reloaded goes on with the play it was in: neither is a new start.
+  async function goesOn({ screenId, deviceId }, system, gameId) {
+    const id = screenId ?? deviceId;
+    if (!id) return false;
+    const { games } = emulatorLibrary.getLibrary();
+    const catalogId = games.find((game) => game.system === system && game.id === gameId)?.catalogId ?? null;
+    return wasPlaying({ deviceId: id.replace(/[^A-Za-z0-9_-]/g, '-'), contentId: playedGameId({ catalogId, system, id: gameId }) });
+  }
   router.get('/games/:system/:gameId/start', requireAdmitted('start'), async (req, res) => {
     res.set('Cache-Control', 'no-store');
     let system, gameId;
@@ -596,13 +607,20 @@ export function createEmulatorRouter({
     } catch {
       return res.status(400).json({ error: 'bad request' });
     }
-    const { sent } = access.viewer(access.callerOf(req));
+    const caller = access.callerOf(req);
+    const { sent } = access.viewer(caller);
     if (sent?.system === system && sent.gameId === gameId) return res.json({ allowed: true });
     try {
       await startCheck(req, { contentId: playedGameId({ system, id: gameId }) });
       return res.json({ allowed: true });
     } catch (err) {
-      if (err.status === 403 && err.code) return res.json({ allowed: false, code: err.code, opensAgain: err.details?.opensAgain ?? null });
+      if (err.status === 403 && err.code) {
+        const again = await goesOn(caller, system, gameId).catch((error) => {
+          logger.warn('emulator.start.last_play_unreadable', { system, gameId, error: error.message });
+          return false;
+        });
+        return res.json(again ? { allowed: true } : { allowed: false, code: err.code, opensAgain: err.details?.opensAgain ?? null });
+      }
       logger.error('emulator.start.error', { system, gameId, error: err.message });
       return sendInternalError(res, { error: 'internal error' });
     }
