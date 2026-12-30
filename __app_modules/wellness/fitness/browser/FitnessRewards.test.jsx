@@ -237,7 +237,7 @@ it('says how much Silver is on the way, on the card and on the board', async () 
   await act(async () => {});
   expect(screen.getByRole('button', { name: /^One: 24 silver\. 13 more on the way/ })).toHaveTextContent('24+13');
   fireEvent.click(screen.getByRole('button', { name: 'Open weekly rewards' }));
-  expect(within(screen.getByRole('dialog')).getByText(/^\+13 Silver at/)).toBeVisible();
+  expect(within(screen.getByRole('dialog')).getByText(/^\+13 at/)).toBeVisible();
 });
 
 it('asks again when the first read fails, and logs what the cards show', async () => {
