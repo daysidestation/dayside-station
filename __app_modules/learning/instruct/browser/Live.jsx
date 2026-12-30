@@ -8,7 +8,7 @@ import { ClipPlayer, PrivatePreview } from './ClipPlayer.jsx';
 import { controls, modes, wholeClip } from '../portable/activity.mjs';
 import { Identity, Status } from './Progress.jsx';
 import { ReadingPosition, SchoolRead, Waiting } from './SchoolRead.jsx';
-import { AssignmentsShape, LessonShape, LiveShape } from './shapes.jsx';
+import { AssignmentsShape, LessonShape, LiveShape, PianosShape } from './shapes.jsx';
 import { instructLocation } from './teacherLocation.js';
 
 const requestsDirection = action => action === 'acquire' || action === 'takeover';
@@ -114,8 +114,8 @@ function PianoCalls({ calls }) {
     load(controller.signal).then(data => data && setPianos(data.pianos)).catch(() => {});
     return () => controller.abort();
   }, [load, version]);
-  return <SchoolRead load={load} label="Pianos">{(data, deny) =>
-    <Suspense fallback={<LoadingState label="Pianos" />}><Tutor pianos={pianos ?? data.pianos} calls={calls} onDenied={deny} onChanged={refresh} /></Suspense>}</SchoolRead>;
+  return <SchoolRead load={load} label="Pianos" placeholder={PianosShape}>{(data, deny) =>
+    <Suspense fallback={<Waiting label="Pianos" placeholder={PianosShape} />}><Tutor pianos={pianos ?? data.pianos} calls={calls} onDenied={deny} onChanged={refresh} /></Suspense>}</SchoolRead>;
 }
 
 function Prepare({ api, assignment, learner, deny }) {

@@ -147,6 +147,12 @@ export function AssignmentsShape({ count = 3 }) {
     <ul>{rows(count, i => <li key={i} className="instruct-line"><Line i={i} /></li>)}</ul></section>;
 }
 
+export function PianosShape({ count = 1 }) {
+  return <section><h3><SkeletonText width="10em" /></h3><ul>{Array.from({ length: count }, (_, i) => <li key={i} className="instruct-line">
+    <span className="instruct-shape-link"><SkeletonText /></span><span className="instruct-shape-action"><SkeletonText /></span>
+  </li>)}</ul></section>;
+}
+
 export function LiveShape() {
   return <>
     <section className="instruct-library"><h3>Local lesson</h3><Form fields={2} /></section>
