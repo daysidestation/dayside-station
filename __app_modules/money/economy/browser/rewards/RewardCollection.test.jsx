@@ -264,7 +264,7 @@ it('reads a gain over last week as a percentage, and says when nobody has one', 
 
 it('gives one learner an overview and a page each for Pearls and Gems', () => {
   const goals = Array.from({ length: 10 }, (_, i) => ({ ...goal, ruleId: String(i), label: 'Goal ' + i, progress: i === 7 ? 3 : 0 }));
-  const contests = Array.from({ length: 13 }, (_, i) => ({ ...race, contestId: String(i), label: 'Contest ' + i, contenderIds: i === 9 ? ['a'] : [] }));
+  const contests = Array.from({ length: 13 }, (_, i) => ({ ...race, contestId: String(i), contexts: i < 6 ? ['fitness', 'school'] : ['piano'], label: 'Contest ' + i, contenderIds: i === 9 ? ['a'] : [] }));
   const page = props => <Host view={{ ...view, goals, contests, achievements: { medallions: { bronze: 2, silver: 3, gold: 1 }, trophies: [{ label: 'Encore', day: view.week }] } }} layout="paged" {...props} />;
   const { container, rerender } = render(page());
   const count = kind => container.querySelectorAll(`[data-${kind}]`).length;
@@ -280,17 +280,19 @@ it('gives one learner an overview and a page each for Pearls and Gems', () => {
   expect(button('Pearls').getAttribute('aria-pressed')).toBe('true'); // back to the page it was opened from
   fireEvent.click(button('Gems'));
   expect([count('goal'), count('contest')]).toEqual([0, 13]);
-  // A shared room screen may not show one child's goals: it keeps the plain board.
+  const bands = screen.getAllByRole('region');
+  expect(bands.map(b => [b.getAttribute('aria-label'), within(b).getAllByRole('button').length])).toEqual([['Piano contests', 7], ['Fitness contests', 6]]);
+  // A shared room screen may not show one child's goals: Silver and every contest.
   rerender(page({ view: { ...view, actions: ['room.view'], goals: [], contests } }));
   expect(screen.queryByRole('button', { name: 'Pearls' })).toBeNull();
   expect(count('contest')).toBe(13);
 });
 
 it('turns pages when a list is longer than the screen', () => {
-  const goals = Array.from({ length: 14 }, (_, i) => ({ ...goal, ruleId: String(i), label: 'Goal ' + i }));
+  const goals = Array.from({ length: 17 }, (_, i) => ({ ...goal, ruleId: String(i), label: 'Goal ' + i }));
   const { container } = render(<Host view={{ ...view, goals }} layout="paged" />);
   fireEvent.click(button('Pearls'));
-  expect(container.querySelectorAll('[data-goal]')).toHaveLength(12);
+  expect(container.querySelectorAll('[data-goal]')).toHaveLength(15);
   fireEvent.click(button('More goals'));
   expect(container.querySelectorAll('[data-goal]')).toHaveLength(2);
   expect(button('More goals').disabled).toBe(true);
