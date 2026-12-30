@@ -766,3 +766,44 @@ describe('a search opened for one device ends with any send', () => {
     expect(clear).not.toHaveBeenCalled();
   });
 });
+
+describe('a screen that comes back while the list is open', () => {
+  const both = [{ id: 'livingroom-tv', name: 'Living Room TV' }, { id: 'office-tv', name: 'Office TV' }];
+  const sources = [['a film', { play: 'plex:1', title: 'A film', item: { contentId: 'plex:1', type: 'movie' } }], ['an album', { play: 'plex:2', title: 'An album', item: { contentId: 'plex:2', type: 'album' } }]];
+  beforeEach(() => { dispatchToTarget.mockReset(); dispatchToTarget.mockResolvedValue(['d1']); fleetEntries = {}; fleetDevices = [both[1]]; });
+  afterEach(() => { fleetDevices = both; castTargetState = { targetIds: [], mode: 'transfer' }; });
+  const back = async (view, element) => { fleetDevices = [...both]; view.rerender(element); await act(async () => {}); };
+
+  it.each(sources)('%s meant for it waits for a press, and goes to the screen that was pressed', async (_name, source) => {
+    castTargetState = { targetIds: ['livingroom-tv'], mode: 'fork' };
+    const picker = () => <DispatchTargetPicker source={{ ...source }} verb="Play" />;
+    const view = render(picker());
+    await back(view, picker());
+    expect(screen.getByTestId('picker-device-livingroom-tv')).toBeInTheDocument();
+    expect(dispatchToTarget).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('picker-device-office-tv'));
+    await waitFor(() => expect(dispatchToTarget).toHaveBeenCalledTimes(1));
+    expect(dispatchToTarget.mock.lastCall[0].targetIds).toEqual(['office-tv']);
+  });
+
+  it.each(sources)('%s is sent by the name the list opened with, never by one given later', async (_name, source) => {
+    const picker = (sendTo) => <DispatchTargetPicker source={source} verb="Play" sendTo={sendTo} />;
+    const view = render(picker(null));
+    await back(view, picker('livingroom-tv'));
+    expect(dispatchToTarget).not.toHaveBeenCalled();
+    view.unmount();
+    render(picker('office-tv'));
+    await waitFor(() => expect(dispatchToTarget).toHaveBeenCalledTimes(1));
+    expect(dispatchToTarget.mock.lastCall[0].targetIds).toEqual(['office-tv']);
+  });
+
+  it('several screens at once: a send that has begun does not gain the one that comes back', async () => {
+    castTargetState = { targetIds: ['livingroom-tv', 'office-tv'], mode: 'fork' };
+    const picker = () => <DispatchTargetPicker source={sources[0][1]} verb="Play" />;
+    const view = render(picker());
+    fireEvent.click(screen.getByTestId('picker-submit'));
+    await back(view, picker());
+    await waitFor(() => expect(dispatchToTarget).toHaveBeenCalledTimes(1));
+    expect(dispatchToTarget.mock.lastCall[0].targetIds).toEqual(['office-tv']);
+  });
+});

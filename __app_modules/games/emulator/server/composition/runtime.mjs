@@ -186,7 +186,7 @@ export function createEmulatorRuntime({configService,rootLogger,eventBus,haGatew
       emulatorLibrary,
       checkpointService,
       personName: names.person,
-      startablePlayers: new ListStartablePlayers({ loadConfig, checkpoints: checkpointService, startableBy, names, logger: emuLogger }),
+      startablePlayers: new ListStartablePlayers({ loadConfig, checkpoints: checkpointService, startableBy, openOn: sentGames.openOn, names, logger: emuLogger }),
       // Broadcasts the bt.pair.request bus topic the garage fitness bridge
       // listens for (puts the box into controller-pairing mode without SSH).
       // eventBus is already constructed (above) and in scope here.

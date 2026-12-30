@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { IconChevronDown, IconChevronRight, IconDeviceGamepad2 } from '@tabler/icons-react';
 import ProfileAvatar from '@/lib/identity/ProfileAvatar.jsx';
 import { PlainButton } from '../shared/PlainButton.jsx';
-import { choiceOf, knownOf, whenWhere } from './gamePlayers.js';
+import { choiceOf, knownOf, openWords, whenWhere } from './gamePlayers.js';
 import './Cast.scss';
 
 function Line({ testId, picture, name, meta = [], onPress, first = false }) {
@@ -37,7 +37,7 @@ export function GamePlayerChoice({ question: { saved, fresh, justPlay }, onChoos
     <div className="cast-picker__list" role="group" aria-label="Whose game">
       {saved.map((person, index) => (
         <Line key={person.id} testId={`game-saved-${person.id}`} first={index === 0} picture={portrait(person)}
-          name={`${person.name}’s game`} meta={[whenWhere(person), knownOf(person)]}
+          name={`${person.name}’s game`} meta={[openWords(person), whenWhere(person), knownOf(person)].filter(Boolean)}
           onPress={() => onChoose({ choice: choiceOf(person), words: `${person.name}’s game` })} />
       ))}
       {several && (
@@ -50,7 +50,7 @@ export function GamePlayerChoice({ question: { saved, fresh, justPlay }, onChoos
         {open && fresh.map((person, index) => (
           <Line key={person.id} testId={`game-new-${person.id}`} first={!saved.length && index === 0} picture={portrait(person)}
             name={`New game for ${person.name}`} meta={person.keeps ? ['Their saved game is kept.'] : []}
-            onPress={() => onChoose({ choice: choiceOf(person, { fresh: true, keeps: person.keeps }), words: `New game for ${person.name}` })} />
+            onPress={() => onChoose({ choice: choiceOf(person, { fresh: true }), words: `New game for ${person.name}` })} />
         ))}
       </div>
       {justPlay && (

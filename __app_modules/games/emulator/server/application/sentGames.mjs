@@ -39,6 +39,9 @@ const CLOCK_SKEW_MS = 60_000;
 /** A game saves every 15 seconds; the store hears of it once a minute. */
 const PERSIST_EVERY_MS = 60_000;
 
+/** A screen says every ten seconds which game it shows, paused or not (arcadeGameSessionReporter.js). */
+const SHOWN_MS = 60_000;
+
 const norm = (id) => String(id ?? '').trim().toLowerCase();
 const isText = (value) => typeof value === 'string' && value !== '';
 const isPerson = (value) => value === null || isText(value);
@@ -168,6 +171,9 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
     read: (sendId) => grants.get(sendId) ?? null,
     /** The latest game sent to a screen that was not closed, whichever was saved last. @returns {SentGame|null} */
     newest: (screenId) => latestOpen((grant) => norm(grant.screenId) === norm(screenId)),
+    /** The screen that has this player's game open now, by its own reports, or null. @returns {string|null} */
+    openOn: ({ system, gameId, player }) => (norm(player) ? latestOpen((grant) => grant.system === system && grant.gameId === gameId
+      && norm(grant.player) === norm(player) && grant.seenAt !== null && now() - grant.seenAt <= SHOWN_MS)?.screenId ?? null : null),
     /**
      * The grant that opens this player's saves for this game on this screen: the send that is named, or else the latest
      * that was not closed. The last save of a closed game names its send.

@@ -29,11 +29,14 @@ export function playersQuestion(answer, me) {
   return { kind: 'ask', saved: players, fresh, justPlay: mayJustPlay === true };
 }
 
-/** What the load is told: a person's saved game, a new one beside it, or nobody's. */
-export function choiceOf(person, { fresh = false, keeps = false } = {}) {
+/** What the load is told: a person's saved game, a new one (also where no save was shown: one can have been made since), or nobody's. */
+export function choiceOf(person, { fresh = false } = {}) {
   if (!person) return { ...NOBODY };
-  return { player: person.id, ...(fresh && keeps ? { start: 'new' } : {}) };
+  return { player: person.id, ...(fresh ? { start: 'new' } : {}) };
 }
+
+/** Where a saved game is open at this moment, or null when it is not, or nobody knows. */
+export const openWords = ({ openOn }) => (openOn?.name ? `Open on ${openOn.name} now` : null);
 
 /** "Yesterday 4:10 PM · Den TV", as far as it is known. */
 export function whenWhere({ lastPlayedAt, lastDevice }, now = new Date()) {

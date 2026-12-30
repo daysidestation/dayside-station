@@ -55,6 +55,9 @@ export function GameSend({ item, onComplete }) {
   const user = getUser();
   const question = players.answer ? playersQuestion(players.answer, user?.sub ?? user?.username ?? null) : null;
   const { devices, screenOf } = useGameScreens(library);
+  // The device it was picked for, as it was when it became known that there is no question.
+  const pickedFor = useRef();
+  if (question && pickedFor.current === undefined) pickedFor.current = screenOf?.only ? screenOf.device.id : null;
   const step = library ? { read: 'players', ...players, data: question, error: players.error ?? (players.answer && !question ? new Error('unreadable') : null) }
     : { read: 'game', ...page, data: facts };
   return (
@@ -62,7 +65,7 @@ export function GameSend({ item, onComplete }) {
       outcome={dataOutcome({ data: step.data, loading: step.loading, error: step.error, isEmpty: () => !library })} onRetry={step.reload}
       placeholder={GameShape} count={devices.length || 1}
       empty={<div className="cast-picker__empty">There is no copy of this game that a screen here can run.</div>}>
-      <Steps item={item} contentId={contentId} library={library} question={question} named={screenOf} onComplete={onComplete} />
+      <Steps item={item} contentId={contentId} library={library} question={question} named={screenOf} pickedFor={pickedFor.current ?? null} onComplete={onComplete} />
     </WaitSlot>
   );
 }
@@ -78,8 +81,8 @@ function useGameScreens(library) {
   return { devices, screenOf: device && { device, only: Boolean(pick) } };
 }
 
-function Steps({ item, contentId, library, question, named, onComplete }) {
-  // What was chosen, for a question; and whether another screen than the named one was asked for.
+function Steps({ item, contentId, library, question, named, pickedFor, onComplete }) {
+  // What was chosen, for a question, with the screen the question named; and whether another one was asked for.
   const [chosen, setChosen] = useState(null);
   const [elsewhere, setElsewhere] = useState(false);
   const box = useRef(null);
@@ -103,7 +106,7 @@ function Steps({ item, contentId, library, question, named, onComplete }) {
             </PlainButton>
           )}
         </div>
-        <GamePlayerChoice question={question} onChoose={setChosen} />
+        <GamePlayerChoice question={question} onChoose={(one) => setChosen({ ...one, sendTo: screen?.device.id ?? null })} />
       </div>
     );
   }
@@ -112,8 +115,9 @@ function Steps({ item, contentId, library, question, named, onComplete }) {
     show: { contentId, ...choice }, title: item.title ?? null,
     item: { ...item, contentId, metadata: { ...item.metadata, runtimes: ['library'], library } },
   };
-  // Sent there at once: the person has just said whose, or picked it for that device. Never before "nothing is saved" is read.
-  const sendsTo = screen && (chosen || screen.only) && !unsaved ? screen.device.id : null;
+  // Sent there at once: the person has just said whose, or picked it for that device. It goes where that press said and
+  // never where a later answer points. Never before "nothing is saved" is read.
+  const sendsTo = unsaved ? null : chosen ? chosen.sendTo : pickedFor;
   return (
     <div ref={box}>
       {unsaved && <div className="cast-picker__said" role="status">{UNSAVED[unsaved]}</div>}

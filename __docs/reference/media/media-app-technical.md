@@ -2750,6 +2750,8 @@ way and then looks at the screen. It gives up when a later send to that screen w
 something open that it did not have when the send began. The next item of an untouched queue and a room's background
 music do not count. The sender gets a `load` step `failed` with code `NOT_SENT_AGAIN` under the same `dispatchId`, and
 the push that would have reported a dead screen says it instead. A game's grant is taken back.
+When what the screen shows cannot be read, it is sent again: that is mostly a page that never came up, which is what
+the second try is for.
 
 **No receiver, no "sent".** `WebSocketContentAdapter.load` refuses to broadcast
 to a screen topic with zero subscribed clients (`getTopicSubscriberCount`), and

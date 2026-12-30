@@ -216,6 +216,9 @@ Someone signed in who is no active member, such as a person who left, gets empty
   `lastPlayedAt` is when the current save was made. `lastDevice` comes from its
   `origin`; it is null for older saves and for a screen the household no longer knows.
   A browser nobody named is "A browser".
+- `openOn`: the screen that has it open now, `{ id, name }`, when a game was sent there and
+  that screen said within the last minute that it shows it; otherwise null. It stops nobody
+  from starting it.
 - `has.save` is the game's own save and `has.moment` the exact point where play
   stopped, by the launch card's rule: a migrated, imported or recovered pair does not
   offer the moment beside the save. `has: null` means a saved game is there but cannot

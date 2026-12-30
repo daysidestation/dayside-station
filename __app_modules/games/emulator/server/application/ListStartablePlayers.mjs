@@ -10,20 +10,23 @@ const lower = (id) => String(id).toLowerCase();
  * @typedef {{ id: string, name: string, avatar: object }} Person  `avatar` is a resource reference
  */
 export class ListStartablePlayers {
-  #loadConfig; #checkpoints; #startableBy; #names; #logger;
+  #loadConfig; #checkpoints; #startableBy; #openOn; #names; #logger;
   /**
    * @param {object} deps
    * @param {() => object} deps.loadConfig
    * @param {{ savedGame: Function }} deps.checkpoints              EmulatorCheckpointService
    * @param {(senderId: string|null, from: { atHome: boolean }) => string[]|null} deps.startableBy  member ids, the
    *   sender's included; empty for someone who may start nobody's, null when the members cannot be read
+   * @param {(asked: { system: string, gameId: string, player: string }) => string|null} [deps.openOn]  the screen that has
+   *   this person's game open now, as far as is known
    * @param {ReturnType<typeof import('./displayNames.mjs').createDisplayNames>} deps.names
    * @param {object} [deps.logger]
    */
-  constructor({ loadConfig, checkpoints, startableBy, names, logger = null }) {
+  constructor({ loadConfig, checkpoints, startableBy, openOn = () => null, names, logger = null }) {
     this.#loadConfig = loadConfig;
     this.#checkpoints = checkpoints;
     this.#startableBy = startableBy;
+    this.#openOn = openOn;
     this.#names = names;
     this.#logger = logger;
   }
@@ -56,7 +59,8 @@ export class ListStartablePlayers {
 
   /** One person's saved game, or null without one. A save that cannot be read keeps its row, with `has: null`. */
   async #row({ senderId, id, game: { system, id: gameId, saveMode } }) {
-    const row = { ...this.#person(id), mine: id === senderId, lastPlayedAt: null, lastDevice: null, has: null };
+    const row = { ...this.#person(id), mine: id === senderId, lastPlayedAt: null, lastDevice: null,
+      openOn: await this.#names.device(this.#openOn({ system, gameId, player: id })), has: null };
     let saved;
     try { saved = await this.#checkpoints.savedGame({ system, gameId, user: id }, saveMode); } catch (error) {
       this.#logger?.warn?.('emulator.players.save_unreadable', { system, gameId, code: error.code ?? error.name });

@@ -1233,13 +1233,17 @@ game itself offers no other screen either.
 - It is one person's game and the sender may not start it: it says whose it is.
 - There is a saved game, one that cannot be read included, or the game is one
   person's: "Whose game?", with a line for each saved game (whose, when and
-  where it was last played, what is kept), the sender's own first and focused,
+  where it was last played, what is kept, and **Open on Den TV now** when the
+  station knows that it is), the sender's own first and focused,
   then **New game for…** ("Their saved game is kept.") and **Just play**
   ("Nothing is saved.").
 - No saved game: it begins the sender's own, by name.
 
 Then the screens. With a screen already named, by "Pick for" or as the aim, the
-heading says it ("Whose game, on Den TV?") and the choice sends the game there;
+heading says it ("Whose game, on Den TV?") and the choice sends the game there.
+The screen is fixed by that press: one that comes into the list afterwards is
+offered, and nothing goes there until its row is pressed. This holds for every
+send from the list (`sendTo` in `cast/useDispatchTargetPicker.js`);
 **Another screen…** shows the list instead, except under "Pick for". What that
 screen shows is still asked about. What a dialog sends for a pick closes the
 search, as a row's own ▶ does. On a phone the search covers the handle, so what did

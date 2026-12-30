@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choiceOf, knownOf, playersQuestion, whenWhere } from './gamePlayers.js';
+import { choiceOf, knownOf, openWords, playersQuestion, whenWhere } from './gamePlayers.js';
 
 const person = (id, name) => ({ id, name, avatar: {} });
 const A = person('adult-a', 'Adult A'); const C = person('child-a', 'Child A'); const D = person('child-b', 'Child B');
@@ -47,10 +47,14 @@ describe('the words of a saved game', () => {
     expect(knownOf(row(C, { has: { save: false, moment: true } }))).toBe('Keeps the moment it stopped');
     expect(knownOf(row(C, { has: null }))).toBe('This save can’t be read just now');
   });
+  it('where it is open now', () => {
+    expect(openWords(row(C, { openOn: { id: 'den-tv', name: 'Den TV' } }))).toBe('Open on Den TV now');
+    for (const one of [row(C), row(C, { openOn: null })]) expect(openWords(one)).toBeNull();
+  });
   it('a choice as the load takes it', () => {
     expect(choiceOf(C)).toEqual({ player: 'child-a' });
-    expect(choiceOf(C, { fresh: true, keeps: true })).toEqual({ player: 'child-a', start: 'new' });
-    expect(choiceOf(C, { fresh: true, keeps: false })).toEqual({ player: 'child-a' });
+    // Also where the list showed no save: one can have been made since.
+    expect(choiceOf(C, { fresh: true })).toEqual({ player: 'child-a', start: 'new' });
     expect(choiceOf(null)).toEqual({ player: 'nobody' });
   });
 });

@@ -96,7 +96,7 @@ describe('whose saved games a person may start', () => {
   it('says who, when, where and what there is to continue', async () => {
     await save('child-a', { at: '2030-01-05T18:00:00.000Z' });
     expect(await rows('child-a')).toEqual([{ ...person('child-a'), mine: true, lastPlayedAt: '2030-01-05T18:00:00.000Z',
-      lastDevice: { id: 'office-tv', name: 'Office TV' }, has: { save: true, moment: true } }]);
+      lastDevice: { id: 'office-tv', name: 'Office TV' }, openOn: null, has: { save: true, moment: true } }]);
     expect((await rows('adult-a'))[0].mine).toBe(false);
   });
 
@@ -127,6 +127,21 @@ describe('whose saved games a person may start', () => {
   it('an unknown game is not found', async () => {
     await expect(ask('adult-a', 'missing')).rejects.toMatchObject({ code: 'ENOENT' });
     await expect(ask('adult-a', 'sample-game', 'nes')).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+});
+
+describe('a saved game that is open on a screen now', () => {
+  it('names the screen, also when the save cannot be read; nothing is refused for it', async () => {
+    const openOn = vi.fn(({ player }) => (player === 'child-a' ? 'office-tv' : null));
+    list = new ListStartablePlayers({ loadConfig: () => config, checkpoints, startableBy: () => ['adult-a', 'child-a'], logger, openOn,
+      names: createDisplayNames({ personName: (id) => id, logger, deviceName: async (id) => ({ 'office-tv': 'Office TV' }[id] ?? null) }) });
+    await save('adult-a'); await save('child-a');
+    const answer = async () => { const asked = await ask('adult-a'); return { ...asked, players: asked.players.map(({ id, openOn: on }) => [id, on]) }; };
+    const expected = { players: [['adult-a', null], ['child-a', { id: 'office-tv', name: 'Office TV' }]], mayJustPlay: true, mayStartNewFor: [{ id: 'adult-a' }, { id: 'child-a' }] };
+    expect(await answer()).toMatchObject(expected);
+    expect(openOn).toHaveBeenCalledWith({ ...GAME, player: 'child-a' });
+    damage('child-a');
+    expect(await answer()).toMatchObject(expected);
   });
 });
 
@@ -207,8 +222,8 @@ describe('saves from before they had versions', () => {
     oldFile('states/child-b/sample-game/auto.state');
     // An old save beside an old moment is what Continue loads: the moment may be older than it.
     expect(await rows('adult-a')).toEqual([
-      { ...person('child-a'), mine: false, lastPlayedAt: '2020-02-02T00:00:00.000Z', lastDevice: null, has: { save: true, moment: false } },
-      { ...person('child-b'), mine: false, lastPlayedAt: LONG_AGO, lastDevice: null, has: { save: false, moment: true } },
+      { ...person('child-a'), mine: false, lastPlayedAt: '2020-02-02T00:00:00.000Z', lastDevice: null, openOn: null, has: { save: true, moment: false } },
+      { ...person('child-b'), mine: false, lastPlayedAt: LONG_AGO, lastDevice: null, openOn: null, has: { save: false, moment: true } },
     ]);
   });
 
@@ -275,7 +290,7 @@ describe('listing', () => {
     await save('child-b');
     damage('child-a');
     oldFile('saves/adult-a/sample-game.srm', { text: '' });
-    const unread = { lastPlayedAt: null, lastDevice: null, has: null };
+    const unread = { lastPlayedAt: null, lastDevice: null, openOn: null, has: null };
     expect(await rows('adult-a')).toEqual([
       { ...person('adult-a'), mine: true, ...unread },
       expect.objectContaining({ id: 'child-b', has: { save: true, moment: true } }),

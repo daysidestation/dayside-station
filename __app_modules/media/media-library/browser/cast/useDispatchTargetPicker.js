@@ -331,14 +331,15 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   }, [moveBlockedFor, hasMoveSnapshot, selected, mode, source, dispatchToTarget, handOff, onComplete, hasPotentialContent, asksKeepOrStop, local, recordPlay, sourceItem, pick, game]);
 
   submitRef.current = submit;
-  // `sendTo`: the screen was named before the list opened. It is as if its row were pressed, once: what it shows is
-  // still asked about, and a failure leaves the list open.
-  const pressed = useRef(false);
+  // `sendTo`: the screen was named by the press that opened this list. It is as if its row were pressed, once, as the
+  // list opens: what it shows is still asked about, and a failure leaves the list open. A name or a screen that comes
+  // later sends nothing: nobody pressed for it.
+  const opened = useRef(false);
   useEffect(() => {
-    if (!sendTo || pressed.current) return;
-    pressed.current = true;
-    select(sendTo);
-  }, [sendTo, select]);
+    if (opened.current) return;
+    opened.current = true;
+    if (sendTo && offeredIds.includes(sendTo)) select(sendTo);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- only what was known as the list opened
 
   // This device's row. The destination sheet just aims here; a one-off send
   // runs the item on the local session (what Play here does), asking first

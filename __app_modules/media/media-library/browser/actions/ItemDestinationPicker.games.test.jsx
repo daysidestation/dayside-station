@@ -1,7 +1,7 @@
 // Where a game goes: only to screens that say they run it, one at a time, never here.
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 
@@ -37,13 +37,17 @@ const answer = (more) => ({ saveMode: 'battery', savesHere: true, ownedBy: null,
 const asks = () => { players = answer({ players: [saved(A, { mine: true }), saved(C)] }); };
 const sentTo = async (id) => { await waitFor(() => expect(dispatchToTarget).toHaveBeenCalled()); expect(dispatchToTarget.mock.lastCall[0].targetIds).toEqual([id]); return dispatchToTarget.mock.lastCall[0].show; };
 
-function open(item = GAME, { pickFor = null, kind = 'playOn' } = {}) {
+function open(item = GAME, { pickFor = null, kind = 'playOn', online = null } = {}) {
   const pick = pickFor && { ...makePick({ deviceId: pickFor }, { devices, screens: byId, localId: 'browser:me' }), clear: vi.fn() };
-  const fleet = { devices, store: { getEntry: (id) => entries[id] ?? null, subscribe: () => () => {}, subscribeAll: () => () => {}, subscribeDevice: () => () => {} }, registry: { byId }, identity: { deviceId: 'browser:me' } };
-  render(<MantineProvider><FleetContext.Provider value={fleet}><PickForContext.Provider value={pick}><CastTargetContext.Provider value={{ targetIds: aim, mode: 'fork' }}>
-    <ItemDestinationPicker action={{ kind, item }} onClose={onClose} />
-  </CastTargetContext.Provider></PickForContext.Provider></FleetContext.Provider></MantineProvider>);
-  return pick;
+  const action = { kind, item };
+  const page = (ids) => {
+    const fleet = { devices: ids ? devices.filter(({ id }) => ids.includes(id)) : devices, store: { getEntry: (id) => entries[id] ?? null, subscribe: () => () => {}, subscribeAll: () => () => {}, subscribeDevice: () => () => {} }, registry: { byId }, identity: { deviceId: 'browser:me' } };
+    return <MantineProvider><FleetContext.Provider value={fleet}><PickForContext.Provider value={pick}><CastTargetContext.Provider value={{ targetIds: aim, mode: 'fork' }}>
+      <ItemDestinationPicker action={action} onClose={onClose} />
+    </CastTargetContext.Provider></PickForContext.Provider></FleetContext.Provider></MantineProvider>;
+  };
+  const view = render(page(online));
+  return { ...pick, nowOnline: async (ids) => { view.rerender(page(ids)); await act(async () => { await new Promise((done) => { setTimeout(done, 30); }); }); } };
 }
 
 beforeEach(() => {
@@ -186,6 +190,46 @@ describe('whose game', () => {
     fireEvent.click(await screen.findByTestId('game-saved-child-a'));
     expect(await screen.findByText('Replace A film?')).toBeTruthy();
     expect(dispatchToTarget).not.toHaveBeenCalled();
+  });
+
+  it('goes where the question said, never to a screen that comes back afterwards', async () => {
+    asks(); aim = ['den-tv'];
+    const { nowOnline } = open(GAME, { online: ['office-tv'] });
+    expect(await screen.findByText('Whose game?')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('game-saved-child-a'));
+    expect(screen.getByTestId('picker-device-office-tv')).toBeTruthy();
+    await nowOnline(['office-tv', 'den-tv']);
+    expect(screen.getByTestId('picker-device-den-tv')).toBeTruthy();
+    expect(dispatchToTarget).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('picker-device-office-tv'));
+    expect(await sentTo('office-tv')).toEqual({ contentId: GAME.id, player: 'child-a' });
+    expect(dispatchToTarget).toHaveBeenCalledTimes(1);
+  });
+
+  it('a game without a question, picked for a screen that comes back, waits for a press', async () => {
+    players = answer();
+    const { nowOnline } = open(GAME, { pickFor: 'den-tv', online: ['office-tv'] });
+    await waitFor(() => expect(screen.getByText('On which screen?')).toBeTruthy());
+    await nowOnline(['office-tv', 'den-tv']);
+    expect(screen.getByTestId('picker-device-den-tv')).toBeTruthy();
+    expect(dispatchToTarget).not.toHaveBeenCalled();
+  });
+
+  it('a saved game that is open on a screen now says so, and can still be chosen', async () => {
+    players = answer({ players: [saved(A, { mine: true }), saved(C, { openOn: { id: 'den-tv', name: 'Den TV' } })] }); aim = ['office-tv'];
+    open();
+    expect((await screen.findByTestId('game-saved-child-a')).textContent).toContain('Open on Den TV now');
+    expect(screen.getByTestId('game-saved-adult-a').textContent).not.toContain('Open on');
+    fireEvent.click(screen.getByTestId('game-saved-child-a'));
+    expect(await sentTo('office-tv')).toEqual({ contentId: GAME.id, player: 'child-a' });
+  });
+
+  it('a new game is asked for as one, also where no save was shown', async () => {
+    players = answer({ mayStartNewFor: [C] });
+    open();
+    fireEvent.click(await screen.findByTestId('game-new-child-a'));
+    fireEvent.click(screen.getByTestId('picker-device-den-tv'));
+    expect(await sentTo('den-tv')).toEqual({ contentId: GAME.id, player: 'child-a', start: 'new' });
   });
 
   it('picking for a device sends there, and offers no other', async () => {

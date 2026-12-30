@@ -269,6 +269,22 @@ describe('createSentGames', () => {
       expect(later.newest('office-tv')).toBeNull();
     });
 
+    it('says where a player has a game open now: only while its screen goes on saying so', () => {
+      const { clock, sent } = setup();
+      const asked = { system: 'gb', gameId: 'sample-game', player: 'Child-A' };
+      sent.record(grant());
+      expect(sent.openOn(asked)).toBeNull();
+      sent.seen({ deviceId: 'office-tv', contentId: played.contentId, at: START });
+      expect(sent.openOn(asked)).toBe('office-tv');
+      for (const other of [{ player: 'child-b' }, { player: null }, { gameId: 'other-game' }, { system: 'gbc' }]) expect(sent.openOn({ ...asked, ...other })).toBeNull();
+      clock.now = START + 60_001;
+      expect(sent.openOn(asked)).toBeNull();
+      sent.seen({ deviceId: 'office-tv', contentId: played.contentId, at: clock.now });
+      expect(sent.openOn(asked)).toBe('office-tv');
+      sent.close({ sendId: 'send-1', deviceId: 'office-tv', why: 'player' });
+      expect(sent.openOn(asked)).toBeNull();
+    });
+
     it('knows no other reason, and no send that is not on record', () => {
       const { sent } = setup();
       sent.record(grant());
