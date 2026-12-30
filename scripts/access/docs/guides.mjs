@@ -6,8 +6,18 @@ const shared = '__docs/reference/api/guides/';
 const filename = /^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 const stable = /^(guide|note)\.[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 
-function check(ok, message) {
-  if (!ok) throw new Error(message);
+function check(ok, message, operationIds) {
+  if (!ok) throw Object.assign(new Error(message), { operationIds });
+}
+
+// Attach private diagnostic context at the innermost known dependency.
+// A missing reverse reference belongs to its declaring operation only.
+function checking(operationIds, work) {
+  try { return work(); }
+  catch (error) {
+    error.operationIds ??= operationIds;
+    throw error;
+  }
 }
 
 // Reconcile before reading. Never open a path supplied by a Markdown link.
@@ -40,8 +50,14 @@ function checkSources(paths, read, rows, withheld) {
     } else continue;
     files[path] = read(path);
   }
-  for (const path of expected.keys()) check(files[path], 'Missing guide ' + path);
+  for (const [path, id] of expected) {
+    check(files[path], 'Missing guide ' + path, operationIdsForGuide(rows, id));
+  }
   return resolve(files, rows, expected, withheld);
+}
+
+function operationIdsForGuide(rows, id) {
+  return rows.filter(row => id && row.documentation?.guide === id).map(row => row.id);
 }
 
 function inspectMarkdown(id, body) {
@@ -96,14 +112,14 @@ function resolve(files, rows, expected, withheld) {
   const docs = new Map();
   const operations = new Map(rows.map(row => [row.id, row]));
   for (const [path, source] of Object.entries(files)) {
-    const doc = parse(path, source, expected, withheld);
+    const doc = checking(operationIdsForGuide(rows, expected.get(path)), () => parse(path, source, expected, withheld));
     const { id } = doc.guide;
     check(!docs.has(id), 'Duplicate guide ' + id);
     docs.set(id, doc);
     for (const key of doc.guide.operations) {
       const row = operations.get(key);
-      check(row && (withheld || row.publication?.visibility === 'published'), id + ' unavailable operation ' + key);
-      check(!doc.note || row.owner === doc.owner, id + ' wrong owner for ' + key);
+      check(row && (withheld || row.publication?.visibility === 'published'), id + ' unavailable operation ' + key, doc.guide.operations);
+      check(!doc.note || row.owner === doc.owner, id + ' wrong owner for ' + key, [key]);
     }
   }
 
@@ -111,6 +127,9 @@ function resolve(files, rows, expected, withheld) {
   const resolved = new Map();
   const usedNotes = new Set();
   function visit(id) {
+    return checking(docs.get(id)?.guide.operations, () => visitGuide(id));
+  }
+  function visitGuide(id) {
     check(!active.has(id), 'Guide cycle at ' + id);
     if (resolved.has(id)) return resolved.get(id);
     const doc = docs.get(id);
@@ -175,13 +194,13 @@ function resolve(files, rows, expected, withheld) {
   for (const row of rows) {
     const id = row.documentation?.guide;
     for (const dependency of row.documentation?.related ?? []) {
-      check(operations.has(dependency), (id ?? row.id) + ' unavailable operation ' + dependency);
+      check(operations.has(dependency), (id ?? row.id) + ' unavailable operation ' + dependency, [row.id]);
     }
     if (!id) continue;
-    check(visit(id).operations.includes(row.id), id + ' missing operation ' + row.id);
+    checking([row.id], () => check(visit(id).operations.includes(row.id), id + ' missing operation ' + row.id));
   }
   for (const doc of docs.values()) {
-    check(doc.note ? usedNotes.has(doc) : resolved.has(doc.guide.id), 'Unreachable ' + doc.guide.id);
+    check(doc.note ? usedNotes.has(doc) : resolved.has(doc.guide.id), 'Unreachable ' + doc.guide.id, doc.guide.operations);
   }
   return [...resolved.values()].sort((a, b) => a.id.localeCompare(b.id, 'en'));
 }

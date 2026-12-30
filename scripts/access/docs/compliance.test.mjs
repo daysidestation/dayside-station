@@ -109,6 +109,8 @@ test('rejects a published request without a verified request example and an expi
   writeFileSync(path, JSON.stringify(review));
   const env = { DOCS_REVIEW: path, DOCS_REVIEW_SHA256: sha256(JSON.stringify(review)) };
   expect(() => independentReview(env, revision, review.beforeSha, waiver.expires)).toThrow(/expired/);
+  expect(() => independentReview(env, revision, review.beforeSha, waiver.expires))
+    .toThrow(expect.objectContaining({ editorial: { owner, id } }));
   expect(() => independentReview({ ...env, DOCS_REVIEW_SHA256: '' }, revision, review.beforeSha, now)).toThrow(/untrusted/i);
   const result = () => assess(rows, { revision, byId: { [id]: statuses(rows[0], {
     payload, review, residuals: new Set(), mounted: [mounted(200)], blocked: new Set() }) } }, [waiver], now);
@@ -162,4 +164,31 @@ test('keeps request and parameter evidence separate from NFC outcomes and their 
   row.http.responses = { 204: { description: 'Deleted' } };
   expect(check(mounted(204, key))).toBe('confirmed');
   expect(check(mounted(200, key))).toBe('missing');
+});
+
+test('a dangling private guide blocks its operation while an unrelated row still passes', async () => {
+  const { assessBuild } = await import('./compliance.mjs');
+  const { readFileSync } = await import('node:fs');
+  const { execFileSync } = await import('node:child_process');
+  const paths = execFileSync('git', ['ls-files', '-z', '*/api.docs/*.md', '__docs/reference/api/guides/*.md'],
+    { encoding: 'utf8' }).split('\0');
+  const rows = manifest.operations.filter(row => row.operationId === 'nfc.household').map(row => ({
+    ...row, owner, id: row.operationId + '~' + row.variant,
+    publication: { visibility: 'withheld', reason: 'Not yet reviewed' }, stability: 'experimental',
+    documentation: row.variant === 'map' ? { guide: 'guide.misspelled' } : {},
+    sandbox: { support: 'unavailable', reason: 'No adapter' },
+  }));
+  const candidate = { rows, paths, read: path => readFileSync(path, 'utf8'), revision };
+  const capture = { revision, complete: true, differences: [], rows: rows.map(row => ({
+    ...row, assemblies: { configured: { installation: 'mounted' } },
+  })) };
+  const { report } = await assessBuild(candidate, { rows }, capture, null, 'b'.repeat(40), now, { byId: {}, issues: [] });
+  expect(report.issues).toContain('Unknown guide guide.misspelled');
+  expect(report.blockedIds).toEqual([id]);
+  expect(report.byId[id].dimensions).toMatchObject({ documentation: 'failing', discoverability: 'failing', compatibility: 'confirmed' });
+  expect(report.byId['nfc.household~remove'].dimensions).toMatchObject({
+    documentation: 'confirmed', discoverability: 'confirmed', compatibility: 'confirmed',
+  });
+  const missing = await assessBuild(candidate, { rows }, null, null, 'b'.repeat(40), now, { byId: {}, issues: [] });
+  expect(missing.report.byId[id].dimensions.identity).toBe('missing');
 });

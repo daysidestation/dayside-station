@@ -88,6 +88,20 @@ test('rehearses the unsigned synthetic pilot separately from the release path', 
   expect(JSON.parse(bundle.files['changes.json'])).toEqual([{ id, kinds: ['editorial'] }]);
   expect(JSON.parse(bundle.files['operations.json']).some(row => 'iam' in row)).toBe(false);
   for (const bytes of Object.values(bundle.files)) expect(String(bytes)).not.toMatch(/PRIVATE_CANARY|__capabilities/);
+
+  // A blocked comparison still has private evidence, never a public digest.
+  const { assessBuild } = await import('./compliance.mjs');
+  prior.iam.scope = 'foreign';
+  const candidate = { revision, paths, read: path => files[path] ?? read(path), rows: snapshot };
+  const result = await assessBuild(candidate, { rows: before }, capture, review, review.beforeSha, fixed.buildUtc, { byId: {}, issues: [] });
+  expect(result.digest).toBeUndefined();
+  expect(result.report.issues).toContain('Missing or blocked change review');
+  expect(result.report.byId[id].dimensions).toMatchObject({ compatibility: 'failing', documentation: 'confirmed' });
+  expect(result.report.byId['nfc.household~map'].dimensions).toMatchObject({
+    compatibility: 'confirmed', documentation: 'confirmed', discoverability: 'confirmed',
+  });
+  const incomplete = await assessBuild(candidate, { rows: before }, capture, null, review.beforeSha, fixed.buildUtc, { byId: {}, issues: [] });
+  expect(incomplete.report.byId[id].dimensions).toMatchObject({ compatibility: 'missing', documentation: 'missing' });
 }, 240000);
 
 test('promotes only an independently pinned Architecture preview without a checkout or rebuild', async () => {

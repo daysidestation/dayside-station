@@ -213,8 +213,11 @@ export function independentReview(env, revision, base, now) {
   requireProof(review.sourceSha === revision && review.beforeSha === base && Array.isArray(review.approvals),
     'Stale review');
   for (const item of [...review.approvals, ...review.editorial ?? []]) {
-    requireProof(nonempty(item.reviewer) && time(item.acknowledgedAt) <= time(now) &&
-      (item.expires === undefined || time(item.expires) > time(now)), 'Invalid or expired approval');
+    if (nonempty(item.reviewer) && time(item.acknowledgedAt) <= time(now) &&
+        (item.expires === undefined || time(item.expires) > time(now))) continue;
+    const error = new Error('Invalid or expired approval');
+    if (review.editorial?.includes(item)) error.editorial = { owner: item.owner, id: item.id };
+    throw error;
   }
   return review;
 }
@@ -255,15 +258,74 @@ export function statuses(row, { payload, review, blocked, observations, mounted 
     // Until execution evidence is independently available a label gives no credit.
     sandbox: selected || !row.sandbox ? 'missing' : 'inapplicable',
     discoverability: state(!selected || payload?.search.some(entry => entry.id === id)),
-    compatibility: blocked.has(id) ? 'failing' : 'confirmed',
+    compatibility: !blocked ? 'missing' : blocked.has(id) ? 'failing' : 'confirmed',
     editorial: selected ? state(reviewed) : 'inapplicable',
     ...observations,
   };
 }
 
+// Keep independent checks independent. A draft guide failure must not hide
+// an otherwise measurable comparison or invalidate unrelated operation IDs.
+export async function assessBuild(candidate, trusted, capture, review, base, now, measured) {
+  const { revision, rows, paths, read: source } = candidate;
+  const issues = [...measured.issues];
+  const release = rows.some(published) || trusted.rows.some(published);
+  let changes, payload, digest;
+  const failures = new Map();
+  function affected(ids, dimensions) {
+    for (const id of ids ?? []) {
+      if (!failures.has(id)) failures.set(id, {});
+      for (const key of dimensions) failures.get(id)[key] = 'failing';
+    }
+  }
+  let mounted = false;
+  try {
+    verifyMounted(rows, capture, revision);
+    mounted = true;
+  } catch (error) {
+    issues.push(error.message);
+    if (capture?.revision === revision) affected(capture.differences?.map(item => item.id), ['identity']);
+  }
+  const compared = result => {
+    changes = result.changes;
+    payload = result.payload;
+  };
+  if (release) {
+    try {
+      const strip = list => list.map(({ iam, ...row }) => row).sort((a, b) => a.id.localeCompare(b.id));
+      requireProof(review && isDeepStrictEqual(strip(review.before), strip(JSON.parse(JSON.stringify(trusted.rows)))) &&
+        isDeepStrictEqual(review.beforeIds.toSorted(), trusted.rows.filter(published).map(r => r.id).sort()),
+      'Unverified prior snapshot');
+      if (mounted) {
+        const { bundle } = await buildRelease(candidate, capture, review, base, now, compared);
+        digest = bundle.digest;
+      }
+    } catch (error) {
+      issues.push(error.message);
+      affected(error.operationIds, ['documentation', 'discoverability']);
+    }
+  } else {
+    try { checkWithheldGuides(paths, source, rows); }
+    catch (error) {
+      issues.push(error.message);
+      affected(error.operationIds, ['documentation', 'discoverability']);
+    }
+    try { changes = compareDocs(trusted.rows, rows, 'beta', review?.approvals); }
+    catch (error) { issues.push(error.message); }
+  }
+  const blocked = changes && new Set(changes.privateChanges.filter(change => change.blocked).map(change => change.id));
+  const byId = Object.fromEntries(rows.map(row => {
+    const checks = statuses(row, { payload, review, blocked, ...measured.byId[row.id] });
+    if (!mounted && checks.identity === 'confirmed') checks.identity = 'missing';
+    return [row.id, { ...checks, ...failures.get(row.id) }];
+  }));
+  const result = assess(rows, { revision, ...measured, byId }, review?.exemptions ?? [], now);
+  return { changes, digest, report: { ...result, base, now, digest, issues } };
+}
+
 export async function runCompliance(directory, env = process.env) {
   const candidate = checkout();
-  const { revision, rows, paths, read: source } = candidate;
+  const { revision, rows } = candidate;
   const base = env.DOCS_BASE_SHA;
   const now = env.DOCS_BUILD_UTC;
   requireProof(revision === env.GITHUB_SHA && validSha(base) && Number.isFinite(time(now)), 'Missing revision or UTC clock');
@@ -272,48 +334,24 @@ export async function runCompliance(directory, env = process.env) {
   const trusted = trustedSnapshot(base);
   const baseline = expandBaseline(read(baselinePath));
   verifyBaseline(rows, trusted.baseline, baseline);
-  let proof, capture, review, changes, payload, digest;
+  let proof, capture, review;
   try { proof = read(join(directory, 'api-evidence.json')); }
   catch { /* Missing or unreadable evidence must still produce an operation report. */ }
   const measured = measureEvidence(rows, proof, revision, now);
-  const selected = rows.filter(published);
-  let stage = 'identity';
-  try {
-    capture = read(env.DOCS_CAPTURE);
-    verifyMounted(rows, capture, revision);
-    stage = 'compatibility';
-    review = independentReview(env, revision, base, now);
-    stage = 'documentation';
-    if (selected.length || trusted.rows.some(published)) {
-      const strip = list => list.map(({ iam, ...row }) => row).sort((a, b) => a.id.localeCompare(b.id));
-      requireProof(review && isDeepStrictEqual(strip(review.before), strip(JSON.parse(JSON.stringify(trusted.rows)))) &&
-        isDeepStrictEqual(review.beforeIds.toSorted(), trusted.rows.filter(published).map(r => r.id).sort()),
-      'Unverified prior snapshot');
-      const { bundle, audit } = await buildRelease(candidate, capture, review, base, now);
-      changes = audit.changes;
-      digest = bundle.digest;
-      payload = Object.fromEntries(['operations', 'search', 'examples'].map(key => [key, JSON.parse(bundle.files[key + '.json'])]));
-    } else {
-      checkWithheldGuides(paths, source, rows);
-      changes = compareDocs(trusted.rows, rows, 'beta', review?.approvals);
-    }
-  } catch (error) {
+  measured.baseline = baseline;
+  try { capture = read(env.DOCS_CAPTURE); }
+  catch (error) { measured.issues.push(error.message); }
+  try { review = independentReview(env, revision, base, now); }
+  catch (error) {
     measured.issues.push(error.message);
-    for (const row of rows) {
-      const { observations } = measured.byId[row.id];
-      observations.compatibility = 'missing';
-      observations[stage] = 'failing';
-      if (stage === 'documentation') observations.discoverability = 'failing';
-    }
+    const { owner, id } = error.editorial ?? {};
+    if (rows.some(row => row.owner === owner && row.id === id)) measured.byId[id].observations.editorial = 'failing';
   }
+  const { changes, digest, report } = await assessBuild(candidate, trusted, capture, review, base, now, measured);
   if (changes) save('api-docs-changes.json', changes);
-  const blocked = new Set(changes?.privateChanges.filter(change => change.blocked).map(change => change.id));
-  const byId = Object.fromEntries(rows.map(row =>
-    [row.id, statuses(row, { payload, review, blocked, ...measured.byId[row.id] })]));
-  const report = assess(rows, { revision, baseline, ...measured, byId }, review?.exemptions ?? [], now);
-  save('api-docs-coverage.json', { ...report, base, now, digest, issues: measured.issues });
-  requireProof(!measured.issues.length, measured.issues[0]);
+  save('api-docs-coverage.json', report);
+  requireProof(!report.issues.length, report.issues[0]);
   requireProof(!changes.blocked && !report.blockedIds.length, 'Documentation failures ' + report.blockedIds.slice(0, 10));
-  console.log(JSON.stringify({ revision, base, operations: rows.length, debt: baseline.length, selected: selected.length, digest }));
+  console.log(JSON.stringify({ revision, base, operations: rows.length, debt: baseline.length, selected: rows.filter(published).length, digest }));
   return digest;
 }

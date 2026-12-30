@@ -36,7 +36,7 @@ export async function compileSelection(rows, guides) {
   return { payload, matrix, parity };
 }
 
-export async function buildRelease({ revision, paths, read, rows }, capture, review, base, buildUtc) {
+export async function buildRelease({ revision, paths, read, rows }, capture, review, base, buildUtc, onCompared) {
   verifyMounted(rows, capture, revision);
   if (!review || review.sourceSha !== revision || review.beforeSha !== base || !/^[a-f0-9]{40}$/.test(base)
       || !review.before?.length || ![review.before, review.beforeIds, review.afterIds, review.approvals].every(Array.isArray)) {
@@ -51,6 +51,9 @@ export async function buildRelease({ revision, paths, read, rows }, capture, rev
   const after = JSON.parse(JSON.stringify(rows.map(row => ({ ...row, iam: payload.iam.byOperation[row.id] }))));
   const changes = compareDocs(review.before, after, 'beta', review.approvals,
     { beforeIds: review.beforeIds, afterIds, migrationIds: guides.map(guide => guide.id) });
+  // Preserve diagnostics even if the release boundary rejects the change.
+  // Isolate the observer from the objects used to authorize the bundle.
+  onCompared?.(structuredClone({ payload, changes }));
   const bundle = buildBundle(payload, changes, { format: 1, sourceSha: revision, docsSha: revision,
     buildUtc, softwareTag: null, workerVersion: null });
   const sources = Object.fromEntries(rows.filter(row => afterIds.includes(row.id))
