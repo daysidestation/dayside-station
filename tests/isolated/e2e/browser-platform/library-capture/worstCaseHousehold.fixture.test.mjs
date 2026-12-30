@@ -23,6 +23,12 @@ describe('the sample household', () => {
     expect(said['plex:104']).toEqual({ url: null, shape: 'tall' });
   });
 
+  it('holds a list of one square cover among four posters', () => {
+    const { items } = answerFor('/api/v1/media/screens/den-tv/played-earlier', '', { signedIn: true, playing: false })[1];
+    expect(items.map((item) => item.art.shape)).toEqual(['tall', 'tall', 'square', 'tall', 'tall']);
+    expect(PAGES.find((page) => page.id === 'screen').covers).toBe(items.length);
+  });
+
   it('has exactly one item with no art, on purpose', () => {
     expect(CASES.filter((entry) => entry.thumbnail === null).map((entry) => entry.title)).toEqual(['A Film With No Poster']);
   });

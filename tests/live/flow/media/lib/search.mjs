@@ -38,13 +38,13 @@ export const resultRows = (page, vp) => (isPhone(vp)
 /** The row for one content id (the tap target); More is `result-more-<id>` on both surfaces. */
 export const resultRow = (page, vp, id) => page.getByTestId(isPhone(vp) ? `search-mode-result-${id}` : `combobox-option-${id}`);
 
-/** A result row's picture slot: the artwork, or the kind icon placeholder of an artwork-less item. */
 // A picked scope that came up empty says so ("Nothing for “words” in ‹scope›")
 // and offers one action; widening is the person's choice (2026-11-27).
 export const scopeEmptyNotice = (page, vp) => page.getByTestId(isPhone(vp) ? 'search-mode-scope-empty' : 'combobox-scope-empty');
 export const searchEverything = (page, vp) => page.getByTestId(isPhone(vp) ? 'search-mode-widen' : 'combobox-widen');
 
-export const rowPicture = (row) => row.locator('img, .media-result-thumb--icon, [data-testid="result-artwork-placeholder"]');
+/** A result row's picture: its cover, or the sign of its kind in the same frame. */
+export const rowPicture = (row) => row.locator('.art-frame');
 
 export async function closeSearch(page, vp) {
   if (isPhone(vp)) {

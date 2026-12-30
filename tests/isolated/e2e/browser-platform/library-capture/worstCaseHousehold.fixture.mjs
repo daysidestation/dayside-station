@@ -6,6 +6,7 @@
 // - a Carry on of mixed art shapes (poster, wide, square), among them a programme with a
 //   square cover and a saved query with a tall one, which stands whole in a query's square frame;
 // - an item with no art, an item with no title, a 90-character title;
+// - a list of one square cover among four posters (what the den screen played earlier);
 // - a screen whose name equals its room ("Kitchen" in "Kitchen");
 // - a section with one item (Favourites) and one with none (today's picks).
 import { buildDeviceStateReplayComplete } from '../../../../../shared/contracts/media/envelopes.mjs';
@@ -71,6 +72,10 @@ const LIBRARY_ROWS = [
   )),
 ];
 
+// One square cover among four posters, one under another: each once had a width of its own.
+export const SQUARE_AMONG_POSTERS = Object.freeze([FILM, LONG, PROGRAM, NO_TITLE, { ...FILM, contentId: 'plex:121', title: 'Sample Film 2', thumbnail: art('poster', 1) }]
+  .map((entry) => withArt(entry)));
+
 const sitting = (id, screen, label, startedAt, items, kind = 'media') => ({
   id: `fleet:${screen}|${startedAt}`, deviceId: `fleet:${screen}`, screenId: screen, kind, surface: 'media', launchedFrom: null, origin: null,
   startedAt, lastStartedAt: items.at(-1)?.startedAt ?? startedAt, count: items.length, label, audience: [], items,
@@ -98,7 +103,7 @@ const filmOn = ({ longNames = false }) => (longNames ? LONG : FILM);
 
 /** The frame a playing screen publishes about itself. */
 export function playingFrame(deviceId = 'den-tv', film = FILM) {
-  const STATE_ITEM = { queueItemId: 'q1', contentId: film.contentId, title: film.title, format: 'video', duration: film.duration, thumbnail: film.thumbnail };
+  const STATE_ITEM = { queueItemId: 'q1', contentId: film.contentId, title: film.title, format: 'video', duration: film.duration, thumbnail: film.thumbnail, art: artSaid(film) };
   const ts = new Date().toISOString();
   return {
     topic: `device-state:${deviceId}`, deviceId, ts,
@@ -265,9 +270,13 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
     }];
   }
   if (path === 'media/household/recent') return ['other', { items: CASES.slice(0, 3).map((entry, index) => ({ ...entry, lastPlayed: hoursAgo(3 + index) })) }];
-  if (path === 'media/screens/den-tv/played-earlier') return ['other', { deviceId: 'fleet:den-tv', items: [{ ...withArt(FILM), startedAt: hoursAgo(3) }] }];
+  if (path === 'media/screens/den-tv/played-earlier') return ['other', { deviceId: 'fleet:den-tv', items: SQUARE_AMONG_POSTERS.map((entry, index) => ({ ...entry, startedAt: hoursAgo(3 + index) })) }];
   // Read per screen; this household has nothing to say in any of them.
   if (/^media\/screens\/[^/]+\/played-earlier$/.test(path)) return ['other', { items: [] }];
+  if (/^media\/screens\/[^/]+\/started-by$/.test(path)) return ['other', { startedBy: null }];
+  if (/^device\/[^/]+\/meetings\/zoom$/.test(path)) return ['other', { available: false }];
+  // No screen of this household keeps a sound mix.
+  if (/^device\/[^/]+\/mix$/.test(path)) return ['known-empty', null, 404];
   if (/^device\/[^/]+\/start-status$/.test(path)) return ['known-empty', {}];
   const activities = /^device\/([^/]+)\/activities$/.exec(path);
   if (activities) return activityAnswer(activities[1], new URLSearchParams(search), { signedIn, playing, inUse, longNames });
@@ -329,7 +338,7 @@ export async function serveHousehold(page, origin, conditions) {
         for (const reply of heard.splice(0).flatMap((each) => subscribeReplies(each, conditions))) socket.send(JSON.stringify(reply));
       })).catch(() => { /* the page has gone */ });
     });
-    await page.waitForSelector('[data-testid$="-view"], [data-testid="fleet-loading"]', { state: 'attached', timeout: 30_000 }).catch(() => {});
+    await page.waitForSelector('[data-testid$="-view"], [data-testid="peek-panel"], [data-testid="fleet-loading"]', { state: 'attached', timeout: 30_000 }).catch(() => {});
     await wait(LATENCY_MS.socket);
     await inTurn(() => {});
     if (conditions.playing) {
@@ -382,5 +391,6 @@ export const PAGES = Object.freeze([
   { id: 'browse-root', name: 'Browse root', url: '/media?view=browse', ready: 'browse-view', shows: ['Library', 'Movies', 'TV Shows', 'Music'], covers: 0 },
   { id: 'browse-library', name: 'Browse > a library', url: `/media?view=browse&path=${encodeURIComponent(LIBRARY_PATH)}`, ready: 'browse-view', shows: ['Movies', FILM.title, 'A Wide Picture Among Posters', NO_ART.title, 'Sample Film 7'], covers: 11 },
   { id: 'item', name: 'Item page', url: `/media?view=detail&contentId=${encodeURIComponent(FILM.contentId)}`, ready: 'detail-view', shows: [FILM.title, 'A made-up film about a kite'], covers: 1 },
+  { id: 'screen', name: 'A device', url: '/media?view=peek&deviceId=den-tv', ready: 'peek-panel', shows: ['Den TV', 'Played earlier', FILM.title, PROGRAM.title, 'Sample Film 2'], covers: 5 },
   { id: 'history', name: 'History', url: '/media?view=history', ready: 'history-view', shows: ['History', 'Evening in the den', 'Songs for a Slow Morning'], covers: 3 },
 ]);
