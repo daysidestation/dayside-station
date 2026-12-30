@@ -1,5 +1,5 @@
 import { reportedPosition } from '../media/reported.mjs';
-import { hasOtherSongs, moveIdentity } from '../media/soundMove.mjs';
+import { hasOtherSongs, moveIdentity, stillOpening } from '../media/soundMove.mjs';
 
 /** These are played too, and take no time: a photo, a document, an app. */
 const UNTIMED = new Set(['image', 'readable_paged', 'readable_flow', 'app', 'game']);
@@ -26,11 +26,14 @@ const STEPS = { playing: 'pause', buffering: 'pause', stalled: 'pause', paused: 
 /** What may be done to playback now, by the names of the commands, as a player's session shows it. */
 export function playbackActions(session = {}) {
   const { state, currentItem, queue, upNext } = session;
-  if (!currentItem || !STEPS[state]) return [];
+  // Nothing is said of an item that loads, and a remote then offers everything. Of a title that is still being opened it
+  // is said, so that nobody moves it.
+  const step = STEPS[state] ?? (stillOpening(session) && state === 'loading' ? 'pause' : null);
+  if (!currentItem || !step) return [];
   const timed = !UNTIMED.has(currentItem.format);
   const others = hasOtherSongs(session);
   return [
-    ...(timed ? [STEPS[state]] : []),
+    ...(timed ? [step] : []),
     ...(others || upNext || queue?.upNextCount > 0 || queue?.items?.length > (queue?.currentIndex ?? -1) + 1 ? ['skipNext'] : []),
     ...(others || timed || queue?.currentIndex > 0 ? ['skipPrev'] : []),
     ...(moveIdentity(session) ? ['move'] : []),

@@ -17,6 +17,7 @@ import { useCallback, useContext } from 'react';
 import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { useDispatch } from "./useDispatch.js";
 import { createMoveRequest, executeMove } from "./movePlayback.js";
+import { moveRefusal } from "../../../../../shared/contracts/media/soundMove.mjs";
 import { createScreenMoveDestination } from "./screenMove.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import mediaLog from "../logging/mediaLog.js";
@@ -46,7 +47,7 @@ export function useHandOff() {
       try {
         request = createMoveRequest({ operationId, destinationId: deviceId, snapshot: captured.snapshot, keepSource: false });
       } catch {
-        return { ok: false, error: 'invalid-source' };
+        return { ok: false, error: moveRefusal(captured.snapshot) === 'still-opening' ? 'still-opening' : 'invalid-source' };
       }
       mediaLog.handoffInitiated({ deviceId, mode, operationId, ...(Number.isFinite(startAt) ? { startAt: Math.round(startAt) } : {}), ...(play === true ? { play: true } : {}) });
       const source = {

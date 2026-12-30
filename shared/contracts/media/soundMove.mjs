@@ -6,6 +6,22 @@
  * the current song first. The music of a surface that cannot be stopped from outside has no `sound` and cannot move.
  */
 export function moveIdentity(snapshot) {
+  return stillOpening(snapshot) ? null : holderOf(snapshot);
+}
+
+/**
+ * Whether what is on is a title of a query whose part is not known yet (openedTitle.mjs). It cannot move until it is:
+ * another device would be sent the title, and a phone plays the whole of a series.
+ */
+export function stillOpening(snapshot) {
+  const { items, currentIndex } = snapshot?.queue ?? {};
+  return snapshot?.currentItem?.unopened === true || items?.[currentIndex]?.unopened === true;
+}
+
+/** Why a session cannot be moved, or null when it can. */
+export const moveRefusal = snapshot => (stillOpening(snapshot) ? 'still-opening' : holderOf(snapshot) ? null : 'no-owner-identity');
+
+function holderOf(snapshot) {
   const holder = snapshot?.meta?.playbackOwner ?? snapshot?.meta?.sound;
   if (!holder || typeof holder.ownerInstanceId !== 'string' || !Number.isInteger(holder.playbackRevision)) return null;
   return { sourceOwnerId: holder.ownerInstanceId, sourceRevision: holder.playbackRevision };

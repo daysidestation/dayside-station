@@ -19,7 +19,7 @@
 // nothing more: its send is a no-op ack. A second stop would be a second
 // command and a second note ("Stopped by …" after "Moved by …").
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
-import { moveIdentity } from "../../../../../shared/contracts/media/soundMove.mjs";
+import { moveIdentity, moveRefusal } from "../../../../../shared/contracts/media/soundMove.mjs";
 import { createMoveRequest, executeMove } from "./movePlayback.js";
 import { createLocalMoveDestination } from './localMoveDestination.js';
 import { createRemoteMoveDestination } from "./remoteMoveDestination.js";
@@ -175,8 +175,9 @@ export async function moveScreenPlayback({
   try {
     request = createMoveRequest({ operationId, destinationId, snapshot, keepSource: false });
   } catch {
-    mediaLog.screenMoveFailed({ sourceId, destinationId, operationId, reason: 'no-owner-identity' });
-    return { ok: false, reason: 'no-owner-identity', title };
+    const reason = moveRefusal(snapshot) ?? 'no-owner-identity';
+    mediaLog.screenMoveFailed({ sourceId, destinationId, operationId, reason });
+    return { ok: false, reason, title };
   }
   mediaLog.screenMoveInitiated({ sourceId, destinationId, operationId, contentId: published.currentItem.contentId, position: Math.round(request.snapshot.position ?? 0) });
 
@@ -213,6 +214,7 @@ export function moveFailureReason(result) {
   switch (result?.reason) {
     case 'source-not-playing': return 'Nothing is playing there to move';
     case 'no-owner-identity': return "That screen can't hand over its playback yet";
+    case 'still-opening': return 'It is still being opened. Try again in a moment';
     case 'source-changed': return 'Something else started there first; both screens kept playing';
     case 'same-screen': return 'It is already playing there';
     default:

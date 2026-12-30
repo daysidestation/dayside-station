@@ -198,6 +198,12 @@ quality, Previous, repeat and a hand-over play the part that was on, also when a
 name such a part: the queue then holds it in the place of the unopened title it belongs to, by the show, season or parent
 that it says it is in.
 
+**While a title is being opened it stays where it is.** Its part is not known yet, and a phone that is sent the title
+would queue the whole series. So a move is refused with `still-opening`, and the session does not offer `move`, which
+also takes the choice away on the phone (`shared/contracts/media/soundMove.mjs`). Once it is open, its one part moves.
+Between screens the titles after it go along, still to be opened. A phone takes the one item. A speaker takes a move only
+of a whole list it can play itself, which a query is not.
+
 What of a query is not in `items` because it could not be read is in `incomplete`, as counts by kind: `late` (there was no
 time for it) and `failed`. Nothing in it is named, and it cannot be fetched: the queue has no next page. A caller with
 [content limits](../iam/content-limits.md) is told 1 of a kind, whatever the number, since some of that may be hidden from

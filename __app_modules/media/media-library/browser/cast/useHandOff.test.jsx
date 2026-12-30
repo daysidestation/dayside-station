@@ -62,6 +62,18 @@ describe('useHandOff failure-safe transfer', () => {
     expect(createScreenMoveDestination).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'livingroom-tv' }));
   });
 
+  it('sends nothing while the title is still being opened, and says so', async () => {
+    capture.mockReturnValueOnce({
+      snapshot: { currentItem: { contentId: 'a:1', unopened: true }, meta: { playbackOwner: { ownerInstanceId: 'source-owner', playbackRevision: 3 } } },
+      identity: { ownerInstanceId: 'source-owner', playbackRevision: 3 },
+    });
+    const { result } = renderHook(() => useHandOff(), { wrapper });
+    let outcome;
+    await act(async () => { outcome = await result.current('livingroom-tv'); });
+    expect(outcome).toEqual({ ok: false, error: 'still-opening' });
+    expect(adopt).not.toHaveBeenCalled();
+  });
+
   it('does not stop when destination adoption is rejected', async () => {
     adopt.mockResolvedValue({ status: 'rejected', reason: 'HANDOFF_UNSUPPORTED' });
     const { result } = renderHook(() => useHandOff(), { wrapper });

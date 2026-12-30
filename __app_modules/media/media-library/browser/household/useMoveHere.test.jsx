@@ -177,6 +177,16 @@ describe('useMoveHere', () => {
     await first;
   });
 
+  it('refuses a title that is still being opened there, and says so', async () => {
+    fleetSnapshot.queue.items[0].unopened = true;
+    const { result } = harness();
+    let outcome;
+    await act(async () => { outcome = await result.current('fleet:livingroom-tv'); });
+    expect(outcome).toEqual({ ok: false, code: 'still-opening', reason: 'It is still being opened there. Try again in a moment.' });
+    expect(local.lifecycle.adoptSnapshot).not.toHaveBeenCalled();
+    expect(remote.transport.stop).not.toHaveBeenCalled();
+  });
+
   it('refuses when the screen is no longer playing that item', async () => {
     fleetSnapshot = { ...remoteSnapshot(), currentItem: { contentId: 'plex:other' } };
     const { result } = harness();

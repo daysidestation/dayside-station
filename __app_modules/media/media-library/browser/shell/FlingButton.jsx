@@ -43,6 +43,7 @@ const ACTIVE_STATES = new Set(['playing', 'paused', 'buffering', 'stalled']);
 /** Plain words for a fling that did not finish. Local playback is untouched. */
 function flingFailureCopy(result, targetName) {
   if (result?.status === 'adopted') return `Started on ${targetName}, but ${thisPage().name.toLowerCase()} kept playing.`;
+  if (result?.error === 'still-opening') return 'It is still being opened. Try again in a moment.';
   if (result?.error === 'no-snapshot' || result?.error === 'invalid-source') return 'Nothing here can be sent right now.';
   return `${targetName} did not confirm. Still playing here.`;
 }

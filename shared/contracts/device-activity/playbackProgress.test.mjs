@@ -34,6 +34,11 @@ describe('what may be done to playback', () => {
     expect(playbackActions(film)).toEqual(['pause', 'skipPrev']);
     expect(playbackActions({ ...film, state: 'paused', upNext: { contentId: 'b' }, meta: owner })).toEqual(['play', 'skipNext', 'skipPrev', 'move']);
   });
+  it('says that a title still being opened stays here, also while it loads', () => {
+    const opening = { ...film, meta: owner, queue: { items: [{ contentId: 'a', unopened: true }], currentIndex: 0, upNextCount: 0 } };
+    for (const state of ['loading', 'playing']) expect(playbackActions({ ...opening, state })).toEqual(['pause', 'skipPrev']);
+    expect(playbackActions({ ...film, state: 'loading', meta: owner })).toEqual([]);
+  });
   it('offers no pause for what takes no time, and nothing once it ended', () => {
     expect(playbackActions({ ...film, state: 'paused', currentItem: { contentId: 'k', format: 'readable_paged' }, meta: owner })).toEqual(['move']);
     expect(playbackActions({ ...film, state: 'ended' })).toEqual([]);
