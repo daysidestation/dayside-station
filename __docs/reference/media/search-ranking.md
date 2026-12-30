@@ -23,7 +23,9 @@ A collection or genre of fewer than three items counts as a single item.
 The stream sends these once, as a `top` event `{ items, groups }`. Each item has `line`
 ("Movie collection · 147 films"); `groups` is the order of the headings below. The event
 comes when the media library has answered, or after three seconds. The `pending` event has
-`top: true` when one will come, so a client can wait and never move a row it has drawn.
+`top: true` when one will come, so a client can wait for it. The phone app does, and never moves a row it
+has drawn. The web shows what is found at once and puts the leading rows above it when they come,
+or right under the rows in sight when somebody has already taken hold of the list.
 Every streamed item has `group`, its heading.
 
 The web shows Top results, then the other results under headings. The phone does the same

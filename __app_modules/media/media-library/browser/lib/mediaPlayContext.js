@@ -4,7 +4,7 @@
 // play/log. Entries the queue reaches later are marked `initiation: 'queue'`
 // by queueOps, never here.
 
-const ENTRY_POINTS = new Set(['search', 'browse', 'home', 'details', 'queue', 'history', 'link']);
+const ENTRY_POINTS = new Set(['search', 'browse', 'home', 'devices', 'details', 'queue', 'history', 'link']);
 
 // The same bounds the ledger applies (server/domain/playContext.mjs).
 const SECTION_MAX = 64;

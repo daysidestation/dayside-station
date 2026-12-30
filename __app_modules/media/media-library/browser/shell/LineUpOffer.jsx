@@ -5,6 +5,8 @@
 // its controls offer to seek it to the other's reported spot. The spot is
 // the other's last report, carried forward by the time since it was heard
 // while it plays.
+import { findDevice } from '../fleet/findDevice.js';
+import { thisPage } from '../fleet/thisPage.js';
 import React, { useCallback, useContext, useSyncExternalStore } from 'react';
 import { Button, Group } from '@mantine/core';
 import { IconArrowsHorizontal } from '@tabler/icons-react';
@@ -54,13 +56,13 @@ export function lineUpPeers({ selfId, contentId, targetSnapshot, entries = EMPTY
     if (local?.browserId && id === local.browserId) continue; // this device is offered from its own session below
     const spot = alignedSpot(snap, reportedSpot(snap, entry.receivedAt, now), target);
     if (spot == null) continue;
-    const device = devices.find((candidate) => candidate.id === id) ?? null;
+    const device = findDevice(devices, id);
     peers.push({ id, name: deviceName(device, id), spot });
   }
   if (local && selfId !== 'local' && ACTIVE.has(local.snapshot?.state)
     && local.snapshot?.currentItem?.contentId === contentId && Number.isFinite(local.seconds)) {
     const spot = alignedSpot(local.snapshot, local.seconds, target);
-    if (spot != null) peers.push({ id: 'local', name: 'This device', spot });
+    if (spot != null) peers.push({ id: 'local', name: thisPage().name.toLowerCase(), spot });
   }
   return peers;
 }

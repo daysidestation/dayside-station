@@ -153,19 +153,9 @@ export async function openRemote(page, id, viewport) {
   await expect(page.getByTestId('peek-panel')).toBeVisible();
 }
 
-/**
- * Wait for something on a Devices card. Devices leads with what is on now; a
- * screen with no page open sits behind "Off or not heard from (k)"
- * (`fleet-more`), which this opens when the card is behind it.
- */
+/** Wait for something on a device of the Devices page, which lists every one. */
 export async function showFleetCard(page, testId, { timeout = 30000 } = {}) {
-  const target = page.getByTestId(testId);
-  await expect(async () => {
-    if (await target.isVisible().catch(() => false)) return;
-    const more = page.getByTestId('fleet-more');
-    if (await more.isVisible().catch(() => false)) await more.click();
-    await expect(target).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout });
+  await expect(page.getByTestId(testId)).toBeVisible({ timeout });
 }
 
 export async function newAppPage(browser, viewport = VIEWPORTS.laptop) {

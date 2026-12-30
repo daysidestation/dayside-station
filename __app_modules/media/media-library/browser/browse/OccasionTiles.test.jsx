@@ -4,7 +4,7 @@
 // nothing resolves.
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const apiMock = vi.fn();
@@ -16,6 +16,7 @@ vi.mock("../logging/mediaLog.js", () => {
 
 import { OccasionTiles, occasionLine, dispatchIdOf, occasionsPath } from "./OccasionTiles.jsx";
 import mediaLog from "../logging/mediaLog.js";
+import { READ_WAIT_MS } from "../fleet/useConnection.js";
 
 const EVENING = { id: 'agenda:evening', name: 'Family Evening', target: 'agenda:evening', kind: 'agenda', mode: 'pick', usualScreen: 'fleet:living-tv' };
 const MORNINGS = { id: 'program:mornings', name: 'Mornings', target: 'program:mornings', kind: 'program', mode: 'start', usualScreen: 'fleet:office-tv' };
@@ -103,6 +104,18 @@ describe('OccasionTiles', () => {
     await waitFor(() => expect(mediaLog.homeOccasionsShown).toHaveBeenCalledWith(expect.objectContaining({ shown: 0 })));
     expect(screen.queryByTestId('home-row-occasions')).toBeNull();
   });
+});
+
+it('a list that never answers is left out like one that failed', async () => {
+  vi.useFakeTimers();
+  try {
+    apiMock.mockImplementation(() => new Promise(() => {}));
+    renderTiles([FILMS]);
+    expect(screen.getByTestId('home-row-occasions')).toBeInTheDocument();
+    await act(async () => { vi.advanceTimersByTime(READ_WAIT_MS); });
+    await act(async () => {});
+    expect(screen.queryByTestId('home-row-occasions')).toBeNull();
+  } finally { vi.useRealTimers(); }
 });
 
 describe('helpers', () => {

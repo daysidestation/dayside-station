@@ -42,6 +42,9 @@
     }
   }
 
+  // The days stand apart as the title does from them.
+  .history-days { gap: inherit; }
+
   .history-title,
   .history-pane-title {
     font-size: 1.5rem;
@@ -99,12 +102,6 @@
     &[data-open='true'] { background: var(--media-surface); }
   }
 
-  .history-sitting--skeleton {
-    flex-direction: row;
-    align-items: center;
-    gap: var(--mantine-spacing-sm);
-    padding: 6px var(--mantine-spacing-xs);
-  }
 
   .history-sitting-main,
   .history-item-main {

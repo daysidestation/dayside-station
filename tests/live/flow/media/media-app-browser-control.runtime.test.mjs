@@ -189,7 +189,7 @@ test('[HOUSE.4a] stable browser identities route a queue command through the act
     snapshot: { state: 'paused', currentItem: { contentId: 'plex:physical', title: 'Physical receiver item' } },
     reason: 'change', ts: new Date().toISOString(),
   });
-  await expect(caller.getByTestId(`fleet-state-${physicalId}`)).toHaveText('Paused');
+  await expect(caller.getByTestId(`fleet-state-${physicalId}`)).toContainText('Paused');
   const callerDeviceId = `browser:${await profileId(caller)}`;
   const orderedCardIds = () => caller.locator('[data-testid^="fleet-card-"]').evaluateAll(nodes => nodes.map(node => node.dataset.testid));
   await expect.poll(async () => {
@@ -197,7 +197,7 @@ test('[HOUSE.4a] stable browser identities route a queue command through the act
     return ids.indexOf(`fleet-card-browser:${targetStableId}`) < ids.indexOf(`fleet-card-${physicalId}`)
       && ids.indexOf(`fleet-card-${physicalId}`) < ids.indexOf(`fleet-card-${callerDeviceId}`);
   }).toBe(true);
-  await expect(caller.getByTestId(`fleet-state-${callerDeviceId}`)).toHaveText('Idle');
+  await expect(caller.getByTestId(`fleet-state-${callerDeviceId}`)).toContainText('You are using it now');
 
   bus.broadcast(`device-state:${physicalId}`, {
     deviceId: physicalId,

@@ -17,6 +17,7 @@ const createScreenMoveDestination = vi.fn(() => ({ adopt }));
 vi.mock("./screenMove.js", () => ({ createScreenMoveDestination: (...args) => createScreenMoveDestination(...args) }));
 vi.mock("../logging/mediaLog.js", () => ({ default: new Proxy({}, { get: () => vi.fn() }) }));
 
+import { PickForContext } from "../search/pickFor.js";
 import { useHandOff } from "./useHandOff.js";
 
 const controller = { portability: { capture, stopIfCurrent, snapshotForHandoff: () => ({ sessionId: 's1' }) } };
@@ -38,6 +39,19 @@ describe('useHandOff failure-safe transfer', () => {
     expect(adopt).toHaveBeenCalledWith(expect.objectContaining({ destinationId: 'livingroom-tv', keepSource: false }));
     expect(stopIfCurrent).toHaveBeenCalled();
     expect(dispatchToTarget).not.toHaveBeenCalled();
+  });
+
+  it('ends a search opened for one device once it is moved, and not when it is refused', async () => {
+    const clear = vi.fn();
+    const picking = ({ children }) => wrapper({ children: <PickForContext.Provider value={{ clear }}>{children}</PickForContext.Provider> });
+    const { result } = renderHook(() => useHandOff(), { wrapper: picking });
+    adopt.mockResolvedValueOnce({ status: 'rejected', reason: 'no' });
+    await act(async () => { await result.current('livingroom-tv'); });
+    expect(clear).not.toHaveBeenCalled();
+    adopt.mockResolvedValue({ status: 'adopted', destinationRevision: 7 });
+    stopIfCurrent.mockReturnValue({ ok: true });
+    await act(async () => { await result.current('livingroom-tv'); });
+    expect(clear).toHaveBeenCalledOnce();
   });
 
   it('uses the shared screen-move destination (adopt-load fallback for an idle screen)', async () => {

@@ -10,6 +10,7 @@ import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiReso
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
+import { READ_WAIT_MS, useOverdue } from "../fleet/useConnection.js";
 import mediaLog from "../logging/mediaLog.js";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import {
@@ -53,7 +54,10 @@ export function useFavourites() {
 export function useHouseholdEntry(contentId) {
   const carryOn = useApiResource(HOUSEHOLD_PATHS.carryOn, { swr: true, label: 'media-carry-on', logger: householdResourceLogger });
   const recent = useApiResource(HOUSEHOLD_PATHS.recent, { swr: true, label: 'media-recent', logger: householdResourceLogger });
-  return resolveHouseholdEntry(contentId, carryOn, recent);
+  const found = resolveHouseholdEntry(contentId, carryOn, recent);
+  // Play waits for this: lists that never come leave what is known without them, as a failure does.
+  const overdue = useOverdue(found.pending, contentId, READ_WAIT_MS);
+  return overdue ? resolveHouseholdEntry(contentId, { data: carryOn.data }, { data: recent.data }) : found;
 }
 
 /** `nameFor(deviceId)` from Fleet's screen registry; this device is "this device". */

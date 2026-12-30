@@ -115,7 +115,7 @@ describe('LineUpOffer', () => {
     </FleetContext.Provider></MantineProvider>);
     expect(screen.queryByTestId('line-up-local')).toBeNull();
     act(() => local.replace(snap('plex:1', 20)));
-    expect(screen.getByTestId('line-up-local')).toHaveTextContent('Line up with This device');
+    expect(screen.getByTestId('line-up-local')).toHaveTextContent('Line up with this browser');
     act(() => local.replace(snap('plex:other', 25)));
     expect(screen.queryByTestId('line-up-local')).toBeNull();
   });

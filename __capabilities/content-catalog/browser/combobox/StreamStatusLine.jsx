@@ -6,7 +6,7 @@
 // entire above-the-fold area before a single result rendered, showing the
 // household the backend adapter roster instead of results (spec D3).
 //
-// Renders nothing once the search has settled with no errors. While sources
+// Says nothing once the search has settled with no errors. While sources
 // are still streaming, shows a single spinner + count line. Once settled with
 // one or more source failures, shows one segment per errored source (source
 // id resolved through sourceLabels so a raw adapter slug never leaks to the
@@ -98,13 +98,15 @@ export function SourceFailureNote({ failedSources = [], scopeParams = '', onRetr
  *   ARRAY of {source, error} objects, not an object keyed by source name.
  * @param {(source: string) => void} [props.onRetry] - called per errored
  *   source's Retry button
+ * @param {boolean} [props.keepRoom] - rows are drawn under it: with nothing to say it stays as an
+ *   empty line, so they don't move up when the search ends
  */
 function failureLabel(source) {
   if (String(source).toLowerCase() === 'plex') return 'Plex';
   return sourceLabel(source) || source;
 }
 
-export function StreamStatusLine({ state = null, pending = [], sourceErrors = [], widening = null, onRetry, scopeParams = '' }) {
+export function StreamStatusLine({ state = null, pending = [], sourceErrors = [], widening = null, onRetry, scopeParams = '', keepRoom = false }) {
   const effectiveState = state ?? (widening?.active ? { sources: {}, failedSources: [] } : null);
   if (effectiveState) {
     const pendingSources = Object.entries(effectiveState.sources ?? {})
@@ -114,7 +116,9 @@ export function StreamStatusLine({ state = null, pending = [], sourceErrors = []
     // go to SourceFailureNote under the results (failurePlacement).
     const failedSources = failurePlacement(effectiveState.failedSources ?? [], scopeParams).rows;
     const anyFailed = (effectiveState.failedSources ?? []).length > 0;
-    if (pendingSources.length === 0 && failedSources.length === 0 && !widening?.active) return null;
+    if (pendingSources.length === 0 && failedSources.length === 0 && !widening?.active) {
+      return keepRoom ? <div className="stream-status-line" aria-hidden="true" /> : null;
+    }
     return (
       <div data-testid="stream-status-line" className="stream-status-line" aria-live="polite">
         {failedSources.map((source) => (

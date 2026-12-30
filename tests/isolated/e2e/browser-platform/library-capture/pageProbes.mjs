@@ -286,8 +286,8 @@ export function watchConditions() {
     playingIndicator: '[data-testid="house-indicator"] .media-house-dot--playing',
     // A phone's header has no indicator: its bottom bar says it on Devices.
     playingTab: '[data-testid="app-tab-devices"]',
-    // A screen can lead Devices because it is in use for something else: only one that plays offers Pause.
-    playingRow: '[data-testid="home-row-now-on"], .fleet-now:not(.fleet-now--first) [data-testid^="fleet-pause-"]',
+    // A device can lead Devices because it is in use for something else: only one that plays offers Pause.
+    playingRow: '[data-testid="home-row-now-on"], .fleet-now [data-testid^="fleet-pause-"]',
   };
   const seen = {};
   window.__libraryCaptureSeen = seen;

@@ -19,6 +19,7 @@ import { readingOf } from "../lib/reading.js";
 import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { useStartingOn } from "../cast/useStartingOn.js";
+import { usePickFor } from "./pickFor.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { usePlayingOn } from "../fleet/usePlayingOn.js";
 import { useFavourites } from "../household/useHousehold.js";
@@ -79,6 +80,7 @@ export function useRowLabels() {
   const { startingOnFor } = useStartingOn();
   const { destinationFor, labelsFor } = usePlayDestination();
   const { rowExtrasFor, screenFor } = useRowExtras();
+  const pick = usePickFor();
   const rowLabelsFor = useCallback((item) => {
     if (!item) return null;
     // PLAY.1a/AC5: while its start is in flight the item itself says so.
@@ -105,16 +107,18 @@ export function useRowLabels() {
       queueWhere: elsewhere ? short : null,
       subtitle,
       ...extras,
+      // Searching for one device: the row says so in words, and offers no other.
+      ...(pick ? { playIconOnly: false, playChoice: false, playingOn: null } : {}),
     };
     if (isContainer(item)) {
       // The spoken name starts with the words on the button (label in name):
       // "Continue S2E7 on Office Screen", "Play Bluey here".
       const cont = continueFor(item)?.label ?? null;
       const where = elsewhere ? ` on ${short}` : ' here';
-      return { ...named, play: cont ?? short, playIconOnly: !cont, playTitle: cont ? `${cont}${where}` : title };
+      return { ...named, play: cont ?? (pick ? sentence : short), playIconOnly: !cont && !pick, playTitle: cont ? `${cont}${where}` : title };
     }
-    return { ...named, play: short };
-  }, [continueFor, startingOnFor, rowExtrasFor, destinationFor, labelsFor]);
+    return { ...named, play: pick ? sentence : short };
+  }, [continueFor, startingOnFor, rowExtrasFor, destinationFor, labelsFor, pick]);
   return { rowLabelsFor, continueFor, screenFor };
 }
 

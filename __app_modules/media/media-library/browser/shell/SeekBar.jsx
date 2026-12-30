@@ -5,6 +5,7 @@ import { ChapterRail } from '../../../../../__capabilities/playback/browser/chap
 // value while dragging, commits transport.seekAbs on release. Fully
 // keyboard-operable (role="slider", arrow keys / Home / End). Live content
 // gets a LIVE badge instead of a scrubber.
+import Skeleton, { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useSessionController } from "../controller/useSessionController.js";
 import { useSessionTimeline } from '../controller/useSessionTimeline.js';
@@ -253,6 +254,17 @@ export function SeekBar({ target, availability = null, onCommand = null, pending
       )}
     </div>
     </>
+  );
+}
+
+/** The bar before it is known what plays. */
+export function SeekBarShape() {
+  return (
+    <div className="np-seekbar" aria-hidden="true">
+      <span className="np-seek-time"><SkeletonText width="4ch" /></span>
+      <span className="np-seek-track"><Skeleton height=".375rem" width="100%" radius="sm" /></span>
+      <span className="np-seek-time"><SkeletonText width="4ch" /></span>
+    </div>
   );
 }
 

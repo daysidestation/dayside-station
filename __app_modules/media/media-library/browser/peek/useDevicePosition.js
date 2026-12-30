@@ -1,6 +1,6 @@
 // peek/useDevicePosition.js
 // A low-rate surface's read of a screen's position (M16): Home "Playing now"
-// draws the same clock the screen's Remote draws (controller.clock,
+// and a Devices card draw the same clock the screen's Remote draws (controller.clock,
 // peek/positionClock.js, holding a seek intent while it is open), re-read once
 // a second while the screen plays. One interval per mounted surface, cleared on
 // unmount; none while nothing plays. Callers pass a deviceId only while the

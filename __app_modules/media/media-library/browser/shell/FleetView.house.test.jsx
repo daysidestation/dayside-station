@@ -5,42 +5,44 @@
 // (RQ-STEER-11), and the house-wide bar (RQ-STEER-13).
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { PeekContext } from "../peek/PeekContext.js";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
 
-const fleet = vi.hoisted(() => ({ devices: [], entries: {}, statuses: new Map(), startedBy: new Map() }));
+const fleet = vi.hoisted(() => ({ devices: [], entries: {}, statuses: new Map(), startedBy: new Map(), none: new Map() }));
 const push = vi.fn();
 const houseApi = vi.hoisted(() => ({ screenOff: vi.fn(async () => ({ ok: true })) }));
 
 vi.mock("../fleet/useFleetContext.js", () => ({
   useFleetContext: () => ({ devices: fleet.devices, loading: false, error: null, connection: 'connected', registry: { loaded: true }, statesSettled: true,
-    store: { getEntry: (id) => fleet.entries[id] ?? null } }),
+    store: { subscribeAll: () => () => {}, getAll: () => fleet.none }, entries: new Map(Object.entries(fleet.entries)) }),
 }));
 vi.mock("../fleet/useDevice.js", () => ({
   useDevice: (deviceId) => ({ device: fleet.devices.find((d) => d.id === deviceId) ?? null, entry: fleet.entries[deviceId] ?? null }),
 }));
 vi.mock("./NavProvider.jsx", () => ({ useNav: () => ({ push }) }));
-vi.mock("../fleet/FleetPlayPicker.jsx", () => ({ FleetPlayPicker: () => null }));
 vi.mock("../house/useHouseSignals.js", () => ({
   useStartStatuses: () => fleet.statuses,
   useStartedByAll: () => fleet.startedBy,
   useStartedBy: () => null,
 }));
 vi.mock("../house/HouseQuietControls.jsx", () => ({ HouseQuietBar: () => <div data-testid="house-quiet-bar" /> }));
+vi.mock("../house/houseLog.js", () => { const log = { startFailureShown: vi.fn() }; const stub = new Proxy(log, { get: (t, k) => (t[k] ??= vi.fn()) }); return { default: stub, houseLog: stub }; });
 vi.mock("../house/houseApi.js", async (orig) => ({ ...(await orig()), houseApi: houseApi }));
 
 import { FleetView } from "./FleetView.jsx";
+import { houseLog } from "../house/houseLog.js";
 import { ADD_ONLY_COPY } from "../controller/addOnlyCopy.js";
 
 const controllers = {};
 const recordLocal = vi.fn();
+const dispatchToTarget = vi.fn();
 function renderFleet() {
   return render(
     <MantineProvider>
       <PeekContext.Provider value={{ getController: (id) => (controllers[id] ? { subscribe: () => () => {}, getSnapshot: () => null, ...controllers[id] } : controllers[id]) }}>
-        <DispatchContext.Provider value={{ recordLocal }}>
+        <DispatchContext.Provider value={{ recordLocal, dispatchToTarget }}>
           <FleetView />
         </DispatchContext.Provider>
       </PeekContext.Provider>
@@ -71,11 +73,26 @@ beforeEach(() => {
 describe('FleetView house rows', () => {
   it('shows the last failed start, the starter and the old name on the row', () => {
     renderFleet();
-    expect(screen.getByTestId('house-start-status-livingroom-tv')).toHaveTextContent("Couldn't start at");
-    expect(screen.getByTestId('house-start-status-livingroom-tv')).toHaveTextContent('Turning on TV failed (timeout)');
+    expect(screen.getByTestId('house-start-status-livingroom-tv')).toHaveTextContent(/^Den TV didn't turn on, \d/);
+    expect(screen.queryByText(/timeout/)).toBeNull();
+    expect(houseLog.startFailureShown).toHaveBeenCalledExactlyOnceWith({ deviceId: 'livingroom-tv', step: 'power', error: 'timeout', at: fleet.statuses.get('livingroom-tv').updatedAt });
     expect(screen.getByTestId('house-started-by-livingroom-tv')).toHaveTextContent('Started by Kitchen Button 1,');
     expect(screen.getByTestId('fleet-was-name-livingroom-tv')).toHaveTextContent('(was Living Room TV)');
     expect(screen.getByTestId('house-quiet-bar')).toBeInTheDocument();
+  });
+
+  it('offers a start that failed again, where the server says what it was', () => {
+    renderFleet();
+    expect(screen.queryByTestId('fleet-again-livingroom-tv')).toBeNull();
+    cleanup();
+    fleet.devices[0].state = 'off';
+    fleet.entries = {};
+    fleet.statuses.set('livingroom-tv', { ...fleet.statuses.get('livingroom-tv'), contentId: 'plex:9' });
+    renderFleet();
+    const again = screen.getByRole('button', { name: 'Try again on Den TV' });
+    expect(again).toHaveTextContent(/^Try again$/);
+    fireEvent.click(again);
+    expect(dispatchToTarget).toHaveBeenCalledWith({ targetIds: ['livingroom-tv'], play: 'plex:9', mode: 'fork' });
   });
 
   it('labels Add only in Now Playing\'s words and lets anyone switch it off from the row', async () => {

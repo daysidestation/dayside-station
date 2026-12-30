@@ -27,7 +27,7 @@ import { rowPhase } from "./dispatchRowPhase.js";
 import mediaLog from "../logging/mediaLog.js";
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
 import { rankScreens, SCREEN_TOP_N } from "../fleet/screenRanking.js";
-import { canPlayOn } from "../habits/playDestination.js";
+import { canPlayOn, deviceWords } from "../habits/playDestination.js";
 import { itemKind } from "../habits/mediaHabits.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { isHubSpeaker, SPEAKER_CONNECT_TIMEOUT_MS, SPEAKER_DID_NOT_CONNECT } from "./speakerStart.js";
@@ -272,12 +272,12 @@ function farCopy(d, phase, name, kind) {
  * Other screens this attempt can be sent to: content screens, not browsers,
  * that can play what it was (no film to a speaker).
  */
-export function otherScreens(devices, targetId, kind = null) {
+export function otherScreens(devices, targetId, kind = null, screens) {
   return (devices ?? []).filter((device) => typeof device?.id === 'string'
     && device.id !== targetId
     && !device.id.startsWith('browser:')
     && (device.content_control || device.fleet === true)
-    && canPlayOn(device, kind));
+    && canPlayOn(device, kind, deviceWords(device, screens)));
 }
 
 /** What an outcome record was sending (its command keeps the item or snapshot). */
@@ -286,12 +286,12 @@ function recordItem(d) {
 }
 
 function SendElsewhere({ d, sendElsewhere }) {
-  const { devices } = useFleetContext();
+  const { devices, registry } = useFleetContext();
   const [open, setOpen] = useState(false);
   const { screenWeightsFor } = usePlayDestination();
   const item = recordItem(d);
   // The usual screens for this kind of thing first, then what is on, then by name.
-  const choices = rankScreens(otherScreens(devices, d.targetId ?? d.deviceId, itemKind(item)), { weights: screenWeightsFor(item) });
+  const choices = rankScreens(otherScreens(devices, d.targetId ?? d.deviceId, itemKind(item), registry?.byId), { weights: screenWeightsFor(item) });
   if (choices.length === 0) return null;
   return (
     <>

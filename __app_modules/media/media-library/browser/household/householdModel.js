@@ -151,21 +151,56 @@ export function toItem(entry) {
 
 const KIND_WORD = { track: 'track', episode: 'episode', movie: 'film', chapter: 'chapter', audiobook: 'book', video: 'video' };
 
+export const FILE_VIDEO = /\.(mp4|mov|m4v|mkv|webm|avi)$/i;
+export const FILE_AUDIO = /\.(mp3|m4a|flac|ogg|wav)$/i;
+const FILE_STAMP = /^(\d{4})-?(\d\d)-?(\d\d)(?:[ _T-]+(\d\d)[.:-]?(\d\d)(?:[.:-]?\d\d)?)?(?=$|[ _-])[ _-]*/;
+
+/** A file name that starts with its date ("2020-12-18 15.57.16.mp4") as words: "Dec 18, 2020, 3:57 PM". */
+function fileDate(match) {
+  const [, y, mo, d, h, mi] = match.map((part) => (part === undefined ? undefined : Number(part)));
+  if (y < 1900 || y > 2200 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  const date = new Date(Date.UTC(y, mo - 1, d, h ?? 12, mi ?? 0));
+  const options = { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' };
+  if (h !== undefined) Object.assign(options, { hour: 'numeric', minute: '2-digit' });
+  return date.toLocaleString([], options);
+}
+
+/**
+ * A recording the catalog knows only by its file name: `name` is what the file name says beside its date
+ * ("2022-12-24 Christmas Message.mp4" is "Christmas Message"), `date` is set where the date is all it says.
+ */
+function fromFileName(title) {
+  const bare = title.replace(FILE_VIDEO, '').replace(FILE_AUDIO, '').trim() || title;
+  const stamp = FILE_STAMP.exec(bare);
+  if (!stamp) return { name: bare };
+  const rest = bare.slice(stamp[0].length).trim();
+  if (rest) return { name: rest };
+  const date = fileDate(stamp);
+  return date ? { date } : { name: bare };
+}
+
 /**
  * A history row's title as a person reads it, never an id. A row whose title
  * is missing, or is only its own id ("349220#11", "plex:6944#21": an older
  * ledger row for a surround clip), reads as its show or album, else
- * "Untitled <kind>", else "Untitled".
+ * "Untitled <kind>", else "Untitled". One named only for its date ("20261222")
+ * reads as its programme or its kind, and the date: "Teded, Dec 22, 2026".
+ * @param {{ saidParent?: boolean }} [options] the programme is said beside the title: the date is enough
  */
-export function readableTitle(row) {
+export function readableTitle(row, { saidParent = false } = {}) {
   const raw = typeof row?.title === 'string' ? row.title.trim() : '';
   const id = typeof row?.contentId === 'string' ? row.contentId : '';
   const local = id.includes(':') ? id.slice(id.indexOf(':') + 1) : id;
   const isId = !raw || raw === id || raw === local || /^(\w+:)?\d+#\d+$/.test(raw);
-  if (!isId) return raw;
-  const parent = [row?.parentTitle, row?.grandparentTitle].find((t) => typeof t === 'string' && t.trim());
-  if (parent) return parent.trim();
   const kind = KIND_WORD[row?.type];
+  const parent = [row?.parentTitle, row?.grandparentTitle, row?.containerTitle].find((t) => typeof t === 'string' && t.trim())?.trim();
+  if (!isId) {
+    const { name, date } = fromFileName(raw);
+    if (!date) return name;
+    const of = parent ?? (kind && kind[0].toUpperCase() + kind.slice(1));
+    return saidParent || !of ? date : `${of}, ${date}`;
+  }
+  if (parent) return parent;
   return kind ? `Untitled ${kind}` : 'Untitled';
 }
 
@@ -176,10 +211,10 @@ export function whereLine(entry, nameFor) {
   return id ? (nameFor?.(id) ?? null) : null;
 }
 
-function parseWhen(value) {
+/** A stored time as a Date: the progress store's local "YYYY-MM-DD HH:mm:ss" or the ledger's ISO one. */
+export function parseWhen(value) {
   if (!value) return null;
   const text = String(value);
-  // Progress-store local "YYYY-MM-DD HH:mm:ss" vs ledger ISO UTC.
   const t = Date.parse(/Z|[+-]\d\d:?\d\d$/.test(text) ? text : text.replace(' ', 'T'));
   return Number.isFinite(t) ? new Date(t) : null;
 }

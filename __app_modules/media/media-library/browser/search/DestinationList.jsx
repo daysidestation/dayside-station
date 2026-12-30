@@ -26,6 +26,7 @@
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Menu } from '@mantine/core';
 import { IconCheck, IconChevronDown, IconDevicesPlus } from '@tabler/icons-react';
+import { DataSlot, Skeleton, SkeletonText, dataOutcome } from '@/lib/ui';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { splitTopMore } from '@/lib/ui/splitTopMore.js';
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -36,7 +37,7 @@ import { rankScreens, SCREEN_TOP_N, isBrowserDevice } from "../fleet/screenRanki
 import { isAppScreen } from "../fleet/appScreens.js";
 import { pickerStatus, deviceKind } from "../cast/castCopy.js";
 import { aimKey } from "../habits/aimKey.js";
-import { canPlayOn } from "../habits/playDestination.js";
+import { canPlayOn, deviceWords } from "../habits/playDestination.js";
 import { itemKind } from "../habits/mediaHabits.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -61,9 +62,9 @@ function insideSafeArea() {
  * Browser tabs and this browser are left out (this page is its own row);
  * another app's screen is never a preferred (top) screen.
  */
-export function destinationScreens({ devices = [], item = null, localId = null, usualIds = [], weights = null } = {}) {
+export function destinationScreens({ devices = [], item = null, localId = null, usualIds = [], weights = null, screens: known } = {}) {
   const kind = item ? itemKind(item) : 'video';
-  const screens = (devices ?? []).filter((d) => d?.id && d.id !== localId && !isBrowserDevice(d) && canPlayOn(d, kind));
+  const screens = (devices ?? []).filter((d) => d?.id && d.id !== localId && !isBrowserDevice(d) && canPlayOn(d, kind, deviceWords(d, known)));
   const preferred = (usualIds ?? []).filter((id) => !screens.some((d) => d.id === id && isAppScreen(d)));
   return rankScreens(screens, { preferredIds: preferred, weights });
 }
@@ -152,6 +153,18 @@ function ScreenRow({ device, checked, rank, onPick, testId, contentId, oneOff, m
   );
 }
 
+/** The first devices before they are known. */
+export function DestinationRowsShape() {
+  return Array.from({ length: SCREEN_TOP_N }, (_, i) => (
+    <Menu.Item key={i} component="div" disabled aria-hidden="true" className="media-dest-list-row" leftSection={<Skeleton circle height="1.125rem" />}>
+      <span className="media-dest-list-row-text">
+        <span className="media-dest-list-row-name"><SkeletonText width={i % 2 ? '7em' : '9em'} /></span>
+        <span className="media-dest-list-row-status"><SkeletonText width="5em" /></span>
+      </span>
+    </Menu.Item>
+  ));
+}
+
 /** On open: the current row, else the first. */
 function focusCurrentRow(dropdown) {
   if (!dropdown) return;
@@ -187,10 +200,11 @@ export function DestinationMenu({
   const usualKey = usual.source === 'learned' ? usual.targetIds.join(',') : '';
   const weights = screenWeightsFor(subject);
   const devices = fleet?.devices ?? NO_IDS;
+  const known = fleet?.registry?.byId;
   const localId = fleet?.identity?.deviceId ?? null;
   const screens = useMemo(
-    () => destinationScreens({ devices, item, localId, usualIds: usualKey ? usualKey.split(',') : NO_IDS, weights }),
-    [devices, item, localId, usualKey, weights],
+    () => destinationScreens({ devices, item, localId, usualIds: usualKey ? usualKey.split(',') : NO_IDS, weights, screens: known }),
+    [devices, item, localId, usualKey, weights, known],
   );
   // Top three ordinary screens; another app's screen only ever under More
   // (shown on top only while it is the current choice).
@@ -289,6 +303,10 @@ export function DestinationMenu({
         onTouchStart={(e) => e.stopPropagation()}
       >
         <Menu.Label>{heading}</Menu.Label>
+        {devices.length === 0 && (fleet?.loading || fleet?.error) && (
+          <DataSlot name="the devices" outcome={dataOutcome({ loading: fleet.loading && !fleet.unread?.list, error: fleet.error || fleet.unread?.list })}
+            placeholder={DestinationRowsShape} onRetry={fleet.retryList ?? fleet.refresh} />
+        )}
         {split.top.map((device) => (
           <ScreenRow key={device.id} device={device} checked={checkedId === device.id} rank={rankOf(device)}
             onPick={pick} testId={testId} contentId={item?.id ?? null} oneOff={oneOff} />

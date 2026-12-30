@@ -4,6 +4,7 @@
 // lets the person keep any part, and changes nothing until confirmed.
 // Clearing everything starts a brand-new session. Other screens are never
 // touched.
+import { findDevice } from '../fleet/findDevice.js';
 import React, { useEffect, useState } from 'react';
 import { Checkbox, Stack, Text } from '@mantine/core';
 import { ConfirmModal } from '@/lib/ui/ConfirmModal.jsx';
@@ -32,7 +33,7 @@ export function StartFreshDialog({ open, onClose }) {
   const others = current ? items.filter((entry) => entry.queueItemId !== items[snapshot.queue.currentIndex]?.queueItemId) : items;
   const title = current?.title ?? current?.contentId ?? null;
   const position = snapshot?.position ?? 0;
-  const aimNames = targetIds.map((id) => deviceName(devices.find((device) => device.id === id), id)).join(', ');
+  const aimNames = targetIds.map((id) => deviceName(findDevice(devices, id), id)).join(', ');
   const spotLocked = clear.playing;
   const toggle = (part) => (event) => {
     const checked = event.currentTarget.checked;

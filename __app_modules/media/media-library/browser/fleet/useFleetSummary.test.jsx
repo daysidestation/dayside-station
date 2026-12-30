@@ -23,13 +23,13 @@ describe('useFleetSummary', () => {
     snapshots.set('browser:alias',{snapshot:{state:'playing'},offline:false});
     try {
       const {result}=renderHook(()=>useFleetSummary());
-      expect(result.current).toMatchObject({playing:1,active:2});
+      expect(result.current).toMatchObject({playing:1,paused:1});
     } finally { snapshots.delete('browser:alias'); }
   });
 
   it('counts online playing and paused snapshots separately', () => {
     const { result } = renderHook(() => useFleetSummary());
-    expect(result.current).toMatchObject({ playing: 1, paused: 1, active: 2, total: 3 });
+    expect(result.current).toMatchObject({ playing: 1, paused: 1, total: 2 });
   });
 });
 
@@ -39,7 +39,7 @@ it('selects live browser playback over idle configured state', () => {
   snapshots.set('browser:alias', {snapshot: {state: 'playing'}, connected: true});
   try {
     const {result} = renderHook(() => useFleetSummary());
-    expect(result.current).toMatchObject({playing:1,active:2});
+    expect(result.current).toMatchObject({playing:1,paused:1});
   } finally {
     snapshots.set('playing', old);
     snapshots.delete('browser:alias');
@@ -65,57 +65,23 @@ it('breaks active ties by receipt, canonical ID, then lexical source regardless 
   check('other');
 });
 
-it('says how much of what it counts is old activity', () => {
-  const frame = { status: { reachable: true }, activities: [{ id: 'l' }] };
+it('counts nothing that is only remembered: a silent device, or any device while the house is out of touch', () => {
+  const old = snapshots.get('playing');
+  snapshots.set('playing', { ...old, isStale: true });
   try {
-    activities = new Map([['playing', frame], ['paused', frame]]);
-    expect(renderHook(() => useFleetSummary()).result.current).toMatchObject({ live: { length: 2 }, old: 0 });
-    activities = new Map([['playing', frame], ['paused', { ...frame, stale: true }]]);
-    expect(renderHook(() => useFleetSummary()).result.current).toMatchObject({ live: { length: 2 }, old: 1 });
-    // An old answer that said nothing was on is not in the count.
-    activities = new Map([['playing', frame], ['paused', { ...frame, activities: [], stale: true }]]);
-    expect(renderHook(() => useFleetSummary()).result.current).toMatchObject({ live: { length: 1 }, old: 0 });
-  } finally { activities = undefined; }
+    expect(renderHook(() => useFleetSummary()).result.current).toMatchObject({ playing: 0, paused: 1, total: 1 });
+    snapshots.set('playing', old);
+    connection = 'lost';
+    expect(renderHook(() => useFleetSummary()).result.current).toMatchObject({ playing: 0, paused: 0, total: 0 });
+  } finally {
+    snapshots.set('playing', old);
+    connection = undefined;
+  }
 });
 
-describe('what is on now, and what was on when a screen was last heard', () => {
-  const frame = { status: { reachable: true }, activities: [{ id: 'l' }] };
-  const summary = () => renderHook(() => useFleetSummary()).result.current;
-  const having = (entries, run) => {
-    const before = new Map(snapshots);
-    for (const [id, entry] of entries) snapshots.set(id, entry);
-    try { run(); } finally {
-      snapshots.clear();
-      for (const [id, entry] of before) snapshots.set(id, entry);
-      activities = undefined;
-      connection = undefined;
-    }
-  };
-
-  it('a screen that has gone unheard is not playing now', () => having([
-    ['playing', { snapshot: { state: 'playing' }, isStale: true }],
-  ], () => {
-    expect(summary()).toMatchObject({ playing: 0, paused: 1, onNow: 1, onBefore: 1 });
-  }));
-
-  it('without a link to the house nothing is on now, whatever a browser last said', () => having([
-    ['browser:alias', { snapshot: { state: 'playing' }, connected: true, isStale: false }],
-  ], () => {
-    connection = 'lost';
-    expect(summary()).toMatchObject({ playing: 0, paused: 0, onNow: 0, onBefore: 2 });
-  }));
-
-  it('counts a screen once, by its playback or by what it is in use for', () => having([], () => {
-    activities = new Map([['playing', frame], ['offline', frame]]);
-    expect(summary()).toMatchObject({ playing: 1, onNow: 3, onBefore: 0 });
-  }));
-
-  it('a fresh read that nothing is on outweighs an old report of playback; an old one does not', () => having([
-    ['playing', { snapshot: { state: 'playing' }, isStale: true }],
-  ], () => {
-    activities = new Map([['playing', { ...frame, activities: [] }]]);
-    expect(summary()).toMatchObject({ onNow: 1, onBefore: 0 });
-    activities = new Map([['playing', { ...frame, activities: [], stale: true }]]);
-    expect(summary()).toMatchObject({ onNow: 1, onBefore: 1 });
-  }));
+it('counts a device in use for something that is no playback', () => {
+  activities = new Map([['offline', { version: 1, revision: 1, status: { reachable: true }, activities: [{ id: 'l', schema: 'sample.lesson', primary: true, label: 'Fractions', payload: {} }] }]]);
+  try {
+    expect(renderHook(() => useFleetSummary()).result.current).toMatchObject({ playing: 1, paused: 1, inUse: 1, total: 3 });
+  } finally { activities = undefined; }
 });

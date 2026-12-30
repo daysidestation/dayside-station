@@ -37,17 +37,17 @@ import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Text, Stack, Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { useEnded } from "../shared/waits.jsx";
+import { READ_WAIT_MS, useOverdue } from "../fleet/useConnection.js";
 import { IconChevronRight } from '@tabler/icons-react';
 import { useListBrowse } from "./useListBrowse.js";
 import { useNav } from "../shell/NavProvider.jsx";
 import { AREA_LABEL } from "../shell/navContext.js";
-import { useContentDispatch } from "../search/useContentDispatch.js";
+import { askKind, useContentDispatch } from "../search/useContentDispatch.js";
 import { containerLaunch } from "../lib/mediaPlayContext.js";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
-import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { SectionSlot } from '../shared/SectionSlot.jsx';
-import Skeleton from '@/lib/ui/Skeleton.jsx';
 import { Button } from '@/lib/ui/Button.jsx';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
@@ -62,13 +62,14 @@ import { ActionMenu } from "@/lib/ui/ActionMenu.jsx";
 import { useHouseholdResultActions } from "../household/useHouseholdResultActions.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { useContentInfo } from "./useContentInfo.js";
-import { BrowseHeader } from "./BrowseHeader.jsx";
+import { BrowseHeader, BrowseHeaderShape } from "./BrowseHeader.jsx";
+import { ListingShape, LettersShape, RecentShape, RECENT_SHOWN } from "./ListingShape.jsx";
 import { BrowseLook } from "./BrowseLook.jsx";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { focusOnArrival, trackKeyboardModality } from '@/lib/ui/keyboardModality.js';
 import { LetterIndex } from "./LetterIndex.jsx";
-import { letterIndexPathOf, letterOfRows, letterPageOf, letterPathOf, letterStarts, lettersOf } from "./letterIndex.js";
+import { letterIndexPathOf, letterOfRows, letterPageOf, letterPathOf, letterStarts, lettersOf, USUAL_LETTERS } from "./letterIndex.js";
 import { prefetchBrowse } from "./prefetchBrowse.js";
 import { ancestorsOf, contentIdFromPath, episodeSubtitle, headerSummary, isEpisodePage, onlyChildIsSelf, pathFor, sectionsFor, soleSeasonOf, unwatchedCount, watchState, watchedSubtitle } from "./browseHeaderModel.js";
 import { useUnwatchedCount, unwatchedLine } from "./unwatchedCounts.js";
@@ -88,8 +89,6 @@ import "./Browse.scss";
 // Heard from the start, so the first page a person arrives on knows whether they came by a key.
 trackKeyboardModality();
 
-// A library's page opens with this many of its most recent arrivals.
-const RECENT_SHOWN = 4;
 // A numbered list this short is all on its first page: two columns on a wide screen.
 const TWO_COLUMN_ROWS = 50;
 // A person page shows this many of each kind before "More (k)".
@@ -140,7 +139,7 @@ function OtherSourcesFoot({ onOpen }) {
   if (!rest.length) return null;
   const names = rest.filter((row) => { const summary = summaries[String(row.id ?? row.itemId)]; return summary && !isEmptyShelf(summary); })
     .map((row) => sourceRootPresentation(row).title);
-  return <OtherSourcesLink names={names} onOpen={() => onOpen(rest.length)} />;
+  return <OtherSourcesLink names={names} settled={rest.every((row) => summaries[String(row.id ?? row.itemId)])} onOpen={() => onOpen(rest.length)} />;
 }
 
 /** A page worth a header: a container by the shared predicate, or a season/collection. */
@@ -236,7 +235,10 @@ function BrowsePage({
   const pageId = contentIdFromPath(path);
   // The page's own info: the header's words, and the breadcrumb of a page
   // opened by its address. Read ahead by prefetchBrowse on hover.
-  const { info: pageInfo, loading: pageInfoLoading } = useContentInfo(pageId);
+  const { info: pageInfo, loading: infoLoading } = useContentInfo(pageId);
+  // The header does without what never comes; the list under it has its own message.
+  const infoOverdue = useOverdue(infoLoading, pageId, READ_WAIT_MS);
+  const pageInfoLoading = infoLoading && !infoOverdue;
   // A show with exactly one season lists that season (one tap fewer).
   const [soleSeason, setSoleSeason] = useState(null);
   const soleSeasonPath = soleSeason?.forPath === path ? soleSeason.path : null;
@@ -333,7 +335,8 @@ function BrowsePage({
     };
   };
   const log = useMemo(() => getLogger().child({ component: 'browse-view' }), []);
-  const { regionProps, retry } = useRetryRegion(reload, loading);
+  const listWait = useEnded(dataOutcome({ data: loading || error ? null : items, loading, error, isEmpty: () => false }), reload, { of: path });
+  const { regionProps, retry } = useRetryRegion(listWait.retry, listWait.outcome === 'loading');
   const rootRef = regionProps.ref;
   const sentinelRef = useRef(null);
   const restoredEntryRef = useRef(null);
@@ -597,10 +600,14 @@ function BrowsePage({
   // The jump index: on a library's whole list and on a letter's page, when the library has letters.
   const indexed = letters.length > 1 && !isIndex && !numbered && (!few || !!letterPage) && !loading && !error && items.length > 0;
   // The whole list names each letter where it starts; the index marks the one being read.
-  const startsAt = useMemo(() => (indexed && !letterPage ? letterStarts(items, letters) : new Map()), [indexed, letterPage, items, letters]);
   const letterUnder = useMemo(() => (indexed && !letterPage ? letterOfRows(items, letters) : new Map()), [indexed, letterPage, items, letters]);
   const currentLetter = !indexed ? null : letterPage ? letterPage.letter : (lookedId && letterUnder.get(lookedId)) || null;
-  const letterIndex = (form) => (indexed
+  // Until the letters are known their place is held, so the rows stay where they are.
+  const lettersPending = !!letterIndexPath && !letterShelf.settled && letters.length === 0;
+  // The rows say their own letters, so the headings among them wait for nothing and outlast an index that could not be read.
+  const headed = indexed || (!!letterIndexPath && letters.length === 0 && (lettersPending || !!letterShelf.error) && !isIndex && !numbered && !few);
+  const startsAt = useMemo(() => (headed && !letterPage ? letterStarts(items, letters.length ? letters : USUAL_LETTERS) : new Map()), [headed, letterPage, items, letters]);
+  const letterIndex = (form) => (lettersPending && items.length > 0 ? <LettersShape form={form} /> : indexed
     // Resting on a letter reads its page ahead, so the jump paints at once.
     ? <LetterIndex letters={letters} current={currentLetter} form={form} onOpen={openLetter}
         onPrefetch={(letter) => prefetchBrowse(contentIdFromPath(letterPathOf(letterIndexPath, letter)), { modifiers })} />
@@ -704,13 +711,27 @@ function BrowsePage({
                   if (action.kind === 'playHere') dispatchLeafVerb('playNow', id, row, { ...from, targetIds: [] });
                   else if (['playOn', 'addOn'].includes(action.kind)) setOneShot({ ...action, ...from });
                   else if (action.kind === 'details') openDetail(id);
-                  else if (dispatchLeafVerb(action.kind, id, row, from) === 'ask') setOneShot({ kind: 'playOn', item: { ...row, id }, ...from });
+                  else if (dispatchLeafVerb(action.kind, id, row, from) === 'ask') setOneShot({ kind: askKind(action.kind), item: { ...row, id }, ...from });
                   }}
                 />
                 {rowIsContainer && !shelf && <IconChevronRight size={18} aria-hidden className="browse-row-chevron" />}
               </Tag>
             );
   };
+
+  // What the page is says how its rows will be drawn, before any is known.
+  const kind = String(headerItem?.type ?? headerItem?.metadata?.type ?? '');
+  const frame = ['movie', 'show', 'season'].includes(kind) ? 'tall' : null;
+  const headerPending = !!pageId && !headerItem && !pageInfo && pageInfoLoading;
+  const isLibrariesPage = segments.length === 1 && segments[0] === FEATURED_SOURCE;
+  const listShape = {
+    frame: kind === 'season' ? 'landscape' : frame, library: !!recentPath, indexed: !!letterIndexPath, wide,
+    all: letterPage ? letterPage.letter : recentPath ? 'All' : null,
+    rows: kind === 'show' ? 'few' : kind === 'album' ? 'numbered' : null,
+  };
+  // The same component while the page says the same, so the shape is not drawn afresh.
+  const ListHere = useMemo(() => () => <ListingShape {...listShape} />, Object.values(listShape)); // eslint-disable-line react-hooks/exhaustive-deps
+  const RecentHere = useMemo(() => () => <RecentShape frame={frame} />, [frame]);
 
   return (
     <Stack role="region" aria-label="Browse results" {...regionProps} data-testid="browse-view" className="browse-view" gap="md">
@@ -758,6 +779,7 @@ function BrowsePage({
         <BrowseHeader item={sourceItem} contentId={sourceItem.id} titled={false} itemCount={total || null} onOpenParent={() => {}} />
       )}
 
+      {headerPending && <BrowseHeaderShape title={label ?? null} frame={recentPath || letterPage ? null : frame ?? 'square'} />}
       {isContainerView && (
         <BrowseHeader
           item={headerItem}
@@ -774,19 +796,14 @@ function BrowsePage({
         />
       )}
 
-      {loading && !isRoot && (
-        <Stack gap="xs" data-testid="browse-view-loading">
-          {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} height={56} radius="sm" />)}
-        </Stack>
-      )}
-      {error && !isRoot && <LoadErrorLine kind="section" testId="browse-view-error" onRetry={retry} />}
       {!loading && !error && items.length === 0 && (
         <StateMessage state="empty" data-testid="browse-empty" className="browse-empty" title="Nothing here yet" />
       )}
 
-      {isRoot && (loading || error) && (
-        <DataSlot name="the catalog" data-testid={loading ? 'browse-view-loading' : 'browse-view-error'} placeholder={CatalogShape}
-          outcome={dataOutcome({ loading, error })} onRetry={reload} />
+      {(loading || error) && (
+        <DataSlot name={isRoot ? 'the catalog' : 'this list'} data-testid={listWait.outcome === 'loading' ? 'browse-view-loading' : 'browse-view-error'}
+          placeholder={isRoot ? CatalogShape : isLibrariesPage || isSources ? LibraryGroupsShape : ListHere}
+          outcome={listWait.outcome} onRetry={retry} />
       )}
       {!loading && !error && !hideSelfList && (() => { let listing = (sections
         ? sections.map((section) => (
@@ -877,7 +894,8 @@ function BrowsePage({
         if (recentPath && !few && !numbered && !sections && !isIndex) {
           listing = (
             <>
-              <SectionSlot resource={recent} name="Recently added" items={recentRows} rows={RECENT_SHOWN}
+              <SectionSlot resource={recent} name="Recently added" items={recentRows} placeholder={RecentHere} slotClass=""
+                header={<Text component="h2" className="browse-section-title">Recently added</Text>}
                 aria-label="Recently added" className="browse-recent">
                 <section data-testid="browse-recent">
                 <Text component="h2" className="browse-section-title">Recently added</Text>
@@ -893,7 +911,7 @@ function BrowsePage({
               </section>
             </>
           );
-        } else if (indexed && !sections) {
+        } else if ((indexed || lettersPending) && !sections) {
           // A letter's page (or a library with no latest arrivals): the list under its name and count.
           listing = (
             <section className="browse-all" aria-label={letterPage ? letterPage.letter : 'All'} data-testid="browse-all">
@@ -908,7 +926,7 @@ function BrowsePage({
         const id = lookedRow.id ?? lookedRow.itemId;
         const container = lookedRow.itemType === 'container';
         return (
-          <div className={`browse-listing${indexed ? ' browse-listing--indexed' : ''}`}>
+          <div className={`browse-listing${indexed || lettersPending ? ' browse-listing--indexed' : ''}`}>
             <div className="browse-listing__rows">{listing}</div>
             {letterIndex('column')}
             <BrowseLook row={lookedRow} title={sourceRootPresentation(lookedRow).title}

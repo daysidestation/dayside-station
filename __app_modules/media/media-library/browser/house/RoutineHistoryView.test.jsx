@@ -42,7 +42,25 @@ describe('RoutineHistoryView', () => {
     expect(await screen.findByTestId('routine-history-empty')).toBeInTheDocument();
     unmount();
     wrap({ routineHistory: vi.fn(async () => { throw new HouseApiError('down', { transient: true }); }), routineFlags: vi.fn(async () => ({ items: [] })) });
-    await waitFor(() => expect(screen.getByTestId('routine-history-error')).toBeInTheDocument());
+    const failed = await screen.findByTestId('routine-history-error');
+    expect(failed).toHaveTextContent('Couldn’t load the latest starts');
+    expect(within(failed).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(failed.querySelectorAll('.routines-run')).toHaveLength(10);
+    expect(document.querySelector('.routines-summary')).not.toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
+    expect(screen.queryByTestId('routine-history-empty')).toBeNull();
+  });
+
+  it('holds the shape of the starts while they are read, and room for flags only after a visit that had some', () => {
+    const waits = { routineHistory: vi.fn(() => new Promise(() => {})), routineFlags: vi.fn(() => new Promise(() => {})) };
+    localStorage.removeItem('media.routines.flags');
+    const { container, unmount } = wrap(waits);
+    expect(container.querySelectorAll('.routines-run')).toHaveLength(10);
+    expect(container.querySelector('.routines-flags')).toBeNull();
+    unmount();
+    localStorage.setItem('media.routines.flags', '1');
+    expect(wrap(waits).container.querySelector('.routines-flags')).not.toBeNull();
+    localStorage.removeItem('media.routines.flags');
   });
 
   it('shows the ten most recent starts; older ones under More', async () => {

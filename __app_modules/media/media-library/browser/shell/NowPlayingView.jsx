@@ -11,6 +11,7 @@
 // Claims the player host so the ambient Player's visual output portals here;
 // navigation away releases the host and audio continues from the hidden
 // mount. Playback-speed control goes through the session controller only.
+import { thisPage } from "../fleet/thisPage.js";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { ActionIcon, Tooltip } from '@mantine/core';
@@ -19,7 +20,7 @@ import { PlainButton } from "../shared/PlainButton.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
 import { PlayedEarlier } from "../household/PlayedEarlier.jsx";
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
-import { useLastPlayed, PeekLastOnLine } from "./PeekLastOn.jsx";
+import { useLastPlay, PeekLastArtShape, PeekLastLineShape, PeekLastOnLine } from "./PeekLastOn.jsx";
 import { IconArrowsMaximize, IconArrowsMinimize } from '@tabler/icons-react';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
@@ -135,8 +136,9 @@ export function NowPlayingView({ destinationControlRef = null }) {
   const title = typeof shown?.title === 'string' && shown.title !== shown.contentId ? shown.title : null;
   const subtitle = heroSubtitle(shown, item ? currentEntry : readyItem);
   // Nothing here and nothing queued: the hero is what this device last played.
-  const lastPlayed = useLastPlayed(shown ? null : getDeviceId());
-  const lastHere = shown ? null : lastPlayed;
+  const lastPlayed = useLastPlay(shown ? null : getDeviceId());
+  const lastHere = shown ? null : lastPlayed.row;
+  const lastLoading = !shown && lastPlayed.loading;
   const homeScreenTarget = pinTarget(item, currentEntry);
   const isVideo = item?.format === 'video'
     || item?.format === 'dash_video'
@@ -222,7 +224,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
         {shown ? title : 'Nothing playing'}
       </h1>
       {subtitle && <div className="np-subtitle" data-testid="np-meta-context">{subtitle}</div>}
-      <PeekLastOnLine row={lastHere} label="Last here" />
+      {lastLoading ? <PeekLastLineShape /> : <PeekLastOnLine row={lastHere} label="Last here" />}
       {/* Nothing here and nothing queued: the queue's own line says so, under the heading. */}
       {!shown && (
         <SessionControlFrame targetKind="local">
@@ -239,7 +241,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
             {stateWord ?? playbackStateLabel(snapshot?.state)}
           </span>
           {stateWord && where && <span aria-hidden="true"> · </span>}
-          {where && <span className="np-where-name" data-testid="np-where">{stateWord ? where : where.replace(/^on /, 'Playing on ')}</span>}
+          {where && <span className="np-where-name" data-testid="np-where">{stateWord ? where : `Playing ${where}`}</span>}
           {sleepStatus && <span className="np-sleep" data-testid="np-sleep"> · {sleepStatus}</span>}
         </div>
       )}
@@ -248,7 +250,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
 
   // ⚙ holds the rare per-item settings (Speed is TransportBar's own); More ⋯
   // holds Stop and the session settings (owner rulings 2026-11-27).
-  const settingsItems = <QualityMenuItem target="local" targetLabel="this device" />;
+  const settingsItems = <QualityMenuItem target="local" targetLabel={thisPage().name.toLowerCase()} />;
   const moreItems = (
     <>
       <SessionControlMenuItems target="local" />
@@ -300,6 +302,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
                 {shown?.thumbnail && !isVideo && (
                   <ArtFrame alone item={shown} iconSize={40} className="np-art" testId="np-art" imgTestId="np-meta-art" />
                 )}
+                {lastLoading && <span className="np-last-art" aria-hidden><PeekLastArtShape className="np-art np-art--last" /></span>}
                 {lastHere?.thumbnail && (
                   <PlainButton
                     className="np-last-art"

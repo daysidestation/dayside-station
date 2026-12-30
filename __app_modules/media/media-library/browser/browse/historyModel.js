@@ -5,7 +5,7 @@
 // support line ("<screen> · 7 songs") and what Play again replays. No React, no fetch. Every string is words: a row from before
 // play contexts (no kind, no title) never shows an id or "undefined".
 // Spec: __docs/reference/media/media-app.md, "History (job 6)".
-import { readableTitle } from "../household/householdModel.js";
+import { FILE_AUDIO, FILE_VIDEO, readableTitle } from "../household/householdModel.js";
 
 /** Kinds whose row carries ▶: an app's or a routine's plays are its own to start. */
 const PLAYABLE_KINDS = new Set(['media', 'occasion', 'ambient']);
@@ -204,20 +204,6 @@ export function sittingTimes(sitting, tz) {
   return { start, end: `to ${from.period === to.period || !to.period ? to.time : `${to.time} ${to.period}`}` };
 }
 
-const FILE_VIDEO = /\.(mp4|mov|m4v|mkv|webm|avi)$/i;
-const FILE_AUDIO = /\.(mp3|m4a|flac|ogg|wav)$/i;
-const FILE_STAMP = /^(\d{4})-?(\d\d)-?(\d\d)(?:[ _T-]+(\d\d)[.:-]?(\d\d)(?:[.:-]?\d\d)?)?(?=$|[ _-])[ _-]*/;
-
-/** A file name that starts with its date ("2020-12-18 15.57.16.mp4") as words: "Dec 18, 2020, 3:57 PM". */
-function fileDate(match) {
-  const [, y, mo, d, h, mi] = match.map((part) => (part === undefined ? undefined : Number(part)));
-  if (y < 1900 || y > 2200 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
-  const date = new Date(Date.UTC(y, mo - 1, d, h ?? 12, mi ?? 0));
-  const options = { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' };
-  if (h !== undefined) Object.assign(options, { hour: 'numeric', minute: '2-digit' });
-  return date.toLocaleString([], options);
-}
-
 /** The kind of an item: its own, else what its file name says it is. */
 function itemType(item) {
   if (item?.type) return item.type;
@@ -227,21 +213,8 @@ function itemType(item) {
   return null;
 }
 
-/**
- * An item's name as words. A recording the catalog knows only by its file
- * name reads as what the name holds: "2022-12-24 Christmas Message.mp4" is
- * "Christmas Message", and one named for its timestamp alone
- * ("2020-12-18 15.57.16.mp4", "20261222") is that date.
- */
-export function itemTitle(row) {
-  const title = readableTitle(row);
-  const bare = title.replace(FILE_VIDEO, '').replace(FILE_AUDIO, '').trim();
-  const stamp = FILE_STAMP.exec(bare);
-  if (!stamp) return bare || title;
-  const rest = bare.slice(stamp[0].length).trim();
-  if (rest) return rest;
-  return fileDate(stamp) ?? title;
-}
+/** An item's name in History, which says its show or album on a line of its own: a file named for its date alone is that date. */
+export const itemTitle = (row) => readableTitle(row, { saidParent: true });
 
 /**
  * A played item with what a catalog read (GET /api/v1/info/…) says about it:

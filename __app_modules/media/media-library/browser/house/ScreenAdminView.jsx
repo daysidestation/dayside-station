@@ -12,9 +12,11 @@ import { IconArchive, IconArrowBackUp, IconArrowMerge, IconChevronDown, IconDevi
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { DeviceIcon } from "../fleet/DeviceIcon.jsx";
 import { ConfirmModal } from '@/lib/ui/ConfirmModal.jsx';
-import { Callout } from '@/lib/ui/Callout.jsx';
+import { DataSlot, Skeleton, SkeletonText, dataOutcome } from '@/lib/ui';
 import { ErrorState } from '@/lib/ui/states.jsx';
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { useEnded } from "../shared/waits.jsx";
+import { LIST_WAIT_MS, READ_WAIT_MS } from "../fleet/useConnection.js";
 import { isPlaceholderName } from "../identity/browserIdentity.js";
 import mediaLog from "../logging/mediaLog.js";
 import { RenameScreenDialog } from "./RenameScreenDialog.jsx";
@@ -269,6 +271,34 @@ function Fold({ testid, label, hint, rows, renderRow, whenOf = lastSeenOf }) {
   );
 }
 
+const SHAPE_ROWS = 8;
+/** The devices people named, before they are known. */
+export function DevicesShape() {
+  return (
+    <div className="screens-group" aria-hidden="true">
+      <div className="screens-group-head">
+        <Title order={2}>{KIND_GROUP.screen}</Title>
+        <span className="screens-col-label">Room</span>
+        <span className="screens-col-label">Last seen</span>
+      </div>
+      <ul className="house-list">
+        {Array.from({ length: SHAPE_ROWS }, (_, i) => (
+          <li key={i} className="house-item screens-row">
+            <div className="screens-row-toggle">
+              <span className="screens-kind"><Skeleton circle height="1.125rem" /></span>
+              <span className="house-item-head"><span className="screens-name"><SkeletonText width={i % 2 ? '8em' : '11em'} /></span></span>
+              <span className="screens-room" />
+              <span className="screens-seen"><SkeletonText width="9em" /></span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const NO_ANSWER = 'Home did not answer.';
+
 export function ScreenAdminView() {
   const { registry } = useFleetContext();
   const admin = useScreenAdmin({ registry });
@@ -282,6 +312,7 @@ export function ScreenAdminView() {
   const { pending: restoring, run: runRestore } = useKeyedSubmission();
   useEffect(() => { houseLog.viewOpened({ view: 'screens' }); }, []);
 
+  const list = useEnded(dataOutcome({ data: registry?.known || null, loading: registry?.reading, error: registry?.error }), () => registry?.refresh?.(), { limit: LIST_WAIT_MS });
   const screens = registry?.screens ?? [];
   const notSeen = registry?.notSeenLately ?? [];
   const retired = registry?.retired ?? [];
@@ -302,7 +333,8 @@ export function ScreenAdminView() {
       ...current, routines: result.ok ? (result.routines ?? []) : null, loading: false, error: result.ok ? null : result.error,
     });
   }, [retireScreen, routinesFor]);
-  const { reload: loadRetireRoutines } = useRefreshableRead(readRetireRoutines);
+  const retireTimedOut = useCallback(() => setRetiring(current => current && { ...current, loading: false, error: NO_ANSWER }), []);
+  const { reload: loadRetireRoutines } = useRefreshableRead(readRetireRoutines, { timeoutMs: READ_WAIT_MS, onTimeout: retireTimedOut });
   useEffect(() => { if (retireScreen) loadRetireRoutines(); }, [retireScreen, loadRetireRoutines]);
   const retryRetireRoutines = () => {
     if (!retiring || retiring.loading || retiring.submitting) return;
@@ -317,11 +349,17 @@ export function ScreenAdminView() {
     const failedNames = [!a.ok && mergeScreen.name, !b.ok && mergeTarget.name].filter(Boolean);
     setMerging(current => current && {
       ...current,
+      reading: false,
       routines: [...(a.ok ? a.routines : []), ...(b.ok ? b.routines : [])],
       routineWarning: failedNames.length ? `Could not load routines for ${failedNames.join(' and ')}.` : null,
     });
   }, [mergeScreen, mergeTarget, routinesFor]);
-  const { reload: loadMergeRoutines } = useRefreshableRead(readMergeRoutines);
+  const mergeTimedOut = useCallback(() => setMerging(current => current && { ...current, reading: false, routineWarning: NO_ANSWER }), []);
+  const { reload: loadMergeRoutines } = useRefreshableRead(readMergeRoutines, { timeoutMs: READ_WAIT_MS, onTimeout: mergeTimedOut });
+  const retryMergeRoutines = () => {
+    setMerging(current => current && { ...current, reading: true, routines: [], routineWarning: null });
+    loadMergeRoutines();
+  };
   useEffect(() => { if (mergeTarget) loadMergeRoutines(); }, [mergeTarget, loadMergeRoutines]);
 
   const openRetire = screen => setRetiring({ screen, routines: null, loading: true, submitting: false, error: null });
@@ -340,11 +378,11 @@ export function ScreenAdminView() {
   };
   const chooseMergeTarget = (intoId) => {
     const into = live.find((s) => s.id === intoId) ?? null;
-    setMerging(current => current && { ...current, into, routines: [], routineWarning: null });
+    setMerging(current => current && { ...current, into, reading: !!into, routines: [], routineWarning: null });
   };
   const confirmMerge = async () => {
     const active = merging;
-    if (!active?.into || active.submitting) return;
+    if (!active?.into || active.reading || active.submitting) return;
     const { screen, into } = active;
     setMerging(current => current?.screen.id === screen.id ? { ...current, submitting: true, error: null } : current);
     const result = await admin.merge(screen, into);
@@ -399,20 +437,18 @@ export function ScreenAdminView() {
       <header className="screens-head">
         <div className="screens-title">
           <Title order={1}>Rename or remove devices</Title>
-          {registry?.loaded && (
+          {registry && !registry.known && registry.available && <p className="screens-count">{list.outcome === 'loading' ? <SkeletonText width="16em" /> : '\u00a0'}</p>}
+          {registry?.known && (
             <p className="screens-count" data-testid="screen-admin-count">
               {named.length} {named.length === 1 ? 'device' : 'devices'}, {online} online now.<span className="screens-count-hint"> Pick one to rename, merge or remove it.</span>
             </p>
           )}
         </div>
       </header>
-      {registry?.error && (
-        <Callout tone="warning" data-testid="screen-admin-error">
-          Couldn't refresh the list of devices; it may be out of date.
-        </Callout>
-      )}
       <div className="screens-cols">
         <div className="screens-main" data-testid="screen-admin-list">
+          <DataSlot name="the list of devices" placeholder={DevicesShape} outcome={list.outcome}
+            onRetry={list.retry} refreshFailed={!!registry?.error} data-testid={registry?.error ? 'screen-admin-error' : undefined}>
           {groups.map(({ kind, rows }) => (
             <section key={kind} className="screens-group" aria-labelledby={`screen-admin-group-${kind}`}>
               <div className="screens-group-head">
@@ -423,6 +459,7 @@ export function ScreenAdminView() {
               <ul className="house-list">{rows.map((screen) => item(screen))}</ul>
             </section>
           ))}
+          </DataSlot>
         </div>
         <div className="screens-side">
           <AddScreenForm admin={admin} />
@@ -475,6 +512,7 @@ export function ScreenAdminView() {
         onConfirm={() => { if (canRetire && !retiring?.loading && !retiring?.submitting) confirmRetire(); }}
         onClose={() => setRetiring(null)}
       >
+        {retiring?.loading && <div className="house-section" aria-hidden="true"><Text component="div" size="sm"><SkeletonText width="14em" /></Text></div>}
         {retiring && !retiring.loading && retiring.routines && (
           <div data-testid="screen-admin-retire-routines" className="house-section">
             {retiring.routines.length ? (
@@ -499,10 +537,10 @@ export function ScreenAdminView() {
         opened={!!merging}
         title={merging ? `Merge ${merging.screen.name}` : ''}
         message="Merge a duplicate into its earlier self: its plays, spots and routines follow, and you can unmerge it afterwards."
-        confirmLabel="Merge"
-        confirmDisabled={!merging?.into || merging?.submitting}
+        confirmLabel={merging?.reading ? 'Checking routines…' : 'Merge'}
+        confirmDisabled={!merging?.into || merging?.reading || merging?.submitting}
         loading={Boolean(merging?.submitting)}
-        onConfirm={() => { if (merging?.into && !merging?.submitting) confirmMerge(); }}
+        onConfirm={confirmMerge}
         onClose={() => setMerging(null)}
       >
         {merging && (
@@ -520,13 +558,19 @@ export function ScreenAdminView() {
                 ))}
               </Stack>
             </Radio.Group>
+            {merging.reading && <Text component="div" size="sm" aria-hidden="true"><SkeletonText width="14em" /></Text>}
             {merging.routines.length > 0 && (
               <div data-testid="screen-admin-merge-routines">
                 <Text size="sm" fw={600}>Routines on these devices:</Text>
                 <List size="sm">{merging.routines.map((r) => <List.Item key={r.id}>{r.name}</List.Item>)}</List>
               </div>
             )}
-            {merging.routineWarning && <Text size="sm" className="house-tone--failed" role="alert">{merging.routineWarning}</Text>}
+            {merging.routineWarning && (
+              <Group gap="xs">
+                <Text size="sm" className="house-tone--failed" role="alert">{merging.routineWarning}</Text>
+                <Button size="xs" variant="light" disabled={merging.submitting} onClick={retryMergeRoutines}>Retry routines</Button>
+              </Group>
+            )}
             {merging.error && <Text size="sm" className="house-tone--failed" role="alert">{merging.error}</Text>}
           </Stack>
         )}

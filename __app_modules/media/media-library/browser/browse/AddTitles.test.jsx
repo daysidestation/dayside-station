@@ -5,11 +5,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const api = vi.hoisted(() => vi.fn());
-const search = vi.hoisted(() => ({ results: [], isSearching: false, error: null, setQuery: vi.fn(), retry: vi.fn() }));
+const search = vi.hoisted(() => ({ results: [], searchSettled: true, streamError: null, handleInput: vi.fn(), retrySource: vi.fn() }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({ ...(await original()), DaysideAPI: api }));
 vi.mock('../shell/NavProvider.jsx', () => ({ useNav: () => ({ push: vi.fn(), replace: vi.fn(), pop: vi.fn(), depth: 2, backDestination: 'On display' }) }));
 vi.mock('../household/useItemVerbs.jsx', () => ({ useItemVerbs: () => ({ run: vi.fn() }), isCollection: () => false }));
-vi.mock('../search/useLiveSearch.js', () => ({ useLiveSearch: () => search }));
+vi.mock('../../../../../__capabilities/content-catalog/browser/picker-controller.mjs', () => ({
+  useContentCombobox: () => {
+    const [words, setWords] = React.useState('');
+    return { ...search, state: { search: words, results: search.results }, handleInput: (text) => { search.handleInput(text); setWords(text); } };
+  },
+}));
 
 import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { DisplaysContext } from './DisplaysProvider.jsx';
@@ -38,7 +43,7 @@ beforeEach(() => {
   localStorage.clear();
   resetApiResourceCache();
   vi.clearAllMocks();
-  Object.assign(search, { results: [], isSearching: false, error: null });
+  Object.assign(search, { results: [], searchSettled: true, streamError: null });
   server = arrangeServer();
   api.mockImplementation(server.answer);
 });
@@ -47,7 +52,7 @@ describe('by name', () => {
   it('a collection is counted, then added whole', async () => {
     await open();
     find(film('x9'), holder('rain', 'Rain', 'collection'));
-    expect(search.setQuery).toHaveBeenLastCalledWith('sa');
+    expect(search.handleInput).toHaveBeenLastCalledWith('sa');
     // What brings many stands before a single title.
     expect(within(sheet()).getAllByRole('listitem').map((row) => row.textContent)).toEqual([expect.stringMatching(/^Rain/), expect.stringMatching(/^Title x9/)]);
     press(/^Rain/, within(sheet()));
@@ -105,16 +110,16 @@ describe('by name', () => {
 
   it('waits, finds nothing, or fails, each in its words', async () => {
     await open();
-    Object.assign(search, { isSearching: true });
+    Object.assign(search, { searchSettled: false });
     find();
     expect(within(sheet()).queryByText('Nothing in the library is called that.')).toBeNull();
-    Object.assign(search, { isSearching: false });
+    Object.assign(search, { searchSettled: true });
     fireEvent.change(within(sheet()).getByRole('searchbox'), { target: { value: 'sag' } });
     expect(within(sheet()).getByText('Nothing in the library is called that.')).toBeInTheDocument();
-    Object.assign(search, { error: new Error('down') });
+    Object.assign(search, { searchSettled: false, streamError: new Error('down') });
     fireEvent.change(within(sheet()).getByRole('searchbox'), { target: { value: 'saga' } });
     press('Retry', within(sheet()));
-    expect(search.retry).toHaveBeenCalled();
+    expect(search.retrySource).toHaveBeenCalled();
   });
 });
 

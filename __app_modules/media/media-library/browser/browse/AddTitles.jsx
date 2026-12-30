@@ -10,9 +10,10 @@ import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { useApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { isContainer } from '../../../../../__capabilities/content-catalog/browser/combobox-state.mjs';
+import { useContentCombobox } from '../../../../../__capabilities/content-catalog/browser/picker-controller.mjs';
+import { useHeldRows } from '../../../../../__capabilities/content-catalog/browser/search-status.mjs';
 import { householdResourceLogger } from '../household/useHousehold.js';
 import { displayTitle, resultSubtitle } from '../search/resultPresentation.js';
-import { useLiveSearch } from '../search/useLiveSearch.js';
 import { PlainButton } from '../shared/PlainButton.jsx';
 import { ChoiceField } from './ArrangeFields.jsx';
 import { SmallCover, howMany } from './CoverShelf.jsx';
@@ -21,6 +22,7 @@ import { FILM_CHOICES, filmsLine, lineWords, linesOf } from './displayLines.js';
 
 const MOST_FOUND = 30;
 const FEWEST_LETTERS = 2;
+const SEARCH = Object.freeze({ value: '', onChange: () => {}, selectContainers: true, allowFreeform: false, logApp: 'media' });
 
 /** The first control of a step has the focus when the step comes. */
 function useFirst() {
@@ -45,7 +47,7 @@ function Found({ item, settings, onFrom, onTitle }) {
   const holds = isContainer(item);
   const here = !holds && settings.titles.some(({ id }) => id === item.id);
   return (
-    <li>
+    <li data-held-row={item.id}>
       <PlainButton disabled={here} onClick={() => (holds ? onFrom(item) : onTitle(title))}>
         <SmallCover title={title} />
         <span className="arrange-display__words"><span className="arrange-display__name">{title.title}</span><span className="arrange-facts">{here ? 'Already on this display' : resultSubtitle(item)}</span></span>
@@ -54,26 +56,30 @@ function Found({ item, settings, onFrom, onTitle }) {
   );
 }
 
-function Find({ settings, search, typed, onType, onFrom, onTitle, onRule }) {
+function Find({ settings, search, onFrom, onTitle, onRule }) {
   const first = useFirst();
+  const { state: { search: words, results }, handleInput, searchSettled, streamError, retrySource } = search;
+  const typed = words ?? '';
   const asked = typed.trim().length >= FEWEST_LETTERS;
   // What brings many titles stands before single ones.
   const found = useMemo(() => {
-    const own = search.results.filter(({ id }) => typeof id === 'string' && id.includes(':'));
+    const own = results.filter(({ id }) => typeof id === 'string' && id.includes(':'));
     return [...own.filter(isContainer), ...own.filter((item) => !isContainer(item))];
-  }, [search.results]);
-  const outcome = dataOutcome({ data: found.length || (!search.isSearching && !search.error) ? found : null, loading: search.isSearching, error: search.error });
+  }, [results]);
+  // What comes later never moves a row under a hand.
+  const { lists: [rows], handProps } = useHeldRows([found], typed);
+  const outcome = dataOutcome({ data: rows.length || searchSettled ? rows : null, loading: !streamError, error: streamError });
   return (
     <>
       <input ref={first} data-autofocus className="arrange-input arrange-find" type="search" autoComplete="off" aria-label="Search the library"
-        placeholder="A collection, series, menu or title" value={typed} onChange={(event) => onType(event.target.value)} />
+        placeholder="A collection, series, menu or title" value={typed} onChange={(event) => handleInput(event.target.value)} />
       {asked ? (
-        <DataSlot name="what was found" outcome={outcome} placeholder={Wait} onRetry={search.retry}
+        <DataSlot name="what was found" outcome={outcome} placeholder={Wait} onRetry={() => retrySource()}
           empty={<p className="arrange-facts">Nothing in the library is called that.</p>}>
-          <ul className="arrange-found" aria-label="Found">
-            {found.slice(0, MOST_FOUND).map((item) => <Found key={item.id} item={item} settings={settings} onFrom={onFrom} onTitle={onTitle} />)}
+          <ul className="arrange-found" aria-label="Found" {...handProps}>
+            {rows.slice(0, MOST_FOUND).map((item) => <Found key={item.id} item={item} settings={settings} onFrom={onFrom} onTitle={onTitle} />)}
           </ul>
-          {found.length > MOST_FOUND && <p className="arrange-facts">There is more. Type more of the name.</p>}
+          {rows.length > MOST_FOUND && <p className="arrange-facts">There is more. Type more of the name.</p>}
         </DataSlot>
       ) : (
         <PlainButton className="arrange-act arrange-rule-open" onClick={onRule}>Films by rule<span className="arrange-facts">The newest, or not seen for years</span></PlainButton>
@@ -177,16 +183,14 @@ function RuleCount({ visit, settings, line, onLine }) {
 }
 
 function Body({ visit, settings, onAdd }) {
-  const search = useLiveSearch();
-  const [typed, setTyped] = useState('');
+  const search = useContentCombobox(SEARCH);
   const [step, setStep] = useState({ at: 'find' });
   const find = () => setStep({ at: 'find' });
-  const type = (next) => { setTyped(next); search.setQuery(next.trim()); };
   const onLine = (tried) => onAdd(addLine(settings, tried, lineWords(tried).name));
   const onTitle = (title) => onAdd(addTitle(settings, title));
   if (step.at === 'from') return <From visit={visit} settings={settings} item={step.item} onBack={find} onLine={onLine} onTitle={onTitle} />;
   if (step.at === 'rule') return <Rule visit={visit} settings={settings} onBack={find} onLine={onLine} />;
-  return <Find settings={settings} search={search} typed={typed} onType={type} onFrom={(item) => setStep({ at: 'from', item })} onTitle={onTitle} onRule={() => setStep({ at: 'rule' })} />;
+  return <Find settings={settings} search={search} onFrom={(item) => setStep({ at: 'from', item })} onTitle={onTitle} onRule={() => setStep({ at: 'rule' })} />;
 }
 
 /** @param {{visit: Object, settings: Object, run: (edit: Object) => void}} props */

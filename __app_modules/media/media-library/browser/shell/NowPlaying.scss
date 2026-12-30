@@ -630,6 +630,9 @@
   &:hover:not(:disabled) { color: var(--mantine-color-dark-0); }
 }
 
+// The place of a control while it is not known what plays (TransportShape).
+.np-bar .np-icon-btn.np-icon-btn--shape { background: none; border-color: transparent; }
+
 // Play on… / Move to…: words with an icon, no box of their own.
 .np-bar-end .np-play-on {
   padding: 0 10px;

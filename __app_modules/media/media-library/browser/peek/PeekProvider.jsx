@@ -2,6 +2,7 @@
 // Owns the ack router (exact per-device subscriptions while commands are
 // pending) and a cache of remote session controllers. Multiple peeks may be
 // active at once (C5.5); the local session is never touched here (C5.6).
+import { findDevice } from '../fleet/findDevice.js';
 import React, { useContext, useEffect, useMemo, useRef, useCallback, useState } from 'react';
 import { PeekContext } from "./PeekContext.js";
 import { createAckRouter } from "./ackRouter.js";
@@ -56,7 +57,7 @@ export function PeekProvider({ children }) {
   if (!intentStoreRef.current) {
     intentStoreRef.current = createIntentStore({
       fleetStore,
-      nameOf: (id) => deviceName(devicesRef.current.find((d) => d?.id === id), id),
+      nameOf: (id) => deviceName(findDevice(devicesRef.current, id), id),
       log: logIntentEvent,
       // Changed elsewhere: the screen's notes say who, except this device's own.
       elsewhere: elsewhereNotes,

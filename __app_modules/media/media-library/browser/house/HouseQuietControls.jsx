@@ -9,32 +9,35 @@ import { IconHome, IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerStopFi
 import { useHouseQuiet } from "./houseQuiet.js";
 import "./House.scss";
 
-export function HouseQuietBar() {
+export function HouseQuietBar({ shown = 0 }) {
   const { pauseAll, stopAll, resumeAll, busy, canResume, resumable, playingCount, activeCount } = useHouseQuiet();
-  // Nothing to pause, stop or resume: no bar (a row of disabled buttons says nothing).
-  if (playingCount === 0 && activeCount === 0 && !canResume) return null;
+  // One device has its own Pause and Stop beside it, so these are for more than one, or for one that is not shown
+  // (music that goes on behind a device at rest).
+  const least = shown > 0 ? 2 : 1;
+  const [pauses, stops] = [playingCount >= least, activeCount >= least];
+  if (!pauses && !stops && !canResume) return null;
   return (
     <div className="house-toolbar" data-testid="house-quiet-bar" role="group" aria-label="Whole house">
-      {playingCount > 0 && (
+      {pauses && (
       <Button
         data-testid="house-pause-all"
         variant="default"
         className="house-action"
         leftSection={<IconPlayerPauseFilled size={16} aria-hidden />}
-        disabled={playingCount === 0 || !!busy}
+        disabled={!!busy}
         loading={busy === 'pause'}
         onClick={pauseAll}
       >
         Pause all
       </Button>
       )}
-      {activeCount > 0 && (
+      {stops && (
       <Button
         data-testid="house-stop-all"
         variant="default"
         className="house-action"
         leftSection={<IconPlayerStopFilled size={16} aria-hidden />}
-        disabled={activeCount === 0 || !!busy}
+        disabled={!!busy}
         loading={busy === 'stop'}
         onClick={stopAll}
       >

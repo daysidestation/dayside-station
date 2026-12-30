@@ -14,6 +14,7 @@
 // from the fleet as it is now: an aim at a screen that left a settled fleet is
 // let go (logged `search.destination-stale`), never shown by id. Until the
 // fleet answers the aim is named as it stands, since row ▶ still sends there.
+import { findDevice } from '../fleet/findDevice.js';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useMergedRef } from '@mantine/hooks';
@@ -25,16 +26,20 @@ import { deviceName } from "../fleet/deviceDisplay.js";
 import { deviceRowIcon } from "../fleet/deviceIcon.js";
 import { thisPage } from "../fleet/thisPage.js";
 import { aimKey } from "../habits/aimKey.js";
-import { usePlayDestination } from "../habits/usePlayDestination.js";
+import { usePickFor } from "./pickFor.js";
+import { useHabits, usePlayDestination } from "../habits/usePlayDestination.js";
+import { itemKind } from "../habits/mediaHabits.js";
 import { useDestinationInteraction } from "../cast/destinationInteraction.js";
 import mediaLog from "../logging/mediaLog.js";
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { DestinationMenu, HERE_ROW_ID } from "./DestinationList.jsx";
 import "./Search.scss";
 
 const NO_IDS = Object.freeze([]);
 export const ASK_LABEL = 'Choose where to play';
 const ASK_SHORT_LABEL = 'Choose';
-const UNKNOWN_SCREEN = 'Screen';
+const UNKNOWN_DEVICE = 'Unknown device';
+const READING = 'Reading which device this plays on';
 const FILM = Object.freeze({ type: 'movie' });
 
 /**
@@ -48,26 +53,29 @@ export function fleetHasSettled(fleet) {
 /**
  * What the control names. Pure.
  * @returns {{ source: 'aim'|'here'|'learned'|'ask', targetIds: string[], devices: object[],
- *   label: string, checkedId: string|null, stale: boolean }}
+ *   label: string, checkedId: string|null, stale: boolean, reading?: boolean }}
+ *   `reading`: the devices are on their way and one of them is to be named (`learned`: what a film
+ *   usually plays on); nothing is said of it till then.
  */
-export function describeDestination({ targetIds = NO_IDS, here = false, devices = NO_IDS, usual = null, settled = false }) {
+export function describeDestination({ targetIds = NO_IDS, here = false, devices = NO_IDS, usual = null, settled = false, loading = false, learned = false }) {
   const unaimed = () => {
     if (usual?.source === 'learned') {
       return { source: 'learned', targetIds: NO_IDS, devices: usual.devices, label: usual.devices.map((d) => deviceName(d)).join(' + '), checkedId: aimKey(usual.targetIds), stale: false };
     }
+    if (usual?.source === 'ask' && loading && learned) return { source: 'learned', targetIds: NO_IDS, devices: NO_IDS, label: UNKNOWN_DEVICE, reading: true, checkedId: null, stale: false };
     if (usual?.source === 'ask') return { source: 'ask', targetIds: NO_IDS, devices: NO_IDS, label: ASK_LABEL, checkedId: null, stale: false };
     return { source: 'here', targetIds: NO_IDS, devices: NO_IDS, label: thisPage().name, checkedId: HERE_ROW_ID, stale: false };
   };
   if (targetIds.length === 0) {
     return here ? { source: 'here', targetIds: NO_IDS, devices: NO_IDS, label: thisPage().name, checkedId: HERE_ROW_ID, stale: false } : unaimed();
   }
-  const found = targetIds.map((id) => devices.find((d) => d.id === id));
+  const found = targetIds.map((id) => findDevice(devices, id));
   if (found.every(Boolean)) {
     return { source: 'aim', targetIds, devices: found, label: found.map((d) => deviceName(d)).join(' + '), checkedId: aimKey(targetIds), stale: false };
   }
   if (!settled) {
-    const label = targetIds.length === 1 ? UNKNOWN_SCREEN : `${targetIds.length} screens`;
-    return { source: 'aim', targetIds, devices: found.filter(Boolean), label, checkedId: aimKey(targetIds), stale: false };
+    const label = targetIds.length === 1 ? UNKNOWN_DEVICE : `${targetIds.length} devices`;
+    return { source: 'aim', targetIds, devices: found.filter(Boolean), label, reading: loading, checkedId: aimKey(targetIds), stale: false };
   }
   return { ...unaimed(), stale: true };
 }
@@ -77,17 +85,21 @@ export function useDestination() {
   const aim = useContext(CastTargetContext);
   const fleet = useContext(FleetContext);
   const { destinationFor } = usePlayDestination({ aimIds: NO_IDS, here: false });
+  const { store: habits } = useHabits();
   const devices = fleet?.devices ?? NO_IDS;
   const usual = destinationFor(FILM);
   const usualKey = usual.source === 'learned' ? usual.targetIds.join(',') : usual.source;
   const targetIds = aim?.targetIds ?? NO_IDS;
   const here = aim?.here === true;
   const settled = fleetHasSettled(fleet);
+  // A read that takes too long counts as failed (FleetProvider); its answer still counts when it comes.
+  const loading = fleet?.loading === true && !fleet.unread?.list;
+  const learned = !!habits.screenFor(itemKind(FILM))?.length;
   const current = useMemo(
-    () => describeDestination({ targetIds, here, devices, usual, settled }),
+    () => describeDestination({ targetIds, here, devices, usual, settled, loading, learned }),
     // usual: re-described when what is learned changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [targetIds, here, devices, usualKey, settled],
+    [targetIds, here, devices, usualKey, settled, loading, learned],
   );
   const setTargets = aim?.setTargets;
   // The list logs the pick (`dest.list-picked`); this only writes it.
@@ -120,7 +132,7 @@ export function DestinationControl({
   const fleet = useContext(FleetContext);
   const identity = useContext(ClientIdentityContext);
   const interaction = useDestinationInteraction();
-  const { current, pick } = useDestination();
+  const { current, pick: choose } = useDestination();
   const [ownOpen, setOwnOpen] = useState(false);
   const open = openProp ?? ownOpen;
   const setOpenRaw = onOpenChange ?? setOwnOpen;
@@ -139,15 +151,32 @@ export function DestinationControl({
   const setTargets = aim?.setTargets;
   useEffect(() => {
     if (!current.stale || !settled || !setTargets) return;
-    const present = targetIds.filter((id) => fleet.devices.some((d) => d.id === id));
+    const present = targetIds.filter((id) => findDevice(fleet.devices, id));
     mediaLog.searchDestinationStale({ targetIds: targetIds.filter((id) => !present.includes(id)) });
     setTargets(present, { here: present.length === 0 });
   }, [current.stale, settled, setTargets, targetIds, fleet]);
 
+  const pick = usePickFor();
   if (!aim) return null;
+  // Searching for one device: said here, and nothing to change until that is over.
+  if (pick) {
+    const Icon = pick.here ? thisPage().Icon : deviceRowIcon(pick.device);
+    return (
+      <span className="media-destination-group" data-testid="search-destination-group">
+        <span className="media-destination-control" data-once data-stacked={stacked || undefined} data-testid="search-destination-once" title={`Just this once: ${pick.name}`}>
+          <Icon size={18} stroke={1.6} aria-hidden />
+          <span className="media-destination-control-text">
+            <span className="media-destination-control-lead">Just this once</span>
+            <span className="media-destination-control-name">{pick.name}</span>
+          </span>
+        </span>
+      </span>
+    );
+  }
   const asks = current.source === 'ask';
   const shown = asks && stacked ? ASK_SHORT_LABEL : current.label;
-  const spoken = asks ? `${ASK_LABEL}. Choose where things play` : `Plays on ${current.label}. Change where things play`;
+  const said = asks ? ASK_LABEL : current.reading ? READING : `Plays on ${current.label}`;
+  const spoken = `${said}. ${asks ? 'Choose' : 'Change'} where things play`;
   const control = (
     <PlainButton
       ref={ref}
@@ -159,7 +188,7 @@ export function DestinationControl({
       aria-label={spoken}
       aria-haspopup="menu"
       aria-expanded={open}
-      title={asks ? ASK_LABEL : `Plays on ${current.label}`}
+      title={said}
       // A press here keeps an open search open, with its words and focus.
       onPointerDown={() => setInteractionActive?.(true)}
       onMouseDown={(e) => e.preventDefault()}
@@ -177,7 +206,7 @@ export function DestinationControl({
       <DestinationIcon current={current} />
       <span className="media-destination-control-text">
         {(stacked || !asks) && <span className="media-destination-control-lead">Plays on </span>}
-        <span className="media-destination-control-name">{shown}</span>
+        <span className="media-destination-control-name">{current.reading ? <SkeletonText width="8ch" /> : shown}</span>
       </span>
       <IconChevronDown className="media-destination-control-caret" size={16} stroke={2} aria-hidden />
     </PlainButton>
@@ -189,13 +218,13 @@ export function DestinationControl({
         onOpenChange={setOpen}
         target={control}
         checkedId={current.checkedId}
-        onPick={(ids) => pick(ids)}
+        onPick={(ids) => choose(ids)}
         heading="Plays on"
         via="header"
         returnFocusRef={returnFocusRef ?? ownRef}
       />
       <span className="media-sr-only" role="status" aria-live="polite" data-testid="search-destination-announcement">
-        {asks ? ASK_LABEL : `Plays on ${current.label}`}
+        {said}
       </span>
     </span>
   );

@@ -38,7 +38,6 @@ export const MENU_LABELS = Object.freeze({
   moveDown: 'Move down',
   removeFromQueue: 'Remove from queue',
   moveHeading: 'Move this playback to',
-  moveHere: 'This device',
   fromStart: 'From the start',
 });
 
@@ -191,11 +190,11 @@ export function splitItemMenu(entries = []) {
   return [...top, ...more];
 }
 
-/** Move to…: the heading and this device's row (the screens follow, by name). */
-export function moveMenuEntries(screens = []) {
+/** Move to…: the heading, this page's row by its name (fleet/thisPage.js), then the screens by theirs. */
+export function moveMenuEntries(screens, here) {
   return {
     heading: MENU_LABELS.moveHeading,
-    entries: [{ kind: 'local', label: MENU_LABELS.moveHere }, ...screens.map((s) => ({ kind: s.id, label: s.label }))],
+    entries: [{ kind: 'local', label: here }, ...screens.map((s) => ({ kind: s.id, label: s.label }))],
   };
 }
 

@@ -119,7 +119,8 @@ vi.mock("./link/useLinkResult.js", () => ({
 
 import mediaLog from "../logging/mediaLog.js";
 import { SearchProvider } from "./SearchProvider.jsx";
-import { CastTargetProvider } from "../cast/CastTargetProvider.jsx";
+import { CastTargetContext, CastTargetProvider } from "../cast/CastTargetProvider.jsx";
+import { PickForContext, makePick } from "./pickFor.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { SearchMode } from "./SearchMode.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
@@ -734,6 +735,101 @@ describe('SearchMode — Add to this queue (STEER.1b/AC7)', () => {
     expect(mediaLog.addToQueueClosed).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'livingroom-tv', reason: 'added' }));
     // The aim is untouched.
     expect(JSON.parse(localStorage.getItem('media-app.cast-target')).targetIds).toEqual(['kitchen']);
+  });
+});
+
+describe('SearchMode opened for one device', () => {
+  const den = { id: 'den-tv', type: 'shield-tv', name: 'Den TV', content_control: { provider: 'ws' } };
+  const speaker = { id: 'kitchen-speaker', type: 'speaker', name: 'Kitchen speaker', content_control: { provider: 'ws' } };
+  const film = { id: 'plex:1', title: 'Arrival', type: 'movie' };
+  const song = { id: 'plex:2', title: 'Blue', type: 'track' };
+  const setTargets = vi.fn();
+  const devices = [den, speaker];
+
+  function ForOneHarness({ request = { deviceId: 'den-tv', name: 'Den TV' } }) {
+    const [asked, setAsked] = useState(null);
+    const [open, setOpen] = useState(false);
+    const opener = React.useRef(null);
+    const pick = React.useMemo(() => {
+      const made = makePick(asked, { devices });
+      return made && { ...made, clear: () => setAsked(null) };
+    }, [asked]);
+    return (
+      <MantineProvider>
+        <FleetContext.Provider value={{ devices }}>
+          <CastTargetContext.Provider value={{ targetIds: ['kitchen-speaker'], mode: 'transfer', here: false, setTargets }}>
+            <SearchProvider>
+              <Button bare ref={opener} data-testid="opener" onClick={() => { setAsked({ ...request, returnFocusRef: opener }); setOpen(true); }}>Find</Button>
+              <PickForContext.Provider value={pick}>
+                {open && <SearchMode onClose={({ navigated } = {}) => { setOpen(false); if (!navigated) setAsked(null); }} />}
+              </PickForContext.Provider>
+              <span data-testid="asked">{asked?.deviceId ?? 'none'}</span>
+            </SearchProvider>
+          </CastTargetContext.Provider>
+        </FleetContext.Provider>
+      </MantineProvider>
+    );
+  }
+  const openFor = async (props) => {
+    render(<ForOneHarness {...props} />);
+    fireEvent.click(screen.getByTestId('opener'));
+    await screen.findByTestId('search-mode');
+  };
+
+  it('every row says it plays there, the chip names the device, and the lasting choice is unchanged', async () => {
+    comboState = { search: 'arr', results: [film] };
+    dispatchLeafVerbMock.mockReturnValue('cast');
+    await openFor();
+    expect(screen.getByTestId('search-pick-for')).toHaveTextContent('Pick for Den TV');
+    expect(screen.queryByTestId('search-destination-chip')).toBeNull();
+    const play = screen.getByTestId('result-play-all-plex:1');
+    expect(play).toHaveTextContent('Play on Den TV');
+    fireEvent.click(play);
+    expect(dispatchLeafVerbMock).toHaveBeenCalledWith('playNow', 'plex:1', film, expect.anything());
+    expect(setTargets).not.toHaveBeenCalled();
+  });
+
+  it('the pick closes the search, clears the chip, and focus goes back to the button', async () => {
+    comboState = { search: 'arr', results: [film] };
+    dispatchLeafVerbMock.mockReturnValue('cast');
+    await openFor();
+    fireEvent.click(screen.getByTestId('result-play-all-plex:1'));
+    expect(screen.queryByTestId('search-mode')).toBeNull();
+    expect(screen.getByTestId('asked')).toHaveTextContent('none');
+    expect(screen.getByTestId('opener')).toHaveFocus();
+  });
+
+  it('closing without a pick clears the chip and returns focus to the button that opened it', async () => {
+    await openFor();
+    fireEvent.click(screen.getByTestId('search-mode-close'));
+    expect(screen.getByTestId('asked')).toHaveTextContent('none');
+    expect(screen.getByTestId('opener')).toHaveFocus();
+  });
+
+  it('removing the chip keeps the search and its words', async () => {
+    comboState = { search: 'arr', results: [film] };
+    await openFor();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop picking for Den TV' }));
+    expect(screen.queryByTestId('search-pick-for')).toBeNull();
+    expect(screen.getByTestId('search-mode-input')).toHaveValue('arr');
+    expect(screen.getByTestId('search-destination-chip')).toBeInTheDocument();
+  });
+
+  it('things the device cannot take are left out, and the page says so', async () => {
+    comboState = { search: 'a', results: [film, song] };
+    await openFor({ request: { deviceId: 'kitchen-speaker', name: 'Kitchen speaker' } });
+    expect(screen.queryByTestId('search-mode-result-plex:1')).toBeNull();
+    expect(screen.getByTestId('search-mode-result-plex:2')).toBeInTheDocument();
+    expect(screen.getByTestId('search-left-out')).toHaveTextContent('Only things to listen to: Kitchen speaker has no picture.');
+  });
+
+  it('opening a film from the results keeps the pick', async () => {
+    comboState = { search: 'arr', results: [film] };
+    dispatchMock.mockReturnValue('detail');
+    await openFor();
+    fireEvent.click(screen.getByTestId('search-mode-result-plex:1'));
+    expect(screen.queryByTestId('search-mode')).toBeNull();
+    expect(screen.getByTestId('asked')).toHaveTextContent('den-tv');
   });
 });
 

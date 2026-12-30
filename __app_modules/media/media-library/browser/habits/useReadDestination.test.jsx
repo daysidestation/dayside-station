@@ -9,6 +9,7 @@ vi.mock('../cast/useDispatch.js', () => ({ useDispatch: () => ({ dispatchToTarge
 
 import { CastTargetContext } from '../cast/CastTargetProvider.jsx';
 import { FleetContext } from '../fleet/FleetProvider.jsx';
+import { PickForContext } from '../search/pickFor.js';
 import { habitsStore } from './mediaHabits.js';
 import { useReadDestination } from './useReadDestination.js';
 
@@ -21,9 +22,9 @@ const DEVICES = [
 const article = { contentId: 'komga:book', page: 119, range: [119, 124] };
 let hover = true;
 
-function use({ aim = [], here = true, offline = false, mac = reads, entry = true } = {}) {
+function use({ aim = [], here = true, devices = DEVICES, offline = false, mac = reads, entry = true } = {}) {
   const fleet = {
-    devices: DEVICES, identity: { deviceId: 'browser:me' },
+    devices, identity: { deviceId: 'browser:me' },
     entries: new Map(entry ? [['study-mac', { offline }]] : []),
     registry: { byId: new Map([['fleet:study-mac', { capabilities: mac }], ['fleet:den-tv', { capabilities: reads }]]) },
   };
@@ -50,6 +51,31 @@ describe('where Read opens something', () => {
     expect(result.current.label).toBe('Read on your Mac');
     await act(() => result.current.send(article, 'Kaziranga'));
     expect(dispatchToTarget).toHaveBeenCalledWith({ targetIds: ['study-mac'], document: article, mode: 'fork', title: 'Kaziranga' });
+  });
+
+  it.each([['could not be read, or are late', []], ['came without it', [DEVICES[2]]]])('asks where when the devices %s, and never reads on the usual one instead', (_, devices) => {
+    person = null;
+    habitsStore().recordScreen('document', ['den-tv']);
+    expect(use({ aim: ['office-tv'], here: false, devices: [...devices, DEVICES[1]] }).current).toMatchObject({ label: 'Read on…', asks: true, elsewhere: false });
+    expect(use({ aim: ['den-tv'], here: false, devices }).current).toMatchObject({ label: 'Read on…', asks: true });
+    expect(use({ aim: ['den-tv'], here: false }).current).toMatchObject({ label: 'Read on Den TV', asks: false, elsewhere: true });
+  });
+
+  it('is the picked device when it is worked through another id', async () => {
+    const clear = vi.fn();
+    const fleet = {
+      devices: [{ id: 'wall', sourceId: 'browser:new', name: 'Wall tablet', type: 'browser', content_control: {} }],
+      identity: { deviceId: 'browser:me' }, entries: new Map([['wall', { offline: false }]]),
+      registry: { byId: new Map([['fleet:wall', { capabilities: reads }]]) },
+    };
+    const wrapper = ({ children }) => (
+      <FleetContext.Provider value={fleet}><PickForContext.Provider value={{ targetIds: ['browser:new'], here: false, clear }}>{children}</PickForContext.Provider></FleetContext.Provider>
+    );
+    const { result } = renderHook(() => useReadDestination(), { wrapper });
+    expect(result.current.label).toBe('Read on Wall tablet');
+    await act(() => result.current.send(article));
+    expect(dispatchToTarget).toHaveBeenCalledWith({ targetIds: ['browser:new'], document: article, mode: 'fork' });
+    expect(clear).toHaveBeenCalledOnce();
   });
 
   it('is here when the Mac is away, takes no pages, is not mine, or I hold a phone', () => {

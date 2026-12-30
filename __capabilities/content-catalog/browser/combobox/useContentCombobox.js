@@ -899,7 +899,6 @@ export function useContentCombobox({
         results: state.results,
         phase: debouncePending ? 'loading' : normalizedStreamState.phase,
         top,
-        awaitingTop: !top && streamSearching && Boolean(streamState?.topExpected),
       }
     : {
         query: state.search ?? '',

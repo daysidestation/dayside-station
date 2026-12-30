@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, renderHook, screen, waitFor, act } from '@testing-library/react';
 import { useScreenRegistry, mergeRegistryNames, registryLagsLiveNames } from "./useScreenRegistry.js";
 import { HouseApiError } from "./houseApi.js";
 
@@ -193,4 +193,19 @@ describe('mergeRegistryNames', () => {
     expect(registryLagsLiveNames(merged, byId)).toBe(true);
     expect(registryLagsLiveNames([{ id: 'browser:a', screenId: 'browser:a', liveName: 'Hall phone' }], byId)).toBe(false);
   });
+});
+
+it('says when it is reading a list it does not have, and only then', async () => {
+  let fail; const answers = [];
+  const api = { listScreens: vi.fn(() => new Promise((resolve, reject) => { answers.push(resolve); fail = reject; })) };
+  const { result } = renderHook(() => useScreenRegistry({ api, pollMs: 0 }));
+  expect(result.current.reading).toBe(true);
+  await act(async () => { fail(new Error('down')); });
+  expect(result.current).toMatchObject({ reading: false, known: false });
+  act(() => { result.current.refresh(); });
+  expect(result.current.reading).toBe(true);
+  await act(async () => { answers[1]({ screens: [] }); });
+  expect(result.current).toMatchObject({ reading: false, known: true });
+  act(() => { result.current.refresh(); });
+  expect(result.current.reading).toBe(false);
 });

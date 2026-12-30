@@ -15,6 +15,7 @@
 // with every other surface: the label is the asked state, a Stop hides the
 // row at once, and a stop or pause the screen did not carry out brings the
 // row back with words ("Office didn't stop").
+import { findDevice } from '../fleet/findDevice.js';
 import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
 import React, { useContext, useMemo, useSyncExternalStore } from 'react';
 import { Button, Progress, Title } from '@mantine/core';
@@ -22,7 +23,8 @@ import {
   IconArrowBarToDown, IconDeviceRemote, IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerStopFilled,
 } from '@tabler/icons-react';
 import { ArtCollection } from "../shared/ArtCollection.jsx";
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
+import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { useNav } from "../shell/NavProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { usePlayingOn } from "../fleet/usePlayingOn.js";
@@ -182,6 +184,22 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
   );
 }
 
+/** One device's row before it is known what is on. */
+export function PlayingNowShape() {
+  return (
+    <ArtCollection as="ul" className="home-now-list" items={[]} aria-hidden="true">
+      <li className="home-now-row">
+        <ArtShape className="home-now-picture" />
+        <div className="home-now-body">
+          <span className="home-now-title"><SkeletonText width="60%" /></span>
+          <span className="home-now-line"><SkeletonText width="45%" /></span>
+        </div>
+        <div className="home-now-actions"><Skeleton height="2.75rem" width="6em" radius="sm" /><Skeleton height="2.75rem" width="5em" radius="sm" /></div>
+      </li>
+    </ArtCollection>
+  );
+}
+
 /**
  * @param {Object} props
  * @param {Object[]} props.entries - carry-on's `nowOn` (other screens only)
@@ -228,7 +246,7 @@ export function PlayingNow({ entries, nameFor, run, favourites, localId = null }
               key={`${entry.deviceId}-${entry.contentId}`}
               entry={entry}
               position={position}
-              device={devices.find((d) => d.id === deviceId) ?? null}
+              device={findDevice(devices, deviceId)}
               fleetEntry={store?.getEntry?.(deviceId) ?? null}
               startedBy={startedBy.get(deviceId) ?? null}
               startingLine={startingLine}

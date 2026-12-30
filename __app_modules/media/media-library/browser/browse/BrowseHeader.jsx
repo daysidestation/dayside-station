@@ -9,7 +9,8 @@
 import React, { useEffect } from 'react';
 import { Image, Text, Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
+import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { ItemActionRow } from "./ItemActionRow.jsx";
 import { GoToLinks, ClampedSummary } from "./HeaderParts.jsx";
 import { goToOf, headerArt, headerFacts, headerKind, headerShape } from "./browseHeaderModel.js";
@@ -61,12 +62,31 @@ export function BrowseHeader({
       <div className="browse-header__top">
         <Title order={1} className="browse-header__title" data-testid="browse-header-title">{item?.title}</Title>
         <GoToLinks links={links} person={person} testId="browse-header" onOpen={(to) => onOpenParent?.(to)} onPrefetch={onPrefetchParent} />
+        {/* The kind and its counts come with the page's info: their line is held. */}
+        {facts.length === 0 && infoPending && <Text component="div" size="sm"><SkeletonText width="14em" /></Text>}
         {facts.length > 0 && <Text size="sm" c="dimmed" data-testid="browse-header-facts">{facts.join(' · ')}</Text>}
       </div>
       <div className="browse-header__body">
         {phone ? <>{row}{summaryBlock}</> : <>{summaryBlock}{row}</>}
       </div>
     </header>
+  );
+}
+
+/** The header before the page's own info is known. `title`: its name, when the page it was opened from said it. */
+export function BrowseHeaderShape({ title = null, frame = null }) {
+  const phone = useMediaQuery('(max-width: 480px)') ?? false;
+  const summary = <Text component="div"><SkeletonText width="95%" /><SkeletonText width="70%" /></Text>;
+  const row = <div className="detail-row-shape"><Skeleton height="100%" width="10em" radius="sm" /><Skeleton height="100%" width="5em" radius="sm" /></div>;
+  return (
+    <div className="browse-header" aria-hidden="true">
+      {frame && <ArtShape alone frame={frame} className="browse-header__art" />}
+      <div className="browse-header__top">
+        <Title order={1} component="div" className="browse-header__title">{title ?? <SkeletonText width="8em" />}</Title>
+        <Text component="div" size="sm"><SkeletonText width="14em" /></Text>
+      </div>
+      <div className="browse-header__body">{!frame ? row : phone ? <>{row}{summary}</> : <>{summary}{row}</>}</div>
+    </div>
   );
 }
 

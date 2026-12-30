@@ -33,18 +33,22 @@ import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionIcon, Button } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { useContentCombobox } from "../../../../../__capabilities/content-catalog/browser/picker-controller.mjs";
-import { StreamStatusLine, SourceFailureNote, SearchSkeletonRows } from "../../../../../__capabilities/content-catalog/browser/search-status.mjs";
+import { StreamStatusLine, SourceFailureNote, useHeldRows } from "../../../../../__capabilities/content-catalog/browser/search-status.mjs";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { ResultRow } from "../../../../../__capabilities/content-catalog/browser/result-row.mjs";
 import { useSearchContext } from "./useSearchContext.js";
 import { ScopeChips } from "./ScopeChips.jsx";
 import { DestinationControl } from "./DestinationControl.jsx";
+import { itemsForPick, usePickFor } from "./pickFor.js";
+import { LeftOutNote, PickForChip } from "./PickForChip.jsx";
 import { PlayChoice } from "./PlayChoice.jsx";
-import { useContentDispatch } from "./useContentDispatch.js";
+import { askKind, useContentDispatch } from "./useContentDispatch.js";
 import { containerLaunch } from "../lib/mediaPlayContext.js";
 import { useSessionController } from "../controller/useSessionController.js";
 import { useNav } from "../shell/NavProvider.jsx";
@@ -65,7 +69,7 @@ import { TopMoreList } from '@/lib/ui/TopMore.jsx';
 import { SEARCH_RESULTS_SHOWN } from "./searchLimits.js";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { useSearchRecents } from "./useSearchRecents.js";
-import { useLinkResult } from "./link/useLinkResult.js";
+import { isLinkItem, useLinkResult } from "./link/useLinkResult.js";
 import { headingBefore, orderByIntent, withSections } from "./intentOrder.js";
 import { crossScopeGroups, crossScopeHeading } from "./crossScope.js";
 import "./Search.scss";
@@ -91,6 +95,21 @@ function LinkResultRow({ link }) {
       testId="search-mode-link-result"
     />
   );
+}
+
+/** Results that have not arrived: the shared row's own classes (ResultRow.jsx). */
+function ResultsShape() {
+  return ['62%', '48%', '70%', '54%'].map((titleWidth) => (
+    <div key={titleWidth} className="result-row" data-testid="search-mode-skeleton-row">
+      <div className="result-row-main">
+        <span className="media-result-thumb--icon" />
+        <div className="media-result-text">
+          <span className="media-result-title"><SkeletonText width={titleWidth} /></span>
+          <span className="media-result-subtitle"><SkeletonText width="32%" /></span>
+        </div>
+      </div>
+    </div>
+  ));
 }
 
 function SearchResultRow({ onAction, ...props }) {
@@ -126,6 +145,9 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   const { scopes, currentScopeKey, currentScope, resetScope, setScopeKey, noteSearchWords } = useSearchContext();
   const { dispatch, dispatchLeafVerb, playContainerAsQueue, addToScreen } = useContentDispatch();
   const { rowLabelsFor, continueFor, screenFor } = useRowLabels();
+  // Opened for one device: one pick, there (pickFor.js).
+  const pick = usePickFor();
+  const openedForRef = useRef(pick);
   const { extraActions, runHousehold } = useHouseholdResultActions();
   const { queue } = useSessionController('local');
   const { push, leaveOverlayEntry } = useNav();
@@ -180,9 +202,10 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
     if (closedRef.current) return;
     closedRef.current = true;
     mediaLog.searchModeExited({ reason });
-    onClose?.();
+    if (openedForRef.current) mediaLog.pickForClosed({ deviceId: openedForRef.current.deviceId, reason });
+    onClose?.({ navigated: opts.navigated === true });
     if (!opts.navigated) {
-      const previous = priorFocusRef.current;
+      const previous = openedForRef.current?.returnFocusRef?.current ?? priorFocusRef.current;
       previous?.focus?.({ preventScroll: true });
       if (previous === document.body || document.activeElement !== previous) {
         restoreSearchFocus?.();
@@ -206,6 +229,11 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
     // left needing two backs.
     leaveOverlayEntry();
   }, [onClose, restoreSearchFocus, leaveOverlayEntry]);
+
+  // Something went to the picked device: the pick is made, so the search closes.
+  const closeWhenPicked = useCallback((route) => {
+    if (pick && (route === 'cast' || route === 'local')) closeSurface('picked');
+  }, [pick, closeSurface]);
 
   // NavProvider's push, bound to replace this surface's marker entry — see
   // closeSurface. Handed to the ⋯ verb applier so "Open detail" gets the same
@@ -236,7 +264,8 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
     // both navigate, so the marker entry is handed over and the surface
     // exits. (A camera shown here is the one tap that does not navigate.)
     if (route === 'browse' || route === 'detail') closeSurface('dispatch', { navigated: true });
-  }, [dispatch, log, closeSurface, addTo, addOnce, recordPick, rememberWords]);
+    else closeWhenPicked(route);
+  }, [dispatch, log, closeSurface, closeWhenPicked, addTo, addOnce, recordPick, rememberWords]);
 
   // Trailing ▶ on a container row (Task 14, spec D6): explicitly send the
   // whole container to the current destination, replacing the queue. This is
@@ -258,6 +287,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
       const route = dispatchLeafVerb('playNow', id, item, from);
       ask(route);
       log.info('dispatch', { contentId: id, route, verb: 'play' });
+      closeWhenPicked(route);
       return;
     }
     // FIND.8b/AC2: with a part under way the inline play IS "Continue S2E7".
@@ -268,12 +298,14 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
       const route = dispatchLeafVerb('playNow', cont.contentId, episode, { ...from, launchedFrom: containerLaunch(id, item) });
       ask(route, episode);
       log.info('dispatch', { contentId: cont.contentId, route, verb: 'continue' });
+      closeWhenPicked(route);
       return;
     }
     const route = playContainerAsQueue(id, item, from);
     ask(route);
     log.info('dispatch', { contentId: id, route, verb: 'playAll' });
-  }, [playContainerAsQueue, dispatchLeafVerb, continueFor, log, addTo, addOnce, recordPick, rememberWords, searchFrom]);
+    closeWhenPicked(route);
+  }, [closeWhenPicked, playContainerAsQueue, dispatchLeafVerb, continueFor, log, addTo, addOnce, recordPick, rememberWords, searchFrom]);
 
   // A row's ▶ with its destination list (not while adding to one screen,
   // where the ▶ only ever adds there).
@@ -308,7 +340,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
       return;
     }
     const from = searchFrom(id);
-    if (action === 'playHere') { dispatchLeafVerb('playNow', id, item, { ...from, targetIds: [] }); return; }
+    if (action === 'playHere') { closeWhenPicked(dispatchLeafVerb('playNow', id, item, { ...from, targetIds: [] })); return; }
     if (action === 'playOn' || action === 'addOn') {
       const returnFocusRef = {
         get current() {
@@ -321,14 +353,15 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
     }
     if (action !== 'detail' && action !== 'details') {
       const route = dispatchLeafVerb(action === 'upNext' ? 'playFirst' : action, id, item, from);
-      if (route === 'ask') setOneShotAction({ kind: 'playOn', item, returnFocusRef: searchInputRef, ...from });
+      if (route === 'ask') setOneShotAction({ kind: askKind(action), item, returnFocusRef: searchInputRef, ...from });
+      closeWhenPicked(route);
       return;
     }
     applyResultRowVerb('detail', item, { queue, push: pushOverSurface });
     // 'detail' is the only verb that navigates; queue mutations leave search
     // and its marker untouched.
     if (action === 'detail' || action === 'details') closeSurface('dispatch', { navigated: true });
-  }, [queue, pushOverSurface, log, closeSurface, dispatchLeafVerb, addTo, addOnce, runHousehold, recordPick, screenFor, rememberWords, searchFrom]);
+  }, [queue, pushOverSurface, log, closeSurface, closeWhenPicked, dispatchLeafVerb, addTo, addOnce, runHousehold, recordPick, screenFor, rememberWords, searchFrom]);
 
   // A scope that finds nothing or very little looks everywhere else in the
   // background; its matches are named by the scope they belong to.
@@ -378,14 +411,26 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   // catalog-wide scope only (see MediaContentSearch).
   const wholeCatalog = currentScopeKey == null || currentScopeKey === scopes[0]?.key;
   const top = searchState?.top ?? null;
-  const awaitingTop = Boolean(searchState?.awaitingTop);
-  const results = useMemo(() => {
+  const found = useMemo(() => {
     const scores = scoresFor(searchText);
-    // The leading rows are on their way: nothing is drawn that they would move.
-    const found = awaitingTop ? [] : collapseResultEditions(orderByIntent(state.results, top));
-    const ranked = rankByHabits(found, scores, wholeCatalog && isSearching ? rememberedFor(searchText) : null);
+    // Shown as soon as they are found; the leading rows go above them when they come.
+    const matches = itemsForPick(collapseResultEditions(orderByIntent(state.results, top)), pick);
+    const ranked = rankByHabits(matches, scores, wholeCatalog && isSearching ? rememberedFor(searchText) : null);
     return withSections(ranked, top, (id) => scores?.has?.(id));
-  }, [state.results, top, awaitingTop, scoresFor, rememberedFor, searchText, wholeCatalog, isSearching]);
+  }, [state.results, top, scoresFor, rememberedFor, searchText, wholeCatalog, isSearching, pick]);
+  // Editions once, and what was picked for these words before first.
+  const crossFound = useMemo(
+    () => (crossScope?.active
+      ? rankByHabits(itemsForPick(collapseResultEditions(crossScope.items ?? []), pick), scoresFor(searchText), null).slice(0, SEARCH_RESULTS_SHOWN)
+      : []),
+    [crossScope, scoresFor, searchText, pick],
+  );
+  // Rows on screen don't move under a hand, and what comes later is in sight (useHeldRows.js): a link's
+  // card, the results, the matches elsewhere.
+  const [allShown, setAllShown] = useState(false);
+  const { lists: [rows, crossItems], inSight, handProps } = useHeldRows([link.item ? [link.item, ...found] : found, crossFound], `${currentScopeKey}\n${searchText}`,
+    { sight: allShown ? Infinity : SEARCH_RESULTS_SHOWN + (link.item ? 1 : 0) });
+  const results = rows.filter((row) => !isLinkItem(row));
   resultsRef.current = results;
   // Keep on Phone states stay fresh only while keepable rows are shown.
   useWatchPhoneKeeps(null, { always: results.some(isKeepable) });
@@ -429,13 +474,14 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   }, [retrySource, searchText, log]);
 
   // The empty box: Continue, then recent searches, at once from cache.
-  const idleActive = !invite.result && !addTo && searchText === '' && (recents.continueItems.length + recents.searches.length) > 0;
+  const continueItems = useMemo(() => itemsForPick(recents.continueItems, pick), [recents.continueItems, pick]);
+  const idleActive = !invite.result && !addTo && searchText === '' && (continueItems.length + recents.searches.length) > 0;
   const idleShownRef = useRef(false);
   useEffect(() => {
     if (!idleActive) { idleShownRef.current = false; return; }
     if (idleShownRef.current) return;
     idleShownRef.current = true;
-    log.info('search.recents-shown', { continue: recents.continueItems.length, searches: recents.searches.length });
+    log.info('search.recents-shown', { continue: continueItems.length, searches: recents.searches.length });
   }, [idleActive]); // eslint-disable-line react-hooks/exhaustive-deps
   const recentsRef = useRef(null);
   const pickRecentSearch = useCallback((entry, via) => {
@@ -468,9 +514,12 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   // A picked scope that came up empty offers the wider search instead.
   const showScopeEmpty = scopeEmpty && results.length === 0 && !isSearching && !streamError;
   const showEmpty = !showScopeEmpty && !link.item && results.length === 0 && !isSearching && !awaitingResults && !streamError && !hasUnresolvedSourceFailures && searchText.trim().length >= 2 && !fellBackToAll;
+  // Nothing to show because the search, or one of its sources, failed: a line says so and offers it again.
+  const showHeld = results.length === 0 && !isSearching && !awaitingResults && !showScopeEmpty && !link.item && searchText.trim().length >= 2 && (!!streamError || hasUnresolvedSourceFailures);
   const emptyMessage = showScopeEmpty
     ? `Nothing for “${searchText}” in ${currentScope?.label || 'this scope'}`
-    : `No results for “${searchText}”. Try a different word or change the scope.`;
+    : pick ? `Nothing called “${searchText}” that ${pick.said} can take.`
+      : `No results for “${searchText}”. Try a different word or change the scope.`;
   // D5 widening notice (Finding 2 of the final review). The hook widens a
   // scope that settled empty and ContentCombobox says so on desktop — but this
   // surface, the one the whole remediation exists for, rendered nothing: the
@@ -482,20 +531,17 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
   useEffect(() => {
     if (streamError) mediaLog.loadFailed({ surface: 'search-mode', kind: streamError.kind, error: streamError.message });
   }, [streamError]);
-  const showWideningNotice = fellBackToAll && !isSearching && !streamError;
-  // Editions once, and what was picked for these words before first.
-  const crossItems = useMemo(
-    () => (crossScope?.active
-      ? rankByHabits(collapseResultEditions(crossScope.items ?? []), scoresFor(searchText), null).slice(0, SEARCH_RESULTS_SHOWN)
-      : []),
-    [crossScope, scoresFor, searchText],
+  // Over the room of the rows when there are none, else after them: a line above would move them.
+  const failureLine = streamError && (
+    <LoadErrorLine kind="search" error={streamError} testId="search-mode-stream-error" retryTestId="search-mode-stream-retry" onRetry={() => retrySource()} />
   );
+  const showWideningNotice = fellBackToAll && !isSearching && !streamError;
   const crossPending = crossScope?.active && crossScope.searching ? (crossScope.pending ?? []) : [];
   // The box says which scope it searches while one other than All is on.
-  const placeholder = wholeCatalog || !currentScope?.label ? 'Search the library…' : `Search ${currentScope.label}…`;
+  const placeholder = pick ? 'Search' : wholeCatalog || !currentScope?.label ? 'Search the library…' : `Search ${currentScope.label}…`;
 
   return (
-    <div ref={dialogRef} onKeyDown={handleDialogKeys} className="search-mode" data-testid="search-mode" role="dialog" aria-modal="true" aria-label="Search the library">
+    <div ref={dialogRef} onKeyDown={handleDialogKeys} className="search-mode" data-for-one={pick ? '' : undefined} data-testid="search-mode" role="dialog" aria-modal="true" aria-label="Search the library">
       <div className="search-mode-header" {...invite.handlers}>
         <DsButton bare
           type="button"
@@ -506,7 +552,9 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         >
           <UiIcon name="close" size={22} />
         </DsButton>
-        {!invite.result && <input
+        {!invite.result && <div className="search-mode-box" data-for-one={pick ? '' : undefined}>
+        {pick && <PickForChip pick={pick} onRemove={() => { pick.clear(); searchInputRef.current?.focus(); }} />}
+        <input
           ref={searchInputRef}
           data-autofocus
           type="search"
@@ -519,7 +567,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
           // Alt+↓ opens the destination list (an add-to-one-screen search has
           // no destination to change). Tab moves focus as anywhere else.
           onKeyDown={(e) => {
-            if (e.key === 'ArrowDown' && e.altKey && !addTo) {
+            if (e.key === 'ArrowDown' && e.altKey && !addTo && !pick) {
               // Stopped here: the same keydown reaching the document would
               // read as a press outside the list it just opened.
               e.preventDefault();
@@ -529,7 +577,8 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             }
             if (e.key === 'ArrowDown' && idleActive) { if (moveInRecents(1)) e.preventDefault(); }
           }}
-        />}
+        />
+        </div>}
       </div>
 
       {invite.result || <>
@@ -543,7 +592,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         <ScopeChips />
       </div>
 
-      {!addTo && (
+      {!addTo && !pick && (
         <div className="search-mode-destination">
           <DestinationControl open={destListOpen} onOpenChange={setDestListOpen} returnFocusRef={searchInputRef} />
         </div>
@@ -566,20 +615,20 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
           : null}
         onRetry={handleStreamRetry}
         scopeParams={currentScope?.params ?? ''}
+        keepRoom={rows.length > 0}
       />
 
       <div className="media-sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="search-mode-empty-announcement">
         {showEmpty || showScopeEmpty ? emptyMessage : ''}
       </div>
 
-      {streamError && (
-        <LoadErrorLine kind="search" error={streamError} testId="search-mode-stream-error" retryTestId="search-mode-stream-retry" onRetry={() => retrySource()} />
-      )}
+      {rows.length === 0 && failureLine}
 
       {/* Everything listed is one set of covers: one frame, one text edge. Always square: the
           answers arrive one source at a time, and a later one must not resize the rows on screen. */}
       <ArtCollection as="ul" frame="square" className="search-mode-results media-search-results" data-testid="search-mode-results"
-        items={[...(idleActive ? recents.continueItems : []), ...(link.item ? [link.item] : []), ...results, ...crossItems]}>
+        items={[...(idleActive ? continueItems : []), ...rows, ...crossItems]}
+        {...handProps}>
         {showHint && (
           <li className="search-mode-hint" data-testid="search-mode-hint">Type to search…</li>
         )}
@@ -596,11 +645,11 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
               moveInRecents(e.key === 'ArrowDown' ? 1 : -1, row);
             }}
           >
-            {recents.continueItems.length > 0 && (
+            {continueItems.length > 0 && (
               <>
                 <div className="search-mode-recents-head">Continue</div>
                 <ul className="search-mode-recents-list">
-                  {recents.continueItems.map((item) => (
+                  {continueItems.map((item) => (
                     <li key={item.id} className="result-row" data-recents-row tabIndex={-1}
                       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); log.info('search.recent-picked', { kind: 'continue', contentId: item.id, via: 'keyboard' }); handleChange(item.id, item); } }}>
                       <SearchResultRow
@@ -659,7 +708,13 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         )}
         {(isSearching || awaitingResults) && results.length === 0 && (
           <li className="search-mode-skeleton" data-testid="search-mode-loading">
-            <SearchSkeletonRows testId="search-mode-skeleton" />
+            <span className="media-sr-only" role="status">Searching…</span>
+            <DataSlot name="search results" outcome="loading" placeholder={ResultsShape} />
+          </li>
+        )}
+        {showHeld && (
+          <li className="search-mode-skeleton" data-testid="search-mode-held">
+            <DataSlot name="search results" outcome="empty" empty="reserve" placeholder={ResultsShape} />
           </li>
         )}
         {showEmpty && (
@@ -681,29 +736,29 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             </Button>
           </li>
         )}
-        {link.item && (
-          <li className="result-row search-mode-link" data-testid="search-mode-link">
-            <LinkResultRow link={link} />
-          </li>
-        )}
         {/* Smart long lists: the first eight, then Show all N (stays open
             until search closes). */}
         <TopMoreList
-          items={results}
-          n={SEARCH_RESULTS_SHOWN}
-          // Results stream in and re-rank: the first eight are the first eight.
+          items={rows}
+          n={inSight}
+          // Results stream in and re-rank: the first eight are the first eight, and what came under them.
           stable={false}
           moreAs="li"
           testId="search-mode-results"
           moreClassName="search-mode-show-all"
           moreLabel={() => `Show all ${results.length}`}
-          onExpand={(counts) => mediaLog.listMoreExpanded({ surface: 'search-mode', ...counts })}
+          onExpand={(counts) => { setAllShown(true); mediaLog.listMoreExpanded({ surface: 'search-mode', ...counts }); }}
           renderItem={(item, index) => (
           <React.Fragment key={item.id}>
-          {headingBefore(results, index) && (
-            <li className="search-mode-recents-head" role="heading" aria-level={2} data-testid="search-mode-section-heading">{headingBefore(results, index)}</li>
+          {headingBefore(rows, index) && (
+            <li className="search-mode-recents-head" role="heading" aria-level={2} data-testid="search-mode-section-heading">{headingBefore(rows, index)}</li>
           )}
-          <li className="result-row">
+          {isLinkItem(item) ? (
+          <li className="result-row search-mode-link" data-testid="search-mode-link" data-held-row={item.id}>
+            <LinkResultRow link={link} />
+          </li>
+          ) : (
+          <li className="result-row" data-held-row={item.id}>
             <SearchResultRow
               item={item}
               title={displayTitle(item)}
@@ -721,6 +776,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
               testId={`search-mode-result-${item.id}`}
             />
           </li>
+          )}
           </React.Fragment>
           )}
         />
@@ -731,7 +787,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             </div>
             <ul className="search-mode-recents-list">
               {crossItems.map((item) => (
-                <li key={item.id} className="result-row">
+                <li key={item.id} className="result-row" data-held-row={item.id}>
                   <SearchResultRow
                     item={item}
                     title={displayTitle(item)}
@@ -754,6 +810,8 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
             Still looking in {crossPending.length} source{crossPending.length === 1 ? '' : 's'}…
           </li>
         )}
+        {rows.length > 0 && failureLine && <li>{failureLine}</li>}
+        <LeftOutNote pick={pick} as="li" />
         {/* Everything-search failures: one quiet line after the results,
             never a row per source above them (failurePlacement). */}
         {!isSearching && sourceErrors.length > 0 && (

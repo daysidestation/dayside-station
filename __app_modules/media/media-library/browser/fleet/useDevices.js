@@ -8,10 +8,13 @@ function filterPlaybackSurfaces(rawDevices) {
     .map(([id, cfg]) => ({ id, ...cfg }));
 }
 
+// A list this page may no longer read goes; one that could not be read again stays.
+const accessLost = (error) => [401, 403].includes(error?.status);
+
 export function useDevices() {
   const { devices: roster, loading: reading, hasResult, error, refresh } = useDeviceConfig({
     retryTransient: false,
-    clearDataOnError: true,
+    clearDataOnError: accessLost,
   });
   // Re-reading a list it already has is not loading: the rows stay as they are.
   const loading = reading && !hasResult;
@@ -20,7 +23,7 @@ export function useDevices() {
   const refreshDevices = useCallback(async () => {
     try { await refresh(); } catch { /* The resource publishes the read error. */ }
   }, [refresh]);
-  return { devices, loading, error, refresh: refreshDevices };
+  return { devices, loading, error: hasResult ? null : error, refreshFailed: hasResult && !!error, refresh: refreshDevices };
 }
 
 export default useDevices;

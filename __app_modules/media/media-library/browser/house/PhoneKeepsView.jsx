@@ -12,11 +12,12 @@
 // On a wide window the page is a pane beside the house's devices (house/KeepsDeviceList.jsx),
 // so the way back, the other phones and every Remote stay in reach in every state.
 // Reads through PhoneKeepsProvider, so it refreshes only while shown.
-import React, { useContext, useEffect, useMemo } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { Button, Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconArrowLeft, IconBook, IconChevronRight, IconDownload, IconLayoutGrid, IconMusic } from '@tabler/icons-react';
 import { Callout } from '@/lib/ui/Callout.jsx';
+import { DataSlot, Skeleton, SkeletonText, dataOutcome } from '@/lib/ui';
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
 import { usePhoneKeeps, useWatchPhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 import { phonePage, formatBytes, KEEP_PROBLEM_STATES } from "../cast/phoneKeeps.js";
@@ -24,8 +25,10 @@ import { useNav } from "../shell/NavProvider.jsx";
 import { SearchLauncherContext } from "../shell/SearchLauncherContext.js";
 import { findAreas } from "../browse/findAreas.js";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { WaitSlot, useEnded } from "../shared/waits.jsx";
+import { LIST_WAIT_MS } from "../fleet/useConnection.js";
 import { clockTime } from "./houseCopy.js";
 import { KeepsDeviceList, useKeepsDevices } from "./KeepsDeviceList.jsx";
 import mediaLog from "../logging/mediaLog.js";
@@ -82,6 +85,17 @@ function HowToKeep({ name, brief = false }) {
   );
 }
 
+/** The areas before they are known. */
+export function AreasShape() {
+  return (
+    <ul className="keeps-items" aria-hidden="true">
+      {['4em', '6em', '7em'].map((width) => (
+        <li key={width}><div className="keeps-area"><Skeleton circle height="1.125rem" /><SkeletonText width={width} /></div></li>
+      ))}
+    </ul>
+  );
+}
+
 /** The library's music and book areas, each opening in Browse (or the search narrowed to it), then Browse itself. */
 function LibraryAreas() {
   const { push, goToArea } = useNav();
@@ -97,6 +111,7 @@ function LibraryAreas() {
   return (
     <section className="keeps-section keeps-areas" aria-labelledby="phone-keeps-areas-title" data-testid="phone-keeps-areas">
       <Title order={2} id="phone-keeps-areas-title">Music and books in the library</Title>
+      <WaitSlot name="the areas" placeholder={AreasShape} onRetry={config.reload} outcome={dataOutcome({ ...config, isEmpty: () => areas.length === 0 })}>
       <ul className="keeps-items">
         {areas.map((area) => {
           const Icon = AREA_ICONS[area.icon];
@@ -108,6 +123,10 @@ function LibraryAreas() {
             </li>
           );
         })}
+      </ul>
+      </WaitSlot>
+      {/* The way to the whole catalog waits for nothing. */}
+      <ul className="keeps-items">
         <li>
           <PlainButton className="keeps-area keeps-area--all" data-testid="phone-keeps-browse" onClick={browse}>
             <IconLayoutGrid size={18} stroke={1.6} aria-hidden /><span>Browse the catalog</span><IconChevronRight size={16} aria-hidden />
@@ -121,12 +140,22 @@ function LibraryAreas() {
 const dayOf = (iso) => (iso ? clockTime(iso).replace(/,? \d{1,2}:\d{2}.*$/, '') : null);
 
 export function PhoneKeepsView({ deviceId }) {
-  const { phones, views, run, refresh } = usePhoneKeeps();
+  const { phones, devicesKnown, listFailed, views, failures, run, refresh } = usePhoneKeeps();
   useWatchPhoneKeeps(null, { always: true });
   const { pop, push, backDestination, nameEntry } = useNav();
   const phone = phones.find((p) => p.id === deviceId) ?? { id: deviceId, name: deviceId };
   const view = views[deviceId];
   const page = phonePage(phone, view);
+  // Nothing is known of it yet: it is being asked, or the devices, the phone or its answer are missing.
+  const [asking, setAsking] = useState(null);
+  const ask = () => {
+    const mine = {};
+    setAsking(mine);
+    return refresh(deviceId).finally(() => setAsking((current) => (current === mine ? null : current)));
+  };
+  const failed = failures[deviceId];
+  const missing = devicesKnown && !phones.some((p) => p.id === deviceId);
+  const ended = useEnded(dataOutcome({ data: view, loading: !!asking, error: listFailed || missing || failed }), ask, { of: deviceId, limit: LIST_WAIT_MS });
   const knownName = phones.find((p) => p.id === deviceId)?.name;
   useEffect(() => { nameEntry?.(knownName); }, [nameEntry, knownName]);
   useEffect(() => { mediaLog.phoneKeepsPageShown?.({ deviceId }); }, [deviceId]);
@@ -175,11 +204,11 @@ export function PhoneKeepsView({ deviceId }) {
     return frame(
       <p className="keeps-status">
         <span className="keeps-dot" aria-hidden />
-        <span className="keeps-status-state" data-testid="phone-keeps-loading">Asking home what {page.name} keeps…</span>
-        <PlainButton className="keeps-link" onClick={() => refresh()}>Retry</PlainButton>
+        <span className="keeps-status-state" data-testid="phone-keeps-loading">
+          {ended.outcome === 'loading' ? `Asking home what ${page.name} keeps…` : missing ? `${page.name} is not among the devices of this home.` : 'Home did not answer.'}
+        </span>
       </p>,
-      null,
-      { sparse: true },
+      <DataSlot name={`what ${page.name} keeps`} outcome={ended.outcome} placeholder={KeptShape} onRetry={ended.retry} />,
     );
   }
 
@@ -229,7 +258,7 @@ export function PhoneKeepsView({ deviceId }) {
       <span className="keeps-dot" aria-hidden />
       <span className="keeps-status-state">{page.name} has not been seen yet.</span>
       <span>Open the app on the phone. What it keeps shows here once it checks in.</span>
-      <PlainButton className="keeps-link" onClick={() => refresh()}>Check again</PlainButton>
+      <PlainButton className="keeps-link" onClick={() => refresh(deviceId)}>Check again</PlainButton>
     </p>
   ) : null;
 
@@ -313,10 +342,36 @@ export function PhoneKeepsView({ deviceId }) {
     </>
   ), {
     sparse: !listed,
-    notice: page.storeUnavailable && (
-      <Callout tone="danger" data-testid="phone-keeps-store">Home cannot save keep requests right now; new ones will fail until it can.</Callout>
+    notice: (page.storeUnavailable || failed) && (
+      <>
+        {page.storeUnavailable && <Callout tone="danger" data-testid="phone-keeps-store">Home cannot save keep requests right now; new ones will fail until it can.</Callout>}
+        {failed && <DataSlot name={`what ${page.name} keeps`} outcome="empty" refreshFailed onRetry={ask} data-testid="phone-keeps-stale" />}
+      </>
     ),
   });
+}
+
+/** What a phone keeps, before it is known. */
+export function KeptShape() {
+  return (
+    <div className="keeps-section" aria-hidden="true">
+      <div className="keeps-section-head">
+        <Title order={2}>Kept on it now</Title>
+        <span className="keeps-space"><SkeletonText width="12em" /></span>
+      </div>
+      <ArtCollection as="ul" className="keeps-items" items={[]}>
+        {Array.from({ length: 6 }, (_, i) => (
+          <li key={i} className="keeps-item">
+            <ArtShape />
+            <span className="keeps-item-text">
+              <span className="keeps-item-title"><SkeletonText width={i % 2 ? '9em' : '12em'} /></span>
+              <span className="keeps-item-line"><SkeletonText width="8em" /></span>
+            </span>
+          </li>
+        ))}
+      </ArtCollection>
+    </div>
+  );
 }
 
 /** One kept item (a unit of a group, or one on its own) with its picture, state and Remove. */

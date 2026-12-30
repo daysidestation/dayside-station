@@ -46,7 +46,6 @@ export { useHandOff } from "./cast/useHandOff.js";
 // Search
 export { SearchProvider } from "./search/SearchProvider.jsx";
 export { useSearchContext } from "./search/useSearchContext.js";
-export { useLiveSearch } from "./search/useLiveSearch.js";
 
 // URL namespaces
 export {

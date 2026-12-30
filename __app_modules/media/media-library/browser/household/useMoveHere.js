@@ -9,6 +9,7 @@
 import { useCallback, useContext } from 'react';
 import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
+import { thisPage } from "../fleet/thisPage.js";
 import { PeekContext } from "../peek/PeekContext.js";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
 import { moveIdentity } from "../../../../../shared/contracts/media/soundMove.mjs";
@@ -50,16 +51,16 @@ export function useMoveHere() {
       return { ok: false, code: code ?? reason, reason };
     };
 
-    if (!local?.lifecycle?.adoptSnapshot) return fail('This device cannot play here right now.', 'NO_LOCAL_SESSION');
-    if (fleetEntry?.offline) return fail('That screen is offline.', 'SOURCE_OFFLINE');
+    if (!local?.lifecycle?.adoptSnapshot) return fail(`${thisPage().name} cannot play right now.`, 'NO_LOCAL_SESSION');
+    if (fleetEntry?.offline) return fail('That device is offline.', 'SOURCE_OFFLINE');
     if (!snapshot?.currentItem || (contentId && entry.contentId && contentId !== entry.contentId)) {
-      return fail('That screen is no longer playing it.', 'SOURCE_CHANGED');
+      return fail('That device is no longer playing it.', 'SOURCE_CHANGED');
     }
     let request;
     try {
       request = createMoveRequest({ operationId, destinationId: 'local', snapshot, keepSource: false });
     } catch {
-      return fail("That screen can't hand over its playback.", 'NO_SOURCE_IDENTITY');
+      return fail("That device can't hand over its playback.", 'NO_SOURCE_IDENTITY');
     }
 
     const outcome = await executeMove(request, {
@@ -71,10 +72,10 @@ export function useMoveHere() {
     });
 
     if (outcome.status !== 'adopted') {
-      return fail(outcome.status === 'rejected' ? 'This device could not take it.' : "This device didn't confirm playback. The other screen keeps playing.", outcome.reason);
+      return fail(outcome.status === 'rejected' ? `${thisPage().name} could not take it.` : `${thisPage().name} didn't confirm playback. The other device keeps playing.`, outcome.reason);
     }
     if (outcome.sourceStopped !== true) {
-      return fail('It plays here now. Could not confirm the other screen stopped.', outcome.reason ?? 'source-not-stopped');
+      return fail('It plays here now. Could not confirm the other device stopped.', outcome.reason ?? 'source-not-stopped');
     }
     mediaLog.moveHereSucceeded({ deviceId, contentId, operationId });
     outcomes?.resolveLocal?.(attemptId, { phase: 'confirmed' });

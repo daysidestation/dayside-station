@@ -3,7 +3,7 @@
 // table (picture or number, name, facts, a sentence), and on a wide screen
 // with a pointer the list has a second column that looks at one row.
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { BrowseView, aboutLine, fewRows, numberedList } from "./BrowseView.jsx";
@@ -148,11 +148,65 @@ describe('Browse item listings', () => {
     expect(look).toHaveTextContent('StudioFox');
   });
 
+  // Answers that do not come while the test looks, and do after it, so they hold up no later read.
+  let late = Promise.withResolvers();
+  afterEach(() => { late.resolve({ items: [], total: 0 }); late = Promise.withResolvers(); });
+  const slow = (part) => DaysideAPI.mockImplementation((url) => (url.includes(part) ? late.promise : Promise.resolve(ANSWERS[url] ?? { items: [] })));
+  const LIBRARY = { path: 'plex/library/sections/6/all', label: 'Movies' };
+
+  it('a library stands in its own shape while it is read: latest arrivals, letters, then rows', () => {
+    slow('list/');
+    show(LIBRARY);
+    const shape = screen.getByTestId('browse-view-loading');
+    expect(shape.querySelectorAll('.browse-recent .browse-row--item')).toHaveLength(4);
+    expect(shape.querySelectorAll('.browse-letters--lines .browse-letters__letter')).toHaveLength(27);
+    expect(shape.querySelectorAll('.browse-all .browse-row--item')).toHaveLength(12);
+    expect(shape.querySelector('.browse-look')).toBeNull();
+    expect(screen.queryByTestId('browse-empty')).toBeNull();
+  });
+
+  it('on a wide screen the shape has the index column and the look', () => {
+    slow('list/');
+    show(LIBRARY, { wide: true });
+    expect(screen.getByTestId('browse-view-loading').querySelector('.browse-listing--indexed > .browse-look')).not.toBeNull();
+  });
+
+  it('a list that could not be read keeps its space, says so, and Retry reads it again', async () => {
+    DaysideAPI.mockImplementation(async (url) => { if (url.includes('/all/')) throw new Error('down'); return ANSWERS[url]; });
+    show(LIBRARY);
+    const failed = await screen.findByTestId('browse-view-error');
+    expect(within(failed).getByRole('alert')).toHaveTextContent('Couldn’t load this list');
+    expect(failed.querySelectorAll('.browse-all .browse-row--item')).toHaveLength(12);
+    expect(screen.queryByTestId('browse-empty')).toBeNull();
+    DaysideAPI.mockImplementation(async (url) => ANSWERS[url]);
+    fireEvent.click(within(failed).getByRole('button', { name: 'Retry' }));
+    await screen.findByTestId('browse-row-plex:1');
+  });
+
+  it('holds the place of the letters until they are known', async () => {
+    slow('firstCharacter');
+    show(LIBRARY);
+    await screen.findByTestId('browse-row-plex:1');
+    expect(screen.getByTestId('browse-all').querySelectorAll('.browse-letters__letter')).toHaveLength(27);
+    // The rows say their own letters: their headings do not push them down later.
+    expect(screen.getByTestId('browse-all').querySelector('.browse-letter')).not.toBeNull();
+  });
+
+  it('holds the room of a text\'s first verse until it is read', async () => {
+    ANSWERS['api/v1/list/singalong/texts/expand?take=50'] = { items: Array.from({ length: 50 }, (_, i) => ({ id: `singalong:texts/${i + 1}`, title: `Hymn ${i + 1}`, itemType: 'leaf', itemIndex: i + 1, thumbnail: '/hymn.jpg', metadata: { textKind: 'hymn' } })), total: 412 };
+    slow('info/singalong/texts/1');
+    show({ path: 'singalong/texts', label: 'Hymns' }, { wide: true });
+    const look = await screen.findByTestId('browse-look');
+    expect(look.querySelector('.browse-look__verse[aria-hidden="true"]')).not.toBeNull();
+    expect(screen.queryByTestId('browse-look-verse')).toBeNull();
+  });
+
   it('reserves Recently added while it loads', async () => {
-    DaysideAPI.mockImplementation(async url => url.includes('recentlyAdded') ? new Promise(() => {}) : ANSWERS[url]);
+    slow('recentlyAdded');
     show({ path: 'plex/library/sections/6/all', label: 'Movies' });
     await screen.findByTestId('browse-row-plex:1');
     expect(screen.getByLabelText('Recently added')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByLabelText('Recently added').querySelectorAll('.browse-list--few .browse-row--item')).toHaveLength(4);
   });
 
   it('a library opens with its latest arrivals, larger, then all of it under its count', async () => {

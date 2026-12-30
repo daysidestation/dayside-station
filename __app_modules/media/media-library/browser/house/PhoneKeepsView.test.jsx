@@ -2,16 +2,17 @@
 // (the ones still holding something listed, the idle ones counted), and the
 // states with nothing to list.
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const apiMock = vi.fn();
 const nav = { pop: vi.fn(), push: vi.fn(), backDestination: 'Devices' };
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args), normalizeImageUrl: (url) => url }));
-vi.mock("../fleet/useDevices.js", () => ({
-  useDevices: () => ({ devices: [{ id: 'phone', name: 'Phone', type: 'phone', content_control: { provider: 'phone-inbox' } }], loading: false, error: null, refresh: () => {} }),
-}));
+const PHONE = { id: 'phone', name: 'Phone', type: 'phone', content_control: { provider: 'phone-inbox' } };
+const known = { devices: [PHONE], loading: false, error: null, refresh: () => {} };
+let list = known;
+vi.mock("../fleet/useDevices.js", () => ({ useDevices: () => list }));
 vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => nav }));
 vi.mock("../logging/mediaLog.js", () => {
   const log = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
@@ -48,7 +49,7 @@ const wrapWithFleet = () => render(
 );
 const view = (over = {}) => ({ ok: true, installs: [], waiting: [], received: [], refused: [], kept: {}, ...over });
 
-beforeEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); delete nav.replace; });
+beforeEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); delete nav.replace; list = known; });
 
 describe('PhoneKeepsView', () => {
   it('leads with the install in use, lists what earlier installs still hold and counts the idle ones', async () => {
@@ -86,7 +87,25 @@ describe('PhoneKeepsView', () => {
     apiMock.mockReturnValue(new Promise(() => {}));
     wrap();
     expect(screen.getByTestId('phone-keeps-loading')).toHaveTextContent('Asking home what Phone keeps…');
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(document.querySelectorAll('.keeps-main .keeps-item')).toHaveLength(6);
+  });
+
+  it('a phone that could not be asked says so with Retry, and not that nothing is kept', async () => {
+    apiMock.mockImplementation(async (path) => { if (path.includes('/keeps')) throw new Error('down'); return {}; });
+    wrap();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Couldn’t load what Phone keeps');
+    expect(screen.queryByTestId('phone-keeps-none')).toBeNull();
+    apiMock.mockResolvedValue(view());
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByTestId('phone-keeps-none')).toBeInTheDocument();
+    apiMock.mockImplementation(async (path) => { if (path.includes('/keeps')) throw new Error('down'); return {}; });
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(await screen.findByTestId('phone-keeps-stale')).toHaveTextContent('Couldn’t refresh what Phone keeps');
+    expect(screen.getByTestId('phone-keeps-none')).toBeInTheDocument();
+    apiMock.mockResolvedValue(view());
+    fireEvent.click(within(screen.getByTestId('phone-keeps-stale')).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByTestId('phone-keeps-stale')).toBeNull());
   });
 
   it('says how to keep something and opens the library areas that hold music and books', async () => {
@@ -106,7 +125,7 @@ describe('PhoneKeepsView', () => {
     expect(nav.push).toHaveBeenCalledWith('browse', {});
   });
 
-  it('on a wide window sits beside the house\'s devices: the phone marked, another phone a click away, the rest opening their Remote', async () => {
+  it('on a wide window sits beside the house\'s devices: the phone marked, another phone a click away, the rest opening their page', async () => {
     atWidth(1440);
     nav.replace = vi.fn();
     apiMock.mockResolvedValue(view());
@@ -115,7 +134,7 @@ describe('PhoneKeepsView', () => {
     expect(within(list).getByTestId('phone-keeps-back')).toHaveTextContent('Devices');
     expect(screen.getAllByTestId('phone-keeps-back')).toHaveLength(1);
     expect(within(list).getByTestId('phone-keeps-device-phone')).toHaveAttribute('aria-current', 'page');
-    expect(within(list).getByText('Living Room')).toBeInTheDocument();
+    expect(within(list).getByText('TVs, tablets and computers')).toBeInTheDocument();
     fireEvent.click(within(list).getByTestId('phone-keeps-device-livingroom-tv'));
     expect(nav.push).toHaveBeenCalledWith('peek', { deviceId: 'livingroom-tv' });
     fireEvent.click(within(list).getByTestId('phone-keeps-device-phone-2'));
@@ -146,5 +165,61 @@ describe('PhoneKeepsView', () => {
     expect(how).toHaveAttribute('data-brief');
     expect(how).toHaveTextContent('choose Keep on Phone. An open app takes it at once. A closed one checks in within 15 minutes.');
     expect(how.querySelectorAll('li')).toHaveLength(0);
+  });
+});
+
+describe('PhoneKeepsView: every wait ends', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const status = () => screen.getByTestId('phone-keeps-loading');
+  const retry = () => within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' });
+  const keepsReads = () => apiMock.mock.calls.filter(([url]) => String(url).endsWith('/keeps'));
+
+  it('a list of devices that failed says so, and Retry reads that list again', async () => {
+    const refresh = vi.fn(async () => {});
+    list = { devices: [], loading: false, error: new Error('down'), refresh };
+    wrap();
+    expect(status()).toHaveTextContent('Home did not answer.');
+    fireEvent.click(retry());
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(keepsReads()).toHaveLength(0);
+  });
+
+  it('a phone that is not among the devices is named as such, with Retry', async () => {
+    list = { ...known, devices: [{ ...PHONE, id: 'other', name: 'Other' }] };
+    apiMock.mockResolvedValue(view());
+    await act(async () => { wrap(); });
+    expect(status()).toHaveTextContent('phone is not among the devices of this home.');
+    expect(retry()).toBeInTheDocument();
+  });
+
+  it('Retry shows that it is asking, then what came', async () => {
+    let answer; let asked = 0;
+    apiMock.mockImplementation((url) => {
+      if (!String(url).endsWith('/keeps')) return Promise.resolve({});
+      asked += 1;
+      return asked === 1 ? Promise.reject(new Error('down')) : new Promise((resolve) => { answer = resolve; });
+    });
+    wrap();
+    fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Retry' }));
+    expect(status()).toHaveTextContent('Asking home what Phone keeps…');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => { answer(view()); });
+    expect(await screen.findByTestId('phone-keeps-none')).toBeInTheDocument();
+  });
+
+  it('a read that never answers fails after a while, and Retry starts another', async () => {
+    vi.useFakeTimers();
+    apiMock.mockImplementation((url) => (String(url).endsWith('/keeps') ? new Promise(() => {}) : Promise.resolve({})));
+    wrap();
+    await act(async () => { vi.advanceTimersByTime(4_000); });
+    expect(status()).toHaveTextContent('Asking home');
+    await act(async () => { vi.advanceTimersByTime(1_500); });
+    expect(status()).toHaveTextContent('Home did not answer.');
+    fireEvent.click(retry());
+    await act(async () => {});
+    expect(keepsReads()).toHaveLength(2);
+    expect(status()).toHaveTextContent('Asking home');
+    await act(async () => { vi.advanceTimersByTime(5_500); });
+    expect(status()).toHaveTextContent('Home did not answer.');
   });
 });
