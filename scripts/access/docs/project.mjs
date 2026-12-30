@@ -100,6 +100,11 @@ function exampleFor(value, schema, validator) {
     return value.map(item => exampleFor(item, schema.items, validator));
   }
   check(schema.properties);
+  for (const name of Object.keys(value)) {
+    const key = name.replace(/[^a-z0-9]/gi, '').toLowerCase();
+    check(!/(?:token|apikey|password|authorization|credential|credentials|secret|privatekey)$/.test(key),
+      'Credential in public example');
+  }
   return Object.fromEntries(entries(value)
     .filter(([name]) => Object.hasOwn(schema.properties, name))
     .map(([name, item]) => [name, exampleFor(item, schema.properties[name], validator)]));
@@ -129,12 +134,21 @@ function contentFor(content, validator, selector) {
   }));
 }
 
-function httpFor({ http, selector, documentation, access }, validator) {
+function httpFor({ http, selector, variant, documentation, access }, validator) {
   if (access === 'protected') {
     check(http.security?.length && http.security.every(scheme => entries(scheme).length), 'Missing HTTP proof');
   }
   function responsesFor(responses) {
     return Object.fromEntries(entries(responses).map(([status, response]) => {
+      // A response has no request selector. Its owner attests that the
+      // entire status, including every example and branch, applies to each
+      // named variant. YAML aliases can reuse the same reviewed object.
+      if (selector) {
+        const owners = response['x-variants'];
+        check(Array.isArray(owners) && owners.includes(variant) && new Set(owners).size === owners.length
+          && owners.every(name => typeof name === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(name)),
+          'Missing or ambiguous response ownership');
+      }
       const result = pick(response, ['description']);
       if (response.content !== undefined) result.content = contentFor(response.content, validator);
       return [status, result];
@@ -201,6 +215,13 @@ export function project(rows, ids) {
     check(!/[?&](?:token|api[_-]?key|password|access_token)=/i.test(json), 'Credential in public URL');
     check(!/\b(?:Bearer|Basic)\s+\S+|-----BEGIN [\w ]*PRIVATE KEY|"(?:password|authorization|secret|accessToken|apiKey|rawPolicy|privateNotes|credentials|__proto__|constructor|prototype)"\s*:/i.test(json),
       'Sensitive public content');
+    // Match complete operation IDs in prose and links, including URL
+    // escapes. Do not treat a common prefix as an operation reference.
+    const decoded = json.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+    for (const [token] of decoded.matchAll(/[A-Za-z0-9][A-Za-z0-9_.~-]*/g)) {
+      const reference = token.replace(/\.+$/, '');
+      check(!index.has(reference) || selected.has(reference), 'Excluded operation reference');
+    }
     for (const sibling of rows) {
       if (sibling.operationId !== row.operationId || sibling.id === id) continue;
       check(row.selector && sibling.selector && row.selector.value !== sibling.selector.value, 'Ambiguous variants');

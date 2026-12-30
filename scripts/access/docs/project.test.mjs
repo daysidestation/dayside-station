@@ -32,8 +32,12 @@ function fixture(ids = [read]) {
   });
   body.schema = { oneOf: [branch('read', ['uid']), branch('map', ['uid', 'revision', 'contentId', 'personId', 'trigger']),
     branch('remove', ['uid', 'revision'])] };
+  const responses = manifest.operations[0].http.responses;
+  for (const common of Object.values(responses)) common['x-variants'] = ['read', 'map', 'remove'];
+  responses[409]['x-variants'] = ['map', 'remove'];
   for (const row of manifest.operations) {
-    row.http = { ...row.http, responses: structuredClone(row.http.responses) };
+    row.http = { ...row.http, responses: { ...responses, 200: structuredClone(responses[200]) } };
+    row.http.responses[200]['x-variants'] = [row.variant];
     if (row.variant === 'read') delete row.http.responses[409];
     else {
       response(row).schema = response(row).schema.anyOf[1];
@@ -58,6 +62,7 @@ test('keeps the protected POST, its read example, success and authentication res
   expect(row).toMatchObject({ id: read, operation: 'POST /api/v1/admin/household/nfc',
     access: 'protected', action: 'nfc.household.read', selector: { value: 'read' },
     http: { security: [{ session: [] }], responses: { 401: { description: 'Session required' } } } });
+  expect(JSON.stringify(row)).not.toContain('x-variants');
   expect(request(row).schema.properties).toEqual({ op: { type: 'string', enum: ['read'] }, uid: { type: 'string' } });
   expect(Object.keys(request(row).examples)).toEqual(['read']);
   expect(response(row).examples.list.value.status).toBe('listed');
@@ -159,4 +164,33 @@ test('blocks excluded names embedded in public prose, response keys and nested e
     change(rows[0]);
     expect(() => project(rows, [read])).toThrow();
   }
+});
+
+test('rejects shared response branches and samples without an explicit owner', () => {
+  const rows = fixture();
+  const shared = rows[0].http.responses[200];
+  delete shared['x-variants'];
+  const body = media(shared);
+  body.schema.anyOf.push({ type: 'object', required: ['contentId'], properties: { contentId: { type: 'string' } } });
+  body.examples.write = { value: { contentId: 'PRIVATE_CANARY' } };
+  // Normalization detaches even identical aliases.
+  rows[1].http.responses[200] = structuredClone(shared);
+  expect(() => project(rows, [read])).toThrow(/response ownership/i);
+  shared['x-variants'] = ['map'];
+  expect(() => project(rows, [read])).toThrow(/response ownership/i);
+});
+
+test('rejects a prose link to a different excluded operation', () => {
+  const rows = fixture();
+  rows.push({ ...rows[1], id: 'internal.audit', operationId: 'internal.audit', variant: '', operation: 'GET /audit' });
+  rows[0].documentation.summary = 'Inspect [details](/docs/http/internal.audit/)';
+  expect(() => project(rows, [read])).toThrow(/excluded operation/i);
+});
+
+test.each(['access_token', 'api_key', 'token', 'Refresh-Token'])('rejects a nested sample credential in %s', name => {
+  const rows = fixture();
+  const body = response(rows[0]);
+  body.schema.anyOf[0].properties.tags.items.properties[name] = { type: 'string' };
+  body.examples.list.value.tags[0][name] = 'PRIVATE_CANARY';
+  expect(() => project(rows, [read])).toThrow(/credential/i);
 });
