@@ -164,3 +164,7 @@ launch boots straight to that save.
 Do it while the game is closed: a running console's next autosave would
 conflict with the new head. Confirm with `emulator.progress.restored`, whose
 `artifactHash` should equal the imported battery hash.
+
+## Check on the real cores
+
+`tests/isolated/e2e/browser-platform/emulator-core-moments.runtime.test.mjs` needs no server and no ROMs: name a copy of the engine folder in `EMULATOR_ENGINE_ROOT`. On each core it opens a moment in a new boot, and checks that both the moment and the in-game save of its capture are back. Run it before releasing a change to saves or cores.
