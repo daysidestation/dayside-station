@@ -100,6 +100,9 @@ experiences:
       exported: default
     launch:
       data: self
+      placeholder:
+        file: "@shell/household-identity-shape"
+        exported: FamilySelectorShape
       key: family-selector
       order: 7
       appContainer: true
@@ -181,6 +184,9 @@ experiences:
     feature: null
     widget:
       data: host
+      placeholder:
+        file: "@shell/modules/Weather/shapes.jsx"
+        exported: WeatherShape
       key: weather
       entry:
         file: "@shell/modules/Weather/Weather.jsx"
@@ -196,6 +202,9 @@ experiences:
     feature: null
     widget:
       data: host
+      placeholder:
+        file: "@shell/modules/Weather/shapes.jsx"
+        exported: ForecastShape
       key: weather-forecast
       entry:
         file: "@shell/modules/Weather/WeatherForecast.jsx"
@@ -211,6 +220,9 @@ experiences:
     feature: null
     widget:
       data: self
+      placeholder:
+        file: ./screens/widgets/MenuWidget.jsx
+        exported: MenuShape
       key: menu
       entry:
         file: ./screens/widgets/MenuWidget.jsx
@@ -238,6 +250,9 @@ experiences:
     feature: null
     widget:
       data: self
+      placeholder:
+        file: ./screens/widgets/ArtMode.jsx
+        exported: ArtShape
       key: art
       entry:
         file: ./screens/widgets/ArtMode.jsx

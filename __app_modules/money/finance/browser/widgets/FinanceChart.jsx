@@ -4,6 +4,7 @@ import { ThemedHighchart } from '@/lib/ui/charts/ThemedHighchart.jsx'
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs"
 import { useEffect, useState } from 'react'
 import moment from 'moment'
+import { Skeleton, SkeletonText } from "../../../../../frontend/src/lib/ui/Skeleton.jsx"
 import "./FinanceChart.scss"
 import upArrow from "../../../../../frontend/src/assets/icons/upGreen.svg";
 import downArrow from "../../../../../frontend/src/assets/icons/downRed.svg";
@@ -69,6 +70,22 @@ function buildBaselineOptions(monthData) {
   };
 }
 
+const cell = {border: "1px solid black", width: "20%", padding: "8px"}
+const CHART_HEIGHT = 240
+
+/** Four figures in a row over the month's chart. */
+export function FinanceShape() {
+  return (
+    <div className="finance" aria-hidden="true">
+      <table style={{width: "100%", borderCollapse: "collapse"}}>
+        <thead><tr>{Array.from({length: 4}, (_, i) => <th key={i} style={cell}><SkeletonText center width="70%" /></th>)}</tr></thead>
+        <tbody><tr>{Array.from({length: 4}, (_, i) => <td key={i} style={cell}><SkeletonText center width="60%" /></td>)}</tr></tbody>
+      </table>
+      <div className="budget-block-content"><Skeleton height={CHART_HEIGHT} radius="sm" /></div>
+    </div>
+  )
+}
+
 export function FinanceChart()
 {
   const [monthData, setMonthData] = useState({})
@@ -101,33 +118,7 @@ export function FinanceChart()
 
   if(!monthData || Object.keys(monthData).length === 0) {
       if (problem) return <div className="finance"><p className="finance-problem" role="status">{problem}</p></div>
-      return (
-          <div className="finance">
-              <table style={{width: "100%", borderCollapse: "collapse"}}>
-                  <thead style={{textAlign: "left"}}>
-                      <tr>
-                          {Array.from({length: 4}).map((_, i) => (
-                              <th key={i} style={{border: "1px solid black", width: "20%", padding: "8px"}}>
-                                  <div className="skeleton text" style={{width: '70%', height: '0.8rem'}}></div>
-                              </th>
-                          ))}
-                      </tr>
-                  </thead>
-                  <tbody>
-                      <tr>
-                          {Array.from({length: 4}).map((_, i) => (
-                              <td key={i} style={{border: "1px solid black", padding: "8px"}}>
-                                  <div className="skeleton text" style={{width: '60%', height: '1.2rem'}}></div>
-                              </td>
-                          ))}
-                      </tr>
-                  </tbody>
-              </table>
-              <div className="budget-block-content">
-                  <div className="skeleton rect" style={{width: '100%', height: '100%'}}></div>
-              </div>
-          </div>
-      )
+      return <FinanceShape />
   }
 
   let options = buildDayToDayBudgetOptions(monthData, null, {plotLineColor: '#444'}); // data-color: Highcharts month gridline on dark host
@@ -144,7 +135,7 @@ export function FinanceChart()
     options = buildBaselineOptions(monthData);
   }
 
-  const budgetBlockDimensions = { height: 240 };
+  const budgetBlockDimensions = { height: CHART_HEIGHT };
 
   const info = {
     budget: monthData.budget || 0,

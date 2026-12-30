@@ -25,7 +25,7 @@
 
 // The space is held at once, but its drawing waits a moment: an answer that comes
 // quickly replaces an empty space, not a flash of grey. DataSlot.jsx sets the delay.
-.ds-slot--loading > .ds-slot__body { animation: ds-slot-appear var(--ds-motion-fast) ease-out backwards; }
+.ds-slot--loading > .ds-slot__body { animation: ds-slot-appear var(--ds-motion-fast, 120ms) ease-out backwards; }
 @media (prefers-reduced-motion: reduce) { .ds-slot--loading > .ds-slot__body { animation-timing-function: step-start; } }
 
 .ds-slot__held { visibility: hidden; }
@@ -37,7 +37,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5em;
-  color: var(--ds-text-mid);
+  color: var(--ds-text-mid, inherit);
 }
 
 .ds-slot__failed { place-content: center; }

@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback } from "react";
 import moment from "moment-timezone";
 import { aqiColor } from "./aqiColor.js";
 import { StateMessage } from "../../lib/ui/states.jsx";
+import { WeatherLayout } from "./WeatherLayout.jsx";
+import { WeatherShape } from "./shapes.jsx";
 import { useWeatherNotice } from "./useWeatherNotice.js";
 import { useScreenData } from "../../../../__capabilities/screen-host/browser/data.mjs";
 
@@ -301,7 +302,7 @@ function WeatherIcon({ icon, description }) {
       viewBox="0 0 64 64"
       role="img"
       aria-label={description}
-      style={{ margin: "-2ex", display: "block" }}
+      style={{ display: "block" }}
     >
       <g transform={clear ? undefined : "translate(-6 -6) scale(0.8)"}>
         {sunny && (
@@ -348,125 +349,46 @@ function WeatherIcon({ icon, description }) {
   );
 }
 
+const toFahrenheit = temp => temp == null ? NaN : Math.round(temp * 9 / 5 + 32);
+const isDaytime = () =>
+  moment().isBetween(
+    moment().startOf("day").hour(6),
+    moment().startOf("day").hour(18)
+  );
+
 export default function Weather({ weatherData: weatherDataProp }) {
   const screenData = useScreenData('weather');
   const weatherData = weatherDataProp || screenData;
-  const celciusToFahrenheit = temp => Math.round(temp * 9 / 5 + 32);
-  const isDaytime = () =>
-    moment().isBetween(
-      moment().startOf("day").hour(6),
-      moment().startOf("day").hour(18)
-    );
-
-  const [currentWeather, setCurrentWeather] = useState({});
   const notice = useWeatherNotice(weatherData, !!weatherData?.current);
 
-  const processWeatherData = useCallback((data) => {
-    if (!data?.current) return;
-
-    const { current } = data;
-    const descdata = (codes[current.code]?.[isDaytime() ? "day" : "night"]) || {};
-    const processedCurrent = {
-      ...current,
-      temp: celciusToFahrenheit(current.temp),
-      feel: celciusToFahrenheit(current.feel),
-      ...descdata
-    };
-    processedCurrent.aircolor = aqiColor(processedCurrent.aqi);
-    setCurrentWeather(processedCurrent);
-  }, []);
-
-  useEffect(() => {
-    if (weatherData) {
-      processWeatherData(weatherData);
-    }
-  }, [weatherData, processWeatherData]);
-  
   if (notice) return <StateMessage role="status" title={notice} />;
 
-  if (currentWeather.temp == null || Number.isNaN(currentWeather.temp)) {
-    return (
-      <table style={{ width: "100%", marginTop: "-1.5rem", marginBottom: "-1rem" }}>
-        <tbody>
-          <tr>
-            <td width="50%" style={{ padding: "1rem", textAlign: "center" }}>
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                <div className="skeleton circle" style={{ width: '100px', height: '100px', margin: '-2ex' }} />
-                <div className="skeleton text" style={{ width: '80px', height: '2.5rem', marginTop: '1rem' }} />
-                <div className="skeleton text" style={{ width: '100px' }} />
-              </div>
-            </td>
-            <td style={{ padding: "1rem", textAlign: "center" }}>
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                <div className="skeleton circle" style={{ width: '3rem', height: '3rem' }} />
-                <div className="skeleton text" style={{ width: '80px', marginTop: '0.5rem' }} />
-                <div className="skeleton text" style={{ width: '60px', height: '3rem' }} />
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    );
-  }
+  // Read during render, so the first frame with an answer already shows it.
+  const current = weatherData?.current;
+  const temp = current ? toFahrenheit(current.temp) : NaN;
+  if (Number.isNaN(temp)) return <WeatherShape />;
 
+  const { icon, description } = codes[current.code]?.[isDaytime() ? "day" : "night"] ?? {};
   return (
-    <table
-      style={{
-        width: "100%",
-        textAlign: "center",
-        fontSize: "1.2rem",
-        lineHeight: "1",
-        borderCollapse: "collapse",
-        marginTop: "-1.5rem",
-        marginBottom: "-1rem"
-      }}
-    >
-      <tbody>
-        <tr>
-          <td style={{ padding: "1rem", border: "0", textAlign: "center" }} align="center" width={"50%"}>
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-              {currentWeather.icon && (
-                <WeatherIcon icon={currentWeather.icon} description={currentWeather.description} />
-              )}
-              <div
-                style={{
-                  fontSize: "2.5rem",
-                  fontWeight: "bold",
-                  marginBottom: "0.2rem"
-                }}
-              >
-                {currentWeather.temp}°
-              </div>
-              <div>{currentWeather.description}</div>
-            </div>
-          </td>
-          <td style={{ padding: "1rem", border: "0 solid #ddd" }}>
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-              <span
-                role="img"
-                aria-label="Air Quality"
-                style={{
-                  width: "3rem",
-                  height: "3rem",
-                  borderRadius: "50%",
-                  background: currentWeather.aircolor,
-                  margin: "0 auto",
-                  display: "block"
-                }}
-              />
-              <div>Air Quality:</div>
-              <div
-                style={{
-                  fontSize: "3rem",
-                  fontWeight: "bold"
-                }}
-              >
-                {Math.round(currentWeather.aqi)}
-              </div>
-            </div>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <WeatherLayout
+      icon={icon && <WeatherIcon icon={icon} description={description} />}
+      temperature={`${temp}°`}
+      description={description}
+      air={
+        <span
+          role="img"
+          aria-label="Air Quality"
+          style={{
+            width: "100%",
+            height: "100%",
+            borderRadius: "50%",
+            background: aqiColor(current.aqi),
+            display: "block"
+          }}
+        />
+      }
+      airLabel="Air Quality:"
+      airQuality={Math.round(current.aqi)}
+    />
   );
 }

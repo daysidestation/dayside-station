@@ -56,6 +56,7 @@ const shellFiles = {
     .map(name => 'assets/app-icons/' + name + '.svg'),
   'launch.entry': ['Webcam', 'KeyTest', 'Glympse', 'WebSocket']
     .map(name => 'modules/AppContainer/Apps/' + name + '/' + name + '.jsx'),
+  'widget.placeholder': ['modules/Weather/shapes.jsx'],
   'widget.entry': ['modules/Time/Time.jsx', 'modules/Weather/Weather.jsx', 'modules/Weather/WeatherForecast.jsx'],
 };
 
@@ -75,10 +76,12 @@ export function shellTarget(path, file, role) {
   if (path !== 'frontend/src/composition/manifest.yaml') return;
   if (role === 'launch.entry' && file === '@shell/household-identity')
     return '__capabilities/household-identity/browser/public.mjs';
+  if (role === 'launch.placeholder' && file === '@shell/household-identity-shape')
+    return '__capabilities/household-identity/browser/FamilySelectorShape.jsx';
   if (shellFiles[role]?.some(name => file === '@shell/' + name))
     return file.replace('@shell/', 'frontend/src/');
   if ((role === 'entry' && file === './screens/index.js') ||
-      (role === 'widget.entry' && /^\.\/screens\/widgets\/(ArtMode|MenuWidget|ScreenIdentity)\.jsx$/.test(file)))
+      (['widget.entry', 'widget.placeholder'].includes(role) && /^\.\/screens\/widgets\/(ArtMode|MenuWidget|ScreenIdentity)\.jsx$/.test(file)))
     return posix.join(posix.dirname(path), file);
 }
 
@@ -117,7 +120,10 @@ function checkHydration(part, name, field) {
   if (part.data === 'host' && part.inputs && !sources.length) throw new Error(field + '.data host needs a source');
   if (part.data === 'none' && sources.length) throw new Error(field + '.data none has sources');
   for (const key of part.waitsFor ?? []) if (!sources.includes(key)) throw new Error(field + '.waitsFor unknown source ' + key);
-  const missing = part.data !== 'none' && !part.placeholder;
+  // An applet inside the page bundle that names nothing to wait for draws its first screen at once.
+  // One the applet container loads always needs a shape: its code arrives later than the launch.
+  const immediate = part.appContainer === false && part.waitsFor?.length === 0;
+  const missing = part.data !== 'none' && !part.placeholder && !immediate;
   if (missing && !PLACEHOLDER_DEBT.has(name)) throw new Error(field + ' waits for data and declares no placeholder');
   if (!missing && PLACEHOLDER_DEBT.has(name)) throw new Error(field + ' has left the debt: remove "' + name + '" from placeholder-debt.mjs');
 }

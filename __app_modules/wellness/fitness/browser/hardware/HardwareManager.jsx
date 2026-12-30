@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, 
 import { createPortal } from 'react-dom';
 import { IconCheck, IconChevronLeft, IconRefresh, IconTool } from '@tabler/icons-react';
 import { BootSurface } from '@/lib/ui/BootSurface.jsx';
+import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { useGamepadKeys } from '../lib/useGamepadKeys.js';
 import { useStationHardware } from './useStationHardware.js';
 import { DeviceIcon } from './icons.jsx';
@@ -30,10 +31,41 @@ export function HardwareProvider({ children }) {
   </HardwareContext.Provider>;
 }
 
+/** The settings row before the garage computer has answered. */
+export function HardwareRowShape({ className = '' }) {
+  return <div className={'hw-widget ' + className} aria-hidden="true">
+    <IconTool size={24} stroke={1.75} />
+    <span>Hardware</span>
+    <small><SkeletonText width="7ch" /></small>
+  </div>;
+}
+
+/** The hardware screen before its report: the verdict, the hub's ports and the list. */
+export function HardwareShape() {
+  return <>
+    <main>
+      <h1><SkeletonText width="14ch" /></h1>
+      <p><SkeletonText width="28ch" /></p>
+    </main>
+    <div className="hw-hubs"><figure>
+      <figcaption><SkeletonText width="10ch" /></figcaption>
+      <ol data-many={false}>{[1, 2, 3, 4].map(n => <li key={n}><button type="button" disabled tabIndex={-1}>
+        <b>{n}</b><i /><span><SkeletonText width="80%" /></span>
+      </button></li>)}</ol>
+    </figure></div>
+    <div className="hw-list"><section>
+      <h2><SkeletonText width="8ch" /></h2>
+      <ul>{[1, 2, 3].map(n => <li key={n}><button type="button" disabled tabIndex={-1}>
+        <Skeleton circle style={{ width: '1.5em', height: '1.5em' }} /><span><SkeletonText width="12ch" /></span>
+      </button></li>)}</ul>
+    </section></div>
+  </>;
+}
+
 /** The way in, from a settings list. */
 export function HardwareWidget({ className = '' }) {
-  const { report, launch } = useHardware();
-  if (!report) return null;
+  const { report, waiting, launch } = useHardware();
+  if (!report) return waiting ? <HardwareRowShape className={className} /> : null;
   const fault = notice(report);
   return <button type="button" className={'hw-widget ' + className} data-fault={!!fault}
     onClick={event => launch(event.currentTarget, fault?.itemId)}>
@@ -137,7 +169,7 @@ const BACK = ['Escape', 'Backspace', 'BrowserBack', 'GoBack', 'Back'];
 const PRESS = ['Enter', 'Select', ' '];
 
 export default function HardwareManager({ initial, onClose }) {
-  const { report, progress, run } = useHardware();
+  const { report, waiting, progress, run } = useHardware();
   const view = useMemo(() => describe(report), [report]);
   const [open, setOpen] = useState(initial ?? view?.first ?? view?.items[0]?.id ?? null);
   const [technical, setTechnical] = useState(null);
@@ -200,7 +232,7 @@ export default function HardwareManager({ initial, onClose }) {
   const busy = !!progress?.busy;
   return createPortal(<div className={'hw-screen' + (view?.stale ? ' is-old' : '')} ref={panel} role="dialog" aria-modal="true" aria-label="Hardware">
     <button type="button" className="hw-back" data-back onClick={back}><IconChevronLeft size={24} aria-hidden="true" />{item ? 'Back to Hardware' : 'Hardware'}</button>
-    {!view ? <p className="hw-none">The garage computer hasn’t reported its hardware yet.</p>
+    {!view && waiting ? <HardwareShape /> : !view ? <p className="hw-none">The garage computer hasn’t reported its hardware yet.</p>
       : item ? <div className="hw-technical"><Technical item={item} report={report} /></div> : <>
         <main>
           <h1>{view.title}</h1>

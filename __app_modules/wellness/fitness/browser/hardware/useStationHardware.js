@@ -6,6 +6,8 @@ const url = '/api/v1/device/station/hardware';
 
 export function useStationHardware() {
   const [report, setReport] = useState(null);
+  // Only a wall screen asks. It waits until the first answer or the first failure.
+  const [waiting, setWaiting] = useState(isPublicDisplay);
   const [revoked, setRevoked] = useState(false);
   const [progress, setProgress] = useState(null);
   const current = useRef(null);
@@ -36,7 +38,9 @@ export function useStationHardware() {
         current.current = tick(next, now);
         setReport(current.current);
       }
+      setWaiting(false);
     } catch (error) {
+      if (error.name !== 'AbortError') setWaiting(false);
       if (!current.current || error.name === 'AbortError') return;
       current.current = tick(current.current, Date.now(), true);
       setReport(current.current);
@@ -99,5 +103,5 @@ export function useStationHardware() {
     return { ...done, report: current.current };
   }, [request, refresh]);
 
-  return { report, revoked, progress, request, run };
+  return { report, waiting, revoked, progress, request, run };
 }

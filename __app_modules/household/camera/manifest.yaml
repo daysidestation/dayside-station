@@ -6,6 +6,9 @@ experiences:
     order: 12
     widget:
       data: self
+      placeholder:
+        file: ./browser/overlay.mjs
+        exported: CameraShape
       key: camera
       entry:
         file: ./browser/overlay.mjs

@@ -12,6 +12,7 @@ import "./AppContainer.scss";
 import { FeatureOff, useFeatureOff } from '../Features/FeatureOff.jsx';
 import { getApp } from "../../lib/appRegistry.js";
 import { getChildLogger } from "../../lib/logging/singleton.js";
+import { DataSlot } from "../../lib/ui/DataSlot.jsx";
 import { PreviewContext } from "./PreviewContext.js";
 import { itemExperienceProps } from "../../composition/participants/ItemExperience.js";
 
@@ -281,7 +282,7 @@ function AppFrame({frame, host, visible, clear, standalone, preview, participant
   if (app === 'school') appProps.standalone = standalone && !preview;
   const mounted = decision === 'ready' && frame.scope && !frame.scope.signal.aborted && (
     <Presentation scope={frame.scope} needs={needs} bindings={services} mode={mode}>
-      <Suspense fallback={null}>
+      <Suspense fallback={entry.placeholder ? <DataSlot style={{ height: '100%' }} name={entry.label} outcome="loading" placeholder={entry.placeholder} /> : null}>
         {visible && !preview && <RouteActivity key={app} appId={app} label={entry.label} embedded={!standalone || app === 'school'} />}
         <Component {...appProps} />
       </Suspense>

@@ -64,6 +64,9 @@ experiences:
     feature: null
     widget:
       data: self
+      placeholder:
+        file: ./browser/upcoming.mjs
+        exported: UpcomingShape
       key: calendar
       entry:
         file: ./browser/upcoming.mjs
@@ -77,6 +80,9 @@ experiences:
     feature: null
     widget:
       data: self
+      placeholder:
+        file: ./browser/entropy/EntropyPanel.jsx
+        exported: EntropyShape
       key: entropy
       entry:
         file: ./browser/entropy/EntropyPanel.jsx

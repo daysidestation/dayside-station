@@ -20,6 +20,9 @@ experiences:
         activityId: health
     widget:
       data: self
+      placeholder:
+        file: ./browser/weight-widget.mjs
+        exported: WeightShape
       key: health
       entry:
         file: ./browser/weight-widget.mjs

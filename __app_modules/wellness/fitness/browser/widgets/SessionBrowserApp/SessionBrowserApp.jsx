@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import FitnessChart from "../FitnessChart/FitnessChart.jsx";
 import "./SessionBrowserApp.scss";
 
@@ -59,6 +61,18 @@ const Calendar = ({ year, month, selectedDate, activeDates, onSelectDate, onMont
   );
 };
 
+/** Sessions of a day: a time and a length over who took part. */
+function SessionListShape() {
+  return <div className="session-list">{[1, 2, 3].map(n => <div key={n} className="session-card">
+    <div className="meta"><SkeletonText width="5ch" /></div>
+    <div className="participants"><SkeletonText width="65%" /></div>
+  </div>)}</div>;
+}
+
+function SessionChartShape() {
+  return <div className="session-detail__content"><Skeleton height="100%" radius="sm" /></div>;
+}
+
 const SessionBrowserApp = () => {
   const today = new Date();
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -68,11 +82,11 @@ const SessionBrowserApp = () => {
   const pickedRef = useRef(false);
   
   const [activeDates, setActiveDates] = useState([]);
-  const [sessions, setSessions] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [sessions, setSessions] = useState({ outcome: 'loading', rows: [] });
+  const asked = useRef(null);
   const [selectedSessionId, setSelectedSessionId] = useState(null);
-  const [sessionDetail, setSessionDetail] = useState(null);
-  const [detailLoading, setDetailLoading] = useState(false);
+  const [sessionDetail, setSessionDetail] = useState({ outcome: 'loading' });
+  const shown = useRef(null);
 
   useEffect(() => {
     fetchActiveDates();
@@ -88,7 +102,7 @@ const SessionBrowserApp = () => {
     if (selectedSessionId) {
       fetchSessionDetail(selectedSessionId);
     } else {
-      setSessionDetail(null);
+      shown.current = null;
     }
   }, [selectedSessionId]);
 
@@ -123,35 +137,37 @@ const SessionBrowserApp = () => {
   };
 
   const fetchSessions = async (date) => {
-    setLoading(true);
-    setSessions([]);
+    asked.current = date;
+    setSessions({ outcome: 'loading', rows: [] });
     setSelectedSessionId(null);
+    let answer = { outcome: 'failed', rows: [] };
     try {
       const res = await fetch(`/api/v1/fitness/sessions?date=${date}`);
       if (res.ok) {
-        const data = await res.json();
-        setSessions(data.sessions || []);
+        const rows = (await res.json()).sessions || [];
+        answer = { outcome: rows.length ? 'loaded' : 'empty', rows };
       }
     } catch (err) {
       console.error('Failed to fetch sessions', err);
-    } finally {
-      setLoading(false);
     }
+    // Another day may have been picked meanwhile.
+    if (asked.current === date) setSessions(answer);
   };
 
   const fetchSessionDetail = async (sessionId) => {
-    setDetailLoading(true);
+    shown.current = sessionId;
+    setSessionDetail({ outcome: 'loading' });
+    let answer = { outcome: 'failed' };
     try {
       const res = await fetch(`/api/v1/fitness/sessions/${sessionId}`);
       if (res.ok) {
         const data = await res.json();
-        setSessionDetail(data.session);
+        if (data.session) answer = { outcome: 'loaded', session: data.session };
       }
     } catch (err) {
       console.error('Failed to fetch session detail', err);
-    } finally {
-      setDetailLoading(false);
     }
+    if (shown.current === sessionId) setSessionDetail(answer);
   };
 
   const formatDuration = (ms) => {
@@ -181,12 +197,10 @@ const SessionBrowserApp = () => {
           
           <div className="session-list-container">
             <h3>{selectedDate ? `Sessions for ${selectedDate}` : 'Sessions'}</h3>
-            {loading && <div className="loading">Loading...</div>}
-            {!loading && selectedDate && sessions.length === 0 && (
-              <div className="empty-state">No sessions</div>
-            )}
+            <DataSlot name="sessions" outcome={sessions.outcome} placeholder={SessionListShape}
+              empty={<div className="empty-state">No sessions</div>} onRetry={() => fetchSessions(selectedDate)}>
             <div className="session-list">
-              {sessions.map((session) => (
+              {sessions.rows.map((session) => (
                 <div 
                   key={session.sessionId} 
                   className={`session-card ${selectedSessionId === session.sessionId ? 'selected' : ''}`}
@@ -202,26 +216,22 @@ const SessionBrowserApp = () => {
                 </div>
               ))}
             </div>
+            </DataSlot>
           </div>
         </div>
 
         <div className="main-content">
           {selectedSessionId ? (
-            <div className="session-detail">
-              {detailLoading ? (
-                <div className="loading">Loading details...</div>
-              ) : sessionDetail ? (
-                <div className="session-detail__content">
-                  <FitnessChart
-                    sessionData={sessionDetail}
-                    mode="standalone"
-                    onClose={() => setSelectedSessionId(null)}
-                  />
-                </div>
-              ) : (
-                <div className="error">Failed to load details</div>
-              )}
-            </div>
+            <DataSlot className="session-detail" name="details" outcome={sessionDetail.outcome}
+              placeholder={SessionChartShape} onRetry={() => fetchSessionDetail(selectedSessionId)}>
+              <div className="session-detail__content">
+                <FitnessChart
+                  sessionData={sessionDetail.session}
+                  mode="standalone"
+                  onClose={() => setSelectedSessionId(null)}
+                />
+              </div>
+            </DataSlot>
           ) : (
             <div className="placeholder">
               Select a session to view details

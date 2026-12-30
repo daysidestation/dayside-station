@@ -125,3 +125,16 @@ it('makes an entry that waits for data declare its shape', () => {
   expect(withWidget({data: 'host', inputs: ['days'], waitsFor: ['weeks'], placeholder})).toThrow(/unknown source weeks/);
   expect(withWidget({data: 'host', inputs: ['days'], waitsFor: ['days'], placeholder})).not.toThrow();
 });
+
+it('lets only a bundled applet start without a shape, and only when it names nothing to wait for', () => {
+  const withLaunch = launch => {
+    const manifest = fixture();
+    const app = manifest.experiences.find(item => item.launch);
+    delete app.launch.placeholder;
+    Object.assign(app.launch, {data: 'self', ...launch});
+    return () => run(manifest);
+  };
+  expect(withLaunch({appContainer: false, waitsFor: []})).not.toThrow();
+  expect(withLaunch({appContainer: false})).toThrow(/declares no placeholder/);
+  expect(withLaunch({appContainer: true, waitsFor: []})).toThrow(/declares no placeholder/);
+});

@@ -16,22 +16,31 @@ import { "default" as Widget13 } from "../../../../__app_modules/games/party-gam
 import { "default" as Widget14 } from "../../../../__app_modules/learning/school/browser/kiosk.mjs";
 import { "default" as Widget15 } from "../../../../__app_modules/learning/school/browser/reading.mjs";
 import { "default" as Widget16 } from "../../../../__app_modules/learning/school/browser/lesson.mjs";
+import { "WeatherShape" as Shape0 } from "../../modules/Weather/shapes.jsx";
+import { "ForecastShape" as Shape1 } from "../../modules/Weather/shapes.jsx";
+import { "UpcomingShape" as Shape2 } from "../../../../__app_modules/household/home/browser/upcoming.mjs";
+import { "FinanceShape" as Shape3 } from "../../../../__app_modules/money/finance/browser/widget.mjs";
+import { "WeightShape" as Shape4 } from "../../../../__app_modules/wellness/health/browser/weight-widget.mjs";
+import { "EntropyShape" as Shape5 } from "../../../../__app_modules/household/home/browser/entropy/EntropyPanel.jsx";
+import { "MenuShape" as Shape6 } from "../screens/widgets/MenuWidget.jsx";
+import { "ArtShape" as Shape7 } from "../screens/widgets/ArtMode.jsx";
+import { "CameraShape" as Shape8 } from "../../../../__app_modules/household/camera/browser/overlay.mjs";
 import { bindWidgets } from './widgetGroups.mjs';
 export { installWidgets } from './widgetGroups.mjs';
 bindWidgets('builtin', [
   ["clock", Widget0, {"label":"Clock","feature":null,"requires":[],"optional":[]}],
   ["screen-identity", Widget1, {"label":"Screen Identity","feature":null,"requires":[],"optional":[]}],
-  ["weather", Widget2, {"label":"Weather","feature":null,"requires":[],"optional":[],"dataSources":["weather"]}],
-  ["weather-forecast", Widget3, {"label":"Weather Forecast","feature":null,"requires":[],"optional":[],"dataSources":["weather"]}],
-  ["calendar", Widget4, {"label":"Calendar","feature":null,"requires":[],"optional":[]}],
-  ["finance", Widget5, {"label":"Finance","feature":"finance","requires":[],"optional":[]}],
-  ["health", Widget6, {"label":"Health","feature":"health","requires":[],"optional":[]}],
-  ["entropy", Widget7, {"label":"Entropy","feature":null,"requires":[],"optional":[]}],
+  ["weather", Widget2, {...{"label":"Weather","feature":null,"requires":[],"optional":[],"dataSources":["weather"]}, placeholder: Shape0}],
+  ["weather-forecast", Widget3, {...{"label":"Weather Forecast","feature":null,"requires":[],"optional":[],"dataSources":["weather"]}, placeholder: Shape1}],
+  ["calendar", Widget4, {...{"label":"Calendar","feature":null,"requires":[],"optional":[]}, placeholder: Shape2}],
+  ["finance", Widget5, {...{"label":"Finance","feature":"finance","requires":[],"optional":[]}, placeholder: Shape3}],
+  ["health", Widget6, {...{"label":"Health","feature":"health","requires":[],"optional":[]}, placeholder: Shape4}],
+  ["entropy", Widget7, {...{"label":"Entropy","feature":null,"requires":[],"optional":[]}, placeholder: Shape5}],
   ["piano", Widget8, {"label":"Piano","feature":"piano","requires":["midi"],"optional":[]}],
-  ["menu", Widget9, {"label":"Menu","feature":null,"requires":[],"optional":[]}],
-  ["art", Widget10, {"label":"Art","feature":null,"requires":[],"optional":[]}],
+  ["menu", Widget9, {...{"label":"Menu","feature":null,"requires":[],"optional":[]}, placeholder: Shape6}],
+  ["art", Widget10, {...{"label":"Art","feature":null,"requires":[],"optional":[]}, placeholder: Shape7}],
   ["weekly-review", Widget11, {"label":"Weekly Review","feature":"weekly-review","requires":[],"optional":[],"launchKey":"weekly-review"}],
-  ["camera", Widget12, {"label":"Camera","feature":"camera","requires":[],"optional":[]}],
+  ["camera", Widget12, {...{"label":"Camera","feature":"camera","requires":[],"optional":[]}, placeholder: Shape8}],
   ["party-games", Widget13, {"label":"Party Games","feature":"party-games","requires":[],"optional":[],"launchKey":"party-games"}],
   ["school", Widget14, {"label":"School","feature":"school","requires":[],"optional":[],"launchKey":"school"}],
   ["school-reading", Widget15, {"label":"Reading Session","feature":"school","requires":[],"optional":[]}],
