@@ -1,13 +1,16 @@
 /**
  * YamlDisplaysDatastore — what stands on On display, and what was last built for it.
  *
- *   household[-{id}]/media/displays.yml              the household's own file, only read here
+ *   household[-{id}]/media/displays.yml              the household's own file, also edited by hand:
+ *     a change keeps its comments and every field nobody here knows
  *     tabs:     [ {id, name, displays: [display id], up?, hidden?} ]    without it, one page
  *     displays: [ {id, name, query, note?, up?, turn?, rows?, pins?, leaveOut?} ]
+ *   household[-{id}]/media/displays-versions/        the file as it was before each of the last 50 changes
  *   household[-{id}]/media/displays-front/<id>.yml   what fills a display (DisplaysService),
  *     for the household: unfiltered, with the facts content limits read. Never sent as it is.
  */
 import path from 'path';
+import { amendYamlText, openYamlText, replaceYamlText } from '#system/utils/yamlAmend.mjs';
 import { readHouseholdYamlFile, writeHouseholdYamlFile } from './HouseholdYamlFile.mjs';
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/;
@@ -37,14 +40,37 @@ export class YamlDisplaysDatastore {
    * @returns {Promise<{tabs: Object[]|null, displays: Object[]}>}
    */
   async load(householdId) {
-    const { found, value } = readHouseholdYamlFile(this.#path(householdId, 'displays'));
-    if (!found || value === null || value === undefined) return { tabs: null, displays: [] };
+    const { tabs = null, displays = null } = this.open(householdId).file;
+    return { tabs, displays: displays ?? [] };
+  }
+
+  /**
+   * The whole file to change, and its text for `replace`. Throws like `load`.
+   * @returns {{text: string|null, file: Object}}
+   */
+  open(householdId) {
+    const { text, value } = openYamlText(this.#path(householdId, 'displays'));
+    if (value === null) return { text, file: {} };
     if (typeof value !== 'object' || Array.isArray(value)) throw new Error('displays.yml: neither tabs nor displays in it');
-    const tabs = value.tabs ?? null;
-    const displays = value.displays ?? [];
-    if (!Array.isArray(displays)) throw new Error('displays.yml: displays is not a list');
-    if (tabs !== null && !Array.isArray(tabs)) throw new Error('displays.yml: tabs is not a list');
-    return { tabs, displays };
+    for (const key of ['tabs', 'displays']) if ((value[key] ?? null) !== null && !Array.isArray(value[key])) throw new Error(`displays.yml: ${key} is not a list`);
+    return { text, file: value };
+  }
+
+  /**
+   * Writes the file as it shall be, whole or not at all.
+   * @param {{expect: string|null, file: Object, comments?: Object<string, string>}} change - `expect`: the text it was
+   *   made from; when that is no longer the file's, throws YAML_CHANGED. `comments`: title id → what to write beside it
+   * @returns {string} the new text
+   */
+  replace(householdId, { expect, file, comments = {} }) {
+    const text = amendYamlText(expect ?? '', file, { comments, name: 'displays.yml' });
+    this.putBack(householdId, { expect, text });
+    return text;
+  }
+
+  /** Writes a text the file had before. */
+  putBack(householdId, { expect, text }) {
+    replaceYamlText(this.#path(householdId, 'displays'), { expect, text: text ?? '', versions: this.#path(householdId, 'displays-versions') });
   }
 
   /** What was last saved, or null. */

@@ -1,0 +1,402 @@
+/**
+ * Arranging what is on display: the tabs, the displays on each, and one display's
+ * settings and titles. Rules: ../domain/arranging.mjs. What fills a display and who may
+ * see it: DisplaysService. See __docs/reference/media/media-app-technical.md §2.9c.
+ *
+ * Every answer carries a `revision`: the mark of what this caller was shown. A change
+ * names the one it was made from. When what they would be shown has changed since, it is
+ * refused with what changed; when only something they are not shown has, that stays as it is.
+ *
+ * Content limits: a tab or display with nothing for the caller is not told, and neither
+ * is a pin, a title left out, a line or a number that counts what they may not see.
+ * While that cannot be checked an answer is `pending` and a change is refused.
+ *
+ * One change at a time for a household. A file somebody edits by hand in between is
+ * found by its text, and refused the same way.
+ */
+import { shelfOrder } from '../domain/displays.mjs';
+import {
+  arrangedFile, arrangementMark, changesBetween, checkedDisplay, checkedTabs, newId, same, shownLine, whenUp, withDisplay, withLines, withTabList, withoutDisplay,
+} from '../domain/arranging.mjs';
+
+const SEEN_KEPT = 100;
+const UNDO_KEPT = 50;
+const ON_A_ROW = 3;
+
+const refuse = (code, message, details) => Object.assign(new Error(message), { code, ...(details && { details }) });
+const drawn = ({ id, title, type, parentTitle, art }) => ({ id, title, type, parentTitle, art });
+const TURNS = ['never', 'daily', 'weekly'];
+
+/** The last few of a kind, by key. */
+function keep(map, key, value, most) {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > most) map.delete(map.keys().next().value);
+}
+
+export class DisplayArrangementService {
+  #store;
+  #queries;
+  #displays;
+  #limited;
+  #clock;
+  #logger;
+  #salt;
+  /** revision → what was shown under it, to say what changed since */
+  #seen = new Map();
+  /** household|revision after a change → the texts to undo it */
+  #undo = new Map();
+  /** household → the change under way */
+  #writing = new Map();
+
+  /**
+   * @param {Object} deps
+   * @param {{open: Function, replace: Function, putBack: Function}} deps.store - YamlDisplaysDatastore
+   * @param {{fillOf: Function, describe: Function, problemOf: Function, saveLines: Function, putBack: Function}} deps.queries - the catalog's QueryTitlesService
+   * @param {{filled: Function, allowed: Function, forgetQuery: Function, today: Function}} deps.displays - DisplaysService
+   * @param {() => boolean} deps.limited - whether the current caller has content limits
+   * @param {() => number} [deps.clock]
+   * @param {Object} [deps.logger]
+   * @param {string} [deps.salt] - secret, of this process
+   */
+  constructor({ store, queries, displays, limited, clock = () => Date.now(), logger = console, salt = globalThis.crypto.randomUUID() }) {
+    if (!store?.replace) throw new TypeError('DisplayArrangementService requires store');
+    if (!queries?.saveLines) throw new TypeError('DisplayArrangementService requires queries');
+    if (!displays?.filled) throw new TypeError('DisplayArrangementService requires displays');
+    if (typeof limited !== 'function') throw new TypeError('DisplayArrangementService requires limited');
+    this.#store = store;
+    this.#queries = queries;
+    this.#displays = displays;
+    this.#limited = limited;
+    this.#clock = clock;
+    this.#logger = logger;
+    this.#salt = salt;
+  }
+
+  // ── Reading ──────────────────────────────────────────────────────────────
+
+  /**
+   * Every tab and display, hidden and out of date too. `pending`: some are not read yet, or cannot
+   * be checked for this caller, so ask again; a caller with limits is then told nothing.
+   * @returns {Promise<{date: string, pending: boolean, revision: string|null,
+   *   tabs: Array<{id, name, up, hidden, now, until, from, displays: string[]}>,
+   *   displays: Array<{id, name, up, now, until, from, total: number|null, titles: Object[]}>}>}
+   *   `now`: up today; `until`: the last day; `from`: when it comes back; `titles`: the first few
+   */
+  async arrangement({ householdId } = {}) {
+    return this.#overview(await this.#look(householdId));
+  }
+
+  #overview(seen) {
+    const { date } = seen;
+    if (!seen.sure) return { date, pending: true, revision: null, tabs: [], displays: [] };
+    return {
+      date, pending: seen.shown.some(({ titles }) => !titles), revision: seen.revision,
+      tabs: seen.tabs.map((tab) => ({ ...tab, ...whenUp(tab, date) })),
+      displays: seen.shown.map(({ settings: { id, name, up }, titles }) => ({
+        id, name, up, ...whenUp({ up }, date), total: titles?.length ?? null, titles: (titles ?? []).slice(0, ON_A_ROW).map(drawn),
+      })),
+    };
+  }
+
+  /**
+   * One display to arrange. Null for one that does not exist or has nothing for the caller;
+   * `{date, id, pending: true}` while that cannot be said.
+   * @param {{householdId?: string, id: string, take?: number}} q
+   * @returns {Promise<{date, id, pending: false, revision: string, name, note, up, now, until, from, turn, rows: 1|2,
+   *   tabs: string[], lines: Array<{line: Object, words: string|null, names: Array<string|null>, count: number|null}>,
+   *   pins: string[], leaveOut: Object[], total: number, titles: Object[]}|{date, id, pending: true}|null>}
+   *   `line` is what a change sends back for a line that stays; `leaveOut`: titles; `pins`: ids, their titles first in `titles`
+   */
+  async display({ householdId, id, take = 60 }) {
+    return this.#settings(householdId, await this.#look(householdId, id), id, take);
+  }
+
+  async #settings(householdId, seen, id, take, { made = false } = {}) {
+    const { date } = seen;
+    if (!seen.sure) return { date, id, pending: true };
+    const one = seen.all.get(id);
+    if (!one || (!one.shown && !made)) return null;
+    const parts = await this.#parts(one);
+    if (!parts.sure) return { date, id, pending: true };
+    const { settings, titles } = one;
+    return {
+      date, id, pending: false, revision: seen.revision,
+      name: settings.name, note: settings.note, up: settings.up, ...whenUp(settings, date), turn: settings.turn, rows: settings.rows,
+      tabs: seen.tabs.filter((tab) => tab.displays.includes(id)).map((tab) => tab.id),
+      lines: parts.lines.map(({ line, names, words, count }) => line && { line, words, names, count }).filter(Boolean),
+      pins: parts.pins, leaveOut: parts.leaveOut.map((left) => drawn(parts.known.get(left) ?? { id: left, title: null, type: null, parentTitle: null, art: { url: null, shape: null } })),
+      total: titles?.length ?? 0, titles: (titles ?? []).slice(0, take).map(drawn),
+    };
+  }
+
+  // ── Changing ─────────────────────────────────────────────────────────────
+
+  /**
+   * The whole list of tabs as it shall be. One without an id is new; one that is not there any more
+   * is removed, its displays stay. What a tab does not name stays as it is.
+   * @returns {Promise<Object>} the `arrangement` after it
+   */
+  async saveTabs({ householdId, revision, tabs }) {
+    const sent = checkedTabs(tabs);
+    return this.#change(householdId, 'tabs', async () => {
+      const seen = await this.#same(householdId, revision);
+      const file = withTabList(seen.file, { tabs: seen.tabs, displays: seen.shown.map(({ settings }) => settings) }, sent, this.#fresh());
+      this.#write(householdId, seen, { file });
+      return this.#done(householdId, seen, async (after) => this.#overview(after));
+    });
+  }
+
+  /** A new display. It gets its id here. @returns {Promise<Object>} as `saveDisplay` */
+  async makeDisplay({ householdId, revision, take, ...changes }) {
+    const sent = checkedDisplay(changes);
+    if (!sent.name) throw refuse('INVALID_ARRANGEMENT', 'name: a new display needs one', { field: 'name' });
+    return this.#saveDisplay({ householdId, revision, take, id: null, sent: { lines: [], ...sent } });
+  }
+
+  /**
+   * Changes to one display: what is sent; the rest stays. `lines` and `tabs` are whole lists.
+   * @returns {Promise<Object>} the `display` after it, and `empty`: the places of the sent lines that
+   *   answer with nothing this caller may see
+   */
+  async saveDisplay({ householdId, revision, id, take, ...changes }) {
+    return this.#saveDisplay({ householdId, revision, id, take, sent: checkedDisplay(changes) });
+  }
+
+  #saveDisplay({ householdId, revision, id: asked, take = 60, sent }) {
+    return this.#change(householdId, asked === null ? 'display_made' : 'display', async () => {
+      const seen = await this.#same(householdId, revision, asked);
+      const known = asked !== null && seen.all.get(asked)?.shown ? seen.all.get(asked) : null;
+      if (asked !== null && !known) throw refuse('DISPLAY_NOT_FOUND', 'Nothing on display under this name');
+      const id = asked ?? newId(sent.name, this.#fresh(), new Set(seen.ids));
+      const parts = known ? await this.#parts(known) : { sure: true, known: new Map(), pins: [], leaveOut: [], lines: [] };
+      if (!parts.sure) throw this.#cannotCheck();
+
+      const { lines, ...changes } = sent;
+      const change = lines && withLines(known?.lines ?? [], parts.lines.map(({ line }) => line), lines);
+      for (const line of change?.added ?? []) {
+        const problem = this.#queries.problemOf(line);
+        if (problem) throw refuse('INVALID_LINE', problem, { line: lines.indexOf(line) });
+      }
+      // Beside an id goes its title, as somebody would write it there; and none this caller may not see.
+      const told = await this.#titles([...(sent.pins ?? []), ...(sent.leaveOut ?? []), ...(change?.added ?? []).flatMap((line) => line.ids ?? line.id ?? [])], parts.known);
+      const comments = Object.fromEntries([...told.known].map(([title, held]) => [title, held.title]));
+
+      const shown = known
+        ? { ...known.settings, pins: parts.pins, leaveOut: parts.leaveOut }
+        : { pins: [], leaveOut: [], turn: 'never', rows: 1, note: null, up: null };
+      // The file must take the change before a query is written.
+      const fileWith = (query) => withDisplay(seen.file, id, shown, { ...changes, ...(query && { query }) }, seen.tabs.map((tab) => tab.id));
+      fileWith(null);
+      let saved = null;
+      if (change && (!known || !same(change.lines, known.lines))) {
+        // A query that something else may use is left alone: the display gets its own.
+        const { query = null } = known?.settings ?? {};
+        const own = query?.startsWith('display-') && ![...seen.all.values()].some((one) => one !== known && one.settings.query === query);
+        this.#unchanged(householdId, seen, known);
+        saved = this.#queries.saveLines({ name: own ? query : null, fresh: `display-${id}`, title: changes.name ?? shown.name, lines: change.lines, comments });
+        this.#displays.forgetQuery(saved.name);
+      }
+      this.#write(householdId, seen, { file: fileWith(saved && saved.name !== known?.settings.query ? saved.name : null), comments, query: saved, id });
+      return this.#done(householdId, seen, async (after) => {
+        const answer = await this.#settings(householdId, after, id, take, { made: true });
+        if (!answer || answer.pending) return { ...answer, id, revision: after.revision, empty: [] };
+        const now = change ? (await this.#parts(after.all.get(id))).lines : [];
+        return { ...answer, empty: (change?.at ?? []).flatMap((place, i) => (now[place] && (!now[place].line || now[place].count === 0) ? [i] : [])) };
+      }, id);
+    });
+  }
+
+  /** Takes a display off every tab and out of the file. Its query stays. @returns {Promise<Object>} the `arrangement` after it */
+  async removeDisplay({ householdId, revision, id }) {
+    return this.#change(householdId, 'display_removed', async () => {
+      const seen = await this.#same(householdId, revision);
+      if (!seen.all.get(id)?.shown) throw refuse('DISPLAY_NOT_FOUND', 'Nothing on display under this name');
+      this.#write(householdId, seen, { file: withoutDisplay(seen.file, id), id });
+      return this.#done(householdId, seen, async (after) => this.#overview(after));
+    });
+  }
+
+  /**
+   * Undoes the change that answered with this revision, while nothing has changed since and the
+   * server has not started again. The files before each change are also kept beside them.
+   * @returns {Promise<Object>} the `arrangement` after it
+   */
+  async undo({ householdId, revision }) {
+    return this.#change(householdId, 'undone', async () => {
+      const change = this.#undo.get(`${householdId ?? ''}|${revision}`);
+      if (!change) throw refuse('NOTHING_TO_UNDO', 'There is nothing to undo any more');
+      const seen = await this.#same(householdId, revision);
+      if (seen.text !== change.now) throw this.#changedSince(seen, revision);
+      try {
+        if (change.query) this.#queries.putBack(change.query);
+        this.#store.putBack(householdId, { expect: change.now, text: change.was });
+      } catch (error) {
+        throw error.code === 'YAML_CHANGED' ? this.#changedSince(seen, revision) : error;
+      }
+      if (change.query) this.#displays.forgetQuery(change.query.name);
+      this.#undo.delete(`${householdId ?? ''}|${revision}`);
+      return this.#overview(await this.#look(householdId));
+    });
+  }
+
+  /** One after the other, so the second sees what the first did. */
+  #change(householdId, what, work) {
+    const key = householdId ?? '';
+    const run = Promise.resolve(this.#writing.get(key)).catch(() => {}).then(work).then((answer) => {
+      this.#logger.info?.('media.displays.arranged', { householdId: householdId ?? null, what, id: answer?.id ?? null });
+      return answer;
+    });
+    this.#writing.set(key, run);
+    return run.finally(() => { if (this.#writing.get(key) === run) this.#writing.delete(key); });
+  }
+
+  #fresh() {
+    return `${this.#salt}|${this.#clock()}`;
+  }
+
+  #cannotCheck() {
+    return refuse('CANNOT_CHECK', 'Something could not be read just now. Try again');
+  }
+
+  /** What there is now, when it is still what the caller's change was made from. */
+  async #same(householdId, revision, id = null) {
+    if (typeof revision !== 'string' || !revision) throw refuse('INVALID_ARRANGEMENT', 'revision: say what the change was made from', { field: 'revision' });
+    const seen = await this.#look(householdId, id);
+    if (!seen.sure) throw this.#cannotCheck();
+    if (seen.revision !== revision) throw this.#changedSince(seen, revision);
+    return seen;
+  }
+
+  #changedSince(seen, revision) {
+    const before = this.#seen.get(revision);
+    return refuse('ARRANGEMENT_CHANGED', 'Somebody else changed this in the meantime', {
+      revision: seen.revision, changed: before ? changesBetween(before, seen.marked) : null,
+    });
+  }
+
+  /** The file, and the query of a display, are still what was read. */
+  #unchanged(householdId, seen, known) {
+    const lines = known ? this.#queries.fillOf(known.settings.query)?.lines ?? [] : null;
+    if (this.#open(householdId).text !== seen.text || (known && !same(lines, known.lines))) throw this.#changedSince(seen, seen.revision);
+  }
+
+  #write(householdId, seen, { file, comments, query = null, id = null }) {
+    let now;
+    try {
+      now = this.#store.replace(householdId, { expect: seen.text, file, comments });
+    } catch (error) {
+      if (error.code === 'YAML_CHANGED') throw this.#changedSince(seen, seen.revision);
+      throw error;
+    }
+    seen.change = { was: seen.text, now, query, id };
+  }
+
+  async #done(householdId, seen, answer, id = null) {
+    const after = await this.#look(householdId, id);
+    if (after.revision && (seen.change.was !== seen.change.now || seen.change.query)) keep(this.#undo, `${householdId ?? ''}|${after.revision}`, seen.change, UNDO_KEPT);
+    return answer(after);
+  }
+
+  // ── What the caller is shown ─────────────────────────────────────────────
+
+  #open(householdId) {
+    try {
+      return this.#store.open(householdId);
+    } catch (error) {
+      this.#logger.warn?.('media.displays.file_unreadable', { householdId: householdId ?? null, error: error.message, arranging: true });
+      throw refuse('DISPLAYS_UNREADABLE', 'The file of what is on display cannot be read, so it cannot be changed here');
+    }
+  }
+
+  /** The file as this caller may see it. `id`: a display to wait for when it is not read yet. */
+  async #look(householdId, id = null) {
+    const date = this.#displays.today();
+    const { text, file } = this.#open(householdId);
+    const { tabs, displays } = arrangedFile(file);
+    const waited = displays.filter((display) => display.id === id);
+    if (waited.length) await this.#displays.filled({ householdId, displays: waited, wait: true });
+    const filled = await this.#displays.filled({ householdId, displays });
+    const limited = this.#limited();
+
+    let sure = true;
+    const all = new Map(await Promise.all(displays.map(async (display) => {
+      const one = await this.#seenDisplay(display, filled.get(display.id), date, limited);
+      if (!one.sure) sure = false;
+      return [display.id, one];
+    })));
+    const shown = [...all.values()].filter((one) => one.shown);
+    const known = new Set(shown.map(({ settings }) => settings.id));
+    // A tab that holds only what is not for them is not told; one with nothing in it is.
+    const own = tabs.map((tab) => ({ id: tab.id, name: tab.name, up: tab.up ?? null, hidden: tab.hidden, displays: [...new Set(tab.displays)].filter((held) => known.has(held)), held: tab.displays.length }))
+      .filter((tab) => !limited || tab.displays.length || !tab.held).map(({ held, ...tab }) => tab);
+    const marked = { tabs: own, displays: shown.map(({ settings, marks }) => ({ ...settings, ...marks })) };
+    const revision = sure ? arrangementMark(marked, limited ? this.#salt : '') : null;
+    if (revision) keep(this.#seen, revision, marked, SEEN_KEPT);
+    return { date, text, file, tabs: own, all, shown, sure, revision, marked, ids: displays.map((display) => display.id) };
+  }
+
+  async #seenDisplay(display, filled, date, limited) {
+    const settings = {
+      id: display.id, name: display.name, note: display.note, up: display.up ?? null, query: display.query,
+      turn: TURNS.includes(display.turn) ? display.turn : 'never', rows: display.rows === 2 ? 2 : 1,
+    };
+    const lines = this.#queries.fillOf(display.query)?.lines ?? [];
+    const shelf = filled?.shelf ?? null;
+    const base = { settings, display, lines, shelf, partial: Boolean(filled?.partial) };
+    const order = (titles) => (shelf ? shelfOrder({ display, titles: shelf.titles.filter(titles), pinned: shelf.pinned.filter(titles), date }) : null);
+    if (!limited) return { ...base, sure: true, shown: true, own: null, titles: order(() => true), marks: { pins: display.pins, leaveOut: display.leaveOut, lines } };
+    const nothingIn = !lines.length && !display.pins.length && !display.leaveOut.length;
+    if (!shelf) return { ...base, sure: false, shown: false, own: new Set(), titles: null, marks: {} };
+    const held = await this.#displays.allowed([...shelf.titles, ...shelf.pinned]);
+    const own = new Set(held.titles.map(({ id }) => id));
+    const is = (id) => own.has(id);
+    return {
+      ...base, sure: held.sure, shown: own.size > 0 || nothingIn, own, titles: order(({ id }) => own.has(id)),
+      marks: { pins: display.pins.filter(is), leaveOut: display.leaveOut.filter(is), lines: lines.map((line, i) => (this.#count(shelf, i, own) ? shownLine(line, [...own]) : null)).filter(Boolean) },
+    };
+  }
+
+  /** How many titles of a line are the caller's; null when nobody can say. */
+  #count(shelf, i, own) {
+    const line = shelf?.lines[i];
+    if (!line) return null;
+    if (!own) return line.count;
+    return Array.isArray(line.ids) ? line.ids.filter((id) => own.has(id)).length : null;
+  }
+
+  /** The titles of these ids this caller may see: those held, else described. */
+  async #titles(ids, known) {
+    const missing = [...new Set(ids)].filter((id) => typeof id === 'string' && !known.has(id));
+    if (!missing.length) return { known, sure: true };
+    const { titles, failed } = await this.#queries.describe(missing);
+    const held = await this.#displays.allowed(titles);
+    return { known: new Map([...known, ...held.titles.map((title) => [title.id, title])]), sure: held.sure && !(this.#limited() && failed.length) };
+  }
+
+  /** A display's pins, titles left out and lines, with their names, as this caller may see them. */
+  async #parts({ display, lines, shelf, partial, own }) {
+    const held = [...(shelf?.titles ?? []), ...(shelf?.pinned ?? [])].filter(({ id }) => !own || own.has(id));
+    // Held, but not for them: that is known, and needs no asking.
+    const refused = new Set(own ? [...(shelf?.titles ?? []), ...(shelf?.pinned ?? [])].map(({ id }) => id).filter((id) => !own.has(id)) : []);
+    const lists = lines.flatMap((line) => (line?.type === 'list' || line?.type === 'newest' ? line.ids ?? line.id ?? [] : []));
+    const { known, sure } = await this.#titles([...display.pins, ...display.leaveOut, ...lists].filter((id) => !refused.has(id)), new Map(held.map((title) => [title.id, title])));
+    const may = (id) => !own || known.has(id);
+    return {
+      sure, known, pins: display.pins.filter(may), leaveOut: display.leaveOut.filter(may),
+      lines: lines.map((line, i) => {
+        const count = this.#count(shelf, i, own);
+        const named = [line?.ids ?? line?.id ?? []].flat();
+        const listed = line?.type === 'list' || line?.type === 'newest';
+        const visible = !own || (count > 0 && (!listed || named.some(may)));
+        return {
+          line: visible ? shownLine(line, own && named.filter(may)) : null,
+          words: this.#queries.wordsOf(line), names: listed ? named.filter(may).map((id) => known.get(id)?.title ?? null) : [],
+          count: partial ? count || null : count,
+        };
+      }),
+    };
+  }
+}
+
+export default DisplayArrangementService;

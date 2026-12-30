@@ -13,7 +13,7 @@
  *
  * @module content-catalog/application/QueryTitlesService
  */
-import { lineTypeOf, linesInWords } from '../domain/titleLines.mjs';
+import { lineTypeOf, linesInWords, titleLineProblem } from '../domain/titleLines.mjs';
 import { withArt } from '../domain/media/mediaArt.mjs';
 
 const BUILD_MS = 8000;
@@ -95,7 +95,7 @@ export class QueryTitlesService {
    * @returns {Promise<{
    *   title: string,
    *   titles: Array<{id: string, title: string|null, type: string|null, parentTitle: string|null, art: {url: string|null, shape: string}, facts: Object}>,
-   *   lines: Array<{type: string, count: number}>,
+   *   lines: Array<{type: string, count: number, ids: string[]}>,
    *   missing: string[],
    *   failed: Array<{type: string, id: string|null, source: string|null, reason: 'timeout'|'unreachable'|'unsupported'}>,
    * }|null>} `lines`: what each line brought, before titles on two lines are counted once.
@@ -127,6 +127,37 @@ export class QueryTitlesService {
     return { lines, words: linesInWords(lines) };
   }
 
+  /**
+   * Saves what fills a query. Its title and all else in its file stay. A `name` that is null,
+   * or whose lines are not a list in the household's own file, gets a file of its own: `fresh`,
+   * or that with a number.
+   * @param {{name: string|null, fresh: string, title: string, lines: Object[], comments?: Object}} q
+   * @returns {{name: string, was: string|null, now: string}} the query that holds the lines; the texts are for `putBack`
+   */
+  saveLines({ name, fresh, title, lines, comments = {} }) {
+    let query = name !== null && this.#savedQueries.holdsItems(name) ? name : null;
+    for (let i = 1; query === null; i += 1) {
+      const free = i === 1 ? fresh : `${fresh}-${i}`;
+      if (!this.#savedQueries.getQuery(free)) query = free;
+    }
+    return { name: query, ...this.#savedQueries.saveItems(query, { title, items: lines, comments }) };
+  }
+
+  /** Undoes a `saveLines`, unless the query has changed since: then it throws YAML_CHANGED. A new query's file stays. */
+  putBack({ name, was, now }) {
+    if (was !== null) this.#savedQueries.restoreItems(name, { was, now });
+  }
+
+  /** What one line is, in words that name no list; null for a line that answers no titles. */
+  wordsOf(line) {
+    return linesInWords([line])[0] ?? null;
+  }
+
+  /** What is wrong with a line somebody wants to save, or null. */
+  problemOf(line) {
+    return titleLineProblem(line);
+  }
+
   #titleOf(id, own, item = null) {
     return { ...drawn(id, own, item), facts: this.#factsOf(item ?? own) };
   }
@@ -139,7 +170,7 @@ export class QueryTitlesService {
     for (const title of parts.flatMap((part) => part.titles)) if (!titles.has(title.id)) titles.set(title.id, title);
     const answer = {
       titles: [...titles.values()],
-      lines: parts.map(({ type, titles: held }) => ({ type, count: held.length })),
+      lines: parts.map(({ type, titles: held }) => ({ type, count: held.length, ids: held.map(({ id }) => id) })),
       missing: [...new Set(parts.flatMap((part) => part.missing))],
       failed: parts.flatMap((part) => part.failed),
     };

@@ -13,6 +13,7 @@ export class SavedQueryService {
   #listQueries;
   #writeQuery;
   #deleteQuery;
+  #items;
 
   #listQueriesDetailed;
 
@@ -23,8 +24,10 @@ export class SavedQueryService {
    * @param {() => Array<{name: string, origin: string, username?: string}>} [deps.listQueriesDetailed] - List queries with origin metadata
    * @param {(name: string, data: Object) => void} [deps.writeQuery] - Write a query definition
    * @param {(name: string) => void} [deps.deleteQuery] - Delete a query definition
+   * @param {{holds: Function, save: Function, restore: Function}} [deps.items] - changes the `items` of a file in place
    */
-  constructor({ readQuery, listQueries, listQueriesDetailed, writeQuery, deleteQuery } = {}) {
+  constructor({ readQuery, listQueries, listQueriesDetailed, writeQuery, deleteQuery, items } = {}) {
+    this.#items = items || null;
     this.#readQuery = readQuery;
     this.#listQueries = listQueries || null;
     this.#listQueriesDetailed = listQueriesDetailed || null;
@@ -125,5 +128,27 @@ export class SavedQueryService {
       throw new Error('SavedQueryService: delete not configured');
     }
     this.#deleteQuery(name);
+  }
+
+  /** Whether the household has a file of this name with a list of items in it. */
+  holdsItems(name) {
+    return Boolean(this.#items?.holds(name));
+  }
+
+  /**
+   * Save a query's items; comments and all else in its file stay. `title` is for a new file.
+   * @param {string} name
+   * @param {{title: string, items: Object[], comments?: Object<string, string>}} data - `comments`: id → words beside it
+   * @returns {{was: string|null, now: string}} the file's text before and after
+   */
+  saveItems(name, data) {
+    if (!this.#items) throw new Error('SavedQueryService: write not configured');
+    return this.#items.save(name, data);
+  }
+
+  /** Put the text `was` back where `now` still stands. */
+  restoreItems(name, { was, now }) {
+    if (!this.#items) throw new Error('SavedQueryService: write not configured');
+    this.#items.restore(name, { was, now });
   }
 }

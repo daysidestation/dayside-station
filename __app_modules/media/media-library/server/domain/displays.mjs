@@ -31,13 +31,14 @@ const DAY_MS = 86400000;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** A date as its calendar day: {year, num}, num a day number as seasonCalendar counts. */
-function dayOf(date) {
+export function dayOf(date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date))) throw new Error(`displays: "${date}" is not a YYYY-MM-DD date`);
   const year = Number(date.slice(0, 4));
   return { year, num: anchorDay(date.slice(5), year) };
 }
 
-const dateOf = (num) => new Date(num * DAY_MS).toISOString().slice(0, 10);
+/** A day number as its date. */
+export const dateOf = (num) => new Date(num * DAY_MS).toISOString().slice(0, 10);
 
 /** The first of each id, in order. */
 function uniqueById(list) {
@@ -134,7 +135,7 @@ export function pageOrder(displays, date) {
 }
 
 /** The one tab of a household that names none: it holds every display. */
-const ONLY_TAB = Object.freeze({ id: 'all', name: 'On display' });
+export const ONLY_TAB = Object.freeze({ id: 'all', name: 'On display' });
 
 /**
  * The tabs of a date, in the order given: not hidden, up, and with a display that

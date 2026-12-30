@@ -1856,7 +1856,7 @@ for ids alone, such as pins.
 Log events: `content.query_titles.incomplete`, `plex.films.cut` (warn),
 `content.query_titles.built`, `.read_failed` (debug).
 
-**The household's file**, `household/media/displays.yml`, only read by the server:
+**The household's file**, `household/media/displays.yml`, edited by hand and by arranging:
 
 ```yaml
 tabs:                       # their order on the page; without it, one page with every display
@@ -1911,6 +1911,67 @@ says the mark is no longer known: start again from the first page, without it.
   "filledWith": [ "Everything in the chosen lists" ], "order": "m1x9.4", "total": 30, "skip": 0, "take": 60, "titles": [ … ] }
 ```
 
+**Arranging it.** `DisplayArrangementService` (rules: `domain/arranging.mjs`). Reading takes
+`media.read`, changing `media.write`. Every answer has a `revision`, and every change sends
+the one it was made from.
+
+| Operation | What |
+|---|---|
+| `GET /display-tabs` | everything, hidden and out of date too |
+| `GET /displays/:id/settings?take=60` | one display: settings, lines, the first `take` (1 to 1000) titles |
+| `PUT /display-tabs` `{revision, tabs: [{id?, name?, up?, hidden?, displays?}]}` | the whole list, in order. Without `id`: a new tab. One left out is removed; its displays stay |
+| `POST /displays` `{revision, name, …}` | a new display, 201. The server gives the id |
+| `PUT /displays/:id` `{revision, name?, note?, up?, turn?, rows?, pins?, leaveOut?, tabs?, lines?}` | `tabs`: the ids of the tabs it stands on. `lines`: the whole list |
+| `DELETE /displays/:id?revision=` | off every tab and out of the file; its query file stays |
+| `POST /display-tabs/undo` `{revision}` | undoes the change that answered with this revision, while nothing has changed since and the server has not started again |
+
+What a change does not send stays; `null` takes `up` or `note` away. Tabs, delete and undo
+answer like `GET /display-tabs`:
+
+```json
+{ "date": "2026-01-05", "pending": false, "revision": "h7Kd2",
+  "tabs": [ { "id": "summer", "name": "Summer", "up": { "from": "06-01", "to": "08-31" }, "hidden": false,
+    "now": false, "until": null, "from": "2026-06-01", "displays": [ "beach" ] } ],
+  "displays": [ { "id": "beach", "name": "Beach", "up": null, "now": true, "until": null, "from": null, "total": 12, "titles": [ … ] } ] }
+```
+
+`now`: up today, `until`: the last day, `from`: when it comes back. `titles` are the first three.
+`pending: true`: some displays are not read yet (`total: null`), so ask again.
+
+The other two answer like `GET /displays/:id/settings`, with `empty`: the places in the sent `lines`
+that answer with nothing. Such a line is saved.
+
+```json
+{ "date": "2026-01-05", "id": "beach", "pending": false, "revision": "h7Kd2", "name": "Beach", "note": null,
+  "up": null, "now": true, "until": null, "from": null, "turn": "weekly", "rows": 1, "tabs": [ "summer" ],
+  "lines": [ { "line": { "type": "list", "id": "plex:7" }, "words": "Everything in the chosen lists", "names": [ "Beach films" ], "count": 12 } ],
+  "pins": [ "plex:10011" ], "leaveOut": [ { "id": "plex:10012", "title": "…" } ], "total": 12, "titles": [ … ] }
+```
+
+Send `line` back as it is for one that stays. `count` is null when a source did not answer.
+
+| Refused | When |
+|---|---|
+| 400 `INVALID_ARRANGEMENT` (`field`), `INVALID_LINE` (`line`: its place) | it cannot be used. Nothing is written |
+| 404 `TAB_NOT_FOUND`, `DISPLAY_NOT_FOUND`, `NOTHING_TO_UNDO` | |
+| 409 `ARRANGEMENT_CHANGED` | the arrangement is not what the change was made from. `revision`: the one now. `changed`: `[{tab or display: id, name, how: added, changed, moved or gone}]`, or null when the server no longer knows the old one |
+| 409 `DISPLAYS_UNREADABLE` | the file cannot be read, so it is not written over |
+| 503 `CANNOT_CHECK` | a source did not say what this caller may see |
+
+- **The file.** `amendYamlText` (`0_system/utils/yamlAmend.mjs`) writes the change into the text that
+  is there: comments, spacing, unknown fields and entries nobody can read stay, and an entry
+  that moves takes its comment along. A new pin gets its title beside it. The text before
+  goes to `household/media/displays-versions/`, the last 50.
+- **Lines** are written into the display's query, whose text before goes to
+  `content/lists/queries/versions/`. That is done only when the query is called `display-…` and no other display
+  uses it. Otherwise the display gets a query of its own, `display-<id>`.
+- **Content limits.** A caller with limits is not told of a tab or display with nothing for
+  them, nor of such pins, titles left out, lines or numbers. By their change, what they were not
+  shown stays where it stood. A hidden display is refused in the same words as one that does not exist, and
+  a line that holds only hidden titles counts as `empty`. Their `revision` changes only with
+  what they are shown. When somebody with limits takes the last display they see off a
+  tab that holds others, that tab is no longer listed for them.
+
 **What is kept.** `DisplaysService` reads what fills a display once, on however many
 tabs it stands, and keeps it in memory and in `household/media/displays-front/<id>.yml`:
 the query's titles and the pins, for the household and with `facts`. The order is
@@ -1932,7 +1993,7 @@ arranged, counted or paged, and is not kept. A shelf or tab with nothing left fo
 the caller is not listed. For the tabs not open, 24 titles of each display are
 checked first, and the rest only when none of those is allowed.
 
-Log events: `media.displays.built` (info); `media.displays.incomplete`,
+Log events: `media.displays.built`, `.arranged` (info); `media.displays.incomplete`,
 `.line_emptied`, `.build_failed`, `.file_problems`, `.tab_problems`, `.file_unreadable`,
 `.query_unreadable`, `.shelf_unreadable`, `.save_failed`, `.refresh_failed`,
 `.warm_failed` (warn).

@@ -26,6 +26,7 @@ import { MediaPicksService } from "../application/MediaPicksService.mjs";
 import { MediaSurfaceConfigService } from "../application/MediaSurfaceConfigService.mjs";
 import { YamlMediaPicksDayDatastore } from "../adapters/persistence/YamlMediaPicksDayDatastore.mjs";
 import { DisplaysService } from "../application/DisplaysService.mjs";
+import { DisplayArrangementService } from "../application/DisplayArrangementService.mjs";
 import { YamlDisplaysDatastore } from "../adapters/persistence/YamlDisplaysDatastore.mjs";
 
 /**
@@ -200,14 +201,19 @@ export function createMediaHouseModule({
     });
   }
 
-  const displays = queryTitles && callerContent && nowLocal && typeof configService.getHouseholdPath === 'function'
+  const displaysStore = typeof configService.getHouseholdPath === 'function' ? new YamlDisplaysDatastore({ configService }) : null;
+  const displays = queryTitles && callerContent && nowLocal && displaysStore
     ? new DisplaysService({
-      store: new YamlDisplaysDatastore({ configService }), queries: queryTitles, callerContent, nowLocal, logger: log('media-displays'),
+      store: displaysStore, queries: queryTitles, callerContent, nowLocal, logger: log('media-displays'),
     })
     : null;
 
+  const arrangement = displays && typeof queryTitles.saveLines === 'function'
+    ? new DisplayArrangementService({ store: displaysStore, queries: queryTitles, displays, limited: () => callerContent.limited(), logger: log('media-displays') })
+    : null;
+
   const router = createMediaHouseRouter({
-    screenRegistry, routineCatalog, routineHistory, screenPlayback, suggestions, picks, displays,
+    screenRegistry, routineCatalog, routineHistory, screenPlayback, suggestions, picks, displays, arrangement,
     householdExists: typeof configService.householdExists === 'function' ? (h) => configService.householdExists(h) : null,
     logger: log('media-house-api'),
   });

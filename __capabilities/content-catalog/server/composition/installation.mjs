@@ -140,6 +140,7 @@ export function createCatalogSources(config, deps = {}, { curriculumEnrichment }
       listQueriesDetailed: savedQueryDatastore.listQueriesDetailed.bind(savedQueryDatastore),
       writeQuery: savedQueryDatastore.writeQuery.bind(savedQueryDatastore),
       deleteQuery: savedQueryDatastore.deleteQuery.bind(savedQueryDatastore),
+      items: savedQueryDatastore.items,
     });
     const fileAdapter = registry.get('files');
     // surround-segments queries read the same two trees playback's surround

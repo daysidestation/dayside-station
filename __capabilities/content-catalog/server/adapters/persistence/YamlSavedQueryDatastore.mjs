@@ -2,6 +2,7 @@
 
 import path from 'path';
 import { loadYamlSafe, listYamlFiles, listSubdirectories, saveYaml, deleteYaml } from '#system/utils/FileIO.mjs';
+import { amendYamlText, openYamlText, replaceYamlText } from '#system/utils/yamlAmend.mjs';
 
 /**
  * YamlSavedQueryDatastore — YAML-file persistence for saved query definitions
@@ -19,7 +20,8 @@ import { loadYamlSafe, listYamlFiles, listSubdirectories, saveYaml, deleteYaml }
  * - listQueries: union of names (household + all user dirs), deduped.
  * - listQueriesDetailed: household entries first, then user entries; first
  *   occurrence of a name wins (household shadows user, earlier user shadows later).
- * - writeQuery/deleteQuery: household dir only.
+ * - writeQuery/deleteQuery/items: household dir only.
+ * - items.save keeps the text before in `queries/versions/`, the last 50 of each query.
  */
 export class YamlSavedQueryDatastore {
   #queriesDir;
@@ -109,5 +111,33 @@ export class YamlSavedQueryDatastore {
    */
   deleteQuery(name) {
     return deleteYaml(path.join(this.#queriesDir, name));
+  }
+
+  #itemsPath(name) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name)) throw new Error(`"${name}" cannot name a query's file`);
+    return path.join(this.#queriesDir, name);
+  }
+
+  /** Changes a query's `items` where they stand in its file, so its comments and other words stay. */
+  items = Object.freeze({
+    holds: (name) => {
+      try {
+        return Array.isArray(openYamlText(this.#itemsPath(name)).value?.items);
+      } catch {
+        return false;
+      }
+    },
+    save: (name, { title, items, comments }) => {
+      const file = this.#itemsPath(name);
+      const { text, value } = openYamlText(file);
+      const now = amendYamlText(text ?? '', { ...(value ?? { title }), items }, { comments, name: `${name}.yml` });
+      this.#replace(file, text, now);
+      return { was: text, now };
+    },
+    restore: (name, { was, now }) => this.#replace(this.#itemsPath(name), now, was),
+  });
+
+  #replace(file, expect, text) {
+    replaceYamlText(file, { expect, text, versions: path.join(this.#queriesDir, 'versions') });
   }
 }
