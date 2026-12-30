@@ -174,7 +174,8 @@ public class BackendTest {
     // ── pages a link may open ─────────────────────────────────────────────────
 
     @Test public void aPagePathIsAPlainPathWithAnOptionalQueryAndFragment() {
-        for (String ok : new String[] { "/", "/feed", "/media/channels", "/library?tab=recent&x=a%20b", "/call#room", "/a.b/c_d-e~f/" }) {
+        for (String ok : new String[] { "/", "/feed", "/media/channels", "/library?tab=recent&x=a%20b", "/call#room", "/a.b/c_d-e~f/",
+                "/library/item/plex:1", "/library/item/files/a%20b/100%25%23.mp3", "/library/item/files/caf%C3%A9(1)!.mp3" }) {
             assertEquals(ok, Backend.pagePath(ok));
         }
     }
@@ -184,7 +185,7 @@ public class BackendTest {
         // backend trusts the phone by its address. A link must not be a way to make the
         // app send a request to an API route.
         for (String bad : new String[] { "/api", "/api/", "/api/v1/home/scenes/all-off", "/API/v1/x", "/Api/x",
-                "/%61pi/v1/x", "/./api/v1/x", "/x/../api/v1/x", "/x/%2e%2e/api/v1/x", "/api?x=1", "/api#x", "/;/api/v1" }) {
+                "/%61pi/v1/x", "/./api/v1/x", "/x/../api/v1/x", "/x/%2e%2e/api/v1/x", "/api?x=1", "/api#x", "/;/api/v1", "/a%2f..%2fapi/v1", "/x/%2E%2e/api/v1/x", "/%2fapi/v1", "/:/api", "/api:/v1", "/x%5c..%5capi" }) {
             try { Backend.pagePath(bad); fail("accepted " + bad); } catch (IllegalArgumentException expected) { }
         }
     }
@@ -192,7 +193,7 @@ public class BackendTest {
     @Test public void aPagePathIsNeverAnotherHostOrAnotherScheme() {
         for (String bad : new String[] { null, "", "feed", "//evil.example/", "/\\evil.example", "https://evil.example/",
                 "javascript:alert(1)", "intent://x#Intent;end", "file:///etc/hosts", "content://x", "/a b", "/a\nb",
-                "/a/../b", "/a/./b", "/a//b", "/feed?x=<script>", "/feed?x=\"", "/" + "x".repeat(2100) }) {
+                "/a/../b", "/a/./b", "/a//b", "/a/%2e/b", "/a%", "/a%2", "/a%zz", "/a%00b", "/a%0Ab", "/a%7Fb", "/a'b", "/feed?x=<script>", "/feed?x=\"", "/" + "x".repeat(2100) }) {
             try { Backend.pagePath(bad); fail("accepted " + bad); } catch (IllegalArgumentException expected) { }
         }
     }

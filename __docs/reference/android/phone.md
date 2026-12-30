@@ -42,7 +42,8 @@ and Undo, Done to leave. **Capture status** opens receipt and retry
 controls. Full Journal needs a supported mobile destination.
 
 A service shortcut starts a fresh service WebView. Back follows that service’s
-history and returns to Android Home from its root. Health, Home, Lifelog and
+history and returns to Android Home from its root. The Library's Search has an entry of
+its own at the page's address: Back closes it first. Health, Home, Lifelog and
 Media can show sign-in in place and reload the requested address after sign-in.
 Call uses the household network and opens local preview before screen selection.
 
@@ -255,8 +256,10 @@ the phone can send it anything. What happens to a link:
    shown by `GET /settings` or written to a log. See "The link key" below.
 4. **The handler** of the link's kind gets the argument and the query without the
    key. A page link's path must pass `Backend.pagePath`: plain path segments with no
-   percent escapes and no `.` or `..` segment, an optional query and fragment, and
-   a first segment that is never `api` in any case. A link can therefore never make
+   `.` or `..` segment, an optional query and fragment, and a first segment that is never
+   `api` in any case and holds no escape. The segments after it may hold an item's id: `:`,
+   `!()*` and percent escapes, but never the escape of `/`, `\`, `.` or a control
+   character. (Apps installed before 2027 refuse every `:` and escape in a path.) A link can therefore never make
    the app send a request to an API route, which matters because the backend trusts
    the phone's address.
 5. **The answer** tells the activity to do one of four things: nothing, bring the

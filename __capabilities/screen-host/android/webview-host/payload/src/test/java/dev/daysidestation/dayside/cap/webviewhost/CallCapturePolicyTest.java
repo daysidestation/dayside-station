@@ -24,6 +24,18 @@ public class CallCapturePolicyTest {
         assertFalse(CallCapturePolicy.serviceRoot(home + "/media", "https://other.test/library"));
     }
 
+    @Test public void backClosesTheLibraryOnlyWhenNothingOnItsPageIsLeftToClose() {
+        String home = "https://home.test";
+        // Search on Today has an entry of its own at the same address.
+        assertFalse(CallCapturePolicy.backCloses(home + "/library", home + "/library", true));
+        assertFalse(CallCapturePolicy.backCloses(home + "/media", home + "/library", true));
+        assertTrue(CallCapturePolicy.backCloses(home + "/library", home + "/library", false));
+        assertFalse(CallCapturePolicy.backCloses(home + "/library", home + "/library/history", false));
+        // The other services stand at their first page, whatever was opened before it.
+        assertTrue(CallCapturePolicy.backCloses(home + "/health", home + "/health", true));
+        assertFalse(CallCapturePolicy.backCloses(null, home + "/library", false));
+    }
+
     @Test public void onlyInternalHttpsCallPageAndMatchingRequesterMayAsk() {
         String home = "https://home.test";
         assertTrue(CallCapturePolicy.allows(home, home + "/call?room=1", home, false));

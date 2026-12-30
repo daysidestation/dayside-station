@@ -31,6 +31,15 @@ final class CallCapturePolicy {
                 || "/library".equals(path) || "/life/log".equals(path) || "/call".equals(path));
     }
 
+    /**
+     * Whether Back leaves a service opened by its shortcut, in place of a step back in its history.
+     * The Library's surfaces have entries of their own at the address of the page under them (Search on
+     * Today), and a shortcut starts with an empty history: it is left when nothing is left to step back to.
+     */
+    static boolean backCloses(String launch, String current, boolean canGoBack) {
+        return serviceRoot(launch, current) && !(canGoBack && "/library".equals(path(current)));
+    }
+
     private static String path(String url) {
         try { return url == null ? null : URI.create(url).getRawPath(); }
         catch (IllegalArgumentException invalid) { return null; }
