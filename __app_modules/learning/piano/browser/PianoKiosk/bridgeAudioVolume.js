@@ -36,6 +36,7 @@ export async function checkBridgeMediaVolume({ timeoutMs = 2500 } = {}) {
       musicIndex,
       musicMax,
       raised: g.raised === true,
+      ...(Number.isInteger(g.audioMode) && { audioMode: g.audioMode }),
       silent: routeOk && musicMax > 0 && musicIndex >= 0 && musicIndex < musicMax,
     };
   } catch (error) {

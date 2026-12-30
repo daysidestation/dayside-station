@@ -8,6 +8,7 @@ import { resolveBoardRange, getNoteName } from '../../../noteUtils.js';
 import { passageRange } from './passageRange.js';
 import { fileBar } from './barIndices.js';
 import { ScoreRunContext, usePianoPractice, useScorePlace } from '../../../PianoActivity.jsx';
+import { useStudentView } from '../../../studentView.js';
 import { usePianoMidi, usePianoMidiNotes } from '../../PianoMidiContext.jsx';
 import { usePianoUser } from '../../PianoUserContext.jsx';
 import PianoEmpty from '../../PianoEmpty.jsx';
@@ -2130,6 +2131,14 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   // Told once a bar, and only by a run in progress.
   const barInPlay = performing && passage ? /^measure:(\d+)$/.exec(String(askEvents?.[visualCursor.index]?.spanId ?? '')) : null;
   useScorePlace('playing', barInPlay && { bar: fileBar(score.barIndices, Number(barInPlay[1])) });
+  // The same drill for a teacher on the line, who draws it with the same stage.
+  const drawn = demo.active ? Math.max(0, demo.index) : visualCursor.index;
+  useStudentView('drill', passage && {
+    title: subject?.title ?? null, from: passage.start, to: passage.end, leadIn: score.leadIn ?? 0, hands: score.activeParts ?? null,
+    cursor: Math.max(0, rhythmOnly ? scoreExpectation?.events?.[drawn]?.sourceIndex ?? drawn : drawn),
+    showCursor: scoreCursorPolicy === 'always' || timed || demo.active,
+    wrong: countingDown || demo.active ? null : lastWrong?.midi ?? null, hidden: hideNotation, whole: scoreLayoutPolicy === 'whole-passage',
+  }, passage ? score.musicXml : null);
   usePianoPractice(setScoreRun || unavailableReason || challenge ? null : instance && (subject?.title ?? instance.id), performing);
   const onPhaseRef = useRef(onPhase); onPhaseRef.current = onPhase;
   useEffect(() => { onPhaseRef.current?.(hostPhase); }, [hostPhase]);

@@ -4,9 +4,11 @@ import { Button } from '@/lib/ui';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { useCallLine } from '../../../../../__capabilities/calling/browser/public.mjs';
 import { fromMidi, readMessage } from '../../portable/lesson-call/messages.mjs';
+import { createScoreReader } from '../../portable/lesson-call/view.mjs';
 import { lessonSound } from '../teacher/lessonInput.mjs';
-import { Face, Keys, Voice } from './CallParts.jsx';
+import { Face, Keys, Level, Player, useLevel, Voice } from './CallParts.jsx';
 import { createKeyBoard } from './keyBoard.js';
+import { StudentView } from './StudentView.jsx';
 import { useMidiKeyboards } from './useMidiKeyboards.js';
 import './pianoTutor.scss';
 
@@ -14,6 +16,9 @@ import './pianoTutor.scss';
 const CHANNELS = [{ kind: 'audio', direction: 'sendrecv' }, { kind: 'video', direction: 'sendonly' }];
 /** The piano answered; the two still have to find each other. */
 const CONNECT_WITHIN_MS = 25_000;
+/** The piano's answer to an older move of the slider does not pull it back while it is being moved. */
+const SETTLE_MS = 600;
+const NOTHING_SEEN = { view: null, documents: new Map() };
 
 const endings = {
   declined: 'Not now, they said. Try again later.',
@@ -42,6 +47,11 @@ export function PianoTutor({ pianos, calls, onDenied, onChanged }) {
   const [here, setHere] = useState(false);
   const [problem, setProblem] = useState('');
   const [student, setStudent] = useState({ mic: false });
+  const [hear, setHear] = useLevel('piano.lesson-call.hear'); // how loud they are here
+  const [touch, setTouch] = useLevel('piano.lesson-call.touch'); // how hard the teacher's keys strike there
+  const [moved, setMoved] = useState(null); // how loud the teacher just asked to be there; the piano keeps the level
+  const [seen, setSeen] = useState(NOTHING_SEEN);
+  const [readScore] = useState(createScoreReader);
   const [mine] = useState(createKeyBoard);
   const [theirs] = useState(createKeyBoard);
   const [speaker] = useState(lessonSound);
@@ -52,7 +62,8 @@ export function PianoTutor({ pianos, calls, onDenied, onChanged }) {
     const current = run.current;
     if (!current) return;
     run.current = null;
-    logger.info('piano-tutor.ended', { callId: current.callId ?? null, reason });
+    logger.info('piano-tutor.ended', { callId: current.callId ?? null, reason, notesSent: current.sent ?? 0, notesHeard: current.heard ?? 0,
+      views: current.views ?? 0, scores: current.scores ?? 0, ...levels.current });
     if (current.callId) {
       if (reason !== 'closed_on_piano') lineRef.current?.hangUp('instructor_left');
       calls.end({ callId: current.callId }).catch(error => logger.warn('piano-tutor.end-failed', { reason: error.message }));
@@ -60,7 +71,7 @@ export function PianoTutor({ pianos, calls, onDenied, onChanged }) {
     stop(current.microphone);
     stop(current.camera);
     setMicrophone(null); setCamera(null); setSession(null); setPiano(null); setProblem('');
-    setMessage(endings[reason] ?? '');
+    setMessage(endings[reason] ?? ''); setSeen(NOTHING_SEEN); setMoved(null); setStudent({ mic: false });
     mine.clear(); theirs.clear();
     onChanged?.();
   }, [calls, logger, mine, onChanged, theirs]);
@@ -71,9 +82,17 @@ export function PianoTutor({ pianos, calls, onDenied, onChanged }) {
     onEnd: finish,
     onMessage: useCallback(raw => {
       const heard = readMessage(raw);
-      if (heard?.type === 'note') theirs.note(heard.note, heard.velocity);
-      if (heard?.type === 'state') { theirs.replace(heard.held); setStudent(heard); }
-    }, [theirs]) });
+      const current = run.current ?? {};
+      if (heard?.type === 'note') { theirs.note(heard.note, heard.velocity); if (heard.velocity) current.heard = (current.heard ?? 0) + 1; }
+      if (heard?.type === 'state') {
+        theirs.replace(heard.held); setStudent(heard);
+      }
+      if (heard?.type === 'score') {
+        const whole = readScore(heard);
+        if (whole) { current.scores = (current.scores ?? 0) + 1; setSeen(now => ({ ...now, documents: new Map([[whole.id, whole.document]]) })); }
+      }
+      if (heard?.type === 'view') { current.views = (current.views ?? 0) + 1; setSeen(now => ({ ...now, view: heard.view })); }
+    }, [readScore, theirs]) });
   lineRef.current = line;
   const { live, sendMessage } = line;
 
@@ -81,11 +100,21 @@ export function PianoTutor({ pianos, calls, onDenied, onChanged }) {
     if (!played || !run.current) return;
     if (played.type === 'note') {
       mine.note(played.note, played.velocity);
+      if (played.velocity) run.current.sent = (run.current.sent ?? 0) + 1;
       if (here) speaker.sound(played.note, played.velocity);
     }
-    sendMessage(played);
-  }, [here, mine, sendMessage, speaker]);
+    sendMessage(played.type === 'note' && played.velocity ? { ...played, velocity: Math.max(1, Math.round(played.velocity * touch / 100)) } : played);
+  }, [here, mine, sendMessage, speaker, touch]);
   const midi = useMidiKeyboards(useCallback(data => play(fromMidi(data)), [play]));
+
+  const voiceThere = moved ?? student.voice ?? null;
+  const levels = useRef({}); levels.current = { hear, touch, voiceThere, speakerThere: student.speaker ?? null };
+  const changeVoiceThere = voice => { setMoved(voice); sendMessage({ type: 'set', voice }); };
+  useEffect(() => {
+    if (moved === null) return undefined;
+    const timer = setTimeout(() => setMoved(null), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [moved]);
 
   const withCamera = Boolean(video), withVoice = Boolean(audio);
   useEffect(() => {
@@ -181,21 +210,26 @@ export function PianoTutor({ pianos, calls, onDenied, onChanged }) {
       <Button tone="danger" variant="secondary" density="compact" onClick={() => finish('left')}><IconPhoneOff aria-hidden="true" size={18} /> End call</Button>
     </header>
     {problem && <p role="alert">{problem}</p>}
+    {live && student.speaker === false && <p role="alert">The piano’s speaker is not connected, so they cannot hear you.</p>}
+    {live && <StudentView {...seen} />}
     <figure>
-      <figcaption><strong>At the piano</strong>{live && !student.mic && <span>Their microphone is off</span>}</figcaption>
-      <Keys board={theirs} label="Keys played at the piano" />
+      <figcaption><Player player="student">At the piano</Player>{live && !student.mic && <span>Their microphone is off</span>}
+        <Level label="Their sound here" value={hear} onChange={setHear} /></figcaption>
+      <Keys player="student" board={theirs} label="Keys played at the piano" />
     </figure>
     <figure>
-      <figcaption><strong>You</strong><span>{keyboard}</span>
+      <figcaption><Player player="teacher">You</Player><span>{keyboard}</span>
+        <Level label="Your voice there" value={voiceThere ?? 100} disabled={!live || voiceThere === null} onChange={changeVoiceThere} />
+        <Level label="Your keys there" value={touch} disabled={!sounding} onChange={setTouch} />
         <Button variant="secondary" density="compact" aria-pressed={sounding} onClick={() => setSounding(now => !now)}>
           {sounding ? <IconVolume aria-hidden="true" size={18} /> : <IconVolumeOff aria-hidden="true" size={18} />} {sounding ? 'Sounds on their piano' : 'Only lights their keys'}</Button>
         <Button variant="secondary" density="compact" aria-pressed={here} onClick={() => { speaker.enable(); setHere(now => !now); }}>
           {here ? <IconVolume aria-hidden="true" size={18} /> : <IconVolumeOff aria-hidden="true" size={18} />} {here ? 'Sounds here' : 'No sound here'}</Button>
       </figcaption>
-      <Keys board={mine} label="Your keys" onNoteOn={(note, velocity) => play({ type: 'note', note, velocity })}
+      <Keys player="teacher" board={mine} label="Your keys" onNoteOn={(note, velocity) => play({ type: 'note', note, velocity })}
         onNoteOff={note => play({ type: 'note', note, velocity: 0 })} />
     </figure>
     {camera && <Face stream={camera} label="Your camera" mirrored />}
-    <Voice stream={line.remoteStream} />
+    <Voice stream={line.remoteStream} level={hear} onBlocked={() => logger.warn('piano-tutor.voice-blocked', { callId: session?.callId ?? null })} />
   </section>;
 }

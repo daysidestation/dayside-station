@@ -41,6 +41,7 @@ import { usePianoPlayback } from './PianoKiosk/usePianoPlayback.js';
 import { PianoChrome } from './PianoKiosk/PianoChrome.jsx';
 import { PianoFullscreenProvider, usePianoFullscreen } from './PianoKiosk/PianoFullscreenContext.jsx';
 import { PianoActivity } from './PianoActivity.jsx';
+import { useStudentView } from './studentView.js';
 import { usePianoSound } from './PianoKiosk/usePianoSound.js';
 import { ScreenRefresh } from "../../../../__capabilities/screen-host/browser/refresh.mjs";
 import { activitySignal } from './PianoKiosk/activitySignal.js';
@@ -317,6 +318,7 @@ function PianoShell() {
   const modeKey = Object.keys(MODE_LABELS).find((k) => location.pathname.includes(`/${k}`));
   const { deviceVoice } = usePianoSound();
   const modeLabel = modeKey ? MODE_LABELS[modeKey] : '';
+  useStudentView('screen', { title: onStage ? 'Stage' : modeLabel || 'Piano menu' });
   useRenderWatchdog();
   // Anywhere but the menu, something is open: a score, a course, a game thought over.
   const inUse = inLesson ? 'lesson-call' : onStage || stageHeld ? 'stage' : modeKey ? `piano:${modeKey}` : playing || videoActive ? 'playing'
