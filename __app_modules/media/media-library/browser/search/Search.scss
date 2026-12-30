@@ -373,7 +373,6 @@
   }
   .media-destination-control-lead { color: var(--media-muted); }
   .media-destination-control-name { font-weight: 600; }
-  &[data-asks] .media-destination-control-name { font-weight: 500; }
   .media-destination-control-caret { flex: 0 0 auto; color: var(--media-muted); }
 }
 

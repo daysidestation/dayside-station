@@ -1192,13 +1192,14 @@ by `shell/Dock.jsx`). A phone's header has the same control, without a border,
 "Plays on" in small words over the name; the full-screen search has it on a
 line under the filters. A name too long for its place is cut
 with an ellipsis and is whole in the control's accessible name. It names where
-a film's ▶ goes now: an aimed screen; this page itself, as **This browser** on
+every ▶ goes now: an aimed screen, or this page itself, as **This browser** on
 a web page and **This phone** in the phone app (`fleet/thisPage.js`, also used by
 the aim label, "Line up with this browser" and Move to…; the Mac app is a device of
 its own and goes by its device name) (chosen, or
-where a browser with nothing stored starts); with nothing chosen,
-the learned film screen, or **Choose where to play** (phone: **Choose**) when
-▶ would ask. A screen that has left the fleet is never shown: once the fleet
+where a browser with nothing stored starts). No device chosen is always this
+page (`cast/CastTargetProvider.jsx`), so a row's ▶, which names no device, goes
+where the header says or asks (`habits/playsWhereNamed.test.jsx`). What this
+browser learned about devices only orders the lists and marks the usual one. A screen that has left the fleet is never shown: once the fleet
 has answered without it the aim is let go (`search.destination-stale`), the
 control falls back to this page itself and a notice says so once ("Den TV is no
 longer among the devices. Things play on This browser now.", `cast/AimNotice.jsx`).

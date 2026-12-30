@@ -6,10 +6,10 @@ import React, { useRef } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
-import { CastTargetProvider, CastTargetContext, CAST_TARGET_KEY } from "../cast/CastTargetProvider.jsx";
+import { CastTargetProvider, CAST_TARGET_KEY } from "../cast/CastTargetProvider.jsx";
 import { useCastTarget } from "../cast/useCastTarget.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
-import { habitsStore, resetHabitsStoreForTests } from "../habits/mediaHabits.js";
+import { resetHabitsStoreForTests } from "../habits/mediaHabits.js";
 import mediaLog from "../logging/mediaLog.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { PickForContext, makePick } from "./pickFor.js";
@@ -149,33 +149,6 @@ describe('DestinationControl', () => {
     expect(list()).toBeNull();
   });
 
-  // Nothing chosen is no longer stored (an old record reads as this browser),
-  // but the state still exists in memory: it reads as what ▶ would do.
-  const unaimedTree = (props = {}, fleet = fleetValue()) => (
-    <MantineProvider>
-      <FleetContext.Provider value={fleet}>
-        <CastTargetContext.Provider value={{ targetIds: [], here: false, mode: 'transfer', setTargets: vi.fn() }}>
-          <DestinationControl {...props} />
-          <FilmPlayProbe />
-        </CastTargetContext.Provider>
-      </FleetContext.Provider>
-    </MantineProvider>
-  );
-
-  it('nothing chosen, nothing learned: it asks, and a film ▶ asks too', () => {
-    render(unaimedTree());
-    expect(control()).toHaveTextContent('Choose where to play');
-    expect(screen.getByTestId('film-source')).toHaveTextContent('ask');
-  });
-
-  it('nothing chosen, a learned film screen: it names it, and that is where a film ▶ goes', () => {
-    habitsStore().recordScreen('video', ['office-tv']);
-    render(unaimedTree());
-    expect(control()).toHaveTextContent('Plays on Office Screen');
-    expect(screen.getByTestId('film-source')).toHaveTextContent('learned');
-    expect(screen.getByTestId('film-label')).toHaveTextContent('Office Screen');
-  });
-
   it('a press does not take focus from the search field', () => {
     render(tree());
     const down = fireEvent.mouseDown(control());
@@ -237,17 +210,6 @@ describe('DestinationControl', () => {
     expect(control()).toHaveTextContent('Plays on Office Screen');
   });
 
-  it('nothing chosen, a learned film device still being read: it waits for the name and does not ask', () => {
-    habitsStore().recordScreen('video', ['office-tv']);
-    const { rerender } = render(unaimedTree({}, fleetValue({ devices: [], loading: true })));
-    expect(control()).toHaveAccessibleName(/^Reading which device/);
-    expect(control()).not.toHaveTextContent('Choose where to play');
-    rerender(unaimedTree({}, { ...fleetValue({ devices: [], loading: true }), unread: { list: true, names: false } }));
-    expect(control()).toHaveTextContent('Choose where to play');
-    rerender(unaimedTree());
-    expect(control()).toHaveTextContent('Plays on Office Screen');
-  });
-
   it('stacked (the phone header): the small words over the name; a long name stays whole for a screen reader', () => {
     const name = 'Upstairs hall tablet by the linen cupboard';
     aimAt(['hall']);
@@ -255,12 +217,6 @@ describe('DestinationControl', () => {
     expect(control()).toHaveAttribute('data-stacked');
     expect(control()).toHaveTextContent(`Plays on ${name}`);
     expect(control()).toHaveAccessibleName(`Plays on ${name}. Change where things play`);
-  });
-
-  it('stacked: the ask keeps the small words, so the row reads the same', () => {
-    render(unaimedTree({ stacked: true }));
-    expect(control()).toHaveTextContent('Plays on Choose');
-    expect(control()).toHaveAccessibleName('Choose where to play. Choose where things play');
   });
 
   it('names the phone app "This phone", in the control and in the list', () => {
@@ -305,7 +261,7 @@ describe('describeDestination (pure)', () => {
   });
 
   it('a settled fleet without the aimed screen reads as stale', () => {
-    expect(describeDestination({ targetIds: ['gone'], devices: [office], settled: true, usual: { source: 'here' } }))
+    expect(describeDestination({ targetIds: ['gone'], devices: [office], settled: true }))
       .toMatchObject({ source: 'here', stale: true });
   });
 });
