@@ -4,6 +4,7 @@ import { EmulatorCheckpointService, savesHere } from '../application/EmulatorChe
 import path from 'node:path';
 import { loadEmulatorConfig } from "../application/loadEmulatorConfig.mjs";
 import { FilesystemEmulatorConfigRepository } from "../adapters/FilesystemEmulatorConfigRepository.mjs";
+import { createDisplayNames } from "../application/displayNames.mjs";
 import { ListStartablePlayers } from "../application/ListStartablePlayers.mjs";
 import { EmulatorResourceService } from "../application/EmulatorResourceService.mjs";
 import { FilesystemEmulatorAssetRepository } from "../adapters/FilesystemEmulatorAssetRepository.mjs";
@@ -90,9 +91,10 @@ export function createEmulatorRuntime({configService,rootLogger,eventBus,haGatew
     const loadConfig = () => loadEmulatorConfig({ emulationDir, configRepository, logger: emuLogger });
     const assetRepository = new FilesystemEmulatorAssetRepository({ emulationDir, engineDir, loadCatalog: loadConfig });
     const saveRepository = new FilesystemEmulatorSaveRepository({ emulationDir });
+    const names = createDisplayNames({ personName, deviceName, logger: emuLogger });
     const checkpointService = new EmulatorCheckpointService({
       checkpointRepository: new FilesystemEmulatorCheckpointRepository({ emulationDir, logger: emuLogger }),
-      assetRepository, saveRepository, loadConfig, makeId: randomUUID,
+      assetRepository, saveRepository, loadConfig, makeId: randomUUID, names,
     });
     const emulatorResources = new EmulatorResourceService({
       assetRepository,
@@ -168,7 +170,8 @@ export function createEmulatorRuntime({configService,rootLogger,eventBus,haGatew
       emulatorResources,
       emulatorLibrary,
       checkpointService,
-      startablePlayers: new ListStartablePlayers({ loadConfig, checkpoints: checkpointService, startableBy, personName, deviceName, logger: emuLogger }),
+      personName: names.person,
+      startablePlayers: new ListStartablePlayers({ loadConfig, checkpoints: checkpointService, startableBy, names, logger: emuLogger }),
       // Broadcasts the bt.pair.request bus topic the garage fitness bridge
       // listens for (puts the box into controller-pairing mode without SSH).
       // eventBus is already constructed (above) and in scope here.

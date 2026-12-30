@@ -37,19 +37,37 @@ verification and recovery all use it.
 
 ## Launching
 
-A battery game whose current save has both artifacts **from one console
-capture** (`kind: 'save'`) opens a launch card:
+The start card stands before the game when there is something to choose or to
+know. `launchCardCopy()` (`browser/ui/launchCardCopy.js`) is the single source of
+its words, and answers null when there is no card to show; `LaunchCard.jsx`
+draws it, on every host. It is headed "<Name>'s game", with the game's title and
+cover, the person's picture when there is one, and when and where the game was
+last played.
 
-- **Continue your save** (default, focused): boots the ROM with the in-game
-  save; the game's title screen Continue loads it.
-- **Back to where you stopped · {time}**: restores the snapshot.
+| Choice | Offered when | What it does |
+|---|---|---|
+| **Continue the saved game** (first, focused) | the save has an in-game save | boots the ROM with it; the game's title screen Continue loads it. Anything after that save is left behind |
+| **Back to the exact moment** | the snapshot is from the same console capture (`kind: 'save'`) and is not the same bytes | restores the snapshot. Nothing is lost |
+| **Continue where you stopped** | the snapshot is all there is | the same |
+| **Back to the save from <time>, before <Name> started this game** | the server answers a `restorePoint` (see [The way back](#who-played-and-the-way-back)) | an ordinary recover of that save; the later ones stay in the history |
+
+A game somebody else sent here adds "Started by <Name>. What you play is saved in
+<Player>'s game." A game that cannot be saved on a screen says that before it
+starts, once, with **Play** as its choice. With one way on and nothing else to
+say there is no card.
+
+The time beside the in-game save is when the person saved in the game, not when
+the console captured it. The server works it out (`inGameSaveTime`, kept on the
+record as `batteryAt`): the capture that first holds other save bytes, once those
+bytes were seen to stay the same. A game that writes to its save memory all the
+time never shows such a time, and the card then gives none.
 
 While the card is up, Back does nothing and the power switch and game menu
 stay closed: nothing has booted yet.
 
-No card when only one exists, after a reset, on a recovery hand-off, or on a
+No card after a reset, for a new game, on a recovery hand-off, or on a
 Restart. A migrated (`baseline`), `import`ed or `recover`ed pair is never
-offered as "where you stopped": its snapshot may be older than its in-game
+offered as "the exact moment": its snapshot may be older than its in-game
 save. `resumeChoices()` decides this.
 
 ## Who may save

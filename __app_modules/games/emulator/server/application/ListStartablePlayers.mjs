@@ -10,23 +10,21 @@ const lower = (id) => String(id).toLowerCase();
  * @typedef {{ id: string, name: string, avatar: object }} Person  `avatar` is a resource reference
  */
 export class ListStartablePlayers {
-  #loadConfig; #checkpoints; #startableBy; #personName; #deviceName; #logger;
+  #loadConfig; #checkpoints; #startableBy; #names; #logger;
   /**
    * @param {object} deps
    * @param {() => object} deps.loadConfig
    * @param {{ savedGame: Function }} deps.checkpoints              EmulatorCheckpointService
    * @param {(senderId: string) => string[]|null} deps.startableBy  member ids, the sender's included; empty for
    *   someone who is no member, null when the members cannot be read
-   * @param {(memberId: string) => string} deps.personName
-   * @param {(deviceId: string) => Promise<string|null>} deps.deviceName  the name somebody gave it, or null
+   * @param {ReturnType<typeof import('./displayNames.mjs').createDisplayNames>} deps.names
    * @param {object} [deps.logger]
    */
-  constructor({ loadConfig, checkpoints, startableBy, personName, deviceName, logger = null }) {
+  constructor({ loadConfig, checkpoints, startableBy, names, logger = null }) {
     this.#loadConfig = loadConfig;
     this.#checkpoints = checkpoints;
     this.#startableBy = startableBy;
-    this.#personName = personName;
-    this.#deviceName = deviceName;
+    this.#names = names;
     this.#logger = logger;
   }
 
@@ -56,7 +54,7 @@ export class ListStartablePlayers {
       mayStartNewFor: ids.map((id) => this.#person(id)) };
   }
 
-  #person(id) { return { id, name: this.#personName(id), avatar: userAvatarRef(id) }; }
+  #person(id) { return { id, name: this.#names.person(id), avatar: userAvatarRef(id) }; }
 
   /** One person's saved game, or null without one. A save that cannot be read keeps its row, with `has: null`. */
   async #row({ senderId, id, game: { system, id: gameId, saveMode } }) {
@@ -66,16 +64,6 @@ export class ListStartablePlayers {
       this.#logger?.warn?.('emulator.players.save_unreadable', { system, gameId, code: error.code ?? error.name });
       return row;
     }
-    return saved && { ...row, lastPlayedAt: saved.at, lastDevice: await this.#device(saved.deviceId), has: saved.has };
-  }
-
-  async #device(id) {
-    if (!id) return null;
-    let name = null;
-    try { name = await this.#deviceName(id); } catch (error) {
-      this.#logger?.warn?.('emulator.players.device_name_unavailable', { error: error.message });
-    }
-    if (!name && id.startsWith('browser:')) name = 'A browser';
-    return name ? { id, name } : null;
+    return saved && { ...row, lastPlayedAt: saved.at, lastDevice: await this.#names.device(saved.deviceId), has: saved.has };
   }
 }

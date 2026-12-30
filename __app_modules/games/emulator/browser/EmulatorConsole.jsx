@@ -32,6 +32,8 @@ import { useAssetGain, useAudioChannel, MixerHold } from "../../../../__capabili
 import { createHotspotController } from "./core/hotspotController.js";
 import { computeScreenBox } from "./screenBoxGeometry.js";
 import { resolveOverlayValue, formatOverlayValue } from "./core/resolveOverlayValue.js";
+import { LaunchCard } from "./ui/LaunchCard.jsx";
+import { launchCardCopy } from "./ui/launchCardCopy.js";
 import { HotspotLayer } from "./ui/HotspotLayer.jsx";
 import { OverlayLayer } from "./ui/OverlayLayer.jsx";
 import { useArcadeInput } from "./ui/useArcadeInput.js";
@@ -152,6 +154,10 @@ export function EmulatorConsole({
   autosaveSeconds = 15,
   // Now-playing person ({ name, avatarSrc }) for the player overlay.
   nowPlaying = null,
+  // Who sent this game here for them, as { name }, when that is somebody else. The start card says so.
+  startedBy = null,
+  // Nothing played here is kept: the start card says so before the game opens.
+  cannotSaveHere = false,
   // Host-owned top section of the game menu (the bezel ⋯ button) — e.g. the
   // Fitness widget's whose-save-is-this panel. A node, or a function
   // ({ closeMenu }) => node so the host can close the sheet before it raises
@@ -258,10 +264,14 @@ export function EmulatorConsole({
   // non-destructive Restart; erasing its save is a second, explicit step.
   const [resetOpen, setResetOpen] = useState(false);
   const [eraseConfirm, setEraseConfirm] = useState(false);
-  // Launch card: when a save holds both the in-game save and where the player
-  // stopped, the boot waits for them to choose. Never a forced autoload.
+  // Start card (launchCardCopy): when there is something to choose or to know,
+  // the boot waits for the player. Never a forced autoload.
   const [launchChoice, setLaunchChoice] = useState(null);
   const launchPickRef = useRef(null);
+  const cardFactsRef = useRef(null);
+  cardFactsRef.current = { title: game?.title || 'Game', playerName: nowPlaying?.name ?? null,
+    startedByName: startedBy?.name ?? null, isSamePerson: !startedBy };
+  const toldCannotSaveRef = useRef(false);
   // The power switch waits while the launch card is up: nothing has booted yet.
   openResetRef.current = () => { if (!launchChoice) setResetOpen(true); };
   // A double tap on "Erase saved game" must not land on the confirm that
@@ -1072,9 +1082,29 @@ export function EmulatorConsole({
     });
     setHotspotState(controllerRef.current.getState());
 
+    /** The player's pick, or null when this boot ended first. */
+    const askOnCard = async (copy) => {
+      const picked = await new Promise(resolve => { launchPickRef.current = resolve; setLaunchChoice(copy); });
+      if (cancelled || !picked) return null;
+      launchPickRef.current = null; setLaunchChoice(null);
+      logger.info('emulator.console.resume-choice', { game: game?.id, user: bootPersistence?.userId || null, choice: picked });
+      return picked;
+    };
+    /** The progress to open for a pick on the card. */
+    const pointFor = async (picked, point) => {
+      if (picked === 'continue') return point;
+      if (picked !== 'before') return checkpoint.chooseResume(picked);
+      const copies = await checkpoint.inspectRecovery();
+      return copies.status === 'ok' ? checkpoint.selectRecovery({ type: 'server', revision: point.restorePoint.revision }) : copies;
+    };
+
     // Kick off boot/start asynchronously; never block render.
     Promise.resolve()
       .then(async () => {
+        if (cannotSaveHere && !toldCannotSaveRef.current) {
+          if (!await askOnCard(launchCardCopy({ ...cardFactsRef.current, savesHere: false }))) return false;
+          toldCannotSaveRef.current = true;
+        }
         if (checkpoint) {
           let point = handoff?.point;
           if (!point) {
@@ -1103,17 +1133,14 @@ export function EmulatorConsole({
             }
             return false;
           }
-          if (!handoff && !skipCard && point.choices?.length > 1) {
-            const picked = await new Promise(resolve => { launchPickRef.current = resolve; setLaunchChoice({ choices: point.choices }); });
-            launchPickRef.current = null;
-            if (cancelled || !picked) return false;
-            setLaunchChoice(null);
-            logger.info('emulator.console.resume-choice', { game: game?.id, user: bootPersistence.userId || null, choice: picked });
-            if (picked !== 'continue') {
-              const chosen = checkpoint.chooseResume(picked);
-              if (chosen.status !== 'ready') { setProgress({ phase: 'error', canPlay: false, error: chosen }); return false; }
-              point = chosen;
-            }
+          const card = handoff || skipCard ? null : launchCardCopy({ ...cardFactsRef.current, choices: point.choices,
+            lastPlayedAt: point.lastPlayedAt, lastDeviceName: point.lastDevice?.name ?? null, restorePoint: point.restorePoint });
+          if (card) {
+            const picked = await askOnCard(card);
+            if (!picked) return false;
+            point = await pointFor(picked, point);
+            if (cancelled) return false;
+            if (point.status !== 'ready') { setProgress({ phase: 'error', canPlay: false, error: point }); return false; }
           }
           sessionEngineConfig.checkpointProvenance = point.provenance;
           sessionEngineConfig.afterBoot = async () => {
@@ -1521,18 +1548,10 @@ export function EmulatorConsole({
         </div>
       )}
       {launchChoice && (
-        <div className="emulator-progress-overlay" role="dialog" aria-modal="true" aria-label="Choose your saved game">
-          <div className="emulator-progress-card" ref={launchDialogRef}>
-            {launchChoice.choices.map(choice => (
-              <button type="button" key={choice.id} {...(choice.id === 'continue' ? { 'data-autofocus': true } : {})}
-                onClick={() => launchPickRef.current?.(choice.id)}>
-                {choice.id === 'continue' ? 'Continue your save'
-                  : `Back to where you stopped${choice.at ? ` · ${new Date(choice.at).toLocaleString()}` : ''}`}
-              </button>
-            ))}
-            {typeof onExit === 'function' && <button type="button" onClick={requestExit}>Exit game</button>}
-          </div>
-        </div>
+        <LaunchCard copy={launchChoice} title={game?.title || 'Game'} sheetRef={launchDialogRef}
+          coverSrc={game?.coverUrl ? resolveMediaUrl(game.coverUrl) : null}
+          personSrc={cannotSaveHere ? null : nowPlaying?.avatarSrc ?? null}
+          onPick={id => launchPickRef.current?.(id)} onExit={typeof onExit === 'function' ? requestExit : null} />
       )}
       {checkpointKey && progress?.canPlay && progress.behindSince != null && (
         <div className="emulator-save-behind" role="status" aria-label="Saving will catch up">Saving…</div>

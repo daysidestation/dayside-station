@@ -775,7 +775,7 @@ describe('createEmulatorRouter', () => {
       const { app } = makeApp({ caller: null, romTickets: tickets() });
       const res = await request(app).get('/api/v1/emulator/library');
       expect(res.status).toBe(200);
-      expect(res.body.viewer).toEqual({ userId: null, screen: null, admitted: false, sent: null });
+      expect(res.body.viewer).toEqual({ userId: null, screen: null, admitted: false, sent: null, names: {} });
       expect(res.body.games[0].romUrl).toBe('/api/v1/emulator/rom/gb/example-quest');
     });
 
@@ -783,7 +783,7 @@ describe('createEmulatorRouter', () => {
       const romTickets = tickets();
       const { app } = makeApp({ romTickets });
       const lib = await request(app).get('/api/v1/emulator/library');
-      expect(lib.body.viewer).toEqual({ userId: null, screen: 'garage-tv', admitted: true, sent: null });
+      expect(lib.body.viewer).toEqual({ userId: null, screen: 'garage-tv', admitted: true, sent: null, names: {} });
       const romUrl = lib.body.games[0].romUrl;
       expect(romUrl).toMatch(/^\/api\/v1\/emulator\/rom\/gb\/example-quest\?t=\d+\.[A-Za-z0-9_-]{43}$/);
       // EmulatorJS's own fetch: no header, no cookie.

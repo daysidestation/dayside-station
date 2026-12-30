@@ -228,7 +228,7 @@ describe('GamePlayer calls through the host', () => {
     await waitFor(() => expect(host.identity.verify).toHaveBeenCalledWith('Save my game'));
     await waitFor(() => expect(screen.getByTestId('console').dataset.user).toBe('user_5'));
     expect(screen.getByTestId('console').dataset.persist).toBe('1');
-    expect(host.identity.resolvePerson).toHaveBeenCalledWith('user_5');
+    expect(host.identity.resolvePerson).toHaveBeenCalledWith('user_5', { viewer: null });
   });
 
   it('cancelling the host prompt asks the host to cancel', async () => {
@@ -297,6 +297,18 @@ describe('GamePlayer for a game that was sent', () => {
     expect(consoleProps.last.escapeOpensMenu).toBe(true);
   });
 
+  it('tells the console whose game it is and who sent it, by name, and nothing about a sender who is the player', async () => {
+    const names = { sent: ({ viewer: seen }) => seen.sent };
+    viewer.names = { 'child-a': 'Child A', 'adult-a': 'Adult A' };
+    await open(names);
+    expect(consoleProps.last.nowPlaying.name).toBe('Child A');
+    expect(consoleProps.last.startedBy.name).toBe('Adult A');
+    expect(screen.getByTestId('menu').textContent).toContain('Child A');
+    cleanup();
+    await open({ sent: () => ({ ...viewer.sent, startedBy: 'Child-A' }) });
+    expect(consoleProps.last.startedBy).toBeNull();
+  });
+
   it('starts a new game when the send says so, and only for the player it was sent for', async () => {
     const sentNew = (player) => ({ sent: () => ({ sendId: 'send-1', player, start: 'new' }) });
     await open(sentNew('child-a'));
@@ -324,6 +336,7 @@ describe('GamePlayer for a game that was sent', () => {
     const c = await open({ unsavableAsNobody: true }, { savesHere: false, saveOwner: 'child-b' });
     expect(c.dataset.user).toBe('');
     expect(c.dataset.persist).toBe('0');
+    expect(consoleProps.last.cannotSaveHere).toBe(true);
     expect(screen.queryByTestId('menu')).toBeNull();
   });
 

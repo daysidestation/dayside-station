@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createDisplayNames } from './displayNames.mjs';
 import { EmulatorCheckpointService, savesHere } from './EmulatorCheckpointService.mjs';
 import { FilesystemEmulatorCheckpointRepository } from '../adapters/FilesystemEmulatorCheckpointRepository.mjs';
 import { FilesystemEmulatorAssetRepository } from '../adapters/FilesystemEmulatorAssetRepository.mjs';
@@ -18,7 +19,8 @@ beforeEach(() => {
   saves = new FilesystemEmulatorSaveRepository({ emulationDir: root });
   config = { systems: { gb: { core: 'gb' } }, games: [{ id: key.gameId, system: 'gb', saveMode: 'battery', saveOwner: 'user_5' }] };
   assets = { getRomResource: () => resource(Buffer.from('rom-one')), getResourceDigest: FilesystemEmulatorAssetRepository.prototype.getResourceDigest, getEngineResource: () => resource(Buffer.from('core-one')) };
-  service = new EmulatorCheckpointService({ checkpointRepository: repository, saveRepository: saves, assetRepository: assets, loadConfig: () => config, makeId: randomUUID });
+  service = new EmulatorCheckpointService({ checkpointRepository: repository, saveRepository: saves, assetRepository: assets, loadConfig: () => config, makeId: randomUUID,
+    names: createDisplayNames({ personName: id => ({ 'adult-a': 'Adult A' }[id] ?? id), deviceName: async id => ({ 'office-tv': 'Office TV' }[id] ?? null) }) });
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 const input = (description, extra = {}) => ({
@@ -44,6 +46,21 @@ describe('checkpoint application policy', () => {
     const next = await service.commit(key, input(baseline));
     expect(next.snapshot.toString()).toBe('new-state');
     expect(await repository.history(key)).toHaveLength(2);
+  });
+  it('says when and where the game was last played', async () => {
+    const empty = await service.read(key);
+    expect(empty).toMatchObject({ lastPlayedAt: null, lastDevice: null });
+    const own = await service.commit(key, input(empty, { playedBy: { actor: 'user_5', deviceId: 'office-tv' } }));
+    expect(await service.read(key)).toMatchObject({ lastPlayedAt: own.createdAt, lastDevice: { id: 'office-tv', name: 'Office TV' } });
+    await service.reset(key, input({ ...empty, head: own }, { captureId: 'again', sequence: 2 }));
+    expect(await service.read(key)).toMatchObject({ lastPlayedAt: null, lastDevice: null });
+  });
+  it('says of a migrated save when its files were written, not when somebody first looked', async () => {
+    const artifact = text => ({ async *chunks() { yield Buffer.from(text); } });
+    await saves.storeSaveArtifact(key, artifact('legacy-battery'));
+    const written = new Date('2020-01-02T03:04:05.000Z');
+    fs.utimesSync(path.join(root, 'gb/saves/user_5/example-quest.srm'), written, written);
+    expect(await service.read(key)).toMatchObject({ lastPlayedAt: written.toISOString(), lastDevice: null });
   });
   it('refuses another player and a mismatched system even if the game ID exists', async () => {
     await expect(service.read({ ...key, user: 'user_4' })).rejects.toMatchObject({ code: 'ESAVEOWNER' });
@@ -110,7 +127,7 @@ describe('checkpoint application policy', () => {
     const own = await service.commit(key, input(empty, as('user_5', 'own')));
     const visit = await service.commit(key, input({ ...empty, head: own }, { captureId: 'visit', snapshot: Buffer.from('visit-state'), ...as('adult-a', 'visit') }));
     const { restorePoint } = await service.read(key);
-    expect(restorePoint).toEqual({ revision: own.revision, actor: 'adult-a', at: own.createdAt });
+    expect(restorePoint).toEqual({ revision: own.revision, actor: 'adult-a', actorName: 'Adult A', at: own.createdAt });
     const ownRecord = path.join(root, '_checkpoints/gb/user_5/example-quest/revisions', `${own.revision}.json`);
     const kept = fs.readFileSync(ownRecord);
     fs.writeFileSync(ownRecord, 'damaged');

@@ -91,7 +91,7 @@ rewritten. What reads an id:
 
 ### A game that is open but not played yet
 
-A game opens on a start card ("Continue your save", "Start over"), on the question which recovery copy to use,
+A game opens on a start card ("Continue the saved game"), on the question which recovery copy to use,
 or on its first picture. From then on
 every report from the page carries `opened: true`. The first report goes out while the game is still loading
 and says `opened: false`; an older page leaves the field out, which means the same.

@@ -39,15 +39,15 @@ A web game page has three layers:
 | `identity.current({ viewer, game })` | `viewer.userId`: the signed-in person the server named, else `null` (anonymous) | `null`: Fitness plays anonymous until someone scans |
 | `identity.canVerify()` | `false` | `isKioskEnv()`: the fingerprint reader is on the garage kiosk |
 | `identity.verify(label)`, `cancel()` | never matches, no-op | `useIdentity` `registerIdentify`, `clearUnlock` |
-| `identity.resolvePerson(id)` | name = id, photo by id | the fitness roster's display name |
+| `identity.resolvePerson(id, { viewer })` | the name in the library's `viewer.names`, else the id; photo by id | the fitness roster's display name |
 | `admission.admit(game)` | none: no gate, logged as `admin-gate-skipped` `host-grants-none` | `registerAdmin('emulator')` |
 | `createGate(game, { userId, subscribeBudget })` | `serverMeteredGate` on this device's arcade budget (open until a budget arrives; open with no meter) | `buildFitnessGameGate` (coin economy when `config.economy.enabled`) |
 | `useBluetooth`, `btInventory` | none | Bluetooth screen context, `fitnessContext.btInventory` |
 | `overlayData` | none | none |
 | `followsScreenVolume` | `false` | `false`; `true` in the game app |
 | `startLevel` | 70 | 0: with no level saved the garage starts mute |
-| `unsavableAsNobody` | `false`: a game kept for one person opens for them alone | `false`; `true` in the game app, where a game that cannot be saved is anyone's |
-| `sent()` | null | null; the game app gives the send it plays under (`sendId`, `start`) |
+| `unsavableAsNobody` | `false`: a game kept for one person opens for them alone | `false`; `true` in the game app, where a game that cannot be saved is anyone's, and its start card says that nothing is kept |
+| `sent()` | null | null; the game app gives the send it plays under (`sendId`, `start`, and `startedBy` for the start card) |
 | `leaveWhenKept` | `false`: exit waits for the server | `false`; `true` in the game app |
 | `escapeOpensMenu` | `false`: Escape goes to the page | `false`; `true` in the game app |
 | `createEffects` | none: no household effects | `createEffectClient` (garage lights), only with a device binding |
@@ -69,7 +69,7 @@ effect requests carry the host's `requestDevice`.
 for itself (library, save list, saves, checkpoints, effects) carries the
 host's `requestDevice` as `X-Dayside-Device` plus the sign-in
 (`player/emulatorFetch.js`, `DaysideAPI(..., { headers })`). The library
-answers with `viewer: { userId, screen, admitted }` (EmulatorAccessPolicy, see
+answers with `viewer: { userId, screen, admitted, sent, names }` (EmulatorAccessPolicy, see
 [Who may save](emulator-progress.md#who-may-save)). A page with
 `admitted: false` gets ROM paths that will not load, so GamePlayer refuses the
 launch (`<ns>.launch-refused`, "Sign in to play") instead of booting a console

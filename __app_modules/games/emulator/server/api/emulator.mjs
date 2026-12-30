@@ -80,6 +80,7 @@ function sendBinary(res, resource, { range, cache = true } = {}) {
  * @param {object} deps.emulatorResources  Endpoint-shaped application operations.
  * @param {object} deps.emulatorLibrary    Semantic public-library service.
  * @param {object} [deps.startablePlayers] ListStartablePlayers: whose saved games a signed-in person may start.
+ * @param {(memberId: string) => string|null} [deps.personName] The name people see for a member.
  * @param {function} [deps.publishBtPair]  ({ requestId, durationMs }) => void — broadcasts the bt.pair.request bus topic the garage bridge listens for. Default: warn no-op.
  * @param {function} [deps.makeRequestId]  () => string — injectable for deterministic tests. Default: incrementing counter.
  * @param {object} deps.access  EmulatorAccessPolicy: who may fetch ROMs, run effects and touch saves.
@@ -92,6 +93,7 @@ export function createEmulatorRouter({
   emulatorLibrary,
   checkpointService,
   startablePlayers = null,
+  personName = (id) => id,
   effectService = null,
   publishBtPair = () => { logger.warn('emulator.bt_pair.no_publisher', {}); },
   makeRequestId = (() => { let n = 0; return () => `btpair-${++n}`; })(),
@@ -253,7 +255,10 @@ export function createEmulatorRouter({
       const consoles = (library.consoles || []).map((c) => (
         c.logo ? { ...c, logoUrl: `/api/v1/emulator/logo/${c.logo}` } : c
       ));
-      res.json({ ...library, consoles, games, viewer });
+      // Whom the page may have to name: the person in front of it, whose game was sent here, and who sent it.
+      const people = [viewer.userId, viewer.sent?.player, viewer.sent?.startedBy].filter(Boolean);
+      const names = Object.fromEntries(people.map((id) => [id, personName(id)]));
+      res.json({ ...library, consoles, games, viewer: { ...viewer, names } });
     } catch (err) {
       if (/unsafe path segment/.test(err.message)) return res.status(400).json({ error: 'bad request' });
       logger.error('emulator.library.error', { error: err.message });

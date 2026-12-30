@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createEmulatorCheckpointHarness } from '../../../_lib/emulatorCheckpointHarness.mjs';
+import { createDisplayNames } from '../../../../__app_modules/games/emulator/server/application/displayNames.mjs';
 import { createSentGames } from '../../../../__app_modules/games/emulator/server/application/sentGames.mjs';
 import { buildCommandEnvelope } from '../../../../shared/contracts/media/envelopes.mjs';
 import { SCREEN_COMMAND_TOPIC } from '../../../../shared/contracts/media/topics.mjs';
@@ -11,7 +12,9 @@ const COVER = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600">
 
 /** What the stand-in core counts: how many steps the player has taken. */
 export const stepsIn = (bytes) => JSON.parse(Buffer.from(bytes).toString()).steps;
-const stepsOf = (steps) => Buffer.from(JSON.stringify({ steps }));
+const inGame = (steps) => Buffer.from(JSON.stringify({ steps }));
+const exact = (steps) => Buffer.from(JSON.stringify({ steps, moment: true }));
+const PEOPLE = { 'child-a': 'Child A', 'adult-a': 'Adult A' }, SCREENS = { 'office-tv': 'Office TV', 'den-tv': 'Den TV' };
 
 /**
  * Stands in for EmulatorJS and a protected core, with the parts the console reaches into. It draws a field and
@@ -25,7 +28,7 @@ const standInCore = () => {
   canvas.style.cssText = 'width:100%;height:100%;display:block';
   document.querySelector(w.EJS_player).append(canvas);
   const pen = canvas.getContext('2d');
-  const bytes = () => new TextEncoder().encode(JSON.stringify({ steps }));
+  const bytes = (extra) => new TextEncoder().encode(JSON.stringify({ steps, ...extra }));
   const load = (path) => { steps = JSON.parse(new TextDecoder().decode(files.get(path))).steps; };
   const manager = {
     FS: { filesystems: { MEMFS, IDBFS }, lookupPath: () => ({ node: { mount: { mountpoint: '/', type: MEMFS } } }),
@@ -33,7 +36,7 @@ const standInCore = () => {
     Module: { HEAPU8: new Uint8Array(64), _dayside_checkpoint_contract_version: () => 1, _dayside_enable_checkpoint_protection_v1: () => 1,
       _dayside_restore_last_request_v1: () => lastRequest, cwrap: () => (path, request) => { load(path); lastRequest = request; return 1; } },
     getSaveFilePath: () => `/data/saves/stand-in/${w.EJS_gameUrl.name.replace(/\.rom$/, '')}.srm`,
-    clearEJSResetTimer() {}, getState: bytes, getSaveFile: bytes, restart() { steps = 0; }, simulateInput() {},
+    clearEJSResetTimer() {}, getState: () => bytes({ moment: true }), getSaveFile: () => bytes(), restart() { steps = 0; }, simulateInput() {},
     functions: { getFrameNum: () => frame, simulateInput() {}, setCheat() {}, resetCheat() {} },
   };
   const game = {
@@ -62,16 +65,18 @@ const standInCore = () => {
 };
 
 /** A screen (`office-tv`) with a game sent to it, played against the real save server code. */
-export async function screenGame(page, { sent = {}, game = {}, settings = { autosaveSeconds: 600 } } = {}) {
+export async function screenGame(page, { sent = {}, game = {}, settings = { autosaveSeconds: 600 }, people = PEOPLE } = {}) {
   const sentGames = createSentGames();
   const send = (rest = {}) => sentGames.record({ sendId: randomUUID(), screenId: 'office-tv', system: 'gb', gameId: GAME.id, catalogId: CATALOG_ID,
     player: 'child-a', startedBy: 'adult-a', start: 'resume', ...rest });
   if (sent) send(sent);
   const library = { systems: { gb: { core: 'gb', label: 'Game Boy' } }, consoles: [{ system: 'gb', label: 'Game Boy' }], settings,
     input: { keyboard: {}, controllers: [] }, games: [{ ...GAME, id: 'other-game', title: 'Other Game', catalogId: 'gb/other-game-usa' }, { ...GAME, ...game }] };
-  const server = createEmulatorCheckpointHarness({ gameId: GAME.id, user: 'child-a', caller: { screen: { id: 'office-tv' } }, sentGames, library });
-  /** Requests a test holds back or cuts, by a word in "METHOD /path". */
+  const server = createEmulatorCheckpointHarness({ gameId: GAME.id, user: 'child-a', caller: { screen: { id: 'office-tv' } }, sentGames, library, saveMode: game.saveMode === 'state' ? 'state' : 'battery',
+    names: createDisplayNames({ personName: (id) => people[id] ?? id, deviceName: async (id) => SCREENS[id] ?? null }), now: () => savedAt ?? new Date() });
+  /** Requests a test holds back, cuts, or answers with a status, by a word in "METHOD /path". */
   const gates = new Map();
+  let savedAt = null;
   const saves = [];
   await page.addInitScript(() => {
     window.__DAYSIDE_DEVICE_ID = 'office-tv';
@@ -85,7 +90,9 @@ export async function screenGame(page, { sent = {}, game = {}, settings = { auto
   await page.route('**/api/**', async (route) => {
     const request = route.request(), url = new URL(request.url()), path = url.pathname;
     for (const [word, gate] of gates) if (`${request.method()} ${path}`.includes(word)) {
-      if (await gate() === 'cut') return route.abort('connectionfailed');
+      const verdict = await gate();
+      if (Number.isInteger(verdict)) return route.fulfill({ status: verdict, body: '' });
+      if (verdict === 'cut') return route.abort('connectionfailed');
     }
     if (path.includes('/emulator/engine/loader.js')) return route.fulfill({ contentType: 'text/javascript', body: `(${standInCore})();` });
     if (path.includes('/emulator/engine/')) return route.fulfill({ contentType: 'application/octet-stream', body: 'core' });
@@ -107,11 +114,12 @@ export async function screenGame(page, { sent = {}, game = {}, settings = { auto
       const envelope = JSON.stringify({ topic: SCREEN_COMMAND_TOPIC('office-tv'), ...buildCommandEnvelope({ targetDevice: 'office-tv', command, params, commandId: randomUUID() }) });
       for (const socket of sockets) socket.send(envelope);
     },
-    /** A save from before: the in-game save at `battery` steps, and where the player stopped at `moment`. */
-    async saved({ battery, moment }) {
+    /** A save from before, made `at` a time: the in-game save at `battery` steps, and where the player stopped at `moment`. */
+    async saved({ battery, moment, at = new Date(), by = 'child-a' }) {
+      savedAt = at;
       const { head, provenance } = await server.service.read(server.key);
       return server.service.commit(server.key, { expectedRevision: head?.revision ?? null, captureId: randomUUID(), sessionId: randomUUID(), sequence: 1,
-        provenance, snapshot: stepsOf(moment), battery: stepsOf(battery), playedBy: { actor: 'child-a', deviceId: 'den-tv' } });
+        provenance, snapshot: exact(moment), battery: battery === null ? null : inGame(battery), playedBy: { actor: by, deviceId: 'den-tv' } }).finally(() => { savedAt = null; });
     },
     /** One press on the pad, long enough for a poll to see it. The page lets go by itself: the press may close it. */
     async pad(button) {

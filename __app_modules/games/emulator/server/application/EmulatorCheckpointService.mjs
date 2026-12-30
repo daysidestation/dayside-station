@@ -1,5 +1,6 @@
 import { isAtRestorePoint } from '../domain/restorePoint.mjs';
 import { whatToContinue } from '../domain/savedGame.mjs';
+import { createDisplayNames } from './displayNames.mjs';
 
 const CORE_NAMES = Object.freeze({ gb: 'gambatte', gba: 'mgba', segaMD: 'genesis_plus_gx', segaGG: 'genesis_plus_gx' });
 /**
@@ -40,8 +41,10 @@ function originOf(playedBy, { core }) {
 
 /** Identity, compatible asset provenance, migration and explicit progress operations. */
 export class EmulatorCheckpointService {
-  #checkpoints; #saves; #assets; #loadConfig; #makeId;
-  constructor({ checkpointRepository, saveRepository, assetRepository, loadConfig, makeId }) {
+  #checkpoints; #saves; #assets; #loadConfig; #makeId; #names;
+  /** `names` is `createDisplayNames`; without it people keep their id and devices have no name. */
+  constructor({ checkpointRepository, saveRepository, assetRepository, loadConfig, makeId,
+    names = createDisplayNames({ personName: id => id, deviceName: async () => null }) }) {
     if (!checkpointRepository || !saveRepository || !assetRepository || typeof loadConfig !== 'function' || typeof makeId !== 'function') {
       throw new Error('EmulatorCheckpointService requires checkpoint, save, asset and configuration ports');
     }
@@ -50,6 +53,7 @@ export class EmulatorCheckpointService {
     this.#assets = assetRepository;
     this.#loadConfig = loadConfig;
     this.#makeId = makeId;
+    this.#names = names;
   }
   async #context(key, variant = 'wasm') {
     if (!['wasm', 'legacy-wasm'].includes(variant)) throw error('ECHECKPOINTINVALID', 'Unknown core variant');
@@ -103,9 +107,16 @@ export class EmulatorCheckpointService {
     }
     return { ...context, head, compatible: !head || sameProvenance(head.provenance, context.provenance) };
   }
+  /** The latest progress, with what the start card says about it: when and where it was last played, and the way back. */
   async read(key, options) {
     const description = await this.#description(key, options);
-    return { ...description, restorePoint: await this.#restorePoint(key, description.head) };
+    const { head } = description;
+    const played = head && head.kind !== 'reset';
+    const point = await this.#restorePoint(key, head);
+    return { ...description,
+      lastPlayedAt: played ? this.#playedAt({ ...key, user: String(key.user).toLowerCase() }, head) : null,
+      lastDevice: played ? await this.#names.device(head.origin?.deviceId) : null,
+      restorePoint: point && { ...point, actorName: this.#names.person(point.actor) } };
   }
   /**
    * When a person last played a game, where, and what there is to continue; null when they have no saved game. It
@@ -120,9 +131,11 @@ export class EmulatorCheckpointService {
     if (!record) return null;
     const has = whatToContinue(saveMode, record);
     if (!has.save && !has.moment) return null;
-    // A migrated save was made when somebody first looked at it; its files still say when it was played.
-    const at = (record.kind === 'baseline' && this.#writtenAt(key, record.artifacts)) || record.createdAt;
-    return { at, deviceId: record.origin?.deviceId ?? null, has };
+    return { at: this.#playedAt(key, record), deviceId: record.origin?.deviceId ?? null, has };
+  }
+  /** A migrated save was made when somebody first looked at it; its files still say when it was played. */
+  #playedAt(key, record) {
+    return (record.kind === 'baseline' && this.#writtenAt(key, record.artifacts)) || record.createdAt;
   }
   /** The old files in the form of the save that `read` would make of them, or null. */
   async #unversioned(key, saveMode) {

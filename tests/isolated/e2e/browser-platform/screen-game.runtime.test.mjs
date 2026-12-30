@@ -3,7 +3,7 @@ import { CATALOG_ID, screenGame, stepsIn } from './screenGame.fixture.mjs';
 
 const ADDRESS = `/app/game/${CATALOG_ID}`;
 const playing = (page) => page.locator('.emulator-console canvas');
-const card = (page) => page.getByRole('dialog', { name: 'Choose your saved game' });
+const card = (page) => page.getByRole('dialog', { name: "Child A's game" });
 const menu = (page) => page.getByRole('dialog', { name: 'Game menu' });
 /** Steps on the stand-in core, as it would save them now. */
 const steps = (page) => page.evaluate(() => JSON.parse(new TextDecoder().decode(window.EJS_emulator.gameManager.getState())).steps);
@@ -24,7 +24,7 @@ test('by keyboard: the card, play, the menu, and Back only after the last save i
   await page.goto('/');
   await page.goto(ADDRESS);
   await expect(card(page)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Continue your save' })).toBeFocused();
+  await expect(page.getByRole('button', { name: /^Continue the saved game/ })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await running(page);
@@ -77,6 +77,42 @@ test('by gamepad: the card and Exit game, with nothing of the arcade before or a
   await expect(playing(page)).toHaveCount(0);
   await expect(page.getByText('Other Game')).toHaveCount(0);
   expect(stepsIn((await fixture.repository.read(fixture.key)).snapshot)).toBe(8);
+});
+
+test('the card says whose game it is and who started it, and leads back to before somebody else did', async ({ page }) => {
+  fixture = await screenGame(page, { sent: { startedBy: 'child-a' } });
+  const own = await fixture.saved({ battery: 3, moment: 3 });
+  const visit = await fixture.saved({ battery: 9, moment: 9, by: 'adult-a' });
+  await page.goto(ADDRESS);
+  await expect(card(page)).toContainText('Sample Game');
+  await expect(card(page)).toContainText(/Last played .* on Den TV\./);
+  await expect(card(page)).not.toContainText('Started by');
+  const back = page.getByRole('button', { name: /^Back to the save from .*, before Adult A started this game/ });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Enter');
+  await running(page);
+  expect(await steps(page)).toBe(3);
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toContainText('Child A');
+  const history = await fixture.repository.history(fixture.key);
+  expect(history[0]).toMatchObject({ kind: 'recover', restoredFrom: own.revision });
+  expect(history.map(({ revision }) => revision)).toContain(visit.revision);
+});
+
+test('a game that cannot save here says so before it starts, and keeps nothing', async ({ page }) => {
+  fixture = await screenGame(page, { game: { savesHere: false }, sent: { player: null } });
+  await page.goto(ADDRESS);
+  await expect(page.getByRole('dialog', { name: 'Sample Game' })).toContainText('This game cannot save here');
+  await expect(playing(page)).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await running(page);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => steps(page)).toBe(1);
+  await page.evaluate(() => history.back());
+  await expect(playing(page)).toHaveCount(0);
+  expect(fixture.saves).toEqual([]);
 });
 
 test('closing with no network keeps the last save here; the next opening sends it, under its own send', async ({ page }) => {
@@ -293,5 +329,47 @@ for (const [width, height] of [[1920, 1080], [1280, 720]]) {
     await page.goto('/app/game/gb/no-such-game');
     await expect(page.getByRole('heading', { name: 'This game is not on this server' })).toBeVisible();
     await shot('6-not-found');
+  });
+}
+
+const HOUR = 60 * 60 * 1000;
+const before = (hours) => new Date(Date.now() - hours * HOUR);
+/** The player saved in the game, and played on for a while. */
+async function played(fixture) {
+  await fixture.saved({ battery: 1, moment: 1, at: before(100) });
+  await fixture.saved({ battery: 1, moment: 2, at: before(99) });
+  await fixture.saved({ battery: 3, moment: 3, at: before(3) });
+  await fixture.saved({ battery: 3, moment: 7, at: before(2) });
+}
+const own = { startedBy: 'child-a' };
+const CARDS = {
+  'own-game': { sent: own, seed: played },
+  'started-by-a-parent': { seed: played },
+  'back-to-before-a-parent': { sent: own, seed: async (f) => { await played(f); await f.saved({ battery: 9, moment: 9, at: before(1), by: 'adult-a' }); } },
+  'moment-only': { game: { saveMode: 'state' }, seed: (f) => f.saved({ battery: null, moment: 7, at: before(26) }) },
+  'cannot-save': { game: { savesHere: false }, sent: { player: null } },
+  'long-names': { game: { title: 'The Extraordinary Adventures of the Sample Game Heroes and the Lost Kingdom of the Seventh Moon, Gold Edition' },
+    people: { 'child-a': 'Bartholomew-Alexander Featherstonehaugh', 'adult-a': 'Grandmother Wilhelmina Featherstonehaugh' },
+    seed: async (f) => { await played(f); await f.saved({ battery: 9, moment: 9, at: before(1), by: 'adult-a' }); } },
+};
+for (const [name, { seed, ...options }] of Object.entries(CARDS)) {
+  test(`the start card "${name}" fits a TV and a phone`, async ({ page }, info) => {
+    fixture = await screenGame(page, options);
+    await seed?.(fixture);
+    for (const [width, height] of [[1920, 1080], [1280, 720], [844, 390], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/');
+      await page.goto(ADDRESS);
+      const sheet = page.locator('.emulator-launch-card');
+      await expect(sheet.getByRole('button').first()).toBeFocused();
+      const [images, overflow] = await sheet.evaluate(async (node) => {
+        await Promise.all([...node.querySelectorAll('img')].map((image) => image.decode()));
+        return [node.querySelectorAll('img').length, node.scrollWidth - node.clientWidth];
+      });
+      expect(images).toBe(name === 'cannot-save' ? 1 : 2);
+      expect(overflow).toBe(0);
+      if (width > 1000) expect(await sheet.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0);
+      await page.screenshot({ path: info.outputPath(`${name}-${width}x${height}.png`) });
+    }
   });
 }

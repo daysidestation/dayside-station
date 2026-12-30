@@ -7,6 +7,7 @@ import express from 'express';
 import request from './memory-http/request.mjs';
 import { createEmulatorRouter } from '../../__app_modules/games/emulator/server/api/emulator.mjs';
 import { EmulatorAccessPolicy, createPlayerVerification } from '../../__app_modules/games/emulator/server/application/EmulatorAccessPolicy.mjs';
+import { createDisplayNames } from '../../__app_modules/games/emulator/server/application/displayNames.mjs';
 import { EmulatorCheckpointService } from '../../__app_modules/games/emulator/server/application/EmulatorCheckpointService.mjs';
 import { FilesystemEmulatorCheckpointRepository } from '../../__app_modules/games/emulator/server/adapters/FilesystemEmulatorCheckpointRepository.mjs';
 import { FilesystemEmulatorSaveRepository } from '../../__app_modules/games/emulator/server/adapters/FilesystemEmulatorSaveRepository.mjs';
@@ -15,23 +16,24 @@ import { FilesystemEmulatorAssetRepository } from '../../__app_modules/games/emu
 /**
  * Real application/repository/HTTP serialization; only unique test storage is used.
  * By default the harness player is signed in. A test of another caller gives the request's identity (`caller`), the
- * games sent to screens and the library's list.
+ * games sent to screens, the library's list, the names people see and the clock.
  */
 export function createEmulatorCheckpointHarness({ gameId = `example-quest-${randomUUID()}`, user = 'user_5', caller = { user: { sub: user } },
-  sentGames = null, library = { games: [] } } = {}) {
+  sentGames = null, library = { games: [] }, saveMode = 'battery',
+  names = createDisplayNames({ personName: id => id, deviceName: async () => null }), now } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'emulator-progress-session-'));
   const key = { system: 'gb', gameId, user };
-  const repository = new FilesystemEmulatorCheckpointRepository({ emulationDir: root });
+  const repository = new FilesystemEmulatorCheckpointRepository({ emulationDir: root, now });
   const resource = value => ({ open: () => Readable.from([Buffer.from(value)]) });
   const service = new EmulatorCheckpointService({ checkpointRepository: repository,
     saveRepository: new FilesystemEmulatorSaveRepository({ emulationDir: root }),
     assetRepository: { getResourceDigest: FilesystemEmulatorAssetRepository.prototype.getResourceDigest,
       getRomResource: () => resource('rom'), getEngineResource: () => resource('core') },
-    loadConfig: () => ({ systems: { gb: { core: 'gb' } }, games: [{ id: key.gameId, system: 'gb', saveMode: 'battery' }] }), makeId: randomUUID,
+    loadConfig: () => ({ systems: { gb: { core: 'gb' } }, games: [{ id: key.gameId, system: 'gb', saveMode }] }), makeId: randomUUID, names,
   });
   const app = express();
   app.use((req, _res, next) => { Object.assign(req, caller); next(); });
-  app.use('/api/v1/emulator', createEmulatorRouter({ access: new EmulatorAccessPolicy({ verification: createPlayerVerification(), sentGames, fromHome: () => true }), emulatorResources: {}, emulatorLibrary: { getLibrary: () => library }, checkpointService: service }));
+  app.use('/api/v1/emulator', createEmulatorRouter({ access: new EmulatorAccessPolicy({ verification: createPlayerVerification(), sentGames, fromHome: () => true }), emulatorResources: {}, emulatorLibrary: { getLibrary: () => library }, checkpointService: service, personName: names.person }));
   const calls = [];
   const fetchImpl = async (url, options = {}) => {
     calls.push({ url, method: options.method ?? 'GET' });

@@ -14,6 +14,7 @@ beforeEach(() => {
   env = createEmulatorCheckpointHarness(); client = createCheckpointClient({ fetchImpl: env.fetchImpl }); journal = createMemoryCheckpointJournal();
 });
 afterEach(async () => { cleanup(); await new Promise(done => setTimeout(done, 20)); env.cleanup(); if (originalCrypto) Object.defineProperty(globalThis, 'crypto', originalCrypto); });
+const CONTINUE = /^Continue the saved game/, MOMENT = /^Back to the exact moment/;
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 async function seed(label) {
   const description = (await client.getCheckpoint(env.key)).data;
@@ -28,7 +29,7 @@ async function playable(view) {
   await act(async () => {});
 }
 async function continueSave(view) {
-  fireEvent.click(await view.findByRole('button', { name: 'Continue your save' }));
+  fireEvent.click(await view.findByRole('button', { name: CONTINUE }));
 }
 // The erase confirm ignores input for 500ms after it appears (double-tap guard).
 const waitForEraseArm = () => act(async () => { await new Promise(done => setTimeout(done, 550)); });
@@ -259,10 +260,10 @@ describe('restart keeps the in-game save; erasing takes a second confirmation', 
 });
 
 describe('launch card: the player chooses their save or where they stopped', () => {
-  it('holds the boot on a card with Continue your save focused when both exist', async () => {
+  it('holds the boot on a card with the in-game save focused when both exist', async () => {
     await seed('both'); const view = setup();
-    const keep = await view.findByRole('button', { name: 'Continue your save' });
-    expect(view.getByRole('button', { name: /^Back to where you stopped · / })).toBeTruthy();
+    const keep = await view.findByRole('button', { name: CONTINUE });
+    expect(view.getByRole('button', { name: MOMENT })).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(keep));
     expect(view.engines[0].boot).not.toHaveBeenCalled();
     fireEvent.click(keep); await playable(view);
@@ -275,7 +276,7 @@ describe('launch card: the player chooses their save or where they stopped', () 
       protectedClient: { ...client, getCheckpoint: async (...args) => { await held.promise; return client.getCheckpoint(...args); } } });
     await act(async () => { await new Promise(done => setTimeout(done, 20)); });
     expect(onArcadeGameOpened).not.toHaveBeenCalled();
-    held.resolve(); await view.findByRole('button', { name: 'Continue your save' });
+    held.resolve(); await view.findByRole('button', { name: CONTINUE });
     await waitFor(() => expect(onArcadeGameOpened).toHaveBeenCalled()); expect(view.engines[0].boot).not.toHaveBeenCalled();
     expect(onArcadeGameSessionStateChange).not.toHaveBeenCalledWith('playing');
   });
@@ -306,7 +307,7 @@ describe('launch card: the player chooses their save or where they stopped', () 
   });
   it('loads the snapshot only when the player picks where they stopped', async () => {
     await seed('both'); const view = setup();
-    fireEvent.click(await view.findByRole('button', { name: /^Back to where you stopped · / })); await playable(view);
+    fireEvent.click(await view.findByRole('button', { name: MOMENT })); await playable(view);
     const resume = view.engines[0].restoreCheckpoint.mock.calls[0][0];
     expect(resume.kind).toBe('state'); expect(Buffer.from(resume.data).toString()).toBe('state-both');
   });
@@ -316,9 +317,57 @@ describe('launch card: the player chooses their save or where they stopped', () 
       sessionId: randomUUID(), sequence: 1, snapshot: null, battery: captured('only').battery });
     expect(imported.status).toBe('ok');
     const view = setup(); await playable(view);
-    expect(view.queryByRole('button', { name: 'Continue your save' })).toBeNull();
+    expect(view.queryByRole('button', { name: CONTINUE })).toBeNull();
     const resume = view.engines[0].restoreCheckpoint.mock.calls[0][0];
     expect(resume.kind).toBe('battery'); expect(Buffer.from(resume.data).toString()).toBe('battery-only');
+  });
+});
+
+describe('the start card on a screen a game was sent to', () => {
+  const nowPlaying = { userId: 'user_5', name: 'Child A', avatarSrc: '/child-a.jpg' };
+  const startedBy = { userId: 'adult-a', name: 'Adult A' };
+  /** A save somebody else made on top of the player's own. */
+  async function visit(label) {
+    const { head, provenance } = await env.service.read(env.key);
+    const data = captured(label);
+    return env.service.commit(env.key, { expectedRevision: head.revision, provenance, captureId: randomUUID(), sessionId: randomUUID(), sequence: 1,
+      snapshot: Buffer.from(data.state), battery: Buffer.from(data.battery), playedBy: { actor: 'adult-a', deviceId: 'office-tv' } });
+  }
+  it('says whose game it is, which game, and who started it', async () => {
+    await seed('both'); const view = setup({ props: { nowPlaying, startedBy } });
+    const card = await view.findByRole('dialog', { name: "Child A's game" });
+    expect(card.textContent).toContain('Example Quest');
+    expect(card.textContent).toContain("Started by Adult A. What you play is saved in Child A's game.");
+    const picture = card.querySelector('img'); expect(picture.getAttribute('src')).toBe('/child-a.jpg');
+    fireEvent.error(picture); expect(card.querySelector('img')).toBeNull();
+  });
+  it('goes back to the save from before somebody else played, through recovery, and keeps theirs', async () => {
+    const own = await seed('own'); const theirs = await visit('visit');
+    const view = setup({ props: { nowPlaying } });
+    fireEvent.click(await view.findByRole('button', { name: /^Back to the save from today, .* before adult-a started this game/ })); await playable(view);
+    expect(Buffer.from(view.engines[0].restoreCheckpoint.mock.calls[0][0].data).toString()).toBe('battery-own');
+    const history = await env.repository.history(env.key);
+    expect(history[0]).toMatchObject({ kind: 'recover', restoredFrom: own.revision });
+    expect(history.map(({ revision }) => revision)).toContain(theirs.revision);
+  });
+  it('says so when that save cannot be read, and asks again on Retry', async () => {
+    await seed('own'); await visit('visit');
+    const view = setup({ props: { nowPlaying }, protectedClient: { ...client, getRecoveryRevision: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE', error: 'Offline' }) } });
+    fireEvent.click(await view.findByRole('button', { name: /^Back to the save from/ }));
+    fireEvent.click(await view.findByRole('button', { name: 'Retry' }));
+    expect(await view.findByRole('button', { name: CONTINUE })).toBeTruthy();
+    expect(view.engines[0].boot).not.toHaveBeenCalled();
+  });
+  it('says before a game that cannot save starts, once', async () => {
+    const view = setup({ firstFrame: async () => false, props: { cannotSaveHere: true, persistence: { saveMode: 'none', persist: false, userId: null } } });
+    const card = await view.findByRole('dialog', { name: 'Example Quest' });
+    expect(card.textContent).toContain('This game cannot save here');
+    expect(view.engines[0].boot).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole('button', { name: 'Play' }));
+    await waitFor(() => expect(view.engines[0].boot).toHaveBeenCalled());
+    fireEvent.click(await view.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(view.engines.at(-1).boot).toHaveBeenCalled()); expect(view.engines).toHaveLength(2);
+    expect(view.queryByRole('button', { name: 'Play' })).toBeNull();
   });
 });
 
@@ -336,15 +385,15 @@ describe('final review fixes', () => {
   });
   it('Back on the launch card does not exit the game', async () => {
     await seed('both'); const view = setup();
-    await view.findByRole('button', { name: 'Continue your save' });
+    await view.findByRole('button', { name: CONTINUE });
     fireEvent.keyDown(window, { key: 'Escape' });
     await act(async () => {});
     expect(view.onExit).not.toHaveBeenCalled();
-    expect(view.getByRole('button', { name: 'Continue your save' })).toBeTruthy();
+    expect(view.getByRole('button', { name: CONTINUE })).toBeTruthy();
   });
   it('the power switch and game menu stay closed while the launch card waits', async () => {
     await seed('both'); const view = setup();
-    await view.findByRole('button', { name: 'Continue your save' });
+    await view.findByRole('button', { name: CONTINUE });
     power(view); fireEvent.click(view.getByRole('button', { name: 'Game menu' }));
     expect(view.queryByRole('button', { name: 'Restart game' })).toBeNull();
     expect(view.queryByRole('dialog', { name: 'Game menu' })).toBeNull();
@@ -357,7 +406,7 @@ describe('final review fixes', () => {
     failNext = true; power(view); fireEvent.click(view.getByRole('button', { name: 'Restart game' }));
     await view.findByRole('button', { name: 'Retry' });
     fireEvent.click(view.getByRole('button', { name: 'Retry' }));
-    expect(await view.findByRole('button', { name: 'Continue your save' })).toBeTruthy();
+    expect(await view.findByRole('button', { name: CONTINUE })).toBeTruthy();
   });
 });
 
@@ -400,7 +449,7 @@ describe('a new game asked for by the send', () => {
   it('starts at once with no card, and Restart later in the page never starts it anew again', async () => {
     const before = await seed('previous');
     const view = setup({ props: { persistence: persistence() } }); await playable(view);
-    expect(view.queryByRole('dialog', { name: 'Choose your saved game' })).toBeNull();
+    expect(view.queryByRole('button', { name: CONTINUE })).toBeNull();
     expect(view.engines[0].restoreCheckpoint.mock.calls[0][0]).toMatchObject({ kind: 'fresh' });
     view.advance('new game');
     fireEvent.click(view.container.querySelector('[data-hotspot-id="power"]'));

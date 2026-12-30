@@ -53,6 +53,7 @@ describe('standaloneGameHost defaults', () => {
   it('names a person by id, with the photo by id', () => {
     expect(defaultPersonCard(null)).toBeNull();
     expect(defaultPersonCard('user_5')).toEqual({ userId: 'user_5', name: 'user_5', avatarSrc: '/media/static/img/users/user_5' });
+    expect(defaultPersonCard('child-a', { viewer: { names: { 'Child-A': 'Child A' } } }).name).toBe('Child A');
   });
 
   it('full-bleed chrome; leaving goes back in history', () => {

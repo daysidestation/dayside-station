@@ -238,7 +238,7 @@ describe('checkpoint HTTP contract with real persistence', () => {
       send('send-2', 'adult-a');
       await save(tv, 'sent-2');
       const before = await read(app);
-      expect(before.restorePoint).toEqual({ revision: own.revision, actor: 'adult-a', at: own.createdAt });
+      expect(before.restorePoint).toEqual({ revision: own.revision, actor: 'adult-a', actorName: 'adult-a', at: own.createdAt });
       const back = await request(app).post(url.replace('?', '/recover?')).send(payload(before, { captureId: 'back', sessionId: 'back', sourceRevision: before.restorePoint.revision }));
       expect(back.body.head.snapshot).toBe(bytes('own-state'));
       expect((await read(app)).restorePoint).toBeNull();

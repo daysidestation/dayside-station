@@ -129,11 +129,20 @@ export function createCheckpointSession({ key, saveMode, client, journal, sendId
         head = result.data.head;
         await journal.acknowledge(key, record.captureId, record.fingerprint);
       }
+      if (chain.length) {
+        // Where it was played and the way back moved with these saves. The card can do without; the game must open.
+        const again = await client.getCheckpoint(key, { variant });
+        const { lastDevice = null, restorePoint = null } = again.status === 'ok' ? again.data : {};
+        description = { ...description, lastDevice, restorePoint, lastPlayedAt: new Date(chain.at(-1).createdAt).toISOString() };
+      }
       pendingRecovery = []; description = { ...description, head };
       lastCaptureId = head?.captureId ?? null; phase = 'restoring'; publish();
       const resume = resumePoint();
       const artifactHash = restoredHash(head);
-      return { status: 'ready', head, provenance: description.provenance, saveMode, resume, artifactHash, choices: resumeChoices(saveMode, head) };
+      const { lastPlayedAt = null, lastDevice = null, restorePoint = null } = description;
+      const choices = resumeChoices(saveMode, head).map(choice => (choice.id === 'where-stopped' ? { ...choice, at: lastPlayedAt ?? choice.at } : choice));
+      return { status: 'ready', head, provenance: description.provenance, saveMode, resume, artifactHash, choices,
+        lastPlayedAt, lastDevice, restorePoint };
     } catch (reason) { return markFailure(reason); }
   }
   /**

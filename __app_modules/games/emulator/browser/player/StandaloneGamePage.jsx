@@ -4,7 +4,7 @@ import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import LoginScreen from "../../../../../frontend/src/modules/Auth/LoginScreen.jsx";
 import GamePlayer from "./GamePlayer.jsx";
-import { standaloneGameHost, deviceIdFromLocation, fleetRequestDevice } from "./gameHost.js";
+import { defaultPersonCard, standaloneGameHost, deviceIdFromLocation, fleetRequestDevice } from "./gameHost.js";
 import { standardPads } from "../../../../../frontend/src/lib/input/standardPads.js";
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import "./StandaloneGamePage.scss";
@@ -83,7 +83,7 @@ function StandaloneShell({ library, viewer, onSelectGame, inputEnabled, onExit, 
     <div className="game-standalone" data-input={inputEnabled ? '1' : '0'}>
       {game.coverUrl && <img className="game-standalone__cover" src={DaysideMediaPath(game.coverUrl)} alt="" />}
       <h1 className="game-standalone__title">{game.title || game.id}</h1>
-      {viewer?.userId && <p className="game-standalone__who">Playing as {viewer.userId}</p>}
+      {viewer?.userId && <p className="game-standalone__who">Playing as {defaultPersonCard(viewer.userId, { viewer }).name}</p>}
       <button type="button" className="game-standalone__play" onClick={start} autoFocus>Play</button>
       <p className="game-standalone__hint">Turn the phone sideways. A Bluetooth or USB gamepad works once the game starts.</p>
     </div>

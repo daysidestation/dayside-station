@@ -28,9 +28,17 @@ describe('resumeChoices', () => {
   const at = '2026-10-31T21:17:52.000Z';
   it('offers the in-game save first and where-they-stopped second for a battery game saved by the console', () => {
     expect(resumeChoices('battery', { kind: 'save', createdAt: at, snapshot: bytes('s'), battery: bytes('b') })).toEqual([
-      { id: 'continue', kind: 'battery', artifact: 'battery', at },
+      { id: 'continue', kind: 'battery', artifact: 'battery', at: null },
       { id: 'where-stopped', kind: 'state', artifact: 'snapshot', at },
     ]);
+  });
+  it('says when the person saved inside the game, when that is known', () => {
+    const batteryAt = '2026-10-31T20:02:00.000Z';
+    expect(resumeChoices('battery', { kind: 'save', createdAt: at, batteryAt, snapshot: bytes('s'), battery: bytes('b') }).map(choice => choice.at)).toEqual([batteryAt, at]);
+  });
+  it('offers one choice when both are the same bytes', () => {
+    const artifacts = { snapshot: { hash: 'h' }, battery: { hash: 'h' } };
+    expect(resumeChoices('battery', { kind: 'save', createdAt: at, artifacts, snapshot: bytes('s'), battery: bytes('s') }).map(choice => choice.id)).toEqual(['continue']);
   });
   it('never offers a snapshot that was not captured together with the in-game save', () => {
     for (const kind of ['baseline', 'import', 'recover']) {

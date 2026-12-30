@@ -20,10 +20,10 @@
  *                  (library, saves, effects), e.g. `fleet:garage-tv`; null = the
  *                  page's default. The server admits a declared fleet screen.
  *   logger         child logger; logNamespace prefixes every player event
- *   identity       { current({ viewer, game }), canVerify, verify, cancel, resolvePerson }
+ *   identity       { current({ viewer, game }), canVerify, verify, cancel, resolvePerson(userId, { viewer }) }
  *                  `viewer` is what the server said about this request in the
- *                  library: { userId, screen, admitted, sent }; `game` is the one being opened.
- *   sent           null | ({ viewer, game }) -> { sendId, start } | null: the send that opened this
+ *                  library: { userId, screen, admitted, sent, names }; `game` is the one being opened.
+ *   sent           null | ({ viewer, game }) -> { sendId, start, startedBy } | null: the send that opened this
  *                  game. Every save names it, so a late one never lands on a newer send.
  *   leaveWhenKept  true = the game may close once its last save is on this device, when the
  *                  server cannot be reached; false = it waits for the server
@@ -81,10 +81,11 @@ export function deviceIdFromLocation(location = globalThis.location) {
   }
 }
 
-/** A person card from the user id alone: the id is the name, the photo is by id. */
-export function defaultPersonCard(userId) {
+/** A person card with the name the server gave with the library (`viewer.names`), else the id. The photo is by id. */
+export function defaultPersonCard(userId, { viewer } = {}) {
   if (!userId) return null;
-  return { userId, name: String(userId), avatarSrc: DaysideMediaPath(`/static/img/users/${userId}`) };
+  const known = Object.entries(viewer?.names ?? {}).find(([id]) => id.toLowerCase() === String(userId).toLowerCase());
+  return { userId, name: known?.[1] ?? String(userId), avatarSrc: DaysideMediaPath(`/static/img/users/${userId}`) };
 }
 
 /** Free play: always playable, with the no-op tick EmulatorConsole may call. */

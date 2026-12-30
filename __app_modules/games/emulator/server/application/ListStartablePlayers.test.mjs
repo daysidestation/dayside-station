@@ -10,6 +10,7 @@ import { FilesystemEmulatorCheckpointRepository } from '../adapters/FilesystemEm
 import { FilesystemEmulatorSaveRepository } from '../adapters/FilesystemEmulatorSaveRepository.mjs';
 import { EmulatorCheckpointService } from './EmulatorCheckpointService.mjs';
 import { ListStartablePlayers } from './ListStartablePlayers.mjs';
+import { createDisplayNames } from './displayNames.mjs';
 import { createStartForMember } from './startForMember.mjs';
 
 const GAME = { system: 'gb', gameId: 'sample-game' };
@@ -43,8 +44,9 @@ beforeEach(() => {
     rolesOf: (id) => (id === 'adult-a' ? ['parent'] : []), isGuardian: (adult, child) => adult === 'adult-c' && child === 'child-b',
   });
   list = new ListStartablePlayers({
-    loadConfig: () => config, checkpoints, startableBy, personName: (id) => `Name of ${id}`,
-    deviceName: async (id) => ({ 'office-tv': 'Office TV', 'browser:named': 'Kitchen laptop' }[id] ?? null), logger,
+    loadConfig: () => config, checkpoints, startableBy, logger,
+    names: createDisplayNames({ personName: (id) => `Name of ${id}`, logger,
+      deviceName: async (id) => ({ 'office-tv': 'Office TV', 'browser:named': 'Kitchen laptop' }[id] ?? null) }),
   });
 });
 afterEach(() => { vi.useRealTimers(); fs.rmSync(root, { recursive: true, force: true }); });
@@ -139,10 +141,10 @@ describe('the device a game was last played on', () => {
     expect(await deviceAfter('gone-tv')).toBeNull();
   });
   it('names that cannot be read cost the names only', async () => {
-    list = new ListStartablePlayers({ loadConfig: () => config, checkpoints, startableBy: () => ['child-a'], personName: (id) => id, logger,
-      deviceName: async () => { throw new Error('unreadable'); } });
+    list = new ListStartablePlayers({ loadConfig: () => config, checkpoints, startableBy: () => ['child-a'], logger,
+      names: createDisplayNames({ personName: (id) => id, logger, deviceName: async () => { throw new Error('unreadable'); } }) });
     expect(await deviceAfter('office-tv')).toBeNull();
-    expect(logger.warn).toHaveBeenCalledWith('emulator.players.device_name_unavailable', expect.anything());
+    expect(logger.warn).toHaveBeenCalledWith('emulator.device_name_unavailable', expect.anything());
   });
 });
 
@@ -174,7 +176,8 @@ describe('a game that cannot save here', () => {
 });
 
 describe('when nobody can say whose game the caller may start', () => {
-  const answering = (startable) => new ListStartablePlayers({ loadConfig: () => config, checkpoints, startableBy: () => startable, personName: (id) => id, deviceName: async () => null, logger });
+  const answering = (startable) => new ListStartablePlayers({ loadConfig: () => config, checkpoints, startableBy: () => startable, logger,
+    names: createDisplayNames({ personName: (id) => id, deviceName: async () => null }) });
   it.each(['sample-game', 'owned-game'])('%s is refused instead of listing nobody, and the log names no person', async (gameId) => {
     list = answering(null);
     await expect(ask('child-a', gameId)).rejects.toMatchObject({ code: 'EMEMBERSUNAVAILABLE' });

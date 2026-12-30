@@ -48,6 +48,17 @@ describe('durable emulator checkpoints', () => {
     expect((await repository.readRevision(key, first.revision)).snapshot).toEqual(Buffer.from('state-first'));
   });
 
+  it('keeps with a save when the person last saved inside the game', async () => {
+    let head = null;
+    const next = async (battery, sequence) => { head = await repository.commit(key, { ...capture(`c${sequence}`, head?.revision ?? null, { sequence }), battery: Buffer.from(battery) }); return head; };
+    await next('one', 1);
+    expect((await next('one', 2)).batteryAt).toBeUndefined();
+    const saved = await next('two', 3);
+    expect(saved.batteryAt).toBe(saved.createdAt);
+    expect((await next('two', 4)).batteryAt).toBe(saved.createdAt);
+    expect((await repository.read(key)).batteryAt).toBe(saved.createdAt);
+  });
+
   it('deduplicates a retried acknowledgment but rejects capture ID reuse with different bytes', async () => {
     const first = await repository.commit(key, capture('first'));
     expect((await repository.commit(key, capture('first'))).revision).toBe(first.revision);

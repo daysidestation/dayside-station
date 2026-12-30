@@ -35,9 +35,9 @@ beforeEach(() => api.mockReset());
 
 describe('StandaloneGamePage', () => {
   it('a signed-in person taps Play and plays into their own save, with no household effects', async () => {
-    api.mockImplementation((p) => Promise.resolve(p === 'api/v1/emulator/library' ? lib({ userId: 'user_5', screen: null, admitted: true }) : { users: [] }));
+    api.mockImplementation((p) => Promise.resolve(p === 'api/v1/emulator/library' ? lib({ userId: 'user_5', screen: null, admitted: true, names: { user_5: 'Person Five' } }) : { users: [] }));
     renderAt('/games/play/gb/example-quest');
-    expect(await screen.findByText('Playing as user_5')).toBeTruthy();
+    expect(await screen.findByText('Playing as Person Five')).toBeTruthy();
     fireEvent.click(screen.getByText('Play'));
     const c = await screen.findByTestId('console');
     expect(c.dataset.user).toBe('user_5');

@@ -261,7 +261,8 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   }, [arcadeUnlocked, view, idleRelockMinutes, logger, ns]);
 
   // Resolve a person card (name + avatar) for a userId — the host's directory.
-  const resolvePersonCard = identity.resolvePerson;
+  const { resolvePerson } = identity;
+  const resolvePersonCard = useCallback((userId) => resolvePerson(userId, { viewer }), [resolvePerson, viewer]);
 
   // Identified play uses the revisioned protocol; anonymous play has no writer.
   const { sent, leaveWhenKept } = host;
@@ -660,6 +661,10 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   if (error) return <div className="fitness-emulator__error">Video games are not available right now. Check that this server has a games folder set up, then open the page again.</div>;
   if (!library) return <div className="fitness-emulator__loading">Loading…</div>;
 
+  // Who sent the running game here, when that is somebody other than the player.
+  const sender = launch?.userId ? sent?.({ viewer, game: launch.game })?.startedBy : null;
+  const startedBy = sender && String(sender).toLowerCase() !== String(launch.userId).toLowerCase() ? resolvePersonCard(sender) : null;
+
   // The game menu's Player section — only for save games. Load/claim close the
   // menu first so the fingerprint prompt is not hidden behind the sheet.
   const saveGame = launch && supportsSave(launch.game.saveMode);
@@ -712,6 +717,8 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
             createEffects={createEffects}
             autosaveSeconds={autosaveSeconds}
             nowPlaying={launch.person}
+            startedBy={startedBy}
+            cannotSaveHere={unsavableAsNobody && launch.game.savesHere === false}
             systemLabel={arcadeGameBudget.systemLabel}
             sessionTimer={sessionTimer}
             sessionOverlayConfig={arcadeGameBudget.overlayConfig}

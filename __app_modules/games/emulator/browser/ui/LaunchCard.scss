@@ -1,0 +1,101 @@
+// The start card. One size drives it all: 3% of the height, which a person reads from three metres on a TV, held back
+// on a narrow screen and never too small for a phone in the hand.
+.emulator-launch-card {
+  position: absolute;
+  inset: 0;
+  z-index: 2200;
+  display: grid;
+  overflow: auto;
+  padding: 1em 1.5em;
+  font-family: 'Roboto Condensed', system-ui, sans-serif;
+  font-size: clamp(15px, min(3vh, 2vw), 64px);
+  line-height: 1.3;
+  background: var(--ds-background);
+  color: var(--ds-text-high);
+
+  &__sheet {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2em;
+    margin: auto;
+    max-width: 100%;
+    @media (orientation: portrait) { flex-direction: column; }
+  }
+  &__cover {
+    flex: none;
+    max-width: min(14em, 30vw);
+    max-height: 18em;
+    border-radius: 0.4em;
+    object-fit: contain;
+    @media (orientation: portrait) { max-width: 60vw; }
+  }
+  &__body {
+    flex: 0 1 34em;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+    @media (orientation: portrait) { flex: none; width: 100%; max-width: 34em; }
+  }
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 0.9em;
+    min-width: 0;
+    > div { min-width: 0; }
+  }
+  &__person {
+    flex: none;
+    width: 4em;
+    height: 4em;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  h2, p { margin: 0; overflow-wrap: anywhere; }
+  h2, &__title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  h2 { font-size: 1.8em; font-weight: 700; line-height: 1.15; }
+  &__title { font-size: 1.2em; color: var(--ds-text-mid); }
+  &__line { color: var(--ds-text-mid); }
+
+  &__choices {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6em;
+    margin-top: 0.6em;
+  }
+  button {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1em;
+    padding: 0.55em 0.9em;
+    border: 2px solid var(--ds-border);
+    border-radius: 0.5em;
+    background: transparent;
+    color: var(--ds-text-high);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  &__label { font-weight: 500; }
+  &__detail { font-size: 0.85em; color: var(--ds-text-mid); }
+  .is-main {
+    padding-block: 0.8em;
+    border-color: var(--ds-text-mid);
+    background: var(--ds-surface-alt);
+    .emulator-launch-card__label { font-size: 1.25em; font-weight: 700; }
+  }
+  // The page takes every outline away, so the one with the focus is filled and ringed instead.
+  button:focus {
+    border-color: var(--ds-text-high);
+    background: var(--ds-text-high);
+    color: var(--ds-background);
+    box-shadow: 0 0 0 0.2em var(--ds-background), 0 0 0 0.4em var(--ds-accent);
+    .emulator-launch-card__detail { color: inherit; }
+  }
+}

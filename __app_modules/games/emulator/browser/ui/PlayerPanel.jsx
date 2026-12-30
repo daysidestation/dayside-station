@@ -10,14 +10,14 @@
  *   canIdentify — false off the garage kiosk: no fingerprint, so no Continue/Save.
  */
 import React from 'react';
+import { ShownPicture } from "./ShownPicture.jsx";
 import "./PlayerPanel.scss";
 
 function Person({ person }) {
   return (
     <span className="emu-player-panel__person">
-      {person.avatarSrc
-        ? <img src={person.avatarSrc} alt="" className="emu-player-panel__avatar" />
-        : <span className="emu-player-panel__avatar" aria-hidden="true" />}
+      <ShownPicture src={person.avatarSrc} className="emu-player-panel__avatar"
+        fallback={<span className="emu-player-panel__avatar" aria-hidden="true" />} />
       <span>{person.name}</span>
     </span>
   );

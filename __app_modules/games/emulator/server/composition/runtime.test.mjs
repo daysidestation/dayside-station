@@ -66,7 +66,7 @@ describe('emulator runtime and sent games', () => {
   const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), child: () => logger };
   const boot = () => createEmulatorRuntime({
     configService: { getMediaDir: () => dir }, rootLogger: logger, ticketSecret: 'synthetic', eventBus: { subscribe() {}, broadcast() {} },
-    mayStartFor: (sender, player) => sender === 'adult-a' && player === 'child-a', fromHome: arrivesFromHome, isPairedScreen: admittedStationRequest,
+    mayStartFor: (sender, player) => sender === 'adult-a' && player === 'child-a', personName: id => id.toUpperCase(), fromHome: arrivesFromHome, isPairedScreen: admittedStationRequest,
   });
   const app = (router, who) => express().use((req, _res, next) => { Object.assign(req, who); next(); }).use(router);
   beforeEach(() => {

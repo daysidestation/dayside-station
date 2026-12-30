@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { createHash, randomUUID } from 'node:crypto';
 import { readBinaryFromPath, readDirectory, writeBinaryAtomic } from '#system/utils/FileIO.mjs';
 import { IEmulatorCheckpointRepository } from '../application/ports/IEmulatorCheckpointRepository.mjs';
+import { inGameSaveTime } from '../domain/inGameSave.mjs';
 import { nextRestorePoint } from '../domain/restorePoint.mjs';
 import { assertSafeSegment } from './emulatorFileSupport.mjs';
 import { checkpointDirectory, withEmulatorSaveLock } from './emulatorSaveLock.mjs';
@@ -33,11 +34,13 @@ function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointRepository {
   #root;
   #logger;
-  constructor({ emulationDir, logger = null } = {}) {
+  #now;
+  constructor({ emulationDir, logger = null, now = () => new Date() } = {}) {
     super();
     if (!emulationDir) throw new Error('Checkpoint repository requires emulationDir');
     this.#root = emulationDir;
     this.#logger = logger;
+    this.#now = now;
   }
   #directory(key) { return checkpointDirectory(this.#root, key); }
   #head(key) {
@@ -147,6 +150,11 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
       this.#logger?.warn?.('emulator.checkpoint.way_back_unknown', { system: key.system, gameId: key.gameId, code: error.code ?? error.name });
       return null;
     }
+  }
+  /** When the person last saved inside the game, or null. A damaged older save costs the time, never this save. */
+  #inGameSaveTime(key, latest, next) {
+    try { return inGameSaveTime(latest, latest?.parent ? this.#record(key, latest.parent) : null, next); }
+    catch (error) { if (error.code !== 'ECHECKPOINTCORRUPT') throw error; return null; }
   }
   #sealedReference(key, revision) {
     assertSafeSegment(revision);
@@ -274,9 +282,12 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
       const origin = checkpoint.origin && { ...checkpoint.origin, ...(sitting ? { actor: sitting.actor } : {}) };
       // Sealed with the save, so the current save and its way back are always published together.
       const restorePoint = origin && nextRestorePoint(this.#latestSave(key, current, repair), { key: identity(key), origin });
+      const createdAt = this.#now().toISOString();
+      const batteryAt = this.#inGameSaveTime(key, current, { kind, createdAt, artifacts });
       const record = { schema: 1, revision: randomUUID(), parent: head, key: identity(key),
-        createdAt: new Date().toISOString(), kind, captureId, sessionId, sequence,
+        createdAt, kind, captureId, sessionId, sequence,
         provenance: JSON.parse(JSON.stringify(provenance)), artifacts,
+        ...(batteryAt ? { batteryAt } : {}),
         ...(origin ? { origin } : {}),
         ...(restorePoint ? { restorePoint } : {}),
         ...(checkpoint.restoredFrom ? { restoredFrom: checkpoint.restoredFrom } : {}),

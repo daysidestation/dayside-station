@@ -177,6 +177,26 @@ describe('checkpoint lifecycle against real server persistence', () => {
     expect(point.artifactHash).toBe(head.artifacts.snapshot.hash);
     expect(session.confirmRestored({ status: 'ok', verified: true, provenance: point.provenance, artifactHash: head.artifacts.snapshot.hash }).status).toBe('ok');
   });
+  it('says when and where the game was last played, and the way back', async () => {
+    await seed();
+    const point = await makeSession().prepare();
+    expect(point).toMatchObject({ lastPlayedAt: (await env.repository.read(env.key)).createdAt, lastDevice: null, restorePoint: null });
+  });
+  it('gives the time of play, not of the late upload, to a save this device kept', async () => {
+    const first = makeSession({ now: () => Date.parse('2020-01-02T03:04:05.000Z'),
+      client: { ...client, putCheckpoint: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE' }) } });
+    await ready(first); await first.save(captured('kept'));
+    const point = await makeSession().prepare();
+    expect(point.lastPlayedAt).toBe('2020-01-02T03:04:05.000Z');
+    expect(point.choices.find(choice => choice.id === 'where-stopped').at).toBe('2020-01-02T03:04:05.000Z');
+  });
+  it('still opens when the look after such an upload fails', async () => {
+    const first = makeSession({ client: { ...client, putCheckpoint: async () => ({ status: 'error', code: 'ECHECKPOINTUNAVAILABLE' }) } });
+    await ready(first); await first.save(captured('kept'));
+    let looks = 0;
+    const point = await makeSession({ client: { ...client, getCheckpoint: async (...args) => (++looks === 1 ? client.getCheckpoint(...args) : { status: 'error', code: 'ECHECKPOINTUNAVAILABLE' }) } }).prepare();
+    expect(point).toMatchObject({ status: 'ready', lastDevice: null, restorePoint: null });
+  });
   it('refuses a resume choice the head does not offer', async () => {
     await seed(); const session = makeSession(); await session.prepare();
     expect(session.chooseResume('nonsense').status).toBe('error');
