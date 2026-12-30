@@ -711,6 +711,9 @@ $support: 0.82;
 // The summary's More sits on the text's left edge.
 .media-summary > .mantine-Button-root { margin-left: calc(-1 * var(--button-padding-x, 8px)); }
 
+// The row of controls while a page loads, as high as the theme's button (mediaTheme.js).
+.detail-row-shape { display: flex; gap: var(--mantine-spacing-sm); height: 2.75rem; }
+
 // ---- Item details ------------------------------------------------------------------
 .detail-view {
   // As on a listing: focus the page put on Play shows its ring from the first key.

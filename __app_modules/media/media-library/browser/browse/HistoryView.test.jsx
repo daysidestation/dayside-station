@@ -371,22 +371,27 @@ describe('HistoryView', () => {
     expect(await screen.findByTestId('history-empty')).toHaveTextContent('Things played on any screen will show up here.');
   });
 
-  it('a failed read is one line with Try again, and Try again reads again', async () => {
+  it('a failed read keeps the space with Retry, and Retry reads again', async () => {
     historyAnswer = () => Promise.reject(new Error('HTTP 500: boom'));
     renderView();
     const error = await screen.findByTestId('history-error');
-    expect(error).toHaveTextContent("Couldn't load history.");
+    expect(error).toHaveTextContent('Couldn’t load history');
     expect(error).not.toHaveTextContent('boom');
+    expect(error.querySelectorAll('.history-sitting')).not.toHaveLength(0);
+    expect(screen.queryByTestId('history-empty')).toBeNull();
     historyAnswer = () => Promise.resolve({ sittings: [filmSitting], degraded: false });
-    fireEvent.click(within(error).getByRole('button', { name: 'Try again' }));
+    fireEvent.click(within(error).getByRole('button', { name: 'Retry' }));
     expect(await screen.findByTestId('history-sitting-0')).toHaveTextContent('Film A');
   });
 
-  it('shows skeleton rows while the first read is in flight', async () => {
+  it('holds the shape of a day while the first read is in flight, under the heading of the page', async () => {
     let resolve;
     historyAnswer = () => new Promise((r) => { resolve = r; });
     renderView();
-    expect(screen.getByTestId('history-loading')).toBeInTheDocument();
+    const slot = screen.getByTestId('history-loading');
+    expect(screen.getByRole('heading', { name: 'History' })).toBeInTheDocument();
+    expect(slot.querySelectorAll('.history-sitting-main .history-picture')).toHaveLength(8);
+    expect(slot.querySelectorAll('button, a')).toHaveLength(0);
     resolve({ sittings: [], degraded: false });
     await screen.findByTestId('history-empty');
   });

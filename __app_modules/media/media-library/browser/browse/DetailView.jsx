@@ -18,17 +18,19 @@
 // facts under the words as label and value pairs that wrap like words, and
 // for a single item its facts as a table under "Details" (DetailAside.jsx). On a phone
 // the art sits small beside the title and the rest follows underneath, row 1 first.
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Stack, Title, Text, Button, Group } from '@mantine/core';
 import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconDeviceRemote } from '@tabler/icons-react';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { EmptyState } from '@/lib/ui/states.jsx';
 import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { focusOnArrival, trackKeyboardModality } from '@/lib/ui/keyboardModality.js';
-import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
 import { useContentInfo } from "./useContentInfo.js";
 import { useNav } from "../shell/NavProvider.jsx";
-import Skeleton from '@/lib/ui/Skeleton.jsx';
+import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
+import { ArtShape } from "../shared/ArtFrame.jsx";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { useHouseholdEntry } from "../household/useHousehold.js";
@@ -64,7 +66,6 @@ export function DetailView({ contentId, focusPlay = false }) {
   const stopPreview = () => previewRef.current?.stop();
   const playFocusedRef = useRef(false);
   const { info, loading, error, reload } = useContentInfo(contentId);
-  const { regionProps, retry } = useRetryRegion(reload, loading);
   const { pop, push, backDestination, nameEntry } = useNav();
   useEffect(() => { nameEntry?.(info?.title); }, [nameEntry, info?.title]);
   const { nameFor } = useItemVerbs();
@@ -73,13 +74,17 @@ export function DetailView({ contentId, focusPlay = false }) {
   useWatchPhoneKeeps(info ? { id: contentId, ...info } : null);
   const { destinationFor } = usePlayDestination();
   const { entry, pending: pendingResume } = useHouseholdEntry(contentId);
+  // Where it stands is a second read. Its line has room from the first paint of a page
+  // that waited for it, and keeps it, so the row below never moves.
+  const [askedPlace, setAskedPlace] = useState(null);
+  if (info && pendingResume && askedPlace !== contentId) setAskedPlace(contentId);
   const { startingOnFor } = useStartingOn();
   const startingOn = startingOnFor(contentId);
   // Addendum item 5: already on a screen → "On <screen>", Pause / Open, and
   // PLAY is the explicit Start over there (ItemActionRow).
   const { playingOnFor, toggle: toggleOn, open: openOn } = usePlayingOn();
   const on = playingOnFor(contentId);
-  const playReady = !!info && !loading && !error;
+  const playReady = !!info;
   // Prepare on look: warm the start on the screen PLAY names (server-side
   // only — nothing reaches that screen until PLAY).
   // A document has no start to prepare.
@@ -99,22 +104,11 @@ export function DetailView({ contentId, focusPlay = false }) {
     </Button>
   );
 
-  let surface = 'detail-empty';
-  let body;
-  if (loading) {
-    surface = 'detail-loading';
-    body = (
-      <>
-        <Skeleton height={280} radius="md" />
-        <Skeleton height={28} width="60%" radius="sm" />
-        <Skeleton height={44} radius="sm" />
-      </>
-    );
-  } else if (error) {
-    surface = 'detail-error-state';
-    body = <LoadErrorLine kind="item" testId="detail-error" onRetry={retry} />;
-  } else if (info) {
-    surface = 'detail-view';
+  // Focus goes to the page after Retry: the way back is the next stop from there.
+  const { regionProps, retry } = useRetryRegion(reload, loading);
+  const outcome = info ? 'loaded' : loading || error ? dataOutcome({ loading, error }) : 'empty';
+  let body = null;
+  if (info) {
     const detailItem = { id: contentId, ...info };
     const collection = isContainer(detailItem);
     // How far anyone has got, per screen (FIND.8a / PLAY.4a), when the
@@ -156,7 +150,8 @@ export function DetailView({ contentId, focusPlay = false }) {
               }} />
           </div>
           <div className="detail-act">
-            {progress && <Text size="sm" data-testid="detail-progress">{progress}</Text>}
+            {progress ? <Text size="sm" data-testid="detail-progress">{progress}</Text>
+              : askedPlace === contentId && !collection && <Text size="sm" aria-hidden data-testid="detail-progress-space">{'\u00a0'}</Text>}
             {keep.lines.map((k) => (
               <Group key={k.key} gap="xs" data-testid="detail-kept-row">
                 <Text size="sm" c={KEEP_PROBLEM_STATES.has(k.state) ? 'red' : 'dimmed'}
@@ -210,18 +205,55 @@ export function DetailView({ contentId, focusPlay = false }) {
         )}
       </div>
     );
-  } else {
-    body = <EmptyState title="No details available for this item" />;
   }
 
   return (
-    <Stack component="section" gap="md" aria-label="Item details" {...regionProps}
-      data-testid={surface} className={surface === 'detail-view' ? 'detail-view' : undefined}
-      maw={loading ? 520 : undefined}>
+    <Stack component="section" gap="md" aria-label="Item details" data-testid={SURFACE[outcome]} className="detail-view" {...regionProps}>
       {back}
-      {body}
+      <DataSlot name="this item" outcome={outcome} placeholder={DetailShape} onRetry={retry} refreshFailed={!!error && !loading}
+        empty={<EmptyState title="No details available for this item" />}>
+        {body}
+      </DataSlot>
     </Stack>
   );
 }
+
+const SURFACE = { loading: 'detail-loading', failed: 'detail-error-state', empty: 'detail-empty', loaded: 'detail-view' };
+
+/** The page of an item before its details are read: art, title, facts, row 1, summary and the facts beside them. */
+export function DetailShape() {
+  return (
+    <div className="detail-layout" aria-hidden="true">
+      <div className="detail-art"><ArtShape alone frame="tall" className="detail-poster" /></div>
+      <div className="detail-main">
+        <div className="detail-head">
+          <Title order={2} component="div" className="detail-title"><SkeletonText width="70%" /></Title>
+          <Text component="div" size="sm" className="detail-meta"><SkeletonText width="45%" /></Text>
+        </div>
+        <div className="detail-act">
+          <Text component="div" size="sm">{'\u00a0'}</Text>
+          <div className="detail-row-shape">
+            <Skeleton height="100%" width="10em" radius="sm" /><Skeleton height="100%" width="5em" radius="sm" />
+          </div>
+          <Text component="div" className="detail-body">
+            <SkeletonText width="95%" /><SkeletonText width="98%" /><SkeletonText width="60%" />
+          </Text>
+        </div>
+      </div>
+      <div className="detail-aside">
+        <div className="detail-facts detail-facts--table">
+          <Text component="div" className="detail-contents__title detail-facts__title">Details</Text>
+          <div className="detail-facts__toggle"><SkeletonText width="60%" /></div>
+          <dl className="detail-facts-table">
+            {FACT_ROWS.map((label) => (
+              <div key={label} className="detail-fact"><dt><SkeletonText width={label} /></dt><dd><SkeletonText width="80%" /></dd></div>
+            ))}
+          </dl>
+        </div>
+      </div>
+    </div>
+  );
+}
+const FACT_ROWS = ['4em', '5em', '3.5em', '6em'];
 
 export default DetailView;

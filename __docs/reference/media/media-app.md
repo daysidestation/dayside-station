@@ -1860,6 +1860,13 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
   column holds, for a collection, its first rows, with its facts under the
   words below a hairline; for a single item (a film, a track) its facts,
   under **Details**.
+- **While it is read** the page holds its own shape (`DetailShape`, a film's:
+  art, title, facts, row 1, summary, Details) under the way back, and an
+  album's or a season's first rows hold theirs (`DetailContentsShape`). The
+  saved place is a second read: until it answers, the progress line keeps its
+  room and Play is already as wide and as high as "Resume here · 1:40:00", so
+  nothing under them moves. A failed read keeps the space with "Couldn’t load
+  this item" and **Retry**.
 - **The summary** is clamped to six lines with **Show more**. A summary that
   runs over by three lines or fewer is shown whole instead
   (`HeaderParts.ClampedSummary`, also in the Catalog header).
@@ -2150,7 +2157,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence, C2: a page with no title prints the item's id (`DetailView.jsx:146`). A contents row with no picture shows its kind's icon (`DetailAside.jsx:82-84`); facts, progress and summary are each conditional.
 - Length: contents rows are cut with an ellipsis (`Browse.scss:830-831`); the title wraps.
 - Count: no contents, no section (`DetailAside.jsx:62`); the first rows, then "See all N" (`DetailAside.jsx:68-73`).
-- Outcome, A4: Play is a spinner over its label until the resume read answers (`ItemActionRow.jsx:228`). The page itself has a skeleton, a failed line and an empty state (`DetailView.jsx:103-114,213`).
+- Outcome, A4: Play is a spinner over its label until the resume read answers (`ItemActionRow.jsx:228`). The page and its contents list hold their own shapes while they are read and after a failure, with Retry (`DetailShape`, `DetailContentsShape`).
 - Kind: something to read gets Read and "Read on…", and its place is "Page n of m" (`ItemActionRow.jsx:120-122`, `ReadActionRow.jsx`, `DetailView.jsx:122-124`).
 - Input: all buttons; ▾ also opens with the Down key (`ItemActionRow.jsx:268-272`).
 - Target ability, D2: the ▾ list leaves out screens that cannot take the item (`search/DestinationList.jsx:67`), but Play's main part follows the aim unchecked.
@@ -2171,7 +2178,7 @@ Paths are under `B/` unless they start elsewhere.
 - Presence: a missing or failed picture shows the kind's icon, and the image waits unseen until it has decoded (`:77-90,125`).
 - Length: two-line clamp; one line on a phone (`History.scss:202,318,510`).
 - Count, C2: none has its words (`:489-490`); every sitting the server sends is drawn, with no cap or paging.
-- Outcome: skeleton (`:486`), failed with Try again (`:487-488`), empty (`:489`), and a failed refresh over rows it still holds (`:495`).
+- Outcome: its own shape while it is read and after a failure, with Retry; empty; and a failed refresh said under the rows it still holds.
 - Kind, C3: "Play again" for every sitting (`:130-131,300`).
 - Input: rows and ⋯ are buttons; the layout follows two width queries (`:438-439`).
 - Target ability, D2: Play again follows the aim.
@@ -3039,8 +3046,11 @@ contexts plays come from are the things the start page offers to start.
   - A read the server marks `degraded` (catalog lookups ran out of time, so
     some pictures are missing) is read once more ten seconds later, like the
     start page's (`household/useRetryDegradedResource.js`).
-  - The first read shows five skeleton rows; a failed read is one line,
-    "Couldn't load history.", with Try again; nothing played says "Things
+  - The first read holds the shape of a day (its heading, eight sittings,
+    and on a wide screen the opened one: `HistoryShape`,
+    `HistoryPaneShape`) under the page's title. A failed read keeps that
+    space with "Couldn’t load history" and Retry; an answer without a
+    list of sittings counts as failed. Nothing played says "Things
     played on any screen will show up here."
   - Rows from before play contexts (2026-12-01) have many null kinds and
     some missing titles. They still read as words: "Something played", "2

@@ -15,7 +15,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { ArtCollection } from "../shared/ArtCollection.jsx";
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
 import {
@@ -26,9 +26,9 @@ import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiReso
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import { useRetryDegradedResource } from "../household/useRetryDegradedResource.js";
 import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
-import Skeleton from '@/lib/ui/Skeleton.jsx';
-import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
-import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '@/lib/ui/dataOutcome.js';
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import mediaLog from "../logging/mediaLog.js";
 import { HOUSEHOLD_PATHS } from "../household/householdApi.js";
 import { toItem } from "../household/householdModel.js";
@@ -43,7 +43,6 @@ import {
 import "./History.scss";
 
 const EMPTY_COPY = 'Things played on any screen will show up here.';
-const SKELETON_ROWS = 5;
 // From this width the opened sitting sits beside the list (History.scss uses the same number).
 const WIDE_QUERY = '(min-width: 1100px)';
 // Up to this width a row is a phone's (History.scss uses the same number): an opened sitting's items have no time column.
@@ -373,20 +372,42 @@ function SittingPane({ sitting: stored, position, nameFor, favourites, run, tz }
   );
 }
 
-function HistorySkeleton() {
+/** The list before it is read: a day's heading and the first of its sittings. */
+export function HistoryShape() {
   return (
-    <ul className="history-list" data-testid="history-loading" aria-busy="true" aria-label="Loading history">
-      {Array.from({ length: SKELETON_ROWS }, (_, i) => (
-        <li key={i} className="history-sitting history-sitting--skeleton">
-          <Skeleton height={14} width={56} radius="sm" />
-          <Skeleton height={48} width={48} radius="sm" />
-          <span className="history-text">
-            <Skeleton height={14} width="40%" radius="sm" />
-            <Skeleton height={12} width="65%" radius="sm" />
-          </span>
-        </li>
-      ))}
-    </ul>
+    <div className="history-day" aria-hidden="true">
+      <div className="history-day-head"><Title order={2} component="div" className="history-day-title"><SkeletonText width="4em" /></Title></div>
+      <div className="history-list">
+        {SHAPE_ROWS.map(([name, meta], i) => (
+          <div key={i} className="history-sitting">
+            <div className="history-sitting-main">
+              <span className="history-time"><span><SkeletonText width="7ch" /></span></span>
+              <ArtShape className="history-picture" />
+              <span className="history-text">
+                <span className="history-name"><SkeletonText width={name} /></span>
+                <span className="history-meta"><SkeletonText width={meta} /></span>
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+const SHAPE_ROWS = [['12em', '9em'], ['9em', '11em'], ['14em', '8em'], ['8em', '10em'], ['11em', '9em'], ['13em', '7em'], ['10em', '11em'], ['9em', '8em']];
+
+/** The opened sitting beside the list on a wide screen, before the list is read. */
+export function HistoryPaneShape() {
+  return (
+    <div aria-hidden="true">
+      <div className="history-pane-head">
+        <ArtShape alone className="history-pane-picture" />
+        <div className="history-pane-text">
+          <Title order={2} component="div" className="history-pane-title"><SkeletonText width="10em" /></Title>
+          <span className="history-meta"><SkeletonText width="14em" /></span>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -398,7 +419,6 @@ export function HistoryView() {
   // Cold catalog lookups can leave the first read without pictures: one more read.
   useRetryDegradedResource(history, getDeviceId());
   const busy = loading || revalidating;
-  const { regionProps, retry } = useRetryRegion(reload, busy);
   const nameFor = useScreenNamer();
   const favourites = useFavourites();
   const { run, overlays } = useItemVerbs();
@@ -449,18 +469,17 @@ export function HistoryView() {
     return parts.length > 1 ? parts : [{ key: 'all', label: null, sittings: day.sittings }];
   };
 
-  let body;
-  let pane = null;
-  if (busy && !hasResult) body = <HistorySkeleton />;
-  else if (readError && sittings.length === 0) {
-    body = <LoadErrorLine kind="history" testId="history-error" onRetry={retry} />;
-  } else if (hasResult && sittings.length === 0) {
-    body = <p className="history-empty" data-testid="history-empty">{EMPTY_COPY}</p>;
-  } else {
+  const outcome = dataOutcome({
+    data: hasResult && !invalid ? data : null, loading: busy, error: readError, isEmpty: () => sittings.length === 0,
+  });
+  const stale = Boolean(readError) && !busy && hasResult && !invalid;
+  let body = null;
+  let pane = wide && outcome === 'loading'
+    ? <DataSlot name="what was played" outcome="loading" placeholder={HistoryPaneShape} className="history-pane" /> : null;
+  if (outcome === 'loaded') {
     let position = 0;
     body = (
       <>
-        {readError ? <LoadErrorLine kind="history" testId="history-error" onRetry={retry} /> : null}
         {days.map((day) => (
           <section key={day.key} className="history-day" aria-labelledby={`history-day-${day.key}`} data-testid={`history-day-${day.key}`}>
             <div className="history-day-head">
@@ -492,10 +511,14 @@ export function HistoryView() {
   }
 
   return (
-    <div className="history-view" data-testid="history-view" {...regionProps}>
+    <div className="history-view" data-testid="history-view">
       <ArtCollection className="history-main" items={sittings.map(pictured)}>
         <Title order={1} className="history-title">History</Title>
-        {body}
+        <DataSlot name="history" outcome={outcome} placeholder={HistoryShape} onRetry={reload} refreshFailed={stale}
+          className="history-days" data-testid={outcome === 'loading' ? 'history-loading' : outcome === 'failed' || stale ? 'history-error' : 'history-days'}
+          empty={<p className="history-empty" data-testid="history-empty">{EMPTY_COPY}</p>}>
+          {body}
+        </DataSlot>
       </ArtCollection>
       {pane}
       {overlays}
