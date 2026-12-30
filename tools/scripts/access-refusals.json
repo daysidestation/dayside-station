@@ -22,8 +22,7 @@
   "__app_modules/games/party-games/server/api/gaming.mjs": [
     "const STATUS = { definition_not_found: 404, experience_not_found: 404, session_not_found: 404, revision_conflict: 409, idempotency_conflict: 409, session_terminal: 409, authorization_denied: 403, journal_corrupt: 500, invalid_contract: 400, invalid_definition: 422, invalid_session_setup: 422, experience_manifest_invalid: 422, surface_required: 422, surface_incompatible: 422, authority_incompatible: 422, rule_rejected: 422, illegal_command: 422, invalid_wager: 422, buzzers_not_ready: 422, invalid_buzzer_report: 422, no_selection_candidates: 422, verifier_required: 422 };",
     "if (!viewer.role) throw Object.assign(new Error('Gaming authentication is required'), { code: 'authentication_required', status: 401 });",
-    "if (viewer.role !== 'host') throw Object.assign(new Error('Gaming host authority is required'), { code: 'authorization_denied', status: 403 });",
-    "throw Object.assign(new Error('Participants may create only an unseated session for themselves'), { code: 'authorization_denied', status: 403 });"
+    "if (viewer.role !== 'host') throw Object.assign(new Error('Gaming host authority is required'), { code: 'authorization_denied', status: 403 });"
   ],
   "__app_modules/games/party-games/server/application/participants/PartyGamesParticipantConsumer.mjs": [
     "function host(viewer) { if (viewer?.role !== 'host') fail('authorization_denied','Host authority is required'); }"

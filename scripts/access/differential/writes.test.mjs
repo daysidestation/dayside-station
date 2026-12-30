@@ -14,7 +14,8 @@ import { diceRuleModule } from '../../../__capabilities/gaming/portable/rulesets
 import { YamlGamingExperienceManifestStore } from '../../../__capabilities/gaming/server/adapters/persistence/YamlGamingExperienceManifestStore.mjs';
 import { createGamingSessionRuntime } from '../../../__capabilities/gaming/server/composition/session-runtime.mjs';
 import { CALLERS, people } from './callers.mjs';
-import { readOwnSet } from './ownSet.mjs';
+import { exitCode } from './compare.mjs';
+import { compareOwnSet, readOwnSet } from './ownSet.mjs';
 import { requests as main } from './requests.mjs';
 import { requests as targets } from './targets.mjs';
 import { prepare, requests } from './writes.mjs';
@@ -32,7 +33,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(join(data, '..'), { recursive: true, force: true }));
 
-it('exports exactly the seven mix and game requests, with a separate screen for each mix', () => {
+it('exports exactly the eight mix and game requests, with a separate screen for each mix', () => {
   const change = { channel: 'master', level: 20 };
   const game = { definition_id: 'dice:ready-dice', surface_id: 'ready-surface' };
   expect(readOwnSet({ requests, prepare }, CALLERS).requests).toEqual([
@@ -45,12 +46,26 @@ it('exports exactly the seven mix and game requests, with a separate screen for 
       body: { ...game, participants: [{ id: people.member.id }] } },
     { id: 'gaming-sessions.anonymous.target', as: 'anonymous', method: 'POST', path: '/gaming/sessions',
       body: { ...game, participants: [] } },
+    { id: 'gaming-sessions.owner.target', as: 'owner', method: 'POST', path: '/gaming/sessions',
+      body: { ...game, participants: [] } },
   ]);
   const others = new Set([...main, ...targets].map(row => row.id));
   expect(requests.filter(row => others.has(row.id))).toEqual([]);
   const screens = [...mixes('GET'), ...mixes('PUT')].map(deviceOf);
   expect(screens).toHaveLength(5);
   expect(new Set(screens).size).toBe(5);
+});
+
+it.each([
+  ['allow', 1],
+  ['refuse', 0],
+])('an owner forecast of %s against a scoped 403 exits %i', (verdict, expected) => {
+  const id = 'gaming-sessions.owner.target';
+  const result = compareOwnSet({
+    legacy: [{ id, status: 201, verdict }],
+    enforcing: [{ id, status: 403 }],
+  });
+  expect(exitCode(result)).toBe(expected);
 });
 
 const devices = () => yaml.load(readFileSync(join(data, 'household/hardware/devices.yml'), 'utf8'));
@@ -109,8 +124,7 @@ function games() {
     createIds: () => ({ session: () => 'session:sample-' + (issued += 1), command: () => 'cmd:sample-' + (issued += 1), seed: () => 7 }) });
   return new GamingApplication({ coordinator, definitions, ruleModules, manifestStore: new YamlGamingExperienceManifestStore({ manifestsDir: join(gaming, 'manifests') }) });
 }
-// The owner host uses the same empty participant list as the anonymous host.
-const gameSample = as => byId(`gaming-sessions.${as === 'owner' ? 'anonymous' : as}.target`);
+const gameSample = as => byId(`gaming-sessions.${as}.target`);
 const start = (row, viewer) => games().createSession({ definitionId: row.body.definition_id, surfaceId: row.body.surface_id,
   participants: row.body.participants, seats: [], setup: {}, viewer });
 

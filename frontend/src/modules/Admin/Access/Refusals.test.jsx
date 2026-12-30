@@ -11,7 +11,7 @@ import OperationPage from './OperationPage.jsx';
 import PermissionPage from './PermissionPage.jsx';
 import PrincipalPage from './PrincipalPage.jsx';
 import RolePage from './RolePage.jsx';
-import { REREAD_AFTER_MS, ago, callersOf, cautions, classesOf, refusalsPath, shortReason } from './Refusals.jsx';
+import { REREAD_AFTER_MS, ago, callersOf, cautions, classesOf, refusalReason, refusalsPath, shortReason } from './Refusals.jsx';
 import { REFUSAL_KINDS, fixtureModel, fixtureNotJudged, policyNow, refusalsFixture, refusalsUnavailable, resetFixtures, setWarningClasses } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAdmin, policyServer } from './accessTestKit.jsx';
 import { linkTo } from './accessLinks.js';
@@ -114,6 +114,7 @@ it('says what was judged when nothing would be refused, so quiet is not read as 
   expect(notChecked.getByText('No separate Warn decision').nextSibling.textContent).toBe('312 requests');
   expect(notChecked.getByText('GET /api/v1/hardware/sessions').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'hardware.sessions.get' }));
   expect(notChecked.getByText(/^Warnings never look at: scheduled jobs, command-line tools/)).toBeTruthy();
+  expect(notChecked.getByText(/handler.*game host/i)).toBeTruthy();
   cleanup();
   // No summary at all is not "nothing to refuse".
   home({ [REFUSALS]: refusalsFixture({ kinds: [], notJudged: { checked: 0, summaries: 0, firstSummary: null, lastSummary: null, gaps: [], unchecked: 0 } }) });
@@ -262,6 +263,8 @@ it('keeps the publish note and the re-reads when the next change is started', as
 
 it('puts reasons and times in plain words', () => {
   expect(shortReason('not_permitted')).toBe('without the permission');
+  expect(shortReason('host_required')).toBe('game host required');
+  expect(refusalReason({ reason: 'host_required' })).toMatch(/gaming\.write.*game host/i);
   expect(shortReason('something_new')).toBe('something new');
   expect(ago('2031-03-12T16:44:40Z', '2031-03-12T16:45:00Z')).toBe('just now');
   expect(ago('2031-03-12T13:45:00Z', '2031-03-12T16:45:00Z')).toBe('3 h ago');

@@ -52,7 +52,7 @@ import { installWeeklyReview } from "../../__app_modules/personal/weekly-review/
 import { installLivestream } from "../../__app_modules/media/livestream/server/composition.mjs";
 import { installFeedApi } from "../../__app_modules/media/feed/server/composition/http-runtime.mjs";
 import { createNutribotReportRenderer } from "../../__app_modules/wellness/nutribot/server/composition/report-renderer.mjs";
-import { createPartyGamesCatalogRuntime, createPartyGamesSessionRuntime, createPartyGamesHttpRuntime } from "../../__app_modules/games/party-games/server/composition/installed-runtime.mjs";
+import { createPartyGamesCatalogRuntime, createPartyGamesSessionRuntime, createPartyGamesHttpRuntime, gamingSessionNeedsHost } from "../../__app_modules/games/party-games/server/composition/installed-runtime.mjs";
 import { registerLifeplanMaintenance } from "../../__app_modules/personal/life/server/maintenance.mjs";
 import {createMediaPlayLedger} from "../../__app_modules/media/media-library/server/composition/play-ledger.mjs";
 import {createMediaJobsRuntime} from "../../__app_modules/media/media-library/server/composition/jobs-runtime.mjs";
@@ -6670,6 +6670,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   registerWarningMode?.({
     activity,
+    gamingSessionNeedsHost,
     configService, dataService, eventBus, clock: installationClock.epoch, appRoutes: authConfig?.app_routes,
     releasePinned: rollout.required,
     liveEnforced,

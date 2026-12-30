@@ -15,7 +15,7 @@ import { createServer, build } from 'vite';
 import react from '../../frontend/node_modules/@vitejs/plugin-react/dist/index.mjs';
 import { GamingMediaService } from '../../__app_modules/games/party-games/server/application/GamingMediaService.mjs';
 import { FilesystemGamingMediaRepository } from '../../__app_modules/games/party-games/server/adapters/FilesystemGamingMediaRepository.mjs';
-import { createGamingRouter } from '../../__app_modules/games/party-games/server/api/gaming.mjs';
+import { createGamingRouter } from '../../__app_modules/games/party-games/server/composition/gamingHttp.mjs';
 import { GamingDiagnosticSessions } from '../../__app_modules/games/party-games/server/application/runtime/GamingDiagnosticSessions.mjs';
 import { GameRuntime, SessionActorAuthorization } from '../../__capabilities/gaming/portable/kernel/index.mjs';
 import { jeopardyRuleModule } from '../../__capabilities/gaming/portable/rulesets/jeopardy/index.mjs';
