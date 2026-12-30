@@ -10,6 +10,8 @@ export class IArcadeGameSessionRepository {
   async findById(_sessionId) { throw new Error('IArcadeGameSessionRepository.findById must be implemented'); }
   /** The one session currently open on a device, or null. */
   async findOpenForDevice(_deviceId) { throw new Error('IArcadeGameSessionRepository.findOpenForDevice must be implemented'); }
+  /** The latest session on a device, open or ended, or null. */
+  async findCurrentForDevice(_deviceId) { throw new Error('IArcadeGameSessionRepository.findCurrentForDevice must be implemented'); }
   /** Every session currently open, across devices. */
   async listOpen() { throw new Error('IArcadeGameSessionRepository.listOpen must be implemented'); }
   /** Every device with a persisted current-session record. Startup recovery

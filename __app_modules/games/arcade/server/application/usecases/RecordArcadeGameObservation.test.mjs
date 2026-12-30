@@ -11,6 +11,7 @@ class FakeSessions {
   constructor() { this.saved = []; this.byId = new Map(); }
   async save(session) { this.byId.set(session.id, session); this.saved.push(session.toSnapshot()); }
   async findById(id) { return this.byId.get(id) || null; }
+  async findCurrentForDevice(deviceId) { return [...this.byId.values()].filter((s) => s.deviceId === deviceId).at(-1) ?? null; }
   async findOpenForDevice(deviceId) {
     for (const s of this.byId.values()) if (s.deviceId === deviceId && !s.isEnded()) return s;
     return null;
@@ -250,6 +251,40 @@ describe('RecordArcadeGameObservation — who pays', () => {
     expect((await play({}, { observedAt: at(10) })).session.userId).toBeNull();
     expect(logger.info.mock.calls.filter(([event]) => event === 'arcade.session.payer_unknown'))
       .toEqual([['arcade.session.payer_unknown', { sessionId: 'ps_1', deviceId: 'office-tv', contentId: 'game:a' }]]);
+  });
+
+  it('takes nobody\'s word while the game is unknown, then charges the sender, not the player the page named', async () => {
+    meter({ startedBy: 'adult-a', player: 'child-a' });
+    expect((await play({}, { content: null })).session.userId).toBeNull();
+    expect((await play({}, { content: null, observedAt: at(5) })).session.userId).toBeNull();
+    expect((await play({}, { observedAt: at(10) })).session.toSnapshot()).toMatchObject({ userId: 'adult-a', participants: ['child-a'] });
+  });
+
+  it('finds the send of a game that has an id and no title', async () => {
+    meter({ startedBy: 'adult-a', player: null });
+    expect((await play({}, { content: { contentId: 'game:a' } })).session.userId).toBe('adult-a');
+  });
+
+  describe('after the record of the start is gone and the session was closed as lost', () => {
+    const lose = async () => {
+      meter({ startedBy: 'adult-a', player: 'child-a' });
+      const { session } = await play({ userId: null }, { loadedAt: at(-5) });
+      session.end({ endedAt: at(10), reason: 'lost' });
+      await sessions.save(session);
+      meter(null);
+    };
+    const again = async (over = {}) => (await play({ userId: null }, { loadedAt: at(-5), observedAt: at(100), ...over })).session.toSnapshot();
+
+    it('the same load goes on with its payer and player', async () => {
+      await lose();
+      expect(await again()).toMatchObject({ id: 'ps_2', userId: 'adult-a', participants: ['child-a'] });
+    });
+
+    // A page counts its launches from one again after a reload, so the load id alone may repeat.
+    it.each([['another load', { loadId: 'load-2' }], ['a load at another time', { loadedAt: at(90) }], ['a load without a time', { loadedAt: null }]])('%s does not', async (_name, over) => {
+      await lose();
+      expect(await again(over)).toMatchObject({ userId: null, participants: [] });
+    });
   });
 
   it('charges the sender once a game that opened without a title is known', async () => {

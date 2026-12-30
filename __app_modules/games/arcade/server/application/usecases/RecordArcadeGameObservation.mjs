@@ -104,7 +104,8 @@ export class RecordArcadeGameObservation {
       const id = this.#newSessionId();
       session = ArcadeGameSession.open({
         id, deviceId, surface, content, loadId, loadedAt, grantRef, trustedGapMs: this.#trustedGapMs,
-        ...this.#whoPays({ sessionId: id, deviceId, surface, contentId: nowPlayingId, loadId, userId }),
+        ...await this.#paidBefore({ deviceId, loadId, loadedAt })
+          ?? this.#whoPays({ sessionId: id, deviceId, surface, contentId: nowPlayingId, loadId, userId }),
       });
     } else {
       const contentAttribution = session.attributeContent(content);
@@ -158,10 +159,23 @@ export class RecordArcadeGameObservation {
   }
 
   /**
+   * A session closed while its game ran on (a restart, a long blind spot) goes on under the same payer. It is the
+   * same load when id and time both match: a page counts its launches from one again after a reload.
+   */
+  async #paidBefore({ deviceId, loadId, loadedAt }) {
+    if (!loadId || !loadedAt) return null;
+    const last = await this.#sessions.findCurrentForDevice(deviceId);
+    if (!last?.userId || last.loadId !== loadId || Date.parse(last.loadedAt) !== Date.parse(loadedAt)) return null;
+    return { userId: last.userId, participants: last.participants };
+  }
+
+  /**
    * Whoever started the game pays, by the server's own record; the surface's word counts only without one.
-   * A start by somebody unknown is charged to nobody, and logged when `sessionId` is given.
+   * A start by somebody unknown is charged to nobody, and logged when `sessionId` is given. So is a game not yet
+   * known, whoever the surface names: a payer never changes, and the record may name another once it is.
    */
   #whoPays({ sessionId, deviceId, surface, contentId, loadId, userId }) {
+    if (!contentId) return { userId: null, participants: [] };
     const start = this.#startFor({ deviceId, surface, contentId, loadId });
     if (!start) return { userId, participants: [] };
     if (!start.startedBy && sessionId) {

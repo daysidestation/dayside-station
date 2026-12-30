@@ -3417,6 +3417,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     economyApi.market.bind({
       stateGates: stateGatesModule.container, householdId, printerRegistry, userService,
       parents: () => loadFitnessConfig(householdId)?.users?.admin || [],
+      arcadeParent: gamePlayers.isParent,
       listUsers: () => [...(configService.getAllUserProfiles?.() ?? new Map()).keys()],
       identityRelay: fitnessIdentityRelay,
       // A school day off (any day-off tier) prices and gates like the weekend:

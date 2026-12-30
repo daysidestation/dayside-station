@@ -66,7 +66,7 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
   const ledger = new MarketLedger({ store, getConfig, clock, events, logger: log });
 
   // Late-bound ports.
-  const ports = { stateGates: null, householdId: null, printerRegistry: null, userService: null, parents: () => [], listUsers: () => [], dayTypeFor: null, earnings: null };
+  const ports = { stateGates: null, householdId: null, printerRegistry: null, userService: null, parents: () => [], arcadeParent: () => false, listUsers: () => [], dayTypeFor: null, earnings: null };
   const calendar = new MarketCalendar({ timezone, boundaryHour, getConfig, dayTypeFor: (d) => ports.dayTypeFor?.(d) ?? null });
   const people = new MarketPeople({ userService: { getProfile: (id) => ports.userService?.getProfile?.(id) }, parents: () => getConfig().config.parents || ports.parents(), listUsers: () => ports.listUsers() });
   const gates = {
@@ -124,7 +124,7 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
     return null;
   };
 
-  const arcadeGrants = new MarketArcadeGrants({ market, intents, getConfig, isAdmin: async (u) => people.isParent(u), logger: log });
+  const arcadeGrants = new MarketArcadeGrants({ market, intents, getConfig, isAdmin: async (u) => ports.arcadeParent(u) === true, logger: log });
 
   /* ---- the economy Admin (/api/v1/admin/economy) ---- */
   // A broken Admin must not take the market (or boot) down with it: log it,
@@ -162,13 +162,15 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
       }
       return money.redeem({ token, parent: `scanner:${device}` });
     },
-    bind({ stateGates, householdId, printerRegistry, userService, parents, listUsers, dayTypeFor, identityRelay, legacyDatastore, earnings, weekTerms } = {}) {
+    bind({ stateGates, householdId, printerRegistry, userService, parents, arcadeParent, listUsers, dayTypeFor, identityRelay, legacyDatastore, earnings, weekTerms } = {}) {
       if (weekTerms) ports.weekTerms = weekTerms;
       if (stateGates) ports.stateGates = stateGates;
       if (householdId) ports.householdId = householdId;
       if (printerRegistry) ports.printerRegistry = printerRegistry;
       if (userService) ports.userService = userService;
       if (parents) ports.parents = parents;
+      // Whose arcade play has no limit: the household's answer, as for the play hours. `parents` keeps the bank.
+      if (arcadeParent) ports.arcadeParent = arcadeParent;
       if (listUsers) ports.listUsers = listUsers;
       if (dayTypeFor) ports.dayTypeFor = dayTypeFor;
       if (earnings) ports.earnings = earnings;

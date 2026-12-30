@@ -168,13 +168,18 @@ page never decides who pays for a sent game, and a payer never changes once ther
 latest one per device (`LaunchedGames`). A launch pays for one load: the first one of that
 title seen within five minutes, for as long as it runs. The same game opened again by hand
 is a new load, and is charged to nobody. The record is in memory, so a restart between the
-launch and the first sight of the game leaves the payer unknown.
+launch and the first sight of the game leaves the payer unknown. Later on a restart changes
+nothing: when a session was closed as lost while its game ran on, the next one of the same
+load (`loadId` and `loadedAt`) keeps its payer and participants.
+
+While a game has no content id yet, nobody pays, whoever the page names; the question is
+asked again when the id is known.
 
 Live activity names the player, not the payer.
 
 A parent's time has no limit, and a child's is counted, whichever way the game started. A
 parent is who [play hours do not bind](#before-a-game-starts), or a holder of
-`arcade.play-unlimited`.
+`arcade.play-unlimited`. The market's arcade grants ask the same question about parents, not the market's own list; there the permission alone is not enough.
 
 Shared play — several children
 on the couch — is attributed to an admin, who has unlimited time; that removes
