@@ -153,6 +153,7 @@ const listed = [
   ['POST', '/content-filter/jobs/claim', {}], ['POST', '/client-log', { events: [] }], ['GET', '/emulator/input/report-decoders'],
   ['POST', '/fitness/kiosk_screenshot', {}], ['GET', '/trigger/sample/state/on'], ['GET', '/eink/sample-panel/config'],
   ['GET', '/fitness/emergency'], ['GET', '/fleet/devices'],
+  ['POST', '/device/sample/input', { commandId: 'sample', action: 'select' }],
 ];
 // The first sample that is on the service's own list.
 function onItsList({ id, calls }) {
