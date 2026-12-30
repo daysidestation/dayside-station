@@ -42,6 +42,7 @@ import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { usePrepareStart } from "../cast/usePrepareStart.js";
 import { InfoPreview } from "./InfoPreview.jsx";
 import { usePlayingOn } from "../fleet/usePlayingOn.js";
+import { useLineRole } from "../shell/spokenFor.js";
 import { usePhoneKeeps, useWatchPhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 import { KEEP_PROBLEM_STATES } from "../cast/phoneKeeps.js";
 import { ItemActionRow } from "./ItemActionRow.jsx";
@@ -86,6 +87,7 @@ export function DetailView({ contentId, focusPlay = false }) {
   // PLAY is the explicit Start over there (ItemActionRow).
   const { playingOnFor, toggle: toggleOn, open: openOn } = usePlayingOn();
   const on = playingOnFor(contentId);
+  const onRole = useLineRole(on?.deviceId);
   const playReady = !!info;
   // Prepare on look: warm the start on the screen PLAY names (server-side
   // only — nothing reaches that screen until PLAY).
@@ -158,10 +160,10 @@ export function DetailView({ contentId, focusPlay = false }) {
                   onClick={() => push('phone-keeps', { deviceId: k.deviceId })}>What's on it</Button>
               </Group>
             ))}
-            {startingOn && <Text size="sm" data-testid="detail-starting" role="status">{startingOn}</Text>}
+            {startingOn && <Text size="sm" data-testid="detail-starting">{startingOn}</Text>}
             {on && !startingOn && (
               <Group gap="sm" className="detail-playing-on" data-testid="detail-playing-on">
-                <Text size="sm" role="status" data-testid="detail-playing-on-text">{on.cue ?? `On ${on.name} · ${on.paused ? 'Paused' : 'Playing'}`}</Text>
+                <Text size="sm" role={onRole} data-testid="detail-playing-on-text">{on.cue ?? `On ${on.name} · ${on.paused ? 'Paused' : 'Playing'}`}</Text>
                 <Button size="compact-md" variant="default" data-testid="detail-on-toggle"
                   leftSection={on.paused ? <IconPlayerPlayFilled size={14} /> : <IconPlayerPauseFilled size={14} />}
                   onClick={() => toggleOn(on, contentId)}>

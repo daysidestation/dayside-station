@@ -95,6 +95,8 @@ final class ContinueRow {
         boolean lookup;
         /** What the button resumes: its play node, its content id, its words and its text kind ("" for none). */
         String armId = "", armContent = "", armHead = "", armTime = "", armTextKind = "";
+        /** An "Up next" card: the button starts its episode at the beginning. */
+        boolean armNext;
         /** Home's words for what the button resumes, so the page has them on its first frame. */
         MediaFacts media = MediaFacts.NONE;
         /** Where it plays: a screen's target id or {@link #PHONE}, and the screen's full name ("" for the phone). */
@@ -114,6 +116,7 @@ final class ContinueRow {
         p.media = media(row);
         if (!targetOf(row).isEmpty()) { p.target = targetOf(row); p.targetName = targetNameOf(row); }
         if (video) {
+            p.armNext = row.optBoolean("upNext", false);
             int bar = id.indexOf('|');
             if ("episode".equals(row.optString("kind")) && id.startsWith("p:") && bar > 0) {
                 // The season's page, armed on this episode; the season's name comes with the page.

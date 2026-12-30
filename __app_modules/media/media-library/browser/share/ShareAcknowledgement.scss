@@ -78,4 +78,8 @@
   &__fill { height: 100%; background: chalk(0.6); }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .share-ack, .share-ack * { animation: none; transition: none; }
+}
+
 @include keyframes(share-ack-in) { from { opacity: 0; } to { opacity: 1; } }

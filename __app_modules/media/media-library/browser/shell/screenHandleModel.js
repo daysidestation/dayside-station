@@ -3,7 +3,8 @@ import { isHubSpeaker } from "../cast/speakerStart.js";
 // STEER.1a/AC4 (RQ-STEER-01): besides this device's own playback, the handle
 // covers the screen the person most recently sent to or steered — so pausing
 // the TV when the phone rings is one tap. This picks which screen that is.
-export const HANDLE_ACTIVE_STATES = new Set(['playing', 'paused', 'buffering', 'stalled']);
+// A screen reads `loading` between two items: the bar stays, or it would leave and come back at every Next.
+export const HANDLE_ACTIVE_STATES = new Set(['playing', 'paused', 'buffering', 'stalled', 'loading']);
 
 /**
  * @param {Object} p
@@ -92,7 +93,8 @@ export function handlePlayView({ record, entry = null, seenActive = false }) {
   const sessionState = snapshot?.state === 'paused' ? 'paused' : 'playing';
   if (phase === 'failed' || phase === 'not-sent') return { status: 'failed', phase };
   if (phase === 'running' || phase === 'sent') return { status: 'starting', phase };
-  if (phase === 'unconfirmed') return playingOurs ? { status: sessionState, phase } : { status: 'failed', phase };
+  // One that only ever loads has not started.
+  if (phase === 'unconfirmed') return playingOurs && snapshot.state !== 'loading' ? { status: sessionState, phase } : { status: 'failed', phase };
   // Confirmed: follow the screen's own session from here.
   if (active) {
     const other = preemptedBy(record, snapshot);
