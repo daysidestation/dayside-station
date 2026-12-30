@@ -271,6 +271,7 @@ operations:
     access: protected
     http:
       summary: Issue a scoped, short-lived Explorer assumption
+      description: Request a temporary assumption for one subject, role and resource. Supply a reason and an expiry within 15 minutes.
       security: [{session: []}]
       requestBody:
         required: true
@@ -303,12 +304,13 @@ operations:
           description: Opaque assumption handle
           content:
             application/json:
+              example: {opaqueHandle: sample-handle}
               schema:
                 type: object
                 required: [opaqueHandle]
                 properties:
                   opaqueHandle: {type: string}
-        '403': {description: Assumption refused}
+        '403': {$ref: '#/components/responses/IamStatus403'}
   - surfaceId: http.access
     channel: http
     operation: DELETE /api/v1/admin/api-explorer/assumption
@@ -318,12 +320,18 @@ operations:
     access: protected
     http:
       summary: Revoke an Explorer assumption
+      description: Send the current assumption handle in X-Explorer-Assumption to end it for this session.
       security: [{session: []}]
       parameters:
         - {in: header, name: X-Explorer-Assumption, required: true, schema: {type: string}}
       responses:
-        '200': {description: Assumption revoked}
-        '403': {description: Assumption refused}
+        '200':
+          description: Assumption revoked
+          content:
+            application/json:
+              example: {status: 200}
+              schema: {type: object, required: [status], properties: {status: {const: 200}}}
+        '403': {$ref: '#/components/responses/IamStatus403'}
   - surfaceId: http.access
     channel: http
     operation: GET /api/v1/admin/api-explorer/catalog
@@ -333,19 +341,21 @@ operations:
     access: protected
     http:
       summary: List authorized API contracts
+      description: Return the OpenAPI operations and permissions visible to the current Explorer viewer.
       security: [{session: []}]
       responses:
         '200':
           description: Filtered OpenAPI document and permission metadata
           content:
             application/json:
+              example: {openApi: {openapi: '3.2.0', info: {title: Sample, version: '1'}, paths: {}}, permissions: []}
               schema:
                 type: object
                 required: [openApi, permissions]
                 properties:
                   openApi: {type: object}
                   permissions: {type: array, items: {$ref: '#/components/schemas/IamPermission'}}
-        '403': {description: Explorer access unavailable}
+        '403': {$ref: '#/components/responses/IamStatus403'}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/api-explorer/catalog
@@ -355,6 +365,7 @@ operations:
     access: protected
     http:
       summary: Check Explorer catalog access
+      description: Check access to the filtered Explorer catalog without returning its document.
       security: [{session: []}]
       responses:
         '200': {description: Explorer catalog accessible}
@@ -368,6 +379,7 @@ operations:
     access: protected
     http:
       summary: Simulate the permission for a visible operation
+      description: Simulate an operation and variant with the supplied parameters and optional role. The handler does not run.
       security: [{session: []}]
       requestBody:
         required: true
@@ -389,6 +401,7 @@ operations:
           description: Read-only simulated permission decision
           content:
             application/json:
+              example: {mode: simulation, effect: deny, reason: forbidden, conditional: false}
               schema:
                 type: object
                 required: [mode, effect, reason, conditional]
@@ -423,9 +436,9 @@ operations:
                             reason: {type: string}
                             conditional: {type: boolean}
                             resource: *simulationResource
-        '403': {description: Explorer simulation or role unavailable}
-        '404': {description: Selected operation unavailable}
-        '409': {description: Policy revision changed}
+        '403': {$ref: '#/components/responses/IamStatus403'}
+        '404': {$ref: '#/components/responses/IamStatus404'}
+        '409': {$ref: '#/components/responses/IamStatus409'}
   - surfaceId: http.access
     channel: http
     operation: GET /api/v1/admin/access/catalog
@@ -435,12 +448,14 @@ operations:
     access: protected
     http:
       summary: List household permission metadata
+      description: Return household permission definitions and the role catalog version for the current administrator.
       security: [{session: []}]
       responses:
         '200':
           description: Permission definitions available for household administration
           content:
             application/json:
+              example: {permissions: [], roleCatalogVersion: sample-version}
               schema:
                 type: object
                 required: [permissions, roleCatalogVersion]
@@ -464,8 +479,7 @@ operations:
                               uniqueItems: true
                               items: {type: string, enum: [account, device, service, anonymous]}
                               description: Callers admitted by the action. Role patterns require account.
-        '403':
-          description: Administrator session or access unavailable
+        '403': {$ref: '#/components/responses/IamAdminForbidden'}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/catalog
@@ -475,6 +489,7 @@ operations:
     access: protected
     http:
       summary: Check household permission discovery access
+      description: Check administrator access to household permission definitions without returning them.
       security: [{session: []}]
       responses:
         '200':
@@ -490,6 +505,7 @@ operations:
     access: protected
     http:
       summary: List eligible role assignment targets
+      description: List the subjects the current administrator may assign to the specified role.
       security: [{session: []}]
       parameters:
         - {in: query, name: roleId, required: true, schema: {type: string}}
@@ -498,6 +514,7 @@ operations:
           description: Current targets within the administrator's delegation scope
           content:
             application/json:
+              example: {targets: [{type: person, id: sample-person, label: Sample}]}
               schema:
                 type: object
                 required: [targets]
@@ -511,8 +528,7 @@ operations:
                         type: {type: string}
                         id: {type: string}
                         label: {type: string}
-        '403':
-          description: Administrator access or role unavailable
+        '403': {$ref: '#/components/responses/IamAdminForbidden'}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/targets
@@ -522,6 +538,7 @@ operations:
     access: protected
     http:
       summary: Check eligible target discovery access
+      description: Check whether the administrator may discover targets for the specified role without returning the list.
       security: [{session: []}]
       parameters:
         - {in: query, name: roleId, required: true, schema: {type: string}}
@@ -539,6 +556,7 @@ operations:
     access: protected
     http:
       summary: Explain effective access for a verified household selection
+      description: Explain the decision for a verified subject, action and resource at the supplied policy revision without granting access.
       security: [{session: []}]
       requestBody:
         required: true
@@ -573,6 +591,7 @@ operations:
           description: Read-only decision with matching grants and unmet conditions
           content:
             application/json:
+              example: {effect: deny, reason: forbidden, sources: [], policyRevision: 1, conditional: false}
               schema:
                 type: object
                 required: [effect, reason, sources, policyRevision, conditional]
@@ -586,12 +605,9 @@ operations:
                   exceptions: {type: array, items: {type: object}}
                   mandatoryLimits: {type: array, items: {type: object}}
                   unmetConditions: {type: array, items: {type: string}}
-        '403':
-          description: Administrator session or selected subject or resource unavailable
-        '409':
-          description: Policy revision or verified directory changed
-        '503':
-          description: Policy store unavailable
+        '403': {$ref: '#/components/responses/IamAdminForbidden'}
+        '409': {$ref: '#/components/responses/IamStatus409'}
+        '503': {$ref: '#/components/responses/IamStatus503'}
   - surfaceId: admin
     channel: spa
     operation: /admin/household/access/:section
@@ -1298,6 +1314,36 @@ operations:
         '403': {description: Administrator access refused}
         '503': {description: The access model could not be read}
 components:
+  responses:
+    IamAdminForbidden:
+      description: Household mismatch or administrator, role, subject or resource unavailable.
+      content:
+        text/plain: {schema: {type: string}, example: Forbidden}
+        application/json: &iamDenied
+          schema: {type: object, required: [status], properties: {status: {const: 403}}}
+          example: {status: 403}
+    IamStatus403:
+      description: Explorer session, assumption or permission refused.
+      content:
+        application/json: *iamDenied
+    IamStatus404:
+      description: Selected operation unavailable.
+      content:
+        application/json:
+          schema: {type: object, required: [status], properties: {status: {const: 404}}}
+          example: {status: 404}
+    IamStatus409:
+      description: Policy revision or verified directory changed.
+      content:
+        application/json:
+          schema: {type: object, required: [status], properties: {status: {const: 409}}}
+          example: {status: 409}
+    IamStatus503:
+      description: Policy store unavailable.
+      content:
+        application/json:
+          schema: {type: object, required: [status], properties: {status: {const: 503}}}
+          example: {status: 503}
   schemas:
     IamWarningApi:
       type: object

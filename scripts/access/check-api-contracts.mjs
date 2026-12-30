@@ -381,7 +381,7 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
  * A JSON, form or text body that shows no example. An upload has nothing useful to show. Where the body
  * itself chooses the variant, only an example that chooses this one counts.
  */
-function lacksBodyExample(requestBody, selector, dereference) {
+export function lacksBodyExample(requestBody, selector, dereference) {
   const media = Object.entries(dereference(requestBody)?.content ?? {}).map(([type, value]) => [type, dereference(value) ?? {}]);
   const values = item => [...(Object.hasOwn(item, 'example') ? [item.example] : []),
     ...Object.values(item.examples ?? {}).map(example => dereference(example)?.value)];
