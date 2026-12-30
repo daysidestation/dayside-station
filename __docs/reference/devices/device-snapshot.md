@@ -184,7 +184,7 @@ The [registry](../../../shared/contracts/device-activity/registry.mjs) defines t
 | `art.display` | None, use an object | artworkId, title, artist, viewMode while visible |
 | `app.running` | appId | mode while mounted |
 | `media.playback` | sessionId, state, currentItem (object or null), position (seconds), queue, config and meta (objects) | hiddenControls, muted, ducked (booleans), volumePercent (percentage), audience and controls (objects), filter (object or null) during playback including pause |
-| `piano.practice` | instrument, performing (boolean) | voice, exercise while open |
+| `piano.practice` | instrument, performing (boolean) | voice, exercise while open, cover (the piece's picture) |
 | `piano.studio` | recording (boolean) | None. A recording's length is its progress |
 | `game.session` | gameId, title, phase | runId, platform, runtime, systemId, playSeconds, participants (text array), turn, scores (finite number array) per run |
 | `agenda.session` | agendaId | step while active |
