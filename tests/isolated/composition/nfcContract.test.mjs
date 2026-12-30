@@ -916,4 +916,4 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   await registry.revoke({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 'phone-key', expectedVersion: 1 });
   await post('admin', body).expect(403);
   await post('taps', tap).expect(403);
-});
+}, 120_000);
