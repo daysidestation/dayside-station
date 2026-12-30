@@ -30,6 +30,8 @@ import { TransportBar } from "./TransportBar.jsx";
 import { useOpenDocument } from '../fleet/useOpenDocument.js';
 import { showsDocument } from '../fleet/openDocument.js';
 import { ReadingControls } from "./ReadingControls.jsx";
+import PageRemote from "./PageRemote.jsx";
+import { hasPages } from "./useScreenPages.js";
 import { remoteStatusLine, playbackStateLabel } from "./stateCopy.js";
 import { heroSubtitle } from "./nowPlayingModel.js";
 import { useRemoteStopFeedback } from "./useRemoteStopFeedback.js";
@@ -202,6 +204,62 @@ export function PeekPanel({ deviceId }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   useEffect(() => { setHistoryOpen(false); }, [deviceId]);
 
+  const pages = hasPages(snap?.currentItem);
+  const startedByLine = snap?.currentItem ? <StartedByLine deviceId={deviceId} contentId={snap.currentItem.contentId ?? null} /> : null;
+  const moveTo = snap?.currentItem ? (
+    <MoveToMenu key={deviceId} sourceId={deviceId} available={availability.available !== false} title={itemTitle}
+      captureLocalMoveNavigation={captureLocalMoveNavigation} />
+  ) : null;
+  // The picture, the title and the player's controls. A magazine or a photo has its pages in their place.
+  const player = <>
+    {/* One hero for the far session (Now Playing ruling 2026-11-27): its
+        picture, the title once, a subtitle, and the state in one word. */}
+    <div className={`np-head np-head--remote${heroArt ? '' : ' np-head--bare'}`}>
+      {heroArt && artFailed !== heroArt && (
+        <img className="np-art np-art--remote" data-testid="peek-art" src={heroArt} alt="" onError={() => setArtFailed(heroArt)} />
+      )}
+      {!heroArt && <PeekLastOnArt row={lastOn} />}
+      <div className="np-titles">
+        {shownItem && <h2 className="now-playing-title peek-item-title" data-testid="peek-item-title" data-intent={itemPending ? itemIntent.state : undefined}>{itemTitle}</h2>}
+        {heroSub && <div className="np-subtitle">{heroSub}</div>}
+        <Text
+          size="sm"
+          className="peek-status np-where"
+          data-testid="peek-status"
+          data-pending={statePending || itemPending ? 'true' : undefined}
+        >
+          {/* The screen is named once, in the header; the state is a word. */}
+          {itemWords ?? (askedUnknown ? itemCue : null) ?? (reading ? 'Reading' : shownItem ? (playbackStateLabel(snap?.state) || 'Waiting') : statusLine)}
+        </Text>
+        <PeekLastOnLine row={lastOn} />
+        {itemAnnounced && <span className="media-sr-only" role="status" data-testid="peek-item-cue">{itemAnnounced}</span>}
+        {!pages && startedByLine}
+      </div>
+    </div>
+
+    {reading ? <ReadingControls deviceId={deviceId} hotkeys /> : <>
+    {snap?.currentItem && <SeekBar
+      target={{ deviceId }}
+      availability={availability}
+      onCommand={handleCommand}
+    />}
+
+    <TransportBar
+      target={{ deviceId }}
+      seekReason={false}
+      snapshot={snap}
+      targetLabel={name}
+      onCommand={handleCommand}
+      availability={availability}
+      playOn={moveTo}
+      settingsItems={availability.available
+        ? <QualityMenuItem target={{ deviceId }} targetLabel={name} />
+        : null}
+      moreItems={<SessionControlMenuItems target={{ deviceId }} targetName={name} />}
+    />
+    </>}
+  </>;
+
   return (
     <div data-testid="peek-panel" className={`peek-panel${hasQueue && !liveOnly ? '' : ' peek-panel--noqueue'}`}>
       <div className="peek-top">
@@ -252,57 +310,12 @@ export function PeekPanel({ deviceId }) {
       <div className="peek-layout">
       <SessionControlFrame targetKind="remote">
       <section className="peek-main" aria-label="Playback">
-        {/* One hero for the far session (Now Playing ruling 2026-11-27): its
-            picture, the title once, a subtitle, and the state in one word. */}
-        <div className={`np-head np-head--remote${heroArt ? '' : ' np-head--bare'}`}>
-          {heroArt && artFailed !== heroArt && (
-            <img className="np-art np-art--remote" data-testid="peek-art" src={heroArt} alt="" onError={() => setArtFailed(heroArt)} />
-          )}
-          {!heroArt && <PeekLastOnArt row={lastOn} />}
-          <div className="np-titles">
-            {shownItem && <h2 className="now-playing-title peek-item-title" data-testid="peek-item-title" data-intent={itemPending ? itemIntent.state : undefined}>{itemTitle}</h2>}
-            {heroSub && <div className="np-subtitle">{heroSub}</div>}
-            <Text
-              size="sm"
-              className="peek-status np-where"
-              data-testid="peek-status"
-              data-pending={statePending || itemPending ? 'true' : undefined}
-            >
-              {/* The screen is named once, in the header; the state is a word. */}
-              {itemWords ?? (askedUnknown ? itemCue : null) ?? (reading ? 'Reading' : shownItem ? (playbackStateLabel(snap?.state) || 'Waiting') : statusLine)}
-            </Text>
-            <PeekLastOnLine row={lastOn} />
-            {itemAnnounced && <span className="media-sr-only" role="status" data-testid="peek-item-cue">{itemAnnounced}</span>}
-            {snap?.currentItem && (
-              <StartedByLine deviceId={deviceId} contentId={snap.currentItem.contentId ?? null} />
-            )}
-          </div>
-        </div>
-
-        {reading ? <ReadingControls deviceId={deviceId} hotkeys /> : <>
-        {snap?.currentItem && <SeekBar
-          target={{ deviceId }}
-          availability={availability}
-          onCommand={handleCommand}
-        />}
-
-        <TransportBar
-          target={{ deviceId }}
-          seekReason={false}
-          snapshot={snap}
-          targetLabel={name}
-          onCommand={handleCommand}
-          availability={availability}
-          playOn={snap?.currentItem ? (
-            <MoveToMenu key={deviceId} sourceId={deviceId} available={availability.available !== false} title={itemTitle}
-              captureLocalMoveNavigation={captureLocalMoveNavigation} />
-          ) : null}
-          settingsItems={availability.available
-            ? <QualityMenuItem target={{ deviceId }} targetLabel={name} />
-            : null}
-          moreItems={<SessionControlMenuItems target={{ deviceId }} targetName={name} />}
-        />
-        </>}
+        {pages ? (
+          <PageRemote deviceId={deviceId} name={name} title={itemTitle} stale={availability.available === false} hotkeys
+            otherwise={player}>{reading ? null : moveTo}</PageRemote>
+        ) : player}
+        {pages && startedByLine}
+        {pages && (itemWords ?? itemCue) && <Text size="sm" role="status">{itemWords ?? itemCue}</Text>}
 
         {/* A screen that has reported nothing has no session status to show:
             the bar already says its controls are unavailable. */}

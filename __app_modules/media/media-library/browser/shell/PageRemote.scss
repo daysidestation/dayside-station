@@ -14,6 +14,16 @@
     &:not([data-rail]) { --page-height: 30rem; }
   }
 
+  // A phone: the page above its controls.
+  @media (max-width: 26.9rem) {
+    height: auto;
+    &, &:not([data-rail]) { --page-height: 22rem; }
+    &, &[data-rail] { grid-template: 'stage' var(--page-height) 'side' auto 'rail' auto / minmax(0, 1fr); }
+  }
+
+  // In the Library's narrower column a wide photo is no taller than this.
+  .peek-main &[data-wide]:not([data-rail]) { --page-height: 16rem; }
+
   &__stage { grid-area: stage; container-type: size; display: grid; place-items: center; overflow: hidden; border-radius: var(--mantine-radius-sm); background: var(--mantine-color-dark-8); }
   // As large as fits, whichever side it meets first.
   &__pages {

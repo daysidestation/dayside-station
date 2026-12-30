@@ -12,12 +12,13 @@ vi.mock('@/lib/api.mjs', async (original) => ({ ...await original(), DaysideAPI:
 const page = (index) => ({ index, url: `/api/v1/proxy/komga/page/a/${index}`, width: 900, height: 1200, label: `Page ${index}`, description: `Page ${index}` });
 const manifest = { title: 'Bees', totalPages: 5, readingDirection: 'ltr', contents: [{ title: 'Dances', page: 4 }], pages: [1, 2, 3, 4, 5].map(page) };
 let reading;
-function mount(item, { queue, words, stale } = {}) {
-  const snapshot = { state: 'paused', currentItem: item, queue: queue ?? { items: [{ ...item, page: 1 }], currentIndex: 0 } };
-  const controller = { reading, subscribe: () => () => {}, getSnapshot: () => snapshot };
+const transport = { play: vi.fn(async () => {}), pause: vi.fn(async () => {}) };
+function mount(item, { queue, words, stale, state = 'paused', hotkeys } = {}) {
+  const snapshot = { state, currentItem: item, queue: queue ?? { items: [{ ...item, page: 1 }], currentIndex: 0 } };
+  const controller = { reading, transport, subscribe: () => () => {}, getSnapshot: () => snapshot };
   const registry = { byId: new Map(words ? [['fleet:tv', { capabilities: { reading: words } }]] : []) };
   return render(<MantineProvider><FleetContext.Provider value={{ registry }}><PeekContext.Provider value={{ getController: () => controller }}>
-    <PageRemote deviceId="tv" name="Study" title={item.title} stale={stale} otherwise={<p>Play and stop</p>}><button>Elsewhere</button></PageRemote>
+    <PageRemote deviceId="tv" name="Study" title={item.title} stale={stale} hotkeys={hotkeys} otherwise={<p>Play and stop</p>}><button>Elsewhere</button></PageRemote>
   </PeekContext.Provider></FleetContext.Provider></MantineProvider>);
 }
 const press = (name) => fireEvent.click(screen.getByRole('button', { name }));
@@ -88,4 +89,27 @@ it('leaves the other controls to a screen that takes no exact view, and to pages
   DaysideAPI.mockRejectedValue(new Error('gone'));
   mount(book);
   await screen.findByText('Play and stop');
+});
+
+it('pauses a slideshow, and offers that for nothing else', async () => {
+  const row = { items: [photo, { ...photo, contentId: 'immich:c' }], currentIndex: 0 };
+  DaysideAPI.mockResolvedValue({ imageUrl: '/a.jpg', metadata: { width: 4, height: 3 } });
+  const { unmount } = mount(photo, { queue: row, state: 'playing' });
+  await screen.findByText('1 of 2');
+  press('Pause the slideshow');
+  expect(transport.pause).toHaveBeenCalledOnce();
+  unmount();
+  mount(photo);
+  await screen.findByRole('button', { name: 'Whole photo' });
+  expect(screen.queryByRole('button', { name: /slideshow/ })).toBeNull();
+});
+
+it('takes its keys from the whole page where it is asked to, and leaves scrolling alone', async () => {
+  mount(book, { hotkeys: true });
+  await screen.findByText('1 of 5');
+  expect(fireEvent.keyDown(document.body, { key: 'ArrowDown' })).toBe(true);
+  expect(fireEvent.keyDown(document.body, { key: 'PageDown' })).toBe(true);
+  expect(reading.goTo).not.toHaveBeenCalled();
+  expect(fireEvent.keyDown(document.body, { key: 'ArrowRight' })).toBe(false);
+  await waitFor(() => expect(reading.goTo).toHaveBeenCalledExactlyOnceWith(2));
 });
