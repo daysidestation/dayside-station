@@ -3,6 +3,8 @@
  *
  *   household[-{id}]/media/screens.yml   { screens: {<id>: {...}}, aliases: {<id>: {into, mergedAt}},
  *                  adjacency?: {<room>: [<neighbouring rooms>]} }
+ *   household[-{id}]/media/screens-removed.yml   { removed: [{id, name, lastSeen, removedAt, reason, entry}] }
+ *                  what the registry dropped by itself, oldest first; `entry` is the row as it stood
  *
  * Shape and rules: #domains/media/screenRegistry.mjs. Written only through the
  * app (ScreenRegistryService), never by hand: devices.yml stays the source of
@@ -74,6 +76,15 @@ export class YamlScreenRegistryDatastore extends IScreenRegistryDatastore {
       ...(state.adjacency && Object.keys(state.adjacency).length ? { adjacency: state.adjacency } : {}),
     };
     writeHouseholdYamlFile(this._path(householdId), data);
+  }
+
+  async keepRemoved(removed, householdId) {
+    const file = `${this._path(householdId)}-removed`;
+    const { found, value } = readHouseholdYamlFile(file);
+    if (found && !(isMap(value) && Array.isArray(value.removed))) {
+      throw new InfrastructureError('Invalid list of removed media screens', { code: 'INVALID_SCREEN_REGISTRY', householdId });
+    }
+    writeHouseholdYamlFile(file, { removed: [...(value?.removed ?? []), ...removed] });
   }
 }
 

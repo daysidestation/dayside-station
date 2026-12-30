@@ -9,6 +9,8 @@ function memoryStore(initial = { screens: {}, aliases: {} }) {
   return {
     load: vi.fn(async () => structuredClone(state)),
     save: vi.fn(async (next) => { state = structuredClone(next); }),
+    removed: [],
+    async keepRemoved(rows) { this.removed.push(...structuredClone(rows)); },
     get state() { return state; },
   };
 }
@@ -63,7 +65,19 @@ describe('ScreenRegistryService', () => {
     expect(Object.keys(store.state.screens)).toContain('browser:me');
     expect(store.state.screens).not.toHaveProperty('browser:idle0001');
     for (const id of ['late0001', 'heard001', 'named', 'merged', 'routine1']) expect(store.state.screens).toHaveProperty(`browser:${id}`);
-    expect(logger.info).toHaveBeenCalledWith('media.screens.unnamed_forgotten', { householdId: null, ids: ['browser:idle0001'] });
+    expect(logger.info).toHaveBeenCalledWith('media.screens.unnamed_forgotten', { householdId: null, reason: 'unnamed-not-played', ids: ['browser:idle0001'] });
+    // A copy that can be put back as it stood.
+    expect(store.removed).toMatchObject([{ id: 'browser:idle0001', name: 'Browser idle0001', lastSeen: at(0), removedAt: at(0), reason: 'unnamed-not-played', entry: entry('Browser idle0001', 2) }]);
+  });
+
+  it('removes nothing when the copy cannot be kept', async () => {
+    const at = (days) => new Date(NOW - days * DAY).toISOString();
+    const store = memoryStore({ aliases: {}, screens: { 'browser:idle0001': { name: 'Browser idle0001', room: null, firstSeen: at(9), lastSeen: at(9), playedAt: at(9) } } });
+    store.keepRemoved = async () => { throw new Error('disk full'); };
+    const { service, logger } = build({ store });
+    await service.announce({ id: 'browser:new', name: 'Kitchen tablet' });
+    expect(Object.keys(store.state.screens)).toEqual(['browser:idle0001', 'browser:new']);
+    expect(logger.warn).toHaveBeenCalledWith('media.screens.unnamed_kept', expect.objectContaining({ ids: ['browser:idle0001'], error: 'disk full' }));
   });
 
   it('an announce from a known screen does not rewrite the file every time', async () => {

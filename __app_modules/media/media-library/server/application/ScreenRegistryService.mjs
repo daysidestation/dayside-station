@@ -270,18 +270,31 @@ export class ScreenRegistryService {
 
   /**
    * Drops from `state` the unnamed browsers that have not played for a day, as part of a write another
-   * screen causes. The one reporting in stays, and so does one a routine names.
+   * screen causes. The one reporting in stays, and so does one a routine names. A copy is kept first; without it none goes.
    */
   async #forgetUnnamed(state, touched, householdId) {
     const stale = staleUnnamed(state, { now: this.#clock.now(), signals: await this.#signalMap(householdId) });
     const gone = [];
     for (const id of stale) {
       if (id === touched || (await this.#routines?.targeting?.(id, householdId))?.length) continue;
-      delete state.screens[id];
-      this.#seen.delete(`${householdId ?? ''}|${id}`);
       gone.push(id);
     }
-    if (gone.length) this.#logger.info?.('media.screens.unnamed_forgotten', { householdId: householdId ?? null, ids: gone });
+    if (!gone.length) return;
+    const removedAt = this.#iso();
+    try {
+      await this.#store.keepRemoved(gone.map((id) => {
+        const entry = state.screens[id];
+        return { id, name: entry.name ?? null, lastSeen: entry.lastSeen ?? null, removedAt, reason: 'unnamed-not-played', entry };
+      }), householdId);
+    } catch (error) {
+      this.#logger.warn?.('media.screens.unnamed_kept', { householdId: householdId ?? null, ids: gone, error: error.message });
+      return;
+    }
+    for (const id of gone) {
+      delete state.screens[id];
+      this.#seen.delete(`${householdId ?? ''}|${id}`);
+    }
+    this.#logger.info?.('media.screens.unnamed_forgotten', { householdId: householdId ?? null, reason: 'unnamed-not-played', ids: gone });
   }
 
   /**

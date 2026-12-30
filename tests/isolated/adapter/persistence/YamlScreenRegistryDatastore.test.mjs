@@ -32,6 +32,19 @@ describe('YamlScreenRegistryDatastore', () => {
     expect(readFileSync(join(dir, 'household', 'media', 'screens.yml'), 'utf8')).toContain('Kitchen tablet');
   });
 
+  test('what the registry drops by itself is added to a list beside it, and an unreadable list is refused', async () => {
+    const row = (id) => ({ id, name: `Browser ${id}`, lastSeen: 't1', removedAt: 't2', reason: 'unnamed-not-played', entry: { name: `Browser ${id}`, lastSeen: 't1' } });
+    await store.keepRemoved([row('a')]);
+    await store.keepRemoved([row('b')]);
+    const file = join(dir, 'household', 'media', 'screens-removed.yml');
+    const kept = readFileSync(file, 'utf8');
+    expect(kept.indexOf('id: a')).toBeGreaterThan(-1);
+    expect(kept.indexOf('id: b')).toBeGreaterThan(kept.indexOf('id: a'));
+    expect(kept).toContain('reason: unnamed-not-played');
+    writeFileSync(file, 'nope: 1\n');
+    await expect(store.keepRemoved([row('c')])).rejects.toThrow('Invalid list of removed media screens');
+  });
+
   // Since 2808000ace a malformed registry is refused, not read as empty: an
   // empty read would let the next save overwrite the real screens.
   test('a malformed registry is refused on save and on load, never read as empty', async () => {

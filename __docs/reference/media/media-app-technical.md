@@ -1232,6 +1232,10 @@ Bare devices.yml keys are accepted wherever a screen id is (`livingroom-tv`
 **Stored** at `household[-{id}]/media/screens.yml` (`{ screens: {<id>: …},
 aliases: {<duplicate id>: {into, mergedAt}}, adjacency?: {<room>: [<neighbouring rooms>]} }`;
 `adjacency` is optional and read symmetrically, rooms matched case-insensitively), written only through the app.
+What the registry drops by itself is first added to `screens-removed.yml` beside it (`{ removed:
+[{id, name, lastSeen, removedAt, reason, entry}] }`, logged as `media.screens.unnamed_forgotten`); if
+that copy cannot be written nothing is dropped. To put one back, set `screens.<id>` to its `entry` with a
+name somebody would know it by (an unnamed one is dropped again) while the station is stopped.
 An announce from a known screen refreshes an in-memory `lastSeen` and
 persists it at most every 10 min. `lastSeen` also comes from fleet
 `device-state` heartbeats (online/offline) and each screen's newest play-ledger
