@@ -679,8 +679,8 @@ it('rejects stale drafts and preserves this week across Admin publication and ro
   const activeBefore = await f.api.weekTerms.forWeek(week);
   const draw = await f.invoke('get', drawPath);
   expect(draw.contests).toEqual(activeBefore.draw);
-  expect(draw.contests).toHaveLength(13);
-  expect(draw.exposure).toEqual({ gemGold: 35, pearlGold: 20 });
+  expect(draw.contests).toHaveLength(14);
+  expect(draw.exposure).toEqual({ gemGold: 36, pearlGold: 20 });
   await f.call.get(drawPath + '?week=2026-12-29').expect(400);
   await f.call.get(settlement + '?week=2026-02-30').expect(400);
   await f.call.head(drawPath).expect(200);
@@ -728,7 +728,7 @@ it('rejects stale drafts and preserves this week across Admin publication and ro
   await f.invoke('put', ratePath, ratePath, { ...rate, baseRevision: changed.revision, silverToGold: null });
   expect((await f.api.weekTerms.forWeek(next)).silverToGold).toBe(0.1);
   await f.invoke('put', rulesPath, rulesPath, { doc: { ...ruleset, baseRevision: published.revision, effectiveFrom: next } });
-  expect((await f.api.weekTerms.forWeek(next)).draw).toHaveLength(13);
+  expect((await f.api.weekTerms.forWeek(next)).draw).toHaveLength(14);
   f.grants.push({ id: 'deny.weekly', action: 'admin.economy.write', effect: 'deny', scope: 'household', grantee: { kind: 'account', id: 'parent' } });
   await f.call.get(drawPath).expect(200);
   await f.call.get(settlement).expect(200);
@@ -746,16 +746,16 @@ it('keeps legacy draws intact through the household Monday and refuses unguarded
   const rules = ruleset.rules.filter(r => r.id !== 'gem-most-rings');
   await f.call.put(path).send({ doc: { rules } }).expect(400);
   await f.invoke('put', path, path, { doc: { rules, effectiveFrom: nextMonday, baseRevision: 0, users: { kid: { multiplier: 2 } } } });
-  expect((await f.api.weekTerms.earningsFor('2026-12-28')).draw).toHaveLength(13);
+  expect((await f.api.weekTerms.earningsFor('2026-12-28')).draw).toHaveLength(14);
   expect((await f.api.earnRulesService.get()).users).toEqual({});
   const history = await f.invoke('get', path + '/history');
   expect(history.find(r => r.revision === 0)).toEqual(ruleset);
   await f.call.get(admin + '/settlement/preview').expect(409);
   f.advance(60000);
-  expect((await f.api.weekTerms.earningsFor('2027-01-04')).draw).toHaveLength(12);
+  expect((await f.api.weekTerms.earningsFor('2027-01-04')).draw).toHaveLength(13);
   expect((await f.api.earnRulesService.get()).users.kid.multiplier).toBe(2);
   expect((await f.api.weekTerms.rulesFor(null)).revision).toBe(1);
-  expect((await f.api.weekTerms.earningsFor('2026-12-28')).draw).toHaveLength(13);
+  expect((await f.api.weekTerms.earningsFor('2026-12-28')).draw).toHaveLength(14);
 });
 
 it('projects the same late and off-roster Silver as the approved close without writing', async () => {

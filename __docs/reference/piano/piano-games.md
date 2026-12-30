@@ -148,14 +148,15 @@ mechanics:
 | Space Invaders | native mode: no assessment; Hero mode: timed logical-note ledger with level spans | lasers, health, points, combo | native mode creates no evidence |
 | Flashcards | held attempts for scored note cards; neutral recognition for theory | card score, level ladder, rolling accuracy | in memory by default |
 | Battle Stadium | held chords or ordered cursor, timing dimensions, rubric and pace gate | move strength, damage, campaign flow | bank-backed challenges persist to the piano ledger |
-| Tetris | exact-MIDI held command recognition | movement, rotations, line score, repeat timing | none |
+| Tetris | exact-MIDI held command recognition | movement, rotations, line score, repeat timing | finished games, for the weekly contest |
 | Side Scroller | reuses Tetris's shared held-command hook | running/jumping and game score | none |
 | Piano Chess | none; chord addresses are controller input, not a performance expectation | square selection and chess state | ranked game record and opponent ladder |
 | Connect Four | none; note/chord addresses are controller input | gravity board, column drop, opponent response | ranked record, archive, and opponent ladder |
 | Piano Checkers | none; square notes are controller input | forced captures, multi-jumps, kings | ranked record, archive, and opponent ladder |
 
 Hero points, Space Invaders health, Flashcard points, card-game damage, and
-Tetris/Side Scroller scores remain deliberately local projections. Only the
+Tetris/Side Scroller scores are not musical evidence (Tetris saves its finished
+scores for the weekly contest alone). Only the
 common musical criteria, gates, diagnostics, rubric identity, and verdict are
 portable. Ordinary game sessions never unlock a curriculum implicitly; a game
 must be launched with a persistent user and a stable bank requirement before
@@ -324,6 +325,7 @@ PianoTetris
 | `PianoTetris/PianoTetris.jsx` | Main layout: 6 staves + board + keyboard |
 | `PianoTetris/PianoTetris.scss` | Flex layout, score/lines display |
 | `PianoTetris/useTetrisGame.js` | Game state machine, gravity, locking, levels |
+| `PianoTetris/useTetrisRecord.js` | Saves a finished game's score |
 | `PianoTetris/tetrisEngine.js` | Pure functions: board ops, collision, rotation, scoring |
 | `game-platform/families/bound-action/useStaffMatching.js` | shared MIDI → action matching with hold-to-repeat |
 | `game-platform/families/bound-action/ActionStaff.jsx` | shared staff card; each game supplies its icon and label |
@@ -342,6 +344,10 @@ IDLE ──[startGame()]──▶ STARTING ──[3-2-1-GO]──▶ PLAYING ─
 ```
 
 PianoTetris uses `useAutoGameLifecycle` to start on mount. The game-over screen stays until a key starts a new game (`useAnyKeyToContinue`) or the player leaves.
+
+`useTetrisRecord` files each finished game (score, lines, level) to `users/{id}/apps/tetris/games/` for the player who
+started it. The weekly Tetris Gem goes to the best of them, and a finished game counts toward "Play 4 different games".
+A guest's game, or one left before the stack reaches the top (time running out included), is not filed.
 
 **`useTetrisGame` returns:**
 - `phase` — `IDLE | STARTING | PLAYING | GAME_OVER`

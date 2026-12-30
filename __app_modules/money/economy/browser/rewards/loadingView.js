@@ -9,8 +9,8 @@ import { rewardArea } from '../../portable/rewardHighlights.mjs';
 const shapes = new Map();
 const keyOf = (context, learnerId) => JSON.stringify([context ?? 'all', Boolean(learnerId)]);
 const FIRST = {
-  all: { goals: 10, contests: 13,
-    goalAreas: [...Array(6).fill('school'), ...Array(3).fill('piano'), 'fitness'], contestAreas: [...Array(6).fill('fitness'), ...Array(7).fill('piano')] },
+  all: { goals: 10, contests: 14,
+    goalAreas: [...Array(6).fill('school'), ...Array(3).fill('piano'), 'fitness'], contestAreas: [...Array(6).fill('fitness'), ...Array(8).fill('piano')] },
   fitness: { goals: 1, days: true, contests: 6, standings: 4 },
 };
 
