@@ -9,10 +9,10 @@ const TABS = Array.from({ length: 4 }, () => ({ placeholder: true, label: '\u00a
 export function ArcadeShape() {
   return (
     <div className="emu-arcade-shell" aria-hidden="true">
-      <div className="emu-controller-indicator"><span className="emu-controller-chip"><SkeletonText width="8ch" /></span></div>
+      <div className="emu-controller-indicator"><button type="button" disabled tabIndex={-1} className="emu-controller-chip"><SkeletonText width="8ch" /></button></div>
       <div className="emu-arcade-shell__body">
         <div className="emu-grid-wrap">
-          <div className="emu-grid" style={{ '--emu-cover-h': '34vh' }}>
+          <div className="emu-grid" style={{ '--emu-cover-h': '26vh' }}>
             {[1, 2, 3, 4, 5, 6].map(n => <div key={n} className="emu-grid__cell"><div className="emu-cover"><Skeleton height="100%" radius={0} /></div></div>)}
           </div>
         </div>

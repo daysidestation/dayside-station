@@ -19,8 +19,8 @@ export function WeightShape() {
     return (
         <div className="weight" aria-hidden="true">
             <table style={{width: "100%", borderCollapse: "collapse"}}>
-                <thead><tr>{Array.from({length: 5}, (_, i) => <th key={i} style={cell}><SkeletonText width="70%" /></th>)}</tr></thead>
-                <tbody><tr>{Array.from({length: 5}, (_, i) => <td key={i} style={cell}><SkeletonText width="55%" /></td>)}</tr></tbody>
+                <thead><tr>{Array.from({length: 5}, (_, i) => <th key={i} style={cell}><SkeletonText center width="70%" /></th>)}</tr></thead>
+                <tbody><tr>{Array.from({length: 5}, (_, i) => <td key={i} style={cell}><SkeletonText center width="55%" /></td>)}</tr></tbody>
             </table>
             <div><Skeleton height="85%" radius="sm" /></div>
         </div>

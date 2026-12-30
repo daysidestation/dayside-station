@@ -1,18 +1,16 @@
 import { SkeletonText } from "../../../../../frontend/src/lib/ui/Skeleton.jsx";
 import "./Upcoming.scss";
 
-const middle = { display: "flex", justifyContent: "center" };
-
 /** The next event beside the list of later ones, in the panels the calendar fills. */
 export function UpcomingShape() {
   return (
     <div className="upcoming" aria-hidden="true">
-      <div className="main-panel">
+      <div className="main-panel" style={{ flexBasis: "60%" }}>
         <div className="main-panel-items">
           <div className="main-panel-item noslide grey">
-            <h2 style={middle}><SkeletonText width="50%" /></h2>
-            <h3 style={middle}><SkeletonText width="35%" /></h3>
-            <p><SkeletonText width="80%" /><SkeletonText width="55%" /></p>
+            <h2><SkeletonText center width="50%" /></h2>
+            <h3><SkeletonText center width="35%" /></h3>
+            <p><SkeletonText center width="80%" /><SkeletonText center width="55%" /></p>
           </div>
         </div>
       </div>

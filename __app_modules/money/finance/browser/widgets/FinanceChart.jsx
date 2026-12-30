@@ -78,8 +78,8 @@ export function FinanceShape() {
   return (
     <div className="finance" aria-hidden="true">
       <table style={{width: "100%", borderCollapse: "collapse"}}>
-        <thead><tr>{Array.from({length: 4}, (_, i) => <th key={i} style={cell}><SkeletonText width="70%" /></th>)}</tr></thead>
-        <tbody><tr>{Array.from({length: 4}, (_, i) => <td key={i} style={cell}><SkeletonText width="60%" /></td>)}</tr></tbody>
+        <thead><tr>{Array.from({length: 4}, (_, i) => <th key={i} style={cell}><SkeletonText center width="70%" /></th>)}</tr></thead>
+        <tbody><tr>{Array.from({length: 4}, (_, i) => <td key={i} style={cell}><SkeletonText center width="60%" /></td>)}</tr></tbody>
       </table>
       <div className="budget-block-content"><Skeleton height={CHART_HEIGHT} radius="sm" /></div>
     </div>

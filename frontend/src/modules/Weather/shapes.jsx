@@ -6,11 +6,11 @@ export function WeatherShape() {
   return (
     <WeatherLayout
       icon={<Skeleton circle style={{ width: '70%', aspectRatio: 1, margin: '15%' }} />}
-      temperature={<SkeletonText width="2.5ch" />}
-      description={<SkeletonText width="9ch" />}
+      temperature={<SkeletonText center width="2.5ch" />}
+      description={<SkeletonText center width="9ch" />}
       air={<Skeleton circle style={{ width: '100%', height: '100%' }} />}
-      airLabel={<SkeletonText width="9ch" />}
-      airQuality={<SkeletonText width="2ch" />}
+      airLabel={<SkeletonText center width="9ch" />}
+      airQuality={<SkeletonText center width="2ch" />}
     />
   );
 }

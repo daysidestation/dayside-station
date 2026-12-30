@@ -146,8 +146,8 @@ const FitnessModuleMenu = ({ activeModuleMenuId, onModuleSelect, onBack: _onBack
         {loading && Array.from({ length: 8 }, (_, i) => (
           <div key={i} className="module-card" aria-hidden="true">
             <div className="module-icon">{'\u00a0'}</div>
-            <div className="module-name"><SkeletonText width="60%" /></div>
-            <div className="module-description"><SkeletonText width="90%" /><SkeletonText width="70%" /></div>
+            <div className="module-name"><SkeletonText center width="60%" /></div>
+            <div className="module-description"><SkeletonText center width="90%" /><SkeletonText center width="70%" /></div>
           </div>
         ))}
         {availableModules.map(mod => {
