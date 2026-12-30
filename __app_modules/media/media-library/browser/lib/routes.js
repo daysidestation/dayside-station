@@ -1,0 +1,177 @@
+// lib/routes.js
+// Every address of the Library and the page it is: the only place either is written
+// (__docs/reference/media/media-app.md "Addresses"). An address from before the pages
+// had their own (`/library?view=…`) is read here too, for saved links; none is written.
+import { canonicalBrowsePath } from '../browse/browsePath.js';
+
+const ROOT = '/library';
+
+/** Tab ids that On display's own pages take. A tab with one is reached as the first tab. */
+export const RESERVED_TAB_IDS = Object.freeze(['shelf', 'arrange']);
+const isReservedTab = (tab) => RESERVED_TAB_IDS.includes(tab);
+
+const page = (view, params = {}) => ({ view, params });
+
+// ── Writing ────────────────────────────────────────────────────────────────
+
+/** Segments as an address shows them, or null where one would be lost on the way. */
+function join(...segments) {
+  if (segments.some((segment) => !segment || segment === '.' || segment === '..' || segment.includes('/'))) return null;
+  try {
+    return [ROOT, ...segments.map((segment) => encodeURIComponent(segment).replace(/%3A/g, ':'))].join('/');
+  } catch { return null; } // half a character
+}
+
+/** The parts of an id or a path: it may hold slashes. */
+const parts = (id) => String(id ?? '').split('/');
+
+function catalogUrl({ path, shelf }) {
+  if (shelf) return join('catalog', shelf);
+  if (!path) return join('catalog');
+  const [source, ...rest] = parts(path);
+  if (!rest.length) return join('catalog', 'source', source);
+  return source === 'source' ? null : join('catalog', source, ...rest);
+}
+
+function arrangeUrl({ tab, display }) {
+  if (display && !tab) return null;
+  return join('on-display', 'arrange', ...[tab, display].filter(Boolean));
+}
+
+const WRITE = Object.freeze({
+  today: () => ROOT,
+  'today-section': ({ section }) => join('today', section),
+  favourites: () => join('favourites'),
+  displays: ({ tab }) => (tab && !isReservedTab(tab) ? join('on-display', tab) : join('on-display')),
+  display: ({ display }) => join('on-display', 'shelf', display),
+  arrange: arrangeUrl,
+  catalog: catalogUrl,
+  item: ({ contentId }) => join('item', ...parts(contentId)),
+  read: ({ contentId }) => join('read', ...parts(contentId)),
+  devices: () => join('devices'),
+  'now-playing': () => join('devices', 'here'),
+  device: ({ deviceId }) => (deviceId === 'here' ? null : join('devices', deviceId)),
+  kept: ({ deviceId }) => (deviceId === 'here' ? null : join('devices', deviceId, 'kept')),
+  history: () => join('history'),
+  'house-devices': () => join('settings', 'devices'),
+  'started-by-itself': () => join('settings', 'started-by-itself'),
+  'not-found': ({ asked }) => asked ?? null,
+});
+
+/**
+ * The address of a page.
+ * @param {{view: string, params?: Object}} entry
+ * @returns {string|null} null for one that has none: an id an address cannot hold
+ */
+export function toUrl({ view, params }) {
+  return Object.hasOwn(WRITE, view) ? WRITE[view](params ?? {}) : null;
+}
+
+// ── Reading ────────────────────────────────────────────────────────────────
+
+const SECTIONS = Object.freeze(['up-next', 'for-now']);
+const only = (rest, entry) => (rest.length ? null : entry);
+
+const READ = Object.freeze({
+  today: ([section, ...rest]) => {
+    if (!section) return page('today');
+    return SECTIONS.includes(section) ? only(rest, page('today-section', { section })) : null;
+  },
+  favourites: (rest) => only(rest, page('favourites')),
+  'on-display': ([first, ...rest]) => {
+    if (!first) return page('displays');
+    if (first === 'shelf' && rest.length) return only(rest.slice(1), page('display', { display: rest[0] }));
+    if (first === 'arrange') {
+      const [tab, display, ...more] = rest;
+      return only(more, page('arrange', { ...(tab && { tab }), ...(display && { display }) }));
+    }
+    return only(rest, page('displays', isReservedTab(first) ? {} : { tab: first }));
+  },
+  catalog: ([first, ...rest]) => {
+    if (!first) return page('catalog');
+    if (first === 'source') return rest.length === 1 ? page('catalog', { path: rest[0] }) : null;
+    return page('catalog', rest.length ? { path: canonicalBrowsePath([first, ...rest].join('/')) } : { shelf: first });
+  },
+  item: (id) => (id.length ? page('item', { contentId: id.join('/') }) : null),
+  read: (id) => (id.length ? page('read', { contentId: id.join('/') }) : null),
+  devices: ([deviceId, what, ...rest]) => {
+    if (!deviceId) return page('devices');
+    if (deviceId === 'here') return what ? null : page('now-playing');
+    if (!what) return page('device', { deviceId });
+    return what === 'kept' ? only(rest, page('kept', { deviceId })) : null;
+  },
+  history: (rest) => only(rest, page('history')),
+  settings: ([which, ...rest]) => {
+    if (which === 'devices') return only(rest, page('house-devices'));
+    return which === 'started-by-itself' ? only(rest, page('started-by-itself')) : null;
+  },
+});
+
+function readPath(pathname) {
+  const path = pathname.slice(ROOT.length).replace(/^\/|\/$/g, '');
+  if (!path) return page('today');
+  let segments;
+  try { segments = path.split('/').map(decodeURIComponent); } catch { return null; }
+  if (segments.some((segment) => !segment)) return null;
+  const [area, ...rest] = segments;
+  return Object.hasOwn(READ, area) ? READ[area](rest) : null;
+}
+
+// ── Saved links from before ────────────────────────────────────────────────
+
+const SAVED_KEYS = Object.freeze(['view', 'path', 'contentId', 'deviceId', 'section', 'tab', 'display']);
+const withId = (view, key) => (params) => (params[key] ? page(view, { [key]: params[key] }) : null);
+const SAVED_SECTIONS = Object.freeze({
+  'carry-on': page('today-section', { section: 'up-next' }), picks: page('today-section', { section: 'for-now' }), favourites: page('favourites'),
+});
+
+const SAVED = Object.freeze({
+  home: () => page('today'),
+  'home-section': ({ section }) => (Object.hasOwn(SAVED_SECTIONS, section ?? '') ? SAVED_SECTIONS[section] : page('today')),
+  displays: ({ tab }) => page('displays', tab ? { tab } : {}),
+  display: withId('display', 'display'),
+  arrange: ({ tab, display }) => page('arrange', { ...(tab && { tab }), ...(display && { display }) }),
+  browse: ({ path }) => {
+    const clean = canonicalBrowsePath(String(path ?? '').replace(/^\/+|\/+$/g, ''));
+    return page('catalog', clean ? { path: clean } : {});
+  },
+  detail: withId('item', 'contentId'),
+  read: withId('read', 'contentId'),
+  nowPlaying: () => page('now-playing'),
+  fleet: () => page('devices'),
+  peek: withId('device', 'deviceId'),
+  'phone-keeps': withId('kept', 'deviceId'),
+  screens: () => page('house-devices'),
+  routines: () => page('started-by-itself'),
+  history: () => page('history'),
+});
+
+/** A query without the parameters of a saved link. */
+export function savedParamsRemoved(search) {
+  const kept = String(search ?? '').replace(/^\?/, '').split('&').filter((pair) => pair && !SAVED_KEYS.includes(pair.split('=')[0]));
+  return kept.length ? `?${kept.join('&')}` : '';
+}
+
+/** The parameters of a saved link, as they stand. */
+function savedParams(search) {
+  const own = String(search ?? '').replace(/^\?/, '').split('&').filter((pair) => SAVED_KEYS.includes(pair.split('=')[0]));
+  return own.length ? `?${own.join('&')}` : '';
+}
+
+/**
+ * The page an address is.
+ * @param {{pathname: string, search: string}} location
+ * @returns {{entry: {view: string, params: Object}, saved: boolean}} `saved`: an address from
+ *   before, to be replaced by `toUrl(entry)`. One that leads nowhere is `not-found`, with what was `asked`.
+ */
+export function fromUrl({ pathname, search }) {
+  const own = pathname === ROOT || pathname.startsWith(`${ROOT}/`) ? pathname : ROOT;
+  const params = Object.fromEntries(new URLSearchParams(search || ''));
+  const isRoot = own.replace(/\/$/, '') === ROOT;
+  if (isRoot && params.view) {
+    const entry = Object.hasOwn(SAVED, params.view) ? SAVED[params.view](params) : null;
+    if (entry) return { entry, saved: true };
+    return { entry: page('not-found', { asked: ROOT + savedParams(search) }), saved: false };
+  }
+  return { entry: readPath(own) ?? page('not-found', { asked: own }), saved: false };
+}

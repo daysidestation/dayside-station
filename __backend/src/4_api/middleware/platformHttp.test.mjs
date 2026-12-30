@@ -117,14 +117,15 @@ describe('platform HTTP middleware', () => {
       fs.writeFileSync(path.join(dir, 'app.js'), '1');
       const app = express();
       app.use(createFrontendStaticRouter({ frontendPath: dir, frameAncestors: "frame-ancestors 'self'" }));
-      for (const url of ['/', '/index.html', '/fitness', '/fitness/play/video/workouts/cycling/Hill%20Ride.mp4', '/share/https://example.org/file.pdf']) {
+      for (const url of ['/', '/index.html', '/fitness', '/fitness/play/video/workouts/cycling/Hill%20Ride.mp4', '/share/https://example.org/file.pdf',
+        '/library', '/library/history', '/library/item/files:a/song.mp3', '/library/item/files:a%20b/100%25.mp3', '/library/catalog/files/video/clip.mp4']) {
         const res = await request(app).get(url);
         expect(res.status, url).toBe(200);
         expect(res.headers['content-security-policy'], url).toBe("frame-ancestors 'self'");
       }
       expect((await request(app).get('/app.js')).headers['content-security-policy']).toBeUndefined();
       // A file that is not there stays missing; it never turns into the page.
-      for (const url of ['/assets/gone.js', '/fitness/gone.png']) expect((await request(app).get(url)).status, url).toBe(404);
+      for (const url of ['/assets/gone.js', '/fitness/gone.png', '/library.js', '/library-gone/a.js', '/api/v1/library/a.mp3', '/ws/library/a.mp3']) expect((await request(app).get(url)).status, url).toBe(404);
       // A page from before an update still gets the files of its own build; the live build's come first.
       const previous = fs.mkdtempSync(path.join(os.tmpdir(), '.previous-'));
       fs.mkdirSync(path.join(dir, 'assets'));
