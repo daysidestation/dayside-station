@@ -31,6 +31,27 @@ for 2 minutes stops beating, so the seat goes away, the piano may end the game, 
 may close. Waiting on the partner needs no touch. A finished game put away with **Done** stays
 put away on that tablet (`localStorage` `chess-live:put-away`).
 
+## In a call
+
+*Play chess* on Instruct's call page is the stage provider `games.chess` (`browser/stage.mjs`). The call carries
+the game's id and nothing else; both ends read, move and beat through the routes below, so nobody leads the board.
+
+- **Seats.** The instructor says who is at the screen. That child is the host and plays White first; the instructor
+  joins as the guest. An offer the child already made at the piano is taken as it is. A child in a game with
+  somebody else is left alone.
+- **Game time.** Nobody's is used. The server meters only a guest, and only one who joined from a device; the
+  instructor joins without a `deviceId`. The piano counts its own player's time itself, on the piano.
+- **School first** is not asked: the instructor chose to play.
+- **What it counts toward:** a result still goes on the board-game day for both players.
+- **Presence.** Each end beats while the item is open, hidden or not. An end that drops out of the call goes away
+  after 30 s, as anywhere.
+- **Closing the item, or the call, leaves the game on the server.** *Play chess* with the same child opens it again,
+  until ten minutes with nobody there end it.
+
+A child already playing on the tablet keeps their board when an instructor calls. The caller's picture, voice and the
+Answer, Mute and Leave buttons sit at the partner's place (`browser/call/CallerSeat.jsx`), and nothing covers the
+board. The tablet rings only with `visits: ask` or `drop-in` in its device file.
+
 ## Server
 
 `LiveChessService` (`__app_modules/games/chess/server/application/`), in memory, routes under
@@ -41,7 +62,7 @@ put away on that tablet (`localStorage` `chess-live:put-away`).
 | `GET /` | | open, playing and just-ended games |
 | `GET /:id` | | one game (404: the server does not have it) |
 | `POST /` | `{host, deviceId}` or `{host, restore}` | offer (one per host), or re-host a lost game |
-| `POST /:id/join` | `{player, deviceId}` | take the guest seat |
+| `POST /:id/join` | `{player, deviceId}` | take the guest seat (without a `deviceId` it is not metered) |
 | `POST /:id/move` | `{by, ply, from, to, promotion?}` | one move; `ply` = moves the sender saw |
 | `POST /:id/presence` | `{by}` | still here (meters the guest's time) |
 | `POST /:id/resign` / `leave` / `end` | `{by}` | resign; leave (withdraws an offer); end once the partner is away 2 min |

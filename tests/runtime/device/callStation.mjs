@@ -77,7 +77,7 @@ export function lessonRoutes(app, { lease, detail, holdResume = async () => {}, 
   app.post('/lesson/start', async (req, res) => {
     const { deviceId, attemptId, peerId } = req.body
     const { kind, body } = await lease().reserve({ deviceId, attemptId, phonePeerId: peerId, kind: kindOf(deviceId), callerId: 'teacher', detail: detail() })
-    res.json(kind === 'ok' ? { callId: body.callId, attemptId, topic: body.topic, peerId, credential: body.phoneCredential } : { error: 'Busy' })
+    res.json(kind === 'ok' ? { callId: body.callId, attemptId, topic: body.topic, peerId, credential: body.phoneCredential, detail: detail() } : { error: 'Busy' })
   })
   app.post('/lesson/ring', async (req, res) => {
     const { kind, body } = await lease().wake(req.body.callId, 'teacher')

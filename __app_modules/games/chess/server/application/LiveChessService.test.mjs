@@ -202,7 +202,7 @@ describe('LiveChessService', () => {
     };
     const h = harness({ budget });
     const offer = await h.service.offer({ host: HOST });
-    expect((await code(h.service.join(offer.id, { player: { id: 'kid-c' } }))).code).toBe('out_of_time');
+    expect((await code(h.service.join(offer.id, { player: { id: 'kid-c' }, deviceId: 'tablet' }))).code).toBe('out_of_time');
     await h.service.join(offer.id, { player: GUEST, deviceId: 'tablet' });
     expect(budget.open).toHaveBeenCalledWith({ learnerId: 'kid-b', deviceId: 'tablet' });
 
@@ -221,6 +221,16 @@ describe('LiveChessService', () => {
     const ended = await h.service.presence(offer.id, { by: 'kid-b' });
     expect(ended.result.reason).toBe('out_of_time');
     expect(budget.close).toHaveBeenCalledWith({ sessionId: 's1', learnerId: 'kid-b', cumulativeSeconds: 70 });
+  });
+
+  it('a guest who joins from no device uses no game time, on any beat', async () => {
+    const budget = { balance: vi.fn(async () => ({ enabled: true, limited: true, secondsLeft: 0 })), open: vi.fn(), settle: vi.fn(), close: vi.fn() };
+    const h = harness({ budget });
+    const offer = await h.service.offer({ host: HOST });
+    await h.service.join(offer.id, { player: GUEST });
+    h.advance(10_000);
+    expect((await h.service.presence(offer.id, { by: 'kid-b' })).state).toBe('playing');
+    for (const call of [budget.balance, budget.open, budget.settle]) expect(call).not.toHaveBeenCalled();
   });
 
   it('a failing budget fails open', async () => {
@@ -302,7 +312,7 @@ describe('LiveChessService', () => {
     };
     const h = harness({ budget });
     const offer = await h.service.offer({ host: HOST });
-    const slow = h.service.join(offer.id, { player: { id: 'kid-c' } });
+    const slow = h.service.join(offer.id, { player: { id: 'kid-c' }, deviceId: 'tablet' });
     await h.service.join(offer.id, { player: GUEST });
     release();
     expect((await code(slow)).code).toBe('not_open');

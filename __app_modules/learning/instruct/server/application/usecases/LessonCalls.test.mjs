@@ -24,7 +24,7 @@ describe('LessonCalls', () => {
   });
   it('reserves with the piano\'s own answer setting and never gives the piano\'s credential to the caller', async () => {
     const { line, bound } = setup();
-    expect(await bound.start(ask)).toEqual({ callId: 'c', attemptId: 'a', topic: 't', peerId: 'phone', credential: 'p' });
+    expect(await bound.start(ask)).toEqual({ callId: 'c', attemptId: 'a', topic: 't', peerId: 'phone', credential: 'p', detail: { name: 'Jordan', person: 'adult' } });
     expect(line.reserve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'lesson', deviceId: 'den', callerId: 'instructor:adult',
       detail: { name: 'Jordan', person: 'adult', answer: 'drop-in' } }));
     await bound.start({ ...ask, deviceId: 'tv' });

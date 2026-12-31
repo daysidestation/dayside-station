@@ -1706,8 +1706,8 @@ operations:
         description: The reserved call
         content:
           application/json:
-            schema: {type: object, additionalProperties: false, required: [callId, attemptId, topic, peerId, credential], properties: {callId: {type: string}, attemptId: {type: string}, topic: {type: string}, peerId: {type: string}, credential: {type: string}}}
-            examples: {sample: {value: {callId: call-1, attemptId: attempt-1, topic: "homeline-call:call-1", peerId: phone-1, credential: "[redacted]"}}}
+            schema: {type: object, additionalProperties: false, required: [callId, attemptId, topic, peerId, credential, detail], properties: {callId: {type: string}, attemptId: {type: string}, topic: {type: string}, peerId: {type: string}, credential: {type: string}, detail: {type: object, additionalProperties: false, required: [name, person], description: "Who the called screen says is calling", properties: {name: {type: [string, "null"]}, person: {type: [string, "null"]}}}}}
+            examples: {sample: {value: {callId: call-1, attemptId: attempt-1, topic: "homeline-call:call-1", peerId: phone-1, credential: "[redacted]", detail: {name: Jordan, person: jordan}}}}
       '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
       '403': {description: Household administrator access and same origin required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
@@ -1809,7 +1809,7 @@ operations:
             schema:
               type: object
               additionalProperties: false
-              required: [callId, attemptId, deviceId, topic, peerId, credential, peerRevision, wasActive, stage, report]
+              required: [callId, attemptId, deviceId, topic, peerId, credential, peerRevision, wasActive, stage, report, detail]
               properties:
                 callId: {type: string}
                 attemptId: {type: string}
@@ -1821,7 +1821,8 @@ operations:
                 wasActive: {type: boolean, description: Whether both ends previously verified media on this call}
                 stage: {type: object}
                 report: {type: [object, "null"]}
-            examples: {sample: {value: {callId: call-1, attemptId: attempt-1, deviceId: den-tablet, topic: "homeline-call:call-1", peerId: phone-1, credential: "[redacted]", peerRevision: 1, wasActive: true, stage: {number: 0}, report: null}}}
+                detail: {type: object, additionalProperties: false, required: [name, person], description: "Who the called screen says is calling", properties: {name: {type: [string, "null"]}, person: {type: [string, "null"]}}}
+            examples: {sample: {value: {callId: call-1, attemptId: attempt-1, deviceId: den-tablet, topic: "homeline-call:call-1", peerId: phone-1, credential: "[redacted]", peerRevision: 1, wasActive: true, stage: {number: 0}, report: null, detail: {name: Jordan, person: jordan}}}}
       '400': {description: Invalid request}
       '401': {description: Current session required}
       '403': {description: Household administrator access and same origin required}

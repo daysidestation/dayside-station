@@ -961,7 +961,8 @@ it('shows a completed School regrade once, keeps the original date and drops ret
 it('protects caller resume and leaving, returning only the caller session', async () => {
   const line = {
     resume: vi.fn(id => id === 'c' ? { kind: 'ok', body: { callId: 'c', attemptId: 'a', deviceId: 'tv', topic: 't',
-      phonePeerId: 'p', phoneCredential: 'new', peerRevision: 2, wasActive: true, tvCredential: 'private', stage: { number: 3 }, report: null } } : { kind: 'not_found' }),
+      phonePeerId: 'p', phoneCredential: 'new', peerRevision: 2, wasActive: true, tvCredential: 'private', stage: { number: 3 }, report: null,
+      detail: { name: 'Jordan', person: 'adult', answer: 'ask' } } } : { kind: 'not_found' }),
     leaving: vi.fn(() => ({ kind: 'ok' })),
   };
   const { grant, as, valid } = await routerFixture({
@@ -986,7 +987,7 @@ it('protects caller resume and leaving, returning only the caller session', asyn
   const resumed = await post('resume', { callId: 'c' }).expect(200);
   observe('resume', 'positive', resumed);
   expect(valid('post', path + 'resume', resumed)).toEqual({ callId: 'c', attemptId: 'a', deviceId: 'tv', topic: 't',
-    peerId: 'p', credential: 'new', peerRevision: 2, wasActive: true, stage: { number: 3 }, report: null });
+    peerId: 'p', credential: 'new', peerRevision: 2, wasActive: true, stage: { number: 3 }, report: null, detail: { name: 'Jordan', person: 'adult' } });
   const leaving = await post('leaving', { callId: 'c', credential: 'new' }).expect(200);
   observe('leaving', 'positive', leaving);
   expect(valid('post', path + 'leaving', leaving)).toEqual({ leaving: true });

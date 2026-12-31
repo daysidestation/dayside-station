@@ -9,6 +9,7 @@ import {
   partnerOf, seatOf, tapSquare,
 } from "./liveChessView.js";
 import { liveChessLogger, useLivePresence } from "./useLiveChess.js";
+import { PartnerPlace } from "./call/CallerSeat.jsx";
 import "./ChessPartner.scss";
 
 const COLOR_NAMES = { w: 'White', b: 'Black' };
@@ -121,6 +122,7 @@ export default function ChessPartner({
         playerId={playerId}
         act={live.act}
         onDone={() => dismiss(game.id)}
+        Place={PartnerPlace}
       />
     );
   }
@@ -158,7 +160,17 @@ export default function ChessPartner({
   );
 }
 
-function PartnerGame({ game, playerId, act, onDone }) {
+const JustThePartner = ({ children }) => children;
+
+/**
+ * The board of a live game, for one of its two players.
+ *
+ * @param {boolean} [keys] the arrows move a cursor over the board
+ * @param {string} [where] where the partner is
+ * @param {Function} [onDone] puts a finished game away
+ * @param {Function} [Place] what surrounds the partner's card
+ */
+export function PartnerGame({ game, playerId, act, onDone, keys = true, where = 'At the piano', Place = JustThePartner }) {
   const seat = seatOf(game, playerId);
   const partner = partnerOf(game, playerId);
   const color = seat?.color ?? 'w';
@@ -186,7 +198,7 @@ function PartnerGame({ game, playerId, act, onDone }) {
 
   // Arrows move a cursor over the board; Enter, Space or a pad's A taps it.
   useEffect(() => {
-    if (game.state !== 'playing') return undefined;
+    if (!keys || game.state !== 'playing') return undefined;
     const onKey = (event) => {
       if (event.target?.closest?.('button')) return;
       if (event.key.startsWith('Arrow')) {
@@ -199,7 +211,7 @@ function PartnerGame({ game, playerId, act, onDone }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [color, cursor, game.state, tap]);
+  }, [color, cursor, game.state, keys, tap]);
 
   const destinations = useMemo(() => destinationsFrom(game.fen, selected), [game.fen, selected]);
   // The last move in words: the board's highlight says where, this says who and what.
@@ -226,15 +238,15 @@ function PartnerGame({ game, playerId, act, onDone }) {
         <p className={`chess-partner__headline${myTurn ? ' is-mine' : ''}`} role="status">{headlineFor(game, playerId)}</p>
         <p className="chess-partner__note">{`You play ${COLOR_NAMES[color]}`}</p>
         {lastLine && <p className="chess-partner__last">{lastLine}</p>}
-        {partner && (
+        <Place partnerId={partner?.id}>{partner && (
           <div className="chess-partner__partner">
             <ProfileAvatar id={partner.id} name={partner.name} size={64} />
             <span className="chess-partner__partner-name">{partner.name}</span>
             <span className="chess-partner__partner-where">
-              {partner.away && !ended ? 'Stepped away' : `At the piano, ${COLOR_NAMES[partner.color] ?? ''}`}
+              {partner.away && !ended ? 'Stepped away' : `${where}, ${COLOR_NAMES[partner.color] ?? ''}`}
             </span>
           </div>
-        )}
+        )}</Place>
         <div className="chess-partner__actions">
           {!ended && !confirmResign && (
             <button type="button" className="chess-partner__quiet" onClick={() => setConfirmResign(true)}>Resign</button>
@@ -257,7 +269,7 @@ function PartnerGame({ game, playerId, act, onDone }) {
               End game
             </button>
           )}
-          {ended && (
+          {ended && onDone && (
             <button type="button" className="chess-partner__go" autoFocus onClick={onDone}>Done</button>
           )}
         </div>

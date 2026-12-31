@@ -120,7 +120,7 @@ function Ring({ name, portrait, overPage, call }) {
   useRemoteKeys(root, { on: ready, stageArrows: false, stage: null });
   return <div className="call-shell call-shell--ring" data-over={overPage ? '' : undefined} role="alertdialog" aria-label={name + ' is calling'} ref={root}>
     {portrait}<h1>{name}</h1><p>is calling</p>
-    <div>
+    <div className="call-shell__ask">
       <button type="button" className="call-shell__answer" ref={answer} onClick={call.answer}><IconPhone aria-hidden="true" />Answer</button>
       <button type="button" onClick={call.refuse}><IconPhoneOff aria-hidden="true" />Not now</button>
     </div>
@@ -190,7 +190,7 @@ function OnTheLine({ providers, overPage, call, name, portrait, withMic }) {
         <IconCameraOff className="call-shell__no-camera" aria-hidden="true" /></CallVideo><figcaption>You</figcaption></figure>
     </div>
     <p className="call-shell__line" role="status">{line}</p>
-    <footer>
+    <footer className="call-shell__bar">
       <span className="call-shell__say">{problem ? <span role="alert">{problem}</span> : leading ? provider.words.leading : ''}</span>
       {opening && <Choices label="On this screen" names={sizeNames(provider)} icons={sizeIcons} value={size} onPick={next => show({ size: next })} />}
       {size === 'away' && <Choices label="Faces" names={layoutNames} icons={layoutIcons} value={layout} onPick={next => show({ layout: next })} />}

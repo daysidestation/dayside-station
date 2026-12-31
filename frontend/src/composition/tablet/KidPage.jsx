@@ -7,6 +7,8 @@ import {
   ChessPartner, offersFor, shownGameFor, useLiveChessGames,
 } from '../../../../__app_modules/games/chess/browser/live.mjs';
 import { activePianoGamesDecision } from '../../../../__app_modules/learning/piano/browser/gameAccess.mjs';
+import { VisitDoor } from '../../../../__app_modules/learning/instruct/browser/visit-door.mjs';
+import { stageProviders } from '../stageProviders.js';
 import './KidPage.scss';
 
 /** The household roster entry for this id, or null while it loads or when it is not there. */
@@ -109,17 +111,29 @@ const deviceFromAddress = () => {
  * there is no game here without an offer from the piano (owner, 2026-12-15),
  * and joining needs the day's school work done. While a game is on, it has the
  * page. Back or two idle minutes close the page (the tablet's page window); a
- * game in progress holds it open.
+ * game in progress or a call holds it open. An instructor's call shows at the
+ * partner's place beside the board, and over the page without a game.
  */
-export default function KidPage({ fetchImpl = defaultFetch }) {
+export default function KidPage(props) {
+  const [deviceId] = useState(deviceFromAddress);
+  return <VisitDoor activities={stageProviders} deviceId={deviceId}>{({ active }) => <Page {...props} deviceId={deviceId} inCall={active} />}</VisitDoor>;
+}
+
+function Page({ deviceId, inCall, fetchImpl = defaultFetch }) {
   const { userId } = useParams();
   const person = useRosterEntry(userId, fetchImpl);
   const name = person?.group_label || person?.name || '';
   const live = useLiveChessGames({ fetchImpl });
   const [dismissed, setDismissed] = useState(readPutAway);
-  const deviceId = useMemo(deviceFromAddress, []);
   const game = shownGameFor(live.games, userId, dismissed);
   const hasOffer = offersFor(live.games, userId).length > 0;
+  // Talking is no touch, so a call holds the page's window open itself.
+  useEffect(() => {
+    if (!inCall) return undefined;
+    keepWindowOpen();
+    const timer = setInterval(keepWindowOpen, 30_000);
+    return () => clearInterval(timer);
+  }, [inCall]);
   const access = useGameAccess(userId, fetchImpl, hasOffer);
   const onDismiss = useMemo(() => (id) => setDismissed((s) => {
     const next = new Set(s).add(id);

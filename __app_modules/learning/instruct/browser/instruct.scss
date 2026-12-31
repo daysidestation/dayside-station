@@ -1,20 +1,23 @@
 // The first heading's margin stays inside, with or without a placeholder around it.
 .instruct-overview, .instruct-tools { display: flow-root; }
 
+// What a call has on its stage belongs to another app: this page's text and section rules stop there.
+$app: ':where(:not(.call-console__stage *))';
+
 .instruct-overview {
   --piano-accent: var(--ds-surface-alt);
   --piano-accent-ink: var(--ds-text-high);
   overflow-wrap: anywhere;
   color: var(--ds-text-mid);
 
-  h2, h3, p, ul { margin: 0; }
-  h2, h3, strong { color: var(--ds-text-high); }
-  h2 { font-size: 1.5rem; }
-  h3 { font-size: var(--ds-type-heading); margin-bottom: var(--ds-space-sm); }
-  ul { padding: 0; list-style: none; }
-  li + li { border-top: 1px solid var(--ds-border); }
-  li { padding-block: var(--ds-space-sm); }
-  p, time { font-size: var(--ds-type-detail); }
+  :is(h2, h3, p, ul)#{$app} { margin: 0; }
+  :is(h2, h3, strong)#{$app} { color: var(--ds-text-high); }
+  h2#{$app} { font-size: 1.5rem; }
+  h3#{$app} { font-size: var(--ds-type-heading); margin-bottom: var(--ds-space-sm); }
+  ul#{$app} { padding: 0; list-style: none; }
+  li + li#{$app} { border-top: 1px solid var(--ds-border); }
+  li#{$app} { padding-block: var(--ds-space-sm); }
+  :is(p, time)#{$app} { font-size: var(--ds-type-detail); }
   header, nav, .instruct-line, .instruct-identity, a {
     display: flex; align-items: center; flex-wrap: wrap; gap: var(--ds-space-sm);
   }
@@ -100,7 +103,7 @@
     &[data-state='complete']::before { background: var(--ds-success); }
   }
   .instruct-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ds-space-lg); }
-  section { padding-block: var(--ds-space-lg); border-top: 1px solid var(--ds-border); }
+  section#{$app} { padding-block: var(--ds-space-lg); border-top: 1px solid var(--ds-border); }
   .instruct-week {
     margin-block: var(--ds-space-sm); gap: 0;
     a { flex-direction: column; font-size: var(--ds-type-detail); gap: 0; justify-content: center; padding: var(--ds-space-sm); }

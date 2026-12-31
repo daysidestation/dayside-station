@@ -1,0 +1,3 @@
+.chess-picker { display: flex; flex-wrap: wrap; gap: var(--ds-space-sm);
+  button { display: grid; justify-items: center; gap: .35rem; min-width: 6rem; padding: .6rem; font: inherit; color: inherit; background: none; border: 1px solid var(--ds-border, currentColor); border-radius: var(--ds-space-sm); cursor: pointer; &:disabled { opacity: .55; cursor: default; } }
+  span { width: 3.5rem; height: 3.5rem; overflow: hidden; border-radius: 50%; > * { display: block; width: 100%; height: 100%; } } }

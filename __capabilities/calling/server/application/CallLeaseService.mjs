@@ -279,7 +279,7 @@ export class CallLeaseService {
     const phoneCredential = this.#mintCredential(lease, 'phone', lease.phonePeerId);
     const admission = this.#media?.admit({ callId: lease.callId }, { role: 'phone', peerId: lease.phonePeerId });
     this.#event('lease.resumed', lease);
-    return { kind: 'ok', body: { ...publicLease(lease), ...admission, stage: lease.stage, report: lease.report, wasActive: lease.wasActive, peerRevision: (lease.revision.get('phone') ?? 0) + 1, phoneCredential, phonePeerId: lease.phonePeerId } };
+    return { kind: 'ok', body: { ...publicLease(lease), ...admission, stage: lease.stage, report: lease.report, wasActive: lease.wasActive, peerRevision: (lease.revision.get('phone') ?? 0) + 1, phoneCredential, phonePeerId: lease.phonePeerId, ...(lease.detail && { detail: lease.detail }) } };
   }
 
   async recover(callId, callerId, level, { confirmed = false } = {}) {

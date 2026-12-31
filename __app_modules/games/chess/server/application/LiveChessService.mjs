@@ -145,7 +145,8 @@ export class LiveChessService {
     }
     if (game.state !== 'open') throw this.#refuse(game, 'not_open', 'This game is not waiting for a player', { by: who.id });
     if (who.id === game.host.id) throw this.#refuse(game, 'own_game', 'You cannot join your own game', { by: who.id });
-    if (await this.#outOfTime(who.id)) throw this.#refuse(game, 'out_of_time', 'No game time left today', { by: who.id });
+    // Game time belongs to a device a child plays on. A guest without one, such as an instructor on a call, has none to use.
+    if (deviceId && await this.#outOfTime(who.id)) throw this.#refuse(game, 'out_of_time', 'No game time left today', { by: who.id });
     // Asked again after the wait: another player may have taken the seat meanwhile.
     if (game.state !== 'open') throw this.#refuse(game, 'not_open', 'This game is not waiting for a player', { by: who.id });
     const hostColor = this.#hostColorFor(game.host.id, who.id);
@@ -430,7 +431,7 @@ export class LiveChessService {
   }
 
   async #openBudget(game) {
-    if (!this.#guestBudget?.open) return null;
+    if (!this.#guestBudget?.open || !game.guest.deviceId) return null;
     try {
       const opened = await this.#guestBudget.open({ learnerId: game.guest.id, deviceId: game.guest.deviceId ?? null });
       if (!opened?.enabled || !opened.sessionId) return null;
