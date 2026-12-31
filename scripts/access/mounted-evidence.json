@@ -935,6 +935,86 @@
       "descriptions": {
         "unavailable": "The room cannot be read, HTTP 503"
       }
+    },
+    {
+      "id": "play.item",
+      "dimensions": [
+        [
+          "get",
+          "head"
+        ]
+      ],
+      "file": "__capabilities/playback/api.contract.test.mjs",
+      "fullName": "says that what to play, or a queue, cannot be read just now",
+      "assembly": "routerFixture",
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "The source cannot be reached, HTTP 503"
+      }
+    },
+    {
+      "id": "play.item.path",
+      "dimensions": [
+        [
+          "get",
+          "head"
+        ]
+      ],
+      "file": "__capabilities/playback/api.contract.test.mjs",
+      "fullName": "says that what to play, or a queue, cannot be read just now",
+      "assembly": "routerFixture",
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "The source cannot be reached, HTTP 503"
+      }
+    },
+    {
+      "id": "queue.item",
+      "dimensions": [
+        [
+          "get",
+          "head"
+        ]
+      ],
+      "file": "__capabilities/playback/api.contract.test.mjs",
+      "fullName": "says that what to play, or a queue, cannot be read just now",
+      "assembly": "routerFixture",
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "The source cannot be reached, HTTP 503"
+      }
+    },
+    {
+      "id": "queue.item.path",
+      "dimensions": [
+        [
+          "get",
+          "head"
+        ]
+      ],
+      "file": "__capabilities/playback/api.contract.test.mjs",
+      "fullName": "says that what to play, or a queue, cannot be read just now",
+      "assembly": "routerFixture",
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "The source cannot be reached, HTTP 503"
+      }
     }
   ],
   "exceptions": [],

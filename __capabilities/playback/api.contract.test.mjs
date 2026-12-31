@@ -193,3 +193,18 @@ it('declares the errors the routes return', async ({ onTestFinished }) => {
   await refused(400, 'post', '/playback-settings/step', '/playback-settings/step', {});
   expect(f.progress.saveProgress).not.toHaveBeenCalled();
 });
+
+it('says that what to play, or a queue, cannot be read just now', async ({ onTestFinished }) => {
+  const f = await setup(onTestFinished);
+  f.grant('play.read');
+  f.grant('queue.read');
+  const member = f.as('member');
+  f.getItem.mockRejectedValue(Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }));
+  f.catalog.resolvePlayables = async () => Object.assign([], { incomplete: { failed: 1 } });
+  for (const name of ['play', 'queue']) for (const [path, route] of [['example:garden-tour', '{source}'], ['example/garden-tour', '{source}/{splat}']]) {
+    const answer = f.valid('get', `${api}/${name}/${route}`, await send(member, 'get', `/${name}/${path}`).expect(503));
+    expect(answer).toHaveProperty('code', 'source_unreachable');
+    expect((await member.head(`${api}/${name}/${path}`).expect(503)).text).toBeFalsy();
+  }
+  expect(f.progress.saveProgress).not.toHaveBeenCalled();
+});
