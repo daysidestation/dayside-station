@@ -1706,8 +1706,8 @@ operations:
         description: The reserved call
         content:
           application/json:
-            schema: {type: object, additionalProperties: false, required: [callId, attemptId, topic, peerId, credential, detail], properties: {callId: {type: string}, attemptId: {type: string}, topic: {type: string}, peerId: {type: string}, credential: {type: string}, detail: {type: object, additionalProperties: false, required: [name, person], description: "Who the called screen says is calling", properties: {name: {type: [string, "null"]}, person: {type: [string, "null"]}}}}}
-            examples: {sample: {value: {callId: call-1, attemptId: attempt-1, topic: "homeline-call:call-1", peerId: phone-1, credential: "[redacted]", detail: {name: Jordan, person: jordan}}}}
+            schema: {type: object, additionalProperties: false, required: [callId, attemptId, topic, peerId, credential], properties: {callId: {type: string}, attemptId: {type: string}, topic: {type: string}, peerId: {type: string}, credential: {type: string}}}
+            examples: {sample: {value: {callId: call-1, attemptId: attempt-1, topic: "homeline-call:call-1", peerId: phone-1, credential: "[redacted]"}}}
       '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
       '403': {description: Household administrator access and same origin required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
@@ -1758,7 +1758,7 @@ operations:
   publication: {visibility: internal, reason: "The Instruct app uses this for its own calls. It may change with that app."}
   stability: experimental
   sandbox: {support: unavailable, reason: "A call needs a real screen and a person at each end."}
-  documentation: {resource: instructor-calls, group: Instruct, title: "Leave a call for a moment", summary: "Keeps a call open for eight seconds while the page that placed it reloads."}
+  documentation: {resource: instructor-calls, group: Instruct, title: "Leave a call for a moment", summary: "Report that the page that placed a call is going away, such as for a reload. Any shared video stops and the call ends after eight seconds unless the caller returns. Needs the current call credential. Send from the same origin. Requires an adult owner or administrator session with the instruct.calls.write grant."}
   http:
     description: Allow eight seconds for the caller to return.
     security: [{session: []}, {sessionCookie: []}]
@@ -1791,7 +1791,7 @@ operations:
   publication: {visibility: internal, reason: "The Instruct app uses this for its own calls. It may change with that app."}
   stability: experimental
   sandbox: {support: unavailable, reason: "A call needs a real screen and a person at each end."}
-  documentation: {resource: instructor-calls, group: Instruct, title: "Rejoin a call", summary: "Gives the instructor who placed a call a fresh credential to rejoin it after a reload."}
+  documentation: {resource: instructor-calls, group: Instruct, title: "Rejoin a call", summary: "Give the instructor who placed a call a fresh credential to rejoin it after a reload. The earlier credential stops working, and the call ends if the caller does not reconnect within about eight seconds. Send from the same origin. Requires an adult owner or administrator session with the instruct.calls.write grant."}
   http:
     description: Rejoin a call placed by this instructor with a fresh credential.
     security: [{session: []}, {sessionCookie: []}]

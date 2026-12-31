@@ -151,7 +151,7 @@ operations:
   action: donow.write
   access: protected
   registeredDispatch: {"owner":"donow","kind":"command","effectTarget":"donow.write"}
-  documentation: {"resource":"approvals","group":"Do now","title":"Approve a waiting request","summary":"Approve a request and start its activity. The result can be dispatched, denied (also when the activity fails to start), expired for an unknown or run-out request, or pending again, once, when the screen has since been taken by someone else or its state is unknown. Screen supervision, when on, can refuse with 403. When the household sets an approval token, it must also be supplied. Requires the household donow.write grant, which no role holds by default, from an account or paired device."}
+  documentation: {"resource":"approvals","group":"Do now","title":"Approve a waiting request","summary":"Approve a request and start its activity. The result can be dispatched, denied (also when the activity fails to start), expired for an unknown or run-out request, or pending again, once, when the screen has since been taken by someone else or its state is unknown; if that is still so at the next approval, the request is denied. Screen supervision, when on, can refuse with 403. When the household sets an approval token, it must also be supplied. Requires the household donow.write grant, which no role holds by default, from an account or paired device."}
   publication: {"visibility":"withheld","reason":"Verify approval on real screens before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs configured screens."}
