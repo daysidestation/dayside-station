@@ -1,7 +1,8 @@
 import { pagePicture } from './page-picture.js';
 
 const asked = async (browser, { tab, frame }, address) => {
-  const [answer] = await browser.scripting.executeScript({ target: { tabId: tab, frameIds: [frame ?? 0] }, func: pagePicture, args: [address] }).catch(() => []);
+  const [answer] = await browser.scripting.executeScript({ target: { tabId: tab, frameIds: [frame ?? 0] }, func: pagePicture, args: [address] })
+    .catch(error => { console.error('The page could not be asked for its picture', error); return []; });
   return answer?.result ?? null;
 };
 

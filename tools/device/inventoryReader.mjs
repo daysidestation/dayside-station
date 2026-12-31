@@ -81,8 +81,10 @@ export function readDevice(id, sources) {
   }
 
   const androidBuild = record.platform === 'android' ? ['android', 'control', 'shell', 'abis', 'defaults'] : []
+  // The one station that a private build is for. Checked where the extension is put together.
+  const browserStation = record.platform === 'chromium' ? ['station'] : []
   const boardInstall = record.platform === 'esp32' ? ['install'] : []
-  if (source === 'devices' && Object.keys(record).some(key => !deviceFields.has(key) && ![...androidBuild, ...boardInstall, ...(record.platform === 'linux' ? ['hardware'] : [])].includes(key))) {
+  if (source === 'devices' && Object.keys(record).some(key => !deviceFields.has(key) && ![...androidBuild, ...boardInstall, ...browserStation, ...(record.platform === 'linux' ? ['hardware'] : [])].includes(key))) {
     throw new Error('Unknown device field')
   }
   const scale = source === 'scales'

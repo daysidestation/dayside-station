@@ -6,6 +6,15 @@ export function stationOrigin(value) {
   } catch { return null; }
 }
 
+/** The person's station, or null. A build made for one household brings its address in station.json, which counts until another one is saved. */
+export async function savedStation(browser) {
+  const { station } = await browser.storage.local.get('station');
+  if (station) return stationOrigin(station);
+  const built = await (async () => stationOrigin((await (await fetch(browser.runtime.getURL('station.json'))).json()).station))().catch(() => null);
+  if (built) await browser.storage.local.set({ station: built });
+  return built;
+}
+
 /** The match pattern for the station's own pages. A pattern names no port. */
 export const stationAccess = station => ({ origins: [`https://${new URL(station).hostname}/*`] });
 
@@ -45,8 +54,10 @@ export function stationContext(browser) {
      * `carry` goes along with it, for what an address cannot hold: at most 9 MB, and only as long as the browser runs.
      */
     async open(path, { panel = false, carry = null } = {}) {
-      const station = stationOrigin((await browser.storage.local.get('station')).station);
+      const station = await savedStation(browser);
       if (!station) {
+        // Settings says why it opened.
+        await browser.storage.session?.set({ wanted: true });
         await browser.runtime.openOptionsPage();
         return false;
       }

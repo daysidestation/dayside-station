@@ -8,7 +8,8 @@ export async function pagePicture(address) {
   const everywhere = function* (root) {
     for (const one of root.querySelectorAll('*')) {
       if (one.localName === 'img') yield one;
-      const inside = globalThis.chrome?.dom?.openOrClosedShadowRoot?.(one) ?? one.shadowRoot;
+      // Chrome refuses to be asked about anything but an HTML element, such as a drawing.
+      const inside = one instanceof HTMLElement ? globalThis.chrome?.dom?.openOrClosedShadowRoot?.(one) ?? one.shadowRoot : null;
       if (inside) yield* everywhere(inside);
     }
   };

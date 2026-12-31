@@ -125,9 +125,9 @@ async function station(context) {
 }
 
 /** One build of the extension, unpacked. Chrome's own question cannot be answered from a test, so it has the access it asks for. */
-async function unpack(profiles, info, { asks = false } = {}) {
+async function unpack(profiles, info, { asks = false, station } = {}) {
   const m = resolve({ id: 'browser', platform: 'chromium', variant: 'extension', buildable: true,
-    profiles, include: [], exclude: [], settings: {} }, discover('.', 'chromium'), new Map(), [])
+    profiles, include: [], exclude: [], settings: {}, ...(station && { record: { station } }) }, discover('.', 'chromium'), new Map(), [])
   const artifact = await build(m, registry.get('chromium').adapter, info.outputPath('out'))
   const folder = info.outputPath('unpacked')
   execFileSync('unzip', ['-q', artifact.path, '-d', folder])
@@ -136,12 +136,12 @@ async function unpack(profiles, info, { asks = false } = {}) {
   return { folder, manifest }
 }
 
-async function browse(folder) {
+async function browse(folder, { ready = false } = {}) {
   const context = await chromium.launchPersistentContext('', { channel: 'chromium', ignoreHTTPSErrors: true,
     args: ['--ignore-certificate-errors', '--allow-insecure-localhost', '--disable-extensions-except=' + folder, '--load-extension=' + folder] })
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
   // A fresh extension opens its Settings by itself, over whatever tab is in front.
-  await expect.poll(() => context.pages().some(page => page.url().endsWith('/options.html')), { timeout: 45_000 }).toBe(true)
+  if (!ready) await expect.poll(() => context.pages().some(page => page.url().endsWith('/options.html')), { timeout: 45_000 }).toBe(true)
   const base = new URL('.', worker.url()).href
   // The browser makes the id the station knows, wherever the files lie.
   expect(base).toBe(extensionOrigin(createHash('sha256').update(Buffer.from(DISPATCH_KEY, 'base64')).digest('hex')) + '/')
@@ -175,6 +175,9 @@ for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', as
     const form = context.pages().find(page => page.url().endsWith('/options.html'))
     await form.waitForLoadState()
     await expect(form.getByLabel('Station address')).toHaveValue('')
+    // Asked for something before it has a station, it says what is missing.
+    await worker.evaluate(() => chrome.contextMenus.onClicked.dispatch({ menuItemId: 'share/send', selectionText: 'Early', pageUrl: 'https://example.org' }))
+    await expect(form.getByText('Dispatch needs your station')).toBeVisible()
     await worker.evaluate(station => chrome.storage.local.set({ station, surface: 'window' }), origin)
     // Native Chrome menus live outside the page. Dispatch through Chromium's
     // registered event objects in the real extension service worker.
@@ -454,7 +457,7 @@ test('the button keeps the page as its article, and selected words as a note fro
 })
 
 test('a picture that was right-clicked is kept in a note, whatever its page does to hold on to it', async ({}, info) => {
-  const { folder } = await unpack(['share/share', 'notes/capture'], info)
+  const { folder } = await unpack(['share/share', 'notes/capture'], info, { station: origin })
   // A right-click gives access to its tab, which no test can press: this has the same access from the start.
   const manifest = JSON.parse(readFileSync(folder + '/manifest.json'))
   writeFileSync(folder + '/manifest.json', JSON.stringify({ ...manifest, host_permissions: ['https://127.0.0.1/*', '<all_urls>'] }))
@@ -462,9 +465,9 @@ test('a picture that was right-clicked is kept in a note, whatever its page does
   const site = createServer({ key: server.key, cert: server.cert }, (req, res) => {
     if (req.url === '/guarded.svg' && req.headers['sec-fetch-dest'] !== 'image') { res.writeHead(403); return res.end() }
     if (req.url.endsWith('.svg')) { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); return res.end(drawing) }
-    res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Security-Policy': "default-src 'self' 'unsafe-inline'; img-src 'self' https://localhost:* blob: data:" })
+    res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Security-Policy': "require-trusted-types-for 'script'; default-src 'self' 'unsafe-inline'; img-src 'self' https://localhost:* blob: data:" })
     // As a chat does: its address is given up as soon as the picture is there, and is of use to nobody else.
-    res.end(`<!doctype html><title>Messages</title><body style="margin:20px"><div id="host"></div><img id="plain" src="/drawing.svg" alt="Image"><script>
+    res.end(`<!doctype html><title>Messages</title><body style="margin:20px"><svg width="20" height="20"><path d="M0 0h9v9z"/></svg><div id="host"></div><img id="plain" src="/drawing.svg" alt="Image"><script>
       const image = new Image(); image.id = 'chat'; image.alt = 'You are invited to an open house'
       host.attachShadow({ mode: 'open' }).append(image)
       const canvas = document.createElement('canvas'); canvas.width = 300; canvas.height = 420
@@ -474,10 +477,11 @@ test('a picture that was right-clicked is kept in a note, whatever its page does
   })
   await new Promise(done => site.listen(0, '127.0.0.1', done))
   const address = 'https://127.0.0.1:' + site.address().port + '/chat'
-  const { context, worker, base } = await browse(folder)
+  // It is made for one station, so nobody has to type an address first.
+  const { context, worker, base } = await browse(folder, { ready: true })
   try {
     kept = []; pictures = []; down = false; cookie = true
-    await worker.evaluate(station => chrome.storage.local.set({ station, surface: 'window' }), origin)
+    await worker.evaluate(() => chrome.storage.local.set({ surface: 'window' }))
     const page = await context.newPage()
     await page.goto(address)
     await page.locator('body[data-ready]').waitFor()
