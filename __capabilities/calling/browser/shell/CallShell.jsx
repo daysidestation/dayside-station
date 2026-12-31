@@ -6,7 +6,7 @@ import ProfileAvatar from '@/lib/identity/ProfileAvatar.jsx';
 import { getDeviceId } from '../../../../frontend/src/lib/deviceIdentity.js';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 import { useCallLevels, useDuckWhile } from '../../../audio-mix/browser/public.js';
-import { CallVideo, useLevel } from '../parts.jsx';
+import { CallVideo } from '../parts.jsx';
 import { CallMediaElements } from '../session/CallMediaElements.jsx';
 import { CallSession, useCall, useCallReport } from '../session/CallSession.jsx';
 import { useSpeaking } from '../session/useSpeaking.js';
@@ -14,7 +14,6 @@ import { LendCall, useHostOffer, wayOf } from '../host/CallHost.jsx';
 import { CallStage, useCallStage } from '../stage/CallStage.jsx';
 import { layoutIcons, layoutNames, sizeIcons, sizeNames, useStageControls } from '../stage/useStageControls.js';
 import CallShellShape from './CallShellShape.jsx';
-import { ScreenMedia } from './ScreenMedia.jsx';
 import { useChime } from './useChime.js';
 import { useRemoteKeys } from './useRemoteKeys.js';
 import './callShell.scss';
@@ -30,13 +29,17 @@ export default function CallShell({ providers, device, clear }) {
   return <JoinedCall key={device} providers={providers} deviceId={own} settingsOf={device} clear={clear} />;
 }
 
-const MUTED = 'visit.muted';
-function wasMuted(callId) { try { return sessionStorage.getItem(MUTED) === callId; } catch { return false; } }
 const ENDED_MS = 4_000;
 const endings = { nobody: 'Nobody is calling now.', lost: 'The connection was lost.' };
 
-/** A call on this screen. `lease` is given when a page that stays open underneath has joined already. */
-export function JoinedCall({ providers, deviceId, settingsOf, clear, lease }) {
+const NO_PROVIDERS = new Map();
+
+/**
+ * A call on this screen. `lease` is given when a page that stays open underneath has joined already.
+ *
+ * @param {object} [props.about] what the page wants to know of this call, given back to it with the call (`InCall`)
+ */
+export function JoinedCall({ providers = NO_PROVIDERS, deviceId, settingsOf, clear, lease, kind = lease ? 'page-visit' : 'visit', useCapture, about }) {
   const logger = useMemo(() => getLogger().child({ component: 'call-shell', deviceId }), [deviceId]);
   const [ended, setEnded] = useState(null);
   useEffect(() => {
@@ -45,39 +48,27 @@ export function JoinedCall({ providers, deviceId, settingsOf, clear, lease }) {
     return () => clearTimeout(timer);
   }, [clear, ended]);
   if (ended) return <div className="call-shell call-shell--plain" data-over={lease ? '' : undefined} data-ended=""><p role="status">{ended}</p></div>;
-  return <CallSession providers={providers} deviceId={deviceId} kind={lease ? 'page-visit' : 'visit'} lease={lease} onDone={reason => {
+  return <CallSession providers={providers} deviceId={deviceId} kind={kind} lease={lease} useCapture={useCapture} settingsOf={settingsOf} onDone={reason => {
     logger.info('call-shell.ended', { reason });
     // Whoever left here knows why. Otherwise say so before the screen goes back.
     if (reason === 'closed' || reason === 'declined') clear?.();
     else setEnded(endings[reason] ?? 'The call ended.');
   }}>
-    <Room providers={providers} settingsOf={settingsOf} overPage={Boolean(lease)} logger={logger} />
+    <Room providers={providers} about={about} overPage={Boolean(lease)} logger={logger} />
   </CallSession>;
 }
 
-function Room({ providers, settingsOf, overPage, logger }) {
+function Room({ providers, about, overPage, logger }) {
   const call = useCall();
-  const { session, answered, live, put, callerMedia } = call;
+  const { session, answered, live, callerMedia, capture, micOn } = call;
   const { sendReport, listenLevel } = useCallReport();
-  const callId = session?.callId;
-  const [muted, setMuted] = useState(null); // null until someone here chooses, since a reload may have been muted
-  const micOn = !(muted ?? (callId ? wasMuted(callId) : false));
-  const setMicOn = useCallback(on => {
-    setMuted(!on);
-    try { if (on) sessionStorage.removeItem(MUTED); else sessionStorage.setItem(MUTED, callId); } catch { /* storage unavailable */ }
-  }, [callId]);
-  const [voice, setVoice] = useLevel('visit.voice');
-  const [media, setMedia] = useState({ stream: null, problem: null });
+  const [voice, setVoice] = useState(100); // for this call only, like every loudness it changes here
   const { levels: sources, setLevel: setSource } = useCallLevels(answered);
-  const mic = answered && micOn ? media.stream?.getAudioTracks()[0] ?? null : null;
-  const camera = answered ? media.stream?.getVideoTracks()[0] ?? null : null;
-  useEffect(() => { put('voice', mic); }, [mic, put]);
-  useEffect(() => { put('camera', camera); }, [camera, put]);
   useEffect(() => listenLevel((id, value) => {
     if (id === 'voice') setVoice(value);
     else setSource(id, value);
   }), [listenLevel, setSource, setVoice]);
-  const withCamera = Boolean(camera), withMic = Boolean(mic), cameraFailed = answered && !camera && Boolean(media.problem);
+  const withCamera = Boolean(capture.camera), withMic = micOn && Boolean(capture.voice), cameraFailed = answered && !capture.camera && Boolean(capture.problem);
   const theirVoice = callerMedia.voice;
   const offer = useHostOffer();
   const { stage } = useCallStage();
@@ -96,18 +87,16 @@ function Room({ providers, settingsOf, overPage, logger }) {
   useChime(Boolean(session) && live && !answered);
   const name = session?.detail?.name ?? 'Someone', person = session?.detail?.person;
   const inApp = way === 'app';
-  const lent = useMemo(() => (inApp ? { answered, name, person, compactItem, camera: media.stream, problem: media.problem, micOn, setMicOn } : null), [answered, compactItem, inApp, media, micOn, name, person, setMicOn]);
+  const lent = useMemo(() => (inApp ? { answered, name, person, compactItem, voice, setVoice, about } : null), [about, answered, compactItem, inApp, name, person, setVoice, voice]);
   if (!session) return overPage ? null : <CallShellShape />;
   const portrait = person && <span className="call-shell__portrait" aria-hidden="true"><ProfileAvatar id={person} name={name} size={512} /></span>;
   return <>
     {!inApp && !answered && <Ring name={name} portrait={portrait} overPage={overPage} call={call} />}
-    {!inApp && answered && <OnTheLine {...{ providers, overPage, call, name, portrait, media, withMic, micOn, setMicOn }} />}
-    {overPage && <LendCall value={lent} />}
+    {!inApp && answered && <OnTheLine {...{ providers, overPage, call, name, portrait, withMic }} />}
+    {overPage && <LendCall value={lent} covers={!inApp && answered} />}
     {answered && <DipWhileTheySpeak />}
     {/* Outside the view, so that no layout can stop the voice. */}
-    <CallMediaElements level={voice} onBlocked={() => logger.warn('call-shell.voice-blocked', { callId: session.callId })}>
-      <ScreenMedia settingsOf={settingsOf} remoteStream={call.remoteStream} onMedia={setMedia} logger={logger} />
-    </CallMediaElements>
+    <CallMediaElements level={voice} onBlocked={() => logger.warn('call-shell.voice-blocked', { callId: session.callId })} />
   </>;
 }
 
@@ -160,7 +149,9 @@ function TheirFace({ name, stream, portrait }) {
   </figure>;
 }
 
-function OnTheLine({ providers, overPage, call, name, portrait, media, withMic, micOn, setMicOn }) {
+function OnTheLine({ providers, overPage, call, name, portrait, withMic }) {
+  const { micOn, setMicOn, capture: { camera, problem } } = call;
+  const mine = useMemo(() => (camera ? new MediaStream([camera]) : null), [camera]);
   const { place, provider, opening, lead, layout, size, show } = useStageControls(providers);
   const [awake, setAwake] = useState(true);
   const root = useRef(null);
@@ -183,7 +174,6 @@ function OnTheLine({ providers, overPage, call, name, portrait, media, withMic, 
   useEffect(() => { root.current.focus({ preventScroll: true }); }, []);
   useRemoteKeys(root, { on: true, stageArrows, stage: '.call-shell__stage', asleep: hides && !awake, onWake: wake });
 
-  const { problem } = media;
   const [told, setTold] = useState(null);
   useEffect(() => {
     if (!problem) return undefined;
@@ -196,7 +186,7 @@ function OnTheLine({ providers, overPage, call, name, portrait, media, withMic, 
     <CallStage className="call-shell__stage" active={size !== 'away'} />
     <div className="call-shell__faces">
       <TheirFace name={name} stream={call.callerMedia.camera ? call.remoteStream : null} portrait={portrait} />
-      <figure className="call-shell__you"><CallVideo stream={media.stream} label="Your camera" mirrored>
+      <figure className="call-shell__you"><CallVideo stream={mine} label="Your camera" mirrored>
         <IconCameraOff className="call-shell__no-camera" aria-hidden="true" /></CallVideo><figcaption>You</figcaption></figure>
     </div>
     <p className="call-shell__line" role="status">{line}</p>

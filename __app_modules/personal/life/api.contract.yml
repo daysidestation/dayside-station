@@ -14,7 +14,7 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
-  documentation: {"resource":"status","group":"Life","title":"Check Life plan health","summary":"See counts from the plan, the last drift snapshot and which services are available. It reports degraded when there is no readable plan. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  documentation: {"resource":"status","group":"Life","title":"Check Life plan health","summary":"See counts from the plan, the last drift snapshot and which services are available. It reports degraded when there is no readable plan or a service is unavailable. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
   publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
@@ -27,7 +27,6 @@ operations:
       "403": &lifeResponse2 {"description": "Forbidden","content": {"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Forbidden"}}}}}
       "503": &lifeResponse3 {"description": "Service Unavailable","content": {"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Service Unavailable"}}}}}
       "200": {"description": "Successful response","content": {"application/json": {"schema": {"$ref": "#/components/schemas/LifeHealth"},"examples": {"sample": {"value": {"status": "ok","checks": {"plan": {"loaded": true,"goalCount": 1,"beliefCount": 1,"valueCount": 1},"metrics": {"hasSnapshot": false,"lastTimestamp": null,"ageMs": null},"ceremonies": {"enabledCount": 0,"types": []},"services": {"alignment": true,"drift": true}}}}}}}}
-      "500": &lifeResponse5 {"description": "Service or stored data failed","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": false},"error": {"type": "object","properties": {"type": {"type": "string"},"message": {"type": "string"},"code": {"type": "string"}},"required": ["type","message"]},"traceId": {"type": "string"}},"required": ["ok","error","traceId"]},"examples": {"sample": {"value": {"ok": false,"error": {"type": "Error","message": "Invalid LifePlan YAML: expected a non-empty mapping"},"traceId": "fixture-trace"}}}}}}
 - surfaceId: http.life
   channel: http
   operation: GET /api/v1/life/log/:username/:date
@@ -59,7 +58,7 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
-  documentation: {"resource":"location","group":"Life","title":"See where a day was spent","summary":"Get the visited places and route segments for one local day. If live history cannot be read, saved places are returned and marked as having no map. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  documentation: {"resource":"location","group":"Life","title":"See where a day was spent","summary":"Get the visited places and route segments for one local day. If live history cannot be read, saved places are returned and marked as having no map. It returns 404 when location history is not set up and nothing is saved. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
   publication: {"visibility":"withheld","reason":"Location history is private; review exposure and verify with synthetic places before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
@@ -83,7 +82,7 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
-  documentation: {"resource":"activity-category","group":"Life","title":"Filter activity by category","summary":"Keep only the days and entries of one category. Give both start and end, or a scope; with neither, the last 30 days are used. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  documentation: {"resource":"activity-category","group":"Life","title":"Filter activity by category","summary":"Keep only the days and entries of one category. Send both start and end for a date range; otherwise the scope window is used, 30 days when no valid scope is given. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
   publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
@@ -119,7 +118,7 @@ operations:
       "503": *lifeResponse3
       "200": &lifeResponse15 {"description": "Successful response","content": {"application/json": {"schema": {"$ref": "#/components/schemas/LifeLogRange"},"examples": {"sample": {"value": {"startDate": "2026-01-01","endDate": "2026-01-01","days": {"2026-01-01": {"sources": {"strava": [{"title": "reader walk","type": "Walk","startTime": "12:00 PM","duration": 20,"avgHR": null,"device": null}],"calendar": [{"time": "2026-01-01T09:00:00.000Z","endTime": "2026-01-01T10:00:00.000Z","summary": "reader calendar","duration": 1,"location": null,"allday": false,"description": null},{"time": null,"endTime": null,"summary": "reader all day","duration": null,"location": null,"allday": true,"description": null}],"checkins": [{"time": "3:00 AM","venue": "reader venue","category": null,"address": null,"city": null,"state": null,"shout": null,"photos": 0}],"shopping": {"receipts": [{"merchant": "reader shop","orderId": null,"total": 3,"itemCount": 1,"items": ["Fixture fruit"]}],"totalSpent": 3,"totalItems": 1,"merchantCount": 1},"todoist": {"created": [],"completed": [{"id": "fixture-task","name": "reader task","content": "reader task","date": "2026-01-01","time": "09:00","action": "completed","projectId": null,"occurredAt": 1767258000000,"occurrenceId": "fixture-task","occurredAtEstimated": false,"actorId": null,"createdAt": null}],"total": 1},"clickup": {"created": [],"completed": [{"id": "fixture-task","name": "reader task","content": "reader task","date": "2026-01-01","time": "09:00","action": "completed","projectId": null,"occurredAt": 1767258000000,"occurrenceId": "fixture-task","occurredAtEstimated": false,"actorId": null,"createdAt": null}],"total": 1},"reddit": [{"type": "saved","subreddit": "fixture","body": null,"score": 0,"time": "4:00 AM","isNsfw": false}],"weight": {"lbs": 150,"average": 150}},"categories": {"fitness": {"strava": [{"title": "reader walk","type": "Walk","startTime": "12:00 PM","duration": 20,"avgHR": null,"device": null}]},"calendar": {"calendar": [{"time": "2026-01-01T09:00:00.000Z","endTime": "2026-01-01T10:00:00.000Z","summary": "reader calendar","duration": 1,"location": null,"allday": false,"description": null},{"time": null,"endTime": null,"summary": "reader all day","duration": null,"location": null,"allday": true,"description": null}]},"social": {"checkins": [{"time": "3:00 AM","venue": "reader venue","category": null,"address": null,"city": null,"state": null,"shout": null,"photos": 0}],"reddit": [{"type": "saved","subreddit": "fixture","body": null,"score": 0,"time": "4:00 AM","isNsfw": false}]},"finance": {"shopping": {"receipts": [{"merchant": "reader shop","orderId": null,"total": 3,"itemCount": 1,"items": ["Fixture fruit"]}],"totalSpent": 3,"totalItems": 1,"merchantCount": 1}},"productivity": {"todoist": {"created": [],"completed": [{"id": "fixture-task","name": "reader task","content": "reader task","date": "2026-01-01","time": "09:00","action": "completed","projectId": null,"occurredAt": 1767258000000,"occurrenceId": "fixture-task","occurredAtEstimated": false,"actorId": null,"createdAt": null}],"total": 1},"clickup": {"created": [],"completed": [{"id": "fixture-task","name": "reader task","content": "reader task","date": "2026-01-01","time": "09:00","action": "completed","projectId": null,"occurredAt": 1767258000000,"occurrenceId": "fixture-task","occurredAtEstimated": false,"actorId": null,"createdAt": null}],"total": 1}},"health": {"weight": {"lbs": 150,"average": 150}}},"summaries": [{"source": "strava","category": "fitness","text": "STRAVA ACTIVITIES (1):\n  - 12:00 PM: reader walk (Walk) - 20 minutes"},{"source": "calendar","category": "calendar","text": "CALENDAR EVENTS (2):\n  - 2026-01-01T09:00:00.000Z-2026-01-01T10:00:00.000Z: reader calendar (1.0h)\n  - All Day: reader all day"},{"source": "checkins","category": "social","text": "LOCATION CHECK-INS (1):\n  - 3:00 AM: reader venue (null)"},{"source": "shopping","category": "finance","text": "SHOPPING:\n  1 order from reader shop\n  Total spent: $3.00\n  1 item purchased\n  - reader shop: $3.00 (1 item)\n    - Fixture fruit"},{"source": "todoist","category": "productivity","text": "TODOIST ACTIVITY:\n  Tasks completed (1):\n    - reader task"},{"source": "clickup","category": "productivity","text": "CLICKUP ACTIVITY:\n  Tasks completed (1):\n    - reader task"},{"source": "reddit","category": "social","text": "REDDIT ACTIVITY (1):\n  - 4:00 AM in r/fixture:\n    \"null\""},{"source": "weight","category": "health","text": "WEIGHT METRICS:\n  Current: 150lbs"}]}},"_meta": {"username": "reader","dayCount": 1,"availableSources": ["strava","calendar","checkins","shopping","todoist","clickup","reddit","weight"]}}}}}}}
       "500": *lifeResponse7
-      "400": {"description": "Both start and end date params required (YYYY-MM-DD)","content": {"application/json": {"schema": {"type": "object","properties": {"error": {"type": "string"}},"required": ["error"]},"examples": {"sample": {"value": {"error": "Both start and end date params required (YYYY-MM-DD)"}}}}}}
+      "400": {"description": "Both start and end date params required (YYYY-MM-DD), start on or before end","content": {"application/json": {"schema": {"type": "object","properties": {"error": {"type": "string"}},"required": ["error"]},"examples": {"sample": {"value": {"error": "Both start and end date params required (YYYY-MM-DD), start on or before end"}}}}}}
 - surfaceId: http.life
   channel: http
   operation: GET /api/v1/life/log/:username/scope/:scope
@@ -164,7 +163,6 @@ operations:
       "403": *lifeResponse2
       "503": *lifeResponse3
       "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"sources": {"type": "array","items": {"type": "string"}}},"required": ["sources"]},"examples": {"sample": {"value": {"sources": ["journalist","strava","calendar","weight"]}}}}}}
-      "500": *lifeResponse5
 - surfaceId: http.life
   channel: http
   operation: GET /api/v1/life/now
@@ -186,7 +184,7 @@ operations:
       "403": *lifeResponse2
       "503": *lifeResponse3
       "200": {"description": "Successful response","content": {"application/json": {"schema": {"anyOf": [{"type": "object","properties": {},"required": [],"additionalProperties": false},{"type": "object","properties": {"priorities": {"type": "array","items": {"type": "object","properties": {"type": {"enum": ["dormant_belief","goal_deadline","drift_alert","plan_gap","ceremony_due"]},"title": {"type": "string"},"reason": {"type": "string"},"urgency": {"enum": ["critical","high","medium","low"]},"related_value": {"type": ["string","null"]},"score": {"type": "number"},"gap": {"type": "string"},"ceremonyType": {"enum": ["unit_intention","unit_capture","cycle_retro","phase_review","season_alignment","era_vision"]}},"required": ["type","title","reason","urgency","related_value","score"]}}},"required": ["priorities"]},{"type": "object","properties": {"dashboard": {"type": "object","properties": {"stage": {"enum": ["active","scaffolding"]},"completeness": {"type": "object","properties": {"hasPurpose": {"type": "boolean"},"valueCount": {"type": "integer"},"goalCount": {"type": "integer"},"beliefCount": {"type": "integer"}},"required": ["hasPurpose","valueCount","goalCount","beliefCount"]},"valueDrift": {"anyOf": [{"type": "object","properties": {"correlation": {"type": "number"},"status": {"type": "string"},"allocation": {"type": "object","additionalProperties": {"type": ["number","null"]}}},"required": ["correlation","status","allocation"]},{"type": "null"}]},"goalProgress": {"type": "array","items": {"type": "object","properties": {"id": {"type": "string"},"name": {"type": "string"},"state": {"type": "string"},"progress": {"type": ["number","null"]}},"required": ["id","name","state"]}},"beliefConfidence": {"type": "array","items": {"type": "object","properties": {"id": {"type": "string"},"if": {"type": "string"},"then": {"type": "string"},"state": {"type": "string"},"confidence": {"type": "number"},"effectiveConfidence": {"type": "number"},"foundational": {"type": "boolean"}},"required": ["id","if","then","state","confidence","effectiveConfidence","foundational"]}},"ceremonyAdherence": {"anyOf": [{"type": "object","properties": {"total": {"type": "integer"}},"required": ["total"]},{"type": "null"}]},"cadencePosition": {"$ref": "#/components/schemas/LifeCadencePosition"}},"required": ["stage","completeness","valueDrift","goalProgress","beliefConfidence","ceremonyAdherence","cadencePosition"]}},"required": ["dashboard"]},{"type": "object","properties": {"briefingContext": {"type": "object","properties": {"plan": {"$ref": "#/components/schemas/LifeStoredPlan"},"snapshot": {"anyOf": [{"$ref": "#/components/schemas/LifeDrift"},{"type": "object","properties": {},"required": [],"additionalProperties": false}]},"recentFeedback": {"type": "array","items": {"$ref": "#/components/schemas/LifeFeedback"}}},"required": ["plan","snapshot","recentFeedback"]}},"required": ["briefingContext"]},{"$ref": "#/components/schemas/LifeAlignment"}]},"examples": {"sample": {"value": {"priorities": [{"type": "plan_gap","title": "Add a couple of core values","reason": "The plan needs values to track alignment","urgency": "medium","gap": "values","related_value": null,"score": 40}]}},"sample2": {"value": {"dashboard": {"stage": "scaffolding","completeness": {"hasPurpose": true,"valueCount": 1,"goalCount": 1,"beliefCount": 1},"valueDrift": null,"goalProgress": [{"id": "fixture-goal","name": "Fixture goal","state": "dream","progress": 0}],"beliefConfidence": [{"id": "practice","if": "Practice","then": "Improve","state": "hypothesized","confidence": 0.5,"effectiveConfidence": 0.5,"foundational": false}],"ceremonyAdherence": {"total": 0},"cadencePosition": {"unit": {"periodIndex": 1,"periodId": "2026-u1","startDate": "2026-01-01T00:00:00Z","durationDays": 1,"alias": "day"},"cycle": {"periodIndex": 1,"periodId": "2026-c1","startDate": "2026-01-01T00:00:00Z","durationDays": 7,"alias": "week"},"phase": {"periodIndex": 1,"periodId": "2026-p1","startDate": "2026-01-01T00:00:00Z","durationDays": 30,"alias": "month"},"season": {"periodIndex": 1,"periodId": "2026-s1","startDate": "2026-01-01T00:00:00Z","durationDays": 90,"alias": "quarter"},"era": {"periodIndex": 1,"periodId": "2026-e1","startDate": "2026-01-01T00:00:00Z","durationDays": 365,"alias": "year"}}}}},"sample3": {"value": {"briefingContext": {"plan": {"purpose": {"statement": "Fixture purpose","adopted": null,"last_reviewed": null,"review_cadence": "era","notes": null,"grounded_in": {"beliefs": [],"values": []}},"goals": [{"id": "fixture-goal","name": "Fixture goal","state": "dream","quality": null,"why": "Practice","sacrifice": null,"deadline": null,"metrics": [],"audacity": null,"milestones": [{"name": "First lesson","completed": false}],"state_history": [],"dependencies": [],"avoids_nightmare": null,"nightmare_proximity": null,"retrospective": null,"achieved_date": null,"failed_date": null,"abandoned_reason": null,"paused_reason": null,"resume_conditions": null}],"beliefs": [{"id": "practice","if": "Practice","then": "Improve","state": "hypothesized","confidence": 0.5,"foundational": false,"signals": [],"evidence_history": [],"evidence_quality": {"sample_size": 0,"observation_span": null,"biases_considered": []},"depends_on": [],"state_history": [],"origin": null}],"values": [{"id": "learning","name": "Learning","rank": 1,"description": "Fixture value","justified_by": [],"conflicts_with": [],"alignment": "aligned","drift_history": []}],"qualities": [],"rules": [],"dependencies": [],"life_events": [],"anti_goals": [],"cycles": [],"ceremony_records": [],"feedback": [],"cadence": {},"ceremonies": {}},"snapshot": {},"recentFeedback": []}}},"sample4": {"value": {"priorities": [{"type": "plan_gap","title": "Add a couple of core values","reason": "The plan needs values to track alignment","urgency": "medium","gap": "values","related_value": null,"score": 40}],"dashboard": {"stage": "scaffolding","completeness": {"hasPurpose": true,"valueCount": 1,"goalCount": 1,"beliefCount": 1},"valueDrift": null,"goalProgress": [{"id": "fixture-goal","name": "Fixture goal","state": "dream","progress": 0}],"beliefConfidence": [{"id": "practice","if": "Practice","then": "Improve","state": "hypothesized","confidence": 0.5,"effectiveConfidence": 0.5,"foundational": false}],"ceremonyAdherence": {"total": 0},"cadencePosition": {"unit": {"periodIndex": 1,"periodId": "2026-u1","startDate": "2026-01-01T00:00:00Z","durationDays": 1,"alias": "day"},"cycle": {"periodIndex": 1,"periodId": "2026-c1","startDate": "2026-01-01T00:00:00Z","durationDays": 7,"alias": "week"},"phase": {"periodIndex": 1,"periodId": "2026-p1","startDate": "2026-01-01T00:00:00Z","durationDays": 30,"alias": "month"},"season": {"periodIndex": 1,"periodId": "2026-s1","startDate": "2026-01-01T00:00:00Z","durationDays": 90,"alias": "quarter"},"era": {"periodIndex": 1,"periodId": "2026-e1","startDate": "2026-01-01T00:00:00Z","durationDays": 365,"alias": "year"}}},"briefingContext": {"plan": {"purpose": {"statement": "Fixture purpose","adopted": null,"last_reviewed": null,"review_cadence": "era","notes": null,"grounded_in": {"beliefs": [],"values": []}},"goals": [{"id": "fixture-goal","name": "Fixture goal","state": "dream","quality": null,"why": "Practice","sacrifice": null,"deadline": null,"metrics": [],"audacity": null,"milestones": [{"name": "First lesson","completed": false}],"state_history": [],"dependencies": [],"avoids_nightmare": null,"nightmare_proximity": null,"retrospective": null,"achieved_date": null,"failed_date": null,"abandoned_reason": null,"paused_reason": null,"resume_conditions": null}],"beliefs": [{"id": "practice","if": "Practice","then": "Improve","state": "hypothesized","confidence": 0.5,"foundational": false,"signals": [],"evidence_history": [],"evidence_quality": {"sample_size": 0,"observation_span": null,"biases_considered": []},"depends_on": [],"state_history": [],"origin": null}],"values": [{"id": "learning","name": "Learning","rank": 1,"description": "Fixture value","justified_by": [],"conflicts_with": [],"alignment": "aligned","drift_history": []}],"qualities": [],"rules": [],"dependencies": [],"life_events": [],"anti_goals": [],"cycles": [],"ceremony_records": [],"feedback": [],"cadence": {},"ceremonies": {}},"snapshot": {},"recentFeedback": []},"_meta": {"computedAt": "2026-01-01T12:00:00.000Z","username": "reader"}}},"sample5": {"value": {}}}}}}
-      "500": *lifeResponse5
+      "500": &lifeResponse5 {"description": "Service or stored data failed","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": false},"error": {"type": "object","properties": {"type": {"type": "string"},"message": {"type": "string"},"code": {"type": "string"}},"required": ["type","message"]},"traceId": {"type": "string"}},"required": ["ok","error","traceId"]},"examples": {"sample": {"value": {"ok": false,"error": {"type": "Error","message": "Invalid LifePlan YAML: expected a non-empty mapping"},"traceId": "fixture-trace"}}}}}}
 - surfaceId: http.life
   channel: http
   operation: GET /api/v1/life/now/drift
@@ -217,12 +215,12 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
-  documentation: {"resource":"drift","group":"Life","title":"Review drift over time","summary":"See the stored drift snapshots from earlier cycles. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  documentation: {"resource":"drift","group":"Life","title":"Review drift over time","summary":"See every stored drift snapshot, oldest first. Each recalculation adds one, so a cycle can have several. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
   publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
-    description: "Read cycle-over-cycle drift history. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
+    description: "Read all stored drift snapshots. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
     security: [{"session": []},{"sessionCookie": []}]
     responses:
@@ -330,7 +328,7 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
-  documentation: {"resource":"feedback","group":"Life","title":"Read recorded feedback","summary":"List your observations, limited to a period when both start and end are given. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  documentation: {"resource":"feedback","group":"Life","title":"Read recorded feedback","summary":"List the plan's recorded feedback, limited to a period when both start and end are given. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
   publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
@@ -421,7 +419,7 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
-  documentation: {"resource":"schedule","group":"Life","title":"Export the ceremony schedule","summary":"Get enabled ceremonies as JSON, iCalendar, RSS or XML. Without a plan it returns 404 and an unknown format returns 400. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  documentation: {"resource":"schedule","group":"Life","title":"Export the ceremony schedule","summary":"Get the ceremonies switched on in the plan's ceremony settings as JSON, iCalendar, RSS or XML. A ceremony that is on only by default is not listed. Without a plan it returns 404 and an unknown format returns 400. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
   publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
@@ -458,7 +456,6 @@ operations:
       "403": *lifeResponse2
       "503": *lifeResponse3
       "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"username": {"type": "string"},"displayName": {"type": "string"}},"required": ["username","displayName"]},"examples": {"sample": {"value": {"username": "reader","displayName": "Reader fixture"}}}}}}
-      "500": *lifeResponse5
 - surfaceId: http.life
   channel: http
   operation: GET /api/v1/life/users
@@ -480,7 +477,6 @@ operations:
       "403": *lifeResponse2
       "503": *lifeResponse3
       "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"users": {"type": "array","items": {"type": "object","properties": {"username": {"type": "string"},"displayName": {"type": "string"}},"required": ["username","displayName"]}}},"required": ["users"]},"examples": {"sample": {"value": {"users": [{"username": "reader","displayName": "Reader fixture"}]}}}}}}
-      "500": *lifeResponse5
 - surfaceId: http.life
   channel: http
   operation: HEAD /api/v1/life/health
@@ -502,7 +498,6 @@ operations:
       "403": &lifeResponse42 {"description": "Forbidden"}
       "503": &lifeResponse43 {"description": "Service Unavailable"}
       "200": &lifeResponse44 {"description": "Successful response"}
-      "500": &lifeResponse45 {"description": "Service or stored data failed"}
 - surfaceId: http.life
   channel: http
   operation: HEAD /api/v1/life/log/:username/:date
@@ -594,7 +589,7 @@ operations:
       "503": *lifeResponse43
       "200": *lifeResponse44
       "500": *lifeResponse46
-      "400": {"description": "Both start and end date params required (YYYY-MM-DD)"}
+      "400": {"description": "Both start and end date params required (YYYY-MM-DD), start on or before end"}
 - surfaceId: http.life
   channel: http
   operation: HEAD /api/v1/life/log/:username/scope/:scope
@@ -639,7 +634,6 @@ operations:
       "403": *lifeResponse42
       "503": *lifeResponse43
       "200": *lifeResponse44
-      "500": *lifeResponse45
 - surfaceId: http.life
   channel: http
   operation: HEAD /api/v1/life/now
@@ -661,7 +655,7 @@ operations:
       "403": *lifeResponse42
       "503": *lifeResponse43
       "200": *lifeResponse44
-      "500": *lifeResponse45
+      "500": &lifeResponse45 {"description": "Service or stored data failed"}
 - surfaceId: http.life
   channel: http
   operation: HEAD /api/v1/life/now/drift
@@ -697,7 +691,7 @@ operations:
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
-    description: "Read cycle-over-cycle drift history. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
+    description: "Read all stored drift snapshots. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
     security: [{"session": []},{"sessionCookie": []}]
     responses:
@@ -933,7 +927,6 @@ operations:
       "403": *lifeResponse42
       "503": *lifeResponse43
       "200": *lifeResponse44
-      "500": *lifeResponse45
 - surfaceId: http.life
   channel: http
   operation: HEAD /api/v1/life/users
@@ -955,7 +948,6 @@ operations:
       "403": *lifeResponse42
       "503": *lifeResponse43
       "200": *lifeResponse44
-      "500": *lifeResponse45
 - surfaceId: http.life
   channel: http
   operation: PATCH /api/v1/life/plan/:section
@@ -964,12 +956,12 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
-  documentation: {"resource":"plan","group":"Life","title":"Change one part of the plan","summary":"Update a named section: lists are replaced and other blocks are merged. For goalTracking, send a goal ID with new settings or a check-in date. Requires your own life.write grant; a guardian cannot write for a child."}
+  documentation: {"resource":"plan","group":"Life","title":"Change one part of the plan","summary":"Update a named section of an existing plan: lists are replaced and other blocks are merged. For goalTracking, send a goal ID with new settings or a check-in date. Without a plan it returns 404. Requires your own life.write grant; a guardian cannot write for a child."}
   publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
-    description: "Update a plan section. For goalTracking supply the goal ID and either new settings or a manual check-in date and done flag. Existing manual dates survive source changes. Array sections are replaced with goal tracking retained by ID. Object sections merge supplied fields. Nullable purpose can be set. Requires current account session and exact self Life write permission; guardian writes are refused."
+    description: "Update a plan section. For goalTracking supply the goal ID and either new settings or a manual check-in date and done flag. Existing manual dates survive source changes. Array sections are replaced with goal tracking retained by ID. Object sections merge supplied fields. A plan without a purpose can be given one. Requires current account session and exact self Life write permission; guardian writes are refused."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "section","required": true,"schema": {"enum": ["purpose","goals","goalTracking","beliefs","values","qualities","rules","dependencies","life_events","anti_goals","cycles","ceremony_records","feedback","cadence","ceremonies","value_mapping"]}}]
     security: [{"session": []},{"sessionCookie": []}]
     responses:
@@ -979,7 +971,7 @@ operations:
       "200": &lifeResponse62 {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"ok": {"const": true}},"required": ["ok"]},"examples": {"sample": {"value": {"ok": true}}}}}}
       "500": *lifeResponse5
       "404": &lifeResponse63 {"description": "Plan or requested goal not found","content": {"application/json": {"schema": {"type": "object","properties": {"error": {"type": "string"}},"required": ["error"]},"examples": {"sample": {"value": {"error": "Plan not found"}}}}}}
-      "400": {"description": "Unknown section, invalid goal tracking settings or invalid manual check-in.","content": {"application/json": {"schema": {"type": "object","properties": {"error": {"type": "string"}},"required": ["error"]},"examples": {"sample": {"value": {"error": "Unknown section: unknown"}}}}}}
+      "400": {"description": "Unknown section, invalid goal tracking settings or invalid manual check-in.","content": {"application/json": {"schema": {"type": "object","properties": {"error": {"type": "string"}},"required": ["error"]},"examples": {"unknownSection": {"value": {"error": "Unknown section: unknown"}},"goalSettings": {"value": {"error": "Invalid goal settings or check-in"}}}}}}
     requestBody: {"required": true,"content": {"application/json": {"schema": {"if": {"type": "object","anyOf": [{"required": ["goalId"]},{"required": ["tracking"]},{"required": ["done"]}]},"then": {"$ref": "#/components/schemas/LifeGoalTrackingPatch"},"else": {"anyOf": [{"anyOf": [{"$ref": "#/components/schemas/LifePurpose"},{"type": "null"}]},{"type": "array","items": {"$ref": "#/components/schemas/LifeGoal"}},{"type": "array","items": {"$ref": "#/components/schemas/LifeBelief"}},{"type": "array","items": {"$ref": "#/components/schemas/LifeValue"}},{"type": "array","items": {"$ref": "#/components/schemas/LifeQuality"}},{"type": "array","items": {"$ref": "#/components/schemas/LifeRule"}},{"type": "array","items": {"$ref": "#/components/schemas/LifeDependency"}},{"type": "array","items": {"$ref": "#/components/schemas/LifeEvent"}},{"type": "array","items": {"$ref": "#/components/schemas/LifeAntiGoal"}},{"type": "array","items": {"$ref": "#/components/schemas/LifeCycle"}},{"type": "array","items": {"$ref": "#/components/schemas/LifeCeremonyRecord"}},{"type": "array","items": {"$ref": "#/components/schemas/LifeFeedback"}},{"$ref": "#/components/schemas/LifeCadenceConfig"},{"$ref": "#/components/schemas/LifeCeremonyConfig"},{"$ref": "#/components/schemas/LifeValueMapping"},{"type": "object","properties": {"statement": {"type": "string"},"notes": {"type": ["string","null"]},"adopted": {"type": ["string","null"]},"review_cadence": {"type": "string"},"grounded_in": {"type": "object","properties": {"beliefs": {"type": "array","items": {"anyOf": [{"type": "string"},{"type": "object","properties": {"id": {"type": "string"},"belief": {"type": "string"},"value": {"type": "string"},"reason": {"type": ["string","null"]}},"required": []}]}},"values": {"type": "array","items": {"anyOf": [{"type": "string"},{"type": "object","properties": {"id": {"type": "string"},"belief": {"type": "string"},"value": {"type": "string"},"reason": {"type": ["string","null"]}},"required": []}]}}},"required": []}},"required": []}]}},"examples": {"settings": {"value": {"goalId": "fixture-goal","tracking": {"source": "exercise","target": 30,"focus": "pending","days": [1,3,5]}}},"checkIn": {"value": {"goalId": "fixture-goal","date": "2026-01-01","done": true}},"sample": {"value": {"notes": "Updated"}},"sample2": {"value": [{"id": "fixture-goal","name": "Fixture goal","state": "dream","quality": null,"why": "Practice","sacrifice": null,"deadline": null,"metrics": [],"audacity": null,"milestones": [{"name": "First lesson","completed": false}],"state_history": [],"dependencies": [],"avoids_nightmare": null,"nightmare_proximity": null,"retrospective": null,"achieved_date": null,"failed_date": null,"abandoned_reason": null,"paused_reason": null,"resume_conditions": null}]},"sample3": {"value": {"cycle": {"duration": "7 days","alias": "week"}}}}}}}
 - surfaceId: http.life
   channel: http
@@ -989,7 +981,7 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
-  documentation: {"resource":"cadence","group":"Life","title":"Change your review rhythm","summary":"Merge new cadence settings into an existing plan. Without a plan it returns 404. Requires your own life.write grant; a guardian cannot write for a child."}
+  documentation: {"resource":"cadence","group":"Life","title":"Change your review rhythm","summary":"Merge new cadence settings into an existing plan; each level you send replaces the stored settings for that level. Without a plan it returns 404. Requires your own life.write grant; a guardian cannot write for a child."}
   publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
@@ -1003,7 +995,7 @@ operations:
       "503": *lifeResponse3
       "200": *lifeResponse62
       "500": *lifeResponse5
-      "404": *lifeResponse63
+      "404": &lifePlanMissing {"description": "Plan not found", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "Plan not found"}}}}}}
     requestBody: {"required": true,"content": {"application/json": {"schema": {"$ref": "#/components/schemas/LifeCadenceConfig"},"examples": {"sample": {"value": {"cycle": {"duration": "7 days","alias": "week"}}}}}}}
 - surfaceId: http.life
   channel: http
@@ -1013,7 +1005,7 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
-  documentation: {"resource":"ceremonies","group":"Life","title":"Turn a ceremony on or off","summary":"Set whether one kind of check-in ceremony is enabled in an existing plan. Requires your own life.write grant; a guardian cannot write for a child."}
+  documentation: {"resource":"ceremonies","group":"Life","title":"Turn a ceremony on or off","summary":"Set whether one kind of check-in ceremony is enabled in an existing plan. Without a plan it returns 404. Requires your own life.write grant; a guardian cannot write for a child."}
   publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
@@ -1027,8 +1019,8 @@ operations:
       "503": *lifeResponse3
       "200": *lifeResponse62
       "500": *lifeResponse5
-      "400": {"description": "enabled must be a boolean","content": {"application/json": {"schema": {"type": "object","properties": {"error": {"type": "string"}},"required": ["error"]},"examples": {"sample": {"value": {"error": "enabled must be a boolean"}}}}}}
-      "404": *lifeResponse63
+      "400": {"description": "enabled is not a boolean, or the ceremony type is unknown.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"enabled must be a boolean": {"value": {"error": "enabled must be a boolean"}}, "Unknown ceremony type: invalid": {"value": {"error": "Unknown ceremony type: invalid"}}}}}}
+      "404": *lifePlanMissing
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"enabled": {"type": "boolean"}},"required": ["enabled"]},"examples": {"sample": {"value": {"enabled": true}}}}}}
 - surfaceId: http.life
   channel: http
@@ -1109,7 +1101,7 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
-  documentation: {"resource":"beliefs","group":"Life","title":"Add evidence for a belief","summary":"Record an observation against one belief, which can change its confidence. An unknown belief returns 404. Requires your own life.write grant; a guardian cannot write for a child."}
+  documentation: {"resource":"beliefs","group":"Life","title":"Add evidence for a belief","summary":"Record an observation against one belief. A type of confirmation raises its confidence, disconfirmation or spurious lowers it, and any other type leaves it unchanged. An unknown belief returns 404. Requires your own life.write grant; a guardian cannot write for a child."}
   publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
@@ -1197,7 +1189,7 @@ operations:
       "503": *lifeResponse3
       "500": *lifeResponse5
       "201": {"description": "Successful response","content": {"application/json": {"schema": {"$ref": "#/components/schemas/LifeGoal"},"examples": {"sample": {"value": {"id": "fixture-goal","name": "Fixture goal","state": "dream","quality": null,"why": "Practice","sacrifice": null,"deadline": null,"metrics": [],"audacity": null,"milestones": [{"name": "First lesson","completed": false}],"state_history": [],"dependencies": [],"avoids_nightmare": null,"nightmare_proximity": null,"retrospective": null,"achieved_date": null,"failed_date": null,"abandoned_reason": null,"paused_reason": null,"resume_conditions": null}}}}}}
-      "400": &lifeResponse73 {"description": "A required name is missing or the supplied settings are invalid.","content": {"application/json": {"schema": {"type": "object","properties": {"error": {"type": "string"}},"required": ["error"]},"examples": {"sample": {"value": {"error": "name is required"}}}}}}
+      "400": {"description": "The name is missing or the tracking settings are invalid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"name is required": {"value": {"error": "name is required"}}, "Invalid goal tracking settings": {"value": {"error": "Invalid goal tracking settings"}}}}}}
       "501": *lifeResponse67
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"name": {"type": "string","minLength": 1},"why": {"type": ["string","null"]},"milestone": {"type": ["string","null"]},"tracking": {"$ref": "#/components/schemas/LifeGoalTrackingSettings"}},"required": ["name"]},"examples": {"manual": {"value": {"name": "Walk daily","tracking": {"source": "manual","focus": "always","days": [0,1,2,3,4,5,6]}}},"sample": {"value": {"name": "Fixture goal","why": "Practice","milestone": "First lesson"}}}}}}
 - surfaceId: http.life
@@ -1272,7 +1264,7 @@ operations:
       "503": *lifeResponse3
       "500": *lifeResponse5
       "201": {"description": "Successful response","content": {"application/json": {"schema": {"$ref": "#/components/schemas/LifeValue"},"examples": {"sample": {"value": {"id": "learning","name": "Learning","rank": 1,"description": "Fixture value","justified_by": [],"conflicts_with": [],"alignment": "aligned","drift_history": []}}}}}}
-      "400": *lifeResponse73
+      "400": {"description": "name is required", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "name is required"}}}}}}
       "501": *lifeResponse67
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"name": {"type": "string","minLength": 1},"description": {"type": ["string","null"]}},"required": ["name"]},"examples": {"sample": {"value": {"name": "Learning","description": "Fixture value"}}}}}}
 - surfaceId: http.life
@@ -1298,7 +1290,7 @@ operations:
       "200": *lifeResponse62
       "500": *lifeResponse5
       "400": {"description": "valueId, neighborId, and a valid direction are required","content": {"application/json": {"schema": {"type": "object","properties": {"error": {"type": "string"}},"required": ["error"]},"examples": {"sample": {"value": {"error": "valueId, neighborId, and a valid direction are required"}}}}}}
-      "404": *lifeResponse63
+      "404": *lifePlanMissing
       "409": {"description": "Values changed elsewhere. Refresh and retry the move.","content": {"application/json": {"schema": {"type": "object","properties": {"error": {"type": "string"}},"required": ["error"]},"examples": {"sample": {"value": {"error": "Values changed elsewhere. Refresh and retry the move."}}}}}}
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"valueId": {"type": "string","minLength": 1},"neighborId": {"type": "string","minLength": 1},"direction": {"enum": ["up","down"]}},"required": ["valueId","neighborId","direction"]},"examples": {"sample": {"value": {"valueId": "health","neighborId": "learning","direction": "up"}}}}}}
 - surfaceId: http.life
@@ -1321,7 +1313,7 @@ operations:
       "503": *lifeResponse3
       "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"reviews": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "createdAt": {"type": "string"}, "cursor": {}, "dueOn": {"type": ["string", "null"]}, "completedAt": {"type": ["string", "null"]}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}}, "required": ["id", "question", "status", "createdAt", "dueOn", "completedAt", "followUpState", "noReturn"], "additionalProperties": false}}}, "required": ["reviews"], "additionalProperties": false}, "examples": {"sample": {"value": {"reviews": [{"id": "00000000000000000000000000000000", "question": "What mattered?", "status": "draft", "createdAt": "2026-01-01T12:00:00.000Z", "dueOn": null, "completedAt": null, "followUpState": "none", "noReturn": false}]}}}}}}
       "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "login_required"}}}}}}
-      "404": {"description": "No such review for this person. Someone else's review answers the same way.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
+      "404": {"description": "The signed-in person cannot use reviews for the person named, or has no profile.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
       "500": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}, "examples": {"sample": {"value": {"error": "save_failed"}}}}}}
 - surfaceId: http.life
   channel: http
@@ -1343,7 +1335,7 @@ operations:
       "503": {"description": "Service Unavailable"}
       "200": {"description": "Successful response"}
       "401": {"description": "Sign in again: a current session is required."}
-      "404": {"description": "No such review for this person. Someone else's review answers the same way."}
+      "404": {"description": "The signed-in person cannot use reviews for the person named, or has no profile."}
       "500": {"description": "The review could not be read or saved."}
 - surfaceId: http.life
   channel: http
@@ -1365,7 +1357,7 @@ operations:
       "503": *lifeResponse3
       "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"due": {"type": "boolean"}}, "required": ["due"], "additionalProperties": false}, "examples": {"sample": {"value": {"due": false}}}}}}
       "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "login_required"}}}}}}
-      "404": {"description": "No such review for this person. Someone else's review answers the same way.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
+      "404": {"description": "The signed-in person cannot use reviews for the person named, or has no profile.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
       "500": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}, "examples": {"sample": {"value": {"error": "save_failed"}}}}}}
 - surfaceId: http.life
   channel: http
@@ -1387,7 +1379,7 @@ operations:
       "503": {"description": "Service Unavailable"}
       "200": {"description": "Successful response"}
       "401": {"description": "Sign in again: a current session is required."}
-      "404": {"description": "No such review for this person. Someone else's review answers the same way."}
+      "404": {"description": "The signed-in person cannot use reviews for the person named, or has no profile."}
       "500": {"description": "The review could not be read or saved."}
 - surfaceId: http.life
   channel: http
@@ -1402,17 +1394,17 @@ operations:
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
-    description: "Start a review of a period. Only the person the session belongs to can use it; a guardian cannot."
+    description: "Start a review of a period, with an IANA time zone. Only the person the session belongs to can use it; a guardian cannot."
     security: [{"session": []},{"sessionCookie": []}]
-    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"question": {"type": "string"}, "period": {"type": "object", "properties": {"start": {"type": "string"}, "end": {"type": "string"}, "zone": {"type": "string"}}, "required": ["start", "end", "zone"], "additionalProperties": false}}, "required": ["question", "period"], "additionalProperties": false}, "examples": {"sample": {"value": {"question": "What mattered?", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"question": {"type": "string", "minLength": 1, "maxLength": 500}, "period": {"type": "object", "properties": {"start": {"type": "string", "format": "date"}, "end": {"type": "string", "format": "date", "description": "1 to 1830 days after start. Records from this date itself are not included."}, "zone": {"type": "string"}}, "required": ["start", "end", "zone"], "additionalProperties": false}}, "required": ["question", "period"], "additionalProperties": false}, "examples": {"sample": {"value": {"question": "What mattered?", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}}}}}}}
     responses:
       "403": *lifeResponse2
       "503": *lifeResponse3
       "201": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"review": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "period": {"type": "object"}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}, "kept": {"type": "object"}}, "required": ["id", "revision", "question", "status", "period", "followUpState", "noReturn", "kept"], "additionalProperties": true}}, "required": ["review"], "additionalProperties": false}, "examples": {"sample": {"value": {"review": {"id": "00000000000000000000000000000000", "revision": 1, "question": "What mattered?", "status": "draft", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}, "followUpState": "none", "noReturn": false, "kept": {}}}}}}}}
       "400": {"description": "A field is missing or invalid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "invalid"}}}}}}
       "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "login_required"}}}}}}
-      "404": {"description": "No such review for this person. Someone else's review answers the same way.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
-      "409": {"description": "The review changed meanwhile, is sealed, or is not ready for this step.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "stale_revision"}}}}}}
+      "404": {"description": "The signed-in person cannot use reviews for the person named, or has no profile.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
+      "409": {"description": "This person already holds 200 reviews.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "review_limit"}}}}}}
       "500": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}, "examples": {"sample": {"value": {"error": "save_failed"}}}}}}
 - surfaceId: http.life
   channel: http
@@ -1433,8 +1425,7 @@ operations:
     responses:
       "403": *lifeResponse2
       "503": *lifeResponse3
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"review": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "period": {"type": "object"}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}, "kept": {"type": "object"}}, "required": ["id", "revision", "question", "status", "period", "followUpState", "noReturn", "kept"], "additionalProperties": true}, "unavailable": {"type": "array"}, "notes": {}}, "required": ["review", "unavailable"], "additionalProperties": false}, "examples": {"sample": {"value": {"review": {"id": "00000000000000000000000000000000", "revision": 1, "question": "What mattered?", "status": "draft", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}, "followUpState": "none", "noReturn": false, "kept": {}}, "unavailable": []}}}}}}
-      "400": {"description": "A field is missing or invalid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "invalid"}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"review": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "period": {"type": "object"}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}, "kept": {"type": "object"}}, "required": ["id", "revision", "question", "status", "period", "followUpState", "noReturn", "kept"], "additionalProperties": true}, "unavailable": {"type": "array", "description": "Positions in materials whose source record can no longer be opened.", "items": {"type": "integer"}}, "notes": {"type": ["object", "null"], "description": "Whether resonance notes are offered to this account.", "properties": {"offered": {"type": "boolean"}, "reason": {"type": "string"}}}}, "required": ["review", "unavailable"], "additionalProperties": false}, "examples": {"sample": {"value": {"review": {"id": "00000000000000000000000000000000", "revision": 1, "question": "What mattered?", "status": "draft", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}, "followUpState": "none", "noReturn": false, "kept": {}}, "unavailable": []}}}}}}
       "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "login_required"}}}}}}
       "404": {"description": "No such review for this person. Someone else's review answers the same way.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
       "500": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}, "examples": {"sample": {"value": {"error": "save_failed"}}}}}}
@@ -1451,7 +1442,7 @@ operations:
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
-    description: "Save the supplied parts of a draft. Only the person the session belongs to can use it; a guardian cannot."
+    description: "Save the supplied parts of a draft. Materials, evidence and added entries need a saved memory. Each list holds at most 200 entries. Only the person the session belongs to can use it; a guardian cannot."
     security: [{"session": []},{"sessionCookie": []}]
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "cursor": {"type": "integer", "minimum": 1, "maximum": 4}, "question": {"type": "string"}, "period": {"type": "object", "properties": {"start": {"type": "string"}, "end": {"type": "string"}, "zone": {"type": "string"}}, "required": ["start", "end", "zone"]}, "memory": {"type": "array", "items": {"type": "string"}}, "materials": {"type": "array", "items": {"type": "object", "properties": {"ref": {"type": "object"}, "kept": {"enum": ["yes", "no", "unset"]}, "correction": {"type": ["string", "null"]}}, "required": ["ref", "kept"]}}, "evidence": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "materialRef": {"type": ["object", "null"]}}, "required": ["text"]}}, "added": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "occurredOn": {"type": ["string", "null"]}}, "required": ["text"]}}, "decisions": {"type": "array", "items": {"type": "object", "properties": {"kind": {"enum": ["keep", "change", "release", "remember"]}, "text": {"type": "string"}, "goalId": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,120}$", "description": "Optional reference to a goal in your plan. Saving a decision leaves the plan unchanged."}}, "required": ["kind", "text"]}}, "letter": {"type": ["object", "null"], "properties": {"text": {"type": "string"}}}}, "required": ["id", "revision"]}, "examples": {"sample": {"value": {"id": "00000000000000000000000000000000", "revision": 1, "memory": ["A walk in the snow"]}}}}}}
     responses:
@@ -1461,7 +1452,7 @@ operations:
       "400": {"description": "A field is missing or invalid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "invalid"}}}}}}
       "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "login_required"}}}}}}
       "404": {"description": "No such review for this person. Someone else's review answers the same way.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
-      "409": {"description": "The review changed meanwhile, is sealed, or is not ready for this step.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "stale_revision"}}}}}}
+      "409": {"description": "The revision is stale, the review is sealed, a fixed field was changed, or a memory has not been saved yet.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"stale_revision": {"value": {"error": "stale_revision"}}, "sealed": {"value": {"error": "sealed"}}, "frozen": {"value": {"error": "frozen"}}, "baseline_required": {"value": {"error": "baseline_required"}}}}}}
       "500": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}, "examples": {"sample": {"value": {"error": "save_failed"}}}}}}
 - surfaceId: http.life
   channel: http
@@ -1482,11 +1473,11 @@ operations:
     responses:
       "403": *lifeResponse2
       "503": *lifeResponse3
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"review": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "period": {"type": "object"}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}, "kept": {"type": "object"}}, "required": ["id", "revision", "question", "status", "period", "followUpState", "noReturn", "kept"], "additionalProperties": true}, "shown": {"type": "integer"}, "ranking": {"enum": ["model", "fallback"]}, "notes": {}}, "required": ["review", "shown", "ranking"], "additionalProperties": false}, "examples": {"sample": {"value": {"review": {"id": "00000000000000000000000000000000", "revision": 1, "question": "What mattered?", "status": "draft", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}, "followUpState": "none", "noReturn": false, "kept": {}}, "shown": 0, "ranking": "fallback"}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"review": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "period": {"type": "object"}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}, "kept": {"type": "object"}}, "required": ["id", "revision", "question", "status", "period", "followUpState", "noReturn", "kept"], "additionalProperties": true}, "shown": {"type": "integer"}, "ranking": {"enum": ["model", "fallback"]}, "notes": {"type": ["object", "null"], "description": "Whether resonance notes are offered to this account.", "properties": {"offered": {"type": "boolean"}, "reason": {"type": "string"}}}}, "required": ["review", "shown", "ranking"], "additionalProperties": false}, "examples": {"sample": {"value": {"review": {"id": "00000000000000000000000000000000", "revision": 1, "question": "What mattered?", "status": "draft", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}, "followUpState": "none", "noReturn": false, "kept": {}}, "shown": 0, "ranking": "fallback"}}}}}}
       "400": {"description": "A field is missing or invalid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "invalid"}}}}}}
       "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "login_required"}}}}}}
       "404": {"description": "No such review for this person. Someone else's review answers the same way.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
-      "409": {"description": "The review changed meanwhile, is sealed, or is not ready for this step.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "stale_revision"}}}}}}
+      "409": {"description": "The revision is stale, the review is sealed, no memory is saved, or 20 loads have been used.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"stale_revision": {"value": {"error": "stale_revision"}}, "sealed": {"value": {"error": "sealed"}}, "baseline_required": {"value": {"error": "baseline_required"}}, "load_limit": {"value": {"error": "load_limit"}}}}}}
       "500": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}, "examples": {"sample": {"value": {"error": "save_failed"}}}}}}
 - surfaceId: http.life
   channel: http
@@ -1507,11 +1498,11 @@ operations:
     responses:
       "403": *lifeResponse2
       "503": *lifeResponse3
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"review": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "period": {"type": "object"}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}, "kept": {"type": "object"}}, "required": ["id", "revision", "question", "status", "period", "followUpState", "noReturn", "kept"], "additionalProperties": true}}, "required": ["review"], "additionalProperties": false}, "examples": {"sample": {"value": {"review": {"id": "00000000000000000000000000000000", "revision": 1, "question": "What mattered?", "status": "draft", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}, "followUpState": "none", "noReturn": false, "kept": {}}}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"review": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "period": {"type": "object"}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}, "kept": {"type": "object"}}, "required": ["id", "revision", "question", "status", "period", "followUpState", "noReturn", "kept"], "additionalProperties": true}}, "required": ["review"], "additionalProperties": false}, "examples": {"sample": {"value": {"review": {"id": "00000000000000000000000000000000", "revision": 1, "question": "What mattered?", "status": "sealed", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}, "followUp": {"dueOn": "2026-01-31"}, "followUpState": "waiting", "noReturn": false, "kept": {}}}}}}}}
       "400": {"description": "A field is missing or invalid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "invalid"}}}}}}
       "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "login_required"}}}}}}
       "404": {"description": "No such review for this person. Someone else's review answers the same way.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
-      "409": {"description": "The review changed meanwhile, is sealed, or is not ready for this step.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "stale_revision"}}}}}}
+      "409": {"description": "The revision is stale, the review is already sealed, or no memory is saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"stale_revision": {"value": {"error": "stale_revision"}}, "sealed": {"value": {"error": "sealed"}}, "baseline_required": {"value": {"error": "baseline_required"}}}}}}
       "500": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}, "examples": {"sample": {"value": {"error": "save_failed"}}}}}}
 - surfaceId: http.life
   channel: http
@@ -1521,22 +1512,22 @@ operations:
   action: life.reviews.write
   access: protected
   registeredDispatch: {"owner": "life", "kind": "command", "effectTarget": "life.reviews.write"}
-  documentation: {"resource":"reviews","group":"Life","title":"Answer the follow-up","summary":"Record what you saw, once, on or after the due date of a sealed review. A worth-it answer is required. Requires your own life.reviews.write grant; a guardian cannot use it."}
+  documentation: {"resource":"reviews","group":"Life","title":"Answer the follow-up","summary":"Record what you saw, once, on or after the due date of a sealed review. Send the saw and affectedDay text answers, which may be empty, and a worth-it choice. Requires your own life.reviews.write grant; a guardian cannot use it."}
   publication: {"visibility":"withheld","reason":"Verify the review journey with a disposable account before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Record the follow-up answers once they are due. Only the person the session belongs to can use it; a guardian cannot."
     security: [{"session": []},{"sessionCookie": []}]
-    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "saw": {"type": "string"}, "affectedDay": {"type": "string"}, "worthIt": {"enum": ["yes", "no", "unsure"]}, "worthItNote": {"type": ["string", "null"]}, "specific": {"type": "boolean"}, "repeat": {"type": "boolean"}}, "required": ["id", "revision", "worthIt"]}, "examples": {"sample": {"value": {"id": "00000000000000000000000000000000", "revision": 1, "saw": "It held up.", "affectedDay": "Yes", "worthIt": "yes"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "saw": {"type": "string"}, "affectedDay": {"type": "string"}, "worthIt": {"enum": ["yes", "no", "unsure"]}, "worthItNote": {"type": ["string", "null"]}, "specific": {"type": "boolean"}, "repeat": {"type": "boolean"}}, "required": ["id", "revision", "saw", "affectedDay", "worthIt"]}, "examples": {"sample": {"value": {"id": "00000000000000000000000000000000", "revision": 1, "saw": "It held up.", "affectedDay": "Yes", "worthIt": "yes"}}}}}}
     responses:
       "403": *lifeResponse2
       "503": *lifeResponse3
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"review": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "period": {"type": "object"}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}, "kept": {"type": "object"}}, "required": ["id", "revision", "question", "status", "period", "followUpState", "noReturn", "kept"], "additionalProperties": true}}, "required": ["review"], "additionalProperties": false}, "examples": {"sample": {"value": {"review": {"id": "00000000000000000000000000000000", "revision": 1, "question": "What mattered?", "status": "draft", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}, "followUpState": "none", "noReturn": false, "kept": {}}}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"review": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "question": {"type": "string"}, "status": {"enum": ["draft", "sealed"]}, "period": {"type": "object"}, "followUpState": {"type": "string"}, "noReturn": {"type": "boolean"}, "kept": {"type": "object"}}, "required": ["id", "revision", "question", "status", "period", "followUpState", "noReturn", "kept"], "additionalProperties": true}}, "required": ["review"], "additionalProperties": false}, "examples": {"sample": {"value": {"review": {"id": "00000000000000000000000000000000", "revision": 1, "question": "What mattered?", "status": "sealed", "period": {"start": "2025-12-01", "end": "2025-12-31", "zone": "UTC"}, "followUp": {"dueOn": "2026-01-31", "saw": "It held up.", "affectedDay": "Yes", "worthIt": "yes", "completedAt": "2026-02-01T12:00:00.000Z"}, "followUpState": "complete", "noReturn": false, "kept": {}}}}}}}}
       "400": {"description": "A field is missing or invalid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "invalid"}}}}}}
       "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "login_required"}}}}}}
       "404": {"description": "No such review for this person. Someone else's review answers the same way.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "not_found"}}}}}}
-      "409": {"description": "The review changed meanwhile, is sealed, or is not ready for this step.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"sample": {"value": {"error": "stale_revision"}}}}}}
+      "409": {"description": "The revision is stale, the review is not sealed, the follow-up was already answered, or it is not due yet.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"], "additionalProperties": false}, "examples": {"stale_revision": {"value": {"error": "stale_revision"}}, "not_sealed": {"value": {"error": "not_sealed"}}, "followup_done": {"value": {"error": "followup_done"}}, "not_due": {"value": {"error": "not_due"}}}}}}
       "500": {"description": "The review could not be read or saved.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}, "examples": {"sample": {"value": {"error": "save_failed"}}}}}}
 components:
   schemas:

@@ -165,7 +165,7 @@ operations:
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"controlId","in":"path","required":true,"schema":{"type":"string"},"example":"floodlight"}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"action":{"enum":["on","off","trigger"]}},"required":["action"]},"examples":{"sample":{"value":{"action":"on"}}}}}}
-    responses: {"200":{"description":"Whether the control accepted the action. A refusal is also answered here.","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"error":{"type":"string"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":true}}}}}},"400":{"description":"The action is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Invalid action. Must be on, off, or trigger."}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Request failed"},"traceId":"trace-1"}}}}}}}
+    responses: {"200":{"description":"Whether the control accepted the action. A refusal is also answered here.","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"error":{"type":"string"},"data":{"description":"What Home Assistant returned for an accepted action"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":true}}}}}},"400":{"description":"The action is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Invalid action. Must be on, off, or trigger."}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Request failed"},"traceId":"trace-1"}}}}}}}
 - surfaceId: http.camera
   channel: http
   operation: "POST /api/v1/camera/:id/event"
@@ -212,7 +212,7 @@ operations:
   documentation: {"resource":"live","group":"Cameras","title":"Read a piece of live video","summary":"Retrieve one MPEG-TS piece named in the live playlist. It answers 404 when the live picture is not running or the piece has gone, and each request keeps the stream alive. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify segment retrieval against a running stream."}
   stability: "experimental"
-  sandbox: {"support":"unavailable","reason":"Verify ranges and conditional requests against a real recorder."}
+  sandbox: {"support":"unavailable","reason":"Live video needs a running camera stream, which the sandbox does not start."}
   http:
     description: "Read one piece of a live picture that is already running."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -246,12 +246,12 @@ operations:
   documentation: {"resource":"live","group":"Cameras","title":"Watch a camera live","summary":"Start or continue a camera’s live picture and return its HLS playlist. The stream stops after about 30 seconds without a playlist or piece request. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify playback and failure replies against a real camera."}
   stability: "experimental"
-  sandbox: {"support":"unavailable","reason":"Verify ranges and conditional requests against a real recorder."}
+  sandbox: {"support":"unavailable","reason":"A live picture needs a real camera and a video process, neither of which the sandbox starts."}
   http:
     description: "Start or continue the live picture from one camera and return its playlist."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"}]
-    responses: {"200":{"description":"The live playlist","content":{"application/vnd.apple.mpegurl":{"schema":{"type":"string"}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"502":{"description":"The live picture could not start","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Failed to start stream","cameraId":"porch","details":"The stream did not start in time"}}}}}}}
+    responses: {"200":{"description":"The live playlist","content":{"application/vnd.apple.mpegurl":{"schema":{"type":"string"}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"502":{"description":"The live picture could not start","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Failed to start stream","cameraId":"porch","details":"HLS playlist did not appear within 15000ms: /tmp/camera/porch/stream.m3u8"}}}}}}}
 - surfaceId: http.camera
   channel: http
   operation: "HEAD /api/v1/camera/:id/live/stream.m3u8"
@@ -280,7 +280,7 @@ operations:
   documentation: {"resource":"pictures","group":"Cameras","title":"Take a still picture","summary":"Ask a camera for a current JPEG, optionally naming a width and height that are passed to the camera. It answers 502 when the camera does not return a picture. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify size options against supported cameras."}
   stability: "experimental"
-  sandbox: {"support":"unavailable","reason":"Verify ranges and conditional requests against a real recorder."}
+  sandbox: {"support":"unavailable","reason":"A still picture needs a real camera, which the sandbox does not contact."}
   http:
     description: "Take a still picture from one camera now."
     security: [{"session":[]},{"sessionCookie":[]}]

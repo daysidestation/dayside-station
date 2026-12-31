@@ -31,7 +31,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"audio","group":"Home control","title":"Choose the audio output","summary":"Make the audio output matching the given name the default on the configured remote computer. This GET changes the device. Check ok in the response for the command result. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"audio","group":"Home control","title":"Choose the audio output","summary":"Make the audio output whose line in the device list matches the given name pattern the default on the configured remote computer. This GET changes the device. Check ok in the response for the command result. A name over 200 characters or holding control characters answers 200 with ok set to false. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Review the device selection rules before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -54,7 +54,7 @@ operations:
   action: "home.personal.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
-  documentation: {"resource":"agenda","group":"Home","title":"See your upcoming calendar","summary":"List your calendar entries from today onward with a short day, time and title. The default is 8 entries and the limit parameter asks for up to 20. This home-automation path runs the same handler as the home path. Requires home.personal.read for your own record, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"agenda","group":"Home","title":"See your upcoming calendar","summary":"List your calendar entries from today onward with a short day, time and title. The default is 8 entries and the limit parameter asks for up to 20. Day reads Today, Tmrw or a weekday, the time is blank for all-day entries, and titles are cut to 26 characters. This home-automation path runs the same handler as the home path. Requires home.personal.read for your own record, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify against a real calendar feed, including limit handling."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -98,7 +98,7 @@ operations:
   action: "home.personal.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
-  documentation: {"resource":"agenda","group":"Home","title":"See your events and tasks","summary":"List your saved calendar events and tasks together, ordered by start time with undated items last. This home-automation path runs the same handler as the home path. Requires home.personal.read for your own record, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"agenda","group":"Home","title":"See your events and tasks","summary":"List your saved calendar events, Todoist tasks and ClickUp tasks together, ordered by start time with undated items last. This home-automation path runs the same handler as the home path. Requires home.personal.read for your own record, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify the combined list against real calendar and task feeds."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -119,7 +119,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"scripts","group":"Home control","title":"Run a home script by link","summary":"Run one Home Assistant script, named with or without the script. prefix. This GET has physical effects. Check result.ok, because a Home Assistant failure still answers 200. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"scripts","group":"Home control","title":"Run a home script by link","summary":"Run one Home Assistant script, named with or without the script. prefix. This GET has physical effects. Check result.ok, because a Home Assistant failure still answers 200. A name that is not a lowercase script ID answers 403. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify on real devices before publishing a journey that changes them."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -166,7 +166,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"keyboards","group":"Home","title":"Read keyboard bindings","summary":"See the label, function and parameters bound to each key of one keyboard. Spaces and letter case in the ID are ignored. An unknown or omitted ID answers 404. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"keyboards","group":"Home","title":"Read keyboard bindings","summary":"See the label, function and parameters bound to each key of one keyboard. Spaces and letter case in the ID are ignored. An unknown ID answers 404. Omitting the ID returns only bindings saved without a keyboard name, and answers 404 when there are none. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Review what bound parameters may contain before showing real bindings."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -191,7 +191,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"televisions","group":"Home control","title":"Switch the office TV","summary":"Turn the office TV on, off or toggle it. This GET has physical effects and may wait for the TV to report its new state. Check ok in the response. Other state values fall through to 404. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"televisions","group":"Home control","title":"Switch the office TV","summary":"Turn the office TV on, off or toggle it. This GET has physical effects and may wait for the TV to report its new state. Check ok in the response. Other state values fall through to 404. The call may take 30 seconds or more while it waits. Turning on a TV that is already on runs its volume script. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify on real devices before publishing a journey that changes them."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -215,7 +215,7 @@ operations:
   action: "home.gallery.write"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.gallery.write"}
-  documentation: {"resource":"photos","group":"Home","title":"Get a photo for a display","summary":"Pick a random gallery photo, optionally from favorites or a named art collection, and keep the same choice for holdHours (12 by default) for each set of options and hold_key. A new pick queries the gallery and is held in memory. This home-automation path runs the same handler as the home path. Requires the household home.gallery.write grant with administrator authority; no role holds the grant by default. Use a signed-in account."}
+  documentation: {"resource":"photos","group":"Home","title":"Get a photo for a display","summary":"Pick a random gallery photo, optionally from favorites or a named art collection, and keep the same choice for holdHours (12 by default) for each set of options and hold_key. A new pick queries the gallery and is held in memory. The pool is at most 1,000 photos, or the named collection, which ignores favorites; an unknown name uses the collection called all, and a collection that is not photo-library based answers 404. This home-automation path runs the same handler as the home path. Requires the household home.gallery.write grant with administrator authority; no role holds the grant by default. Use a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify against a real gallery and keep personal photo titles out of examples."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -243,7 +243,7 @@ operations:
   action: "home.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
-  documentation: {"resource":"controls","group":"Home status","title":"Check home control setup","summary":"See whether TV, phone task and remote command control are configured, the TV locations, and usage metrics. It does not test that devices respond. This home-automation path runs the same handler as the home path. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"controls","group":"Home status","title":"Check home control setup","summary":"See whether TV, phone task and remote command control are configured, the TV locations, and usage metrics, which for remote commands name the target host and account. It does not test that devices respond. This home-automation path runs the same handler as the home path. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Review the metrics fields before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -264,7 +264,7 @@ operations:
   action: "home.personal.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
-  documentation: {"resource":"agenda","group":"Home","title":"See your open to-dos","summary":"List your open Todoist tasks as short lines. The default is 8 and the limit parameter asks for up to 20. It reads only and does not complete tasks. This home-automation path runs the same handler as the home path. Requires home.personal.read for your own record, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"agenda","group":"Home","title":"See your open to-dos","summary":"List your saved open Todoist tasks as short lines, in due date order with undated tasks last. The default is 8 and the limit parameter asks for up to 20. It reads only and does not complete tasks. Links are reduced to their text and lines are cut to 28 characters. This home-automation path runs the same handler as the home path. Requires home.personal.read for your own record, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify against a real task feed, including limit handling."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -287,7 +287,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"televisions","group":"Home control","title":"Switch the living room TV","summary":"Turn the living room TV on, off or toggle it. This GET has physical effects and may wait for the TV to report its new state. Check ok in the response. Other state values fall through to 404. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"televisions","group":"Home control","title":"Switch the living room TV","summary":"Turn the living room TV on, off or toggle it. This GET has physical effects and may wait for the TV to report its new state. Check ok in the response. Other state values fall through to 404. The call may take 30 seconds or more while it waits. Turning on a TV that is already on runs its volume script. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify on real devices before publishing a journey that changes them."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -311,7 +311,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"audio","group":"Home control","title":"Set the remote volume","summary":"Change the remote computer’s volume with a number, +, -, mute, unmute, togglemute or cycle. A step is 12 points and 0 mutes. This GET changes the device and returns the saved state before and after. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"audio","group":"Home control","title":"Set the remote volume","summary":"Change the remote computer’s volume with a number, +, -, mute, unmute, togglemute or cycle. A step is 12 points and 0 mutes. This GET changes the device and returns the saved state before and after. Any other word sets no level, though it still unmutes a muted output. The saved state changes even when the device command fails, so check result.ok. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify level handling on a real device."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -334,7 +334,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"audio","group":"Home control","title":"Set the remote volume by its long path","summary":"Use the volume path as an equivalent of the vol path: a number, +, -, mute, unmute, togglemute or cycle changes the remote computer’s volume. A step is 12 points and 0 mutes. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"audio","group":"Home control","title":"Set the remote volume by its long path","summary":"Use the volume path as an equivalent of the vol path: a number, +, -, mute, unmute, togglemute or cycle changes the remote computer’s volume. A step is 12 points and 0 mutes. Any other word sets no level, though it still unmutes a muted output. The saved state changes even when the device command fails, so check result.ok. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify level handling on a real device."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -378,7 +378,7 @@ operations:
   action: "home.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
-  documentation: {"resource":"dashboard","group":"Home dashboard","title":"Read the dashboard setup","summary":"Read the saved dashboard settings, including rooms, entity IDs, scenes and charts, as stored. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"dashboard","group":"Home dashboard","title":"Read the dashboard setup","summary":"Read the saved dashboard settings, including rooms, entity IDs, scenes and charts, as stored. A section left out of the file comes back empty, and other top-level keys are dropped. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"The stored settings can name private rooms and devices; review before showing real ones."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -399,7 +399,7 @@ operations:
   action: "home.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
-  documentation: {"resource":"devices","group":"Home dashboard","title":"Browse home devices","summary":"List the devices the dashboard settings admit, with rooms, types, states and a house summary. When connected is false the readings are saved ones and nothing can be switched. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"devices","group":"Home dashboard","title":"Browse home devices","summary":"List the devices the dashboard settings admit, with rooms, types, states and a house summary. When connected is false the readings are saved ones and nothing can be switched. It answers 503 when a connected Home Assistant returns no entities or the settings are not valid. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify against a connected Home Assistant and review household device names."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -410,7 +410,7 @@ operations:
       "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"connected": {"type": "boolean"}, "entities": {"type": "array", "items": {"$ref": "#/components/schemas/HomeDashboardEntity"}}, "rooms": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"]}}, "types": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}}, "required": ["id", "label"]}}, "stateClasses": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}}, "required": ["id", "label"]}}, "haUrl": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "summary": {"$ref": "#/components/schemas/HomeDashboardSummary"}, "mosaic": {"type": "object", "properties": {"byRoom": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "entityIds": {"type": "array", "items": {"type": "string"}}}, "required": ["id", "label", "entityIds"]}}, "byType": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "entityIds": {"type": "array", "items": {"type": "string"}}}, "required": ["id", "label", "entityIds"]}}}, "required": ["byRoom", "byType"]}}, "required": ["connected", "entities", "rooms", "types", "stateClasses", "haUrl", "summary", "mosaic"]}, "examples": {"sample": {"value": {"connected": true, "entities": [{"id": "light.den", "domain": "light", "name": "Lamp", "state": "on", "stateClass": "on", "type": "light", "room": {"id": "den", "name": "Den", "source": "provider"}, "unit": null, "deviceClass": null, "lastChanged": "2026-11-25T20:00:00.000Z", "controllable": true, "detail": {}}], "rooms": [{"id": "den", "name": "Den"}], "types": [{"id": "light", "label": "Lights"}], "stateClasses": [{"id": "on", "label": "On / active"}, {"id": "off", "label": "Off / idle"}, {"id": "reading", "label": "Readings"}, {"id": "unavailable", "label": "Unavailable"}], "haUrl": null, "summary": {"power": {"wholeHouse": null, "energyToday": null, "energyThisMonth": null, "topConsumers": []}, "on": ["light.den"], "open": [], "motion": [], "stuck": [], "lowBattery": [], "unavailable": [], "thresholds": {"lowBatteryPct": 20, "motionWindowMinutes": 15, "motionStaleHours": 24}}, "mosaic": {"byRoom": [{"id": "den", "label": "Den", "entityIds": ["light.den"]}], "byType": [{"id": "light", "label": "Lights", "entityIds": ["light.den"]}]}}}}}}}
       "401": *homeResponse2
       "403": *homeResponse3
-      "503": *homeResponse11
+      "503": {"description": "Access surface unavailable, Home Assistant returned no entities, or the dashboard settings are not valid", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}]}, "examples": {"access": {"value": {"code": "access_surface_unavailable"}}, "unreachable": {"value": {"ok": false, "error": {"type": "InfrastructureError", "message": "Home Assistant returned no entities", "code": "HOME_PLATFORM_UNREACHABLE"}, "traceId": "fixture-trace"}}, "settings": {"value": {"ok": false, "error": {"type": "ConfigurationError", "message": "home dashboard config: entities.exclude must be a list", "code": "CONFIGURATION_ERROR"}, "traceId": "fixture-trace"}}}}}}
       "500": *homeResponse5
 - surfaceId: "http.home"
   channel: http
@@ -420,7 +420,7 @@ operations:
   action: "home.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
-  documentation: {"resource":"history","group":"Home dashboard","title":"Review one device’s history","summary":"See the last 24 hours, or 7 days, of one device shown on the dashboard, as a line, on intervals or event marks. An entity the dashboard does not show answers 404. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"history","group":"Home dashboard","title":"Review one device’s history","summary":"See the last 24 hours, or 7 days, of one device shown on the dashboard, as a line, on intervals or event marks. The default is 24 hours and another range answers 400. An entity the dashboard does not show answers 404. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify each history kind against a connected Home Assistant."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -431,7 +431,7 @@ operations:
       "200": {"description": "Successful response", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"entityId": {"type": "string"}, "range": {"enum": ["24h", "7d"]}, "timeZone": {"type": "string"}, "hasData": {"type": "boolean"}, "sinceIso": {"type": "string"}, "endIso": {"type": "string"}, "camera": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "kind": {"const": "line"}, "points": {"type": "array", "items": {"$ref": "#/components/schemas/HomeHistoryPoint"}}}, "required": ["entityId", "range", "timeZone", "hasData", "sinceIso", "endIso", "camera", "kind", "points"]}, {"type": "object", "properties": {"entityId": {"type": "string"}, "range": {"enum": ["24h", "7d"]}, "timeZone": {"type": "string"}, "hasData": {"type": "boolean"}, "sinceIso": {"type": "string"}, "endIso": {"type": "string"}, "camera": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "kind": {"const": "state"}, "intervals": {"type": "array", "items": {"$ref": "#/components/schemas/HomeHistoryInterval"}}}, "required": ["entityId", "range", "timeZone", "hasData", "sinceIso", "endIso", "camera", "kind", "intervals"]}, {"type": "object", "properties": {"entityId": {"type": "string"}, "range": {"enum": ["24h", "7d"]}, "timeZone": {"type": "string"}, "hasData": {"type": "boolean"}, "sinceIso": {"type": "string"}, "endIso": {"type": "string"}, "camera": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "kind": {"const": "events"}, "marks": {"type": "array", "items": {"type": "number"}}}, "required": ["entityId", "range", "timeZone", "hasData", "sinceIso", "endIso", "camera", "kind", "marks"]}]}, "examples": {"sample": {"value": {"entityId": "light.den", "range": "24h", "timeZone": "UTC", "hasData": true, "sinceIso": "2026-11-24T20:00:00.000Z", "endIso": "2026-11-25T20:00:00.000Z", "kind": "state", "camera": null, "intervals": [{"from": 1795636740000, "to": 1795636800000}]}}}}}}
       "401": *homeResponse2
       "403": *homeResponse3
-      "503": *homeResponse11
+      "503": {"description": "Access surface unavailable, Home Assistant returned no entities, or the dashboard settings are not valid", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}]}, "examples": {"access": {"value": {"code": "access_surface_unavailable"}}, "unreachable": {"value": {"ok": false, "error": {"type": "InfrastructureError", "message": "Home Assistant returned no entities", "code": "HOME_PLATFORM_UNREACHABLE"}, "traceId": "fixture-trace"}}, "settings": {"value": {"ok": false, "error": {"type": "ConfigurationError", "message": "home dashboard config: timeline.lanes must be a list", "code": "CONFIGURATION_ERROR"}, "traceId": "fixture-trace"}}}}}}
       "500": *homeResponse5
       "400": {"description": "Application refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}, "examples": {"sample": {"value": {"ok": false, "error": {"type": "InvalidInputError", "message": "history range must be one of 24h, 7d", "code": "INVALID_HISTORY_RANGE"}, "traceId": "fixture-trace"}}}}}}
       "404": {"description": "Application refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}, "examples": {"sample": {"value": {"ok": false, "error": {"type": "MissingResourceError", "message": "home entity not found: light.unknown", "code": "HOME_ENTITY_NOT_FOUND"}, "traceId": "fixture-trace"}}}}}}
@@ -446,7 +446,7 @@ operations:
   action: "home.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
-  documentation: {"resource":"history","group":"Home dashboard","title":"Read the dashboard charts","summary":"Read the temperature and energy chart series set in the dashboard settings, reduced to about 150 points each. The hours value in a request is ignored, and both charts read back as far as the longer configured window. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"history","group":"Home dashboard","title":"Read the dashboard charts","summary":"Read the temperature and energy chart series set in the dashboard settings, reduced to about 150 points each. The hours value in a request is ignored, and both charts read back as far as the longer configured window. Without a connected Home Assistant, or when its history cannot be read, the series are empty. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Resolve the shared chart window and verify against a connected Home Assistant."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -469,7 +469,7 @@ operations:
   action: "home.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
-  documentation: {"resource":"rooms","group":"Home dashboard","title":"See live room status","summary":"See each configured room’s lights, temperature, humidity, motion and media state, with the scene buttons. An unavailable reading is marked or left empty. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"rooms","group":"Home dashboard","title":"See live room status","summary":"See each configured room’s lights, temperature, humidity, motion and media state, with the scene buttons. A reading that is missing is marked unavailable or left empty. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify against a connected Home Assistant and review room names."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -501,7 +501,7 @@ operations:
       "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"range": {"enum": ["today", "yesterday", "week"]}, "timeZone": {"type": "string"}, "pricePerKwh": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "generatedAt": {"type": "string"}, "days": {"type": "array", "items": {"type": "object", "properties": {"day": {"type": "string"}, "startIso": {"type": "string"}, "endIso": {"type": "string"}}, "required": ["day", "startIso", "endIso"]}}, "lanes": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"enum": ["power", "events", "occupancy", "screen"]}, "label": {"type": "string"}, "camera": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "entityIds": {"type": "object", "properties": {"primary": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "energy": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["primary", "energy"]}, "days": {"type": "array", "items": {"anyOf": [{"type": "object", "properties": {"day": {"type": "string"}, "hasData": {"type": "boolean"}, "points": {"type": "array", "items": {"$ref": "#/components/schemas/HomeHistoryPoint"}}, "total": {"type": "object", "properties": {"kwh": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["kwh"]}}, "required": ["day", "hasData", "points", "total"]}, {"type": "object", "properties": {"day": {"type": "string"}, "hasData": {"type": "boolean"}, "marks": {"type": "array", "items": {"type": "number"}}, "total": {"type": "object", "properties": {"count": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["count"]}}, "required": ["day", "hasData", "marks", "total"]}, {"type": "object", "properties": {"day": {"type": "string"}, "hasData": {"type": "boolean"}, "intervals": {"type": "array", "items": {"$ref": "#/components/schemas/HomeHistoryInterval"}}, "total": {"type": "object", "properties": {"hours": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "kwh": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["hours"]}}, "required": ["day", "hasData", "intervals", "total"]}]}}, "total": {"anyOf": [{"type": "object", "properties": {"kwh": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["kwh"]}, {"type": "object", "properties": {"count": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["count"]}, {"type": "object", "properties": {"hours": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "kwh": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["hours"]}]}}, "required": ["id", "kind", "label", "camera", "entityIds", "days", "total"]}}}, "required": ["range", "timeZone", "pricePerKwh", "generatedAt", "days", "lanes"]}, "examples": {"sample": {"value": {"range": "today", "timeZone": "UTC", "pricePerKwh": null, "generatedAt": "2026-11-25T20:00:00.000Z", "days": [{"day": "2026-11-25", "startIso": "2026-11-25T00:00:00.000Z", "endIso": "2026-11-26T00:00:00.000Z"}], "lanes": [{"id": "door", "kind": "events", "label": "Door", "camera": "fixture-cam", "entityIds": {"primary": "binary_sensor.door", "energy": null}, "days": [{"day": "2026-11-25", "hasData": true, "marks": [1795636799000], "total": {"count": 1}}], "total": {"count": 1}}]}}}}}}
       "401": *homeResponse2
       "403": *homeResponse3
-      "503": *homeResponse11
+      "503": {"description": "Access surface unavailable, or the dashboard settings are not valid", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}]}, "examples": {"access": {"value": {"code": "access_surface_unavailable"}}, "settings": {"value": {"ok": false, "error": {"type": "ConfigurationError", "message": "home dashboard config: timeline.lanes must be a list", "code": "CONFIGURATION_ERROR"}, "traceId": "fixture-trace"}}}}}}
       "500": *homeResponse5
       "400": {"description": "Application refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}, "examples": {"sample": {"value": {"ok": false, "error": {"type": "InvalidInputError", "message": "timeline range must be one of today, yesterday, week", "code": "INVALID_TIMELINE_RANGE"}, "traceId": "fixture-trace"}}}}}}
     parameters:
@@ -514,7 +514,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"audio","group":"Home control","title":"Choose the audio output","summary":"Make the audio output matching the given name the default on the configured remote computer. This GET changes the device. Check ok in the response for the command result. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"audio","group":"Home control","title":"Choose the audio output","summary":"Make the audio output whose line in the device list matches the given name pattern the default on the configured remote computer. This GET changes the device. Check ok in the response for the command result. A name over 200 characters or holding control characters answers 200 with ok set to false. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Review the device selection rules before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -537,7 +537,7 @@ operations:
   action: "home.personal.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
-  documentation: {"resource":"agenda","group":"Home","title":"See your upcoming calendar","summary":"List your calendar entries from today onward with a short day, time and title. The default is 8 entries and the limit parameter asks for up to 20. Requires home.personal.read for your own record, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"agenda","group":"Home","title":"See your upcoming calendar","summary":"List your calendar entries from today onward with a short day, time and title. The default is 8 entries and the limit parameter asks for up to 20. Day reads Today, Tmrw or a weekday, the time is blank for all-day entries, and titles are cut to 26 characters. Requires home.personal.read for your own record, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify against a real calendar feed, including limit handling."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -581,7 +581,7 @@ operations:
   action: "home.personal.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
-  documentation: {"resource":"agenda","group":"Home","title":"See your events and tasks","summary":"List your saved calendar events and tasks together, ordered by start time with undated items last. Requires home.personal.read for your own record, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"agenda","group":"Home","title":"See your events and tasks","summary":"List your saved calendar events, Todoist tasks and ClickUp tasks together, ordered by start time with undated items last. Requires home.personal.read for your own record, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify the combined list against real calendar and task feeds."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -602,7 +602,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"scripts","group":"Home control","title":"Run a home script by link","summary":"Run one Home Assistant script, named with or without the script. prefix. This GET has physical effects. Check result.ok, because a Home Assistant failure still answers 200. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"scripts","group":"Home control","title":"Run a home script by link","summary":"Run one Home Assistant script, named with or without the script. prefix. This GET has physical effects. Check result.ok, because a Home Assistant failure still answers 200. A name that is not a lowercase script ID answers 403. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify on real devices before publishing a journey that changes them."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -649,7 +649,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"keyboards","group":"Home","title":"Read keyboard bindings","summary":"See the label, function and parameters bound to each key of one keyboard. Spaces and letter case in the ID are ignored. An unknown or omitted ID answers 404. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"keyboards","group":"Home","title":"Read keyboard bindings","summary":"See the label, function and parameters bound to each key of one keyboard. Spaces and letter case in the ID are ignored. An unknown ID answers 404. Omitting the ID returns only bindings saved without a keyboard name, and answers 404 when there are none. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Review what bound parameters may contain before showing real bindings."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -674,7 +674,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"televisions","group":"Home control","title":"Switch the office TV","summary":"Turn the office TV on, off or toggle it. This GET has physical effects and may wait for the TV to report its new state. Check ok in the response. Other state values fall through to 404. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"televisions","group":"Home control","title":"Switch the office TV","summary":"Turn the office TV on, off or toggle it. This GET has physical effects and may wait for the TV to report its new state. Check ok in the response. Other state values fall through to 404. The call may take 30 seconds or more while it waits. Turning on a TV that is already on runs its volume script. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify on real devices before publishing a journey that changes them."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -698,7 +698,7 @@ operations:
   action: "home.gallery.write"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.gallery.write"}
-  documentation: {"resource":"photos","group":"Home","title":"Get a photo for a display","summary":"Pick a random gallery photo, optionally from favorites or a named art collection, and keep the same choice for holdHours (12 by default) for each set of options and hold_key. A new pick queries the gallery and is held in memory. Requires the household home.gallery.write grant with administrator authority; no role holds the grant by default. Use a signed-in account."}
+  documentation: {"resource":"photos","group":"Home","title":"Get a photo for a display","summary":"Pick a random gallery photo, optionally from favorites or a named art collection, and keep the same choice for holdHours (12 by default) for each set of options and hold_key. A new pick queries the gallery and is held in memory. The pool is at most 1,000 photos, or the named collection, which ignores favorites; an unknown name uses the collection called all, and a collection that is not photo-library based answers 404. Requires the household home.gallery.write grant with administrator authority; no role holds the grant by default. Use a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify against a real gallery and keep personal photo titles out of examples."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -726,7 +726,7 @@ operations:
   action: "home.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
-  documentation: {"resource":"controls","group":"Home status","title":"Check home control setup","summary":"See whether TV, phone task and remote command control are configured, the TV locations, and usage metrics. It does not test that devices respond. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"controls","group":"Home status","title":"Check home control setup","summary":"See whether TV, phone task and remote command control are configured, the TV locations, and usage metrics, which for remote commands name the target host and account. It does not test that devices respond. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Review the metrics fields before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -747,7 +747,7 @@ operations:
   action: "home.personal.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.personal.read.response"}
-  documentation: {"resource":"agenda","group":"Home","title":"See your open to-dos","summary":"List your open Todoist tasks as short lines. The default is 8 and the limit parameter asks for up to 20. It reads only and does not complete tasks. Requires home.personal.read for your own record, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"agenda","group":"Home","title":"See your open to-dos","summary":"List your saved open Todoist tasks as short lines, in due date order with undated tasks last. The default is 8 and the limit parameter asks for up to 20. It reads only and does not complete tasks. Links are reduced to their text and lines are cut to 28 characters. Requires home.personal.read for your own record, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify against a real task feed, including limit handling."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -770,7 +770,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"televisions","group":"Home control","title":"Switch the living room TV","summary":"Turn the living room TV on, off or toggle it. This GET has physical effects and may wait for the TV to report its new state. Check ok in the response. Other state values fall through to 404. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"televisions","group":"Home control","title":"Switch the living room TV","summary":"Turn the living room TV on, off or toggle it. This GET has physical effects and may wait for the TV to report its new state. Check ok in the response. Other state values fall through to 404. The call may take 30 seconds or more while it waits. Turning on a TV that is already on runs its volume script. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify on real devices before publishing a journey that changes them."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -794,7 +794,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"audio","group":"Home control","title":"Set the remote volume","summary":"Change the remote computer’s volume with a number, +, -, mute, unmute, togglemute or cycle. A step is 12 points and 0 mutes. This GET changes the device and returns the saved state before and after. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"audio","group":"Home control","title":"Set the remote volume","summary":"Change the remote computer’s volume with a number, +, -, mute, unmute, togglemute or cycle. A step is 12 points and 0 mutes. This GET changes the device and returns the saved state before and after. Any other word sets no level, though it still unmutes a muted output. The saved state changes even when the device command fails, so check result.ok. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify level handling on a real device."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -817,7 +817,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"audio","group":"Home control","title":"Set the remote volume by its long path","summary":"Use the volume path as an equivalent of the vol path: a number, +, -, mute, unmute, togglemute or cycle changes the remote computer’s volume. A step is 12 points and 0 mutes. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"audio","group":"Home control","title":"Set the remote volume by its long path","summary":"Use the volume path as an equivalent of the vol path: a number, +, -, mute, unmute, togglemute or cycle changes the remote computer’s volume. A step is 12 points and 0 mutes. Any other word sets no level, though it still unmutes a muted output. The saved state changes even when the device command fails, so check result.ok. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify level handling on a real device."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -959,7 +959,7 @@ operations:
     responses:
       "200": *homeResponse31
       "401": *homeResponse32
-      "403": *homeResponse33
+      "403": {"description": "The caller lacks the grant, or the script ID is not a plain script name"}
       "503": *homeResponse34
       "500": *homeResponse35
     parameters:
@@ -1240,7 +1240,7 @@ operations:
       "200": *homeResponse31
       "401": *homeResponse32
       "403": *homeResponse33
-      "503": *homeResponse34
+      "503": {"description": "Access surface unavailable, Home Assistant returned no entities, or the dashboard settings are not valid"}
       "500": *homeResponse35
 - surfaceId: "http.home"
   channel: http
@@ -1261,7 +1261,7 @@ operations:
       "200": *homeResponse31
       "401": *homeResponse32
       "403": *homeResponse33
-      "503": *homeResponse34
+      "503": {"description": "Access surface unavailable, Home Assistant returned no entities, or the dashboard settings are not valid"}
       "500": *homeResponse35
       "400": *homeResponse35
       "404": *homeResponse35
@@ -1331,7 +1331,7 @@ operations:
       "200": *homeResponse31
       "401": *homeResponse32
       "403": *homeResponse33
-      "503": *homeResponse34
+      "503": {"description": "Access surface unavailable, or the dashboard settings are not valid"}
       "500": *homeResponse35
       "400": *homeResponse35
     parameters:
@@ -1442,7 +1442,7 @@ operations:
     responses:
       "200": *homeResponse31
       "401": *homeResponse32
-      "403": *homeResponse33
+      "403": {"description": "The caller lacks the grant, or the script ID is not a plain script name"}
       "503": *homeResponse34
       "500": *homeResponse35
     parameters:
@@ -1691,7 +1691,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"commands","group":"Home control","title":"Run a remote command","summary":"Run a shell command of your choosing on the configured remote computer. A cmd query value overrides the body. A command that fails answers 200 with ok set to false. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"commands","group":"Home control","title":"Run a remote command","summary":"Run a shell command of your choosing on the configured remote computer. A cmd query value overrides the body. A command that fails answers 200 with ok set to false. A missing command answers 400. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Review the command rules before publishing a journey."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -1716,7 +1716,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"devices","group":"Home control","title":"Call a Home Assistant service","summary":"Switch one light, switch, fan, helper, siren or humidifier, move one cover, turn on one script, or send a notification with a message and title. Other services and fields answer 403. A Home Assistant failure answers 200 with result.ok false. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"devices","group":"Home control","title":"Call a Home Assistant service","summary":"Switch one light, switch, fan, helper, siren or humidifier, open, close or stop one cover, turn on one script, or send a notification with a message and an optional title. Other services and fields answer 403. A Home Assistant failure answers 200 with result.ok false. Light and cover settings such as brightness or position may accompany the entity, and a missing domain or service answers 400. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify on real devices before publishing a journey that changes them."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -1739,7 +1739,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"scripts","group":"Home control","title":"Run a home script","summary":"Run one Home Assistant script, named with or without the script. prefix. Check result.ok, because a Home Assistant failure still answers 200. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"scripts","group":"Home control","title":"Run a home script","summary":"Run one Home Assistant script, named with or without the script. prefix. Check result.ok, because a Home Assistant failure still answers 200. A name that is not a lowercase script ID answers 403. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify on real devices before publishing a journey that changes them."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -1785,7 +1785,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"devices","group":"Home dashboard","title":"Switch a dashboard device","summary":"Turn a configured room light, or another device the dashboard settings allow, on, off or toggle it. Body values override query values. A Home Assistant failure answers 200 with ok set to false. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"devices","group":"Home dashboard","title":"Switch a dashboard device","summary":"Turn a configured room light, or another device the dashboard settings allow, on, off or toggle it. Body values override query values. A Home Assistant failure answers 200 with ok set to false. Both entityId and desiredState (on, off or toggle) are required, and a missing one answers 400. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify on real devices before publishing a journey that changes them."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -1798,7 +1798,7 @@ operations:
       "403": {"description": "Grant, resource or authority refused", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Forbidden"}, "application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}, "examples": {"sample": {"value": {"ok": false, "error": {"type": "AuthorizationError", "message": "Entity light.unknown is not on dashboard", "code": "AUTHORIZATION_ERROR"}, "traceId": "fixture-trace"}}}}}}
       "503": *homeResponse11
       "500": *homeResponse5
-      "400": {"description": "entityId or desiredState is missing", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}, "examples": {"sample": {"value": {"ok": false, "error": {"type": "ValidationError", "message": "entityId is required"}, "traceId": "fixture-trace"}}}}}}
+      "400": {"description": "entityId or desiredState is missing", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "object", "properties": {"type": {"type": "string"}, "message": {"type": "string"}, "code": {"type": "string"}}, "required": ["type", "message"]}, "traceId": {"type": "string"}}, "required": ["ok", "error", "traceId"]}, "examples": {"sample": {"value": {"ok": false, "error": {"type": "Error", "message": "Missing required parameter: entityId"}, "traceId": "fixture-trace"}}}}}}
     parameters:
     - {"name": "entityId", "in": "query", "schema": {"type": "string"}, "example": "light.den", "required": false}
     - {"name": "desiredState", "in": "query", "schema": {"enum": ["on", "off", "toggle"]}, "example": "off", "required": false}
@@ -1811,7 +1811,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"commands","group":"Home control","title":"Run a remote command","summary":"Run a shell command of your choosing on the configured remote computer. A cmd query value overrides the body. A command that fails answers 200 with ok set to false. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"commands","group":"Home control","title":"Run a remote command","summary":"Run a shell command of your choosing on the configured remote computer. A cmd query value overrides the body. A command that fails answers 200 with ok set to false. A missing command answers 400. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Review the command rules before publishing a journey."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -1836,7 +1836,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"devices","group":"Home control","title":"Call a Home Assistant service","summary":"Switch one light, switch, fan, helper, siren or humidifier, move one cover, turn on one script, or send a notification with a message and title. Other services and fields answer 403. A Home Assistant failure answers 200 with result.ok false. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"devices","group":"Home control","title":"Call a Home Assistant service","summary":"Switch one light, switch, fan, helper, siren or humidifier, open, close or stop one cover, turn on one script, or send a notification with a message and an optional title. Other services and fields answer 403. A Home Assistant failure answers 200 with result.ok false. Light and cover settings such as brightness or position may accompany the entity, and a missing domain or service answers 400. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify on real devices before publishing a journey that changes them."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
@@ -1859,7 +1859,7 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"scripts","group":"Home control","title":"Run a home script","summary":"Run one Home Assistant script, named with or without the script. prefix. Check result.ok, because a Home Assistant failure still answers 200. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"scripts","group":"Home control","title":"Run a home script","summary":"Run one Home Assistant script, named with or without the script. prefix. Check result.ok, because a Home Assistant failure still answers 200. A name that is not a lowercase script ID answers 403. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify on real devices before publishing a journey that changes them."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}

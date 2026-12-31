@@ -85,7 +85,7 @@ operations:
   operation: "POST /api/v1/admin/recording/presentation"
   variant: ""
   operationId: recording.presentation.post
-  documentation: {"resource": "takes", "group": "Recording", "title": "Review a program for a take", "summary": "Check that a program is approved and get the digest that confirms this review for one take. It reserves nothing. Requires a signed-in household administrator with the admin.recording.write grant."}
+  documentation: {"resource": "takes", "group": "Recording", "title": "Review a program for a take", "summary": "Check that a program is approved and get the digest that confirms this review for one take. It reserves nothing. Requires a signed-in household administrator with the admin.recording.write grant. An unapproved or unknown program returns ready false."}
   publication: {"visibility": "withheld", "reason": "Filming is limited to simulated equipment; verify the full take lifecycle before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
@@ -97,13 +97,13 @@ operations:
     description: "Review one approved program for one take. The digest confirms exactly what was reviewed."
     security: [{"session": []}, {"sessionCookie": []}]
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"generation": {"type": "string"}, "takeId": {"type": "string"}, "programId": {"type": "string"}}, "required": ["generation", "takeId", "programId"]}, "examples": {"sample": {"value": {"generation": "generation-1", "takeId": "take-1", "programId": "bike-ride"}}}}}}
-    responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ready": {"type": "boolean"}, "participantId": {"type": "string"}, "generation": {"type": "string"}, "takeId": {"type": "string"}, "programId": {"type": "string"}, "program": {"type": "object", "properties": {"title": {"type": "string"}, "durationSeconds": {"type": "integer"}}, "required": ["title", "durationSeconds"]}, "confirmation": {"type": "object", "properties": {"reportDigest": {"type": "string"}}, "required": ["reportDigest"]}}, "required": ["ready"]}, "examples": {"sample": {"value": {"ready": false}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}}
+    responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ready": {"type": "boolean"}, "participantId": {"type": "string"}, "generation": {"type": "string"}, "takeId": {"type": "string"}, "programId": {"type": "string"}, "program": {"type": "object", "properties": {"title": {"type": "string"}, "durationSeconds": {"type": "number"}}, "required": ["title", "durationSeconds"]}, "confirmation": {"type": "object", "properties": {"reportDigest": {"type": "string"}}, "required": ["reportDigest"]}}, "required": ["ready"]}, "examples": {"sample": {"value": {"ready": false}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}}
 - surfaceId: http.recording
   channel: http
   operation: "POST /api/v1/admin/recording/takes"
   variant: ""
   operationId: recording.takes.post
-  documentation: {"resource": "takes", "group": "Recording", "title": "Reserve equipment for a take", "summary": "Reserve the chosen person, room, sensors, controller and screen for one reviewed program. Nothing is filmed yet. Requires a signed-in household administrator with the admin.recording.write grant."}
+  documentation: {"resource": "takes", "group": "Recording", "title": "Reserve equipment for a take", "summary": "Reserve the chosen person, room, sensors, controller and screen for one reviewed program. Nothing is filmed yet. Requires a signed-in household administrator with the admin.recording.write grant. The reservation lapses after two minutes unless it is renewed."}
   publication: {"visibility": "withheld", "reason": "Filming is limited to simulated equipment; verify the full take lifecycle before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
@@ -193,7 +193,7 @@ operations:
   operation: "POST /api/v1/admin/recording/end"
   variant: ""
   operationId: recording.end.post
-  documentation: {"resource": "takes", "group": "Recording", "title": "End a take", "summary": "End the current take and clear its screen. Its sensors stay away from home until handed back. Requires a signed-in household administrator with the admin.recording.write grant."}
+  documentation: {"resource": "takes", "group": "Recording", "title": "End a take", "summary": "End the current take and clear its screen. Its sensors stay away from home until handed back. Requires a signed-in household administrator with the admin.recording.write grant. In a demonstration household, a take ended while filming with its screen connected is saved as a workout."}
   publication: {"visibility": "withheld", "reason": "Filming is limited to simulated equipment; verify the full take lifecycle before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}

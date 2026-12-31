@@ -66,7 +66,7 @@ operations:
     http:
       description: "View the household's access policy, roles and assignments. Without scoped sign-in it shows the saved policy warning mode judges by, or the proposed one until warn saves it, and says so in mode and policySaved."
       security: [{"session": []}, {"sessionCookie": []}]
-      responses: {"200": {"description": "Household policy, eligible subjects and role assignments. Credential identifiers and secrets are never included.", "content": {"application/json": {"schema": {"type": "object", "required": ["householdId", "revision", "canChange", "catalogAvailable", "history"], "properties": {"history": {"$ref": "#/components/schemas/IamAccessHistory"}, "householdId": {"type": "string"}, "revision": {"type": "integer"}, "canChange": {"type": "boolean"}, "catalogAvailable": {"type": "boolean"}, "mode": {"enum": ["off", "warn"]}, "policySaved": {"type": "boolean"}, "roles": {"type": "array", "items": {"type": "object", "required": ["id", "direct", "inherited"], "properties": {"id": {"type": "string"}, "direct": {"type": "array", "items": {"type": "string"}, "description": "The full set of direct permissions including pattern matches and membership defaults."}, "inherited": {"type": "array", "items": {"type": "object"}}, "asParent": {"type": "array", "uniqueItems": true, "items": {"type": "string"}, "description": "Present for built-in roles only. Permission IDs a custom role inherits from this parent. An empty list means no permissions."}}}}, "roleCatalogSize": {"type": "integer", "minimum": 0, "description": "Number of household permissions in the installed role catalog when catalogAvailable is true."}, "roleCatalogVersion": {"type": "string", "minLength": 1, "description": "Opaque version of the installed household role catalog when catalogAvailable is true."}, "roleActions": {"type": "array", "items": {"type": "string"}}, "subjects": {"type": "array", "items": {"type": "object"}}, "assignments": {"type": "array", "items": {"type": "object"}}, "groups": {"type": "array", "items": {"type": "object"}}}}, "examples": {"sample": {"value": {"history": [], "householdId": "home", "revision": 3, "canChange": true, "catalogAvailable": true}}}}}}, "401": {"description": "Current session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Administrator access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": 403}}}}}}, "503": {"description": "Policy storage unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["policy_unavailable"]}}}, "examples": {"sample": {"value": {"status": 503}}}}}}}
+      responses: {"200": {"description": "Household policy, eligible subjects and role assignments. Credential identifiers and secrets are never included.", "content": {"application/json": {"schema": {"type": "object", "required": ["householdId", "revision", "canChange", "catalogAvailable", "history"], "properties": {"history": {"$ref": "#/components/schemas/IamAccessHistory"}, "householdId": {"type": "string"}, "revision": {"type": "integer"}, "canChange": {"type": "boolean"}, "catalogAvailable": {"type": "boolean"}, "mode": {"enum": ["off", "warn"]}, "policySaved": {"type": "boolean"}, "roles": {"type": "array", "items": {"type": "object", "required": ["id", "direct", "inherited"], "properties": {"id": {"type": "string"}, "direct": {"type": "array", "items": {"type": "string"}, "description": "The full set of direct permissions including pattern matches and membership defaults."}, "inherited": {"type": "array", "items": {"type": "object"}}, "asParent": {"type": "array", "uniqueItems": true, "items": {"type": "string"}, "description": "Present for built-in roles only. Permission IDs a custom role inherits from this parent. An empty list means no permissions."}}}}, "roleCatalogSize": {"type": "integer", "minimum": 0, "description": "Number of household permissions in the installed role catalog when catalogAvailable is true."}, "roleCatalogVersion": {"type": "string", "minLength": 1, "description": "Opaque version of the installed household role catalog when catalogAvailable is true."}, "roleActions": {"type": "array", "items": {"type": "string"}}, "subjects": {"type": "array", "items": {"type": "object"}}, "assignments": {"type": "array", "items": {"type": "object"}}, "groups": {"type": "array", "items": {"type": "object"}}}}, "examples": {"sample": {"value": {"history": [], "householdId": "home", "revision": 3, "canChange": true, "catalogAvailable": true}}}}}}, "401": {"description": "Current session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "required": ["code"], "properties": {"code": {"enum": ["login_required", "unauthenticated"]}}}, "examples": {"sample": {"value": {"code": "login_required"}}}}}}, "403": {"description": "Administrator access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"type": "string"}}}, "examples": {"sample": {"value": {"status": 403}}, "unscoped": {"value": {"code": "forbidden"}}}}}}, "409": {"description": "Policy or directory changed while the request was answered", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"const": 409}}}, "examples": {"sample": {"value": {"status": 409}}}}}}, "503": {"description": "Policy storage unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["policy_unavailable"]}}}, "examples": {"sample": {"value": {"status": 503}}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access
@@ -82,7 +82,7 @@ operations:
     http:
       description: "View the household's access policy, roles and assignments."
       security: [{"session": []}, {"sessionCookie": []}]
-      responses: {"200": {"description": "Household policy, eligible subjects and role assignments. Credential identifiers and secrets are never included."}, "401": {"description": "Current session required"}, "403": {"description": "Administrator access refused"}, "503": {"description": "Policy storage unavailable"}}
+      responses: {"200": {"description": "Household policy, eligible subjects and role assignments. Credential identifiers and secrets are never included."}, "401": {"description": "Current session required"}, "403": {"description": "Administrator access refused"}, "409": {"description": "Policy or directory changed while the request was answered"}, "503": {"description": "Policy storage unavailable"}}
   - surfaceId: http.access
     channel: http
     operation: GET /api/v1/admin/access/history
@@ -133,9 +133,10 @@ operations:
           content:
             application/json:
               schema: {type: object, required: [code], properties: {code: {enum: [invalid_history_filter]}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '404': {description: Unknown policy group}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {enum: [login_required, unauthenticated]}}}, example: {code: login_required}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, properties: {status: {type: integer}, code: {type: string}}}, example: {status: 403}}}}
+        '404': {description: Unknown policy group, content: {application/json: {schema: {type: object, required: [code], properties: {code: {enum: [not_found]}}}, example: {code: not_found}}}}
+        '409': {description: Policy or directory changed while the request was answered, content: {application/json: {schema: {type: object, required: [status], properties: {status: {const: 409}}}, example: {status: 409}}}}
         '503': {description: Policy or history unavailable}
   - surfaceId: http.access
     channel: http
@@ -164,6 +165,7 @@ operations:
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
         '404': {description: Unknown policy group}
+        '409': {description: Policy or directory changed while the request was answered}
         '503': {description: Policy or history unavailable}
   - surfaceId: http.access
     channel: http
@@ -288,15 +290,15 @@ operations:
     operationId: iam.policy.preview
     access: protected
     registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "access.policy.write"}
-    documentation: {"resource": "policy-change", "group": "Access", "title": "Review a policy change", "summary": "See the effect of a change before it applies and get the digest that applies it. Nothing is saved. It needs a recent sign-in; without scoped sign-in it works in warn mode only. Requires the household access.policy.write grant."}
+    documentation: {"resource": "policy-change", "group": "Access", "title": "Review a policy change", "summary": "See the effect of a change before it applies and get the digest that applies it. Nothing is saved. It needs a recent sign-in; without scoped sign-in it works in warn mode only. Requires the household access.policy.write grant and an owner or administrator role."}
     publication: {"visibility": "withheld", "reason": "Verify each change kind and its refusals against a test policy."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The sample person, permission and digest are invented and the decision objects are abridged."}
     http:
       description: "Review a policy change before it applies. Nothing is saved. Needs the change-grants permission and a recent sign-in. Without scoped sign-in it is open to an administrator in the warn mode only, and the present sign-in stands for the recent one."
       security: [{"session": []}, {"sessionCookie": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["revision", "candidate"], "properties": {"revision": {"type": "integer"}, "candidate": {"type": "object", "properties": {"householdId": {"type": "string"}, "kind": {"enum": ["assign", "revoke", "restore", "saveRole", "deleteRole", "saveGroup", "deleteGroup"]}, "personId": {"type": "string"}, "action": {"type": "string"}, "effect": {"enum": ["allow", "deny", "inherit"]}}, "required": ["householdId"]}}}, "examples": {"person": {"value": {"revision": 3, "candidate": {"householdId": "home", "personId": "alex", "action": "share.read", "effect": "allow"}}}}}}}
-      responses: {"200": {"description": "The exact effect of the change and the digest that activates it", "content": {"application/json": {"schema": {"type": "object", "required": ["digest", "diff", "changes"], "properties": {"digest": {"type": "string"}, "diff": {"type": "object"}, "changes": {"type": "array", "items": {"type": "object"}}}}, "examples": {"sample": {"value": {"digest": "b1946ac9", "diff": {"personId": "alex", "action": "share.read", "effect": "allow", "before": {"access": "denied"}, "after": {"access": "allowed"}}, "changes": [{"subject": {"kind": "person", "id": "alex"}, "action": "share.read", "resource": {"type": "app", "id": "share", "householdId": "home"}, "before": {"access": "denied"}, "after": {"access": "allowed"}}]}}}}}}, "401": {"description": "Current session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Change refused: administrator, recent sign-in or delegable permission required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": 403}}}}}}, "409": {"description": "The policy changed since it was read, or the access mode is off, where the policy is shown and nothing is changed", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Conflict"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["read_only_in_off"]}}}, "examples": {"sample": {"value": {"status": 409}}, "off": {"value": {"code": "read_only_in_off"}}}}}}, "503": {"description": "Policy storage unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["policy_unavailable", "contracts_invalid"]}}}, "examples": {"sample": {"value": {"status": 503}}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["revision", "candidate"], "properties": {"revision": {"type": "integer"}, "candidate": {"type": "object", "properties": {"householdId": {"type": "string"}, "kind": {"enum": ["assign", "revoke", "restore", "saveRole", "retireRole", "saveGroup"], "description": "Omit to set one personal allow or deny with personId, action and effect."}, "personId": {"type": "string"}, "action": {"type": "string"}, "effect": {"enum": ["allow", "deny", "inherit"]}, "role": {"type": "object", "description": "With saveRole: the custom role definition."}, "roleId": {"type": "string", "description": "With retireRole."}, "assignment": {"type": "object", "description": "With assign.", "properties": {"id": {"type": "string"}, "roleId": {"type": "string"}, "subject": {"type": "object"}, "resource": {"type": "object"}}}, "assignmentId": {"type": "string", "description": "With revoke."}, "group": {"type": "object", "description": "With saveGroup.", "required": ["id", "personIds"], "properties": {"id": {"type": "string"}, "personIds": {"type": "array", "items": {"type": "string"}}}}, "sourceRevision": {"type": "integer", "minimum": 0, "description": "With restore."}}, "required": ["householdId"]}}}, "examples": {"person": {"value": {"revision": 3, "candidate": {"householdId": "home", "personId": "alex", "action": "share.read", "effect": "allow"}}}}}}}
+      responses: {"200": {"description": "The exact effect of the change and the digest that activates it", "content": {"application/json": {"schema": {"type": "object", "required": ["digest", "diff", "changes"], "properties": {"digest": {"type": "string"}, "diff": {"type": "object"}, "changes": {"type": "array", "items": {"type": "object"}}}}, "examples": {"sample": {"value": {"digest": "b1946ac9", "diff": {"personId": "alex", "action": "share.read", "effect": "allow", "before": {"access": "denied"}, "after": {"access": "allowed"}}, "changes": [{"subject": {"kind": "person", "id": "alex"}, "action": "share.read", "resource": {"type": "app", "id": "share", "householdId": "home"}, "before": {"access": "denied"}, "after": {"access": "allowed"}}]}}}}}}, "401": {"description": "Current session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "required": ["code"], "properties": {"code": {"enum": ["login_required", "unauthenticated"]}}}, "examples": {"sample": {"value": {"code": "login_required"}}}}}}, "403": {"description": "Change refused: administrator, recent sign-in or delegable permission required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"type": "string"}}}, "examples": {"sample": {"value": {"status": 403}}, "unscoped": {"value": {"code": "forbidden"}}}}}}, "409": {"description": "The policy changed since it was read, the revision to restore is not kept, a role to retire is still in use, or the access mode is off, where the policy is shown and nothing is changed", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Conflict"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["read_only_in_off"]}}}, "examples": {"sample": {"value": {"status": 409}}, "off": {"value": {"code": "read_only_in_off"}}}}}}, "503": {"description": "Policy storage unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["policy_unavailable", "contracts_invalid"]}}}, "examples": {"sample": {"value": {"status": 503}}}}}}}
   - surfaceId: http.access
     channel: http
     operation: POST /api/v1/admin/access/activate
@@ -305,7 +307,7 @@ operations:
     operationId: iam.policy.activate
     access: protected
     registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "access.policy.write"}
-    documentation: {"resource": "policy-change", "group": "Access", "title": "Apply a reviewed policy change", "summary": "Save the change behind a preview digest if the policy, directory and your sign-in are still current. A stale review returns 409 and you preview again. Without scoped sign-in it works in warn mode only. Requires the household access.policy.write grant."}
+    documentation: {"resource": "policy-change", "group": "Access", "title": "Apply a reviewed policy change", "summary": "Save the change behind a preview digest if the policy, directory and your sign-in are still current. A stale review returns 409 and you preview again. Without scoped sign-in it works in warn mode only. Requires the household access.policy.write grant and an owner or administrator role."}
     publication: {"visibility": "withheld", "reason": "Rehearse a save, a stale save and a refused save on disposable data."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The revision and digest are invented and the request changes real access."}
@@ -313,7 +315,7 @@ operations:
       description: "Apply a previewed change if the policy, the directory and the administrator are still current. Without scoped sign-in it is open to an administrator in the warn mode only."
       security: [{"session": []}, {"sessionCookie": []}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["revision", "digest"], "properties": {"revision": {"type": "integer"}, "digest": {"type": "string"}}}, "examples": {"sample": {"value": {"revision": 3, "digest": "b1946ac9"}}}}}}
-      responses: {"200": {"description": "Saved", "content": {"application/json": {"schema": {"type": "object", "required": ["revision"], "properties": {"revision": {"type": "integer"}}}, "examples": {"sample": {"value": {"revision": 4}}}}}}, "401": {"description": "Current session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Change refused: administrator, recent sign-in or delegable permission required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": 403}}}}}}, "409": {"description": "The policy changed since it was read, or the access mode is off, where the policy is shown and nothing is changed", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Conflict"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["read_only_in_off"]}}}, "examples": {"sample": {"value": {"status": 409}}, "off": {"value": {"code": "read_only_in_off"}}}}}}, "503": {"description": "Policy storage unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["policy_unavailable", "contracts_invalid"]}}}, "examples": {"sample": {"value": {"status": 503}}}}}}}
+      responses: {"200": {"description": "Saved", "content": {"application/json": {"schema": {"type": "object", "required": ["revision"], "properties": {"revision": {"type": "integer"}}}, "examples": {"sample": {"value": {"revision": 4}}}}}}, "401": {"description": "Current session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "required": ["code"], "properties": {"code": {"enum": ["login_required", "unauthenticated"]}}}, "examples": {"sample": {"value": {"code": "login_required"}}}}}}, "403": {"description": "Change refused: administrator, recent sign-in or delegable permission required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"type": "string"}}}, "examples": {"sample": {"value": {"status": 403}}, "unscoped": {"value": {"code": "forbidden"}}}}}}, "409": {"description": "The policy changed since it was read, the preview digest is unknown, already used or no longer matches, or the access mode is off, where the policy is shown and nothing is changed", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Conflict"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["read_only_in_off"]}}}, "examples": {"sample": {"value": {"status": 409}}, "off": {"value": {"code": "read_only_in_off"}}}}}}, "503": {"description": "Policy storage unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["policy_unavailable", "contracts_invalid"]}}}, "examples": {"sample": {"value": {"status": 503}}}}}}}
   - surfaceId: http.access
     channel: http
     operation: POST /api/v1/admin/api-explorer/assumption
@@ -321,13 +323,13 @@ operations:
     action: explorer.assume
     operationId: explorer.assumption.issue
     access: protected
-    documentation: {"resource": "assumption", "group": "Explorer", "title": "Try your account with a narrower role", "summary": "Get a temporary handle that limits Explorer to one role and one resource for your own account. It needs a recent sign-in, ends within 15 minutes and no later than five minutes after your last sign-in proof. Requires the household explorer.assume and explorer.view grants and scoped sign-in."}
-    publication: {"visibility": "withheld", "reason": "Verify refusals and expiry for this operation before release."}
+    documentation: {"resource": "assumption", "group": "Explorer", "title": "Try your account with a narrower role", "summary": "Get a temporary handle that narrows the Explorer operation list to one role on one resource, for your own adult account. It needs a recent sign-in, ends within 15 minutes and no later than five minutes after your last sign-in proof. Send it in X-Explorer-Assumption on the catalog request. Requires the household explorer.assume and explorer.view grants and scoped sign-in."}
+    publication: {"visibility": "withheld", "reason": "Verify the eligibility refusals, the expiry cap and the narrowed operation list before release."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The sample IDs and expiry are invented and already past."}
     http:
       summary: Issue a scoped, short-lived Explorer assumption
-      description: Request a temporary assumption for one subject, role and resource. Supply a reason of at most 256 characters and an expiry within 15 minutes and within five minutes of your last sign-in proof. Device and service resources are refused, and so is another subject while no approval path is installed.
+      description: Request a temporary assumption for one subject, role and resource. Supply a reason of at most 256 characters and an expiry within 15 minutes and within five minutes of your last sign-in proof. Device and service resources are refused, and so is another subject while no approval path is installed. The handle is held in memory, so a restart ends it. The catalog request is the one that accepts the handle; other requests carrying it are refused.
       security: [{session: []}]
       requestBody:
         required: true
@@ -346,6 +348,7 @@ operations:
                 subjectId: {type: string}
                 resource:
                   type: object
+                  additionalProperties: false
                   required: [type, id, householdId]
                   properties:
                     type: {type: string}
@@ -353,7 +356,7 @@ operations:
                     householdId: {type: string}
                     ownerId: {type: string}
                     binding: {type: string}
-                reason: {type: string}
+                reason: {type: string, minLength: 1, maxLength: 256}
                 expiresAt: {type: integer}
       responses:
         '200':
@@ -368,7 +371,6 @@ operations:
                   opaqueHandle: {type: string}
         '403': {$ref: '#/components/responses/IamStatus403'}
         '409': {$ref: '#/components/responses/IamStatus409'}
-        '503': {$ref: '#/components/responses/IamStatus503'}
   - surfaceId: http.access
     channel: http
     operation: DELETE /api/v1/admin/api-explorer/assumption
@@ -395,7 +397,6 @@ operations:
               schema: {type: object, required: [status], properties: {status: {const: 200}}}
         '403': {$ref: '#/components/responses/IamStatus403'}
         '409': {$ref: '#/components/responses/IamStatus409'}
-        '503': {$ref: '#/components/responses/IamStatus503'}
   - surfaceId: http.access
     channel: http
     operation: GET /api/v1/admin/api-explorer/catalog
@@ -411,6 +412,8 @@ operations:
       summary: List authorized API contracts
       description: Return the OpenAPI operations and permissions visible to the current Explorer viewer.
       security: [{session: []}]
+      parameters:
+        - {in: header, name: X-Explorer-Assumption, required: false, schema: {type: string}, description: Assumption handle that narrows the list to the assumed role and resource}
       responses:
         '200':
           description: Filtered OpenAPI document and permission metadata
@@ -425,7 +428,6 @@ operations:
                   permissions: {type: array, items: {$ref: '#/components/schemas/IamPermission'}}
         '403': {$ref: '#/components/responses/IamStatus403'}
         '409': {$ref: '#/components/responses/IamStatus409'}
-        '503': {$ref: '#/components/responses/IamStatus503'}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/api-explorer/catalog
@@ -441,11 +443,12 @@ operations:
       summary: Check Explorer catalog access
       description: Check access to the filtered Explorer catalog without returning its document.
       security: [{session: []}]
+      parameters:
+        - {in: header, name: X-Explorer-Assumption, required: false, schema: {type: string}, description: Assumption handle that narrows the list to the assumed role and resource}
       responses:
         '200': {description: Explorer catalog accessible}
         '403': {description: Explorer access unavailable}
         '409': {description: Policy changed while the request was answered}
-        '503': {description: Catalog or policy unavailable}
   - surfaceId: http.access
     channel: http
     operation: POST /api/v1/admin/api-explorer/explain
@@ -474,8 +477,8 @@ operations:
               properties:
                 operationId: {type: string}
                 variant: {type: string}
-                params: {type: object}
-                roleId: {type: string}
+                params: {type: object, additionalProperties: {type: [string, number, boolean]}}
+                roleId: {type: [string, 'null']}
       responses:
         '200':
           description: Read-only simulated permission decision
@@ -490,6 +493,9 @@ operations:
                   effect: {enum: [allow, deny, challenge, unavailable]}
                   reason: {type: string}
                   conditional: {type: boolean}
+                  sources: {type: array, items: {type: string}}
+                  policyRevision: {type: [integer, 'null']}
+                  unmetConditions: {type: array, items: {type: string}}
                   resource: &simulationResource
                     description: Checked public service or Admin app. Omitted for private, unresolved, public or unavailable decisions.
                     type: object
@@ -517,7 +523,6 @@ operations:
                             conditional: {type: boolean}
                             resource: *simulationResource
         '403': {$ref: '#/components/responses/IamStatus403'}
-        '503': {$ref: '#/components/responses/IamStatus503'}
         '404': {$ref: '#/components/responses/IamStatus404'}
         '409': {$ref: '#/components/responses/IamStatus409'}
   - surfaceId: http.access
@@ -527,7 +532,7 @@ operations:
     action: admin.enter
     operationId: iam.catalog.list
     access: protected
-    documentation: {"resource": "permission-catalog", "group": "Access", "title": "List household permissions", "summary": "Get the permission definitions that can be assigned in this household and the version of the role catalog. Requires the household admin.enter grant, an owner or administrator role and scoped sign-in."}
+    documentation: {"resource": "permission-catalog", "group": "Access", "title": "List household permissions", "summary": "Get the permission definitions that can be assigned in this household and the version of the role catalog. Requires the household admin.enter grant, an owner or administrator role."}
     publication: {"visibility": "withheld", "reason": "Check the fields against an installed role catalog."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The sample is an empty invented catalog."}
@@ -564,8 +569,9 @@ operations:
                               uniqueItems: true
                               items: {type: string, enum: [account, device, service, anonymous]}
                               description: Callers admitted by the action. Role patterns require account.
+        '401': {$ref: '#/components/responses/IamAdminSignIn'}
         '403': {$ref: '#/components/responses/IamAdminForbidden'}
-        '503': {$ref: '#/components/responses/IamStatus503'}
+        '409': {$ref: '#/components/responses/IamStatus409'}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/catalog
@@ -573,7 +579,7 @@ operations:
     action: admin.enter
     operationId: iam.catalog.head
     access: protected
-    documentation: {"resource": "permission-catalog", "group": "Access", "title": "Check access to the permission list", "summary": "Check whether you may read the household permission definitions, without receiving them. Requires the household admin.enter grant, an owner or administrator role and scoped sign-in."}
+    documentation: {"resource": "permission-catalog", "group": "Access", "title": "Check access to the permission list", "summary": "Check whether you may read the household permission definitions, without receiving them. Requires the household admin.enter grant, an owner or administrator role."}
     publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
     stability: "experimental"
     sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
@@ -584,10 +590,12 @@ operations:
       responses:
         '200':
           description: Permission catalog accessible
+        '401':
+          description: Current session required
         '403':
           description: Administrator session or access unavailable
-        '503':
-          description: Policy store unavailable
+        '409':
+          description: Policy or directory changed while the request was answered
   - surfaceId: http.access
     channel: http
     operation: GET /api/v1/admin/access/targets
@@ -595,7 +603,7 @@ operations:
     action: admin.enter
     operationId: iam.targets.list
     access: protected
-    documentation: {"resource": "assignment-targets", "group": "Access", "title": "List targets for a role", "summary": "Get the resources a named role can be assigned to within what you may delegate. An unknown role is refused with 403. Requires the household admin.enter grant, an owner or administrator role and scoped sign-in."}
+    documentation: {"resource": "assignment-targets", "group": "Access", "title": "List targets for a role", "summary": "Get the resources a named role can be assigned to within what you may delegate. An unknown role is refused with 403. Requires the household admin.enter grant, an owner or administrator role."}
     publication: {"visibility": "withheld", "reason": "Verify target lists for a device role and a person role."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The sample target is invented."}
@@ -624,8 +632,9 @@ operations:
                         type: {type: string}
                         id: {type: string}
                         label: {type: string}
+        '401': {$ref: '#/components/responses/IamAdminSignIn'}
         '403': {$ref: '#/components/responses/IamAdminForbidden'}
-        '503': {$ref: '#/components/responses/IamStatus503'}
+        '409': {$ref: '#/components/responses/IamStatus409'}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/targets
@@ -633,7 +642,7 @@ operations:
     action: admin.enter
     operationId: iam.targets.head
     access: protected
-    documentation: {"resource": "assignment-targets", "group": "Access", "title": "Check a role target request", "summary": "Check whether you may list targets for the named role, without receiving them. Requires the household admin.enter grant, an owner or administrator role and scoped sign-in."}
+    documentation: {"resource": "assignment-targets", "group": "Access", "title": "Check a role target request", "summary": "Check whether you may list targets for the named role, without receiving them. Requires the household admin.enter grant, an owner or administrator role."}
     publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
     stability: "experimental"
     sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
@@ -646,8 +655,12 @@ operations:
       responses:
         '200':
           description: Eligible target discovery available
+        '401':
+          description: Current session required
         '403':
           description: Administrator access or role unavailable
+        '409':
+          description: Policy or directory changed while the request was answered
   - surfaceId: http.access
     channel: http
     operation: POST /api/v1/admin/access/effective
@@ -655,7 +668,7 @@ operations:
     action: admin.enter
     operationId: iam.effective.explain
     access: protected
-    documentation: {"resource": "decision", "group": "Access", "title": "Explain one access decision", "summary": "For a person, account, device or service, see whether one permission applies to one resource and why, at the policy revision you name. An outdated revision returns 409. It grants nothing and writes an audit record. Requires the household admin.enter grant, an owner or administrator role and scoped sign-in."}
+    documentation: {"resource": "decision", "group": "Access", "title": "Explain one access decision", "summary": "For a person, account, device or service, see whether one permission applies to one resource and why, at the policy revision you name. An outdated revision returns 409 and a resource the permission cannot be asked about returns 403. It grants nothing and writes an audit record. Requires the household admin.enter grant, an owner or administrator role."}
     publication: {"visibility": "withheld", "reason": "Verify the decision fields for allowed, denied and conditional subjects."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The sample selection and decision are invented."}
@@ -710,9 +723,10 @@ operations:
                   exceptions: {type: array, items: {type: object}}
                   mandatoryLimits: {type: array, items: {type: object}}
                   unmetConditions: {type: array, items: {type: string}}
+        '401': {$ref: '#/components/responses/IamAdminSignIn'}
         '403': {$ref: '#/components/responses/IamAdminForbidden'}
         '409': {$ref: '#/components/responses/IamStatus409'}
-        '503': {$ref: '#/components/responses/IamStatus503'}
+        '503': {$ref: '#/components/responses/IamAdminUnavailable'}
   - surfaceId: admin
     channel: spa
     operation: /admin/household/access/:section
@@ -774,9 +788,9 @@ operations:
           content:
             application/json:
               schema: {type: object, required: [mode, live, liveState, policyRevision, policySaved, counts, reasons, unchecked, invalid, index], properties: {mode: {type: string, enum: [off, warn, enforce]}, live: {type: string, enum: ['on', 'off']}, liveState: {type: string, enum: [enforced, judged, open]}, policyRevision: {type: [integer, 'null']}, policySaved: {type: boolean}, rosterSaved: {type: boolean}, counts: {type: object}, reasons: {type: object}, unchecked: {$ref: '#/components/schemas/IamUnchecked'}, invalid: {type: integer}, invalidContracts: {type: array, items: {type: object}}, apps: {type: array, items: {type: object, required: [app, prefixes, grantable]}}, index: {$ref: '#/components/schemas/IamAccessIndex'}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/model
@@ -821,9 +835,9 @@ operations:
           content:
             application/json:
               schema: {type: object, required: [readOnly, services, jobs, harnessRoles], properties: {readOnly: {type: boolean}, services: {type: array, items: {type: object}}, jobs: {type: array, items: {type: object}}, harnessRoles: {type: array, items: {type: object, required: [id, capability, meaning, testInstallationOnly, grantable]}}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/system
@@ -952,11 +966,11 @@ operations:
                       failedRoutes: {$ref: '#/components/schemas/IamCountedApis'}
                       alreadyRefusedUnlisted: {type: [integer, 'null'], minimum: 0}
                       failedUnlisted: {type: [integer, 'null'], minimum: 0}
-        '400': {description: "Invalid period, kind of caller, role or group. A role and group cannot be combined."}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '404': {description: Unknown role or policy group}
-        '503': {description: Unable to check administrator access or read role holders or group members}
+        '400': {description: "Invalid period, kind of caller, role or group. A role and group cannot be combined.", content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [invalid_period, invalid_caller_kind, invalid_role, invalid_group]}}}, examples: {sample: {value: {code: invalid_group}}}}}}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '404': {description: Unknown role or policy group, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [not_found]}}}, examples: {sample: {value: {code: not_found}}}}}}
+        '503': {description: Unable to check administrator access or read role holders or group members, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/refusals
@@ -1005,9 +1019,9 @@ operations:
           content:
             application/json:
               schema: {type: object, required: [total, items], properties: {total: {type: integer}, items: {type: array, items: {type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}, alsoNeeds: {type: array, items: {type: string}}, additionalActionConditions: &actionConditions {type: object, minProperties: 1, maxProperties: 16, propertyNames: {pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$'}, additionalProperties: {type: string, minLength: 1, maxLength: 64, pattern: '^[a-z][a-z0-9_]*$'}}}}}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/operations
@@ -1054,10 +1068,10 @@ operations:
           content:
             application/json:
               schema: {allOf: [{type: object, required: [id, channel, operation, serviceId, action, access], properties: {owner: {type: string}, surfaceId: {type: string}, installed: {type: string}, variant: {type: string}, selector: {type: object}, reason: {type: string}, dispatch: {type: object, properties: {authority: {type: string}, projectionId: {type: string}, effectTarget: {type: string}, source: {type: string}, reference: {type: object, required: [source, input, output, errors], properties: {source: {type: string}, input: {type: string}, output: {type: string}, errors: {type: string}}}}}, id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}}}, {type: object, required: [callers], properties: {permission: {type: [object, 'null']}, alsoNeeds: {type: array, items: {type: string}}, additionalActionConditions: *actionConditions, callers: {type: object, required: [people, screens, services], properties: {people: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [kind, id], properties: {kind: {type: string, enum: [role, exception, group]}, id: {type: string}}}, own: {type: boolean}}}}, screens: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [area], properties: {area: {type: string}, kind: {type: string}}}}}}, services: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [entry], properties: {entry: {type: string}, conditional: {type: boolean}}}}}}}}}}]}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '404': {description: Nothing has this id}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '404': {description: Nothing has this id, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [not_found]}}}, examples: {sample: {value: {code: not_found}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/operations/:id
@@ -1130,10 +1144,10 @@ operations:
                   alsoNeededFor: *permissionOperations
                   roles: {type: array, items: {type: object, additionalProperties: false, required: [id, how], properties: {id: {type: string}, how: {type: string, enum: [direct, default, inherited]}, pattern: {type: string}, from: {type: string}}}}
                   holders: {type: object, required: [people, screens, services], properties: {people: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [kind, id], properties: {kind: {type: string, enum: [role, exception, group]}, id: {type: string}}}, own: {type: boolean}}}}, screens: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [area], properties: {area: {type: string}, kind: {type: string}}}}}}, services: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [entry], properties: {entry: {type: string}, conditional: {type: boolean}}}}}}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '404': {description: Nothing has this id}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '404': {description: Nothing has this id, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [not_found]}}}, examples: {sample: {value: {code: not_found}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/permissions/:id
@@ -1181,10 +1195,10 @@ operations:
           content:
             application/json:
               schema: {type: object, required: [id, builtIn, direct, inherited, selected, holders], properties: {id: {type: string}, name: {type: string}, builtIn: {type: boolean}, parents: {type: array, items: {type: string}}, direct: {type: array, items: {type: string}}, inherited: {type: array, items: {type: object}}, selected: {type: array, items: {type: string}}, denied: {type: array, items: {type: string}}, holders: {type: array, items: {type: object}}, patterns: {type: array, items: {type: object, required: [pattern, label, from, inherited], properties: {pattern: {type: string}, label: {type: string}, effects: {type: array, items: {type: string}}, ordinary: {type: boolean}, without: {type: string}, from: {type: string}, inherited: {type: boolean}}}}, covers: {type: object, required: [total, sensitive, administratorLevel, apps, withheld], properties: {total: {type: integer}, sensitive: {type: integer}, administratorLevel: {type: integer}, apps: {type: array, items: {type: object, required: [app, serviceId, count, of]}}, withheld: {type: object}}}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '404': {description: Nothing has this id}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '404': {description: Nothing has this id, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [not_found]}}}, examples: {sample: {value: {code: not_found}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/roles/:id
@@ -1242,10 +1256,10 @@ operations:
                 then:
                   properties:
                     services: {type: array, items: {$ref: '#/components/schemas/IamPersonService'}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '404': {description: Nothing has this id}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '404': {description: Nothing has this id, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [not_found]}}}, examples: {sample: {value: {code: not_found}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/principals/:kind/:id
@@ -1351,11 +1365,11 @@ operations:
                         - if: {properties: {status: {const: unknown}}}
                           then: {required: [reason]}
                   operations: *coverageRows
-        '400': {description: Both parts of one target are needed}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '404': {description: Nothing has this id}
-        '503': {description: The access model could not be read}
+        '400': {description: Both parts of one target are needed, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [invalid_target]}}}, examples: {sample: {value: {code: invalid_target}}}}}}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '404': {description: Nothing has this id, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [not_found]}}}, examples: {sample: {value: {code: not_found}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/coverage/:kind/:id
@@ -1403,9 +1417,9 @@ operations:
           content:
             application/json:
               schema: {type: object, required: [policyRevision, groups, permissions, reasons], properties: {policyRevision: {type: [integer, 'null']}, groups: {type: array, items: {type: object, required: [id, label, kind], properties: {id: {type: string}, label: {type: string}, kind: {type: string, enum: [apps, shared]}, permissions: {type: integer}, operations: {type: integer}, services: {type: array, items: {type: object, required: [id, operations], properties: {id: {type: string}, operations: {type: integer}, item: {type: object}}}}}}}, permissions: {type: array, items: {type: object, required: [id, label, path, group, serviceId, effects, sensitive, defaultRoles, operations, roles, exceptions, extra, limited, holders], properties: {id: {type: string}, label: {type: [string, 'null'], description: Plain name when the contract gives one}, path: {type: string}, group: {type: string}, serviceId: {type: string}, effects: {type: array, items: {type: string}}, scope: {type: string}, conditions: {type: object, minProperties: 1, properties: {callerKinds: {type: array, items: {type: string}}, surfaces: {type: array, items: {type: string}}, proof: {type: array, items: {type: string}}, relationship: {enum: [subject, device-owner]}, authority: {enum: [admin, owner]}}}, sensitive: {type: boolean}, defaultRoles: {type: array, items: {type: string}}, operations: {type: integer}, roles: {description: The roles the policy gives it through. Null when the policy could not be read, oneOf: [{type: 'null'}, {type: array, items: {type: object, additionalProperties: false, required: [id, how], properties: {id: {type: string}, how: {type: string, enum: [direct, default, inherited]}, pattern: {type: string}, from: {type: string}}}}]}, exceptions: {type: [object, 'null'], required: [allow, deny], properties: {allow: {type: integer, minimum: 0}, deny: {type: integer, minimum: 0}}}, extra: {type: integer, minimum: 0, description: Operations that always need a further permission}, conditionalExtra: {type: integer, minimum: 1, description: Operations that need a further permission in some cases}, limited: {type: [integer, 'null'], minimum: 0, description: Assignments bound to one target}, holders: {type: object, required: [people, screens, services], properties: {people: {type: [integer, 'null']}, screens: {type: [integer, 'null']}, services: {type: integer}}}}}}, reasons: {type: object}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/permission-tree
@@ -1451,9 +1465,9 @@ operations:
           content:
             application/json:
               schema: {type: object, required: [total], properties: {total: {type: integer}, offset: {type: integer, minimum: 0}, discrepancies: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/IamSurveySelector'}}, groups: {type: array, items: {type: object, required: [id, label, kind], properties: {id: {type: string}, label: {type: string}, kind: {type: string, enum: [apps, shared]}, permissions: {type: integer}, operations: {type: integer}, services: {type: array, items: {type: object, required: [id, operations], properties: {id: {type: string}, operations: {type: integer}, item: {type: object}}}}}}}, items: {type: array, items: {type: object, required: [id, channel, operation, group, area], properties: {owner: {type: string}, surfaceId: {type: string}, variant: {type: string}, installed: {enum: [required, when-configured]}, reason: {type: string}, selector: {type: object}, dispatch: {type: object, properties: {authority: {type: string}, projectionId: {type: string}, effectTarget: {type: string}, source: {type: string}, reference: {type: object, required: [source, input, output, errors], properties: {source: {type: string}, input: {type: string}, output: {type: string}, errors: {type: string}}}}}, id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, group: {type: string}, area: {type: string}, alsoNeeds: {type: array, items: {type: string}}, additionalActionConditions: *actionConditions}}}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/operation-tree
@@ -1500,9 +1514,9 @@ operations:
           content:
             application/json:
               schema: {type: object, required: [results, total], properties: {results: {type: array, items: {type: object, required: [kind, id, label], properties: {kind: {type: string}, id: {type: string}, label: {type: string}}}}, total: {type: integer}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/search
@@ -1532,13 +1546,31 @@ components:
       description: Household mismatch or administrator, role, subject or resource unavailable.
       content:
         text/plain: {schema: {type: string}, example: Forbidden}
-        application/json: &iamDenied
-          schema: {type: object, required: [status], properties: {status: {const: 403}}}
-          example: {status: 403}
+        application/json:
+          schema: {type: object, properties: {status: {const: 403}, code: {type: string}}}
+          examples:
+            scoped: {value: {status: 403}}
+            unscoped: {value: {code: forbidden}}
+    IamAdminSignIn:
+      description: Current session required.
+      content:
+        application/json:
+          schema: {type: object, required: [code], properties: {code: {enum: [login_required, unauthenticated]}}}
+          example: {code: login_required}
+    IamAdminUnavailable:
+      description: Policy store unavailable.
+      content:
+        application/json:
+          schema: {type: object, properties: {status: {const: 503}, code: {enum: [policy_unavailable]}}}
+          examples:
+            scoped: {value: {status: 503}}
+            unscoped: {value: {code: policy_unavailable}}
     IamStatus403:
       description: Explorer session, assumption or permission refused.
       content:
-        application/json: *iamDenied
+        application/json:
+          schema: {type: object, required: [status], properties: {status: {const: 403}}}
+          example: {status: 403}
     IamStatus404:
       description: Selected operation unavailable.
       content:

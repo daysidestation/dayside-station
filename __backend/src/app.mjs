@@ -315,6 +315,7 @@ import { CameraEvents, LessonPositionReporter } from "#apps/events/RealtimePubli
 
 import { createCameraRouter } from "../../__app_modules/household/camera/server/api/camera.mjs";
 import { createPrinterRouter } from "./4_api/v1/routers/printer.mjs";
+import { createPrintImagePolicy } from '#adapters/hardware/thermal-printer/printImagePolicy.mjs';
 
 // Homeline call state tracking
 import { setCallLeaseAuthority, hasActiveCall, forceEndCall } from "../../__capabilities/calling/server/public.mjs";
@@ -3267,6 +3268,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     printerService: new PrinterControlService({
       fleet: hardwareAdapters.printerRegistry,
       readPrintOutcome,
+      isAllowedImagePath: createPrintImagePolicy({ roots: [imgBasePath] }),
     }),
   });
 

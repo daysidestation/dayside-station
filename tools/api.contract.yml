@@ -1287,7 +1287,7 @@ operations:
         meaning: The station refused or failed the request, the connection is unavailable or needs action,
           or the scoped-access check refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 4
         meaning: Station unreachable.
   publication:
@@ -1336,7 +1336,7 @@ operations:
         meaning: The station refused or failed the request, the connection is unavailable or needs action,
           or the scoped-access check refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments, including no token or API key on standard input.'
       - code: 4
         meaning: Station unreachable.
   publication:
@@ -1365,9 +1365,9 @@ operations:
     resource: command.content.list-libraries
     group: 'dscli: content'
     title: List content categories
-    summary: Prints the categories the configured content sources provide. On a scoped installation the
-      local operator key must authorize this named command, which has no default grant; other installations
-      check no grant here.
+    summary: Prints the categories of the content sources the command sets up itself from the Plex settings and
+      the media folder. On a scoped installation the local operator key must authorize this named command,
+      which has no default grant; other installations check no grant here.
     cli:
       arguments: []
       exits:
@@ -1481,7 +1481,7 @@ operations:
       - code: 1
         meaning: Not found, lookup error or refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 3
         meaning: Content sources could not be configured.
   publication:
@@ -1510,9 +1510,10 @@ operations:
     resource: command.content.search
     group: 'dscli: content'
     title: Search household media
-    summary: Searches the configured content sources directly, without the station, and prints matches;
-      --take limits how many. On a scoped installation the local operator key must authorize this named
-      command, which has no default grant; other installations check no grant here.
+    summary: Searches the content sources the command sets up itself from the Plex settings and the media folder,
+      without the station, and prints matches; --take limits how many. On a scoped installation the local
+      operator key must authorize this named command, which has no default grant; other installations
+      check no grant here.
     cli:
       arguments:
       - name: query
@@ -1527,7 +1528,7 @@ operations:
       - code: 1
         meaning: Failure, including refusal by the scoped-access check. Also a search or lookup error.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 3
         meaning: Content sources could not be configured.
   publication:
@@ -1576,7 +1577,7 @@ operations:
         meaning: Device not found, the station refused or could not complete it, or the scoped-access check
           refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 4
         meaning: Station unreachable.
   publication:
@@ -1605,11 +1606,11 @@ operations:
     resource: command.device.keys
     group: 'dscli: device'
     title: See paired screens and phone keys
-    summary: Runs the server’s screen-key and device-keys list tools, locally or through DSCLI_SERVER. A
-      source that cannot be read is named in unread while the command still succeeds. It works through the
-      station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped installation the
-      local operator key must authorize this named command, which has no default grant; other installations
-      check no grant here.
+    summary: Runs the server’s screen-key and device-keys list tools, locally or through DSCLI_SERVER. A source
+      that cannot be read is named in unread while the command still succeeds. It does not call the
+      station’s web address; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped
+      installation the local operator key must authorize this named command, which has no default grant;
+      other installations check no grant here.
     cli:
       arguments:
       - name: id
@@ -1619,12 +1620,9 @@ operations:
       - code: 0
         meaning: Result printed.
       - code: 1
-        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
-          refused.
+        meaning: Unexpected failure, or refused by the scoped-access check.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
-      - code: 4
-        meaning: Station unreachable.
+        meaning: 'Usage error: missing or invalid arguments.'
   publication:
     visibility: withheld
     reason: Withheld until the privacy of its output is reviewed and it is run on a test installation; this
@@ -1664,10 +1662,9 @@ operations:
       - code: 0
         meaning: Result printed.
       - code: 1
-        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
-          refused.
+        meaning: The station refused or could not complete it, or the scoped-access check refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 4
         meaning: Station unreachable.
   publication:
@@ -1696,11 +1693,12 @@ operations:
     resource: command.device.logs
     group: 'dscli: device'
     title: Read a device’s recent logs
-    summary: Prints a device’s newest log events, or a terminal’s own service log, filtered by --q and bounded
-      by --hours or --lines (1 to 500). Logs can hold personal data. It works through the station; a scoped
-      installation refuses a DSCLI_BACKEND_URL override. On a scoped installation the local operator key
-      must authorize this named command, which has no default grant; other installations check no grant
-      here.
+    summary: Prints a device’s newest log events, filtered by --q and bounded by --hours, or else a terminal’s
+      own service log, filtered by --q and limited by --lines (1 to 500, default 100). The service log
+      requires the device-operator key (DSCLI_KEY_FILE). Logs can hold personal data. It works through the
+      station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped installation the
+      local operator key must authorize this named command, which has no default grant; other
+      installations check no grant here.
     cli:
       arguments:
       - name: id
@@ -1722,7 +1720,7 @@ operations:
         meaning: Device not found, the station refused or could not complete it, or the scoped-access check
           refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 4
         meaning: Station unreachable.
   publication:
@@ -1761,10 +1759,9 @@ operations:
       - code: 0
         meaning: Result printed.
       - code: 1
-        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
-          refused.
+        meaning: The station refused or could not complete it, or the scoped-access check refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 4
         meaning: Station unreachable.
   publication:
@@ -1808,7 +1805,7 @@ operations:
         meaning: Device not found, the station refused or could not complete it, or the scoped-access check
           refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 4
         meaning: Station unreachable.
   publication:
@@ -1838,9 +1835,10 @@ operations:
     group: 'dscli: device'
     title: List what a device can do now
     summary: Asks the app on the device which controls are available at this moment. It works through the
-      station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped installation the
-      local operator key must authorize this named command, which has no default grant; other installations
-      check no grant here.
+      station; a scoped installation refuses a DSCLI_BACKEND_URL override. The station requires the
+      device-operator key (DSCLI_KEY_FILE), which is sent only over https or to this computer itself. On a
+      scoped installation the local operator key must authorize this named command, which has no default
+      grant; other installations check no grant here.
     cli:
       arguments:
       - name: id
@@ -1853,7 +1851,7 @@ operations:
         meaning: Device not found, the station refused or could not complete it, or the scoped-access check
           refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 4
         meaning: Station unreachable.
   publication:
@@ -1882,10 +1880,11 @@ operations:
     resource: command.device.equipment
     group: 'dscli: device'
     title: List a station’s attached equipment
-    summary: Asks a station what is attached to it, by the names given in Admin. It works through the station;
-      a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped installation the local operator
-      key must authorize this named command, which has no default grant; other installations check no grant
-      here.
+    summary: Asks a station what is attached to it, by the names given in Admin. It works through the station; a
+      scoped installation refuses a DSCLI_BACKEND_URL override. The station requires the device-operator
+      key (DSCLI_KEY_FILE), which is sent only over https or to this computer itself. On a scoped
+      installation the local operator key must authorize this named command, which has no default grant;
+      other installations check no grant here.
     cli:
       arguments:
       - name: id
@@ -1898,7 +1897,7 @@ operations:
         meaning: Device not found, the station refused or could not complete it, or the scoped-access check
           refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 4
         meaning: Station unreachable.
   publication:
@@ -1927,10 +1926,11 @@ operations:
     resource: command.device.hardware
     group: 'dscli: device'
     title: See the hardware devices report
-    summary: Shows USB, display, Bluetooth and network hardware each device reports, marking old lists as
-      not current. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override.
-      On a scoped installation the local operator key must authorize this named command, which has no default
-      grant; other installations check no grant here.
+    summary: Shows USB, display, Bluetooth and network hardware each device reports, marking old lists as not
+      current. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override.
+      The station requires the device-operator key (DSCLI_KEY_FILE), which is sent only over https or to
+      this computer itself. On a scoped installation the local operator key must authorize this named
+      command, which has no default grant; other installations check no grant here.
     cli:
       arguments:
       - name: id
@@ -1943,7 +1943,7 @@ operations:
         meaning: Device not found, the station refused or could not complete it, or the scoped-access check
           refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 4
         meaning: Station unreachable.
   publication:
@@ -1973,9 +1973,11 @@ operations:
     group: 'dscli: device'
     title: Use one of a device’s controls
     summary: Performs one control listed by device controls; one that ends something also needs --confirm.
-      Requires --allow-write. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL
-      override. On a scoped installation the local operator key must authorize this named command, which
-      has no default grant; other installations check no grant here.
+      Requires --allow-write. It works through the station; a scoped installation refuses a
+      DSCLI_BACKEND_URL override. The station requires the device-operator key (DSCLI_KEY_FILE), which is
+      sent only over https or to this computer itself. On a scoped installation the local operator key
+      must authorize this named command, which has no default grant; other installations check no grant
+      here.
     cli:
       arguments:
       - name: id
@@ -2026,10 +2028,11 @@ operations:
     resource: command.device.off
     group: 'dscli: device'
     title: Turn a device off
-    summary: Asks the station to switch the device off, which ends what it is showing. Requires --allow-write.
-      It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped
-      installation the local operator key must authorize this named command, which has no default grant;
-      other installations check no grant here.
+    summary: Asks the station to switch the device off, which ends what it is showing. Requires --allow-write. It
+      works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. Exit 0 means
+      the station answered; read the result in the output. On a scoped installation the local operator key
+      must authorize this named command, which has no default grant; other installations check no grant
+      here.
     cli:
       arguments:
       - name: id
@@ -2074,10 +2077,10 @@ operations:
     resource: command.device.on
     group: 'dscli: device'
     title: Turn a device on
-    summary: Asks the station to switch the device on. Requires --allow-write. It works through the station;
-      a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped installation the local operator
-      key must authorize this named command, which has no default grant; other installations check no grant
-      here.
+    summary: Asks the station to switch the device on. Requires --allow-write. It works through the station; a
+      scoped installation refuses a DSCLI_BACKEND_URL override. Exit 0 means the station answered; read
+      the result in the output. On a scoped installation the local operator key must authorize this named
+      command, which has no default grant; other installations check no grant here.
     cli:
       arguments:
       - name: id
@@ -2122,11 +2125,12 @@ operations:
     resource: command.device.reload
     group: 'dscli: device'
     title: Reload a screen’s page
-    summary: Reloads the page on the device. It is refused while the screen is in use unless --interrupt
-      is given; a no_answer result may or may not have happened and is not resent. Requires --allow-write.
-      It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped
-      installation the local operator key must authorize this named command, which has no default grant;
-      other installations check no grant here.
+    summary: Reloads the page on the device. It is refused while the screen is in use unless --interrupt is
+      given; a no_answer result may or may not have happened and is not resent. Requires --allow-write. It
+      works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. The station
+      requires the device-operator key (DSCLI_KEY_FILE), which is sent only over https or to this computer
+      itself. On a scoped installation the local operator key must authorize this named command, which has
+      no default grant; other installations check no grant here.
     cli:
       arguments:
       - name: id
@@ -2176,8 +2180,10 @@ operations:
     title: Restart a screen’s app
     summary: Restarts the app on the device, refused while in use unless --interrupt is given; an unanswered
       request is not resent. Requires --allow-write. It works through the station; a scoped installation
-      refuses a DSCLI_BACKEND_URL override. On a scoped installation the local operator key must authorize
-      this named command, which has no default grant; other installations check no grant here.
+      refuses a DSCLI_BACKEND_URL override. The station requires the device-operator key (DSCLI_KEY_FILE),
+      which is sent only over https or to this computer itself. On a scoped installation the local
+      operator key must authorize this named command, which has no default grant; other installations
+      check no grant here.
     cli:
       arguments:
       - name: id
@@ -2225,10 +2231,12 @@ operations:
     resource: command.device.screenshot
     group: 'dscli: device'
     title: Capture what a screen shows
-    summary: Asks the device for a picture and writes it to --out; an existing file is never overwritten.
-      The picture can show personal content. It works through the station; a scoped installation refuses
-      a DSCLI_BACKEND_URL override. On a scoped installation the local operator key must authorize this
-      named command, which has no default grant; other installations check no grant here.
+    summary: Asks the device for a picture and writes it to --out; an existing file is never overwritten. The
+      picture can show personal content. It works through the station; a scoped installation refuses a
+      DSCLI_BACKEND_URL override. The station requires the device-operator key (DSCLI_KEY_FILE), which is
+      sent only over https or to this computer itself. On a scoped installation the local operator key
+      must authorize this named command, which has no default grant; other installations check no grant
+      here.
     cli:
       arguments:
       - name: id
@@ -2244,7 +2252,7 @@ operations:
         meaning: Device not found, the station refused or could not complete it, or the scoped-access check
           refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 4
         meaning: Station unreachable.
   publication:
@@ -2273,10 +2281,11 @@ operations:
     resource: command.device.show-page
     group: 'dscli: device'
     title: Bring a screen’s page to the front
-    summary: Asks the device to show its page again or reopen it. Requires --allow-write. It works through
-      the station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped installation
-      the local operator key must authorize this named command, which has no default grant; other installations
-      check no grant here.
+    summary: Asks the device to show its page again or reopen it. Requires --allow-write. It works through the
+      station; a scoped installation refuses a DSCLI_BACKEND_URL override. The station requires the
+      device-operator key (DSCLI_KEY_FILE), which is sent only over https or to this computer itself. On a
+      scoped installation the local operator key must authorize this named command, which has no default
+      grant; other installations check no grant here.
     cli:
       arguments:
       - name: id
@@ -2321,10 +2330,11 @@ operations:
     resource: command.device.sound
     group: 'dscli: device'
     title: Check that a device still plays sound
-    summary: Asks the device to report whether its sound path still works, without playing audible noise.
-      It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped
-      installation the local operator key must authorize this named command, which has no default grant;
-      other installations check no grant here.
+    summary: Asks the device to report whether its sound path still works, without playing audible noise. It
+      works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. The station
+      requires the device-operator key (DSCLI_KEY_FILE), which is sent only over https or to this computer
+      itself. On a scoped installation the local operator key must authorize this named command, which has
+      no default grant; other installations check no grant here.
     cli:
       arguments:
       - name: id
@@ -2337,7 +2347,7 @@ operations:
         meaning: Device not found, the station refused or could not complete it, or the scoped-access check
           refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 4
         meaning: Station unreachable.
   publication:
@@ -2382,7 +2392,7 @@ operations:
         meaning: Device not found, the station refused or could not complete it, or the scoped-access check
           refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 4
         meaning: Station unreachable.
   publication:
@@ -2412,9 +2422,9 @@ operations:
     group: 'dscli: device'
     title: Set a device’s volume
     summary: Sets the device volume to a level from 0 to 100. Requires --allow-write. It works through the
-      station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped installation the
-      local operator key must authorize this named command, which has no default grant; other installations
-      check no grant here.
+      station; a scoped installation refuses a DSCLI_BACKEND_URL override. Exit 0 means the station
+      answered; read the result in the output. On a scoped installation the local operator key must
+      authorize this named command, which has no default grant; other installations check no grant here.
     cli:
       arguments:
       - name: id
@@ -2462,10 +2472,11 @@ operations:
     resource: command.finance.accounts
     group: 'dscli: finance'
     title: List financial accounts and balances
-    summary: Reads accounts from the household finance provider with a total. --direct calls the provider
-      without the app server and is refused on a scoped installation. On a scoped installation the local
-      operator key must authorize this named command, which has no default grant; other installations check
-      no grant here.
+    summary: Reads accounts from the household finance provider with a total. The command calls the provider
+      itself, without the station; --direct also skips loading the full configuration to find the
+      credential, and is refused on a scoped installation. On a scoped installation the local operator key
+      must authorize this named command, which has no default grant; other installations check no grant
+      here.
     cli:
       arguments:
       - name: --direct
@@ -2504,10 +2515,11 @@ operations:
     resource: command.finance.balance
     group: 'dscli: finance'
     title: Look up one account balance
-    summary: Prints the first account whose name equals, or else contains, the given text. --direct calls
-      the provider without the app server and is refused on a scoped installation. On a scoped installation
-      the local operator key must authorize this named command, which has no default grant; other installations
-      check no grant here.
+    summary: Prints the first account whose name equals, or else contains, the given text. The command calls the
+      provider itself, without the station; --direct also skips loading the full configuration to find the
+      credential, and is refused on a scoped installation. On a scoped installation the local operator key
+      must authorize this named command, which has no default grant; other installations check no grant
+      here.
     cli:
       arguments:
       - name: name
@@ -2595,10 +2607,11 @@ operations:
     resource: command.finance.transactions
     group: 'dscli: finance'
     title: List financial transactions
-    summary: Lists provider transactions, optionally limited by date, account or tag. --direct calls the
-      provider without the app server and is refused on a scoped installation. On a scoped installation
-      the local operator key must authorize this named command, which has no default grant; other installations
-      check no grant here.
+    summary: Lists provider transactions, optionally limited by date or tag. The --account option does not
+      currently filter by account name. The command calls the provider itself, without the station;
+      --direct also skips loading the full configuration to find the credential, and is refused on a
+      scoped installation. On a scoped installation the local operator key must authorize this named
+      command, which has no default grant; other installations check no grant here.
     cli:
       arguments:
       - name: --from
@@ -3001,7 +3014,7 @@ operations:
       - code: 1
         meaning: Analytics or configuration error, or refused.
       - code: 2
-        meaning: Usage error, including an unknown period.
+        meaning: Usage error.
   publication:
     visibility: withheld
     reason: Withheld until the privacy of its output is reviewed and it is run on a test installation; this
@@ -3597,7 +3610,7 @@ operations:
       - code: 1
         meaning: Refused by the scoped-access check.
       - code: 2
-        meaning: Invalid command or input, or a missing --allow-write.
+        meaning: Invalid command or input.
       - code: 3
         meaning: Missing user or session, invalid station address, session for someone else, or audit unavailable.
       - code: 4
@@ -3649,7 +3662,7 @@ operations:
       - code: 1
         meaning: Refused by the scoped-access check.
       - code: 2
-        meaning: Invalid command or input, or a missing --allow-write.
+        meaning: Invalid command or input.
       - code: 3
         meaning: Missing user or session, invalid station address, session for someone else, or audit unavailable.
       - code: 4
@@ -3702,7 +3715,7 @@ operations:
       - code: 1
         meaning: Refused by the scoped-access check.
       - code: 2
-        meaning: Invalid command or input, or a missing --allow-write.
+        meaning: Invalid command or input.
       - code: 3
         meaning: Missing user or session, invalid station address, session for someone else, or audit unavailable.
       - code: 4
@@ -3755,7 +3768,7 @@ operations:
       - code: 1
         meaning: Refused by the scoped-access check.
       - code: 2
-        meaning: Invalid command or input, or a missing --allow-write.
+        meaning: Invalid command or input.
       - code: 3
         meaning: Missing user or session, invalid station address, session for someone else, or audit unavailable.
       - code: 4
@@ -3979,7 +3992,7 @@ operations:
       - code: 1
         meaning: Refused by the scoped-access check.
       - code: 2
-        meaning: Invalid command or input, or a missing --allow-write.
+        meaning: Invalid command or input.
       - code: 3
         meaning: Missing user or session, invalid station address, session for someone else, or audit unavailable.
       - code: 4
@@ -4070,7 +4083,7 @@ operations:
       - code: 1
         meaning: Not found, storage error or refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 3
         meaning: Memory storage could not be configured.
   publication:
@@ -4155,7 +4168,7 @@ operations:
       - code: 0
         meaning: Result printed.
       - code: 1
-        meaning: Not found, storage error or refused.
+        meaning: Storage error, or refused.
       - code: 2
         meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
       - code: 3
@@ -4299,7 +4312,7 @@ operations:
         meaning: The request failed, the pack result is failed or partial, no Starter Library exists, or
           refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 4
         meaning: Station unreachable.
   publication:
@@ -4344,7 +4357,7 @@ operations:
         meaning: The request failed, the pack result is failed or partial, no Starter Library exists, or
           refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 4
         meaning: Station unreachable.
   publication:
@@ -4437,7 +4450,7 @@ operations:
         meaning: The request failed, the pack result is failed or partial, no Starter Library exists, or
           refused.
       - code: 2
-        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+        meaning: 'Usage error: missing or invalid arguments.'
       - code: 4
         meaning: Station unreachable.
   publication:
@@ -4466,9 +4479,10 @@ operations:
     resource: command.system.config
     group: 'dscli: system'
     title: Print a configuration namespace
-    summary: Reads system, devices, integrations or a household app configuration from disk and prints it
-      as stored, so treat the output as private. On a scoped installation the local operator key must authorize
-      this named command, which has no default grant; other installations check no grant here.
+    summary: For system it prints only the data folder, media folder and time zone. For devices, integrations or
+      a household app name it prints that configuration as loaded, so treat the output as private. On a
+      scoped installation the local operator key must authorize this named command, which has no default
+      grant; other installations check no grant here.
     cli:
       arguments:
       - name: namespace
@@ -4729,9 +4743,9 @@ operations:
     resource: command.confirm-adult
     group: identity-access
     title: Confirm a designated owner is an adult
-    summary: Records an adult confirmation for a designated owner; a child or teen is refused. Needs the
-      private operator key file and the loopback operator listener (DAYSIDE_OPERATOR_URL and DAYSIDE_OPERATOR_KEY_FILE);
-      there is no default grant.
+    summary: Records an adult confirmation for a designated owner; anyone else, including a child or teen, is
+      refused. Needs the private operator key file and the loopback operator listener
+      (DAYSIDE_OPERATOR_URL and DAYSIDE_OPERATOR_KEY_FILE); there is no default grant.
     cli:
       arguments:
       - name: --household
@@ -4771,9 +4785,10 @@ operations:
     resource: command.factor-enrollment
     group: identity-access
     title: Issue a second-factor enrollment claim
-    summary: Creates a second-factor claim for an adult member and rotates the operator key. Needs the private
-      operator key file and the loopback operator listener (DAYSIDE_OPERATOR_URL and DAYSIDE_OPERATOR_KEY_FILE);
-      there is no default grant.
+    summary: Creates a one-time second-factor claim, valid 10 minutes, for an adult member who has no second
+      factor, and rotates the operator key. The claim is printed, so keep the output private. Needs the
+      private operator key file and the loopback operator listener (DAYSIDE_OPERATOR_URL and
+      DAYSIDE_OPERATOR_KEY_FILE); there is no default grant.
     cli:
       arguments:
       - name: --household
@@ -4883,7 +4898,7 @@ operations:
       - code: 0
         meaning: Coverage complete with nothing unknown, or the release or rehearsal is ready.
       - code: 1
-        meaning: Missing arguments or an unavailable source.
+        meaning: Missing or invalid arguments, a missing key or listener, a refusal, or an unavailable source.
       - code: 2
         meaning: Coverage incomplete, unknown callers, or not ready.
   publication:
@@ -4992,10 +5007,11 @@ operations:
     resource: command.recover-factor
     group: identity-access
     title: Recover an administrator’s second factor
-    summary: Issues a new factor claim for an installation administrator, ends that account’s sessions and
-      rotates the operator key. Needs the private operator key file and the loopback operator listener (DAYSIDE_OPERATOR_URL
-      and DAYSIDE_OPERATOR_KEY_FILE); there is no default grant. It also needs a separate private recovery
-      key (DAYSIDE_RECOVERY_KEY_FILE), which is used up.
+    summary: Issues a new one-time factor claim, valid 10 minutes and printed in the output, for an installation
+      administrator, ends that account’s sessions and rotates the operator key. Needs the private operator
+      key file and the loopback operator listener (DAYSIDE_OPERATOR_URL and DAYSIDE_OPERATOR_KEY_FILE);
+      there is no default grant. It also needs a separate private recovery key
+      (DAYSIDE_RECOVERY_KEY_FILE), which is used up.
     cli:
       arguments:
       - name: --household

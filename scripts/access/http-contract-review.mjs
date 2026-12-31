@@ -40,20 +40,6 @@ samples(['nutribot.photo.post'], 15 * MiB, quick, 'Send a generated solid color 
 samples(['admin.images.upload.post'], 5 * MiB, '__backend/src/3_applications/admin/AdminImageService.mjs',
   'Attach a generated PNG without metadata as the image field of a multipart form.');
 
-// The audited declaration was wrong here and the published one follows the code. Each entry names the exact
-// differences it allows; any other difference stays an issue, and so does an entry that no longer matches one.
-const corrections = new Map();
-function corrected(ids, codes, reason) {
-  for (const id of ids) corrections.set(id, { codes: [...codes].sort(), reason });
-}
-corrected(['journalist.voice.post', 'journalist.memo.post'], ['parameter', 'parameter'],
-  'quickInputRoute.mjs refuses a sound without its device name (403) or its user (400): both are required.');
-corrected(['proxy.plex-live.base.get', 'proxy.plex-live.base.head'],
-  ['success', 'missing-status-200', 'missing-status-206', 'missing-status-default'],
-  'The live TV mount serves channel paths only: its root answers 404, or 503 without a token.');
-corrected(['proxy.plex-live-art.base.get', 'proxy.plex-live-art.base.head'], ['missing-status-206', 'missing-status-default'],
-  'The artwork mount serves files under epg/cms only: its root answers 404, or a whole placeholder picture.');
-
 function refusal(row) {
   const owner = row.registeredDispatch?.owner;
   const id = row.operationId;
@@ -110,17 +96,6 @@ export function reviewHttp(document, flagged) {
     return item?.$ref ? null : item;
   };
   const published = new Map(publishedHttp(document).map(row => [idOf(row), row]));
-  const settle = result => {
-    const correction = corrections.get(result.id);
-    if (!correction) return result;
-    const own = issues.filter(issue => issue.id === result.id);
-    if (!isDeepStrictEqual(own.map(issue => issue.code).sort(), correction.codes)) {
-      issues.push({ id: result.id, code: 'unmatched-correction' });
-      return result;
-    }
-    for (const issue of own) issues.splice(issues.indexOf(issue), 1);
-    return { ...result, correction };
-  };
   const rows = flagged.map(row => {
     const id = idOf(row);
     const fail = code => issues.push({ id, code });
@@ -131,7 +106,7 @@ export function reviewHttp(document, flagged) {
     const result = { id, owner: row.owner, flags: row.flags, operation: row.operation, ownerSuite: test };
     if (!actual) {
       fail('missing-publication');
-      return settle(result);
+      return result;
     }
     const { path, method } = actual;
     const expected = httpPath(row.operation, { unprotected: row.access !== 'protected' });
@@ -197,9 +172,9 @@ export function reviewHttp(document, flagged) {
       else if (status !== Number(code) && responses[code]) fail('unexpected-' + code);
       else dispositions[code] = { status, reason };
     }
-    return settle({ ...result, description: op.description, effects: iam.effects, security: op.security,
+    return { ...result, description: op.description, effects: iam.effects, security: op.security,
       parameters: parameters.map(p => ({ in: p?.in, name: p?.name, required: p?.required === true })),
-      requiredBody: body?.required, request, responses, dispositions });
+      requiredBody: body?.required, request, responses, dispositions };
   });
   return { audit, counts: Object.fromEntries(['example', 'description', '401', '403'].map(flag =>
     [flag, rows.filter(row => row.flags.includes(flag)).length])), rows, issues, complete: !issues.length };

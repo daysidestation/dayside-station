@@ -658,7 +658,7 @@ operations:
       "403": *response2
       "500": *response3
       "503": {"description": "Access surface or dependency unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"code": {"const": "access_surface_unavailable"}}, "required": ["code"]}, {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}]}, "examples": {"surface": {"value": {"code": "access_surface_unavailable"}}, "validation": {"value": {"error": "rewards board unavailable"}}}}}}
-      "400": &response15 {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"INVALID_WEEK": {"value": {"error": "week must be a study day (YYYY-MM-DD)", "code": "INVALID_WEEK"}}, "INVALID_EARN_RULES": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"INVALID_WEEK": {"value": {"error": "week must be a real study day (YYYY-MM-DD)", "code": "INVALID_WEEK"}}, "INVALID_EARN_RULES": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
     parameters:
     - {"name": "context", "in": "query", "schema": {"enum": ["earnings", "fitness", "piano", "school", "arcade"]}, "example": "fitness", "required": false}
     - {"name": "learnerId", "in": "query", "schema": {"type": "string"}, "example": "a", "required": false}
@@ -685,7 +685,7 @@ operations:
       "403": *response2
       "500": *response3
       "503": *response6
-      "400": *response15
+      "400": &response15 {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"INVALID_WEEK": {"value": {"error": "week must be a study day (YYYY-MM-DD)", "code": "INVALID_WEEK"}}, "INVALID_EARN_RULES": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
     parameters:
     - {"name": "week", "in": "query", "schema": {"type": "string"}, "example": "2026-11-25", "required": false}
 - surfaceId: "http.earnings"
@@ -2177,6 +2177,7 @@ operations:
       "500": *response3
       "503": *response8
       "404": &response33 {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"NO_APPROVAL": {"value": {"error": "nothing waiting with that id", "code": "NO_APPROVAL"}}}}}}
+      "400": {"description": "A result decision was sent without approve set to true or false", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_REQUEST": {"value": {"error": "Choose approve or decline.", "code": "BAD_REQUEST"}}}}}}
       "409": &response34 {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"ALREADY_PAID": {"value": {"error": "That job was already approved and paid.", "code": "ALREADY_PAID"}}, "CHORES_OFF": {"value": {"error": "Coins for jobs are switched off.", "code": "CHORES_OFF"}}, "NOT_PRINTABLE": {"value": {"error": "That certificate cannot be printed now.", "code": "NOT_PRINTABLE"}}, "MARKET_OFF-1": {"value": {"error": "the market is off", "code": "MARKET_OFF"}}}}}}
       "502": &response35 {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"PRINT_FAILED": {"value": {"error": "fixture jam", "code": "PRINT_FAILED"}}}}}}
       "422": *response29
@@ -2978,7 +2979,7 @@ operations:
       "500": *response3
       "503": *response11
       "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_REQUEST": {"value": {"error": "doc is required", "code": "BAD_REQUEST"}}, "INVALID_EARN_RULES-1": {"value": {"error": "rules must be a list", "code": "INVALID_EARN_RULES"}}}}}}
-      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Reload and retry.", "code": "STALE_DRAFT"}}}}}}
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"STALE_RULES": {"value": {"error": "Earn rules or study week changed. Reload before saving.", "code": "STALE_RULES"}}}}}}
     requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WeeklyDraft"}, "examples": {"sample": {"value": {"doc": {"currency": "silver", "rules": [{"id": "section-week", "kind": "section-week", "label": "Week", "reward": {"silver": 1}, "match": {"subject": "language"}}], "baseRevision": 0, "effectiveFrom": "2027-01-04"}}}}}}}
 - surfaceId: "http.earnings"
   channel: http
@@ -3066,7 +3067,7 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
-  documentation: {"resource": "weekly-draw", "group": "Economy Admin", "title": "Read the weekly draw", "summary": "See a study week's contests and the most Gold their prizes and Pearls could cost. Requires the household admin.economy.read grant."}
+  documentation: {"resource": "weekly-draw", "group": "Economy Admin", "title": "Read the weekly draw", "summary": "See a study week's contests (the week is named by its Monday) and the most Gold their prizes and Pearls could cost. Requires the household admin.economy.read grant."}
   publication: {"visibility": "withheld", "reason": "Compare draw and exposure figures with a fixture week before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
@@ -3079,8 +3080,7 @@ operations:
       "403": *response2
       "500": *response3
       "503": *response11
-      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Invalid request.", "code": "BAD_REQUEST"}}}}}}
-      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Reload and retry.", "code": "STALE_DRAFT"}}}}}}
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"BAD_REQUEST": {"value": {"error": "week must be a Monday in YYYY-MM-DD format", "code": "BAD_REQUEST"}}}}}}
     parameters:
     - {"name": "week", "in": "query", "schema": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "example": "2027-01-04", "required": false}
 - surfaceId: "http.economy"
@@ -3091,7 +3091,7 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
-  documentation: {"resource": "weekly-settlement", "group": "Economy Admin", "title": "Preview a weekly settlement", "summary": "See the postings a current or past study week would produce, without moving money or freezing its terms. Requires the household admin.economy.read grant."}
+  documentation: {"resource": "weekly-settlement", "group": "Economy Admin", "title": "Preview a weekly settlement", "summary": "See the postings a current or past study week would produce, without moving money or freezing its terms. The week is named by its Monday. Requires the household admin.economy.read grant."}
   publication: {"visibility": "withheld", "reason": "Compare the weekly figures with a fixture week before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
@@ -3104,8 +3104,8 @@ operations:
       "403": *response2
       "500": *response3
       "503": *response11
-      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Invalid request.", "code": "BAD_REQUEST"}}}}}}
-      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Reload and retry.", "code": "STALE_DRAFT"}}}}}}
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"BAD_REQUEST": {"value": {"error": "week must be a Monday in YYYY-MM-DD format", "code": "BAD_REQUEST"}}, "BAD_REQUEST-1": {"value": {"error": "Choose a current or past study week.", "code": "BAD_REQUEST"}}}}}}
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"PRECONDITION": {"value": {"error": "No Silver conversion is available for this week.", "code": "PRECONDITION"}}, "STALE_PREVIEW": {"value": {"error": "Rules changed. Preview again.", "code": "STALE_PREVIEW"}}}}}}
     parameters:
     - {"name": "week", "in": "query", "schema": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "example": "2027-01-04", "required": false}
 - surfaceId: "http.economy"
@@ -3130,7 +3130,6 @@ operations:
       "500": *response24
       "503": *response25
       "400": {description: Service refusal}
-      "409": {description: Service refusal}
     parameters:
     - {"name": "week", "in": "query", "schema": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "example": "2027-01-04", "required": false}
 - surfaceId: "http.economy"
@@ -3179,8 +3178,8 @@ operations:
       "403": *response2
       "500": *response3
       "503": *response11
-      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Invalid request.", "code": "BAD_REQUEST"}}}}}}
-      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Reload and retry.", "code": "STALE_DRAFT"}}}}}}
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"BAD_REQUEST": {"value": {"error": "doc is required", "code": "BAD_REQUEST"}}}}}}
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"STALE_RULES": {"value": {"error": "Earn rules or study week changed. Reload before saving.", "code": "STALE_RULES"}}}}}}
     requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WeeklyDraft"}, "examples": {"sample": {"value": {"doc": {"currency": "silver", "rules": [{"id": "section-week", "kind": "section-week", "label": "Week", "reward": {"silver": 1}, "match": {"subject": "language"}}], "baseRevision": 0, "effectiveFrom": "2027-01-04"}}}}}}}
 - surfaceId: "http.economy"
   channel: http
@@ -3203,8 +3202,8 @@ operations:
       "403": *response2
       "500": *response3
       "503": *response11
-      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Invalid request.", "code": "BAD_REQUEST"}}}}}}
-      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Reload and retry.", "code": "STALE_DRAFT"}}}}}}
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"BAD_RATE": {"value": {"error": "Enter a positive Gold rate.", "code": "BAD_RATE"}}}}}}
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "minLength": 1}, "code": {"type": "string", "minLength": 1}}, "required": ["error", "code"]}, "examples": {"STALE_DRAFT": {"value": {"error": "Settings or study week changed. Reload before publishing.", "code": "STALE_DRAFT"}}, "PRECONDITION": {"value": {"error": "Save or discard the open market draft first.", "code": "PRECONDITION"}}}}}}
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"week": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "baseRevision": {"type": "string", "minLength": 1}, "silverToGold": {"anyOf": [{"type": "number", "exclusiveMinimum": 0}, {"type": "null"}]}}, "required": ["week", "baseRevision", "silverToGold"], "additionalProperties": false}, "examples": {"sample": {"value": {"week": "2027-01-04", "baseRevision": "abc", "silverToGold": 0.1}}}}}}
 - surfaceId: http.economy
   channel: http
@@ -3355,7 +3354,7 @@ operations:
         content:
           application/json:
             schema: &reviewError {type: object, required: [error, code], properties: {error: {type: string}, code: {type: string}}}
-            example: {error: Confirm both participants., code: BAD_REQUEST}
+            example: {error: Confirm both participants in this dispute., code: BAD_REQUEST}
       "401": *response1
       "403": *response18
       "409":
@@ -3363,6 +3362,6 @@ operations:
         content:
           application/json:
             schema: *reviewError
-            example: {error: Reload the results., code: STALE_PREVIEW}
+            example: {error: This result is no longer waiting., code: STALE_PREVIEW}
       "500": *response3
       "503": *response8

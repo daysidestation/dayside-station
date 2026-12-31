@@ -120,7 +120,7 @@ describe('printer router claim-tier mapping', () => {
     const app = express();
     app.use(express.json());
     app.use('/api/v1/printer', createPrinterRouter({
-      printerService: new PrinterControlService({ fleet, readPrintOutcome }),
+      printerService: new PrinterControlService({ fleet, readPrintOutcome, isAllowedImagePath: () => true }),
     }));
 
     const root = await request(app).get('/api/v1/printer');
