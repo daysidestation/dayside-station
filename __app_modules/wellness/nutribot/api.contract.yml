@@ -22,6 +22,10 @@ operations:
   operation: "GET /api/v1/nutribot/health"
   variant: ""
   operationId: nutribot.health.get
+  documentation: {"resource": "meal-bot", "group": "Nutrition", "title": "Check the meal bot", "summary": "Confirm that the meal bot routes answer. It does not test recognition or storage. Requires the nutrition.status.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the status request on a deployment with the meal bot enabled."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
   action: nutrition.status.read
   access: protected
   registeredDispatch: {"owner":"nutrition","kind":"data","projectionId":"nutrition.status.read.response"}
@@ -34,6 +38,10 @@ operations:
   operation: "HEAD /api/v1/nutribot/health"
   variant: ""
   operationId: nutribot.health.head
+  documentation: {"resource": "meal-bot", "group": "Nutrition", "title": "Check meal bot reachability", "summary": "Check that the meal bot route answers without receiving its name or status body. Requires the nutrition.status.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
   action: nutrition.status.read
   access: protected
   registeredDispatch: {"owner":"nutrition","kind":"data","projectionId":"nutrition.status.read.response"}
@@ -46,6 +54,10 @@ operations:
   operation: "GET /api/v1/nutribot/report"
   variant: ""
   operationId: nutribot.report.get
+  documentation: {"resource": "food-report", "group": "Nutrition", "title": "Read today’s food", "summary": "Read your own food entries for today as structured data. Another person cannot be named. Requires the nutrition.report.read grant for yourself."}
+  publication: {"visibility": "withheld", "reason": "Document the report fields from a fixture and review person selection."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
   action: nutrition.report.read
   access: protected
   registeredDispatch: {"owner":"nutrition","kind":"data","projectionId":"nutrition.report.read.response"}
@@ -58,6 +70,10 @@ operations:
   operation: "HEAD /api/v1/nutribot/report"
   variant: ""
   operationId: nutribot.report.head
+  documentation: {"resource": "food-report", "group": "Nutrition", "title": "Check today’s food report", "summary": "Check the status of your own food report without receiving food entries. Requires the nutrition.report.read grant for yourself."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
   action: nutrition.report.read
   access: protected
   registeredDispatch: {"owner":"nutrition","kind":"data","projectionId":"nutrition.report.read.response"}
@@ -70,6 +86,10 @@ operations:
   operation: "GET /api/v1/nutribot/report.png"
   variant: ""
   operationId: nutribot.report.image.get
+  documentation: {"resource": "food-report", "group": "Nutrition", "title": "Get a day’s food as a picture", "summary": "Download your own food for today, or the date given, drawn as a PNG. Requires the nutrition.report.read grant for yourself."}
+  publication: {"visibility": "withheld", "reason": "Review the rendered content and invalid date behaviour before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The response is an image drawn from stored food."}
   action: nutrition.report.read
   access: protected
   registeredDispatch: {"owner":"nutrition","kind":"data","projectionId":"nutrition.report.read.response"}
@@ -83,6 +103,10 @@ operations:
   operation: "HEAD /api/v1/nutribot/report.png"
   variant: ""
   operationId: nutribot.report.image.head
+  documentation: {"resource": "food-report", "group": "Nutrition", "title": "Check the food picture", "summary": "Check the status and headers of your food picture request without receiving the image. Requires the nutrition.report.read grant for yourself."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
   action: nutrition.report.read
   access: protected
   registeredDispatch: {"owner":"nutrition","kind":"data","projectionId":"nutrition.report.read.response"}
@@ -96,6 +120,10 @@ operations:
   operation: "GET /api/v1/nutribot/upc"
   variant: ""
   operationId: nutribot.upc.get
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Log a barcode by address", "summary": "Send a barcode of 8 to 14 digits in the query to log the product, using GET. It counts against the daily allowance. Requires the nutrition.intake.write grant for the person."}
+  publication: {"visibility": "withheld", "reason": "Review a state-changing GET and households that open it to unbound callers."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a permitted caller, that person’s meal conversation and recognition services."}
   action: nutrition.intake.write
   access: protected
   registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.intake.write"}
@@ -109,6 +137,10 @@ operations:
   operation: "HEAD /api/v1/nutribot/upc"
   variant: ""
   operationId: nutribot.upc.head
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Refuse a header-only barcode entry", "summary": "A header-only request is always refused, so it can never log a meal from a barcode."}
+  publication: {"visibility": "internal", "reason": "A fixed refusal that exists to protect the meal entry routes, not an operation for integrations."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The answer is a fixed refusal; there is nothing to run."}
   action: null
   access: refused
   reason: "A request for headers only is always refused, so it can never record a meal."
@@ -121,6 +153,10 @@ operations:
   operation: "POST /api/v1/nutribot/upc"
   variant: ""
   operationId: nutribot.upc.post
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Log a product barcode", "summary": "Submit a barcode of 8 to 14 digits to look up and log the product. A code that is not food returns 400. Requires the nutrition.intake.write grant for the person."}
+  publication: {"visibility": "withheld", "reason": "Verify lookup, rejection and daily limit with a stubbed product source."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a permitted caller, that person’s meal conversation and recognition services."}
   action: nutrition.intake.write
   access: protected
   registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.intake.write"}
@@ -135,6 +171,10 @@ operations:
   operation: "GET /api/v1/nutribot/image"
   variant: ""
   operationId: nutribot.image.get
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Log a meal from a picture address", "summary": "Send a picture’s web address to be recognized and logged, using GET. It writes food and counts against the daily allowance. Requires the nutrition.intake.write grant for the person."}
+  publication: {"visibility": "withheld", "reason": "Review a state-changing GET and server fetching of a caller’s address before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a permitted caller, that person’s meal conversation and recognition services."}
   action: nutrition.intake.write
   access: protected
   registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.intake.write"}
@@ -148,6 +188,10 @@ operations:
   operation: "HEAD /api/v1/nutribot/image"
   variant: ""
   operationId: nutribot.image.head
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Refuse a header-only picture entry", "summary": "A header-only request is always refused, so it can never log a meal from a picture."}
+  publication: {"visibility": "internal", "reason": "A fixed refusal that exists to protect the meal entry routes, not an operation for integrations."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The answer is a fixed refusal; there is nothing to run."}
   action: null
   access: refused
   reason: "A request for headers only is always refused, so it can never record a meal."
@@ -160,6 +204,10 @@ operations:
   operation: "POST /api/v1/nutribot/image"
   variant: ""
   operationId: nutribot.image.post
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Log a meal from a picture link", "summary": "Submit a picture’s web address to be recognized and logged. It counts against the daily allowance. Requires the nutrition.intake.write grant for the person."}
+  publication: {"visibility": "withheld", "reason": "Review server fetching of a caller’s address and verify with a stubbed recognizer."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a permitted caller, that person’s meal conversation and recognition services."}
   action: nutrition.intake.write
   access: protected
   registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.intake.write"}
@@ -174,6 +222,10 @@ operations:
   operation: "GET /api/v1/nutribot/text"
   variant: ""
   operationId: nutribot.text.get
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Log a written meal by address", "summary": "Send a description in the query to be recognized and logged, using GET. It counts against the daily allowance. Requires the nutrition.intake.write grant for the person."}
+  publication: {"visibility": "withheld", "reason": "Review a state-changing GET that places meal text in addresses."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a permitted caller, that person’s meal conversation and recognition services."}
   action: nutrition.intake.write
   access: protected
   registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.intake.write"}
@@ -187,6 +239,10 @@ operations:
   operation: "HEAD /api/v1/nutribot/text"
   variant: ""
   operationId: nutribot.text.head
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Refuse a header-only text entry", "summary": "A header-only request is always refused, so it can never log a meal from written words."}
+  publication: {"visibility": "internal", "reason": "A fixed refusal that exists to protect the meal entry routes, not an operation for integrations."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The answer is a fixed refusal; there is nothing to run."}
   action: null
   access: refused
   reason: "A request for headers only is always refused, so it can never record a meal."
@@ -199,6 +255,10 @@ operations:
   operation: "POST /api/v1/nutribot/text"
   variant: ""
   operationId: nutribot.text.post
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Log a written meal", "summary": "Submit a description of food to be recognized and logged. An assigned device may send plain text with an input ID. Requires the nutrition.intake.write grant for the person."}
+  publication: {"visibility": "withheld", "reason": "Verify both body shapes and repeat handling with a stubbed recognizer."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a permitted caller, that person’s meal conversation and recognition services."}
   action: nutrition.intake.write
   access: protected
   registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.intake.write"}
@@ -213,6 +273,10 @@ operations:
   operation: "POST /api/v1/nutribot/voice"
   variant: ""
   operationId: nutribot.voice.post
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Log a spoken meal from a device", "summary": "Upload a recording from an assigned device, naming the person and a new input ID, to transcribe and log it. Requires the nutrition.intake.write grant for the person."}
+  publication: {"visibility": "withheld", "reason": "Verify transcription failure and repeat handling with a disposable assigned device."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The examples are synthetic; running it needs a permitted caller, that person’s meal conversation and recognition services."}
   action: nutrition.intake.write
   access: protected
   registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.intake.write"}
@@ -227,6 +291,10 @@ operations:
   operation: "POST /api/v1/nutribot/photo"
   variant: ""
   operationId: nutribot.photo.post
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Log a meal photo from a device", "summary": "Upload a meal photo from an assigned device, naming the person and a new input ID. Repeating the ID does not log twice. Requires the nutrition.intake.write grant for the person."}
+  publication: {"visibility": "withheld", "reason": "Verify upload, repeat and daily limit with a disposable assigned device."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The examples are synthetic; running it needs a permitted caller, that person’s meal conversation and recognition services."}
   action: nutrition.intake.write
   access: protected
   registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.intake.write"}
@@ -241,6 +309,10 @@ operations:
   operation: "POST /api/v1/nutribot/webhook"
   variant: ""
   operationId: nutribot.telegram.post
+  documentation: {"resource": "telegram-bot", "group": "Nutrition", "title": "Receive Telegram meal messages", "summary": "Take Telegram’s messages and button presses, which may log food and reply in the chat. A wrong bot secret is answered 200 and ignored."}
+  publication: {"visibility": "withheld", "reason": "This is a callback for the configured Telegram bot and needs its secret."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Delivery needs a configured bot and its secret."}
   action: nutrition.telegram.write
   access: protected
   registeredDispatch: {"owner":"nutrition","kind":"command","effectTarget":"nutrition.telegram.write"}
@@ -254,6 +326,10 @@ operations:
   operation: "OPTIONS /api/v1/nutribot/image"
   variant: ""
   operationId: nutribot.preflight.image
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Refuse picture preflights", "summary": "Refuse a browser preflight so another website cannot send a meal picture address."}
+  publication: {"visibility": "internal", "reason": "A fixed refusal that exists to protect the meal entry routes, not an operation for integrations."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The answer is a fixed refusal; there is nothing to run."}
   action: null
   access: public
   reason: "Browsers send preflights without credentials. The answer is always a refusal and no entry is read."
@@ -265,6 +341,10 @@ operations:
   operation: "OPTIONS /api/v1/nutribot/photo"
   variant: ""
   operationId: nutribot.preflight.photo
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Refuse photo preflights", "summary": "Refuse a browser preflight so another website cannot upload a meal photo."}
+  publication: {"visibility": "internal", "reason": "A fixed refusal that exists to protect the meal entry routes, not an operation for integrations."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The answer is a fixed refusal; there is nothing to run."}
   action: null
   access: public
   reason: "Browsers send preflights without credentials. The answer is always a refusal and no entry is read."
@@ -276,6 +356,10 @@ operations:
   operation: "OPTIONS /api/v1/nutribot/text"
   variant: ""
   operationId: nutribot.preflight.text
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Refuse text preflights", "summary": "Refuse a browser preflight so another website cannot send a written meal."}
+  publication: {"visibility": "internal", "reason": "A fixed refusal that exists to protect the meal entry routes, not an operation for integrations."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The answer is a fixed refusal; there is nothing to run."}
   action: null
   access: public
   reason: "Browsers send preflights without credentials. The answer is always a refusal and no entry is read."
@@ -287,6 +371,10 @@ operations:
   operation: "OPTIONS /api/v1/nutribot/upc"
   variant: ""
   operationId: nutribot.preflight.upc
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Refuse barcode preflights", "summary": "Refuse a browser preflight so another website cannot send a barcode."}
+  publication: {"visibility": "internal", "reason": "A fixed refusal that exists to protect the meal entry routes, not an operation for integrations."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The answer is a fixed refusal; there is nothing to run."}
   action: null
   access: public
   reason: "Browsers send preflights without credentials. The answer is always a refusal and no entry is read."
@@ -298,6 +386,10 @@ operations:
   operation: "OPTIONS /api/v1/nutribot/voice"
   variant: ""
   operationId: nutribot.preflight.voice
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Refuse voice preflights", "summary": "Refuse a browser preflight so another website cannot upload a meal recording."}
+  publication: {"visibility": "internal", "reason": "A fixed refusal that exists to protect the meal entry routes, not an operation for integrations."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The answer is a fixed refusal; there is nothing to run."}
   action: null
   access: public
   reason: "Browsers send preflights without credentials. The answer is always a refusal and no entry is read."
@@ -309,6 +401,10 @@ operations:
   operation: "* /api/v1/nutribot/image"
   variant: ""
   operationId: nutribot.other-method.image
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Refuse other picture methods", "summary": "Every undeclared method on the picture entry address is refused and logs nothing."}
+  publication: {"visibility": "internal", "reason": "A fixed refusal that exists to protect the meal entry routes, not an operation for integrations."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The answer is a fixed refusal; there is nothing to run."}
   action: null
   access: refused
   reason: "Only the declared methods accept a meal entry."
@@ -320,6 +416,10 @@ operations:
   operation: "* /api/v1/nutribot/text"
   variant: ""
   operationId: nutribot.other-method.text
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Refuse other text methods", "summary": "Every undeclared method on the written meal address is refused and logs nothing."}
+  publication: {"visibility": "internal", "reason": "A fixed refusal that exists to protect the meal entry routes, not an operation for integrations."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The answer is a fixed refusal; there is nothing to run."}
   action: null
   access: refused
   reason: "Only the declared methods accept a meal entry."
@@ -331,6 +431,10 @@ operations:
   operation: "* /api/v1/nutribot/upc"
   variant: ""
   operationId: nutribot.other-method.upc
+  documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Refuse other barcode methods", "summary": "Every undeclared method on the barcode address is refused and logs nothing."}
+  publication: {"visibility": "internal", "reason": "A fixed refusal that exists to protect the meal entry routes, not an operation for integrations."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The answer is a fixed refusal; there is nothing to run."}
   action: null
   access: refused
   reason: "Only the declared methods accept a meal entry."
