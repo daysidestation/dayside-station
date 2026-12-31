@@ -302,8 +302,8 @@ operations:
               sample:
                 value: {courses: []}
       '401': {description: Current session required}
-      '403': {description: Household administrator access required}
-      '500': {description: School unavailable}
+      '403': {description: Household administrator access required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '500': {description: School unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "School is unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: HEAD /api/v1/instruct/courses
@@ -390,8 +390,8 @@ operations:
               sample:
                 value: {studyDay: '2026-12-28', appointments: null, roster: [{id: sample, name: Sam, state: complete, subjects: [], reviewCount: 0, stuck: []}]}
       '401': {description: Current session required}
-      '403': {description: Household administrator access required}
-      '500': {description: School unavailable}
+      '403': {description: Household administrator access required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '500': {description: School unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "School is unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: HEAD /api/v1/instruct/today
@@ -431,8 +431,8 @@ operations:
     - {in: query, name: participantId, required: true, schema: {type: string}}
     - {in: query, name: studyDay, required: true, schema: {type: string, format: date}}
     responses:
-      '400': {description: Invalid learner or day}
-      '404': {description: Learner not enrolled}
+      '400': {description: Invalid learner or day, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid learner or day"}}}}}}
+      '404': {description: Learner not enrolled, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Learner unavailable"}}}}}}
       '200':
         description: School learner oversight
         content:
@@ -498,8 +498,8 @@ operations:
               sample:
                 value: {participantId: sample, studyDay: '2026-12-28', week: [{day: '2026-12-28', state: complete}], appointments: null, instructors: [{id: adult, name: Jordan}], feedback: [], interventions: []}
       '401': {description: Current session required}
-      '403': {description: Household administrator access required}
-      '500': {description: School unavailable}
+      '403': {description: Household administrator access required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '500': {description: School unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "School is unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: HEAD /api/v1/instruct/people
@@ -534,7 +534,7 @@ operations:
   action: instruct.library.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
-  documentation: {"resource": "library", "group": "Instruct", "title": "Read the lesson library", "summary": "List programs with drafts, published versions and materials. Add clip to search clip videos you may play, or provider to list the workout catalog, which also needs workout access. Requires an adult owner or administrator session with the instruct.library.read grant. The instruct.courses.read grant is also required."}
+  documentation: {"resource": "library", "group": "Instruct", "title": "Read the lesson library", "summary": "List programs with drafts, published versions and materials. With clip, only matching clip videos you may play are returned (403 when there are matches but none may be played); with provider, only the workout catalog, which also needs workout access. Do not send both. Requires an adult owner or administrator session with the instruct.library.read grant. The instruct.courses.read grant is also required."}
   publication: {"visibility": "withheld", "reason": "Verify the clip search and workout catalog variants against configured catalogs."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
@@ -681,10 +681,10 @@ operations:
             examples:
               sample:
                 value: {programs: [], materials: []}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator access required}
-      '500': {description: Library unavailable}
+      '403': {description: Household administrator access required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '500': {description: Library unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: HEAD /api/v1/instruct/library
@@ -736,12 +736,13 @@ operations:
         description: Requested bytes
         content:
           video/*: {schema: {type: string, format: binary}}
+      '304': {description: The caller's copy is current}
       '400': {description: Invalid request}
       '401': {description: Current session required}
       '403': {description: Clip access denied}
       '404': {description: Clip unavailable or changed}
       '416': {description: Range out of bounds}
-      '500': {description: Library unavailable}
+      '500': {description: Library unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Clip unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: HEAD /api/v1/instruct/library/clip
@@ -766,6 +767,7 @@ operations:
         description: Pinned video
       '206':
         description: Requested bytes
+      '304': {description: The caller's copy is current}
       '400': {description: Invalid request}
       '401': {description: Current session required}
       '403': {description: Clip access denied}
@@ -907,11 +909,11 @@ operations:
                     id: drawing
                     title: Drawing
                     activities: [{slotId: sketch, provider: instruct.prompt, config: {instructions: Draw a tree}}]
-      '400': {description: Invalid lesson or revision}
+      '400': {description: Invalid lesson or revision, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and same origin required}
-      '422': {description: Material or provider unavailable}
-      '500': {description: Library unavailable}
+      '403': {description: Household administrator access and same origin required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '422': {description: Material or provider unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Choose an available activity and current material."}}}}}}
+      '500': {description: Library unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: POST /api/v1/instruct/library/draft
@@ -950,12 +952,12 @@ operations:
             examples:
               sample:
                 value: {id: drawing, revision: 1}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and same origin required}
-      '409': {description: Retired or stale revision}
-      '422': {description: Material or provider unavailable}
-      '500': {description: Library unavailable}
+      '403': {description: Household administrator access and same origin required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '409': {description: Retired or stale revision, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Stale revision. Reload the Library."}}}}}}
+      '422': {description: Material or provider unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Choose an available activity and current material."}}}}}}
+      '500': {description: Library unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: POST /api/v1/instruct/library/publish
@@ -1001,12 +1003,12 @@ operations:
             examples:
               sample:
                 value: {id: drawing, revision: 1, programRef: {id: drawing, revision: 1}}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and same origin required}
-      '409': {description: Retired or stale revision}
-      '422': {description: Material or provider unavailable}
-      '500': {description: Library unavailable}
+      '403': {description: Household administrator access and same origin required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '409': {description: Retired or stale revision, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Stale revision. Reload the Library."}}}}}}
+      '422': {description: Material or provider unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Choose an available activity and current material."}}}}}}
+      '500': {description: Library unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: POST /api/v1/instruct/library/adopt
@@ -1045,12 +1047,12 @@ operations:
             examples:
               sample:
                 value: {id: drawing, revision: 2}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and same origin required}
-      '409': {description: Retired or stale revision}
-      '422': {description: Material or provider unavailable}
-      '500': {description: Library unavailable}
+      '403': {description: Household administrator access and same origin required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '409': {description: Retired or stale revision, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Stale revision. Reload the Library."}}}}}}
+      '422': {description: Material or provider unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Choose an available activity and current material."}}}}}}
+      '500': {description: Library unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: POST /api/v1/instruct/library/retire
@@ -1089,11 +1091,11 @@ operations:
             examples:
               sample:
                 value: {id: drawing, revision: 2}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and same origin required}
-      '409': {description: Retired or stale revision}
-      '500': {description: Library unavailable}
+      '403': {description: Household administrator access and same origin required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '409': {description: Retired or stale revision, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Stale revision. Reload the Library."}}}}}}
+      '500': {description: Library unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: GET /api/v1/instruct/enrollments
@@ -1195,12 +1197,10 @@ operations:
             examples:
               sample:
                 value: {learners: [], runs: []}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and verified learner required}
-      '409': {description: Enrollment or assignment conflict}
-      '422': {description: Material or provider unavailable}
-      '500': {description: Enrollment unavailable}
+      '403': {description: Household administrator access and verified learner required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '500': {description: Enrollment unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: GET /api/v1/instruct/assignments
@@ -1209,7 +1209,7 @@ operations:
   action: instruct.assignments.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assignments.read.response}
-  documentation: {"resource": "assignments", "group": "Instruct", "title": "List released assignments", "summary": "List a learner’s ready and launched work by participantId, or your own by host. A host listing omits activity choices and adds unfinished lesson links. Provide one of the two. Requires an adult owner or administrator session with the instruct.assignments.read grant."}
+  documentation: {"resource": "assignments", "group": "Instruct", "title": "List released assignments", "summary": "List a learner’s ready and launched work by participantId, or your own by host. A host listing omits activity choices and adds unfinished lesson links. Provide one of the two: neither returns 400, both or an unknown host returns 403. Requires an adult owner or administrator session with the instruct.assignments.read grant."}
   publication: {"visibility": "withheld", "reason": "Verify both selectors with disposable enrollments and lessons."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
@@ -1234,12 +1234,10 @@ operations:
             examples:
               sample:
                 value: {participantId: sample, assignments: []}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and verified learner required}
-      '409': {description: Enrollment or assignment conflict}
-      '422': {description: Material or provider unavailable}
-      '500': {description: Enrollment unavailable}
+      '403': {description: Household administrator access and verified learner required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '500': {description: Enrollment unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: HEAD /api/v1/instruct/enrollments
@@ -1260,8 +1258,6 @@ operations:
       '400': {description: Invalid request}
       '401': {description: Current session required}
       '403': {description: Household administrator access and verified learner required}
-      '409': {description: Enrollment or assignment conflict}
-      '422': {description: Material or provider unavailable}
       '500': {description: Enrollment unavailable}
 - surfaceId: http.instruct
   channel: http
@@ -1271,7 +1267,7 @@ operations:
   action: instruct.assignments.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assignments.read.response}
-  documentation: {"resource": "assignments", "group": "Instruct", "title": "Check assignment access", "summary": "Check access to a learner’s released work by participantId or host, without listing it. Provide one of the two. Requires an adult owner or administrator session with the instruct.assignments.read grant."}
+  documentation: {"resource": "assignments", "group": "Instruct", "title": "Check assignment access", "summary": "Check access to a learner’s released work by participantId or host, without listing it. Provide one of the two: neither returns 400, both or an unknown host returns 403. Requires an adult owner or administrator session with the instruct.assignments.read grant."}
   publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
@@ -1286,8 +1282,6 @@ operations:
       '400': {description: Invalid request}
       '401': {description: Current session required}
       '403': {description: Household administrator access and verified learner required}
-      '409': {description: Enrollment or assignment conflict}
-      '422': {description: Material or provider unavailable}
       '500': {description: Enrollment unavailable}
 - surfaceId: http.instruct
   channel: http
@@ -1334,12 +1328,12 @@ operations:
             examples:
               sample:
                 value: {runId: run, revision: 1}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: 'Household administrator access, verified learner and same origin required'}
-      '409': {description: Enrollment or assignment conflict}
-      '422': {description: Material or provider unavailable}
-      '500': {description: Enrollment unavailable}
+      '403': {description: 'Household administrator access, verified learner and same origin required', content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '409': {description: Enrollment or assignment conflict, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Schedule changed. Reload and review your changes."}}}}}}
+      '422': {description: Material or provider unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Choose an available activity and current material."}}}}}}
+      '500': {description: Enrollment unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: POST /api/v1/instruct/enrollments/release
@@ -1372,12 +1366,12 @@ operations:
               value: {runId: run, key: run:2026-11-01:1, expectedRevision: 1}
     responses:
       '200': *runReceipt
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: 'Household administrator access, verified learner and same origin required'}
-      '409': {description: Enrollment or assignment conflict}
-      '422': {description: Material or provider unavailable}
-      '500': {description: Enrollment unavailable}
+      '403': {description: 'Household administrator access, verified learner and same origin required', content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '409': {description: Enrollment or assignment conflict, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Schedule changed. Reload and review your changes."}}}}}}
+      '422': {description: Material or provider unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Choose an available activity and current material."}}}}}}
+      '500': {description: Enrollment unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: POST /api/v1/instruct/enrollments/launch
@@ -1410,12 +1404,12 @@ operations:
               value: {runId: run, key: run:2026-11-01:1, expectedRevision: 1}
     responses:
       '200': *runReceipt
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: 'Household administrator access, verified learner and same origin required'}
-      '409': {description: Enrollment or assignment conflict}
-      '422': {description: Material or provider unavailable}
-      '500': {description: Enrollment unavailable}
+      '403': {description: 'Household administrator access, verified learner and same origin required', content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '409': {description: Enrollment or assignment conflict, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Schedule changed. Reload and review your changes."}}}}}}
+      '422': {description: Material or provider unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Choose an available activity and current material."}}}}}}
+      '500': {description: Enrollment unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: POST /api/v1/instruct/enrollments/adjust
@@ -1450,12 +1444,12 @@ operations:
               value: {runId: run, key: run:2026-11-01:1, expectedRevision: 1, slotId: color, input: 0}
     responses:
       '200': *runReceipt
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: 'Household administrator access, verified learner and same origin required'}
-      '409': {description: Enrollment or assignment conflict}
-      '422': {description: Material or provider unavailable}
-      '500': {description: Enrollment unavailable}
+      '403': {description: 'Household administrator access, verified learner and same origin required', content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '409': {description: Enrollment or assignment conflict, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Schedule changed. Reload and review your changes."}}}}}}
+      '422': {description: Material or provider unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Choose an available activity and current material."}}}}}}
+      '500': {description: Enrollment unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: POST /api/v1/instruct/enrollments/edit
@@ -1490,12 +1484,11 @@ operations:
               value: {runId: run, key: run:2026-11-01:1, expectedRevision: 1, scope: one, edit: {key: run:2026-11-01:1, skipped: true}}
     responses:
       '200': *runReceipt
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: 'Household administrator access, verified learner and same origin required'}
-      '409': {description: Enrollment or assignment conflict}
-      '422': {description: Material or provider unavailable}
-      '500': {description: Enrollment unavailable}
+      '403': {description: 'Household administrator access, verified learner and same origin required', content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '409': {description: Enrollment or assignment conflict, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Schedule changed. Reload and review your changes."}}}}}}
+      '500': {description: Enrollment unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: GET /api/v1/instruct/reviews
@@ -1560,10 +1553,10 @@ operations:
             examples:
               sample:
                 value: {items: []}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator access required}
-      '500': {description: Reviews unavailable}
+      '403': {description: Household administrator access required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '500': {description: Reviews unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: HEAD /api/v1/instruct/reviews
@@ -1635,11 +1628,11 @@ operations:
             examples:
               sample:
                 value: {runId: run, revision: 3, action: advance, reason: completion}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: 'Household administrator access, verified learner and same origin required'}
-      '409': {description: Stale or ineligible decision}
-      '500': {description: Reviews unavailable}
+      '403': {description: 'Household administrator access, verified learner and same origin required', content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '409': {description: Stale or ineligible decision, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Schedule changed. Reload and review your changes."}}}}}}
+      '500': {description: Reviews unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: GET /api/v1/instruct/calls
@@ -1662,10 +1655,10 @@ operations:
           application/json:
             schema: {type: object, additionalProperties: false, required: [places], properties: {places: {type: array, items: {type: object, additionalProperties: false, required: [id, name, location, answer, kind, busy, people], properties: {id: {type: string}, name: {type: string}, location: {type: [string, "null"]}, people: {type: array, description: The household members its screen says are using it, items: {type: object, additionalProperties: false, required: [id, name], properties: {id: {type: string}, name: {type: [string, "null"]}}}}, answer: {enum: [drop-in, ask], description: Whether the place opens the call by itself or waits for Answer}, kind: {enum: [piano, screen, page], description: A piano takes a piano lesson; a screen takes a visit}, busy: {type: boolean}}}}}}
             examples: {sample: {value: {places: [{id: den-tablet, name: Den Piano, location: Den, answer: ask, kind: piano, busy: false, people: [{id: learner-1, name: Alex}]}]}}}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator access required}
-      '500': {description: Calls unavailable}
+      '403': {description: Household administrator access required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '500': {description: Calls unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: HEAD /api/v1/instruct/calls
@@ -1715,12 +1708,12 @@ operations:
           application/json:
             schema: {type: object, additionalProperties: false, required: [callId, attemptId, topic, peerId, credential], properties: {callId: {type: string}, attemptId: {type: string}, topic: {type: string}, peerId: {type: string}, credential: {type: string}}}
             examples: {sample: {value: {callId: call-1, attemptId: attempt-1, topic: "homeline-call:call-1", peerId: phone-1, credential: "[redacted]"}}}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and same origin required}
-      '409': {description: The place is already in a call}
-      '422': {description: This place does not take calls or cannot be reached}
-      '500': {description: Calls unavailable}
+      '403': {description: Household administrator access and same origin required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '409': {description: The place is already in a call, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "This place is already in a call."}}}}}}
+      '422': {description: This place does not take calls or cannot be reached, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "This place does not take calls."}}}}}}
+      '500': {description: Calls unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: POST /api/v1/instruct/calls/ring
@@ -1729,7 +1722,7 @@ operations:
   action: instruct.calls.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.calls.write}
-  documentation: {"resource": "calls", "group": "Instruct", "title": "Ring a reserved place", "summary": "Ring the place of your reserved call and report whether it succeeded, with a reason when it did not. A refusal is a 200 response with answered false. Send from the same origin. Requires an adult owner or administrator session with the instruct.calls.write grant."}
+  documentation: {"resource": "calls", "group": "Instruct", "title": "Ring a reserved place", "summary": "Ring the place of your reserved call and report whether it succeeded, with a reason when it did not. A reservation can be rung once. A refusal is a 200 response with answered false. Send from the same origin. Requires an adult owner or administrator session with the instruct.calls.write grant."}
   publication: {"visibility": "withheld", "reason": "Verify answer, decline and failure with a test device."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
@@ -1749,11 +1742,11 @@ operations:
           application/json:
             schema: {type: object, additionalProperties: false, required: [answered], properties: {answered: {type: boolean}, reason: {type: string}}}
             examples: {sample: {value: {answered: true}}}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and same origin required}
-      '422': {description: Calls are not set up on this station}
-      '500': {description: Calls unavailable}
+      '403': {description: Household administrator access and same origin required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '422': {description: Calls are not set up on this station, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Calls are not set up on this station."}}}}}}
+      '500': {description: Calls unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: POST /api/v1/instruct/calls/leaving
@@ -1862,11 +1855,11 @@ operations:
           application/json:
             schema: {type: object, additionalProperties: false, required: [ended], properties: {ended: {type: boolean}}}
             examples: {sample: {value: {ended: true}}}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and same origin required}
-      '422': {description: Calls are not set up on this station}
-      '500': {description: Calls unavailable}
+      '403': {description: Household administrator access and same origin required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '422': {description: Calls are not set up on this station, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Calls are not set up on this station."}}}}}}
+      '500': {description: Calls unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: GET /api/v1/instruct/sessions
@@ -1911,10 +1904,10 @@ operations:
             examples:
               sample:
                 value: {sessions: []}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator access required}
-      '500': {description: Sessions unavailable}
+      '403': {description: Household administrator access required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '500': {description: Sessions unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: HEAD /api/v1/instruct/sessions
@@ -1944,7 +1937,7 @@ operations:
   action: instruct.sessions.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.sessions.write}
-  documentation: {"resource": "sessions", "group": "Instruct", "title": "Prepare a lesson", "summary": "Create a ready lesson from typed instructions, or from an assignment, which is also launched and frozen. Set participant true to open your own supervised assignment. Send from the same origin. Requires an adult owner or administrator session with the instruct.sessions.write grant. Lesson read access, or assignment read access for your own, is also required."}
+  documentation: {"resource": "sessions", "group": "Instruct", "title": "Prepare a lesson", "summary": "Create a ready lesson from typed instructions, or from an assignment, which is also launched and frozen. Set participant true to open your own supervised assignment. Send from the same origin. Requires an adult owner or administrator session with the instruct.sessions.write grant. Lesson read access, or assignment read access for your own, is also required. An assignment also needs instruct.launch.write and, unless it is your own, enrollment, library and course read grants."}
   publication: {"visibility": "withheld", "reason": "Verify manual and assigned preparation, and refusals, with disposable data."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
@@ -1987,12 +1980,12 @@ operations:
             examples:
               sample:
                 value: {sessionId: sample}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and same origin required}
-      '409': {description: Assignment changed or already in use}
-      '422': {description: Activity unavailable}
-      '500': {description: Session unavailable}
+      '403': {description: Household administrator access and same origin required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '409': {description: Assignment changed or already in use, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Lesson changed. Refresh the schedule."}}}}}}
+      '422': {description: Activity unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "This activity cannot run here. Try a local prompt instead."}}}}}}
+      '500': {description: Session unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: GET /api/v1/instruct/scores
@@ -2035,12 +2028,12 @@ operations:
                   properties: {id: {type: string}, revision: {type: string}, xml: {type: string}}
             examples:
               sample: {value: {scores: [], folders: [studies]}}
-      '400': {description: Unexpected query}
+      '400': {description: Unexpected query, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "invalid-request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator and Library access required}
-      '413': {description: Score too large}
-      '422': {description: Missing or invalid score}
-      '500': {description: Scores unavailable}
+      '403': {description: Household administrator and Library access required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '413': {description: Score too large, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "SCORE_TOO_LARGE"}}}}}}
+      '422': {description: Missing or invalid score, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "not-xml"}}}}}}
+      '500': {description: Scores unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Scores unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: HEAD /api/v1/instruct/scores
@@ -2056,6 +2049,8 @@ operations:
   http:
     description: Verify score access.
     security: [{session: []}, {sessionCookie: []}]
+    parameters:
+      - {in: query, name: id, required: false, schema: {type: string}}
     responses:
       '200': {description: Access allowed}
       '400': {description: Unexpected query}
@@ -2103,12 +2098,12 @@ operations:
               properties: {id: {type: string}, title: {type: [string, 'null']}, filename: {type: string}}
             examples:
               sample: {value: {id: 'files:docs/sheet-music/studies/sample.musicxml', filename: sample.musicxml}}
-      '400': {description: Invalid upload}
+      '400': {description: Invalid upload, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "invalid-request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Household administrator and score upload access required}
-      '413': {description: Score too large}
-      '422': {description: Invalid score or unavailable folder}
-      '500': {description: Scores unavailable}
+      '403': {description: Household administrator and score upload access required, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '413': {description: Score too large, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "SCORE_TOO_LARGE"}}}}}}
+      '422': {description: Invalid score or unavailable folder, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "not-xml"}}}}}}
+      '500': {description: Scores unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Scores unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: GET /api/v1/instruct/assigned
@@ -2117,7 +2112,7 @@ operations:
   action: instruct.assigned.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assigned.read.response}
-  documentation: {"resource": "assigned", "group": "Instruct", "title": "See your assigned courses", "summary": "As a designated instructor, list courses your relationships cover. Schedule, progress and the current lesson appear only where each is permitted. Requires an adult instruct-only account with the instruct.assigned.read grant and a course relationship."}
+  documentation: {"resource": "assigned", "group": "Instruct", "title": "See your assigned courses", "summary": "As a designated instructor, list courses your relationships cover. Schedule, progress and the current lesson appear only where each is permitted. A participantId or runId filter that matches no permitted course returns 403. Requires an adult instruct-only account with the instruct.assigned.read grant and a course relationship."}
   publication: {"visibility": "withheld", "reason": "Review the household policy setup needed by this caller before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
@@ -2167,10 +2162,10 @@ operations:
                         properties:
                           completed: {type: integer}
                           total: {type: integer}
-      '400': {description: Invalid filter}
+      '400': {description: Invalid filter, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Course access denied}
-      '500': {description: Instruct unavailable}
+      '403': {description: Course access denied, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '500': {description: Instruct unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: HEAD /api/v1/instruct/assigned
@@ -2225,10 +2220,10 @@ operations:
               required: [canGrade]
               properties:
                 canGrade: {type: boolean, enum: [true]}
-      '400': {description: Invalid target}
+      '400': {description: Invalid target, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Grading unavailable}
-      '500': {description: Instruct unavailable}
+      '403': {description: Grading unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '500': {description: Instruct unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: HEAD /api/v1/instruct/assessment
@@ -2291,7 +2286,6 @@ operations:
                     properties:
                       id: {type: string}
                       personId: {type: string}
-                      instructorId: {type: string}
                       name: {type: string}
                       title: {type: string}
                       canStop: {type: boolean}
@@ -2314,10 +2308,10 @@ operations:
                       canAccept: {type: boolean}
                       canRevoke: {type: boolean}
                       state: {type: string}
-      '400': {description: Invalid participant}
+      '400': {description: Invalid participant, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Oversight denied}
-      '500': {description: Instruct unavailable}
+      '403': {description: Oversight denied, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '500': {description: Instruct unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: HEAD /api/v1/instruct/relationships
@@ -2380,11 +2374,11 @@ operations:
               properties:
                 grantId: {type: string}
                 revokedAt: {type: integer}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Revocation denied or request not from the same origin}
-      '409': {description: Relationship changed}
-      '500': {description: Instruct unavailable}
+      '403': {description: Revocation denied or request not from the same origin, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '409': {description: Relationship changed, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access changed. Reload the relationship."}}}}}}
+      '500': {description: Instruct unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
 - surfaceId: http.instruct
   channel: http
   operation: POST /api/v1/instruct/relationships/consent
@@ -2427,7 +2421,7 @@ operations:
               properties:
                 grantId: {type: string}
                 decision: {type: string}
-      '400': {description: Invalid request}
+      '400': {description: Invalid request, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Invalid request"}}}}}}
       '401': {description: Current session required}
-      '403': {description: Consent denied or request not from the same origin}
-      '500': {description: Instruct unavailable}
+      '403': {description: Consent denied or request not from the same origin, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Access denied"}}}}}}
+      '500': {description: Instruct unavailable, content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}}}, examples: {sample: {value: {error: "Instruct unavailable"}}}}}}
