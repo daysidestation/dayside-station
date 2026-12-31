@@ -53,13 +53,19 @@ export class YamlListDatastore extends IListStore {
    * Get directory for a specific list type
    */
   _getTypeDir(type, householdId) {
+    if (!LIST_TYPES.includes(type)) throw new ValidationError('Invalid list type', { field: 'type' });
     return path.join(this._getListsBaseDir(householdId), type);
   }
 
   /**
-   * Get full path to a list file
+   * Get full path to a list file. Every read, write and delete goes through
+   * here: the name comes from the caller, so it must be a single file name
+   * inside the type directory. Hand-written names may hold spaces or dots.
    */
   _getListPath(type, listName, householdId) {
+    if (typeof listName !== 'string' || ['', '.', '..'].includes(listName) || /[/\\\0]/.test(listName)) {
+      throw new ValidationError('Invalid list name', { field: 'name' });
+    }
     return path.join(this._getTypeDir(type, householdId), listName);
   }
 
@@ -154,7 +160,7 @@ export class YamlListDatastore extends IListStore {
   /** @inheritdoc */
   createList(type, name, householdId) {
     const typeDir = this._getTypeDir(type, householdId);
-    const listPath = path.join(typeDir, name);
+    const listPath = this._getListPath(type, name, householdId);
 
     // Check if list already exists
     const existing = loadYamlSafe(listPath);
