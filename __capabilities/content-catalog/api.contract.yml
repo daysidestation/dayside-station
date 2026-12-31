@@ -325,6 +325,10 @@ operationGroups:
     action: "content.read"
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    documentation: {"resource":"artwork","group":"Item details and artwork","title":"Follow the old image address","summary":"Redirects with 301 to the display route for the same source and ID. The query is dropped. Requires the household content.read grant."}
+    publication: {"visibility":"internal","reason":"Kept only so old clients reach the display route."}
+    stability: "deprecated"
+    sandbox: {"support":"unavailable","reason":"The response is only a redirect."}
     http: &http244
       description: "Redirect deprecated image URL to display."
       responses: {"301": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/display/plex/123"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -335,6 +339,10 @@ operationGroups:
   - {"path": "/api/v1/content/:source/image/:id", "id": "content-catalog.content.source.image.id"}
 - defaults:
     <<: *route244
+    documentation: {"resource":"artwork","group":"Item details and artwork","title":"Check the old image address","summary":"Receive the redirect status and location for the old image address. Requires the household content.read grant."}
+    publication: {"visibility":"internal","reason":"Kept only so old clients reach the display route."}
+    stability: "deprecated"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http244
       responses: {"301": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/display/plex/123"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -347,6 +355,10 @@ operationGroups:
     action: "content.read"
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    documentation: {"resource":"items","group":"Item details and artwork","title":"Follow the old item info address","summary":"Redirects with 301 to the info route for the same source, ID and modifiers. The query is dropped. Requires the household content.read grant."}
+    publication: {"visibility":"internal","reason":"Kept only so old clients reach the info route."}
+    stability: "deprecated"
+    sandbox: {"support":"unavailable","reason":"The response is only a redirect."}
     http: &http266
       description: "Redirect deprecated metadata URL to info."
       responses: {"301": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/info/plex/123"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -358,6 +370,10 @@ operationGroups:
   - {"path": "/api/v1/content/:source/info/:id{/:modifiers}", "id": "content-catalog.content.source.info.id.modifiers"}
 - defaults:
     <<: *route266
+    documentation: {"resource":"items","group":"Item details and artwork","title":"Check the old item info address","summary":"Receive the redirect status and location for the old info address. Requires the household content.read grant."}
+    publication: {"visibility":"internal","reason":"Kept only so old clients reach the info route."}
+    stability: "deprecated"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http266
       responses: {"301": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/info/plex/123"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -433,6 +449,10 @@ operationGroups:
     action: "content.read"
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    documentation: {"resource":"items","group":"Item details and artwork","title":"Read a content item","summary":"Get one item’s metadata and public resource links from a named source. Unknown sources and missing items return 404. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Compare the response examples with a disposable source fixture, including content limits, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs configured content sources."}
     http: &http336
       description: "Read item metadata and public resource references."
       responses: {"200": {"description": "Read item metadata and public resource references.", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "itemType": {"type": "string"}}, "required": ["id", "title"]}, "examples": {"sample": {"value": {"id": "plex:123", "title": "Fixture film", "itemType": "playable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -444,6 +464,10 @@ operationGroups:
   - {"path": "/api/v1/content/item/:source{/*splat}", "id": "content-catalog.content.item.source.splat"}
 - defaults:
     <<: *route336
+    documentation: {"resource":"items","group":"Item details and artwork","title":"Check a content item","summary":"Check whether an item exists without receiving its metadata. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http336
       responses: {"200": {"description": "Read item metadata and public resource references."}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -457,6 +481,10 @@ operationGroups:
     action: "content.read"
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    documentation: {"resource":"page-manifests","group":"Read along","title":"Get the pages of a readable item","summary":"Get page links and labels for a paged book or document. Items without pages return 404; a source that cannot supply them returns 502. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Compare the response examples with a disposable source fixture, including content limits, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs configured content sources."}
     http: &httpManifest
       description: "Read the page manifest of a paged readable item."
       responses: {"200": {"description": "Read the page manifest of a paged readable item.", "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "totalPages": {"type": "integer", "minimum": 1}, "readingDirection": {"type": "string", "enum": ["ltr", "rtl"]}, "pages": {"type": "array", "items": {"type": "object", "properties": {"index": {"type": "integer", "minimum": 1}, "url": {"type": "string"}, "width": {"type": "number"}, "height": {"type": "number"}, "label": {"type": "string"}, "description": {"type": "string"}, "transcript": {"type": "string"}}, "required": ["index", "url", "label", "description"]}}, "credits": {"type": "array", "items": {"type": "object"}}}, "required": ["title", "totalPages", "pages"]}, "examples": {"sample": {"value": {"title": "Fixture book", "totalPages": 1, "readingDirection": "ltr", "pages": [{"index": 1, "url": "/api/v1/proxy/komga/page/book-1/1", "width": 1200, "height": 1800, "label": "Page 1", "description": "Scanned page 1 of 1"}], "credits": []}}}}}}, "404": {"description": "Unknown source, or the source has no page manifests", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "source": {"type": "string"}, "localId": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "No page manifest for this item", "code": "no_manifest", "source": "plex", "localId": "123"}}}}}}, "502": {"description": "The source could not be read or listed no usable pages", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "source": {"type": "string"}, "localId": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Page manifest unavailable", "code": "manifest_unavailable", "source": "komga", "localId": "book-1"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -468,6 +496,10 @@ operationGroups:
   - {"path": "/api/v1/content/manifest/:source{/*splat}", "id": "content-catalog.content.manifest.source.splat"}
 - defaults:
     <<: *routeManifest
+    documentation: {"resource":"page-manifests","group":"Read along","title":"Check readable pages","summary":"Check whether a page manifest is available without receiving it. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *httpManifest
       responses: {"200": {"description": "Read the page manifest of a paged readable item."}, "404": {"description": "Unknown source, or the source has no page manifests"}, "502": {"description": "The source could not be read or listed no usable pages"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -481,6 +513,10 @@ operationGroups:
     action: "content.read"
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    documentation: {"resource":"launch-targets","group":"Content catalog","title":"List devices for launching content","summary":"See which devices may launch titles from a source. A source without an allowlist returns an empty array. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Compare the response examples with a disposable source fixture, including content limits, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs configured content sources."}
     http: &http360
       description: "Read supported participant launch targets."
       responses: {"200": {"description": "Read supported participant launch targets.", "content": {"application/json": {"schema": {"type": "object", "properties": {"targets": {"type": "array", "items": {"type": "object"}}}, "required": ["targets"]}, "examples": {"sample": {"value": {"targets": []}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -491,6 +527,10 @@ operationGroups:
   - {"path": "/api/v1/content/launch-targets/:source", "id": "content-catalog.content.launch.targets.source"}
 - defaults:
     <<: *route360
+    documentation: {"resource":"launch-targets","group":"Content catalog","title":"Check launch devices","summary":"Check the status of a source’s launch allowlist without receiving it. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http360
       responses: {"200": {"description": "Read supported participant launch targets."}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -503,6 +543,10 @@ operationGroups:
     action: "content.read"
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    documentation: {"resource":"queues","group":"Content catalog","title":"Follow the old playables address","summary":"Redirects with 307 to the queue route for the same source and path, keeping the query. Use the queue route in new clients. Requires the household content.read grant."}
+    publication: {"visibility":"internal","reason":"Kept only so old clients reach the queue route."}
+    stability: "deprecated"
+    sandbox: {"support":"unavailable","reason":"The response is only a redirect."}
     http: &http382
       description: "Redirect deprecated playable resolution to the queue."
       responses: {"307": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/queue/plex/123"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -514,6 +558,10 @@ operationGroups:
   - {"path": "/api/v1/content/playables/:source{/*splat}", "id": "content-catalog.content.playables.source.splat"}
 - defaults:
     <<: *route382
+    documentation: {"resource":"queues","group":"Content catalog","title":"Check the old playables address","summary":"Receive the redirect status and headers for the old playables address. Requires the household content.read grant."}
+    publication: {"visibility":"internal","reason":"Kept only so old clients reach the queue route."}
+    stability: "deprecated"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http382
       responses: {"307": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/queue/plex/123"}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -527,6 +575,10 @@ operationGroups:
     action: "content.read"
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    documentation: {"resource":"content-collections","group":"Content search","title":"List content collections","summary":"List containers of a named kind, such as playlists or albums, across matching sources. The from value is required; pick=random returns a random collection’s contents. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Compare the response examples with a disposable source fixture, including content limits, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs configured content sources."}
     http: &http406
       description: "List content from an explicit source expression."
       responses: {"200": {"description": "List content from an explicit source expression.", "content": {"application/json": {"schema": {"type": "object", "properties": {"from": {"type": "string"}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "itemType": {"type": "string"}, "art": {"type": "object", "properties": {"url": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "shape": {"enum": ["landscape", "square", "tall", "vertical"]}}, "required": ["url", "shape"]}}, "required": ["id", "title", "itemType"]}}}, "required": ["from", "items"]}, "examples": {"sample": {"value": {"from": "plex:123", "items": [{"id": "plex:123", "title": "Fixture film", "itemType": "playable", "art": {"url": null, "shape": "square"}}]}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "501": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -537,6 +589,10 @@ operationGroups:
   - {"path": "/api/v1/content/query/list", "id": "content-catalog.content.query.list"}
 - defaults:
     <<: *route406
+    documentation: {"resource":"content-collections","group":"Content search","title":"Check a collection query","summary":"Run a collection query and receive only its status. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http406
       responses: {"200": {"description": "List content from an explicit source expression."}, "400": {"description": "Request refused or resource unavailable"}, "501": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -549,6 +605,10 @@ operationGroups:
     action: "content.read"
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    documentation: {"resource":"search-results","group":"Content search","title":"Search content","summary":"Search matching sources by text and filters and get combined results with any source warnings. Invalid filters return 400. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Compare the response examples with a disposable source fixture, including content limits, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs configured content sources."}
     http: &http428
       description: "Search registered sources with normalized content filters."
       responses: {"200": {"description": "Search registered sources with normalized content filters.", "content": {"application/json": {"schema": {"type": "object", "properties": {"query": {"type": "object", "properties": {"source": {"type": "string"}, "text": {"type": "string"}}, "required": ["source", "text"]}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "itemType": {"type": "string"}, "art": {"type": "object", "properties": {"url": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "shape": {"enum": ["landscape", "square", "tall", "vertical"]}}, "required": ["url", "shape"]}}, "required": ["id", "title", "itemType"]}}, "_perf": {"type": "object", "properties": {"requestMs": {"type": "integer"}}, "required": ["requestMs"]}}, "required": ["query", "items", "_perf"]}, "examples": {"sample": {"value": {"query": {"source": "plex", "text": "film"}, "items": [{"id": "plex:123", "title": "Fixture film", "itemType": "playable", "art": {"url": null, "shape": "square"}}], "_perf": {"requestMs": 2}}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "501": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -559,6 +619,10 @@ operationGroups:
   - {"path": "/api/v1/content/query/search", "id": "content-catalog.content.query.search"}
 - defaults:
     <<: *route428
+    documentation: {"resource":"search-results","group":"Content search","title":"Check a content search","summary":"Run a content search and receive only its status. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http428
       responses: {"200": {"description": "Search registered sources with normalized content filters."}, "400": {"description": "Request refused or resource unavailable"}, "501": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -571,6 +635,10 @@ operationGroups:
     action: "content.read"
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    documentation: {"resource":"search-results","group":"Content search","title":"Stream search results","summary":"Receive server-sent events as each source answers, ending with a completion event. Text needs at least two characters, and the stream stops at a deadline. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Verify event order, disconnect handling and source failures with a disposable source set."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs configured content sources."}
     http: &http450
       description: "Stream pending sources, adapter results and completion as SSE."
       responses: {"200": {"description": "Server-sent search events", "content": {"text/event-stream": {"schema": {"type": "string"}, "examples": {"sample": {"value": "data: {\"event\":\"pending\",\"sources\":[\"plex\"],\"intent\":null}\n\n"}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "501": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -581,6 +649,10 @@ operationGroups:
   - {"path": "/api/v1/content/query/search/stream", "id": "content-catalog.content.query.search.stream"}
 - defaults:
     <<: *route450
+    documentation: {"resource":"search-results","group":"Content search","title":"Check a streamed search","summary":"Send a search stream request as HEAD. No events are delivered, although the search still runs. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Document the work this HEAD request still performs, and verify it on a disposable source, before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http450
       responses: {"200": {"description": "Server-sent search events"}, "400": {"description": "Request refused or resource unavailable"}, "501": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -593,9 +665,13 @@ operationGroups:
     action: "content.read"
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    documentation: {"resource":"watch-progress","group":"Content search","title":"Count unfinished episodes","summary":"Get unwatched and total counts for up to 40 shows or seasons from household progress. IDs that cannot be read are left out. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Compare the response examples with a disposable source fixture, including content limits, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs configured content sources."}
     http: &http472
       description: "Read counts of unwatched items by content ID."
-      responses: {"200": {"description": "Read counts of unwatched items by content ID.", "content": {"application/json": {"schema": {"type": "object", "required": ["counts"], "properties": {"counts": {"type": "object", "additionalProperties": {"type": "integer"}}}}, "examples": {"sample": {"value": {"counts": {"plex:123": 2}}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "501": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      responses: {"200":{"description":"Read counts of unwatched items by content ID.","content":{"application/json":{"schema":{"type":"object","required":["counts"],"properties":{"counts":{"type":"object","additionalProperties":{"type":"object","required":["unwatched","total"],"properties":{"unwatched":{"type":"integer"},"total":{"type":"integer"}}}}}},"examples":{"sample":{"value":{"counts":{"plex:123":{"unwatched":2,"total":10}}}}}}}},"400":{"description":"Request refused or resource unavailable","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Resource unavailable"}}}}}},"401":{"description":"Current authentication required"},"403":{"description":"Access refused"},"501":{"description":"Request refused or resource unavailable","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Resource unavailable"}}}}}}}
       parameters: [{"name": "ids", "in": "query", "required": true, "schema": {"type": "string"}, "example": "plex:123"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: [GET]
@@ -603,6 +679,10 @@ operationGroups:
   - {"path": "/api/v1/content/query/unwatched", "id": "content-catalog.content.query.unwatched"}
 - defaults:
     <<: *route472
+    documentation: {"resource":"watch-progress","group":"Content search","title":"Check unwatched counts","summary":"Run the unwatched count and receive only its status. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http472
       responses: {"200": {"description": "Read counts of unwatched items by content ID."}, "400": {"description": "Request refused or resource unavailable"}, "501": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -615,6 +695,10 @@ operationGroups:
     action: "content.read"
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    documentation: {"resource":"schedules","group":"Content catalog","title":"Check the content time window","summary":"See whether content is allowed now, with the next window and schedule. Without a policy it reports available. The source does not change the answer. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Compare the response examples with a disposable source fixture, including content limits, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs configured content sources."}
     http: &http494
       description: "Read current content access window."
       responses: {"200": {"description": "Read current content access window.", "content": {"application/json": {"schema": {"type": "object", "properties": {"available": {"type": "boolean"}, "nextWindow": {"type": ["object", "string", "null"]}, "schedule": {"type": ["object", "array", "null"]}}, "required": ["available", "nextWindow", "schedule"]}, "examples": {"sample": {"value": {"available": true, "nextWindow": null, "schedule": null}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -625,6 +709,10 @@ operationGroups:
   - {"path": "/api/v1/content/schedule/:source", "id": "content-catalog.content.schedule.source"}
 - defaults:
     <<: *route494
+    documentation: {"resource":"schedules","group":"Content catalog","title":"Check the schedule request","summary":"Check the status of the schedule request without receiving availability. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http494
       responses: {"200": {"description": "Read current content access window."}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -637,6 +725,10 @@ operationGroups:
     action: "content.read"
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    documentation: {"resource":"search-results","group":"Content search","title":"Use the old content search","summary":"Search the older searchable sources. The reply carries deprecation headers; use the query search route. A request with no searchable source returns 404. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Decide whether to document this deprecated search or point readers to the query search."}
+    stability: "deprecated"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs configured content sources."}
     http: &http516
       description: "Search legacy searchable content adapters."
       responses: {"200": {"description": "Search legacy searchable content adapters.", "content": {"application/json": {"schema": {"type": "object", "properties": {"query": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}, "sources": {"type": "array", "items": {"type": "string"}}, "total": {"type": "integer"}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "itemType": {"type": "string"}}, "required": ["id", "title", "itemType"]}}}, "required": ["query", "sources", "total", "items"]}, "examples": {"sample": {"value": {"query": {"text": "film"}, "sources": ["plex"], "total": 1, "items": [{"id": "plex:123", "title": "Fixture film", "itemType": "playable"}]}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -647,6 +739,10 @@ operationGroups:
   - {"path": "/api/v1/content/search", "id": "content-catalog.content.search"}
 - defaults:
     <<: *route516
+    documentation: {"resource":"search-results","group":"Content search","title":"Check the old content search","summary":"Run the old search and receive only its status and deprecation headers. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Decide whether to document this deprecated search or point readers to the query search."}
+    stability: "deprecated"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http516
       responses: {"200": {"description": "Search legacy searchable content adapters."}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -659,6 +755,10 @@ operationGroups:
     action: "content.read"
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "content.read.response"}
+    documentation: {"resource":"sources","group":"Content catalog","title":"List content sources","summary":"See the registered source names, categories and providers. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Compare the response examples with a disposable source fixture, including content limits, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs configured content sources."}
     http: &http538
       description: "Read registered content source names, categories and providers."
       responses: {"200": {"description": "Read registered content source names, categories and providers.", "content": {"application/json": {"schema": {"type": "object", "properties": {"sources": {"type": "array", "items": {"type": "string"}}, "categories": {"type": "array", "items": {"type": "string"}}, "providers": {"type": "array", "items": {"type": "string"}}}, "required": ["sources", "categories", "providers"]}, "examples": {"sample": {"value": {"sources": ["plex"], "categories": ["media"], "providers": ["plex"]}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -669,6 +769,10 @@ operationGroups:
   - {"path": "/api/v1/content/sources", "id": "content-catalog.content.sources"}
 - defaults:
     <<: *route538
+    documentation: {"resource":"sources","group":"Content catalog","title":"Check the source list","summary":"Check the status of the source list without receiving names. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http538
       responses: {"200": {"description": "Read registered content source names, categories and providers."}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -681,6 +785,10 @@ operationGroups:
     action: "display.read"
     access: "protected"
     registeredDispatch: {"owner": "display", "kind": "data", "projectionId": "display.read.response"}
+    documentation: {"resource":"artwork","group":"Item details and artwork","title":"Get an item’s artwork","summary":"Accepts a compound ID or a bare ID and redirects to its picture, or returns a drawn SVG when none exists. For Plex, w and h together request a resized image. Requires the household display.read grant."}
+    publication: {"visibility":"withheld","reason":"Verify redirect targets and the generated SVG on a disposable source."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The response is a redirect or an image from a live source."}
     http: &http560
       description: "Resolve artwork and return a proxy redirect or generated SVG."
       responses: {"302": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/proxy/plex/123"}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "200": {"description": "Generated image", "content": {"image/svg+xml": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -691,6 +799,10 @@ operationGroups:
   - {"path": "/api/v1/display/:source", "id": "content-catalog.display.source"}
 - defaults:
     <<: *route560
+    documentation: {"resource":"artwork","group":"Item details and artwork","title":"Check an item’s artwork","summary":"Check how artwork resolves, receiving only status and headers. Requires the household display.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http560
       responses: {"302": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/proxy/plex/123"}}}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "200": {"description": "Generated image"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -703,6 +815,10 @@ operationGroups:
     action: "display.read"
     access: "protected"
     registeredDispatch: {"owner": "display", "kind": "data", "projectionId": "display.read.response"}
+    documentation: {"resource":"artwork","group":"Item details and artwork","title":"Get artwork by source and path","summary":"Redirects to the picture of an item named by source and path, or returns a drawn SVG when none exists. For Plex, w and h together request a resized image. Requires the household display.read grant."}
+    publication: {"visibility":"withheld","reason":"Verify redirect targets and the generated SVG on a disposable source."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The response is a redirect or an image from a live source."}
     http: &http582
       description: "Resolve artwork and return a proxy redirect or generated SVG."
       responses: {"302": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/proxy/plex/123"}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "200": {"description": "Generated image", "content": {"image/svg+xml": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -713,6 +829,10 @@ operationGroups:
   - {"path": "/api/v1/display/:source/*splat", "id": "content-catalog.display.source.splat"}
 - defaults:
     <<: *route582
+    documentation: {"resource":"artwork","group":"Item details and artwork","title":"Check artwork by path","summary":"Check how artwork resolves for a source path, receiving only status and headers. Requires the household display.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http582
       responses: {"302": {"description": "Redirect to resolved resource", "headers": {"Location": {"schema": {"type": "string"}, "example": "/api/v1/proxy/plex/123"}}}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "200": {"description": "Generated image"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -725,6 +845,10 @@ operationGroups:
     action: "info.read"
     access: "protected"
     registeredDispatch: {"owner": "info", "kind": "data", "projectionId": "info.read.response"}
+    documentation: {"resource":"items","group":"Item details and artwork","title":"Get item details and capabilities","summary":"Accepts a compound or bare ID and returns metadata, format and what the item can do. A missing item returns 404; an unreachable source returns 503. Requires the household info.read grant."}
+    publication: {"visibility":"withheld","reason":"Compare the response examples with a disposable source fixture, including content limits, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs configured content sources."}
     http: &http604
       description: "Read item metadata and resolved capabilities."
       responses: {"200": {"description": "Read item metadata and resolved capabilities.", "content": {"application/json": {"schema": {"type": "object", "properties": {"contentId": {"type": "string"}, "id": {"type": "string"}, "source": {"type": "string"}, "title": {"type": "string"}, "format": {"type": "string"}, "capabilities": {"type": "array", "items": {"type": "string"}}, "metadata": {"type": "object"}}, "required": ["id", "contentId", "source"]}, "examples": {"sample": {"value": {"contentId": "plex:123", "id": "plex:123", "source": "plex", "title": "Fixture film", "format": "video", "capabilities": ["play"], "metadata": {}}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "503": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -735,6 +859,10 @@ operationGroups:
   - {"path": "/api/v1/info/:source", "id": "content-catalog.info.source"}
 - defaults:
     <<: *route604
+    documentation: {"resource":"items","group":"Item details and artwork","title":"Check item availability","summary":"Check whether an item is found, missing or unreachable, without receiving details. Requires the household info.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http604
       responses: {"200": {"description": "Read item metadata and resolved capabilities."}, "404": {"description": "Request refused or resource unavailable"}, "503": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -747,6 +875,10 @@ operationGroups:
     action: "info.read"
     access: "protected"
     registeredDispatch: {"owner": "info", "kind": "data", "projectionId": "info.read.response"}
+    documentation: {"resource":"items","group":"Item details and artwork","title":"Get item details by source and path","summary":"Get metadata, format and capabilities for an item named by source and path. A missing item returns 404; an unreachable source returns 503. Requires the household info.read grant."}
+    publication: {"visibility":"withheld","reason":"Compare the response examples with a disposable source fixture, including content limits, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs configured content sources."}
     http: &http626
       description: "Read item metadata and resolved capabilities."
       responses: {"200": {"description": "Read item metadata and resolved capabilities.", "content": {"application/json": {"schema": {"type": "object", "properties": {"contentId": {"type": "string"}, "id": {"type": "string"}, "source": {"type": "string"}, "title": {"type": "string"}, "format": {"type": "string"}, "capabilities": {"type": "array", "items": {"type": "string"}}, "metadata": {"type": "object"}}, "required": ["id", "contentId", "source"]}, "examples": {"sample": {"value": {"contentId": "plex:123", "id": "plex:123", "source": "plex", "title": "Fixture film", "format": "video", "capabilities": ["play"], "metadata": {}}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "503": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -757,6 +889,10 @@ operationGroups:
   - {"path": "/api/v1/info/:source/*splat", "id": "content-catalog.info.source.splat"}
 - defaults:
     <<: *route626
+    documentation: {"resource":"items","group":"Item details and artwork","title":"Check availability by path","summary":"Check whether a source path is found, missing or unreachable, without a body. Requires the household info.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http626
       responses: {"200": {"description": "Read item metadata and resolved capabilities."}, "404": {"description": "Request refused or resource unavailable"}, "503": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -769,6 +905,10 @@ operationGroups:
     action: "library.read"
     access: "protected"
     registeredDispatch: {"owner": "library", "kind": "data", "projectionId": "library.read.response"}
+    documentation: {"resource":"shelves","group":"Library","title":"Browse library shelves","summary":"Get the configured shelf groups and other discovered libraries, limited to what the caller may see. The phone surface omits shelves made only of page books. Requires the household library.read grant."}
+    publication: {"visibility":"withheld","reason":"Compare the response examples with a disposable source fixture, including content limits, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs configured content sources."}
     http: &http648
       description: "Read configured library shelf groups."
       responses: {"200": {"description": "Read configured library shelf groups.", "content": {"application/json": {"schema": {"type": "object", "properties": {"groups": {"type": "array", "items": {"type": "object", "properties": {"title": {"type": "string"}, "shelves": {"type": "array", "items": {"type": "object", "properties": {"key": {"type": "string"}, "title": {"type": "string"}, "count": {"type": "integer"}, "opens": {"type": "string"}, "from": {"type": "array", "items": {"type": "string"}, "description": "The content ids the shelf is made of; plex:<n> is a library section."}}, "required": ["key", "title", "from"]}}}}}}, "required": ["groups"]}, "examples": {"sample": {"value": {"groups": [{"title": "Watch", "shelves": [{"key": "movies", "title": "Movies", "count": 412, "from": ["plex:6"]}]}]}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -779,6 +919,10 @@ operationGroups:
   - {"path": "/api/v1/library", "id": "content-catalog.library"}
 - defaults:
     <<: *route648
+    documentation: {"resource":"shelves","group":"Library","title":"Check the library page","summary":"Check the status of the library overview without receiving shelves. Requires the household library.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http648
       responses: {"200": {"description": "Read configured library shelf groups."}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -791,6 +935,10 @@ operationGroups:
     action: "library.read"
     access: "protected"
     registeredDispatch: {"owner": "library", "kind": "data", "projectionId": "library.read.response"}
+    documentation: {"resource":"shelves","group":"Library","title":"Open a library shelf","summary":"Page through one shelf, or one panel of a Plex shelf. An unknown key returns 404 and an unreadable source returns 503. Requires the household library.read grant."}
+    publication: {"visibility":"withheld","reason":"Compare the response examples with a disposable source fixture, including content limits, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs configured content sources."}
     http: &http670
       description: "Read and page the contents of a shelf or panel."
       responses: {"200": {"description": "Read and page the contents of a shelf or panel.", "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}}}}, "title": {"type": "string"}, "total": {"type": "integer"}, "page": {"type": "integer"}, "take": {"type": "integer"}}, "required": ["items"]}, "examples": {"sample": {"value": {"items": [{"id": "plex:123", "title": "Fixture film", "itemType": "playable"}], "title": "Fixture shelf", "total": 1, "page": 1, "take": 20}}}}}}, "503": {"description": "Source or settings could not be read", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "source_unreachable"}, "source": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["error", "code"]}, "examples": {"sample": {"value": {"error": "Source could not be reached", "code": "source_unreachable", "source": "plex"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -801,6 +949,10 @@ operationGroups:
   - {"path": "/api/v1/library/shelf/:key", "id": "content-catalog.library.shelf.key"}
 - defaults:
     <<: *route670
+    documentation: {"resource":"shelves","group":"Library","title":"Check a library shelf","summary":"Check whether a shelf can be opened without receiving items. Requires the household library.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http670
       responses: {"200": {"description": "Read and page the contents of a shelf or panel."}, "503": {"description": "Source or settings could not be read"}, "404": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -1319,6 +1471,10 @@ operationGroups:
     action: "content.write"
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "content.write"}
+    documentation: {"resource":"presentations","group":"Content catalog","title":"Combine pictures with sound","summary":"Build a presentation from one or more content IDs, with a visual track and optional audio. Nothing is saved. At least one visual source is required. Requires the household content.write grant."}
+    publication: {"visibility":"withheld","reason":"Compare the response examples with a disposable source fixture, including content limits, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs configured content sources."}
     http: &http1178
       description: "Compose visual and audio presentation tracks."
       responses: {"200": {"description": "Compose visual and audio presentation tracks.", "content": {"application/json": {"schema": {"type": "object", "properties": {"visual": {"type": "object", "properties": {"category": {"const": "media"}, "type": {"type": "string", "enum": ["image", "video"]}, "items": {"type": "array", "minItems": 1, "items": {"type": "object", "properties": {"id": {"type": "string"}, "url": {"type": "string"}, "duration": {"type": ["number", "null"]}, "caption": {"type": ["string", "null"]}}, "required": ["id", "url", "duration", "caption"]}}, "advance": {"type": "object", "properties": {"mode": {"type": "string"}}, "required": ["mode"]}, "loop": {"type": "boolean"}}, "required": ["category", "type", "items", "advance", "loop"]}, "audio": {"anyOf": [{"type": "object", "properties": {"items": {"type": "array", "minItems": 1, "items": {"type": "object"}}, "shuffle": {"type": "boolean"}, "loop": {"type": "boolean"}}, "required": ["items", "shuffle", "loop"]}, {"type": "null"}]}, "layout": {"type": "string", "enum": ["fullscreen", "pip", "splitscreen"]}, "modifiers": {"type": "object", "properties": {"shader": {"type": "string"}, "volume": {"type": "number"}, "playbackRate": {"type": "number"}, "continuous": {"type": "boolean"}}}}, "required": ["visual", "audio", "layout", "modifiers"]}, "examples": {"sample": {"value": {"visual": {"category": "media", "type": "video", "items": [{"id": "plex:123", "url": "/fixture.mp4", "duration": 60000, "caption": "Fixture film"}], "advance": {"mode": "timed", "interval": 5000}, "loop": false}, "audio": null, "layout": "fullscreen", "modifiers": {"continuous": false}}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "501": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -1335,6 +1491,10 @@ operationGroups:
     action: "content.write"
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "content.write"}
+    documentation: {"resource":"watch-progress","group":"Content catalog","title":"Save playback position","summary":"Store the seconds reached and total duration for an item and return percent and watched status. Watched means at least 90 percent. Sending zero counts another play. Requires the household content.write grant."}
+    publication: {"visibility":"withheld","reason":"Verify progress storage and source namespaces on a disposable household."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs configured content sources."}
     http: &http1194
       description: "Save playback position and return current watch progress."
       responses: {"200": {"description": "Save playback position and return current watch progress.", "content": {"application/json": {"schema": {"type": "object", "properties": {"contentId": {"type": "string"}, "playhead": {"type": "number"}, "duration": {"type": "number"}, "percent": {"type": "integer"}, "watched": {"type": "boolean"}}, "required": ["contentId", "playhead", "duration", "percent", "watched"]}, "examples": {"sample": {"value": {"contentId": "plex:123", "playhead": 10.0, "duration": 60.0, "percent": 17, "watched": false}}}}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "501": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
