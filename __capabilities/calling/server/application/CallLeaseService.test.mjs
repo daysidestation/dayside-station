@@ -354,7 +354,8 @@ describe('CallLeaseService', () => {
     let now = 1_000;
     const scheduled = [];
     const dev = device({ getState: vi.fn(async () => ({ power: { state: 'on' }, content: { currentUrl: '/screen/home' } })) });
-    const service = new CallLeaseService({ kinds,
+    const media = { prepare: () => "ready", admit: () => null, revoke: vi.fn(), end: vi.fn() };
+    const service = new CallLeaseService({ kinds, media,
       deviceService: { get: () => dev }, wakeAndLoadService: { execute: vi.fn() },
       logger: { info() {}, warn() {} }, ...testPorts({ now: () => now,
         after: (delay, fn) => { const timer = { fn, delay, unref() {} }; scheduled.push(timer); return () => {}; } }),
@@ -373,6 +374,7 @@ describe('CallLeaseService', () => {
     now += 20_001;
     scheduled.findLast(timer => timer.delay === 20_000).fn();
     await Promise.resolve(); await Promise.resolve();
+    expect(media.end).toHaveBeenCalledWith({ callId: body.callId });
     expect(service.hasActive('tv')).toBe(false);
   });
 
@@ -625,5 +627,63 @@ describe('call messages', () => {
     expect(phone('level.set', { ...level, id: 'other' }).ok).toBe(false);
     expect(join().report).toEqual(report);
     expect(resume().report).toEqual(report);
+  });
+});
+
+describe('call media', () => {
+  const request = { deviceId: 'tv', attemptId: 'a1', callerId: 'u1', phonePeerId: 'p1' };
+  const setup = (ports = testPorts()) => {
+    const media = {
+      prepare: vi.fn(() => 'ready'),
+      admit: vi.fn((call, end) => ({ access: end.role })),
+      revoke: vi.fn(() => 'revoked'),
+      end: vi.fn(() => 'ended'),
+    };
+    const dev = device();
+    const service = new CallLeaseService({ kinds, media, deviceService: { get: () => dev },
+      logger: { info() {}, warn() {} }, ...ports });
+    return { service, media, dev };
+  };
+
+  it('admits each page, revokes replaced pages and closes once', async () => {
+    const { service, media } = setup();
+    const { body } = await service.reserve(request);
+    const call = { callId: body.callId };
+    expect(media.prepare).toHaveBeenCalledWith(call);
+    expect(body.access).toBe('phone');
+    const join = () => service.joinActive({ deviceId: 'tv', declaredDeviceId: 'tv', isLocal: true }).body;
+    const first = join();
+    expect(first.access).toBe('tv');
+    join();
+    expect(service.resume(body.callId, 'u1').body.access).toBe('phone');
+    expect(media.revoke.mock.calls).toEqual([
+      [call, { role: 'tv', peerId: first.tvPeerId }],
+      [call, { role: 'phone', peerId: 'p1' }],
+    ]);
+    await service.end(body.callId, 'u1');
+    await service.end(body.callId, 'u1');
+    expect(media.end.mock.calls).toEqual([[call]]);
+  });
+
+  it('closes media on setup expiry', async () => {
+    let expire;
+    const { service, media } = setup(testPorts({ after: (_, callback) => {
+      expire = callback;
+      return () => {};
+    } }));
+    const { body } = await service.reserve(request);
+    expire();
+    expect(media.end).toHaveBeenCalledWith({ callId: body.callId });
+  });
+
+  it('ends a failed preparation before admitting anyone or changing the screen', async () => {
+    const { service, media, dev } = setup();
+    media.prepare.mockRejectedValueOnce(Object.assign(new Error(), { code: 'UNAVAILABLE' }));
+    const result = await service.reserve(request);
+    expect(result).toMatchObject({ kind: 'failed', body: { state: 'ended', code: 'UNAVAILABLE' } });
+    expect(media.end).toHaveBeenCalledOnce();
+    expect(media.admit).not.toHaveBeenCalled();
+    expect(dev.loadContent).not.toHaveBeenCalled();
+    expect((await service.reserve(request)).kind).toBe('ok');
   });
 });

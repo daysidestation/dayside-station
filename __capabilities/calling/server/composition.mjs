@@ -1,4 +1,5 @@
 import { YamlCallVolumeHoldStore } from './adapters/YamlCallVolumeHoldStore.mjs';
+import { DirectCallMedia } from './adapters/DirectCallMedia.mjs';
 import { CallLeaseService } from './application/CallLeaseService.mjs';
 import { CallVolumeHold } from './application/CallVolumeHold.mjs';
 import { SecureCallIdentityIssuer } from './adapters/SecureCallIdentityIssuer.mjs';
@@ -22,7 +23,7 @@ export function createCallLease({ deviceService, wakeAndLoadService, volumeServi
   // disk belongs to a call that is gone: put its level back now.
   void volumeHold?.restoreLeftovers();
   return new CallLeaseService({ deviceService, wakeAndLoadService, logger, clock, scheduler, volumeHold, deviceOf, kinds,
-    identityIssuer: new SecureCallIdentityIssuer() });
+    media: new DirectCallMedia(), identityIssuer: new SecureCallIdentityIssuer() });
 }
 
 export function createCallVolumeHoldStore({ configService }) {
