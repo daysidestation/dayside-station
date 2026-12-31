@@ -517,6 +517,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route27Paths
 - defaults: &route29
+    documentation: {"resource": "coach-mentions", "group": "Health", "title": "List metric name suggestions", "summary": "Find the metric names that a coach message can mention, filtered by prefix. The list is fixed and holds no personal values. Requires the health.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm that a fixed name list should need a personal history grant."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.health"
     channel: "http"
     variant: ""
@@ -526,19 +530,27 @@ operationGroups:
     http: &route29Http
       description: "Read composer metrics suggestions."
       parameters: [{"name": "personId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "p"}, {"name": "prefix", "in": "query", "required": false, "schema": {"type": "string"}, "example": "example"}]
-      responses: {"200": {"description": "Read composer metrics suggestions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"suggestions": {"type": "array", "items": {"type": "object", "properties": {"slug": {"type": "string"}, "label": {"type": "string"}, "value": {"type": "object"}, "group": {"type": "string"}}}}}, "required": ["suggestions"]}, "examples": {"sample": {"value": {"suggestions": []}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}}
+      responses: {"200": {"description": "Read composer metrics suggestions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"suggestions": {"type": "array", "items": {"type": "object", "properties": {"slug": {"type": "string"}, "label": {"type": "string"}, "value": {"type": "object"}, "group": {"type": "string"}}}}}, "required": ["suggestions"]}, "examples": {"sample": {"value": {"suggestions": []}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]
   paths: &route29Paths
   - {"path": "/api/v1/health/mentions/metrics", "id": "health.mentions.metrics"}
 - defaults:
+    documentation: {"resource": "coach-mentions", "group": "Health", "title": "Check metric suggestions", "summary": "Check the status of the metric name list without receiving names. Requires the health.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route29
     http:
       <<: *route29Http
-      responses: {"200": {"description": "Read composer metrics suggestions.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"description": "Session required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused or resource unavailable"}}
+      responses: {"200": {"description": "Read composer metrics suggestions.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"description": "Session required"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route29Paths
 - defaults: &route31
+    documentation: {"resource": "coach-mentions", "group": "Health", "title": "List time period suggestions", "summary": "Find rolling, calendar and named time periods to mention in a coach message, filtered by prefix. Requires the health.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify named period entries against a playbook fixture."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.health"
     channel: "http"
     variant: ""
@@ -554,6 +566,10 @@ operationGroups:
   paths: &route31Paths
   - {"path": "/api/v1/health/mentions/periods", "id": "health.mentions.periods"}
 - defaults:
+    documentation: {"resource": "coach-mentions", "group": "Health", "title": "Check period suggestions", "summary": "Check the status of the time period list without receiving entries. Requires the health.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route31
     http:
       <<: *route31Http
@@ -561,6 +577,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route31Paths
 - defaults: &route33
+    documentation: {"resource": "coach-mentions", "group": "Health", "title": "List recent day suggestions", "summary": "List recent dates, newest first, marking which have weight, food or workout data. Look back up to 365 days (default 30) and filter by one data type. Requires the health.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify the data flags against a fixture for each data type."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.health"
     channel: "http"
     variant: ""
@@ -569,13 +589,17 @@ operationGroups:
     registeredDispatch: {"owner": "health", "kind": "data", "projectionId": "health.history.response"}
     http: &route33Http
       description: "Read composer recent-days suggestions."
-      parameters: [{"name": "personId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "p"}, {"name": "user", "in": "query", "required": false, "schema": {"type": "string"}, "example": "reader"}, {"name": "prefix", "in": "query", "required": false, "schema": {"type": "string"}, "example": "example"}, {"name": "days", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 1}, {"name": "has", "in": "query", "required": false, "schema": {"type": "string"}, "example": "example"}]
+      parameters: [{"name": "personId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "p"}, {"name": "user", "in": "query", "required": false, "schema": {"type": "string"}, "example": "reader"}, {"name": "prefix", "in": "query", "required": false, "schema": {"type": "string"}, "example": "example"}, {"name": "days", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 1}, {"name": "has", "in": "query", "required": false, "schema": {"type": "string", "enum": ["weight", "nutrition", "workout"]}, "example": "weight"}]
       responses: {"200": {"description": "Read composer recent-days suggestions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"suggestions": {"type": "array", "items": {"type": "object", "properties": {"slug": {"type": "string"}, "label": {"type": "string"}, "value": {"type": "object"}, "group": {"type": "string"}}}}}, "required": ["suggestions"]}, "examples": {"sample": {"value": {"suggestions": []}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]
   paths: &route33Paths
   - {"path": "/api/v1/health/mentions/recent-days", "id": "health.mentions.recent-days"}
 - defaults:
+    documentation: {"resource": "coach-mentions", "group": "Health", "title": "Check recent day suggestions", "summary": "Check the status of the recent day list without receiving dates. Requires the health.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route33
     http:
       <<: *route33Http
@@ -583,6 +607,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route33Paths
 - defaults: &route35
+    documentation: {"resource": "coach-mentions", "group": "Health", "title": "List coach mention suggestions", "summary": "Get a mixed list of time periods, recent days and metric names matching a prefix, for completing a coach message. Requires the health.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify the suggestion values against a fixture with named periods and recent data."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.health"
     channel: "http"
     variant: ""
@@ -598,6 +626,10 @@ operationGroups:
   paths: &route35Paths
   - {"path": "/api/v1/health/mentions/all", "id": "health.mentions.all"}
 - defaults:
+    documentation: {"resource": "coach-mentions", "group": "Health", "title": "Check mention suggestions", "summary": "Check the status of the mixed suggestion list without receiving suggestions. Requires the health.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route35
     http:
       <<: *route35Http
@@ -635,6 +667,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route37Paths
 - defaults: &route39
+    documentation: {"resource": "medical-readings", "group": "Health", "title": "Record a medical reading", "summary": "Add a dated reading such as a blood pressure or lab value. Known metrics must use their accepted units and paired values; anything else returns 400. Requires the health.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Publish the accepted metric and unit list with the request schema."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.health"
     channel: "http"
     variant: ""
@@ -971,6 +1007,10 @@ operationGroups:
   paths: &route59Paths
   - {"path": "/api/v1/health/goals", "id": "health.goals"}
 - defaults: &route60
+    documentation: {"resource": "food-entries", "group": "Nutrition", "title": "List today’s food entries", "summary": "List the food entries logged today with their settlement state and a count. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Compare the entry fields with a disposable food fixture."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -978,21 +1018,29 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "nutrition", "kind": "data", "projectionId": "nutrition.history.response"}
     http: &route60Http
-      description: "Read the selected day’s food log entries."
+      description: "Read today’s food log entries."
       parameters: [{"name": "personId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "p"}]
-      responses: {"200": {"description": "Read the selected day’s food log entries.", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}, "data": {"type": "array", "items": {"type": "object", "properties": {"uuid": {"type": "string"}, "name": {"type": "string"}, "item": {"type": "string"}, "unit": {"type": "string"}, "amount": {"type": "number"}, "grams": {"type": ["number", "null"]}, "calories": {"type": ["number", "null"]}, "fat": {"type": ["number", "null"]}, "carbs": {"type": ["number", "null"]}, "protein": {"type": ["number", "null"]}, "fiber": {"type": ["number", "null"]}, "sugar": {"type": ["number", "null"]}, "sodium": {"type": ["number", "null"]}, "cholesterol": {"type": ["number", "null"]}, "date": {"type": "string", "format": "date"}, "mealTime": {"type": ["string", "null"], "enum": ["morning", "afternoon", "evening", "night", null]}, "color": {"type": "string"}, "noom_color": {"type": "string"}, "log_uuid": {"type": "string"}, "icon": {"type": "string"}}}}, "date": {"type": "string", "format": "date"}, "count": {"type": "integer"}}, "required": ["message", "data", "date", "count"]}, "examples": {"sample": {"value": {"message": "Today's nutrilist items retrieved successfully", "data": [], "date": "2026-01-01", "count": 0}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}}
+      responses: {"200": {"description": "Read today’s food log entries.", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}, "data": {"type": "array", "items": {"type": "object", "properties": {"uuid": {"type": "string"}, "name": {"type": "string"}, "item": {"type": "string"}, "unit": {"type": "string"}, "amount": {"type": "number"}, "grams": {"type": ["number", "null"]}, "calories": {"type": ["number", "null"]}, "fat": {"type": ["number", "null"]}, "carbs": {"type": ["number", "null"]}, "protein": {"type": ["number", "null"]}, "fiber": {"type": ["number", "null"]}, "sugar": {"type": ["number", "null"]}, "sodium": {"type": ["number", "null"]}, "cholesterol": {"type": ["number", "null"]}, "date": {"type": "string", "format": "date"}, "mealTime": {"type": ["string", "null"], "enum": ["morning", "afternoon", "evening", "night", null]}, "color": {"type": "string"}, "noom_color": {"type": "string"}, "log_uuid": {"type": "string"}, "icon": {"type": "string"}}}}, "date": {"type": "string", "format": "date"}, "count": {"type": "integer"}}, "required": ["message", "data", "date", "count"]}, "examples": {"sample": {"value": {"message": "Today's nutrilist items retrieved successfully", "data": [], "date": "2026-01-01", "count": 0}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]
   paths: &route60Paths
   - {"path": "/api/v1/health/nutrilist", "id": "health.nutrilist"}
 - defaults:
+    documentation: {"resource": "food-entries", "group": "Nutrition", "title": "Check today’s food entries", "summary": "Check the status of today’s food list without receiving entries. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route60
     http:
       <<: *route60Http
-      responses: {"200": {"description": "Read the selected day’s food log entries.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"description": "Session required"}, "403": {"description": "Access refused"}}
+      responses: {"200": {"description": "Read today’s food log entries.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"description": "Session required"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route60Paths
 - defaults: &route62
+    documentation: {"resource": "food-entries", "group": "Nutrition", "title": "List food entries for a date", "summary": "List the food entries logged on one date with their settlement state. A date in another format returns 400. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Compare the entry fields with a disposable food fixture."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1008,6 +1056,10 @@ operationGroups:
   paths: &route62Paths
   - {"path": "/api/v1/health/nutrilist/:date", "id": "health.nutrilist.date"}
 - defaults:
+    documentation: {"resource": "food-entries", "group": "Nutrition", "title": "Check a date’s food entries", "summary": "Check the status of a date’s food list without receiving entries. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route62
     http:
       <<: *route62Http
@@ -1015,6 +1067,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route62Paths
 - defaults: &route64
+    documentation: {"resource": "food-entries", "group": "Nutrition", "title": "Read one food entry", "summary": "Read a single food entry by its ID. An unknown ID returns 404. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Compare the entry fields with a disposable food fixture."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1030,6 +1086,10 @@ operationGroups:
   paths: &route64Paths
   - {"path": "/api/v1/health/nutrilist/item/:uuid", "id": "health.nutrilist.item.uuid"}
 - defaults:
+    documentation: {"resource": "food-entries", "group": "Nutrition", "title": "Check one food entry", "summary": "Check whether a food entry exists without receiving it. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route64
     http:
       <<: *route64Http
@@ -1037,6 +1097,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route64Paths
 - defaults: &route66
+    documentation: {"resource": "food-entries", "group": "Nutrition", "title": "Add a food entry", "summary": "Add a food by hand with its portion and nutrition. The date defaults to today, and repeating an operation ID does not add it twice. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify a repeated operation ID and the recovered response against a disposable ledger."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1053,6 +1117,10 @@ operationGroups:
   paths: &route66Paths
   - {"path": "/api/v1/health/nutrilist", "id": "health.nutrilist"}
 - defaults: &route67
+    documentation: {"resource": "food-entries", "group": "Nutrition", "title": "Change a food entry", "summary": "Edit an entry’s name, portion, nutrition, meal or icon, or confirm an estimate. A stale expected version returns 409. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Publish the portion, numeric edit and group versioning commands with verified request examples."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1062,13 +1130,17 @@ operationGroups:
     http: &route67Http
       description: "Update a food ledger entry, returning affected entries and versions."
       parameters: [{"name": "uuid", "in": "path", "required": true, "schema": {"type": "string"}, "example": "example"}]
-      responses: {"200": {"description": "Update a food ledger entry, returning affected entries and versions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}, "data": {"type": "object", "properties": {"uuid": {"type": "string"}, "name": {"type": "string"}, "item": {"type": "string"}, "unit": {"type": "string"}, "amount": {"type": "number"}, "grams": {"type": ["number", "null"]}, "calories": {"type": ["number", "null"]}, "fat": {"type": ["number", "null"]}, "carbs": {"type": ["number", "null"]}, "protein": {"type": ["number", "null"]}, "fiber": {"type": ["number", "null"]}, "sugar": {"type": ["number", "null"]}, "sodium": {"type": ["number", "null"]}, "cholesterol": {"type": ["number", "null"]}, "date": {"type": "string", "format": "date"}, "mealTime": {"type": ["string", "null"], "enum": ["morning", "afternoon", "evening", "night", null]}, "color": {"type": "string"}, "noom_color": {"type": "string"}, "log_uuid": {"type": "string"}, "icon": {"type": "string"}}}, "versions": {"type": "object"}, "cascadedIds": {"type": "array", "items": {"type": "string"}}, "affectedIds": {"type": "array", "items": {"type": "string"}}, "affectedDates": {"type": "array", "items": {"type": "string", "format": "date"}}}, "required": ["message", "data", "cascadedIds", "affectedIds"]}, "examples": {"sample": {"value": {"message": "Updated", "data": {"uuid": "food-1"}, "cascadedIds": [], "affectedIds": ["food-1"]}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}, "409": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}}
+      responses: {"200": {"description": "Update a food ledger entry, returning affected entries and versions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}, "data": {"type": "object", "properties": {"uuid": {"type": "string"}, "name": {"type": "string"}, "item": {"type": "string"}, "unit": {"type": "string"}, "amount": {"type": "number"}, "grams": {"type": ["number", "null"]}, "calories": {"type": ["number", "null"]}, "fat": {"type": ["number", "null"]}, "carbs": {"type": ["number", "null"]}, "protein": {"type": ["number", "null"]}, "fiber": {"type": ["number", "null"]}, "sugar": {"type": ["number", "null"]}, "sodium": {"type": ["number", "null"]}, "cholesterol": {"type": ["number", "null"]}, "date": {"type": "string", "format": "date"}, "mealTime": {"type": ["string", "null"], "enum": ["morning", "afternoon", "evening", "night", null]}, "color": {"type": "string"}, "noom_color": {"type": "string"}, "log_uuid": {"type": "string"}, "icon": {"type": "string"}}}, "versions": {"type": "object"}, "cascadedIds": {"type": "array", "items": {"type": "string"}}, "affectedIds": {"type": "array", "items": {"type": "string"}}, "affectedDates": {"type": "array", "items": {"type": "string", "format": "date"}}}, "required": ["message", "data", "cascadedIds", "affectedIds"]}, "examples": {"sample": {"value": {"message": "Nutrilist item updated successfully", "data": {"uuid": "food-1"}, "cascadedIds": [], "affectedIds": ["food-1"]}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}, "409": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "item": {"type": "string"}, "unit": {"type": "string"}, "amount": {"type": "number"}, "grams": {"type": ["number", "null"]}, "calories": {"type": ["number", "null"]}, "fat": {"type": ["number", "null"]}, "carbs": {"type": ["number", "null"]}, "protein": {"type": ["number", "null"]}, "fiber": {"type": ["number", "null"]}, "sugar": {"type": ["number", "null"]}, "sodium": {"type": ["number", "null"]}, "cholesterol": {"type": ["number", "null"]}, "date": {"type": "string", "format": "date"}, "mealTime": {"type": ["string", "null"], "enum": ["morning", "afternoon", "evening", "night", null]}, "color": {"type": "string"}, "noom_color": {"type": "string"}, "log_uuid": {"type": "string"}, "icon": {"type": "string"}, "operationId": {"type": "string", "minLength": 1, "maxLength": 128}, "version": {"type": "integer"}, "expectedVersion": {"type": "integer"}, "expectedVersions": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}}, "expectedDensityRevision": {"type": "string"}, "adjustment": {"type": "object", "properties": {"field": {"type": "string", "enum": ["portion", "protein", "carbs", "fat", "calories", "density"]}, "value": {"type": "number"}}, "required": ["field", "value"]}, "restoreAdjustment": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "changes": {"type": "object"}}, "required": ["id", "changes"]}}, "numericEdit": {"type": "object", "properties": {"field": {"type": "string", "enum": ["portion", "grams", "calories", "density", "protein", "carbs", "fat"]}, "value": {"type": "number"}}, "required": ["field", "value"]}, "settled": {"type": "boolean"}, "parentId": {"type": ["string", "null"]}}}, "examples": {"sample": {"value": {"grams": 120}}}}}}
   methods: [PUT]
   paths: &route67Paths
   - {"path": "/api/v1/health/nutrilist/:uuid", "id": "health.nutrilist.uuid"}
 - defaults: &route68
+    documentation: {"resource": "food-entries", "group": "Nutrition", "title": "Delete a food entry", "summary": "Delete one entry. Deleting a dish also deletes its parts, and deleting its last part removes the dish. An unknown ID returns 404. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify dish and part deletion against a disposable ledger."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1148,6 +1220,10 @@ operationGroups:
   paths: &route72Paths
   - {"path": "/api/v1/health/nutrition/restore", "id": "health.nutrition.restore"}
 - defaults: &route73
+    documentation: {"resource": "food-catalog", "group": "Nutrition", "title": "Search saved foods", "summary": "Search your saved foods by name (up to 10 results by default). A search without a query returns 400. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Document the saved food fields from a fixture before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1155,18 +1231,22 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "nutrition", "kind": "data", "projectionId": "nutrition.history.response"}
     http: &route73Http
-      description: "Search or list recent saved foods."
+      description: "Search saved foods by name."
       parameters: [{"name": "personId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "p"}, {"name": "q", "in": "query", "required": true, "schema": {"type": "string"}, "example": "example"}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 1}]
-      responses: {"200": {"description": "Search or list recent saved foods.", "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object"}}, "count": {"type": "integer"}}, "required": ["items", "count"]}, "examples": {"sample": {"value": {"items": [], "count": 0}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}}
+      responses: {"200": {"description": "Search saved foods by name.", "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object"}}, "count": {"type": "integer"}}, "required": ["items", "count"]}, "examples": {"sample": {"value": {"items": [], "count": 0}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]
   paths: &route73Paths
   - {"path": "/api/v1/health/nutrition/catalog", "id": "health.nutrition.catalog"}
 - defaults:
+    documentation: {"resource": "food-catalog", "group": "Nutrition", "title": "Check a saved food search", "summary": "Check the status of a saved food search without receiving results. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route73
     http:
       <<: *route73Http
-      responses: {"200": {"description": "Search or list recent saved foods.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"description": "Session required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused or resource unavailable"}}
+      responses: {"200": {"description": "Search saved foods by name.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"description": "Session required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused or resource unavailable"}}
   methods: [HEAD]
   paths: *route73Paths
 - defaults: &route75
@@ -1214,6 +1294,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route77Paths
 - defaults: &route79
+    documentation: {"resource": "food-catalog", "group": "Nutrition", "title": "Read a saved food", "summary": "Read one saved food by its ID, including after a rename. An unknown ID returns 404. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Document the saved food fields from a fixture before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1229,6 +1313,10 @@ operationGroups:
   paths: &route79Paths
   - {"path": "/api/v1/health/nutrition/catalog/:id", "id": "health.nutrition.catalog.id"}
 - defaults:
+    documentation: {"resource": "food-catalog", "group": "Nutrition", "title": "Check a saved food", "summary": "Check whether a saved food still exists without receiving it. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route79
     http:
       <<: *route79Http
@@ -1268,6 +1356,10 @@ operationGroups:
   paths: &route82Paths
   - {"path": "/api/v1/health/nutrition/catalog/:id", "id": "health.nutrition.catalog.id"}
 - defaults: &route83
+    documentation: {"resource": "food-catalog", "group": "Nutrition", "title": "Delete a saved food", "summary": "Remove one saved food definition. Logged entries are separate records. An unknown ID returns 404. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify that logged entries are unchanged after deletion."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1283,6 +1375,10 @@ operationGroups:
   paths: &route83Paths
   - {"path": "/api/v1/health/nutrition/catalog/:id", "id": "health.nutrition.catalog.id"}
 - defaults: &route84
+    documentation: {"resource": "food-catalog", "group": "Nutrition", "title": "Mark a saved food as favorite", "summary": "Set or clear the favorite flag for a saved food, chosen by ID or exact name. Only a true value sets it. An unknown food returns 404. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which saved food fields this response should expose."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1299,6 +1395,10 @@ operationGroups:
   paths: &route84Paths
   - {"path": "/api/v1/health/nutrition/catalog/favorite", "id": "health.nutrition.catalog.favorite"}
 - defaults: &route85
+    documentation: {"resource": "food-catalog", "group": "Nutrition", "title": "Choose a saved food icon", "summary": "Pin an icon to a saved food by ID or name, or clear it with null or an empty value. An icon that is not offered returns 400. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify an offered icon against an installed icon manifest."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1310,11 +1410,15 @@ operationGroups:
       parameters: []
       responses: {"200": {"description": "Set a saved food icon by ID or name.", "content": {"application/json": {"schema": {"type": "object", "properties": {"entry": {"type": "object"}}, "required": ["entry"]}, "examples": {"sample": {"value": {"entry": {}}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "icon": {"type": "string"}}, "required": ["icon"], "anyOf": [{"required": ["id"]}, {"required": ["name"]}]}, "examples": {"sample": {"value": {"id": "food-1", "icon": "apple"}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "icon": {"type": ["string", "null"]}}, "anyOf": [{"required": ["id"]}, {"required": ["name"]}]}, "examples": {"sample": {"value": {"id": "food-1", "icon": "apple"}}}}}}
   methods: [PUT]
   paths: &route85Paths
   - {"path": "/api/v1/health/nutrition/catalog/icon", "id": "health.nutrition.catalog.icon"}
 - defaults: &route86
+    documentation: {"resource": "food-catalog", "group": "Nutrition", "title": "Build saved foods from history", "summary": "Read the past days you ask for (default 90) and add or update saved foods from them. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Review running this twice over the same days and the lack of an upper limit."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1347,6 +1451,10 @@ operationGroups:
   paths: &route87Paths
   - {"path": "/api/v1/health/nutrition/catalog/quickadd", "id": "health.nutrition.catalog.quickadd"}
 - defaults: &route88
+    documentation: {"resource": "barcode", "group": "Nutrition", "title": "Look up a food barcode", "summary": "Find a product in your saved foods or an outside food database. Nothing is logged; an unknown code may suggest close codes you scanned before. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Review sending the barcode to an outside provider before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1362,6 +1470,10 @@ operationGroups:
   paths: &route88Paths
   - {"path": "/api/v1/health/nutrition/barcode-lookup", "id": "health.nutrition.barcode-lookup"}
 - defaults:
+    documentation: {"resource": "barcode", "group": "Nutrition", "title": "Check a barcode lookup", "summary": "Run a barcode lookup without receiving the product. It can still contact the outside food database. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route88
     http:
       <<: *route88Http
@@ -1369,6 +1481,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route88Paths
 - defaults: &route90
+    documentation: {"resource": "barcode", "group": "Nutrition", "title": "Log a reviewed barcode food", "summary": "Add a food you reviewed after a barcode lookup to a date and meal. The operation ID prevents a second copy and the response carries an Undo token. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify the commit and Undo pair against a disposable ledger."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1618,6 +1734,10 @@ operationGroups:
   paths: &route106Paths
   - {"path": "/api/v1/health/nutrition/templates/:id", "id": "health.nutrition.templates.id"}
 - defaults: &route107
+    documentation: {"resource": "food-catalog-audit", "group": "Nutrition", "title": "Review saved food drift", "summary": "Find saved foods whose calories disagree with at least three logged entries. The report changes nothing. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify the flagged entry fields against a disposable history."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1633,6 +1753,10 @@ operationGroups:
   paths: &route107Paths
   - {"path": "/api/v1/health/nutrition/catalog/audit", "id": "health.nutrition.catalog.audit"}
 - defaults:
+    documentation: {"resource": "food-catalog-audit", "group": "Nutrition", "title": "Check the saved food audit", "summary": "Run the saved food audit without receiving the report. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route107
     http:
       <<: *route107Http
@@ -1640,6 +1764,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route107Paths
 - defaults: &route109
+    documentation: {"resource": "food-catalog-audit", "group": "Nutrition", "title": "Accept a saved food correction", "summary": "Recalculate one saved food from your logged history, using a key from the audit report. No history returns 404. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify the recalculated values against a disposable history."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1656,6 +1784,10 @@ operationGroups:
   paths: &route109Paths
   - {"path": "/api/v1/health/nutrition/catalog/audit/approve", "id": "health.nutrition.catalog.audit.approve"}
 - defaults: &route110
+    documentation: {"resource": "food-catalog-audit", "group": "Nutrition", "title": "Dismiss a saved food correction", "summary": "Permanently stop the audit from proposing one saved food, using its report key. A malformed key returns 400. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify that a dismissed key stays out of later reports."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1672,6 +1804,10 @@ operationGroups:
   paths: &route110Paths
   - {"path": "/api/v1/health/nutrition/catalog/audit/dismiss", "id": "health.nutrition.catalog.audit.dismiss"}
 - defaults: &route111
+    documentation: {"resource": "food-entries", "group": "Nutrition", "title": "Propose a food correction", "summary": "Describe in text or audio what a food really was and get a proposed name, portion and nutrition. The entry is not changed; audio is stored. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify the proposal body with a stubbed AI service."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The result comes from an AI service and the person’s own records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1681,13 +1817,17 @@ operationGroups:
     http: &route111Http
       description: "Generate a food revision proposal from text or audio."
       parameters: [{"name": "uuid", "in": "path", "required": true, "schema": {"type": "string"}, "example": "example"}]
-      responses: {"200": {"description": "Generate a food revision proposal from text or audio.", "content": {"application/json": {"schema": {"type": "object", "properties": {"entryUuid": {"type": "string"}, "basis": {"type": "string"}, "pinned": {"type": "array", "items": {"type": "string"}}, "proposal": {"type": "object"}, "volume": {"type": ["object", "null"]}, "note": {"type": ["string", "null"]}, "current": {"type": "object"}}, "required": ["entryUuid", "basis", "pinned", "proposal", "volume", "note", "current"]}, "examples": {"sample": {"value": {"entryUuid": "example", "basis": "example", "pinned": [], "proposal": {}, "volume": {}, "note": "example", "current": {}}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}}
+      responses: {"200": {"description": "Generate a food revision proposal from text or audio.", "content": {"application/json": {"schema": {"type": "object", "properties": {"entryUuid": {"type": "string"}, "basis": {"type": "string"}, "pinned": {"type": "array", "items": {"type": "string"}}, "proposal": {"type": "object"}, "volume": {"type": ["object", "null"]}, "note": {"type": ["string", "null"]}, "current": {"type": "object"}}, "required": ["entryUuid", "basis", "pinned", "proposal", "volume", "note", "current"]}, "examples": {"sample": {"value": {"entryUuid": "example", "basis": "estimated", "pinned": [], "proposal": {}, "volume": {}, "note": "example", "current": {}}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"instruction": {"type": "string"}, "audio": {"type": "string"}}, "anyOf": [{"required": ["instruction"]}, {"required": ["audio"]}]}, "examples": {"sample": {"value": {"instruction": "Adjust the portion"}}}}}}
   methods: [POST]
   paths: &route111Paths
   - {"path": "/api/v1/health/nutrilist/:uuid/revise", "id": "health.nutrilist.uuid.revise"}
 - defaults: &route112
+    documentation: {"resource": "food-entries", "group": "Nutrition", "title": "Correct a dish by description", "summary": "Describe in text or audio what a dish really held, and its parts are changed, added or removed at once. The response carries an Undo token. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Review a correction that writes immediately from AI output."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The result comes from an AI service and the person’s own records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1752,6 +1892,10 @@ operationGroups:
   paths: &route115Paths
   - {"path": "/api/v1/health/nutrition/day-input", "id": "health.nutrition.day-input"}
 - defaults: &route116
+    documentation: {"resource": "food-capture", "group": "Nutrition", "title": "Answer a food review prompt", "summary": "Send back the accept, revise or discard action that a capture offered. The response lists the reply messages and whether food was logged. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Publish the callback command vocabulary with verified examples."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1761,7 +1905,7 @@ operationGroups:
     http: &route116Http
       description: "Handle a nutrition interaction callback."
       parameters: []
-      responses: {"200": {"description": "Handle a nutrition interaction callback.", "content": {"application/json": {"schema": {"type": "object", "properties": {"committed": {"type": "boolean"}, "kind": {"type": "string"}, "message": {"type": "string"}, "items": {"type": "array", "items": {"type": "object", "properties": {"uuid": {"type": "string"}, "name": {"type": "string"}, "item": {"type": "string"}, "unit": {"type": "string"}, "amount": {"type": "number"}, "grams": {"type": ["number", "null"]}, "calories": {"type": ["number", "null"]}, "fat": {"type": ["number", "null"]}, "carbs": {"type": ["number", "null"]}, "protein": {"type": ["number", "null"]}, "fiber": {"type": ["number", "null"]}, "sugar": {"type": ["number", "null"]}, "sodium": {"type": ["number", "null"]}, "cholesterol": {"type": ["number", "null"]}, "date": {"type": "string", "format": "date"}, "mealTime": {"type": ["string", "null"], "enum": ["morning", "afternoon", "evening", "night", null]}, "color": {"type": "string"}, "noom_color": {"type": "string"}, "log_uuid": {"type": "string"}, "icon": {"type": "string"}}}}, "audioRef": {"type": "string"}, "undoToken": {"type": ["string", "null"]}, "affectedIds": {"type": "array", "items": {"type": "string"}}, "affectedDates": {"type": "array", "items": {"type": "string", "format": "date"}}, "clarification": {"type": ["object", "string", "null"]}, "outcome": {"type": "string"}, "pending": {"type": "boolean"}, "success": {"type": "boolean"}, "instructionText": {"type": "string"}}}, "examples": {"sample": {"value": {"committed": false, "message": "Review the proposed entry"}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}}
+      responses: {"200": {"description": "The replies produced for the callback.", "content": {"application/json": {"schema": {"type": "object", "properties": {"messages": {"type": "array", "items": {"type": "object"}}, "photos": {"type": "array", "items": {"type": "object"}}, "logged": {"type": "boolean"}, "responseText": {"type": ["string", "null"]}}, "required": ["messages", "photos", "logged", "responseText"]}, "examples": {"sample": {"value": {"messages": [], "photos": [], "logged": false, "responseText": null}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"callbackData": {"type": "string", "description": "JSON-encoded callback returned by the nutrition surface."}, "messageId": {"type": ["string", "number"]}}, "required": ["callbackData"]}, "examples": {"sample": {"value": {"callbackData": "{\"cmd\":\"a\",\"id\":\"example001\"}"}}}}}}
   methods: [POST]
@@ -2120,6 +2264,10 @@ operationGroups:
   paths: &route145Paths
   - {"path": "/api/v1/health/nutrition/cleanup/questions/:id/answer", "id": "health.nutrition.cleanup.questions.id.answer"}
 - defaults: &route146
+    documentation: {"resource": "food-artwork", "group": "Nutrition", "title": "Report broken food artwork", "summary": "Report an icon or photo that did not display so it is queued for repair. A successful report returns 202; without the repair service it returns 503. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify the queued item against a disposable ledger."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -2136,6 +2284,10 @@ operationGroups:
   paths: &route146Paths
   - {"path": "/api/v1/health/nutrition/artwork-failures", "id": "health.nutrition.artwork-failures"}
 - defaults: &route147
+    documentation: {"resource": "food-artwork", "group": "Nutrition", "title": "Review the artwork repair queue", "summary": "See open artwork repairs and the most recently resolved ones. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Document the queued item fields from a fixture before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -2151,6 +2303,10 @@ operationGroups:
   paths: &route147Paths
   - {"path": "/api/v1/health/nutrition/artwork-queue", "id": "health.nutrition.artwork-queue"}
 - defaults:
+    documentation: {"resource": "food-artwork", "group": "Nutrition", "title": "Check the artwork queue", "summary": "Check whether the artwork repair service answers, without receiving the queue. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route147
     http:
       <<: *route147Http
@@ -2158,6 +2314,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route147Paths
 - defaults: &route149
+    documentation: {"resource": "food-capture", "group": "Nutrition", "title": "Recover a failed food capture", "summary": "Rebuild one captured food from its original barcode or scale readings. It only previews unless dryRun is false. A stale version or unusable evidence is refused. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify preview and commit against a disposable capture."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
