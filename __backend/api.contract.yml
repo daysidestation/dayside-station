@@ -7710,77 +7710,95 @@ operations:
     responses: {"204": {"description": "Signed in. The session cookie is set."}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "429": {"description": "Too many attempts. Wait a minute.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Too Many Requests"}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
 operationGroups:
 - defaults:
-    surfaceId: http.proxy
-    channel: http
-    variant: ''
-    action: media.play
-    access: protected
-    registeredDispatch:
-      owner: proxy
-      kind: command
-      effectTarget: media.delivery
-    http:
-      description: Provider media delivery with exact current playback audience and complete query-bearing target. Provider
-        GET/HEAD may create, stop or update upstream resources, including Plex HLS sessions. Accounts use media.play;
-        admitted media stations retain independent current station and audience checks.
-      parameters:
-      - {$ref: '#/components/parameters/ProxyRange'}
-      - {$ref: '#/components/parameters/ProxyProviderQuery'}
-      responses:
-        '200': {$ref: '#/components/responses/ProxyProviderBody'}
-        '206': {$ref: '#/components/responses/ProxyProviderBody'}
-        '403': {$ref: '#/components/responses/ProxyForbidden'}
-        default: {$ref: '#/components/responses/ProxyProviderBody'}
-      security:
-      - {session: []}
-      - {sessionCookie: []}
-      - {device: []}
+    <<: &proxyGroup1
+      surfaceId: http.proxy
+      channel: http
+      variant: ''
+      action: media.play
+      access: protected
+      registeredDispatch:
+        owner: proxy
+        kind: command
+        effectTarget: media.delivery
+      http:
+        description: Provider media delivery with exact current playback audience and complete query-bearing target. Provider
+          GET/HEAD may create, stop or update upstream resources, including Plex HLS sessions. Accounts use media.play;
+          admitted media stations retain independent current station and audience checks.
+        parameters:
+        - {$ref: '#/components/parameters/ProxyRange'}
+        - {$ref: '#/components/parameters/ProxyProviderQuery'}
+        responses:
+          '200': {$ref: '#/components/responses/ProxyProviderBody'}
+          '206': {$ref: '#/components/responses/ProxyProviderBody'}
+          '403': {$ref: '#/components/responses/ProxyForbidden'}
+          default: {$ref: '#/components/responses/ProxyProviderBody'}
+        security:
+        - {session: []}
+        - {sessionCookie: []}
+        - {device: []}
+  methods: ["GET"]
+  paths:
+  - {path: "/api/v1/proxy/abs", id: proxy.abs.base}
+  - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
+  - {path: "/api/v1/proxy/plex-live", id: proxy.plex-live.base}
+  - {path: "/api/v1/proxy/plex-live-art", id: proxy.plex-live-art.base}
+  - {path: "/api/v1/proxy/reddit", id: proxy.reddit.base}
+- defaults:
+    <<: *proxyGroup1
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Fetch the Komga server root","summary":"Forward a GET for the root of the configured Komga server with the household API key. An upstream error, a connection failure or an unconfigured Komga answers 200 with a 1x1 transparent SVG marked X-Proxy-Fallback. Requires the household media.play grant under scoped access, and the playback rules must allow the exact path and query. An admitted media station is checked under its own station grants."}
+    publication: {"visibility":"withheld","reason":"Review which provider paths the household credential exposes through this mount, and the cache headers it returns, before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"Delivery needs a configured provider server with media behind it."}
   methods: [GET]
   paths:
-  - {path: /api/v1/proxy/abs, id: proxy.abs.base}
-  - {path: /api/v1/proxy/immich, id: proxy.immich.base}
-  - {path: /api/v1/proxy/komga, id: proxy.komga.base}
-  - {path: /api/v1/proxy/plex, id: proxy.plex.base}
-  - {path: /api/v1/proxy/plex-live, id: proxy.plex-live.base}
-  - {path: /api/v1/proxy/plex-live-art, id: proxy.plex-live-art.base}
-  - {path: /api/v1/proxy/reddit, id: proxy.reddit.base}
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
 - defaults:
-    surfaceId: http.proxy
-    channel: http
-    variant: ''
-    action: media.play
-    access: protected
-    registeredDispatch:
-      owner: proxy
-      kind: command
-      effectTarget: media.delivery
-    http:
-      description: Provider media delivery with exact current playback audience and complete query-bearing target. Provider
-        GET/HEAD may create, stop or update upstream resources, including Plex HLS sessions. Accounts use media.play;
-        admitted media stations retain independent current station and audience checks.
-      parameters:
-      - {$ref: '#/components/parameters/ProxyRange'}
-      - {$ref: '#/components/parameters/ProxyProviderQuery'}
-      responses:
-        '200': {$ref: '#/components/responses/ProxyHead'}
-        '206': {$ref: '#/components/responses/ProxyHead'}
-        '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
-        default: {$ref: '#/components/responses/ProxyHead'}
-      security:
-      - {session: []}
-      - {sessionCookie: []}
-      - {device: []}
+    <<: &proxyGroup2
+      surfaceId: http.proxy
+      channel: http
+      variant: ''
+      action: media.play
+      access: protected
+      registeredDispatch:
+        owner: proxy
+        kind: command
+        effectTarget: media.delivery
+      http:
+        description: Provider media delivery with exact current playback audience and complete query-bearing target. Provider
+          GET/HEAD may create, stop or update upstream resources, including Plex HLS sessions. Accounts use media.play;
+          admitted media stations retain independent current station and audience checks.
+        parameters:
+        - {$ref: '#/components/parameters/ProxyRange'}
+        - {$ref: '#/components/parameters/ProxyProviderQuery'}
+        responses:
+          '200': {$ref: '#/components/responses/ProxyHead'}
+          '206': {$ref: '#/components/responses/ProxyHead'}
+          '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
+          default: {$ref: '#/components/responses/ProxyHead'}
+        security:
+        - {session: []}
+        - {sessionCookie: []}
+        - {device: []}
+  methods: ["HEAD"]
+  paths:
+  - {path: "/api/v1/proxy/abs", id: proxy.abs.base}
+  - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
+  - {path: "/api/v1/proxy/plex-live", id: proxy.plex-live.base}
+  - {path: "/api/v1/proxy/plex-live-art", id: proxy.plex-live-art.base}
+  - {path: "/api/v1/proxy/reddit", id: proxy.reddit.base}
+- defaults:
+    <<: *proxyGroup2
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Check the Komga server root","summary":"Request the headers of the Komga root without a body. A 200 can also mean that Komga failed or is unconfigured, which X-Proxy-Fallback marks. Requires the household media.play grant under scoped access, and the playback rules must allow the exact path and query. An admitted media station is checked under its own station grants."}
+    publication: {"visibility":"withheld","reason":"Review which provider paths the household credential exposes through this mount, and the cache headers it returns, before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"A HEAD reply has no body to replay, and producing its headers needs configured media."}
   methods: [HEAD]
   paths:
-  - {path: /api/v1/proxy/abs, id: proxy.abs.base}
-  - {path: /api/v1/proxy/immich, id: proxy.immich.base}
-  - {path: /api/v1/proxy/komga, id: proxy.komga.base}
-  - {path: /api/v1/proxy/plex, id: proxy.plex.base}
-  - {path: /api/v1/proxy/plex-live, id: proxy.plex-live.base}
-  - {path: /api/v1/proxy/plex-live-art, id: proxy.plex-live-art.base}
-  - {path: /api/v1/proxy/reddit, id: proxy.reddit.base}
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
 - defaults:
-    <<: &proxyGroup1
+    <<: &proxyGroup3
       surfaceId: http.proxy
       channel: http
       variant: ''
@@ -7798,18 +7816,148 @@ operationGroups:
   methods: ["ACL","BIND","CHECKOUT","COPY","DELETE","LINK","LOCK","M-SEARCH","MERGE","MKACTIVITY","MKCALENDAR","MKCOL","MOVE","NOTIFY","OPTIONS","PATCH","POST","PROPFIND","PROPPATCH","PURGE","PUT","QUERY","REBIND","REPORT","SEARCH","SOURCE","SUBSCRIBE","TRACE","UNBIND","UNLINK","UNLOCK","UNSUBSCRIBE"]
   paths:
   - {path: "/api/v1/proxy/abs", id: proxy.abs.base}
-  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
   - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
   - {path: "/api/v1/proxy/plex-live", id: proxy.plex-live.base}
   - {path: "/api/v1/proxy/plex-live-art", id: proxy.plex-live-art.base}
   - {path: "/api/v1/proxy/reddit", id: proxy.reddit.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
   methods: ["ACL","BIND","CHECKOUT","COPY","DELETE","LINK","LOCK","M-SEARCH","MERGE","MKACTIVITY","MKCALENDAR","MKCOL","MOVE","NOTIFY"]
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
+  methods: ["SUBSCRIBE","TRACE","UNBIND","UNLINK","UNLOCK","UNSUBSCRIBE"]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse ACL on the Komga proxy root","summary":"Under scoped playback access, ACL on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [ACL]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse BIND on the Komga proxy root","summary":"Under scoped playback access, BIND on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [BIND]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse CHECKOUT on the Komga proxy root","summary":"Under scoped playback access, CHECKOUT on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [CHECKOUT]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse COPY on the Komga proxy root","summary":"Under scoped playback access, COPY on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [COPY]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse DELETE on the Komga proxy root","summary":"Under scoped playback access, DELETE on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [DELETE]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse LINK on the Komga proxy root","summary":"Under scoped playback access, LINK on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [LINK]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse LOCK on the Komga proxy root","summary":"Under scoped playback access, LOCK on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [LOCK]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse M-SEARCH on the Komga proxy root","summary":"Under scoped playback access, M-SEARCH on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [M-SEARCH]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse MERGE on the Komga proxy root","summary":"Under scoped playback access, MERGE on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [MERGE]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse MKACTIVITY on the Komga proxy root","summary":"Under scoped playback access, MKACTIVITY on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [MKACTIVITY]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse MKCALENDAR on the Komga proxy root","summary":"Under scoped playback access, MKCALENDAR on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [MKCALENDAR]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse MKCOL on the Komga proxy root","summary":"Under scoped playback access, MKCOL on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [MKCOL]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse MOVE on the Komga proxy root","summary":"Under scoped playback access, MOVE on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [MOVE]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse NOTIFY on the Komga proxy root","summary":"Under scoped playback access, NOTIFY on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [NOTIFY]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse OPTIONS on the Immich proxy root","summary":"Under scoped playback access, OPTIONS on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured. A cross-origin preflight from a configured extra origin is answered 204 by the CORS layer before it reaches this route."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7818,7 +7966,16 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse OPTIONS on the Komga proxy root","summary":"Under scoped playback access, OPTIONS on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured. A cross-origin preflight from a configured extra origin is answered 204 by the CORS layer before it reaches this route."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [OPTIONS]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse PATCH on the Immich proxy root","summary":"Under scoped playback access, PATCH on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7827,7 +7984,16 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse PATCH on the Komga proxy root","summary":"Under scoped playback access, PATCH on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [PATCH]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse POST on the Immich proxy root","summary":"Under scoped playback access, POST on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7836,7 +8002,16 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse POST on the Komga proxy root","summary":"Under scoped playback access, POST on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [POST]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse PROPFIND on the Immich proxy root","summary":"Under scoped playback access, PROPFIND on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7845,7 +8020,16 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse PROPFIND on the Komga proxy root","summary":"Under scoped playback access, PROPFIND on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [PROPFIND]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse PROPPATCH on the Immich proxy root","summary":"Under scoped playback access, PROPPATCH on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7854,7 +8038,16 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse PROPPATCH on the Komga proxy root","summary":"Under scoped playback access, PROPPATCH on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [PROPPATCH]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse PURGE on the Immich proxy root","summary":"Under scoped playback access, PURGE on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7863,7 +8056,16 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse PURGE on the Komga proxy root","summary":"Under scoped playback access, PURGE on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [PURGE]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse PUT on the Immich proxy root","summary":"Under scoped playback access, PUT on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7872,7 +8074,16 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse PUT on the Komga proxy root","summary":"Under scoped playback access, PUT on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [PUT]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse QUERY on the Immich proxy root","summary":"Under scoped playback access, QUERY on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7881,7 +8092,16 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse QUERY on the Komga proxy root","summary":"Under scoped playback access, QUERY on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [QUERY]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse REBIND on the Immich proxy root","summary":"Under scoped playback access, REBIND on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7890,7 +8110,16 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse REBIND on the Komga proxy root","summary":"Under scoped playback access, REBIND on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [REBIND]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse REPORT on the Immich proxy root","summary":"Under scoped playback access, REPORT on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7899,7 +8128,16 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse REPORT on the Komga proxy root","summary":"Under scoped playback access, REPORT on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [REPORT]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse SEARCH on the Immich proxy root","summary":"Under scoped playback access, SEARCH on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7908,7 +8146,16 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse SEARCH on the Komga proxy root","summary":"Under scoped playback access, SEARCH on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [SEARCH]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse SOURCE on the Immich proxy root","summary":"Under scoped playback access, SOURCE on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7917,7 +8164,16 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
+    documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse SOURCE on the Komga proxy root","summary":"Under scoped playback access, SOURCE on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [SOURCE]
+  paths:
+  - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse SUBSCRIBE on the Immich proxy root","summary":"Under scoped playback access, SUBSCRIBE on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7926,7 +8182,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse TRACE on the Immich proxy root","summary":"Under scoped playback access, TRACE on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7935,7 +8191,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse UNBIND on the Immich proxy root","summary":"Under scoped playback access, UNBIND on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7944,7 +8200,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse UNLINK on the Immich proxy root","summary":"Under scoped playback access, UNLINK on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7953,7 +8209,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse UNLOCK on the Immich proxy root","summary":"Under scoped playback access, UNLOCK on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7962,7 +8218,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: *proxyGroup1
+    <<: *proxyGroup3
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse UNSUBSCRIBE on the Immich proxy root","summary":"Under scoped playback access, UNSUBSCRIBE on the Immich proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7971,7 +8227,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
 - defaults:
-    <<: &proxyGroup2
+    <<: &proxyGroup4
       surfaceId: http.proxy
       channel: http
       variant: ''
@@ -8007,7 +8263,7 @@ operationGroups:
   - {path: "/api/v1/proxy/plex-live-art/*splat", id: proxy.plex-live-art.nested}
   - {path: "/api/v1/proxy/reddit/*splat", id: proxy.reddit.nested}
 - defaults:
-    <<: *proxyGroup2
+    <<: *proxyGroup4
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Fetch an Immich API resource","summary":"Forward the path and query to the Immich API with the household API key, adding the api prefix when it is absent and following redirects on the server. An Immich error or connection failure can return 200 with a 1x1 transparent SVG, and an unconfigured Immich answers 503. Content limits can answer 404 for a picture. Requires the household media.play grant under scoped access, and the playback rules must allow the exact path and query. An admitted media station is checked under its own station grants."}
     publication: {"visibility":"withheld","reason":"Review which provider paths the household credential exposes through this mount, and the cache headers it returns, before release."}
     stability: "experimental"
@@ -8016,7 +8272,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: &proxyGroup3
+    <<: &proxyGroup5
       surfaceId: http.proxy
       channel: http
       variant: ''
@@ -8052,7 +8308,7 @@ operationGroups:
   - {path: "/api/v1/proxy/plex-live-art/*splat", id: proxy.plex-live-art.nested}
   - {path: "/api/v1/proxy/reddit/*splat", id: proxy.reddit.nested}
 - defaults:
-    <<: *proxyGroup3
+    <<: *proxyGroup5
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Check an Immich API resource","summary":"Ask Immich for the headers of an API path without a body. An upstream error can still report 200 with transparent-image headers and X-Proxy-Fallback, so the status alone does not show that the resource exists. Requires the household media.play grant under scoped access, and the playback rules must allow the exact path and query. An admitted media station is checked under its own station grants."}
     publication: {"visibility":"withheld","reason":"Review which provider paths the household credential exposes through this mount, and the cache headers it returns, before release."}
     stability: "experimental"
@@ -8061,7 +8317,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: &proxyGroup4
+    <<: &proxyGroup6
       surfaceId: http.proxy
       channel: http
       variant: ''
@@ -8086,12 +8342,7 @@ operationGroups:
   - {path: "/api/v1/proxy/plex-live-art/*splat", id: proxy.plex-live-art.nested}
   - {path: "/api/v1/proxy/reddit/*splat", id: proxy.reddit.nested}
 - defaults:
-    <<: *proxyGroup4
-  methods: ["PUT","QUERY","REBIND","REPORT","SEARCH","SOURCE","SUBSCRIBE","TRACE","UNBIND","UNLINK","UNLOCK","UNSUBSCRIBE"]
-  paths:
-  - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
-- defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse ACL on a path under the Immich proxy","summary":"Under scoped playback access, ACL on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8100,7 +8351,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse BIND on a path under the Immich proxy","summary":"Under scoped playback access, BIND on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8109,7 +8360,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse CHECKOUT on a path under the Immich proxy","summary":"Under scoped playback access, CHECKOUT on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8118,7 +8369,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse COPY on a path under the Immich proxy","summary":"Under scoped playback access, COPY on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8127,7 +8378,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse DELETE on a path under the Immich proxy","summary":"Under scoped playback access, DELETE on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8136,7 +8387,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse LINK on a path under the Immich proxy","summary":"Under scoped playback access, LINK on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8145,7 +8396,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse LOCK on a path under the Immich proxy","summary":"Under scoped playback access, LOCK on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8154,7 +8405,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse M-SEARCH on a path under the Immich proxy","summary":"Under scoped playback access, M-SEARCH on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8163,7 +8414,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse MERGE on a path under the Immich proxy","summary":"Under scoped playback access, MERGE on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8172,7 +8423,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse MKACTIVITY on a path under the Immich proxy","summary":"Under scoped playback access, MKACTIVITY on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8181,7 +8432,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse MKCALENDAR on a path under the Immich proxy","summary":"Under scoped playback access, MKCALENDAR on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8190,7 +8441,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse MKCOL on a path under the Immich proxy","summary":"Under scoped playback access, MKCOL on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8199,7 +8450,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse MOVE on a path under the Immich proxy","summary":"Under scoped playback access, MOVE on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8208,7 +8459,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse NOTIFY on a path under the Immich proxy","summary":"Under scoped playback access, NOTIFY on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8217,7 +8468,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse OPTIONS on a path under the Immich proxy","summary":"Under scoped playback access, OPTIONS on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured. A cross-origin preflight from a configured extra origin is answered 204 by the CORS layer before it reaches this route."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8226,7 +8477,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse PATCH on a path under the Immich proxy","summary":"Under scoped playback access, PATCH on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8235,7 +8486,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse POST on a path under the Immich proxy","summary":"Under scoped playback access, POST on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8244,7 +8495,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse PROPFIND on a path under the Immich proxy","summary":"Under scoped playback access, PROPFIND on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8253,7 +8504,7 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse PROPPATCH on a path under the Immich proxy","summary":"Under scoped playback access, PROPPATCH on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8262,12 +8513,120 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
-    <<: *proxyGroup4
+    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse PURGE on a path under the Immich proxy","summary":"Under scoped playback access, PURGE on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
     sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
   methods: [PURGE]
+  paths:
+  - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse PUT on a path under the Immich proxy","summary":"Under scoped playback access, PUT on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [PUT]
+  paths:
+  - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse QUERY on a path under the Immich proxy","summary":"Under scoped playback access, QUERY on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [QUERY]
+  paths:
+  - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse REBIND on a path under the Immich proxy","summary":"Under scoped playback access, REBIND on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [REBIND]
+  paths:
+  - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse REPORT on a path under the Immich proxy","summary":"Under scoped playback access, REPORT on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [REPORT]
+  paths:
+  - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse SEARCH on a path under the Immich proxy","summary":"Under scoped playback access, SEARCH on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [SEARCH]
+  paths:
+  - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse SOURCE on a path under the Immich proxy","summary":"Under scoped playback access, SOURCE on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [SOURCE]
+  paths:
+  - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse SUBSCRIBE on a path under the Immich proxy","summary":"Under scoped playback access, SUBSCRIBE on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [SUBSCRIBE]
+  paths:
+  - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse TRACE on a path under the Immich proxy","summary":"Under scoped playback access, TRACE on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [TRACE]
+  paths:
+  - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse UNBIND on a path under the Immich proxy","summary":"Under scoped playback access, UNBIND on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [UNBIND]
+  paths:
+  - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse UNLINK on a path under the Immich proxy","summary":"Under scoped playback access, UNLINK on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [UNLINK]
+  paths:
+  - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse UNLOCK on a path under the Immich proxy","summary":"Under scoped playback access, UNLOCK on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [UNLOCK]
+  paths:
+  - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse UNSUBSCRIBE on a path under the Immich proxy","summary":"Under scoped playback access, UNSUBSCRIBE on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [UNSUBSCRIBE]
   paths:
   - {path: "/api/v1/proxy/immich/*splat", id: proxy.immich.nested}
 - defaults:
