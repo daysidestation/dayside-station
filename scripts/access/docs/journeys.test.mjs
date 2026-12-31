@@ -45,6 +45,14 @@ test('a read-only projection omits write inputs, examples and conflicts', () => 
   expect(source.find(row => row.id === 'nfc.household~map').additionalActions).toEqual(['nfc.household.read']);
 });
 
+test('the read-only rendered payload carries no assigned content sample', async () => {
+  const operations = project(rows, ['nfc.household~read']);
+  const manifests = readContractManifests();
+  const graph = iamGraph(operations, permissionMatrix(manifests), await decisionParity(manifests));
+  const payload = compileDocs(operations, graph, guides.filter(guide => guide.id === 'guide.inspect-tags'));
+  expect(JSON.stringify(payload)).not.toContain('plex:111');
+}, 120000);
+
 test('refuses to load synthetic decisions outside tests', () => {
   vi.stubEnv('NODE_ENV', 'production');
   try {
