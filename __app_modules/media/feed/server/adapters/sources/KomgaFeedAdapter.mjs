@@ -11,6 +11,7 @@
  * @module adapters/feed/sources/KomgaFeedAdapter
  */
 
+import { safeSegment } from '#system/utils/safePathSegment.mjs';
 import { IFeedSourceAdapter, CONTENT_TYPES } from "../../application/ports/IFeedSourceAdapter.mjs";
 import { HttpClient } from '#system/services/HttpClient.mjs';
 import { pdfPageOf, trustedArticles } from '#shared/contracts/reading/issueContents.mjs';
@@ -192,6 +193,8 @@ export class KomgaFeedAdapter extends IFeedSourceAdapter {
     const bookId = colonIdx > 0 ? localId.slice(0, colonIdx) : localId;
     const vendorPage = colonIdx > 0 ? parseInt(localId.slice(colonIdx + 1), 10) || 1 : 1;
     const sections = [];
+    // The id is caller input and names a file below.
+    try { safeSegment(bookId, { dot: true }); } catch { return null; }
 
     // Read TOC for article boundaries
     const cachePath = `komga/toc/${bookId}.yml`;

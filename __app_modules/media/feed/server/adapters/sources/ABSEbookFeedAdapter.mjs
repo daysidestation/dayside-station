@@ -20,6 +20,7 @@ import path from 'path';
 import yaml from 'js-yaml';
 import { takeTurns } from '#system/utils/takeTurns.mjs';
 import { deleteFileStrict, fileExists, readTextFromPath, writeFile } from '#system/utils/FileIO.mjs';
+import { safeSegment } from '#system/utils/safePathSegment.mjs';
 import {
   partitionEbookCandidates,
   rankRotatingEbooks,
@@ -63,7 +64,7 @@ export class ABSEbookFeedAdapter extends IFeedSourceAdapter {
   }
 
   #cachePath(bookId) {
-    return path.join(this.#mediaDir, 'archives', 'abs', 'chapters', `${bookId}.yml`);
+    return path.join(this.#mediaDir, 'archives', 'abs', 'chapters', `${safeSegment(bookId, { dot: true })}.yml`);
   }
 
   #rotationPath() {

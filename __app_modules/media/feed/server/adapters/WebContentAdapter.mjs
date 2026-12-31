@@ -12,9 +12,9 @@
  * @module adapters/feed/WebContentAdapter
  */
 
-import { extract } from '@extractus/article-extractor';
+import { extractFromHtml } from '@extractus/article-extractor';
 import { HttpClient } from '#system/services/HttpClient.mjs';
-import { assertPublicHttpUrl, safeFetch } from "#system/http/publicUrl.mjs";
+import { safeFetch } from "#system/http/publicUrl.mjs";
 import { sanitizeFeedHtml } from "./htmlSanitizer.mjs";
 
 const ICON_TTL = 5 * 60 * 1000; // 5 minutes
@@ -55,6 +55,20 @@ export function extractOgImageFromHtml(html) {
   return null;
 }
 
+// Some publishers answer only a browser, others only a named client.
+const PAGE_USER_AGENTS = [
+  'Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/115.0',
+  USER_AGENT,
+];
+const MAX_PAGE_BYTES = 5 * 1024 * 1024;
+
+/** Page bytes as text, in the character set the server or the page names. */
+function decodePage(data, contentType) {
+  const named = /charset\s*=\s*["']?([\w-]+)/i.exec(contentType || '')?.[1]
+    || /<meta[^>]+charset\s*=\s*["']?([\w-]+)/i.exec(data.subarray(0, 4096).toString('latin1'))?.[1];
+  try { return new TextDecoder(named || 'utf-8').decode(data); } catch { return data.toString('utf8'); }
+}
+
 const PLACEHOLDER_SVG = Buffer.from(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 225" fill="none">' +
   '<rect width="400" height="225" fill="#1a1b1e"/>' +
@@ -63,6 +77,29 @@ const PLACEHOLDER_SVG = Buffer.from(
   '<circle cx="208" cy="94" r="3" fill="#5c636a"/>' +
   '</svg>'
 );
+
+// Bytes fetched from elsewhere are served from the station's own origin, so only
+// a picture type may leave: a page served there would run as the station.
+const IMAGE_TYPE = /^image\/(png|jpeg|jpg|pjpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon|ico|heic|heif|tiff|svg\+xml)$/;
+const MAGIC = [
+  ['image/png', [0x89, 0x50, 0x4e, 0x47]],
+  ['image/jpeg', [0xff, 0xd8, 0xff]],
+  ['image/gif', [0x47, 0x49, 0x46, 0x38]],
+  ['image/x-icon', [0x00, 0x00, 0x01, 0x00]],
+];
+
+/**
+ * The picture type to serve a remote body as, or null when it is not a picture.
+ * A server that sends no type, or a generic one, is judged by the first bytes.
+ */
+function imageTypeOf(header, data) {
+  const declared = String(header || '').split(';')[0].trim().toLowerCase();
+  if (IMAGE_TYPE.test(declared)) return declared;
+  if (declared && declared !== 'application/octet-stream' && declared !== 'binary/octet-stream') return null;
+  const found = MAGIC.find(([, bytes]) => bytes.every((byte, i) => data[i] === byte));
+  if (found) return found[0];
+  return data.subarray(0, 4).toString() === 'RIFF' && data.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : null;
+}
 
 export class WebContentAdapter {
   #iconCache = new Map();
@@ -108,7 +145,8 @@ export class WebContentAdapter {
       if (!iconRes.ok) return null;
 
       const buffer = iconRes.data;
-      const contentType = iconRes.headers['content-type'] || 'image/png';
+      const contentType = imageTypeOf(iconRes.headers['content-type'], buffer);
+      if (!contentType) return null;
 
       this.#iconCache.set(url, { data: buffer, contentType, time: Date.now() });
       this.#evictStaleIcons();
@@ -242,8 +280,12 @@ export class WebContentAdapter {
         return { data: PLACEHOLDER_SVG, contentType: 'image/svg+xml' };
       }
 
-      const contentType = res.headers['content-type'] || 'image/png';
       const buffer = res.data;
+      const contentType = imageTypeOf(res.headers['content-type'], buffer);
+      if (!contentType) {
+        this.#logger.debug?.('webcontent.image.not-an-image', { url, contentType: res.headers['content-type'] || null });
+        return { data: PLACEHOLDER_SVG, contentType: 'image/svg+xml' };
+      }
       this.#logger.debug?.('webcontent.image.proxied', {
         url,
         contentType,
@@ -301,17 +343,30 @@ export class WebContentAdapter {
   async extractReadableContent(url) {
     const start = Date.now();
 
-    // SSRF guard: reject non-public targets up front. Throws out of the
-    // function; the router catches and returns 502.
-    await assertPublicHttpUrl(url);
+    // One guarded fetch feeds both parsers: every redirect hop is checked, and
+    // the extractor is never given an address to fetch by itself.
+    let pageRes;
+    for (const userAgent of PAGE_USER_AGENTS) {
+      pageRes = await safeFetch(url, {
+        timeoutMs: READABLE_TIMEOUT,
+        maxBytes: MAX_PAGE_BYTES,
+        headers: { 'User-Agent': userAgent, 'Accept': 'text/html' },
+      });
+      if (pageRes.ok) break;
+    }
+
+    if (!pageRes.ok) {
+      this.#logger.warn?.('webcontent.readable.upstream-error', { url, status: pageRes.status, durationMs: Date.now() - start });
+      const err = new Error(`Upstream returned ${pageRes.status}`);
+      err.upstreamStatus = pageRes.status;
+      throw err;
+    }
+
+    const html = decodePage(pageRes.data, pageRes.headers['content-type']);
 
     // Try article-extractor library first (better quality extraction).
-    // The extractor does its own fetch, so bound it with an explicit timeout.
     try {
-      const article = await Promise.race([
-        extract(url),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('extract timeout')), READABLE_TIMEOUT)),
-      ]);
+      const article = await extractFromHtml(html, pageRes.url);
       if (article?.content) {
         const cleaned = this.#cleanExtractedHtml(article.content, article.title);
         const textOnly = cleaned.replace(/<[^>]*>/g, '').trim();
@@ -333,22 +388,7 @@ export class WebContentAdapter {
       });
     }
 
-    // Fallback: manual fetch + regex parser
-    const pageRes = await safeFetch(url, {
-      responseType: 'text',
-      timeoutMs: READABLE_TIMEOUT,
-      maxBytes: 3 * 1024 * 1024,
-      headers: { 'User-Agent': USER_AGENT, 'Accept': 'text/html' },
-    });
-
-    if (!pageRes.ok) {
-      this.#logger.warn?.('webcontent.readable.upstream-error', { url, status: pageRes.status, durationMs: Date.now() - start });
-      const err = new Error(`Upstream returned ${pageRes.status}`);
-      err.upstreamStatus = pageRes.status;
-      throw err;
-    }
-
-    const html = pageRes.data;
+    // Fallback: regex parser over the same page
     const result = this.#parseHtml(html);
     this.#logger.debug?.('webcontent.readable.extracted', {
       url, wordCount: result.wordCount, hasOgImage: !!result.ogImage,
