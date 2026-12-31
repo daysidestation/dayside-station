@@ -59,4 +59,9 @@ export function infoUrl(contentId) {
   return /^[^:]+:/.test(contentId ?? '') ? `api/v1/info/${contentIdPath(contentId)}` : null;
 }
 
+/** The ones beside an item in the list it is in; null for an id with no source. */
+export function siblingsUrl(contentId) {
+  return /^[^:]+:/.test(contentId ?? '') ? `api/v1/siblings/${contentIdPath(contentId)}` : null;
+}
+
 export default contentIdToBrowsePath;

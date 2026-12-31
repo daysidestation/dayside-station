@@ -26,6 +26,8 @@
   > .ds-touch { width: 100%; min-height: 48px; font-size: 1rem; }
 }
 .item-menu__lead-label { display: inline-flex; align-items: center; gap: var(--mantine-spacing-xs); }
+// What is known of the device an entry names, when it does not report.
+.item-menu__note { display: block; opacity: 0.82; font-size: 0.8125rem; font-weight: 400; }
 .item-menu__divider { height: 1px; margin-block: 6px; background: var(--media-line); }
 .item-menu__label { display: block; padding-block: 6px 0; color: var(--media-muted); opacity: 0.82; font-size: 0.8125rem; }
 // Behind More: a group is its label over its entries, each a row like the

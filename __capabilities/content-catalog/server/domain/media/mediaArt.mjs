@@ -1,11 +1,13 @@
 /**
  * Shape hints: `art: {url, shape}` on every item and container, so a client sizes
- * the picture's box on the first frame (spec section 4).
+ * the picture's box on the first frame (spec section 4). Where the source draws the
+ * picture larger than `url`, an item's own page also gets `sizes` ({width, url}, from
+ * `metadata.artSizes`) and takes the one its screen needs; lists keep the small one.
  *
  * The shape comes from what the source's own record says of its picture (its size,
  * `metadata.width`/`height`, or a `thumbRatio` of height/width; else the shape it
  * states, `metadata.artShape`), else from what the item is (`SHAPES`). No picture is
- * opened to find out: one that does not fit its shape exactly is shown whole in it.
+ * opened to find out: how one of another shape is drawn in that box is the client's to say.
  *
  * @module content-catalog/domain/media/mediaArt
  */
@@ -75,7 +77,7 @@ const pictureOf = (item) => {
  * The art hint of an item: its shape is always one of ART_SHAPES.
  * @param {Object|null} item
  * @param {string} [kind] - its media kind; absent: what the item itself says
- * @returns {{url: string|null, shape: string}}
+ * @returns {{url: string|null, shape: string, sizes?: Array<{width: number, url: string}>}}
  */
 export function artOf(item, kind = resolveKind(item)) {
   const meta = item?.metadata ?? {};
@@ -83,7 +85,8 @@ export function artOf(item, kind = resolveKind(item)) {
   const bySize = shapeFromSize(meta.width, meta.height)
     ?? (ratio > 0 ? shapeFromSize(1, ratio) : null);
   const stated = SHAPE_SET.has(meta.artShape) ? meta.artShape : null;
-  return { url: pictureOf(item), shape: bySize ?? stated ?? shapeByTable(item, kind) };
+  const sizes = Array.isArray(meta.artSizes) && meta.artSizes.length > 0 ? { sizes: meta.artSizes } : {};
+  return { url: pictureOf(item), shape: bySize ?? stated ?? shapeByTable(item, kind), ...sizes };
 }
 
 /** A list row with its `art`. A shape it already has is kept while it is about the same picture. */

@@ -1,6 +1,6 @@
 // shared/ArtMosaic.jsx
 // A list's cover, made of what is in it: four covers in one frame. With fewer than four it is the
-// first, whole. Each of the four is whole too, and they stand against each other, so four posters make a poster.
+// first alone. Each of the four fills its quarter, which has the frame's own shape.
 // One that does not load gives its place to the next; with none left, the sign for the list's kind stays.
 import React, { useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';

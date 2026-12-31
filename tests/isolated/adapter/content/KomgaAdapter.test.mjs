@@ -32,6 +32,23 @@ describe('KomgaAdapter', () => {
     expect(describeMedia(series)).toMatchObject({ terms: { collection: 'series', units: 'issues' }, art: { shape: 'tall' } });
   });
 
+  test('a page of an issue names its series, its pages and a cover in sizes a sharp screen can use; a list row keeps the small one', async () => {
+    const adapter = new KomgaAdapter({ host: 'http://localhost:25600', apiKey: 'test-key' }, { httpClient: mockHttpClient });
+    const book = { id: 'book-1', name: 'August 2010', seriesId: 'series-1', seriesTitle: 'Sample Monthly', media: { pagesCount: 128, mediaProfile: 'PDF' }, metadata: { number: '17' } };
+    mockHttpClient.get.mockResolvedValue({ data: book });
+    const item = await adapter.getItem('komga:book-1');
+    const { art, relations } = describeMedia(item);
+    expect(art).toEqual({ url: '/api/v1/proxy/komga/api/v1/books/book-1/thumbnail', shape: 'tall', sizes: [
+      { width: 800, url: '/api/v1/proxy/komga/page/book-1/1?w=800' }, { width: 1200, url: '/api/v1/proxy/komga/page/book-1/1?w=1200' },
+    ] });
+    expect(relations.tree).toEqual([{ role: 'parent', kind: 'series', id: 'komga:series:series-1', title: 'Sample Monthly' }]);
+    expect(item.metadata.pageCount).toBe(128);
+
+    mockHttpClient.get.mockResolvedValue({ data: { content: [book] } });
+    const [listed] = await adapter.getList('komga:series:series-1');
+    expect(describeMedia(listed).art).not.toHaveProperty('sizes');
+  });
+
   describe('constructor', () => {
     test('has correct source and prefixes', () => {
       const adapter = new KomgaAdapter(

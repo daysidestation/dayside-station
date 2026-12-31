@@ -181,6 +181,12 @@ describe('one single item', () => {
     expect((await adapter.resolveSiblings('komga:b-june')).parent).toEqual({ id: 'komga:series:s-monthly', title: 'Middle Monthly' });
   });
 
+  test('a series that could not be read is not a series without other issues', async () => {
+    const offline = Object.assign(new Error('offline'), { code: 'ECONNREFUSED' });
+    const adapter = new KomgaAdapter({ host: 'https://example.org', apiKey: 'test' }, { httpClient: { get: vi.fn().mockRejectedValue(offline), post: vi.fn().mockRejectedValue(offline) } });
+    await expect(adapter.resolveSiblings('komga:b-june')).rejects.toThrow('offline');
+  });
+
   test('its summary and tags are where a Plex item has them; none leaves the fields out', async () => {
     const adapter = build();
     const [listed, , bare] = await adapter.getList('komga:lib:lib');

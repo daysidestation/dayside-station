@@ -71,17 +71,18 @@ it('opens the share view for the page when the button is pressed, even with noth
 })
 
 it('shares the words selected in the page with the page as their source, when the button is pressed', async () => {
-  const context = recorder()
-  let words = ['', 'Bees  dance']
+  const context = { opened: [], open: async (path, options) => { context.opened.push([path, options]) } }
+  // One answer for each frame of the page. The part of the page goes along, as an address cannot hold it.
+  let words = [null, { text: 'Bees  dance', html: '<p>Bees  <b>dance</b></p>' }]
   context.browser = { scripting: { executeScript: vi.fn(async () => words.map(result => ({ result }))) }, storage: { local: { get: async () => ({}) } } }
   await share.button({ id: 5, title: 'Bees', url: 'https://example.org/bees' }, context)
   expect(context.browser.scripting.executeScript.mock.calls[0][0].target).toEqual({ tabId: 5, allFrames: true })
-  words = ['x'.repeat(16385)]
+  words = [{ text: 'x'.repeat(16385), html: '' }]
   await share.button({ id: 5, title: 'Bees', url: 'https://example.org/bees' }, context)
   context.browser.scripting.executeScript.mockRejectedValue(new Error('Cannot access a chrome:// URL'))
   await share.button({ id: 5, title: 'Bees', url: 'https://example.org/bees' }, context)
-  const page = '/share#url=https%3A%2F%2Fexample.org%2Fbees&title=Bees'
-  expect(context.opened).toEqual(['/share#text=Bees++dance&source=https%3A%2F%2Fexample.org%2Fbees', page, page])
+  const page = ['/share#url=https%3A%2F%2Fexample.org%2Fbees&title=Bees', { panel: true }]
+  expect(context.opened).toEqual([['/share#text=Bees++dance&source=https%3A%2F%2Fexample.org%2Fbees', { panel: true, carry: { html: '<p>Bees  <b>dance</b></p>' } }], page, page])
 })
 
 it('hands over the page in a tab as HTML, or nothing where it may not read it', async () => {

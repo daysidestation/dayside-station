@@ -37,11 +37,10 @@ const OF_TYPE = Object.freeze({
 });
 // A source that holds one kind of thing, for a row that came without its type.
 const OF_SOURCE = Object.freeze({
-  komga: 'reading', retroarch: 'game', scripture: 'scripture', talk: 'talks', hymn: 'hymns', primary: 'songs',
+  retroarch: 'game', scripture: 'scripture', talk: 'talks', hymn: 'hymns', primary: 'songs',
   poem: 'poems', poetry: 'poems', podcast: 'podcast', audiobook: 'book', youtube: 'clip',
 });
 const OF_MEDIA = Object.freeze({ video: 'clip', audio: 'music' });
-const READ_TYPES = new Set(['issue', 'ebook', 'document', 'magazine', 'comic']);
 const PHOTO_SOURCES = new Set(['immich', 'familyphotos']);
 const ALIASES = Object.freeze({ books: 'book', movie: 'film', games: 'game' });
 const known = (kind) => {
@@ -57,7 +56,7 @@ export function verbKindOf(item) {
   const type = typeOf(item);
   if (OF_TYPE[type] === 'game') return 'game';
   const source = String(item.source ?? String(item.id ?? item.contentId ?? '').split(':')[0]).toLowerCase();
-  if (readingOf(item) || READ_TYPES.has(type) || OF_SOURCE[source] === 'reading') return 'reading';
+  if (readingOf(item)) return 'reading';
   if (type === 'podcast' || type === 'radio') return type;
   if (isShowItem(item) || (PHOTO_SOURCES.has(source) && isContainer(item))) return 'photos';
   return known(wordsOf(item)?.kind) ?? known(item.libraryKind) ?? known(item.metadata?.mediaKind) ?? known(item.metadata?.libraryKind)

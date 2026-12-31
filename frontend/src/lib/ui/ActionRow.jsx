@@ -22,10 +22,17 @@ function entries(items) {
 
 /**
  * The main action: one filled button that does what it says. `others` are the other ways to do the same thing, under an
- * arrow joined to it, named by `othersLabel`. With `href` the button is a link to a new tab.
+ * arrow joined to it, named by `othersLabel`. With `href` the button is a link to a new tab. `roomFor`: other words the
+ * label may change to while the page is open; the button is wide enough for them from the start.
  */
-export const MainAction = forwardRef(function MainAction({ label, icon, href, onClick, others = [], othersLabel, ...rest }, ref) {
-  const face = <>{icon && <UiIcon name={icon} size={18} />}<span className="ds-main-action__label">{label}</span></>;
+export const MainAction = forwardRef(function MainAction({ label, icon, href, onClick, others = [], othersLabel, roomFor = null, ...rest }, ref) {
+  const sign = icon && <UiIcon name={icon} size={18} />;
+  const face = (
+    <span className="ds-main-action__faces">
+      <span className="ds-main-action__face">{sign}<span className="ds-main-action__label">{label}</span></span>
+      {roomFor && <span className="ds-main-action__face ds-main-action__room" aria-hidden="true">{sign}<span>{roomFor}</span></span>}
+    </span>
+  );
   const ways = others.filter(Boolean);
   return (
     <div className="ds-main-action" data-split={ways.length > 0 || undefined}>

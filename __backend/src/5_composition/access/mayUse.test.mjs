@@ -18,6 +18,13 @@ describe('mayUse', () => {
     expect(runtime.accessService.authorize).toHaveBeenCalledWith({ ...member.authIdentity, surface: 'browser' }, 'media.write', { type: 'router', id: 'media', householdId: 'home' });
   });
 
+  it('without an owner, asks for the caller\'s own data', async () => {
+    const runtime = runtimeOf('allow');
+    const req = { householdId: 'home', authIdentity: { ...member.authIdentity, membership: { personId: 'adult-a' } } };
+    expect(await mayUse({ runtime, enforced: true }, { action: 'media.own.write' })(req)).toBe(true);
+    expect(runtime.accessService.authorize.mock.calls[0][2]).toEqual({ type: 'person', id: 'adult-a', ownerId: 'adult-a', householdId: 'home' });
+  });
+
   it.each([
     ['nobody signed in', 'allow', { householdId: 'home' }], ['another household', 'allow', { ...member, householdId: 'other' }],
     ['a refusal', 'deny', member], ['no answer', new Error('down'), member],

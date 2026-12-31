@@ -104,19 +104,21 @@ for (const width of [360, 1440]) {
       await expect(page.getByTestId('peek-loading')).toBeVisible();
       await probe.settle();
       await probe.shoot('1-shape');
-      const marks = ['.peek-title', '.np-art', '.peek-item-title', '.np-seek-track', '.np-icon-btn--primary', '.queue-title', '.queue-item:nth-child(4)', ...(width > 767 ? ['.played-earlier-title'] : [])];
+      const marks = ['.peek-title', '.np-art', '.peek-item-title', '.np-seek-track', '.np-icon-btn--primary', '.queue-title', '.queue-item:nth-child(4)'];
       const held = await probe.places(marks);
+      // Whether what played earlier stands beside the player or under it is known with the answer, not before.
+      await expect(page.locator('.played-earlier-title')).toHaveCount(0);
       await probe.connected();
       const items = songs.slice(0, 5).map((song, i) => ({ queueItemId: `q${i}`, contentId: song.id, title: song.title, format: 'audio', duration: 200, thumbnail: cover }));
       probe.report('den', { sessionId: 'den', state: 'playing', position: 12, currentItem: { ...items[0], artist: 'Sample artist' }, queue: { items, currentIndex: 0, upNextCount: 0 }, config: { shuffle: false, repeat: 'off', volume: 50, playbackRate: 1 }, controls: { sleepTimer: null, countdown: null, endOfQueue: 'stop' } });
       await expect(page.getByTestId('peek-item-title')).toHaveText('Sample song 1');
       await probe.shoot('2-playing');
-      const now = await probe.places(marks);
+      const now = await probe.places([...marks, ...(width > 767 ? ['.played-earlier-title'] : [])]);
       probe.expectStill(held, now);
       earlier.resolve({ items: songs.map((song, i) => ({ ...song, contentId: song.id, startedAt: new Date(Date.now() - (i + 1) * 60_000).toISOString() })) });
       await probe.settle();
       await probe.shoot('3-loaded');
-      probe.expectStill(now, await probe.places(marks));
+      probe.expectStill(now, await probe.places(Object.keys(now)));
       await probe.expectNoShift();
     });
 

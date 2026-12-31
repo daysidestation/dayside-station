@@ -311,8 +311,8 @@ this order (`domain/media/mediaArt.mjs`):
 | `square` | music, artist, album, track, song, playlist, program, query, game, console, talks, poems, scripture, hymns, songs, author, person, unknown |
 
 An item the table does not name is `landscape` when it plays a video, else `square`.
-`vertical` (a clip held upright) comes only from a size or a stated shape. A picture that
-does not fit its shape exactly is shown whole in it, never cropped.
+`vertical` (a clip held upright) comes only from a size or a stated shape. The Library
+cuts a picture of another shape to fill its frame; the phone app has its own rules (`__docs/reference/android/phone.md`).
 
 Lists that say it on every row (`withArt`): `media/suggestions`, `media/picks`, `media/queue`,
 `media/occasions` (an occasion has no picture: its `url` is `null`),

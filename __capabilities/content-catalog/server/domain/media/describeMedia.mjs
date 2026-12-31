@@ -10,7 +10,7 @@
  * - place: `itemIndex` (or `number`), `itemCount`, `parentIndex`, `discCount`,
  *   `series.episode` ({number, of}), `year`, `capturedAt` / `originallyAvailableAt`
  * - relations: `relations` ({tree, credits})
- * - art: `width` / `height`, `thumbRatio`, `artShape`
+ * - art: `width` / `height`, `thumbRatio`, `artShape`, `artSizes`
  *
  * @module content-catalog/domain/media/describeMedia
  */

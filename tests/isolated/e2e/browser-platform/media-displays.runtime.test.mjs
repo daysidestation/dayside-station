@@ -1,4 +1,4 @@
-// On display: shelves of whole covers in full rows, on tabs that stay in place, at a
+// On display: shelves of covers of one size in full rows, on tabs that stay in place, at a
 // phone's, a tablet's and a computer's width.
 import { expect, test } from '@playwright/test';
 import { serveHousehold } from './library-capture/worstCaseHousehold.fixture.mjs';
@@ -23,22 +23,22 @@ const rows = (page) => page.locator('.cover-row').evaluateAll((all) => all.map((
   const { left, right } = row.getBoundingClientRect();
   return {
     count: boxes.length, short: right - boxes.at(-1).right, starts: boxes[0].left - left,
-    heights: [...new Set(boxes.map(({ height }) => Math.round(height)))],
+    boxes: [...new Set(boxes.map(({ width, height, top }) => [width, height, top].map(Math.round).join()))],
     fits: [...new Set([...row.querySelectorAll('img')].map((img) => getComputedStyle(img).objectFit))],
   };
 }));
 
 for (const size of SIZES) {
-  test(`covers are whole, of one height, and fill their rows at ${size[0]}px`, async ({ page, baseURL }) => {
+  test(`the covers of a row have one box, which their pictures fill, and the row is full at ${size[0]}px`, async ({ page, baseURL }) => {
     await open(page, baseURL, size);
     await expect(shelves(page)).toHaveCount(5);
     await expect(page.locator('.cover__frame[data-picture="loaded"]').first()).toBeVisible();
     for (const row of await rows(page)) {
-      expect(row.heights).toHaveLength(1);
+      expect(row.boxes).toHaveLength(1);
       expect(row.starts).toBeCloseTo(0, 0);
       expect(row.short).toBeGreaterThanOrEqual(0);
       expect(row.short).toBeLessThan(2);
-      expect(row.fits.filter((fit) => fit !== 'contain')).toEqual([]);
+      expect(row.fits.filter((fit) => fit !== 'cover')).toEqual([]);
     }
     expect(await canvas(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   });
@@ -138,7 +138,7 @@ test('a cover opens the title and plays nothing', async ({ page, baseURL }) => {
   const asked = [];
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
   await open(page, baseURL, SIZES[0]);
-  await page.getByTestId('display-shelf-winter').getByRole('listitem').first().getByRole('button').click();
+  await page.getByTestId('display-shelf-winter').getByRole('button', { name: 'Sample 1 1', exact: true }).click();
   await expect(page).toHaveURL(/\/library\/item\//);
   expect(asked.filter((path) => /^\/api\/.*\/(play|queue|load)\b/.test(path))).toEqual([]);
 });

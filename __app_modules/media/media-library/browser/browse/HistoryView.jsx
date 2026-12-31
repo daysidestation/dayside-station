@@ -40,6 +40,7 @@ import { useFavourites, useScreenNamer, householdResourceLogger } from "../house
 import { againLabels, verbsOf } from "../shared/itemVerbs.js";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { ItemMenu } from "../household/ItemMenu.jsx";
+import { titleProps } from "../household/titleAt.js";
 import { thisPage } from "../fleet/thisPage.js";
 import {
   clockLabel, countLabel, describedRow, describedSitting, groupByDay, groupByPart, isMinorSitting, isPlayableSitting, itemFrom, itemTitle,
@@ -187,7 +188,7 @@ function SittingItem({ row: stored, position, sitting, testId, favourites, run, 
     );
   }
   return (
-    <li ref={ref} className="history-item" data-testid={itemTestId} data-content-id={row.contentId}
+    <li {...titleProps(item, { ref: (element) => { ref.current = element; } })} className="history-item" data-testid={itemTestId} data-content-id={row.contentId}
       data-track={track != null ? 'true' : undefined}>
       <PlainButton className="history-item-main" aria-label={`Open ${title}`}
         data-testid={`${itemTestId}-open`}
@@ -317,6 +318,8 @@ function SittingRow({ sitting: stored, position, open, wide, narrow, onToggle, n
   // An app's or a routine's sitting of one item has nothing to play again, so opened in place it
   // would hold a single link. Its row is that link: a press opens the item.
   const rows = sitting.items.filter((row) => row?.contentId);
+  // The title its menu is for: what it is named by, though the picture may be a later one's.
+  const named = rows[0] ? itemOf(rows[0])?.item : null;
   const direct = !wide && rows.length === 1 && !isPlayableSitting(sitting) ? itemOf(rows[0]) : null;
   const press = direct
     ? () => {
@@ -327,7 +330,7 @@ function SittingRow({ sitting: stored, position, open, wide, narrow, onToggle, n
   return (
     <li ref={ref} className="history-sitting" data-testid={testId} data-kind={sitting.kind ?? 'unknown'}
       data-size={isMinorSitting(sitting) ? 'minor' : 'major'} data-open={open ? 'true' : 'false'}>
-      <PlainButton className="history-sitting-main" aria-expanded={direct ? undefined : open} aria-controls={open && !direct ? bodyId : undefined}
+      <PlainButton className="history-sitting-main" {...titleProps(named)} aria-expanded={direct ? undefined : open} aria-controls={open && !direct ? bodyId : undefined}
         aria-label={direct ? `Open ${direct.title}` : undefined}
         data-testid={`${testId}-toggle`} onClick={press}>
         <span className="history-time" data-testid={`${testId}-time`}>

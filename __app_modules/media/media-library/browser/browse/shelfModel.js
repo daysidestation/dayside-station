@@ -169,7 +169,7 @@ export function summaryOf(response) {
   if (!response || typeof response !== 'object') return null;
   // An answer with no list is an empty shelf.
   if (!Array.isArray(response.items)) return { total: 0, samples: [], items: [], folders: false };
-  const total = Number.isFinite(response.total) ? response.total : response.items.length;
+  const total = [response.total, response.pagination?.total, response.items.length].find(Number.isFinite);
   const samples = response.items.map((item) => sampleName(item?.title ?? item?.label)).filter(Boolean);
   return { total, samples, items: response.items, folders: response.items.length > 0 && response.items.every((item) => item?.itemType === 'container') };
 }

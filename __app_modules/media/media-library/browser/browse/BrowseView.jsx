@@ -88,7 +88,7 @@ import { TopMoreList } from '@/lib/ui/TopMore.jsx';
 import { FEATURED_SOURCE, OTHER_SOURCES_PATH, countLabel, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isPagesOnly, isShelfRow, orderSources, recentPathOf, sampleLine, sourceOf, wholeShelf } from "./shelfModel.js";
 import { readingOf } from "../lib/reading.js";
 import { itemLabels, sendVerbOf } from "../shared/itemVerbs.js";
-import { rowHoldProps } from "./rowHold.js";
+import { titleProps } from '../household/titleAt.js';
 import { knownShelf, openedShelf, useShelfRows, useShelfSummaries, useShelvesReader } from "./shelfSummaries.js";
 import { browseListUrl, sectionOfPath } from "./browsePath.js";
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
@@ -620,14 +620,6 @@ function BrowsePage({
     () => (recentPath && !handful && !numbered ? (recent.items ?? []).filter((row) => row.id ?? row.itemId).slice(0, covers ? RECENT_COVERS : RECENT_ROWS) : []),
     [recentPath, recent.items, handful, numbered, covers],
   );
-  // Touch: pressing and holding a row opens its menu (rowHold.js).
-  const holdState = useRef({ timer: 0, fired: false });
-  const holdProps = rowHoldProps(holdState.current, (rowElement) => {
-    const trigger = rowElement.querySelector('[data-testid^="result-more-"]');
-    if (!trigger) return;
-    log.info('browse.row-hold-menu', { contentId: rowElement.dataset.lookId ?? null });
-    trigger.click();
-  });
   // A listing of items (not an index of shelves) on a wide screen with a
   // pointer has a second column: a look at one row (BrowseLook.jsx). It is the
   // row the pointer or the keyboard is on, else the first row in view.
@@ -753,7 +745,7 @@ function BrowsePage({
                 className={`browse-row result-row${shelf ? ' browse-row--shelf' : ''}${library ? ' browse-row--library' : ''}${shelf && !library ? ' browse-row--source' : ''}${lead ? ' browse-row--lead' : ''}${shelf ? '' : ' browse-row--item'}${number ? ' browse-row--numbered' : ''}${watched ? ' browse-row--watched' : ''}${lookedId === String(id) ? ' browse-row--looked' : ''}`}
                 data-look-id={shelf ? undefined : String(id)}
                 data-row-at={index}
-                {...(shelf ? {} : holdProps)}
+                {...(shelf ? {} : titleProps({ ...row, id }))}
                 onPointerEnter={() => { if (rowIsContainer && !isSourceRow) prefetchBrowse(id, { modifiers }); if (!shelf) lookAt(id); }}
                 onFocus={() => { if (rowIsContainer && !isSourceRow) prefetchBrowse(id, { modifiers }); if (!shelf) lookAt(id); }}>
                 <ResultRow

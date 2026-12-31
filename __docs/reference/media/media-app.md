@@ -1387,8 +1387,8 @@ that one play (`search/PlayChoice.jsx`, `usePressChoose`, built from the
 tile disc's gesture); a pick plays it there and the remembered destination
 stays. Not offered while the item is already on a screen (the ▶ is then that
 screen's pause) or while its start is in flight. When ▶ would ask, a plain
-click opens the list too. A right-click anywhere else on a row or a tile opens its ⋯ menu (`browse/rowHold.js`);
-with Shift the browser shows its own. Where it goes (`habits/playDestination.js`):
+click opens the list too. A right-click anywhere else on a title opens its own menu at the pointer
+("Every title has its menu where it is drawn", below); with Shift the browser shows its own. Where it goes (`habits/playDestination.js`):
 
 1. the aim, when a screen is aimed; while it is not among the devices read, or
    when it cannot take the thing, it asks (Add and Play Next too), and the list
@@ -1559,7 +1559,7 @@ a look reach outside this device):
 7. **One menu table.** Every item menu — a search or Catalog row's ⋯, the ⋯ on a
    tile, Played earlier or a Now-on card, the info view's **More ⋯**, and Move
    to… — takes its entries and words from `actions/itemMenuTable.js`, keyed by
-   item kind (leaf, collection, still) × surface (row, tile, detail). The words
+   item kind (leaf, collection, still) × surface (row, tile, title, detail). The words
    are **Play Now, Play here, Shuffle, Play Next, Play First, Add to Queue, Play
    on… / Show on…, Add on…, Open in a new window, Show briefly on…, Open detail, Quality…, More**, the
    household verbs, and Move to…'s **This browser** / **This phone**. A row or tile ⋯ shows four
@@ -1592,6 +1592,31 @@ a look reach outside this device):
    entries, their test ids (`<id>-verb-<kind>`, `<id>-edition-<n>`; the groups
    are `<id>-group-<key>`) and what each does are the same in both forms, and
    the same as before the groups.
+8. **Every title has its menu where it is drawn** (`household/TitleMenu.jsx`,
+   surface `title`): a right-click, a press and hold on touch (half a second
+   without moving), or the menu key or Shift+F10 on the focused title. It is
+   the ⋯ menu, opened at the pointer; under 768px it is the sheet.
+   - First comes the title's own verb at the chosen destination, by name:
+     **Play on Den TV**, **Read on Den TV**, **Show on Den TV**. One press
+     does it and the page stays. Then **Play here** and **Play on…**, then
+     Play Next, Add to Queue and **More**, which also holds **Open in a new
+     window**. With nowhere chosen, **Play on…**
+     stands first. A game has what its page has: the one way to a screen, and
+     a window of its own.
+   - A destination that does not report has **Not reporting** beside the
+     first entry.
+   - One listener serves the whole Library. A cover drawn by `ArtFrame` has
+     the menu by itself; a row that is pressable beyond its picture spreads
+     `titleProps(item)` (`household/titleAt.js`). An element that holds
+     several titles answers only on one of them.
+     A cover alone on its page answers for itself, so the text around it keeps
+     the browser's menu.
+     `media-title-menu.runtime.test.mjs` walks the pages and names each cover
+     or row without it.
+   - A click still opens the page, and the release after a hold is not a
+     click. A ▶ keeps its own destination list. With Shift held, and in a
+     text field, the browser's own menu opens. Escape gives the focus back to
+     the title.
 
 **The info view's actions (owner ruling 2026-11-26).** Under the art, facts
 and description, and under the **On <screen> · Playing** status line with
@@ -1704,6 +1729,7 @@ on More opens it and moves focus to the first new row. One shared component
 | Queue panel | the current item and the next 5 | earlier and later items; opened, the whole queue in play order |
 | Subtitles / Audio | Off, the current track and 3 in the languages chosen last | the other tracks |
 | Item ⋯ menu (search and Catalog rows, tiles, Played earlier, Now-on cards) | Play Now (or Continue <part>), Play on… / Show on…, Play Next, Add to Queue — always these | every other verb, with its dividers (`splitItemMenu`) |
+| A title's menu at the pointer (right-click, hold, menu key) | Play on <screen>, Play here, Play on…, Play Next, Add to Queue | the same rest |
 | Played earlier | the 10 most recent | **Show more**, 20 at a time |
 | Routine runs | the 10 most recent | older runs |
 | Devices page | every device | nothing; Stopped partway shows three cards at most, together with what plays |
@@ -1899,10 +1925,9 @@ remain generic filesystem media.
     touch a list does not draw them until one of them holds focus (a television's remote control
     moves focus and points at nothing): a mark on every row of a page read as a column
     of buttons. A tap opens the item, whose page has Play and every verb, and
-    **pressing and holding a row opens its menu** (`browse/rowHold.js`: half a
-    second without moving; Android's long-press context menu does the same;
-    the release is not a tap). The ⋮ stays in the page at the row's end for
-    a screen reader and to anchor the menu. An item that is on a screen keeps
+    **pressing and holding a row opens its menu** (`household/TitleMenu.jsx`,
+    as on every title). The ⋮ stays in the page at the row's end for a
+    screen reader. An item that is on a screen keeps
     its "On <screen>" control with its pause in view.
   - **From 1200px with a pointer the listing has a second column, a look at
     one row** (`browse/BrowseLook.jsx`): the row the pointer or the keyboard
@@ -1952,7 +1977,7 @@ remain generic filesystem media.
   whose info says only that it lists (a hymnbook opened by its address).
   A library has no picture (the server's stock drawing of its kind is not
   shown: `browseHeaderModel.headerArt`). Otherwise: picture
-  (round for an author or artist, else whole in the shape the server says,
+  (round for an author or artist, else in the frame of the shape the server says,
   `art.shape`; a tall one is 160px wide above a phone's width, so it stands no
   taller than the words and buttons beside it), the name, the parent as a linked chip with its picture (a book's
   author, an album's artist, a season's show) also when the breadcrumb above
@@ -2064,8 +2089,17 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
 - **The summary** is clamped to six lines with **Show more**. A summary that
   runs over by three lines or fewer is shown whole instead
   (`HeaderParts.ClampedSummary`, also in the Catalog header).
+- **The cover** (`shared/OwnCover.jsx`) is whole and in its own proportions, with no frame around it. Its room is
+  kept by the shape the server says, so nothing moves when it comes. Where its source draws it larger than on a
+  shelf (Komga, Audiobookshelf), the info names those sizes (`art.sizes`) and the browser takes the one this screen
+  needs. The shelf's picture stands in the same place until that one is there, and stays if it fails.
+- **Something to read** (an issue, a comic, an ebook) says its series and number, links the series, and has its day,
+  pages, publisher or author under Details. Under those, for an issue, are the five beside it in its series, and
+  **See all N**. If the series could not be read, that place says so, with **Retry**. Published says only what is
+  known: a file that names no day has its month and year, and one dated January 1 its year alone, because Komga
+  writes 1 for a day or a month it was not told.
 - **The facts** (`browse/detailFacts.js`) are label and value pairs, a pair
-  only for what the info carries: Genres, Rated, Audio ("Français 5.1,
+  only for what the info carries: Author (something to read), Published, Pages, Publisher, Genres, Rated, Audio ("Français 5.1,
   English commentary"), Subtitles, Picture ("1080p"), Score ("9.1 out of
   10"), Studio, Collection, Added. For a single item they are a table in the
   third column, one fact a line under the heading **Details**
@@ -2100,12 +2134,12 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
 
 ## Covers shown together
 
-**Covers shown together share one frame, and no cover is ever cropped.** The
+**Covers shown together share one frame, and every picture fills it.** The
 station says each item's picture and its shape by what the item is
 (`art: {url, shape}`: tall for a film, a series or a book; landscape for an
 episode or a video; square for an album, a playlist or a programme). No
-picture is measured. A picture that is not exactly its shape is still shown
-whole.
+picture is measured. One of another shape is cut evenly at its edges. The one
+exception is an item's own page, where its cover stands whole (The cover, above).
 
 A set of covers has one derived state, worked out once where the set is put
 together (`browse/artMix.js`): `artMix(items)` gives `{ mix, shape, shapes,
@@ -2125,20 +2159,15 @@ The **layout in use at that width** picks the frame, never the section:
 | Shown together, in a column or a row | One size for all. A uniform set takes its frame from its one shape; a mixed set, or one with no art, is square. |
 | A listing's grid of covers | One size for all: the shape most of the first page has (`coverFrameOf`). |
 | Search results | Always square: sources answer one after another, and a later one never resizes the covers already drawn. |
-| One large cover alone (a lead, a header, an item's page, what is playing) | Its own shape, in a box of a set height (`alone`). A shape that arrives after the picture is not taken if it would resize the box. |
+| One large cover alone (a lead, a header, what is playing) | Its own shape, in a box of a set height (`alone`). An item's own page has its own rule: The cover, above. A shape that arrives after the picture is not taken if it would resize the box. |
 
 In every frame:
 
-- The picture is whole and centred. Where it leaves room in a frame larger
-  than 60px, that room holds a blurred, dimmed copy of the picture; at 60px or
-  less, a plain fill.
+- The picture is centred and fills the frame: no bands, and nothing drawn
+  behind it.
 - The box has its final size and a neutral fill from the first paint, with the
   sign of the item's kind in it until the picture has loaded. No art, or art
   that fails to load, leaves the sign there.
-- The blurred copy is no second request and no CSS filter. The loaded picture is
-  drawn once, when the page is idle, into a canvas at most 24px a side; the
-  browser stretches that small bitmap, and the stretching is the blur. A
-  picture that fills its frame has none.
 - A list sets one size, `--art-size`: the side of its square frame. A tall frame
   is 0.83 of it wide and 1.25 of it high, a landscape one 1.5 by 0.84, so the
   three weigh the same.
@@ -2315,7 +2344,7 @@ Paths are under `B/` unless they start elsewhere.
 - Outcome, A2: a separate read with no loading or failed state, inserted above a list already shown.
 
 **Catalog · look column** (`browse/BrowseLook.jsx`)
-- Art shape: one picture at a time, so no mix; it stands whole in the frame of its `art.shape` (`browse/artShape.js`).
+- Art shape: one picture at a time, so no mix; it fills the frame of its `art.shape` (`browse/artShape.js`).
 - Presence: a picture that fails shows the kind's icon (`:56-58`); facts, about and details are each left out when absent.
 - Length: the title wraps; the about text clamps at eight lines (`Browse.scss:321`).
 - Count: it shows one row, and is absent when the list is empty (`BrowseView.jsx:541-544`).
@@ -2325,7 +2354,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer: it shows a row the listing already holds.
 
 **Item page** (`browse/DetailView.jsx`, `browse/ItemActionRow.jsx`, `browse/DetailAside.jsx`)
-- Art shape: the page's own picture stands alone; the contents list is an `ArtCollection` with one frame.
+- Art shape: the page's own picture stands alone in its own proportions (`OwnCover.jsx`); the contents list is an `ArtCollection` with one frame.
 - Presence: a page with no title reads as its show or album, else "Untitled" and its kind (`readableTitle`), never its id. A contents row with no picture shows its kind's icon (`DetailAside.jsx:82-84`); facts, progress and summary are each conditional.
 - Length: contents rows are cut with an ellipsis (`Browse.scss:830-831`); the title wraps.
 - Count: no contents, no section (`DetailAside.jsx:62`); the first rows, then "See all N" (`DetailAside.jsx:68-73`).
@@ -2430,7 +2459,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer: signed out, not permitted and failed are drawn apart (`ReadSlot`).
 
 **Mini player** (`shell/MiniPlayer.jsx`)
-- Art shape: one item, so no mix; its cover is whole.
+- Art shape: one item, so no mix; its cover fills the frame of its own shape.
 - Presence: no picture, none drawn (`:185`); an empty session draws nothing at all (`:123`).
 - Length: one line with an ellipsis (`MediaShell.scss:461-474`).
 - Count: "2/5" while playing, "5 queued" before (`:202`); Next is disabled at the end (`:232`).

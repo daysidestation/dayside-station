@@ -2,7 +2,7 @@
 // (a table beside the words for a single item, pairs under the words for a
 // collection), and beside the words, for a collection, its first rows, each a
 // link to its own page, with "See all" for the rest. Reading the rows is a GET of the collection's Browse page, kept
-// like the index counts (shelfSummaries.js); nothing is played.
+// like the index counts (shelfSummaries.js); nothing is played. An issue has the ones beside it in its series there.
 import React, { useId, useState } from 'react';
 import { Text } from '@mantine/core';
 import { IconChevronDown, IconChevronRight, IconChevronUp } from '@tabler/icons-react';
@@ -13,10 +13,10 @@ import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { resultSubtitle } from "../search/resultPresentation.js";
-import { browseListUrl } from "./browsePath.js";
+import { browseListUrl, siblingsUrl } from "./browsePath.js";
 import { episodeSubtitle, pathFor } from "./browseHeaderModel.js";
 import { useShelfRows } from "./shelfSummaries.js";
-import { briefFacts, contentsHeading, detailFacts } from "./detailFacts.js";
+import { briefFacts, contentsHeading, detailFacts, nearestOthers } from "./detailFacts.js";
 import { ReadSlot } from '../shared/ReadSlot.jsx';
 
 const SHOWN = 5;
@@ -85,28 +85,47 @@ export function DetailContents({ item, contentId, onOpen, onOpenAll }) {
   return (
     <ReadSlot name="what is in it" refusal={refusal} data-testid="detail-contents-slot" placeholder={DetailContentsShape} onRetry={reload}
       outcome={dataOutcome({ data, loading: !settled, error, isEmpty: (found) => !found.items?.length })}>
-      {items?.length > 0 && <ContentsRows item={item} items={items} total={total} onOpen={onOpen} onOpenAll={onOpenAll} />}
+      {items?.length > 0 && <ContentsRows heading={contentsHeading(item, items)} items={items} total={total} onOpen={onOpen} onOpenAll={onOpenAll} />}
     </ReadSlot>
   );
 }
 
-function ContentsRows({ item, items, total, onOpen, onOpenAll }) {
+/** The series a thing to read is in: `{ contentId, title }`, or null. */
+export function seriesOf(item) {
+  const node = item?.relations?.tree?.find((one) => one.role === 'parent' && one.kind === 'series');
+  return node?.id && node.title ? { contentId: node.id, title: node.title } : null;
+}
+
+/** The issues beside this one in its series. A series of one has none to show. */
+export function OtherIssues({ item, contentId, onOpen, onOpenAll }) {
+  const { data, items, total, settled, error, refusal, reload } = useShelfRows(siblingsUrl(contentId));
+  const others = nearestOthers(items, contentId, SHOWN);
+  return (
+    <ReadSlot name="the rest of its series" refusal={refusal} data-testid="detail-others-slot" placeholder={DetailContentsShape} onRetry={reload}
+      outcome={dataOutcome({ data, loading: !settled, error, isEmpty: () => !others.length })}>
+      <ContentsRows heading={`Other ${item.terms?.units ?? 'issues'} of ${seriesOf(item).title}`} items={others} total={total} frame="tall" named onOpen={onOpen} onOpenAll={onOpenAll} />
+    </ReadSlot>
+  );
+}
+
+/** `named`: the heading has said what each row is, so a row is its name alone. */
+function ContentsRows({ heading, items, total, frame = null, named = false, onOpen, onOpenAll }) {
   const rows = items.slice(0, SHOWN);
   const rowSubtitle = (row) => (String(row.type ?? row.metadata?.type) === 'episode' ? episodeSubtitle(row) : resultSubtitle(row, { context: false }));
   return (
-    <section className="detail-contents" data-testid="detail-contents" aria-label={contentsHeading(item, items)}>
+    <section className="detail-contents" data-testid="detail-contents" aria-label={heading}>
       <div className="detail-contents__head">
-        <Text component="h2" className="detail-contents__title">{contentsHeading(item, items)}</Text>
+        <Text component="h2" className="detail-contents__title">{heading}</Text>
         {total > rows.length && (
           <PlainButton className="detail-contents__all" data-testid="detail-contents-all" onClick={onOpenAll}>
             See all {total}
           </PlainButton>
         )}
       </div>
-      <ArtCollection as="ul" className="detail-contents__list" items={rows}>
+      <ArtCollection as="ul" className="detail-contents__list" items={rows} frame={frame}>
         {rows.map((row) => {
           const id = row.id ?? row.itemId;
-          const subtitle = rowSubtitle(row);
+          const subtitle = named ? null : rowSubtitle(row);
           return (
             <li key={id}>
               <PlainButton className="detail-contents__row" data-testid={`detail-contents-row-${id}`} onClick={() => onOpen({ ...row, id })}>

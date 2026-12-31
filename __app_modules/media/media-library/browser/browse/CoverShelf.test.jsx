@@ -1,8 +1,8 @@
-// A shelf of covers: whole covers, one height, full rows, and only pictures in sight are read.
+// A shelf of covers: one frame that every picture fills, full rows, and only pictures in sight are read.
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { DisplayShelves, ShelvesShape, frameCodes } from './CoverShelf.jsx';
+import { DisplayShelves, ShelvesShape, shelfCode } from './CoverShelf.jsx';
 
 const WIDTH = 1320;
 let near;
@@ -35,19 +35,26 @@ describe('a shelf', () => {
     expect(within(rowOf('b')).getByRole('heading')).toHaveTextContent('Shelf b 1 title');
   });
 
-  it('all covers have one height and fill the row; a cover opens its title', () => {
+  it('all covers have one box, whatever their pictures are, and fill the row; a cover opens its title', () => {
     const onTitle = vi.fn();
     draw([shelf('a', [title(1), title(2, 'square'), title(3, 'vertical'), title(4, 'landscape'), ...talls(5, 8)])], { onTitle });
     const all = covers('a');
-    const heights = new Set(all.map((cover) => cover.querySelector('[data-frame]').style.height));
-    expect(heights.size).toBe(1);
-    expect(all.slice(0, 4).map((cover) => cover.querySelector('[data-frame]').dataset.frame)).toEqual(['tall', 'square', 'tall', 'landscape']);
+    const boxes = all.map((cover) => [cover.querySelector('[data-frame]').style.height, cover.closest('li').style.width, cover.querySelector('[data-frame]').dataset.frame].join());
+    expect(new Set(boxes).size).toBe(1);
+    expect(boxes[0]).toMatch(/,tall$/);
     const used = all.reduce((sum, cover) => sum + parseFloat(cover.closest('li').style.width), 14 * (all.length - 1));
     expect(used).toBeLessThanOrEqual(WIDTH);
     expect(used).toBeGreaterThan(WIDTH - 2);
     expect(all[0]).toHaveAccessibleName('Title 1, Book 1');
     fireEvent.click(all[0]);
     expect(onTitle).toHaveBeenCalledWith(expect.objectContaining({ id: 'plex:1' }), 0, expect.objectContaining({ id: 'a' }));
+  });
+
+  it('asks for every picture in the shape of the frame, also one of another shape', () => {
+    draw([shelf('a', [title(1), title(2, 'square'), title(3, 'landscape'), ...talls(4, 9)])]);
+    scrollTo('a');
+    const asked = [...rowOf('a').querySelectorAll('img')].map((img) => /width=(\d+)&height=(\d+)&minSize=1/.exec(img.getAttribute('src')).slice(1).join('x'));
+    expect(new Set(asked)).toEqual(new Set(['240x360']));
   });
 
   it('a film has its title alone under it: its parent is only the library it is in', () => {
@@ -76,12 +83,12 @@ describe('a shelf', () => {
 
 describe('the shape', () => {
   it('has the heights and widths of the shelves it stands for, and takes no focus', () => {
-    const shelves = [shelf('a', [title(1), title(2, 'square'), ...talls(3, 10)]), shelf('b', talls(20, 2)), { ...shelf('c', talls(30, 24)), rows: 2 }];
+    const shelves = [shelf('a', [title(1), title(2, 'square'), ...talls(3, 10)]), shelf('b', [title(20, 'landscape'), title(21, 'landscape')]), { ...shelf('c', talls(30, 24)), rows: 2 }];
     const frames = (root) => [...root.querySelectorAll('[data-frame]')].map(({ style, parentElement }) => [style.height, parentElement.closest('li').style.width]);
     const { container, unmount } = draw(shelves);
     const real = frames(container);
     unmount();
-    const shape = render(<ShelvesShape shapes={shelves.map((one) => frameCodes(one.titles, one.rows))} />).container;
+    const shape = render(<ShelvesShape shapes={shelves.map(shelfCode)} />).container;
     expect(frames(shape)).toEqual(real);
     expect(shape.querySelectorAll('.cover-row')).toHaveLength(4);
     expect(shape.querySelectorAll('button, a, [tabindex]')).toHaveLength(0);

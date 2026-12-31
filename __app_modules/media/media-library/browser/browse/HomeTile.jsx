@@ -16,7 +16,6 @@
 import React, { useEffect } from 'react';
 import { Loader } from '@mantine/core';
 import { Facts } from "../shared/Facts.jsx";
-import { mouseMenu } from './rowHold.js';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconCast, IconCheck, IconDeviceRemote } from '@tabler/icons-react';
 import { untitled } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
@@ -125,7 +124,6 @@ export function HomeTile({
       data-testid={testId}
       data-shape={shape}
       data-layout={layout}
-      onContextMenu={mouseMenu((tile) => tile.querySelector(`[data-testid="${testId}-more"]`)?.click())}
     >
       <PlainButton
         className="home-tile-picture"

@@ -252,6 +252,7 @@ export const mediaLog = {
   displaysFailed:         warn('displays.load-failed'),
   displayOpened:          info('displays.shelf-opened'),
   displayTitleOpened:     info('displays.title-opened'),
+  titleMenuOpened:        info('title-menu.opened'),
   displayOrderChanged:    info('displays.order-changed'),
   arrangeOpened:          info('displays.arrange-opened'),
   arrangeSaved:           info('displays.arrange-saved'),

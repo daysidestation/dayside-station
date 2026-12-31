@@ -11,7 +11,7 @@ import { AddTitles } from './AddTitles.jsx';
 import { ChoiceField, Field, NameField, ShownField } from './ArrangeFields.jsx';
 import { OrderList, OrderRow } from './ArrangeOrder.jsx';
 import { RowMenu } from './ArrangeTabs.jsx';
-import { framesOf } from './shelfFit.js';
+import { frameOf } from './shelfFit.js';
 import { CoverRowsShape, OneShelf, SmallCover, underTitle } from './CoverShelf.jsx';
 import { isUnnamed, leaveOut, moveTitle, pinTitle, putBack, putOn, renameDisplay, setRows, setTurn, showDisplay, takeLine, takeOff, unpinTitle } from './arrangeEdits.js';
 import { lineWords } from './displayLines.js';
@@ -88,7 +88,7 @@ function TitleRow({ title, frame, at, last, wide, pinned, settings, onMove, run 
 
 function Titles({ settings, wide, full, onFull, run }) {
   const { titles, pins, total } = settings;
-  const frames = framesOf(titles);
+  const frame = frameOf(titles);
   const held = titles.filter(({ id }) => pins.includes(id)).length;
   const shown = full ? titles : titles.slice(0, FIRST);
   const back = (title) => run(putBack(settings, title), (answer) => {
@@ -103,7 +103,7 @@ function Titles({ settings, wide, full, onFull, run }) {
         <OrderList label={`Titles of ${settings.name}`} ids={shown.map(({ id }) => id)} nameOf={(id) => titles.find((title) => title.id === id)?.title ?? 'Untitled'}
           onMove={(id, from, to) => run(moveTitle(settings, titles[from], from, to))}>
           {shown.map((title, i) => (
-            <TitleRow key={title.id} title={title} frame={frames[i]} at={i} last={held - 1} wide={wide} pinned={pins.includes(title.id)} settings={settings} run={run}
+            <TitleRow key={title.id} title={title} frame={frame} at={i} last={held - 1} wide={wide} pinned={pins.includes(title.id)} settings={settings} run={run}
               onMove={(from, to) => { if (to >= shown.length) onFull(); run(moveTitle(settings, title, from, to)); }} />
           ))}
         </OrderList>

@@ -1,8 +1,8 @@
 // The server's side of Arrange for tests, in memory, with invented tabs and displays.
 export const title = (id, more = {}) => ({ id: `plex:${id}`, title: `Title ${id}`, type: 'movie', parentTitle: null, art: { url: null, shape: 'tall' }, ...more });
 
-const TABS = 'api/v1/media/display-tabs';
-const DISPLAYS = 'api/v1/media/displays';
+const HOUSE = { TABS: 'api/v1/media/display-tabs', DISPLAYS: 'api/v1/media/displays', id: '' };
+const OWN = { TABS: 'api/v1/media/my-display-tabs', DISPLAYS: 'api/v1/media/my-displays', id: '~' };
 export const refused = (status, body) => Object.assign(new Error(`HTTP ${status}`), { status, body });
 
 const when = { up: null, now: true, until: null, from: null };
@@ -18,6 +18,25 @@ const invented = () => ({
     pins: [`plex:${id}1`, `plex:${id}2`], leaveOut: [title(`${id}out`)], titles: Array.from({ length: 9 }, (_, n) => title(`${id}${n + 1}`)),
   })),
 });
+
+/** One person's own beside the household's: a display on a tab of today, one on their own tab, one that stands nowhere now. */
+export const inventedOwn = () => ({
+  tabs: [
+    { id: 'one', name: 'One', hidden: false, ...when, displays: ['~x'] },
+    { id: 'two', name: 'Two', hidden: false, ...when, displays: [] },
+    { id: '~mine', name: 'Mine', hidden: false, ...when, displays: ['~y'], mine: true },
+  ],
+  displays: [['~x', 'Own X'], ['~y', 'Own Y'], ['~z', 'Own Z']].map(([id, name], i) => ({
+    id, name, note: null, ...when, turn: 'never', rows: 1, lines: [], pins: [], leaveOut: [], titles: Array.from({ length: i + 2 }, (_, n) => title(`${id.slice(1)}${n + 1}`)),
+  })),
+});
+
+/** Both sides of the server: the household's, and one person's own. `answer` asks the one the address names. */
+export function bothServers(own = inventedOwn()) {
+  const [house, mine] = [arrangeServer(), arrangeServer(own, OWN)];
+  const isMine = (path) => path.startsWith(OWN.TABS) || path.startsWith(OWN.DISPLAYS);
+  return { house, mine, answer: (path, ...rest) => (isMine(path) ? mine : house).answer(path, ...rest) };
+}
 
 // What the library holds beside the displays: lists by their id.
 const LISTS = {
@@ -37,7 +56,8 @@ function told(line) {
   return { line, lists, count: ids.length, titles: ids.map((id) => title(id)) };
 }
 
-export function arrangeServer(state = invented()) {
+export function arrangeServer(state = invented(), { TABS, DISPLAYS, id: own } = HOUSE) {
+  const made = `${own}made`;
   let n = 1;
   // As on the server: the same arrangement has the same mark, so what an undo brings back can be undone further.
   const marks = new Map([[state, 'r1']]);
@@ -55,7 +75,7 @@ export function arrangeServer(state = invented()) {
     return copy({ date: '2026-01-05', pending: false, revision: revision(), ...display, tabs: state.tabs.filter((tab) => tab.displays.includes(id)).map((tab) => tab.id), total: titles.length, titles: titles.slice(0, take) });
   };
   const change = (next) => { const was = state; n += 1; state = next; marks.set(state, `r${n}`); past.set(revision(), was); };
-  const put = (sent) => ({ ...state, tabs: sent.map((tab) => ({ hidden: false, displays: [], ...when, ...state.tabs.find(({ id }) => id === tab.id), id: tab.id ?? `made-${n}`, ...tab })) });
+  const put = (sent) => ({ ...state, tabs: sent.map((tab) => ({ hidden: false, displays: [], ...when, ...state.tabs.find(({ id }) => id === tab.id), id: tab.id ?? `${own}made-${n}`, ...(own && !tab.id && { mine: true }), ...tab })) });
   const display = (id, { revision: _, take, tabs, leaveOut, lines, ...sent }) => {
     const was = state.displays.find((each) => each.id === id);
     const held = (line) => was.lines.find((each) => JSON.stringify(each.line) === JSON.stringify(line));
@@ -91,10 +111,10 @@ export function arrangeServer(state = invented()) {
     if (path === TABS) { if (method === 'PUT') change(put(data.tabs)); return overview(); }
     if (path === DISPLAYS && method === 'POST') {
       change({
-        tabs: state.tabs.map((tab) => (data.tabs.includes(tab.id) ? { ...tab, displays: [...tab.displays, 'made'] } : tab)),
-        displays: [...state.displays, { id: 'made', name: data.name, note: null, ...when, turn: 'never', rows: 1, lines: [], pins: data.pins ?? [], leaveOut: [], titles: (data.pins ?? []).map((pin) => title(pin.slice(5))) }],
+        tabs: state.tabs.map((tab) => (data.tabs.includes(tab.id) ? { ...tab, displays: [...tab.displays, made] } : tab)),
+        displays: [...state.displays, { id: made, name: data.name, note: null, ...when, turn: 'never', rows: 1, lines: [], pins: data.pins ?? [], leaveOut: [], titles: (data.pins ?? []).map((pin) => title(pin.slice(5))) }],
       });
-      return settings('made');
+      return settings(made);
     }
     const id = path.slice(DISPLAYS.length + 1).replace('/settings', '');
     if (method === 'DELETE') { change({ tabs: state.tabs.map((tab) => ({ ...tab, displays: tab.displays.filter((each) => each !== id) })), displays: state.displays.filter((each) => each.id !== id) }); return overview(); }
