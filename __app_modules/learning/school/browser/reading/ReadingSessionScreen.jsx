@@ -336,7 +336,7 @@ function EmptySlot({ live, idleTimeoutMs = null }) {
  * whole week, so a story read on three days appeared once, wearing the newest
  * date and a `x3` that counted the other two days it no longer showed.
  */
-function RecentDay({ group, studyDay, slots = 0, idleTimeoutMs = null }) {
+function RecentDay({ group, studyDay, slots = 0, idleTimeoutMs = null, idleEpoch = 0 }) {
   const books = (group?.books ?? []).filter((b) => b?.title);
   if (books.length === 0 && slots === 0) return null;
   return (
@@ -344,7 +344,9 @@ function RecentDay({ group, studyDay, slots = 0, idleTimeoutMs = null }) {
       data-today={group.studyDay === studyDay ? 'true' : undefined}>
       <h2 className="reading-session__recent-day">{recentDayLabel(group.studyDay, studyDay) || 'Today'}</h2>
       <ul className="reading-session__recent-list" data-count={books.length + slots}>
-        {slots > 0 && <EmptySlot live idleTimeoutMs={idleTimeoutMs} />}
+        {/* Keyed: a CSS animation restarts only on a new element, and a tap
+            that refreshed the window must relight the slot. */}
+        {slots > 0 && <EmptySlot key={`live-${idleEpoch}`} live idleTimeoutMs={idleTimeoutMs} />}
         {books.map((read, index) => (
           <RecentBook key={`${read.contentId ?? read.title ?? 'book'}-${index}`} read={read} />
         ))}
@@ -367,7 +369,7 @@ function RecentDay({ group, studyDay, slots = 0, idleTimeoutMs = null }) {
  * cover has loaded — so the shelf's geometry is settled at first paint and
  * covers landing one by one never move it.
  */
-function Recent({ days, studyDay, target = null, count = 0, idleTimeoutMs = null }) {
+function Recent({ days, studyDay, target = null, count = 0, idleTimeoutMs = null, idleEpoch = 0 }) {
   const groups = (Array.isArray(days) ? days : [])
     .filter((g) => Array.isArray(g?.books) && g.books.some((b) => b?.title));
   const todayGroup = groups.find((g) => g.studyDay === studyDay) ?? { studyDay, books: [] };
@@ -386,7 +388,7 @@ function Recent({ days, studyDay, target = null, count = 0, idleTimeoutMs = null
   return (
     <section className="reading-session__recent" data-testid="reading-recent" aria-label="Recent stories">
       <div className="reading-session__recent-days">
-        <RecentDay group={todayGroup} studyDay={studyDay} slots={slots} idleTimeoutMs={idleTimeoutMs} />
+        <RecentDay group={todayGroup} studyDay={studyDay} slots={slots} idleTimeoutMs={idleTimeoutMs} idleEpoch={idleEpoch} />
         {past.map((group) => (
           <RecentDay key={group.studyDay} group={group} studyDay={studyDay} />
         ))}
@@ -792,7 +794,7 @@ export function ReadingSessionScreen({ location = 'livingroom', confirmMs = DEFA
 // UI shared by the live widget and the screen layout fixture. Playback
 // attaches through the screen overlay while the interstitial is absent.
 export function ReadingSessionView({ session }) {
-  const { view, learner, summary, pick, notice, idleTimeoutMs, confirmRemainingMs, confirmTotalMs,
+  const { view, learner, summary, pick, notice, idleTimeoutMs, idleEpoch, tapPulse, confirmRemainingMs, confirmTotalMs,
     windDownSeconds, windDownTotalSeconds, windDownFailed } = session;
   if (view === 'playing' || (view === 'idle' && !notice)) return null;
 
@@ -809,7 +811,7 @@ export function ReadingSessionView({ session }) {
     <div className={`reading-session-layer${view === 'idle' ? ' reading-session-layer--notice' : ''}`}>
       <SchoolSurfaceProvider surfaceId="reading" density="touch">
         <div className={`reading-session reading-session--${view}`} data-testid="reading-session" data-view={view}
-          data-notice={notice ? 'true' : undefined}>
+          data-notice={notice ? 'true' : undefined} data-tap={tapPulse ? 'true' : undefined}>
           <SchoolActivityFrame layout="focus" className="reading-session__frame"
             contentLabel={view === 'open' && summary && !notice ? 'Reading session' : undefined}
             header={view === 'open' && !notice ? (
@@ -860,7 +862,7 @@ export function ReadingSessionView({ session }) {
               <Recent
                 days={summary?.recentDays} studyDay={summary?.studyDay}
                 target={summary?.target} count={summary?.count}
-                idleTimeoutMs={idleTimeoutMs}
+                idleTimeoutMs={idleTimeoutMs} idleEpoch={idleEpoch}
               />
             )}
 

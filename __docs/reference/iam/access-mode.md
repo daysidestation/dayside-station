@@ -32,9 +32,9 @@ for the running build every request is answered 503.
 | Who decides | [Today's checks](warning-mode.md#who-may-refuse) | The access rules |
 | What the saved policy does | Only judges, after the answer is sent | Decides |
 | A screen that names itself and is not paired | Is that screen | Needs its paired key |
-| Rewards on a page with nobody signed in | Shown | Need a paired screen or a sign-in |
+| Rewards on a page with nobody signed in | Shown at home, refused outside | Need a paired screen or a sign-in |
 | [Pairing a screen](../core/network-exposure.md) from another origin | Goes on, and is logged | 403, except for Dayside Dispatch's own id |
-| Admin and Finance | The [live browser policy](browser-policy.md) | The access rules |
+| Admin, Finance and Instruct | The [live browser policy](browser-policy.md) | The access rules |
 | Turned on by | Admin or `mode warn`, within 15 seconds | The [activation procedure](../../runbooks/identity-access-rollout.md) and a restart |
 | Turned off by | Admin or `mode off`, within 15 seconds | The same procedure |
 | Where to see what was refused | [`iam-rollout.mjs report`](warning-mode.md#the-report) or Admin's Access view | [Decision observability](../../runbooks/iam-observability.md) |
@@ -64,9 +64,9 @@ up this way: remove it from the browser, load it again and pair it again.
 ## What the mode is not
 
 - **`enabled`** in the switch record is not part of the mode. It is the
-  [live browser policy](browser-policy.md): with `enabled: true`, Admin, Finance, the sessions
-  list and invitation creation refuse anyone but an administrator, in every mode. Setting the
-  mode never changes it. Its own command is `iam-rollout.mjs on | off | status`.
+  [live browser policy](browser-policy.md): with `enabled: true`, Admin, Finance, Instruct, the
+  sessions list and invitation creation refuse anyone but an administrator, in every mode. Setting
+  the mode never changes it. Its own command is `iam-rollout.mjs on | off | status`.
 - **`live`** in the switch record is the [live-connection switch](live-updates.md). Setting the
   mode never changes it. Its own command is `iam-rollout.mjs live on | off | status`.
 

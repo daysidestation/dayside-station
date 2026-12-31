@@ -14,7 +14,7 @@ The mode adds no switch. It reads the ones the installation already has:
 
 Two more switches are outside the mode, and setting the mode never writes them:
 
-- `enabled` in the switch record is the [live browser policy](browser-policy.md). Where it is true, Admin, Finance, the sessions list and invitation creation refuse anyone but an administrator, in every mode.
+- `enabled` in the switch record is the [live browser policy](browser-policy.md). Where it is true, Admin, Finance, Instruct, the sessions list and invitation creation refuse anyone but an administrator, in every mode.
 - `live` in the switch record decides whether [live connections](live-updates.md#a-switch-of-their-own) follow the access rules under `enforce`.
 
 `enforce` is entered and left only by the [activation procedure](../../runbooks/identity-access-rollout.md#controlled-activation-and-rollback): installed acceptance, a release pinned to the tested build, per-surface cutover, and the household's second-factor and NFC decisions. `mode enforce` and `POST /api/v1/admin/access/mode` set nothing; they report what activation still needs (`enforce.missing`). With a pinned release that is not verified for the running build, every request is answered 503.
