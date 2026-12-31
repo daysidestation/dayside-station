@@ -12,3 +12,4 @@ not replace the newer assignment. Read the same UID again. If it already
 points to the intended content, stop. Otherwise check with the other editor
 before replacing their work. Only retry after confirming the change, using
 the revision from that fresh detail response. Never reuse the stale request.
+Stop if you cannot confirm the change or retrieve a fresh revision.

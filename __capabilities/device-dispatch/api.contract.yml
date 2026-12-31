@@ -419,7 +419,7 @@ operations:
     stability: experimental
     sandbox:
       support: example-only
-      reason: The examples use a disposable household with a known tag. The sandbox has no household NFC reader.
+      reason: The examples use a disposable household with a known tag. The sandbox has no adapter for household NFC requests.
     http: &web
       summary: Inspect or update household NFC assignments
       description: >-

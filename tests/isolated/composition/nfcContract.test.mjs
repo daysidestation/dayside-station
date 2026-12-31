@@ -626,7 +626,11 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
     } else {
       const view = (await web({op:'read',uid:'04aa'}).expect(200)).body.admin;
       expect([view.canMap,view.canRemove]).toEqual([op !== 'map',op !== 'remove']);
+      const target = { op: 'read', uid: edit.uid };
+      const before = (await web(target).expect(200)).body.admin;
+      expect(before.revision).toBe(edit.revision);
       await web(op === 'map' ? edit : {op,uid:view.uid,revision:view.revision}).expect(403);
+      expect((await web(target).expect(200)).body.admin).toEqual(before);
     }
     expect(h.disk).toEqual(beforeDenial);
     grants = previous;

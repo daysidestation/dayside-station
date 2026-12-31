@@ -86,3 +86,19 @@ test('compiles the registered NFC preview with only applicable examples and perm
   expect(payload.examples.filter(e => e.location === 'request').map(e => e.name).sort()).toEqual(['detail','map','read']);
   expect(JSON.stringify(payload)).not.toMatch(/nfc\.household[.~]remove|"remove"|x-excluded-variants|x-variant-responses|api\.docs\//);
 }, 120000);
+
+function checkRecovery(body) {
+  const [assignment, conflict] = body.split('## Check a conflict');
+  expect(assignment).toMatch(/403[\s\S]*unchanged[\s\S]*verify both read and\s+assignment permissions/);
+  expect(conflict).toMatch(/409[\s\S]*STALE_REVISION[\s\S]*Read the same UID again[\s\S]*stop[\s\S]*confirming the change[\s\S]*revision from that fresh detail response/);
+}
+
+test('resolved assignment explains denial and conflict recovery', () => {
+  expect(guides[0].operations).toEqual(['nfc.household~map', 'nfc.household~read']);
+  checkRecovery(guides[0].body);
+});
+
+test('a conflict warning alone fails recovery verification', () => {
+  const incomplete = guides[0].body.split('Read the same UID again')[0];
+  expect(() => checkRecovery(incomplete)).toThrow();
+});
