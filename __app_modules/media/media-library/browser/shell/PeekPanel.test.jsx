@@ -104,6 +104,16 @@ describe('PeekPanel with nothing lined up', () => {
   const openAddToQueue = vi.fn();
   const show = () => render(<SearchLauncherContext.Provider value={{ openAddToQueue }}><PeekTestProviders /></SearchLauncherContext.Provider>);
 
+  it('a headset that dropped out says it is not connected and what to do', () => {
+    state.snapshot = { ...state.snapshot, state: 'idle', currentItem: null, queue: { items: [], currentIndex: -1, upNextCount: 0 },
+      link: { code: 'absent', detail: 'reconnecting — 1 try failed, next in 5 s' } };
+    renderPeekPanel();
+    expect(screen.getByTestId('peek-status')).toHaveTextContent('Not connected');
+    expect(screen.getByTestId('peek-away')).toHaveTextContent('The music goes on by itself.');
+    expect(screen.queryByText('Nothing is lined up here')).toBeNull();
+    expect(screen.queryByTestId('peek-add-to-queue')).toBeNull();
+  });
+
   it('says so in the bar, with the one way to add to the queue beside it', () => {
     state.snapshot = { ...state.snapshot, state: 'idle', currentItem: null, queue: { items: [], currentIndex: -1, upNextCount: 0 } };
     show();

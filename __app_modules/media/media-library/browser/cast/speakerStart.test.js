@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { whatPlayed } from '../../../../../shared/contracts/media/hubSpeaker.mjs';
-import { isHubSpeaker, speakerStartResolution, speakerStartDueAt, speakerLinkStep, SPEAKER_CONNECT_TIMEOUT_MS } from './speakerStart.js';
+import { isHubSpeaker, speakerStartResolution, speakerStartDueAt, speakerLinkStep, speakerAway, SPEAKER_CONNECT_TIMEOUT_MS } from './speakerStart.js';
 
 const T0 = Date.parse('2026-12-01T12:00:00.000Z');
 const sent = (over = {}) => ({
@@ -117,5 +117,19 @@ describe('speakerLinkStep: what the hub says it is doing while a speaker connect
     expect(speakerLinkStep(null)).toBeNull();
     expect(speakerLinkStep({ state: 'playing' })).toBeNull();
     expect(speakerLinkStep(link('unpaired', 'press Fix'))).toBeNull();
+  });
+});
+
+describe('speakerAway', () => {
+  const link = (code, detail = '') => ({ state: 'idle', link: { code, detail } });
+  it('says a headset is not connected, and that it goes on by itself only while the hub is trying', () => {
+    expect(speakerAway(link('absent', 'reconnecting — 2 tries failed, next in 8 s'), 'Red Headset'))
+      .toEqual({ status: 'Not connected', help: 'Turn Red Headset on, or bring it closer. The music goes on by itself.' });
+    expect(speakerAway(link('absent'), 'Red Headset')).toEqual({ status: 'Not connected', help: null });
+  });
+  it('has nothing to say of one that is connected, or gives no reason', () => {
+    expect(speakerAway(link('idle'), 'Red Headset')).toBeNull();
+    expect(speakerAway({ state: 'idle' }, 'Red Headset')).toBeNull();
+    expect(speakerAway(null, 'Red Headset')).toBeNull();
   });
 });

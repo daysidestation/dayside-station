@@ -249,6 +249,10 @@ WS-fallback path, a device with no content control that never acks, or any
 receiver that answers `ok:false` with a `code`, fails the load step
 immediately instead of reporting it delivered.
 
+The station reads the hub's status as soon as the hub says a player changed (`GET /api/events` on the hub), and
+every 3 s in any case. A speaker that dropped out reads "Not connected" on its page, with "The music goes on by
+itself" only while the hub is trying to reach it again.
+
 Playback-hub speaker lanes publish their current track, playback seconds,
 track length, volume and queue (§4.9). The queue is the hub's own playlist
 (`GET /api/queue/<slot>`), each entry `hub:<slot>:<index>`, with
