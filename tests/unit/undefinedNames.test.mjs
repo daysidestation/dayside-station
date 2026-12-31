@@ -34,6 +34,8 @@ it('no server code uses a name that is not defined', async () => {
       parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },
       env: { es2024: true, node: true },
       rules: { 'no-undef': 'error' },
+      // Shared with the browser extension, which runs it inside a page. No server code loads it.
+      overrides: [{ files: ['**/pageSelection.mjs'], env: { browser: true } }],
       ignorePatterns: ['**/*.test.*', '**/dist/**', '**/node_modules/**'],
     },
   });
