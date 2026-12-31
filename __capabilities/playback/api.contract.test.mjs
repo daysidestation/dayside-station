@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 import { normalizeQualityLadder } from '#shared/contracts/media/qualityLadder.mjs';
+import { observeOutcome } from '../../tests/_lib/api-contract/observeOutcome.mjs';
 import { routerFixture } from '../../tests/_lib/api-contract/routerFixture.mjs';
 import { ContentAccessService } from '../content-catalog/server/application/ContentAccessService.mjs';
 import { createPlayRouter } from './server/api/play.mjs';
@@ -201,10 +202,13 @@ it('says that what to play, or a queue, cannot be read just now', async ({ onTes
   const member = f.as('member');
   f.getItem.mockRejectedValue(Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }));
   f.catalog.resolvePlayables = async () => Object.assign([], { incomplete: { failed: 1 } });
-  for (const name of ['play', 'queue']) for (const [path, route] of [['example:garden-tour', '{source}'], ['example/garden-tour', '{source}/{splat}']]) {
-    const answer = f.valid('get', `${api}/${name}/${route}`, await send(member, 'get', `/${name}/${path}`).expect(503));
-    expect(answer).toHaveProperty('code', 'source_unreachable');
-    expect((await member.head(`${api}/${name}/${path}`).expect(503)).text).toBeFalsy();
+  for (const name of ['play', 'queue']) for (const [id, path, route] of [['item', 'example:garden-tour', '{source}'], ['item.path', 'example/garden-tour', '{source}/{splat}']]) {
+    const got = await send(member, 'get', `/${name}/${path}`).expect(503);
+    expect(f.valid('get', `${api}/${name}/${route}`, got)).toHaveProperty('code', 'source_unreachable');
+    observeOutcome(`${name}.${id}.get`, 'unavailable', got);
+    const head = await member.head(`${api}/${name}/${path}`).expect(503);
+    expect(head.text).toBeFalsy();
+    observeOutcome(`${name}.${id}.head`, 'unavailable', head);
   }
   expect(f.progress.saveProgress).not.toHaveBeenCalled();
 });
