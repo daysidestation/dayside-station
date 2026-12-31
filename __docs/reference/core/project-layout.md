@@ -100,6 +100,7 @@ file in `Dockerfile.dockerignore` and in the Dockerfile's "Unexpected device inp
    experience. Declare launch and widget presentations together when they share an ID.
    Enable `launch.appContainer` only for public screen apps. Set `launch.order` for
    portable lists and use `launch.browserOrder` only when browser search differs.
+   Set `launch.call: true` on an app that is a live call: a widget underneath then never clears it by itself.
    The compiler derives screen keys and route prefixes. List only extra pages on a feature.
 3. Keep persisted IDs when changing a label. For a renamed entry, retain the old launch
    key in `launch.aliases` or keep an additional route. Use `redirectTo` only when

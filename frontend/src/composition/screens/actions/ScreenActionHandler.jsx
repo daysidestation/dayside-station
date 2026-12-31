@@ -18,7 +18,7 @@ import { ScreenPlayer as Player } from '../publishers/ScreenPlayer.jsx';
 import { setPlaybackFit, setPlaybackPicture } from "../../../../../__capabilities/playback/browser/playback-fit.mjs";
 import { getPlayerQueueOpRegistry } from "../../../../../__capabilities/playback/browser/contracts.mjs";
 import { usePlayerSessionBinding } from "../../../../../__capabilities/playback/browser/sessions.mjs";
-import AppContainer, { createAppHost } from '../../../modules/AppContainer/AppContainer.jsx';
+import AppContainer, { createAppHost, parseAppInput } from '../../../modules/AppContainer/AppContainer.jsx';
 import { getApp } from '../../../lib/appRegistry.js';
 import { getWidgetRegistry } from "../../../../../__capabilities/screen-host/browser/public.mjs";
 import { useStationOwner } from '../../../../../__capabilities/screen-host/browser/station.mjs';
@@ -149,7 +149,7 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
   const openApp = useCallback((open, mode) => {
     if (fullscreenRef.current?.props?.appHost === appHost) return appHost.replace(open, mode);
     return new Promise(onDecision => {
-      const transition = showOverlay(AppContainer, {open, mode, appHost, onDecision}, {priority:'high'});
+      const transition = showOverlay(AppContainer, {open, mode, appHost, onDecision}, {priority:'high', call: getApp(parseAppInput(open).app)?.call === true});
       transition?.then(outcome => { if (outcome !== 'ready') onDecision(outcome); });
     });
   }, [appHost, showOverlay]);

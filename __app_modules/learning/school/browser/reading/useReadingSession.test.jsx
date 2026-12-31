@@ -315,6 +315,22 @@ describe('useReadingSession — playback', () => {
     expect(uncover).toHaveBeenCalledTimes(1);
   });
 
+  it('waits while it may not clear the cover, and asks once it may', async () => {
+    const uncover = vi.fn();
+    const { rerender } = renderHook(({ mayClear }) => useReadingSession({
+      location: 'livingroom', presentationObscured: true, onObscuredPresentation: mayClear ? uncover : null,
+    }), { initialProps: { mayClear: false } });
+    await act(async () => {
+      h.handler({
+        event: 'session-present', location: 'livingroom', learnerId: 'user_3',
+        sessionId: 'rs-1', presentationId: 'rp-return', revision: 4, serverEpoch: 'reading-1', reason: 'return',
+      });
+    });
+    expect(uncover).not.toHaveBeenCalled();
+    rerender({ mayClear: true }); // the call is over and something else covers the card
+    expect(uncover).toHaveBeenCalledTimes(1);
+  });
+
   it('never asks to clear the cover for an adoption', async () => {
     const uncover = vi.fn();
     renderHook(() => useReadingSession({

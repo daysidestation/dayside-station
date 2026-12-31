@@ -389,8 +389,9 @@ export function useReadingSession({
   const clearedForRef = useRef(null);
   const onObscuredRef = useRef(onObscuredPresentation);
   onObscuredRef.current = onObscuredPresentation;
+  const mayUncover = Boolean(onObscuredPresentation); // not while a call covers the card
   useEffect(() => {
-    if (!presentationObscured || !presentation || !ACKABLE_VIEWS.has(view)) return;
+    if (!mayUncover || !presentationObscured || !presentation || !ACKABLE_VIEWS.has(view)) return;
     if (presentation.reason === 'adopt') return;
     const key = presentation.presentationId ?? `legacy:${presentation.sessionId}`;
     if (ackedPresentationRef.current === key || clearedForRef.current === key) return;
@@ -399,7 +400,7 @@ export function useReadingSession({
       learnerId: presentation.learnerId, presentationId: presentation.presentationId ?? null, reason: presentation.reason ?? null,
     });
     onObscuredRef.current?.(presentation);
-  }, [presentation, presentationObscured, view]);
+  }, [mayUncover, presentation, presentationObscured, view]);
 
   /** Today's count, the target, and their recent reads. Never throws. */
   const loadSummary = useCallback(async (learnerId) => {

@@ -16,8 +16,8 @@ import { "ControllersShape" as Shape13 } from "../../../../__app_modules/games/e
 import { "ScreenGameShape" as Shape14 } from "../../../../__app_modules/games/emulator/browser/screen/ScreenGameShape.jsx";
 export const launches = {
   "webcam": { label: "Webcam", icon: Icon0, param: null, component: () => import("../../modules/AppContainer/Apps/Webcam/Webcam.jsx") },
-  "videocall": { label: "Video Call", icon: Icon1, param: {"name":"device"}, component: () => import("../../../../__app_modules/household/homeline/browser/tv.mjs") },
-  "visit": { label: "Visit", icon: null, param: {"name":"device"}, component: () => import("../visitScreen.jsx"), placeholder: Shape2 },
+  "videocall": { label: "Video Call", icon: Icon1, param: {"name":"device"}, component: () => import("../../../../__app_modules/household/homeline/browser/tv.mjs"), call: true },
+  "visit": { label: "Visit", icon: null, param: {"name":"device"}, component: () => import("../visitScreen.jsx"), placeholder: Shape2, call: true },
   "screen-view": { label: "Shared Screen", icon: null, param: {"name":"device"}, component: () => import("../../../../__app_modules/household/homeline/browser/screen-view.mjs") },
   "gratitude": { label: "Gratitude & Hope", icon: Icon3, param: null, component: () => import("../../../../__app_modules/personal/gratitude/browser/public.mjs") },
   "wrapup": { label: "Wrap Up", icon: Icon4, param: null, component: () => import("../../../../__app_modules/household/home/browser/wrap-up.mjs") },

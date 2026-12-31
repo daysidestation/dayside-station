@@ -9,7 +9,7 @@
 import { render, screen, act, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
 
-const h = vi.hoisted(() => ({ handler: null, overlay: { shown: [], dismissed: 0 }, cues: [], capture: null }));
+const h = vi.hoisted(() => ({ handler: null, overlay: { shown: [], dismissed: 0, up: false, call: false }, cues: [], capture: null }));
 
 vi.mock("../../../../../__capabilities/playback/browser/sessions/useSessionSourceContext.js", () => ({
   useSessionSourceContext: () => ({ capture: () => h.capture }),
@@ -23,7 +23,8 @@ vi.mock("../../../../../__capabilities/screen-host/browser/overlays/ScreenOverla
   useScreenOverlay: () => ({
     showOverlay: (Component, props, options) => { h.overlay.shown.push({ Component, props, options }); },
     dismissOverlay: () => { h.overlay.dismissed += 1; },
-    hasOverlay: false,
+    hasOverlay: h.overlay.up,
+    callShowing: h.overlay.call,
   }),
 }));
 
@@ -79,6 +80,8 @@ describe('ReadingSessionScreen', () => {
     h.handler = null;
     h.overlay.shown.length = 0;
     h.overlay.dismissed = 0;
+    h.overlay.up = false;
+    h.overlay.call = false;
     h.cues.length = 0;
     vi.stubGlobal('fetch', stubFetch());
   });
@@ -420,6 +423,20 @@ describe('ReadingSessionScreen', () => {
     expect(h.overlay.dismissed).toBe(0);
     await deliver({ event: 'session-open', learnerId: 'user_5', location: 'livingroom' });
     expect(h.overlay.dismissed).toBe(1);
+  });
+
+  // 2026-12-30: calling the TV reloads its page. The page put the open session back, took the ringing call for
+  // something stale over the card, and closed it before it could join.
+  it('leaves a call alone, and is there again once the call is over', async () => {
+    h.overlay.up = true; h.overlay.call = true;
+    const { rerender } = render(<ReadingSessionScreen />);
+    await deliver({ event: 'session-open', learnerId: 'user_5', location: 'livingroom', sessionId: 'rs-1', presentationId: 'rp-1', revision: 2, serverEpoch: 'reading-1' });
+    expect(h.overlay.dismissed).toBe(0);
+
+    h.overlay.up = false; h.overlay.call = false;
+    rerender(<ReadingSessionScreen />);
+    expect(screen.getByTestId('reading-prompt')).toBeInTheDocument();
+    expect(h.overlay.dismissed).toBe(0);
   });
 
   it('and does not keep clearing it for every event inside the session', async () => {

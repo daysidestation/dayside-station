@@ -586,7 +586,7 @@ function Notice({ notice, compact = false, learnerName = null, primary = false }
  * @param {number} [props.confirmMs] - the change-your-mind window.
  */
 export function ReadingSessionScreen({ location = 'livingroom', confirmMs = DEFAULT_CONFIRM_MS } = {}) {
-  const { showOverlay, dismissOverlay, hasOverlay } = useScreenOverlay();
+  const { showOverlay, dismissOverlay, hasOverlay, callShowing } = useScreenOverlay();
   // The hook needs `onPlay`; `onPlay` needs the hook's callbacks. A ref breaks
   // the cycle without making either of them re-created on every render.
   const handlers = useRef({});
@@ -705,7 +705,8 @@ export function ReadingSessionScreen({ location = 'livingroom', confirmMs = DEFA
     resolveAdoption,
     // A new launch card the server is waiting on, under something this widget
     // did not put there (a power-restored bare Player after a reload): clear it.
-    onObscuredPresentation: dismissOverlay,
+    // Never a call: the card is there again, and is ACKed, once the call is over.
+    onObscuredPresentation: callShowing ? null : dismissOverlay,
   });
 
   // Rebound every render so the media listeners and Player completion callback
@@ -772,12 +773,12 @@ export function ReadingSessionScreen({ location = 'livingroom', confirmMs = DEFA
     // An ADOPTION jumps straight from idle to playing, and `onPlay` has
     // already dismissed what was there and mounted the stage. Dismissing now
     // would take down the story the child just claimed.
-    if (session.view !== 'idle' && session.view !== 'playing' && wasIdle.current) {
+    if (session.view !== 'idle' && session.view !== 'playing' && wasIdle.current && !callShowing) {
       dismissOverlay();
       readingLog.screen('screensaver-cleared', { view: session.view });
     }
     wasIdle.current = session.view === 'idle';
-  }, [session.view, dismissOverlay]);
+  }, [session.view, callShowing, dismissOverlay]);
 
   // The reading widget deliberately renders nothing while Player owns the
   // screen, so an inline refusal would be invisible in the exact mid-story
