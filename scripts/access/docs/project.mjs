@@ -103,13 +103,28 @@ function schemaFor(root, selector) {
   return visit(selector ? selectBranch(resolve(root, root), root, selector) : root);
 }
 
+// Fields declared beside a union apply to every branch, so a sample may carry
+// them as well as the branch's own. Undeclared fields are still dropped.
+function declared(branch, shared) {
+  if (!branch || !shared) return branch ?? shared;
+  const result = { ...shared, ...branch };
+  if (shared.items) result.items = declared(branch.items, shared.items);
+  if (shared.properties) {
+    const own = branch.properties ?? {};
+    result.properties = Object.fromEntries(Object.keys({ ...own, ...shared.properties }).map(name => [name,
+      declared(Object.hasOwn(own, name) ? own[name] : undefined,
+        Object.hasOwn(shared.properties, name) ? shared.properties[name] : undefined)]));
+  }
+  return result;
+}
+
 function exampleFor(value, schema, validator) {
   if (!value || typeof value !== 'object') return scalar(value);
   const branches = schema.anyOf ?? schema.oneOf;
   if (branches) {
     const matches = branches.filter(option => validator.validate(option, value));
     check(matches.length === 1, 'Ambiguous example');
-    return exampleFor(value, matches[0], validator);
+    return exampleFor(value, declared(matches[0], { properties: schema.properties, items: schema.items }), validator);
   }
   if (Array.isArray(value)) {
     check(schema.items);

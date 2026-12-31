@@ -143,7 +143,9 @@ test.each([
     { ...admin, canMap: false }],
 ])('the schema declares every field of a %s reply', async (_, tag, context) => {
   const manager = service({ 'triggers/bindings/nfc/unsorted': { '04cc': tag } });
-  const [list, detail] = okOf('read').schema.anyOf;
+  // Fields declared beside the union extend both branches.
+  const { anyOf, properties } = okOf('read').schema;
+  const [list, detail] = anyOf.map(branch => ({ properties: { ...branch.properties, ...properties } }));
   const listed = await reply(manager, { op: 'read' }, context);
   const shown = await reply(manager, { op: 'read', uid: '04cc' }, context);
   expect(undeclared(listed, list)).toEqual([]);

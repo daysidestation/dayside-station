@@ -495,9 +495,9 @@ operations:
                     op: {const: map}
                     uid: *tagUid
                     revision: &tagRevision {type: string, pattern: '^[a-f0-9]{32}$', description: The revision from a fresh detail request for this UID.}
-                    contentId: {type: string, description: 'Send exactly one of contentId, personId or trigger.'}
-                    personId: {type: string, description: 'Send exactly one of contentId, personId or trigger.'}
-                    trigger: {type: object, description: 'Send exactly one of contentId, personId or trigger.'}
+                    contentId: {type: string}
+                    personId: {type: string}
+                    trigger: {type: object}
                 - type: object
                   required: [op, uid, revision]
                   additionalProperties: false
@@ -517,94 +517,106 @@ operations:
                     required: [status, tags, canMap, canRemove]
                     properties:
                       status: {const: listed}
-                      tags:
-                        type: array
-                        items:
-                          type: object
-                          required: [uid, kind, title, subtitle, thumb, lastUsedAtMs, lastReader, editable]
-                          properties: &tagRow
-                            uid: {type: string}
-                            kind: {type: string, description: 'unmapped, content, person or action.'}
-                            title: {type: string}
-                            subtitle: {type: [string, 'null'], description: A second line naming what the tag is assigned to.}
-                            credit: {type: string, description: 'The artist or author of assigned content, when the catalog knows one.'}
-                            thumb: {type: [string, 'null'], description: Picture address for the assigned content or profile.}
-                            lastUsedAtMs: {type: [integer, 'null'], description: 'When the tag last worked, in Unix milliseconds.'}
-                            lastReader: {type: [string, 'null'], description: The reader that saw that use.}
-                            editable: {type: boolean, description: False for a protected tag.}
+                      tags: {type: array, items: {type: object, required: [uid, kind, title, editable], properties: {uid: {type: string}, kind: {type: string}, title: {type: string}, editable: {type: boolean}}}}
                       canMap: {type: boolean}
                       canRemove: {type: boolean}
                   - &tagDetail
                     type: object
                     required: [status, admin]
-                    properties:
+                    properties: &tagFields
                       status: {const: admin}
-                      admin:
+                      admin: &tagAdmin
                         type: object
-                        required: [uid, kind, title, subtitle, thumb, lastUsedAtMs, lastReader, editable, state, revision, mapping, note, people, readerActions, history, canMap, canRemove]
-                        properties:
-                          <<: *tagRow
+                        required: [uid, state, revision, mapping, canMap, canRemove]
+                        properties: &adminFields
+                          uid: {type: string}
                           state: {type: string}
                           revision: {type: string}
-                          mapping:
-                            type: [object, 'null']
-                            description: The current assignment, or null. Its fields depend on the kind of assignment.
-                            properties:
-                              title: {type: string}
-                              thumb: {type: [string, 'null']}
-                              contentId: {type: string}
-                              credit: {type: [string, 'null']}
-                              personId: {type: string}
-                              trigger:
-                                type: object
-                                description: The saved trigger. Which fields appear depends on its action.
-                                properties: {action: {type: string}, target: {type: string}, level: {type: string}, theme: {type: string}, scene: {type: string}, service: {type: string}, entity: {type: string}, data: {type: object}, path: {type: string}, endpoint: {type: string}, params: {type: object}, contentId: {type: string}}
-                              protected: {const: true}
-                              ambienceSummary: {type: string, description: 'Readable ambience setting, given to callers without write access.'}
-                          note: {type: [string, 'null']}
-                          people:
-                            type: array
-                            description: Household profiles a tag can name.
-                            items:
-                              type: object
-                              required: [id, name, thumb]
-                              properties: {id: {type: string}, name: {type: string}, thumb: {type: string}}
-                          readerActions:
-                            type: array
-                            description: What each reader does when it sees a profile tag.
-                            items:
-                              type: object
-                              required: [reader, action]
-                              properties: {reader: {type: string}, action: {type: string}}
-                          ambienceRooms:
-                            type: array
-                            description: Rooms and levels offered for ambience tags, on editable tags for callers with write access where ambience is set up.
-                            items:
-                              type: object
-                              required: [id, label, levels]
-                              properties:
-                                id: {type: string}
-                                label: {type: string}
-                                levels:
-                                  type: array
-                                  items:
-                                    type: object
-                                    required: [id, themes]
-                                    properties:
-                                      id: {type: string}
-                                      automatic: {const: false}
-                                      themes:
-                                        type: array
-                                        items: {type: object, required: [id, label], properties: {id: {type: string}, label: {type: string}}}
-                          history:
-                            type: array
-                            description: Up to 20 recent uses, newest first.
-                            items:
-                              type: object
-                              required: [eventId, reader, kind, outcome, atMs]
-                              properties: {eventId: {type: string}, reader: {type: string}, kind: {type: string}, outcome: {type: string}, atMs: {type: integer}}
+                          mapping: {type: [object, 'null']}
                           canMap: {type: boolean}
                           canRemove: {type: boolean}
+                properties:
+                  tags:
+                    type: array
+                    items:
+                      type: object
+                      required: [subtitle, thumb, lastUsedAtMs, lastReader]
+                      properties: &tagRow
+                        uid: {type: string}
+                        kind: {type: string, description: 'unmapped, content, person or action.'}
+                        title: {type: string}
+                        subtitle: {type: [string, 'null'], description: A second line naming what the tag is assigned to.}
+                        credit: {type: string, description: 'The artist or author of assigned content, when the catalog knows one.'}
+                        thumb: {type: [string, 'null'], description: Picture address for the assigned content or profile.}
+                        lastUsedAtMs: {type: [integer, 'null'], description: 'When the tag last worked, in Unix milliseconds.'}
+                        lastReader: {type: [string, 'null'], description: The reader that saw that use.}
+                        editable: {type: boolean, description: False for a protected tag.}
+                  admin: &tagAdminReply
+                    type: object
+                    required: [uid, kind, title, subtitle, thumb, lastUsedAtMs, lastReader, editable, state, revision, mapping, note, people, readerActions, history, canMap, canRemove]
+                    properties:
+                      <<: *tagRow
+                      state: {type: string}
+                      revision: {type: string}
+                      mapping:
+                        type: [object, 'null']
+                        description: The current assignment, or null. Its fields depend on the kind of assignment.
+                        properties:
+                          title: {type: string}
+                          thumb: {type: [string, 'null']}
+                          contentId: {type: string}
+                          credit: {type: [string, 'null']}
+                          personId: {type: string}
+                          trigger:
+                            type: object
+                            description: The saved trigger. Which fields appear depends on its action.
+                            properties: {action: {type: string}, target: {type: string}, level: {type: string}, theme: {type: string}, scene: {type: string}, service: {type: string}, entity: {type: string}, data: {type: object}, path: {type: string}, endpoint: {type: string}, params: {type: object}, contentId: {type: string}}
+                          protected: {const: true}
+                          ambienceSummary: {type: string, description: 'Readable ambience setting, given to callers without write access.'}
+                      note: {type: [string, 'null']}
+                      people:
+                        type: array
+                        description: Household profiles a tag can name.
+                        items:
+                          type: object
+                          required: [id, name, thumb]
+                          properties: {id: {type: string}, name: {type: string}, thumb: {type: string}}
+                      readerActions:
+                        type: array
+                        description: What each reader does when it sees a profile tag.
+                        items:
+                          type: object
+                          required: [reader, action]
+                          properties: {reader: {type: string}, action: {type: string}}
+                      ambienceRooms:
+                        type: array
+                        description: Rooms and levels offered for ambience tags, on editable tags for callers with write access where ambience is set up.
+                        items:
+                          type: object
+                          required: [id, label, levels]
+                          properties:
+                            id: {type: string}
+                            label: {type: string}
+                            levels:
+                              type: array
+                              items:
+                                type: object
+                                required: [id, themes]
+                                properties:
+                                  id: {type: string}
+                                  automatic: {const: false}
+                                  themes:
+                                    type: array
+                                    items: {type: object, required: [id, label], properties: {id: {type: string}, label: {type: string}}}
+                      history:
+                        type: array
+                        description: Up to 20 recent uses, newest first.
+                        items:
+                          type: object
+                          required: [eventId, reader, kind, outcome, atMs]
+                          properties: {eventId: {type: string}, reader: {type: string}, kind: {type: string}, outcome: {type: string}, atMs: {type: integer}}
+                      canMap: {type: boolean}
+                      canRemove: {type: boolean}
               examples:
                 list: {value: {status: listed, tags: [{uid: 04cc, kind: unmapped, title: Unassigned, subtitle: null, thumb: null, lastUsedAtMs: 1767000000000, lastReader: desk, editable: true}], canMap: true, canRemove: true}}
                 detail:
@@ -616,7 +628,12 @@ operations:
               description: The tag details after saving the assignment
               content:
                 application/json:
-                  schema: *tagDetail
+                  schema:
+                    type: object
+                    required: [status, admin]
+                    properties:
+                      status: {const: admin}
+                      admin: *tagAdminReply
                   examples:
                     mapped:
                       value:
@@ -626,7 +643,12 @@ operations:
               description: The tag details after clearing the assignment
               content:
                 application/json:
-                  schema: *tagDetail
+                  schema:
+                    type: object
+                    required: [status, admin]
+                    properties:
+                      status: {const: admin}
+                      admin: *tagAdminReply
                   examples:
                     cleared: {value: *unassignedTag}
         '400':
@@ -666,7 +688,7 @@ operations:
       resource: nfc.tags
       group: Household
       title: Assign an NFC tag
-      summary: Replace an editable tag's assignment with content, a household profile or a trigger. Use the revision from a fresh detail request and check the saved assignment in the response. Requires a signed-in household administrator with the nfc.household.map and nfc.household.read grants, given to administrators and owners by default.
+      summary: Replace an editable tag's assignment with content, a household profile or a trigger. Use the revision from a fresh detail request and check the saved assignment in the response. Send exactly one of contentId, personId or trigger. Requires a signed-in household administrator with the nfc.household.map and nfc.household.read grants, given to administrators and owners by default.
       guide: guide.assign-tag
       related: [nfc.household~read]
     publication:
