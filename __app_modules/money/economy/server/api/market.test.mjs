@@ -10,8 +10,9 @@ import { MarketCalendar } from '../adapters/market/MarketCalendar.mjs';
 import { createMarketRouter } from './market.mjs';
 
 function app(cfg = {}) {
-  const m = makeMarket({ transfers: { enabled: true, currencies: ['silver'] }, ...cfg });
-  const people = { isKnown: (id) => ['k1', 'k2', 'mom'].includes(id), parents: () => ['mom'], isParent: (id) => id === 'mom', list: () => ['k1', 'k2', 'mom'], profile: (id) => ({ id, name: id.toUpperCase() }) };
+  const isKnown = (id) => ['k1', 'k2', 'mom'].includes(id);
+  const m = makeMarket({ transfers: { enabled: true, currencies: ['silver'] }, ...cfg }, { members: { isKnown } });
+  const people = { isKnown, parents: () => ['mom'], isParent: (id) => id === 'mom', list: () => ['k1', 'k2', 'mom'], profile: (id) => ({ id, name: id.toUpperCase() }) };
   const intents = new IntentService({ ledger: m.ledger, market: m.market, money: m.money, savings: m.savings, people, events: m.events });
   const bank = new BankReadModel({ ledger: m.ledger, market: m.market, money: m.money, savings: m.savings, intents, people,
     calendar: new MarketCalendar({ timezone: 'America/Los_Angeles', getConfig: () => m.ledger.config() }) });
@@ -217,5 +218,25 @@ describe('Gold withdrawals with a simulated printer', () => {
     expect(journal.filter(x => x.type === 'cash-out-redeem')).toHaveLength(1);
     await t.http.post('/m/parent/reverse/' + holds[0].id).send(proof).expect(409);
     expect(t.market.spendable('k1', 'gold')).toBe(15);
+  });
+});
+
+describe('parent writes accept only what they name', () => {
+  async function parent(t) {
+    const id = (await t.http.post('/m/intents').send({ owner: 'mom', action: 'identify' })).body.id;
+    t.intents.onMatched({ userId: 'mom' }); await flush();
+    return id;
+  }
+  it('refuses a free grant for an unknown person or product, or without a positive amount', async () => {
+    const t = app();
+    const parentIntentId = await parent(t);
+    const good = { parentIntentId, person: 'k1', product: 'game-time', units: 10 };
+    for (const bad of [{ units: -5 }, { units: 'lots' }, { units: 0 }, { person: 'ghost' }, { person: undefined }, { product: 'ponies' }, { product: 'constructor' }]) {
+      const r = await t.http.post('/m/parent/free-grant').send({ ...good, ...bad });
+      expect(r.status).toBeGreaterThanOrEqual(400);
+      expect(r.status).toBeLessThan(500);
+    }
+    expect(t.ledger.store.readState('overrides') ?? {}).toEqual({});
+    await t.http.post('/m/parent/free-grant').send(good).expect(200);
   });
 });
