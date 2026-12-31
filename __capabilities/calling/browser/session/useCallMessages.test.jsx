@@ -148,3 +148,40 @@ it('settles a matching late reply while keeping the newer authoritative stage', 
   act(() => receive({ ...session, type: 'stage.now', payload: session.stage, moveId }));
   expect(result.current.stage).toBe(newer);
 });
+
+it('delivers station level requests only to a listening called page for this attempt', () => {
+  const { result } = renderHook(() => useCallMessages({ session, end: 'called' }));
+  const adjust = vi.fn();
+  const stop = result.current.listenLevel(adjust);
+  const message = { ...session, type: 'level.set', payload: { id: 'voice', value: 40 } };
+  act(() => {
+    receive({ ...message, attemptId: 'stale' });
+    receive(message);
+    stop();
+    receive(message);
+  });
+  expect(adjust).toHaveBeenCalledExactlyOnceWith('voice', 40);
+});
+
+it('repeats the latest called report after authorization even when media does not reconnect', () => {
+  const { result } = renderHook(() => useCallMessages({ session, end: 'called' }));
+  result.current.sendReport({ answered: true });
+  act(() => {
+    status(false);
+    status(true);
+    receive({ topic: session.topic, type: 'homeline-authorize-ack', ok: true });
+  });
+  expect(bus.sendEphemeral).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'report', payload: { answered: true, number: 9 },
+  }));
+});
+
+it('refreshes the answer when a caller missed the report while its own socket was down', () => {
+  const { result } = renderHook(() => useCallMessages({ session, end: 'called' }));
+  result.current.sendReport({ answered: true });
+  bus.sendEphemeral.mockClear();
+  act(() => receive({ ...session, role: 'phone', type: 'ready' }));
+  expect(bus.sendEphemeral).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'report', payload: { answered: true, number: 9 },
+  }));
+});

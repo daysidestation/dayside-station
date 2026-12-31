@@ -52,20 +52,7 @@ test.beforeAll(async () => {
         root.render(<Session session={session} end={end} stream={stream} />)
       }
       const post = path => input => fetch('/lesson/' + path, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }).then(r => r.json())
-      function Stage({ session, end }) {
-        window.messages = useCallMessages({ session, end })
-        return <output>{window.messages.stage.place?.page}</output>
-      }
-      window.watchStage = (session, end) => {
-        const root = createRoot(document.body.appendChild(document.createElement('div')))
-        root.render(<Stage session={session} end={end} />)
-      }
-      const caller = path => async input => {
-        const session = await post(path)(input)
-        if (location.pathname === '/reload' && session.callId) window.watchStage(session, 'caller')
-        return session
-      }
-      const calls = { start: caller('start'), resume: caller('resume'), leaving: post('leaving'), ring: post('ring'), end: post('end'), Tutor: () => null,
+      const calls = { start: post('start'), resume: post('resume'), leaving: post('leaving'), ring: post('ring'), end: post('end'), Tutor: () => null,
         places: async () => ({ places: [{ id: 'den-tv', name: 'Den TV', location: 'Den', answer: 'ask', kind: 'screen', busy: false, people: [] }, { id: 'gym', name: 'Gym', location: 'Garage', answer: 'ask', kind: 'page', busy: false, people: [] }] }) }
       const screen = location.pathname === '/den-tv'
       if (screen) window.__DAYSIDE_DEVICE_ID = 'den-tv'
@@ -143,7 +130,15 @@ test.beforeEach(async () => {
   await context.addInitScript(() => {
     const media = navigator.mediaDevices, open = media.getUserMedia.bind(media)
     window.opened = 0
-    media.getUserMedia = wanted => { window.opened += 1; return open(wanted) }
+    window.cameras = 0
+    media.getUserMedia = wanted => {
+      window.opened += 1
+      if (wanted.video) window.cameras += 1
+      return open(wanted)
+    }
+    window.directMessages = 0
+    const send = RTCDataChannel.prototype.send
+    RTCDataChannel.prototype.send = function (data) { window.directMessages += 1; return send.call(this, data) }
   })
   const device = { getState: async () => ({ power: 'on', content: null }) }
   lease = new CallLeaseService({ notify: message => {
@@ -180,6 +175,8 @@ test('it rings with the camera off, then both see each other, and read a book to
   expect(joins).toHaveLength(1)
   await expect(teacher.getByText('Ringing. Someone there must press Answer')).toBeVisible({ timeout: 20000 })
   expect(await tv.evaluate(() => window.opened)).toBe(0)
+  for (const page of [teacher, tv]) expect(await page.evaluate(() => window.cameras)).toBe(0)
+  await expect(teacher.getByRole('button', { name: 'Show my face' })).toBeDisabled()
   await expect(teacher.getByRole('button', { name: 'Read', exact: true })).toBeEnabled()
   await tv.screenshot({ path: info.outputPath('ring.png') })
   // Answer has the focus: a television remote needs one press.
@@ -229,6 +226,8 @@ test('it rings with the camera off, then both see each other, and read a book to
   await expect(teacher.getByRole('button', { name: 'Book and faces' })).toHaveAttribute('aria-pressed', 'true')
   await teacher.getByLabel('Your voice there').fill('50')
   await expect(tv.getByLabel('Jordan’s voice')).toHaveValue('50')
+
+  for (const page of [teacher, tv]) expect(await page.evaluate(() => window.directMessages)).toBe(0)
 
   // A reload goes on without asking again, at the same page.
   const page = await at(teacher)
@@ -383,24 +382,22 @@ test('a page turn outlives a 30 second media outage and both cameras recover', a
 
 test('the caller reloads on the page the called reader reached and closing the tab releases the screen', async () => {
   answer = 'drop-in'
-  const teacher = await context.newPage()
-  await teacher.goto(origin + '/reload')
-  const joined = context.waitForEvent('response', response => response.url().endsWith('/join-active'))
-  await teacher.getByRole('button', { name: 'Call Den TV' }).click()
-  const session = await (await joined).json()
+  const teacher = await visit()
   await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
-  await tv.evaluate(session => window.watchStage({ ...session, peerId: session.tvPeerId }, 'called'), session)
-  await teacher.evaluate(() => window.messages.change({ do: 'open', item: { opening: 'book', provider: 'reader', id: 'issue', title: 'Issue' } }))
-  await teacher.evaluate(() => window.messages.change({ do: 'lead', opening: 'book', lead: 'called' }))
-  await expect.poll(() => tv.evaluate(() => window.messages.stage.lead)).toBe('called')
-  for (const page of [1, 2, 3]) {
-    await tv.evaluate(page => window.messages.change({ do: 'place', opening: 'book', place: { page } }), page)
-    await expect(teacher.locator('body > div > output')).toHaveText(String(page))
-  }
+  const callId = await teacher.evaluate(() => sessionStorage.getItem('calling.caller.callId'))
+  await teacher.getByRole('button', { name: 'Read', exact: true }).click()
+  await expect(shown(tv).first()).toHaveAttribute('alt', 'Page 1')
+  await teacher.getByRole('button', { name: 'Let them turn pages' }).click()
+  await expect(tv.getByText('You turn the pages')).toBeVisible()
+  await tv.keyboard.press('PageDown')
+  await expect(shown(tv).first()).not.toHaveAttribute('alt', 'Page 1')
+  const page = await shown(tv).first().getAttribute('alt')
+  await expect(shown(teacher).first()).toHaveAttribute('alt', page)
   await teacher.reload()
-  await expect(teacher.locator('body > div > output')).toHaveText('3', { timeout: 10000 })
+  await expect(shown(teacher).first()).toHaveAttribute('alt', page, { timeout: 10000 })
+  await expect(teacher.getByRole('button', { name: 'Take back the pages' })).toBeVisible()
   await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
-  await expect.poll(() => lease.get(session.callId).state).toBe('active')
+  await expect.poll(() => lease.get(callId).state).toBe('active')
   blockHeartbeat = true
   const closed = Date.now()
   await teacher.close()

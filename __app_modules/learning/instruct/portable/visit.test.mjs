@@ -65,3 +65,17 @@ describe('visit messages', () => {
       expect(readVisitMessage(raw)).toBeNull();
   });
 });
+
+it('checks provider data and places on either end of a station stage', () => {
+  const { stageItem, readStage } = visitRules(activities);
+  const item = stageItem({ kind: 'sample.steps', id: 'steps', title: 'Steps', plan: { steps: 3, ignore: true } }, 'new');
+  expect(item).toEqual({ provider: 'sample.steps', id: 'steps', title: 'Steps', opening: 'new', data: { steps: 3 } });
+  const stage = { item, place: { left: 1 }, lead: 'called', size: 'away' };
+  expect(readStage(stage)).toEqual({
+    activity: { kind: 'sample.steps', id: 'steps', title: 'Steps', key: 'new', plan: { steps: 3 } },
+    at: { left: 1 }, lead: 'learner', layout: 'faces',
+  });
+  expect(readStage({ ...stage, place: { left: 4 } }).at).toEqual({ left: 3 });
+  expect(readStage({ ...stage, item: { ...item, data: {} } })).toEqual(nothingOpen);
+  expect(readStage({ ...stage, item: { ...item, provider: 'gone' } })).toEqual(nothingOpen);
+});

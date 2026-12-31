@@ -113,3 +113,23 @@ it('closes a live peer once on invalid authorization while the session stays mou
   expect.soft(vi.getTimerCount()).toBe(0);
   unmount();
 });
+
+it('announces actual caller tracks on connection, changes and a renewed screen subscription', () => {
+  const session = { callId: 'one' };
+  const { rerender } = renderHook(video => useCallLine({ role: 'phone', session, video }), { initialProps: { kind: 'video' } });
+  expect(signaling.send).toHaveBeenCalledWith('mute-state', { camera: true, voice: false });
+  rerender(null);
+  expect(signaling.send).toHaveBeenLastCalledWith('mute-state', { camera: false, voice: false });
+  signaling.send.mockClear();
+  act(() => signaling.onEvent({ type: 'tv-waiting' }));
+  expect(signaling.send).toHaveBeenCalledWith('mute-state', { camera: false, voice: false });
+});
+
+it('tells the screen when the caller stops sending a camera even if the receiver stays unmuted', () => {
+  const session = { callId: 'one' };
+  const { result } = renderHook(() => useCallLine({ role: 'tv', session }));
+  act(() => signaling.onEvent({ type: 'mute-state', camera: true, voice: true }));
+  expect(result.current.callerMedia).toEqual({ camera: true, voice: true });
+  act(() => signaling.onEvent({ type: 'mute-state', camera: false, voice: true }));
+  expect(result.current.callerMedia).toEqual({ camera: false, voice: true });
+});

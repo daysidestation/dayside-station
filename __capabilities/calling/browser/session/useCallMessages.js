@@ -9,7 +9,12 @@ function initial(session) {
 export function useCallMessages({ session, end }) {
   const [state, setState] = useState(() => initial(session));
   if (state.session !== session) setState(initial(session));
-  const reportNumber = useRef(0);
+  const outgoing = useMemo(() => ({ number: session?.report?.number ?? 0, latest: null }), [session]);
+  const listeners = useRef(new Set());
+  const listenLevel = useCallback(listener => {
+    listeners.current.add(listener);
+    return () => { listeners.current.delete(listener); };
+  }, []);
 
   const send = useCallback((type, payload, moveId) => {
     if (!session) return false;
@@ -18,9 +23,14 @@ export function useCallMessages({ session, end }) {
     return bus.sendEphemeral({ topic, callId, attemptId, peerId, role, type, payload, ...(moveId && { moveId }) });
   }, [session, end]);
 
+  const sendReport = useCallback(report => {
+    outgoing.latest = report;
+    outgoing.number += 1;
+    return send('report', { ...report, number: outgoing.number });
+  }, [send, outgoing]);
+
   useEffect(() => {
     if (!session) return;
-    reportNumber.current = session.report?.number ?? 0;
     let readPending = false;
     const stopStatus = bus.onStatusChange(({ connected }) => {
       if (connected) return;
@@ -29,11 +39,14 @@ export function useCallMessages({ session, end }) {
     });
     const unsubscribe = bus.subscribe(session.topic, message => {
       // Signaling owns authorization. Wait for its acknowledgment before reading.
-      if (message.type === 'homeline-authorize-ack' && message.ok && readPending) {
-        readPending = !send('stage.read', {});
+      if (message.type === 'homeline-authorize-ack' && message.ok) {
+        if (readPending) readPending = !send('stage.read', {});
+        // A screen can answer before authorization or while the socket is down.
+        if (end === 'called' && outgoing.latest) sendReport(outgoing.latest);
       }
       if (message.callId !== session.callId || message.attemptId !== session.attemptId) return;
       const { type, payload } = message;
+      if (type === 'ready' && end === 'called' && outgoing.latest) sendReport(outgoing.latest);
       if (type === 'stage.now') {
         setState(current => {
           const stage = newerStage(current.stage, payload);
@@ -44,8 +57,11 @@ export function useCallMessages({ session, end }) {
           return stage === current.stage && move === current.move ? current : { ...current, stage, move };
         });
       }
+      if (type === 'level.set' && end === 'called') {
+        listeners.current.forEach(listener => listener(payload.id, payload.value));
+      }
       if (type === 'report') {
-        reportNumber.current = Math.max(reportNumber.current, payload.number);
+        outgoing.number = Math.max(outgoing.number, payload.number);
         setState(current => payload.number > (current.report?.number ?? -1)
           ? { ...current, report: payload }
           : current);
@@ -55,7 +71,7 @@ export function useCallMessages({ session, end }) {
       unsubscribe();
       stopStatus();
     };
-  }, [session, send, end]);
+  }, [session, send, end, outgoing, sendReport]);
 
   const change = useCallback(message => {
     const moveId = message.do === 'place' ? crypto.randomUUID() : undefined;
@@ -68,12 +84,8 @@ export function useCallMessages({ session, end }) {
     return true;
   }, [send, end]);
 
-  const sendReport = useCallback(report => {
-    reportNumber.current += 1;
-    return send('report', { ...report, number: reportNumber.current });
-  }, [send]);
   const setLevel = useCallback((id, value) => send('level.set', { id, value }), [send]);
   const stage = useMemo(() => state.move ? { ...state.stage, place: state.move.place } : state.stage,
     [state.stage, state.move]);
-  return { stage, report: state.report, change, sendReport, setLevel };
+  return { stage, report: state.report, change, sendReport, setLevel, listenLevel };
 }

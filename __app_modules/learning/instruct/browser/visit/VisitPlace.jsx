@@ -5,9 +5,10 @@ import { getDeviceId } from '../../../../../frontend/src/lib/deviceIdentity.js';
 import { useDeviceConfig } from '../../../../../frontend/src/lib/hooks/useDeviceConfig.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { Face, Level, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
-import { CallMediaElements, CallSession, useCall } from '../../../../../__capabilities/calling/browser/session.mjs';
+import { CallMediaElements, CallSession, useCall, useCallReport } from '../../../../../__capabilities/calling/browser/session.mjs';
 import { useEchoReference, useScreenMedia } from '../../../../../__capabilities/calling/browser/screen-media.mjs';
-import { arrange, follow, LAYOUTS, nothingOpen, visitRules } from '../../portable/visit.mjs';
+import { LAYOUTS } from '../../portable/visit.mjs';
+import { useVisitStage } from './useVisitStage.js';
 import { layoutNames, Material } from './Material.jsx';
 import VisitShape from './VisitShape.jsx';
 import './visitPlace.scss';
@@ -35,11 +36,11 @@ export function JoinedVisit({ activities, deviceId, settingsOf, clear, lease }) 
 
 function VisitScreen({ activities, settingsOf, overPage, logger }) {
   const line = useCall();
-  const { session, answered, answer, refuse, leave, live, put, sendDirect, listenDirect } = line;
-  const { move, readVisitMessage } = useMemo(() => visitRules(activities), [activities]);
+  const { session, answered, answer, refuse, leave, live, put, callerMedia } = line;
+  const { sendReport, listenLevel } = useCallReport();
+  const { activity, at, lead, layout, go, show } = useVisitStage(activities);
   const [small, setSmall] = useState(false);
-  const [shared, setShared] = useState(nothingOpen);
-  const [theirCamera, setTheirCamera] = useState(false);
+  const { camera: theirCamera, voice: theirVoice } = callerMedia;
   const [micOn, setMicOn] = useState(true);
   const [voice, setVoice] = useLevel('visit.voice');
   const [media, setMedia] = useState({ stream: null, problem: null });
@@ -49,21 +50,22 @@ function VisitScreen({ activities, settingsOf, overPage, logger }) {
   const video = answered ? media.stream?.getVideoTracks()[0] ?? null : null;
   useEffect(() => { put('voice', audio); }, [audio, put]);
   useEffect(() => { put('camera', video); }, [video, put]);
-  useEffect(() => listenDirect(raw => {
-    const heard = readVisitMessage(raw);
-    if (heard?.type === 'shared') { setShared(mine => follow(mine, heard.shared)); setTheirCamera(heard.camera); }
-    if (heard?.type === 'set') setVoice(heard.voice);
-  }), [listenDirect, readVisitMessage, setVoice]);
+  useEffect(() => listenLevel((id, value) => {
+    if (id === 'voice') setVoice(value);
+  }), [listenLevel, setVoice]);
   const withCamera = Boolean(video), withMic = Boolean(audio), cameraFailed = answered && !video && Boolean(media.problem);
-  useEffect(() => { if (live) sendDirect({ type: 'here', answered, camera: withCamera, mic: withMic, cameraFailed, voice }); }, [answered, cameraFailed, live, sendDirect, voice, withCamera, withMic]);
+  useEffect(() => {
+    if (!session) return;
+    sendReport({
+      app: null, way: 'shell', places: { main: true, compact: false }, canShell: true,
+      answered, camera: withCamera, mic: withMic, cameraFailed, voice: theirVoice,
+      levels: [{ id: 'voice', label: 'Your voice there', value: voice }],
+    });
+  }, [answered, cameraFailed, sendReport, session, theirVoice, voice, withCamera, withMic]);
 
-  const { activity, at, lead, layout } = shared;
   const leading = Boolean(activity) && lead === 'learner';
   const offered = activity && activities.get(activity.kind);
   const turning = leading && Boolean(offered.turnsWithArrows);
-  const go = next => { setShared(now => move(now, 'learner', activity.key, next)); sendDirect({ type: 'ask', key: activity.key, at: next }); };
-  const show = next => { setShared(now => arrange(now, next)); sendDirect({ type: 'ask', layout: next }); };
-
   // With the material alone on the screen the buttons go away until someone presses something.
   const wake = useCallback(() => setAwake(value => (value ? value : true)), []);
   const hides = answered && layout === 'full';

@@ -47,11 +47,22 @@ export function useCallLine({ role, session: suppliedSession, audio = null, vide
     latest.current.onEnd?.(reason);
   }, [session]);
 
-  const signaling = useCallSignaling({ role, session, peer, onEvent: useCallback(event => {
+  // replaceTrack(null) can leave the receiver live and unmuted. Tell the screen what is actually sent.
+  const [callerMedia, setCallerMedia] = useState({ camera: false, voice: false });
+  const camera = Boolean(video), voice = Boolean(audio);
+  const signaling = useCallSignaling({ role, session, peer, onEvent: event => {
+    if (event.type === 'mute-state' && role === 'tv') {
+      setCallerMedia({ camera: event.camera === true, voice: event.voice === true });
+    }
+    if (event.type === 'tv-waiting') signaling.send('mute-state', { camera, voice });
     if (event.type === 'invalid-credential') finish('lost');
     if (event.type === 'hangup') finish(event.reason || 'hangup');
-  }, [finish]) });
+  } });
   const { rebuild, send } = signaling;
+
+  useEffect(() => {
+    if (live && role === 'phone') send('mute-state', { camera, voice });
+  }, [camera, live, role, send, voice]);
 
   useEffect(() => { base.onData(message => latest.current.onMessage?.(message)); }, [base]);
 
@@ -115,5 +126,5 @@ export function useCallLine({ role, session: suppliedSession, audio = null, vide
   }, [base.reset, session]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hangUp = useCallback(reason => send('hangup', { reason }), [send]);
-  return { pcRef: base.pcRef, live, ended, reconnecting: down, remoteStream: session ? peer.remoteStream : null, sendMessage: base.sendData, hangUp };
+  return { pcRef: base.pcRef, callerMedia, live, ended, reconnecting: down, remoteStream: session ? peer.remoteStream : null, sendMessage: base.sendData, hangUp };
 }

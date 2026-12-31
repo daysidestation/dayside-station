@@ -15,9 +15,9 @@ export function useCallReport() { return useContext(Report); }
 
 function SessionContexts({ call, children }) {
   const { session, end, pcRef } = call;
-  const { stage, change, report, sendReport, setLevel } = useCallMessages({ session, end });
+  const { stage, change, report, sendReport, setLevel, listenLevel } = useCallMessages({ session, end });
   const activity = useMemo(() => ({ stage, change }), [stage, change]);
-  const status = useMemo(() => ({ report, sendReport, setLevel }), [report, sendReport, setLevel]);
+  const status = useMemo(() => ({ report, sendReport, setLevel, listenLevel }), [report, sendReport, setLevel, listenLevel]);
   return <Call.Provider value={call}>
     <Stage.Provider value={activity}>
       <Report.Provider value={status}>
