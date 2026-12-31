@@ -106,7 +106,7 @@ describe('PeekPanel with nothing lined up', () => {
 
   it('a headset that dropped out says it is not connected and what to do', () => {
     state.snapshot = { ...state.snapshot, state: 'idle', currentItem: null, queue: { items: [], currentIndex: -1, upNextCount: 0 },
-      link: { code: 'absent', detail: 'reconnecting — 1 try failed, next in 5 s' } };
+      link: { code: 'absent', detail: 'reconnecting — 1 try failed, next in 5 s', willReconnect: true } };
     renderPeekPanel();
     expect(screen.getByTestId('peek-status')).toHaveTextContent('Not connected');
     expect(screen.getByTestId('peek-away')).toHaveTextContent('Its music then plays by itself.');

@@ -57,7 +57,7 @@
  *     track, duration, volume or queue. A playhead that moves as expected is
  *     not a change (remotes carry it forward); one more than SEEK_JUMP_SEC from
  *     where it should be (a seek) is. Each heartbeat carries a fresh position.
- *   - Re-publish a `heartbeat` for every lane every ~10s (driven by the incoming 3s status ticks — no
+ *   - Re-publish a `heartbeat` for every lane every ~10s (driven by the incoming statuses — no
  *     extra timer) so DeviceLivenessService keeps the device online.
  *   - Idle lanes remain visible as idle while the hub reports them. If the
  *     hub itself goes dark, ticks stop and every lane ages out as offline.
@@ -213,7 +213,7 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null, hubFeatures = n
   // While a speaker is not playing, the hub's own words for its link ("reconnecting
   // — 2 tries failed, next in 8 s"), so a cast waiting on it can show its progress.
   const link = state === 'idle' && nonEmpty(lane.status_code)
-    ? { code: lane.status_code, detail: nonEmpty(lane.status_detail) ? lane.status_detail : '' }
+    ? { code: lane.status_code, detail: nonEmpty(lane.status_detail) ? lane.status_detail : '', willReconnect: lane.willReconnect === true }
     : null;
 
   // The hub's own status of the lane, in every state, so a cast can tell a speaker
@@ -497,7 +497,7 @@ export class HubFleetBridge {
       queue: snapshot.queue,
       config: snapshot.config,
       // A new try is a change; the countdown inside the words ticks every poll and is not.
-      link: snapshot.link ? { code: snapshot.link.code, detail: snapshot.link.detail.replace(/next in \d+ s/, '') } : null,
+      link: snapshot.link ? { code: snapshot.link.code, detail: snapshot.link.detail.replace(/next in \d+ s/, ''), willReconnect: snapshot.link.willReconnect } : null,
       lane: { ...snapshot.lane, detail: snapshot.lane.detail.replace(/next in \d+ s/, '') },
     });
 

@@ -137,7 +137,9 @@ export class HubDialController {
       if (Number.isFinite(volume)) return volume;
     }
     const status = (await this.#gateway.getStatus()).find(matches);
-    return Number.isFinite(status?.volume) ? status.volume : null; // no player, so nothing has a volume
+    if (Number.isFinite(status?.volume)) return status.volume;
+    if (status && status.playing !== true) return null; // no player, so nothing has a volume
+    throw new Error('No live volume for ' + device.color.value);
   }
 
   #startRepeat(device, direction, receivedAt) {

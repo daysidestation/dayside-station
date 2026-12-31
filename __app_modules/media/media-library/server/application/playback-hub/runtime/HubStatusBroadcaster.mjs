@@ -8,8 +8,7 @@
  * and hubChanged (the hub said a player changed) read and publish at once.
  *
  * Loop semantics (per design):
- *   - SERIAL — the loop never overlaps itself. A read between ticks may overlap
- *     it; the older answer of two is dropped.
+ *   - SERIAL — never two gateway calls at once, the reads between ticks included.
  *   - SUBTRACT elapsed from interval (so 3s tick stays a 3s cadence even
  *     when fetches take 200ms).
  *   - On gateway failure: increment `consecutiveFailures`, emit one actionable
@@ -46,6 +45,7 @@ function projectSlotStatus(slot) {
     ...(slot.browserId && { browserId: slot.browserId }),
     ...(slot.moveId && { moveId: slot.moveId }),
     dispatchId: slot.dispatchId ?? null, dispatchPhase: slot.dispatchPhase ?? null,
+    castPending: slot.castPending ?? null, willReconnect: slot.willReconnect ?? null,
   };
 }
 
@@ -61,9 +61,8 @@ export class HubStatusBroadcaster {
   #running = false;
   #loopPromise = null;
   /** @type {Promise<boolean>|null} */ #refreshing = null;
-  /** Sequence of status reads, in start order; a read older than the last published one is dropped. */
-  #readSeq = 0;
-  #publishedSeq = 0;
+  /** @type {Promise<object[]>|null} the one read under way */ #reading = null;
+  #stopped = false;
   /** @type {{ devices: object[], fetchedAt: Date }|null} */ #lastSnapshot = null;
 
   /**
@@ -108,14 +107,17 @@ export class HubStatusBroadcaster {
   start() {
     if (this.#running) return;
     this.#running = true;
+    this.#stopped = false;
     this.#loopPromise = this.#run();
   }
 
   /**
-   * Stop the loop. Awaits the in-flight iteration.
+   * Stop the loop. Awaits every read under way; none starts after it.
    */
   async stop() {
     this.#running = false;
+    this.#stopped = true;
+    await this.#refreshing;
     if (this.#loopPromise) {
       await this.#loopPromise;
       this.#loopPromise = null;
@@ -124,18 +126,19 @@ export class HubStatusBroadcaster {
 
   /**
    * Read the hub once now and publish, outside the 3 s cadence — after a
-   * remote-control press, so a remote settles on the new state at once. Calls
-   * that arrive while one is in flight share it. Never throws; false when the
-   * read failed (the loop keeps its own failure accounting).
+   * remote-control press, so a remote settles on the new state at once. The
+   * loop's read, if one is under way, may have looked before the press, so
+   * this one follows it. Calls that arrive while one is in flight share it.
+   * Never throws; false when the read failed (the loop keeps its own failure
+   * accounting) or the broadcaster has stopped.
    * @returns {Promise<boolean>}
    */
   refreshNow() {
-    if (this.#refreshing) return this.#refreshing;
-    this.#refreshing = (async () => {
+    this.#refreshing ??= (async () => {
       try {
-        const seq = ++this.#readSeq;
-        const devices = await this.#gateway.getStatus();
-        this.#publish(devices, seq);
+        if (this.#reading) await this.#reading.catch(() => {});
+        if (this.#stopped) return false;
+        await this.#read();
         return true;
       } catch (err) {
         this.#logger.debug?.('playback-hub.broadcaster.refresh_failed', { error: err?.message });
@@ -153,29 +156,29 @@ export class HubStatusBroadcaster {
    */
   async hubChanged() {
     const told = this.#clock?.now();
-    if (this.#refreshing) await this.#refreshing;
+    await this.#refreshing;
     const shown = await this.refreshNow();
     if (shown && this.#clock) this.#logger.info?.('playback-hub.change_shown', { ms: this.#clock.now() - told });
     return shown;
   }
 
-  /**
-   * Publish one read, unless a read started after it was already published:
-   * the loop and refreshNow overlap, and an older answer would step the
-   * speakers' state back.
-   */
-  #publish(devices, seq) {
-    if (seq < this.#publishedSeq) {
-      this.#logger.debug?.('playback-hub.broadcaster.stale_read_dropped', { seq, publishedSeq: this.#publishedSeq });
-      return;
-    }
-    this.#publishedSeq = seq;
-    this.#lastSnapshot = { devices: devices.map(projectSlotStatus), fetchedAt: new Date() };
-    this.#eventPublisher.publish({
-      topic: 'playback-hub:status',
-      type: 'playback-hub.status.snapshot',
-      data: this.#lastSnapshot
-    });
+  /** One read of the hub, published; a caller while one is under way gets that one. */
+  #read() {
+    this.#reading ??= (async () => {
+      try {
+        const devices = await this.#gateway.getStatus();
+        this.#lastSnapshot = { devices: devices.map(projectSlotStatus), fetchedAt: new Date() };
+        this.#eventPublisher.publish({
+          topic: 'playback-hub:status',
+          type: 'playback-hub.status.snapshot',
+          data: this.#lastSnapshot
+        });
+        return devices;
+      } finally {
+        this.#reading = null;
+      }
+    })();
+    return this.#reading;
   }
 
   /**
@@ -190,9 +193,7 @@ export class HubStatusBroadcaster {
     while (this.#running) {
       const startedAt = Date.now();
       try {
-        const seq = ++this.#readSeq;
-        const devices = await this.#gateway.getStatus();
-        this.#publish(devices, seq);
+        const devices = await this.#read();
         this.#logger.debug?.('playback-hub.broadcaster.publish', {
           deviceCount: devices.length
         });

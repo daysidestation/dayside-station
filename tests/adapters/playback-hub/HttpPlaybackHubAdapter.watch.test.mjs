@@ -10,10 +10,12 @@ it('calls for each player change the hub tells of, and for nothing after it is s
   const changed = vi.fn();
   const stop = adapter.watchPlayers(changed);
   await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledWith('http://hub/api/events', expect.anything()));
-  say('event: hello\ndata: {}\n\nevent: slot\ndata: {"slot": 1}\n\n');
-  await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+  say('event: hello\ndata: {}\n\n');
+  await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1)); // connected: something may have been missed
+  say('event: slot\ndata: {"slot": 1}\n\n');
+  await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
   stop();
   try { say('event: slot\ndata: {"slot": 1}\n\n'); } catch { /* the stream was cancelled */ }
   await new Promise((resolve) => setTimeout(resolve, 10));
-  expect(changed).toHaveBeenCalledTimes(1);
+  expect(changed).toHaveBeenCalledTimes(2);
 });

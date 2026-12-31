@@ -65,6 +65,9 @@ function trackContentId(lane, castRef) {
   return castRef === null || castRef.startsWith(PLEX_CONTENT_PREFIX) ? `${PLEX_CONTENT_PREFIX}${track}` : null;
 }
 
+/** How long a new song waits for its cast to be confirmed before it is recorded under the queue the hub names. */
+const CAST_PENDING_MS = 10_000;
+
 function speakerContext(context) {
   const ctx = context && typeof context === 'object' && !Array.isArray(context) ? context : {};
   return ctx.surface ? { ...ctx } : { ...ctx, surface: SPEAKER_SURFACE };
@@ -99,6 +102,8 @@ export function createHubPlayLedger(config) {
 
   /** @type {Map<string, {castRef:string, contentId:string, castContext:Object}>} ledger id → the cast now playing */
   const casts = new Map();
+  /** @type {Map<string, number>} ledger id → since when a new song waits for its cast to be confirmed */
+  const pendingSince = new Map();
   let inFlight = false;
 
   const local = (ms) => {
@@ -120,6 +125,7 @@ export function createHubPlayLedger(config) {
     const deviceId = `${FLEET_PREFIX}${speakerId}`;
 
     if (snapshot.state === 'idle') {
+      pendingSince.delete(deviceId);
       if (casts.delete(deviceId)) logger.debug?.('media.hub-play-ledger.ended', { deviceId });
       await playLedger.end?.({ deviceId, at: nowMs });
       return;
@@ -130,6 +136,12 @@ export function createHubPlayLedger(config) {
     const contentId = track ?? snapshot.currentItem?.contentId;
     if (typeof contentId !== 'string' || !contentId.startsWith(PLEX_CONTENT_PREFIX)) return;
     const prev = casts.get(deviceId);
+    // A new song while a newer cast is on its way: the hub still names the queue before it, so whose song it is
+    // is not known yet. The old list may go on for good (the cast failed), so the wait has an end.
+    if (lane.castPending === true && prev?.contentId !== contentId) {
+      if (!pendingSince.has(deviceId)) pendingSince.set(deviceId, nowMs);
+      if (nowMs - pendingSince.get(deviceId) < CAST_PENDING_MS) return;
+    } else pendingSince.delete(deviceId);
     // The cast this play belongs to. A lane can be active with no queue ref
     // (`playing: true`, `now_playing: null` while mpv loads a file): that is
     // still the cast already playing, never a new one.

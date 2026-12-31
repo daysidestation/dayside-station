@@ -95,6 +95,9 @@ it('does nothing for a speaker with nothing playing, and cancels repeat on a fai
   const missing = dial({ volume: null });
   await expect(missing.send('up')).resolves.toBe(true); // nothing plays, so nothing to turn
   expect(missing.gateway.playback).not.toHaveBeenCalled();
+  for (const slots of [[], [{ slot: 2, playing: true, volume: null }]]) { // unknown to the hub, or a player that did not answer
+    await expect(dial({ getStatus: async () => slots }).send('up')).rejects.toThrow('No live volume');
+  }
   const dark = dial({ getStatus: async () => { throw new Error('hub unreachable'); } });
   await expect(dark.send('up')).rejects.toThrow('hub unreachable');
   const failed = dial({ playback: async () => ({ ok: false, reason: 'not_playing' }) });

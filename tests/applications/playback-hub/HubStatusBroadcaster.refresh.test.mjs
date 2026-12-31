@@ -30,22 +30,35 @@ describe('HubStatusBroadcaster.refreshNow', () => {
 });
 
 describe('HubStatusBroadcaster read ordering', () => {
-  it('drops a read that started before one already published', async () => {
-    const published = [];
+  it("reads after the loop's read under way, never beside it", async () => {
     const pending = [];
-    const gateway = { getStatus: () => new Promise((r) => pending.push(r)) };
-    const b = new HubStatusBroadcaster({ gateway, eventPublisher: { publish: (p) => published.push(p) }, logger: { debug() {} }, sleepFn: () => new Promise(() => {}) });
-    b.start();               // loop read #1 in flight
-    const refresh = b.refreshNow(); // read #2
-    const older = new SlotStatus({ position: 5, color: 'grey', bt_connected: true, paused: false, now_playing: null,
-      volume: 10, playlist_pos: 0, playlist_count: 3, armed_source: null });
-    pending[1]([slot]);       // #2 answers first
-    await refresh;
-    pending[0]([older]);      // then the older #1
+    const publish = vi.fn();
+    const gateway = { getStatus: vi.fn(() => new Promise((resolve) => pending.push(resolve))) };
+    const b = new HubStatusBroadcaster({ gateway, eventPublisher: { publish }, logger: {}, sleepFn: () => new Promise(() => {}) });
+    b.start();
+    const refresh = b.refreshNow();
     await new Promise((r) => setTimeout(r, 0));
-    expect(published).toHaveLength(1);
-    expect(published[0].data.devices[0].volume).toBe(30);
+    expect(gateway.getStatus).toHaveBeenCalledTimes(1);
+    pending[0]([]);
+    await vi.waitFor(() => expect(gateway.getStatus).toHaveBeenCalledTimes(2));
+    pending[1]([slot]);
+    expect(await refresh).toBe(true);
+    expect(publish).toHaveBeenCalledTimes(2);
     expect(b.getLastSnapshot().devices[0].volume).toBe(30);
+  });
+
+  it('starts no read once it is stopped', async () => {
+    const pending = [];
+    const gateway = { getStatus: vi.fn(() => new Promise((resolve) => pending.push(resolve))) };
+    const b = new HubStatusBroadcaster({ gateway, eventPublisher: { publish: vi.fn() }, logger: {}, sleepFn: async () => {} });
+    b.start();
+    const told = b.hubChanged();
+    const stopping = b.stop();
+    pending[0]([]);
+    await stopping;
+    expect(await told).toBe(false);
+    expect(await b.hubChanged()).toBe(false);
+    expect(gateway.getStatus).toHaveBeenCalledTimes(1);
   });
 
   it('a change told while a read is under way is read again after it, once for all who asked', async () => {

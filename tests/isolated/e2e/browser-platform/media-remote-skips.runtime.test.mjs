@@ -83,7 +83,7 @@ for (const width of [390, 1000, 1440]) {
     await page.route('**/api/v1/display/plex/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: COVER }));
     await page.goto(`/library/devices/${ID}`);
     await expect(page.getByTestId('peek-item-title')).toHaveText('Song 1', { timeout: 20_000 });
-    speaker.say({ link: { code: 'absent', detail: 'reconnecting — 1 try failed, next in 5 s' } });
+    speaker.say({ link: { code: 'absent', detail: 'reconnecting — 1 try failed, next in 5 s', willReconnect: true } });
     await expect(page.getByTestId('peek-status')).toHaveText('Not connected');
     await expect(page.getByTestId('peek-away')).toContainText('Its music then plays by itself.');
     await expect(page.getByText('Nothing is lined up here')).toHaveCount(0);

@@ -97,6 +97,8 @@ const OPTIONAL = Object.freeze({
   durationSec: (v) => { const n = finiteAtLeast(v, 0); return n !== null && n > 0 ? n : null; },
   dispatchId: (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v) ? v : null),
   dispatchPhase: (v) => (['connecting', 'started', 'paused', 'failed'].includes(v) ? v : null),
+  castPending: (v) => (typeof v === 'boolean' ? v : null),
+  willReconnect: (v) => (typeof v === 'boolean' ? v : null),
   repeat: (v) => (['off', 'one', 'all'].includes(v) ? v : null),
   repeatSupported: (v) => (typeof v === 'boolean' ? v : null),
   shuffled: (v) => (typeof v === 'boolean' ? v : null),
@@ -278,6 +280,10 @@ export class SlotStatus {
   get moveId() { return this.#optional.moveId; }
   get dispatchId() { return this.#optional.dispatchId; }
   get dispatchPhase() { return this.#optional.dispatchPhase; }
+  /** @returns {boolean|null} a newer cast is on its way, so `now_playing.queue` is the one before it */
+  get castPending() { return this.#optional.castPending; }
+  /** @returns {boolean|null} the hub means to reach the speaker and play there */
+  get willReconnect() { return this.#optional.willReconnect; }
 
 }
 

@@ -94,6 +94,8 @@ export function mapHubStatus(json) {
     moveId: json.move_id,
     dispatchId: json.dispatch_id,
     dispatchPhase: json.dispatch_phase,
+    castPending: json.cast_pending,
+    willReconnect: json.reconnect?.wants,
   });
 }
 
@@ -185,6 +187,7 @@ export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
   watchPlayers(onChange) {
     return followHubEvents({
       url: `${this.#baseUrl}/api/events`, name: 'playback-hub.events', fetchImpl: this.#fetch, logger: this.#logger,
+      onStatus: (status) => { if (status === 'connected') onChange(); }, // what changed while nobody listened
       onEvent: ({ event }) => { if (event === 'slot') onChange(); },
     });
   }

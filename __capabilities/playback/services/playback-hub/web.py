@@ -660,7 +660,8 @@ def slot_status(device, bt_records=None, bt_ok=False):
     # available; otherwise from the device's static `queue` field. Null
     # when nothing is playing.
     session = profile_session(device)
-    if armed.get("dispatch_id") and armed.get("played") is not True and dispatch_phase != "started":
+    cast_pending = bool(armed.get("dispatch_id")) and armed.get("played") is not True and dispatch_phase != "started"
+    if cast_pending:
         # A failed or pending replacement can leave the previous playlist sounding.
         armed_queue_id = armed.get("previous_queue")
     current_queue_id = armed_queue_id or device.get("queue") or None
@@ -731,6 +732,8 @@ def slot_status(device, bt_records=None, bt_ok=False):
         "armed_source": armed_source,
         "dispatch_id": dispatch_id,
         "dispatch_phase": dispatch_phase,
+        # A newer cast is on its way: `now_playing.queue` is still the one before it, whatever `track_id` says.
+        "cast_pending": cast_pending and dispatch_phase != "failed",
         # ── Postmortem observability (Unit G) ──
         "file_playlist_count": file_count,
         "last_reconcile": reconcile_ts,

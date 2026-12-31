@@ -44,7 +44,8 @@
  *
  * watchPlayers(onChange): () => void   (optional)
  *   Calls onChange() whenever a player on the hub changes track, pauses, goes
- *   on, starts or ends, until the returned function is called. It says only
+ *   on, starts or ends, until the returned function is called, and
+ *   when the hub is heard again after a gap. It says only
  *   that something changed: getStatus() says what. Never throws; a gateway
  *   without it is polled.
  *
