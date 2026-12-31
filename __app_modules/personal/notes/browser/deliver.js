@@ -36,6 +36,12 @@ async function deliverPicture({ id, data }) {
   return null;
 }
 
+/** A headline the station reads in a picture that is not kept yet, a data URL. Null when it has none. */
+export async function suggestTitle(data, signal) {
+  const response = await daysideApiResponse('/api/v1/notes/pictures/title', { method: 'POST', data: { data: data.slice(data.indexOf(',') + 1) }, signal });
+  return response.ok ? (await response.json()).title ?? null : null;
+}
+
 /**
  * Files one note, in `notebookId` or else the Inbox: words, with the page they came from, or an article that already has its title.
  * A `picture` goes before the note whose body names it.

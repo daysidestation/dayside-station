@@ -741,6 +741,10 @@ export const API_PAGE = {
   alsoNeeds: 'Also needs', inAdmin: 'it is inside the administration area',
   request: 'Request', ownProof: 'Its handler checks its own proof, so warnings say nothing about it.',
   tryIt: 'Try it', openExplorer: 'Open this request in the API Explorer',
+  install: { required: 'Required by the contract', 'when-configured': 'Only when configured' },
+  unavailable: 'Unavailable here. This session has no verified match in the API Explorer.',
+  input: 'Input', output: 'Result', errors: 'Errors', authority: 'Authority',
+  projection: 'Data selection', effect: 'Command target',
   documentation: 'Documentation only', openDocumentation: 'View the documentation in the API Explorer',
 };
 
@@ -751,7 +755,9 @@ export const PERMISSION_PAGE = {
     roles.length ? `${andList(roles)} ${roles.length === 1 ? 'gives' : 'give'} it` : 'No role gives it'}; ${
     people ? `${counted(people, 'person', 'people')} can use it` : 'nobody can use it'}.`,
   opens: 'APIs and views', nothingAsks: 'Nothing asks for this permission.',
-  roles: 'roles', noRole: 'No role gives it. It reaches a person only through a personal setting.',
+  roles: 'roles', noRole: 'No household role selects this permission.',
+  defaults: names => names.length ? 'Declared defaults include ' + andList(names) + '.'
+    : 'No role is listed by default. Built-in roles and matching patterns can still select eligible actions.',
   how: { direct: 'by name', default: 'as a declared default', inherited: ROLE_EDIT.limitFrom.parent },
   alsoDefault: 'also its default',
 };
@@ -1057,6 +1063,7 @@ export const ACTIONS = {
   only: 'Only', except: 'Except', verifyUnknown: 'unverified', own: 'Only their own records', others: 'Only other people’s records',
   moreCheck: 'A further check is required', limitedCalls: count => count + ' requests',
   missingAction: 'Missing', policyReason: {
+    condition_unverified: 'The request determines whether another action is required.',
     target_unverified: 'The station could not verify this target.', changed_while_reading: 'Access changed while it was being read.',
     review_not_allowed: 'This sign-in cannot review this person’s access.', member_not_verified: 'The person could not be verified.',
     no_account: 'This person has no account.', not_reviewable: 'The station could not check this action.',
@@ -1092,4 +1099,28 @@ export const ACTIONS = {
   filterFor: (label, value) => label + ' ' + value,
   // The roles that give every action of a group are said once, together.
   allFor: (names, total) => names.join(', ') + (total === 1 ? ' 1 of 1' : ' all ' + total.toLocaleString()),
+};
+
+export const CATALOG_REVIEW = {
+  open: 'Review domains, scopes and discrepancies', close: 'Close review',
+  outline: label => label ? `Outline · Selected branch — ${label}` : 'Outline · No branch selected',
+  note: 'This list starts across all domains, independent of the outline. Each variant counts once under its primary permission.',
+  channel: 'Channel', domain: 'Domain', scope: 'Scope', reset: 'Reset review',
+  all: 'All', issues: 'Discrepancies', unknown: 'Unknown', variant: 'Variant ID', owner: 'Owner',
+  scopes: { person: 'Person', household: 'Household', system: 'System', none: 'Public or refused', unknown: 'Unknown' },
+  channels: { http: 'HTTP', spa: 'Views', ws: 'WebSocket', cli: 'Commands', job: 'Jobs', unknown: 'Unknown' },
+  count: (name, n) => `${name} (${n})`, position: (first, last, total) => `${first}–${last} of ${total}`,
+  previous: 'Previous', next: 'Next', empty: 'No entries match these filters.',
+  partial: 'Partial results. Some entries are missing or inconsistent.', unavailable: 'Catalog unavailable.',
+  loading: 'Reading route survey…',
+  withheld: position => `Unresolved route ${position} · pattern withheld`,
+  ambiguous: ['Ambiguous identity', 'Resolve duplicate registrations and repeat the survey.'],
+  unboundTerminal: ['Unbound terminal', 'Check the forwarding prefix and verify dispatch after activation.'],
+  survey: 'Partial review. Some route or contract details are unavailable.',
+  status: 'Status', cause: 'Cause', action: 'Next action', pending: 'Open', check: 'Review',
+  invalid: ['Invalid contract', 'Correct the declaration and reload.'],
+  missing: ['Missing primary permission or scope', 'Check the permission in the declaring contract.'],
+  unchecked: ['Route checks itself', 'Verify its own access checks.'],
+  undeclared: ['Undeclared route', 'Identify the owner and declare the route.'],
+  withoutRule: ['No warning rule', 'Check the route binding.'],
 };

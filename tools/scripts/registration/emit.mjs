@@ -77,7 +77,8 @@ function launchEntries(launches) {
     // The station icon belongs to the standalone directory, not the embedded launch.
     const value = '{ label: ' + JSON.stringify(label) + ', icon: ' + namedImport(imports, kind === 'station' ? null : icon) +
       ', param: ' + JSON.stringify(launch.param) + ', component: ' + loader(launch.entry) + contract +
-      (launch.placeholder ? ', placeholder: ' + namedImport(imports, launch.placeholder, 'Shape') : '') + ' }';
+      (launch.placeholder ? ', placeholder: ' + namedImport(imports, launch.placeholder, 'Shape') : '') +
+      (launch.call ? ', call: true' : '') + ' }';
     for (const key of [launch.key, ...(launch.aliases ?? [])])
       rows.push('  ' + JSON.stringify(key) + ': ' + value + ',');
   }

@@ -878,6 +878,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     operatorAuthority = createInstalledOperator({
       options: {
         ...operatorEnrollment,
+        ...(operatorEnrollment.captureCatalogs && { inspectSurfaces: async () => ({
+          ...operatorEnrollment.inspectSurfaces(), ...await operatorEnrollment.captureCatalogs(),
+        }) }),
         checkCliDispatch: request => checkCliDispatch({
           dispatch: jobDispatch, catalog: scopedAuthRuntime.catalog, householdId: configService.getDefaultHouseholdId(),
           dataRoot: configService.getDataDir(), ready: () => rollout.available(),
@@ -2039,6 +2042,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const notesModule = createNotes({
     dataService,
     getHouseholdAuth: (s) => configService.getHouseholdAuth(s),
+    aiGateway: scopedGateway(sharedAiGateway, { app: 'notes', feature: 'picture-title' }),
     logger: rootLogger.child({ module: 'notes' }),
   });
   const lifeplanResult = bootstrapLifeplan({
@@ -3809,7 +3813,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   handlerCapabilities.leftAt = (id) => commandHandlerLivenessService.leftAt(id);
   handlerCapabilities.lastGameWordsOf = (id) => commandHandlerLivenessService.lastGameWordsOf(id);
 
-  const { wakeAndLoadService, hubSpeakerLoad } = createWakeAndLoadService({
+  const { wakeAndLoadService, hubSpeakerLoad, displayPowerCheck } = createWakeAndLoadService({
     deviceService: deviceServices.deviceService,
     haGateway: homeAutomationAdapters.haGateway,
     devicesConfig: devicesConfig.devices || {},
@@ -4338,7 +4342,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // is still the right answer for a household with no story-time launcher.
   ({ startReadingSession } = await registerSchoolReadingAction({ readingSessions, deviceServices, homeAutomationAdapters,
     sendPush: createPushSender({ notificationService: notificationStack.notificationService, category: 'school', source: 'story-time', recipient: (target) => recipientForNotifyService(target) }),
-    learnerDisplayName, screenContentTracker, wakeScreenForBroadcast, schoolLifecycle, eventBus, rootLogger, learnerActions, nfcLocationsForReachability }));
+    learnerDisplayName, screenContentTracker, wakeScreenForBroadcast, schoolLifecycle, eventBus, rootLogger, learnerActions, nfcLocationsForReachability, displayPowerCheck, NodeAsyncScheduler }));
 
   // Trigger dispatch (NFC modality source: apps/nfc/config.yml; barcode modality
   // shares this same dispatch core — see the barcode-relay wiring just below).
@@ -4395,6 +4399,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     // and it runs IN ADDITION to the observed-registry write and the phone
     // push that actually get the book enrolled.
     onUnknownTag: (info) => readingSessionInterceptor?.noteUnknownTag(info),
+    // A debounced tap at a reader with a session open is answered on screen.
+    onRepeatedTap: (info) => readingSessionInterceptor?.noteRepeatedTap(info),
     screenBroadcast: barcodeScreenBroadcast,
     commandResolver: resolveCommand,
     // Voice transcripts (POST /trigger/:location/voice) match free text to a

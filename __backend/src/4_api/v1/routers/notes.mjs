@@ -35,6 +35,7 @@ export function createNotesRouter({ notesFor }) {
   }));
   router.post('/page', handle(async (req, res) => res.json(await req.notes.page(req.body?.url))));
   router.post('/pictures', handle(async (req, res) => res.status(201).json(await req.notes.addPicture(req.body ?? {}))));
+  router.post('/pictures/title', handle(async (req, res) => res.json(await req.notes.titleFor(req.body ?? {}))));
   router.get('/pictures/:id', handle(async (req, res) => {
     const { type, data } = await req.notes.picture(req.params.id);
     res.set({ 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' }).send(data);

@@ -4583,7 +4583,7 @@ operations:
   http:
     description: "Issue a 60-second one-use challenge for a current paired, unrevoked station credential in the request household. The next session request must sign the exact challenge. Requires HTTPS on the configured station origin; native requests may omit Origin, and a supplied Origin must equal the configured origin. The household comes from request context."
     security: [{}]
-    requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"credentialId": {"type": "string","pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"}},"required": ["credentialId"]}}}}
+    requestBody: {"required": true,"content": {"application/json": {"examples": {"sample": {"value": {"credentialId": "fixture-station"}}},"schema": {"type": "object","properties": {"credentialId": {"type": "string","pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"}},"required": ["credentialId"]}}}}
     responses:
       "200": {"description": "Challenge issued, expires in 60 seconds.","content": {"application/json": {"schema": {"type": "object","properties": {"challenge": {"type": "string","pattern": "^dayside\\.station\\.session\\.v1~[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}~[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}~[1-9][0-9]{0,15}~[0-9]+~[A-Za-z0-9_-]{43}$","description": "One-use challenge bound to household, credential, version and expiry."},"expiresAt": {"type": "integer","minimum": 1,"example": 1767225600000}},"required": ["challenge","expiresAt"]},"examples": {"sample": {"value": {"challenge": "dayside.station.session.v1~fixture~fixture-station~2~1767225600000~AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","expiresAt": 1767225600000}}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"description": "Responses containing station proof material are never cached."}}}
       "401": {"description": "Invalid credential identifier, unknown station, revoked credential or missing paired key.","content": {"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Unauthorized"}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"description": "Responses containing station proof material are never cached."}}}
@@ -5494,7 +5494,7 @@ operations:
     description: "Upload an image for menus and lists."
     security: [{"session": []}, {"sessionCookie": []}]
     requestBody: {"required": true, "content": {"multipart/form-data": {"schema": {"type": "object", "properties": {"image": {"type": "string", "format": "binary", "description": "JPEG, PNG or WebP, at most 5 MB."}}, "required": ["image"]}}}}
-    responses: {"200": {"description": "The image was stored.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "path": {"type": "string"}, "size": {"type": "integer"}, "type": {"enum": ["image/jpeg", "image/png", "image/webp"]}}, "required": ["ok", "path", "size", "type"]}, "examples": {"sample": {"value": {"ok": true, "path": "/media/img/lists/sample.png", "size": 1024, "type": "image/png"}}}}}}, "400": {"description": "No image was sent, or its type is not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "context": {"type": "object"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "No image file provided", "context": {"field": "image"}}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller is not a household administrator or lacks the grant."}, "413": {"description": "The image is larger than 5 MB.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "maxSize": {"type": "integer"}, "maxSizeMB": {"type": "number"}}, "required": ["error", "maxSize", "maxSizeMB"]}, "examples": {"sample": {"value": {"error": "Image too large", "maxSize": 5242880, "maxSizeMB": 5}}}}}}, "500": {"description": "The image could not be stored.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Failed to upload image"}}}}}}}
+    responses: {"200": {"description": "The image was stored.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "path": {"type": "string"}, "size": {"type": "integer"}, "type": {"enum": ["image/jpeg", "image/png", "image/webp"]}}, "required": ["ok", "path", "size", "type"]}, "examples": {"sample": {"value": {"ok": true, "path": "/media/img/lists/sample.png", "size": 1024, "type": "image/png"}}}}}}, "400": {"description": "No image was sent, or its type is not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "context": {"type": "object"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "No image file provided", "context": {"field": "image"}}}}}}}, "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Unauthorized"}}}, "403": {"description": "The caller is not a household administrator or lacks the grant.", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Forbidden"}}}, "413": {"description": "The image is larger than 5 MB.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "maxSize": {"type": "integer"}, "maxSizeMB": {"type": "number"}}, "required": ["error", "maxSize", "maxSizeMB"]}, "examples": {"sample": {"value": {"error": "Image too large", "maxSize": 5242880, "maxSizeMB": 5}}}}}}, "500": {"description": "The image could not be stored.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Failed to upload image"}}}}}}}
 - surfaceId: http.images
   channel: http
   operation: "POST /api/v1/admin/images/upload-url"
@@ -6749,6 +6749,23 @@ operations:
     responses: {"201": {"description": "The picture is kept, or was already there under this ID.", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "type": {"enum": ["image/png", "image/jpeg", "image/gif", "image/webp"]}}, "required": ["id", "type"]}, "examples": {"sample": {"value": {"id": "00000000000000000000000000000003", "type": "image/png"}}}}}}, "400": {"description": "The ID is not 32 lower-case hexadecimal digits.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "A picture's ID is 32 lower-case hexadecimal digits"}}}}}}, "401": {"description": "Sign in to open notes.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Sign in to open Notes"}}}}}}, "403": {"description": "The caller lacks the grant for their own notes, or the notes account belongs to someone else.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "These notes belong to another user"}}}}}}, "415": {"description": "The data is not a PNG, JPEG, GIF or WebP picture, or is over 12 MB.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "This is not a picture that Notes can keep"}}}}}}, "502": {"description": "The notes service failed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "The notes service could not complete the request"}}}}}}, "503": {"description": "Notes is not set up. missing names the settings.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "missing": {"type": "array", "items": {"type": "string"}}}, "required": ["error", "missing"]}, "examples": {"sample": {"value": {"error": "Notes is not configured: missing owner (household auth joplin.yml)", "missing": ["owner"]}}}}}}}
 - surfaceId: http.notes
   channel: http
+  operation: "POST /api/v1/notes/pictures/title"
+  variant: ""
+  operationId: notes.picture.title.post
+  action: notes.write
+  access: protected
+  registeredDispatch: {"owner": "notes", "kind": "command", "effectTarget": "notes.write"}
+  publication: {"visibility": "internal", "reason": "Dayside Dispatch asks this for a picture that is about to be saved. It is part of that screen and may change with it."}
+  stability: experimental
+  sandbox: {"support": "example-only", "reason": "The answer comes from the household's AI service, which costs money and is not there in a sandbox."}
+  documentation: {"resource": "note-pictures", "group": "Notes", "title": "Suggest a picture's title", "summary": "Reads the words in a picture and suggests a headline for the note that will hold it."}
+  http:
+    description: "Read the words in a picture and suggest a headline for its note. The picture goes to the household's AI service. Nothing is saved here."
+    security: [{"session": []}, {"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "string", "contentEncoding": "base64", "description": "The picture's bytes, at most 12 MB."}}, "required": ["data"]}, "examples": {"sample": {"value": {"data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jp9sAAAAASUVORK5CYII="}}}}}}
+    responses: {"200": {"description": "The headline, or null when there is nothing to read or the AI service gave no answer.", "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"anyOf": [{"type": "string", "maxLength": 100}, {"type": "null"}]}}, "required": ["title"]}, "examples": {"sample": {"value": {"title": "Miller Open House 8 Jan 4:30pm"}}}}}}, "401": {"description": "Sign in to open notes.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Sign in to open Notes"}}}}}}, "403": {"description": "The caller lacks the grant for their own notes, or the notes account belongs to someone else.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "These notes belong to another user"}}}}}}, "415": {"description": "The data is not a PNG, JPEG, GIF or WebP picture, or is over 12 MB.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "This is not a picture that Notes can keep"}}}}}}, "502": {"description": "The notes service failed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "The notes service could not complete the request"}}}}}}, "503": {"description": "Notes is not set up. missing names the settings.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "missing": {"type": "array", "items": {"type": "string"}}}, "required": ["error", "missing"]}, "examples": {"sample": {"value": {"error": "Notes is not configured: missing owner (household auth joplin.yml)", "missing": ["owner"]}}}}}}}
+- surfaceId: http.notes
+  channel: http
   operation: "POST /api/v1/notes/page"
   variant: ""
   operationId: notes.page.post
@@ -7241,7 +7258,7 @@ operations:
     description: "Exchange a one-use code for the address of a prepared video. The code stops working afterwards."
     security: [{"service": []}]
     parameters: [{"name": "token", "in": "path", "required": true, "description": "One-use code issued when the video was prepared.", "schema": {"type": "string"}, "example": "sample"}]
-    responses: {"200": {"description": "The address of the prepared video.", "content": {"application/json": {"schema": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}, "examples": {"sample": {"value": {"url": "/api/v1/proxy/plex/stream/1"}}}}}}, "403": {"description": "The request names another household or comes from a signed-in station."}, "404": {"description": "The code is unknown, used or too old.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Token not found or expired"}}}}}}}
+    responses: {"200": {"description": "The address of the prepared video.", "content": {"application/json": {"schema": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}, "examples": {"sample": {"value": {"url": "/api/v1/proxy/plex/stream/1"}}}}}}, "403": {"description": "The request names another household or comes from a signed-in station.", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Forbidden"}}}, "404": {"description": "The code is unknown, used or too old.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Token not found or expired"}}}}}}}
 - surfaceId: fixed-refusal
   channel: http
   operation: "HEAD /api/v1/prewarm/:token"
@@ -7906,6 +7923,7 @@ operationGroups:
       - {$ref: '#/components/parameters/ProxyRequiredAudioStream'}
       responses:
         '200': {$ref: '#/components/responses/ProxyAudio'}
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
         default: {$ref: '#/components/responses/ProxyError'}
       security:
       - {session: []}
@@ -7933,6 +7951,7 @@ operationGroups:
       - {$ref: '#/components/parameters/ProxyRequiredAudioStream'}
       responses:
         '200': {$ref: '#/components/responses/ProxyHead'}
+        '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
         default: {$ref: '#/components/responses/ProxyHead'}
       security:
       - {session: []}
@@ -7959,6 +7978,7 @@ operationGroups:
       - {$ref: '#/components/parameters/ProxyPage'}
       responses:
         '200': {$ref: '#/components/responses/ProxyImage'}
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
         default: {$ref: '#/components/responses/ProxyError'}
       security:
       - {session: []}
@@ -7985,6 +8005,7 @@ operationGroups:
       - {$ref: '#/components/parameters/ProxyPage'}
       responses:
         '200': {$ref: '#/components/responses/ProxyHead'}
+        '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
         default: {$ref: '#/components/responses/ProxyHead'}
       security:
       - {session: []}
@@ -8016,6 +8037,7 @@ operationGroups:
         '200': {$ref: '#/components/responses/ProxyPageImage'}
         '404': {$ref: '#/components/responses/ProxyError'}
         '502': {$ref: '#/components/responses/ProxyError'}
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
         default: {$ref: '#/components/responses/ProxyError'}
       security:
       - {session: []}
@@ -8047,6 +8069,7 @@ operationGroups:
         '200': {$ref: '#/components/responses/ProxyHead'}
         '404': {$ref: '#/components/responses/ProxyHead'}
         '502': {$ref: '#/components/responses/ProxyHead'}
+        '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
         default: {$ref: '#/components/responses/ProxyHead'}
       security:
       - {session: []}
@@ -8076,6 +8099,7 @@ operationGroups:
       responses:
         '200': {$ref: '#/components/responses/ProxyBytes'}
         '206': {$ref: '#/components/responses/ProxyBytes'}
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
         default: {$ref: '#/components/responses/ProxyError'}
       security:
       - {session: []}
@@ -8105,6 +8129,7 @@ operationGroups:
       responses:
         '200': {$ref: '#/components/responses/ProxyHead'}
         '206': {$ref: '#/components/responses/ProxyHead'}
+        '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
         default: {$ref: '#/components/responses/ProxyHead'}
       security:
       - {session: []}
@@ -8133,6 +8158,7 @@ operationGroups:
       responses:
         '200': {$ref: '#/components/responses/ProxyBytes'}
         '206': {$ref: '#/components/responses/ProxyBytes'}
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
         default: {$ref: '#/components/responses/ProxyError'}
       security:
       - {session: []}
@@ -8143,6 +8169,7 @@ operationGroups:
         description: The handler matches an empty path; there is no media resource to deliver.
         responses:
           '400': {$ref: '#/components/responses/ProxyError'}
+          '403': {$ref: '#/components/responses/ProxyForbidden'}
           default: {$ref: '#/components/responses/ProxyError'}
   methods: [GET]
   paths:
@@ -8167,6 +8194,7 @@ operationGroups:
       responses:
         '200': {$ref: '#/components/responses/ProxyHead'}
         '206': {$ref: '#/components/responses/ProxyHead'}
+        '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
         default: {$ref: '#/components/responses/ProxyHead'}
       security:
       - {session: []}
@@ -8177,6 +8205,7 @@ operationGroups:
         description: The handler matches an empty path; there is no media resource to deliver.
         responses:
           '400': {$ref: '#/components/responses/ProxyHead'}
+          '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
           default: {$ref: '#/components/responses/ProxyHead'}
   methods: [HEAD]
   paths:
@@ -8201,6 +8230,7 @@ operationGroups:
       responses:
         '200': {$ref: '#/components/responses/ProxyMusicXml'}
         '206': {$ref: '#/components/responses/ProxyMusicXml'}
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
         default: {$ref: '#/components/responses/ProxyError'}
       security:
       - {session: []}
@@ -8229,6 +8259,7 @@ operationGroups:
       responses:
         '200': {$ref: '#/components/responses/ProxyHead'}
         '206': {$ref: '#/components/responses/ProxyHead'}
+        '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
         default: {$ref: '#/components/responses/ProxyHead'}
       security:
       - {session: []}
@@ -8255,6 +8286,7 @@ operationGroups:
       - {$ref: '#/components/parameters/ProxyStreamId'}
       responses:
         '200': {$ref: '#/components/responses/ProxySubtitle'}
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
         default: {$ref: '#/components/responses/ProxyError'}
       security:
       - {session: []}
@@ -8281,6 +8313,7 @@ operationGroups:
       - {$ref: '#/components/parameters/ProxyStreamId'}
       responses:
         '200': {$ref: '#/components/responses/ProxyHead'}
+        '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
         default: {$ref: '#/components/responses/ProxyHead'}
       security:
       - {session: []}
@@ -8307,6 +8340,7 @@ operationGroups:
       - {$ref: '#/components/parameters/ProxyRelativePath'}
       responses:
         '200': {$ref: '#/components/responses/ProxyImage'}
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
         default: {$ref: '#/components/responses/ProxyError'}
       security:
       - {session: []}
@@ -8317,6 +8351,7 @@ operationGroups:
         description: The handler matches an empty path; there is no media resource to deliver.
         responses:
           '400': {$ref: '#/components/responses/ProxyError'}
+          '403': {$ref: '#/components/responses/ProxyForbidden'}
           default: {$ref: '#/components/responses/ProxyError'}
   methods: [GET]
   paths:
@@ -8339,6 +8374,7 @@ operationGroups:
       - {$ref: '#/components/parameters/ProxyRelativePath'}
       responses:
         '200': {$ref: '#/components/responses/ProxyHead'}
+        '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
         default: {$ref: '#/components/responses/ProxyHead'}
       security:
       - {session: []}
@@ -8349,6 +8385,7 @@ operationGroups:
         description: The handler matches an empty path; there is no media resource to deliver.
         responses:
           '400': {$ref: '#/components/responses/ProxyHead'}
+          '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
           default: {$ref: '#/components/responses/ProxyHead'}
   methods: [HEAD]
   paths:
@@ -8373,6 +8410,7 @@ operationGroups:
       responses:
         '200': {$ref: '#/components/responses/ProxyDynamic'}
         '206': {$ref: '#/components/responses/ProxyDynamic'}
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
         default: {$ref: '#/components/responses/ProxyError'}
       security:
       - {session: []}
@@ -8401,6 +8439,7 @@ operationGroups:
       responses:
         '200': {$ref: '#/components/responses/ProxyHead'}
         '206': {$ref: '#/components/responses/ProxyHead'}
+        '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
         default: {$ref: '#/components/responses/ProxyHead'}
       security:
       - {session: []}

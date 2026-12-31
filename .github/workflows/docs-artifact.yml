@@ -1,0 +1,98 @@
+name: Documentation preview
+on:
+  workflow_run:
+    workflows: [Architecture]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  preview:
+    if: >-
+      vars.DOCS_PREVIEW_ENABLED == '1' &&
+      github.repository == 'daysidestation/dayside-station' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/architecture.yml' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.sha == github.event.workflow_run.head_sha
+    runs-on: ubuntu-latest
+    environment: docs-preview
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      # No checkout, scripts or private evidence from the producing run.
+      - name: Verify the gate attempt and fetch its immutable public artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$api/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" |
+            jq -e --arg sha "$GITHUB_SHA" '[.jobs[] | select(.name == "api-contracts" and .head_sha == $sha and .conclusion == "success")] | length == 1'
+          id=$(gh api "$api/runs/$RUN/artifacts?per_page=100" |
+            jq -er --arg name "docs-$GITHUB_SHA-$ATTEMPT" '[.artifacts[] | select(.name == $name and .expired == false)] | select(length == 1) | .[0].id')
+          gh api "$api/artifacts/$id/zip" > preview.zip
+      - name: Verify the independently reviewed manifest and every member
+        id: verify
+        env:
+          EXPECTED: ${{ vars.DOCS_PREVIEW_SHA256 }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, stat, zipfile
+          files = {key+'.json' for key in 'openapi asyncapi operations iam cli jobs extensions guides examples search changes'.split()}
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+          with zipfile.ZipFile('preview.zip') as archive:
+              members = archive.infolist()
+              if sorted(archive.namelist()) != sorted(files | {'manifest.json'}) or any(
+                  stat.S_IFMT(m.external_attr >> 16) not in (0, stat.S_IFREG) for m in members):
+                  raise ValueError('Unexpected archive members')
+              raw = archive.read('manifest.json')
+              if digest(raw) != os.environ['EXPECTED']:
+                  raise ValueError('Unreviewed preview')
+              manifest = json.loads(raw)
+              if (manifest['format'] != 1 or manifest['sourceSha'] != os.environ['GITHUB_SHA']
+                      or manifest['docsSha'] != manifest['sourceSha'] or set(manifest['files']) != files):
+                  raise ValueError('Mismatched manifest')
+              out = pathlib.Path('public')
+              out.mkdir()
+              (out/'manifest.json').write_bytes(raw)
+              for name in files:
+                  data = archive.read(name)
+                  if digest(data) != manifest['files'][name]:
+                      raise ValueError('Corrupt component')
+                  (out/name).write_bytes(data)
+              with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+                  print('digest='+digest(raw), file=output)
+          PY
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: public/manifest.json
+      - uses: actions/upload-artifact@v4
+        id: archive
+        with:
+          name: docs-${{ steps.verify.outputs.digest }}
+          path: public/
+          if-no-files-found: error
+      - name: Request a website preview
+        env:
+          GH_TOKEN: ${{ secrets.DOCS_SITE_PREVIEW_TOKEN }}
+          SITE: ${{ vars.DOCS_SITE_REPOSITORY }}
+          DIGEST: ${{ steps.verify.outputs.digest }}
+          ARTIFACT: ${{ steps.archive.outputs.artifact-id }}
+          ARCHIVE_SHA: ${{ steps.archive.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          [[ "$SITE" =~ ^[a-zA-Z0-9_-]+/dayside-site$ ]]
+          jq -n --arg digest "$DIGEST" --arg artifactId "$ARTIFACT" --arg archiveSha "$ARCHIVE_SHA" \
+            --arg sourceSha "$GITHUB_SHA" --arg publisher "$GITHUB_REPOSITORY" \
+            --arg workflow "$GITHUB_WORKFLOW_REF" --arg runId "$GITHUB_RUN_ID" \
+            '{event_type:"docs-preview",client_payload:{$digest,$artifactId,$archiveSha,$sourceSha,$publisher,$workflow,$runId}}' |
+            gh api --method POST "repos/$SITE/dispatches" --input -

@@ -6,7 +6,7 @@ import yaml from 'js-yaml';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { matchingAction } from '#composition/access/contractCatalog.mjs';
 import { expandContractManifest } from '#composition/access/contractManifest.mjs';
-import { isContractOwnerPath } from '#system/config/apiContractLoader.mjs';
+import { isContractOwnerPath, registryEntries, registeredSources, registryPath } from '../../__backend/src/0_system/config/apiRegistry.mjs';
 import { resolveBrowserPolicyImport } from '../../__backend/src/5_composition/access/browserEntryContract.mjs';
 import { readBaselineAt } from './contract-baseline.mjs';
 
@@ -84,19 +84,29 @@ export function baselineAt(ref) {
   catch { throw new Error('Cannot read reviewed permission baseline at ' + ref.slice(0, 10)); }
 }
 
+function parseYaml(path, read) {
+  const source = read(path);
+  try { return yaml.load(source); }
+  catch (error) {
+    const location = error.mark ? ':' + (error.mark.line + 1) + ':' + (error.mark.column + 1) : '';
+    throw new Error('Invalid YAML in ' + path + location);
+  }
+}
+
 export function declarationsAt(paths, read) {
+  // Pre-registry snapshots have neither file. The push checker independently
+  // verifies the registry implementation, so a candidate cannot drop both.
+  if (paths.includes(registryPath)) {
+    registeredSources(registryEntries(parseYaml(registryPath, read)), paths);
+  } else if (paths.includes('__backend/src/0_system/config/apiRegistry.mjs')) {
+    throw new Error('Missing ' + registryPath);
+  }
   paths = paths.filter(name => name.endsWith('/api.contract.yml'));
   if (!paths.length) throw new Error('No contract files found in the pushed tree');
   return paths.map(path => {
     const owner = path.slice(0, -'/api.contract.yml'.length);
     if (!isContractOwnerPath(owner)) throw new Error('Invalid contract owner path');
-    const source = read(path);
-    let manifest;
-    try { manifest = yaml.load(source); }
-    catch (error) {
-      const location = error.mark ? ':' + (error.mark.line + 1) + ':' + (error.mark.column + 1) : '';
-      throw new Error('Invalid YAML in ' + path + location);
-    }
+    const manifest = parseYaml(path, read);
     if (manifest?.owner !== owner) throw new Error('Wrong owner in ' + path);
     const { declaration, errors } = expandContractManifest(manifest);
     if (!declaration) throw new Error(path + ': ' + errors.slice(0, 3).join(', '));

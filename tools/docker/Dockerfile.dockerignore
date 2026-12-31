@@ -43,6 +43,7 @@ AGENTS.md
 *.yml
 !config/*.yml
 !__backend/config/*.yml
+!__contracts/api.manifest.yml
 !frontend/api.contract.yml
 !tools/api.contract.yml
 # Authored Fitness course YAML must reach the image at its owner path.

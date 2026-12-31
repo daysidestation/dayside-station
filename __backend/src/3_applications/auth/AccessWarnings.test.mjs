@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { AccessWarnings, callerOf } from './AccessWarnings.mjs';
+import { AccessWarnings, callerOf, httpApi } from './AccessWarnings.mjs';
 
 const refusal = { effect: 'refuse', route: 'GET /api/v1/things/:id', permission: 'things.read', reason: 'sign_in_required',
   needs: ['device', 'account'], caller: 'nobody signed in', roles: null, device: 'fleet:den', app: 'tv' };
@@ -249,4 +249,13 @@ it('keeps full totals when row or UTF-8 byte limits cut off the quieter routes',
   const failed = JSON.parse(summary.failedRoutes);
   expect(failed.length).toBeGreaterThan(0);
   expect(failed.length).toBeLessThan(64);
+});
+
+it('accepts optional markers only on named parameter segments and rejects slash-prefixed queries', () => {
+  for (const path of ['/test/:id?', '/test/:key_1?/items/:id?', '/test{/:id}']) {
+    expect(httpApi('GET ' + path)).toMatchObject({ method: 'GET', path });
+  }
+  for (const path of ['/test?', '/test?/private=value', '/test/:id?/private=value', '/test/:?/private', '/test/:id?token=value']) {
+    expect(httpApi('GET ' + path)).toBeNull();
+  }
 });

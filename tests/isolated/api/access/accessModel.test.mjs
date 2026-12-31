@@ -639,10 +639,10 @@ describe('what the judge cannot speak for', () => {
     const unchecked = uncheckedRoutes(survey, null, declarations);
     const result = model({ unchecked }).summary().unchecked;
     expect(result.withoutRule).toBe(2);
-    expect(result.withoutRuleRoutes).toEqual([{ id: 'thing.read', method: 'GET', path: '/api/v1/thing' },
+    expect(result.withoutRuleRoutes.map(({ id, method, path }) => ({ id, method, path }))).toEqual([{ id: 'thing.read', method: 'GET', path: '/api/v1/thing' },
       { id: null, method: 'HEAD', path: '/api/v1/thing' }]);
     expect(result.undeclared).toBe(3);
-    expect(result.undeclaredRoutes).toEqual([{ id: null, method: 'HEAD', path: '/api/v1/thing' },
+    expect(result.undeclaredRoutes.map(({ id, method, path }) => ({ id, method, path }))).toEqual([{ id: null, method: 'HEAD', path: '/api/v1/thing' },
       { id: null, method: 'POST', path: '/choose' }, { id: null, method: 'POST', path: '/other' }]);
     expect(result.reasons).not.toHaveProperty('undeclared');
     for (const partial of [uncheckedRoutes({ ...survey, opaque: [{ reason: 'unknown' }] }, null, declarations),
@@ -652,6 +652,34 @@ describe('what the judge cannot speak for', () => {
       });
     }
     expect(model().summary().unchecked).toMatchObject({ withoutRuleRoutes: null, undeclaredRoutes: null });
+  });
+
+  it('preserves every affected selector under a shared mounted route', () => {
+    const route = { channel: 'http', surfaceId: 'unattributed-http', operation: 'POST /pick', owner: 'fixture',
+      variants: ['one', 'two', 'three', 'four'] };
+    const survey = { mounted: [route], opaque: [], routes: new Map([[{}, [route]]]), rules: { ruleFor: () => null } };
+    const operations = ['one', 'two'].map(variant => ({ ...route, variant, operationId: 'fixture.pick' }));
+    const result = model({ unchecked: uncheckedRoutes(survey, null, [{ operations }]) }).summary().unchecked;
+    expect(result).toMatchObject({ withoutRule: 1, undeclared: 1 });
+    const selectors = ['four', 'one', 'three', 'two'].map(variant => ({
+      surfaceId: route.surfaceId, variant, owner: 'fixture', id: ['one', 'two'].includes(variant) ? 'fixture.pick~' + variant : null,
+    }));
+    expect(result.withoutRuleRoutes).toEqual([{ method: 'POST', path: '/pick', id: null, selectorCount: 4, selectors }]);
+    expect(result.undeclaredRoutes).toEqual([{ method: 'POST', path: '/pick', id: null, selectorCount: 2,
+      selectors: selectors.filter(row => !row.id) }]);
+  });
+
+  it('counts only observed selectors even when the legacy adapter registers a parent', () => {
+    const parent = { channel: 'http', surfaceId: 'http.device', operation: 'POST /pick', owner: 'fixture' };
+    const mounted = [{ ...parent, variants: ['read', 'map'] }];
+    const report = (mounts, variants) => uncheckedRoutes({ mounted: mounts, opaque: [], routes: new Map() }, null,
+      [{ operations: variants.map(variant => ({ ...parent, variant, operationId: 'fixture.pick' })) }], [parent]);
+    expect(report(mounted, ['read', 'map']).undeclared).toBe(0);
+    expect(report(mounted, ['read']).undeclaredRoutes[0].selectors).toEqual([
+      { surfaceId: parent.surfaceId, owner: 'fixture', variant: 'map', id: null },
+    ]);
+    expect(report([...mounted, parent], ['read', 'map']).undeclaredRoutes[0].selectors[0].variant).toBe('');
+    expect(report([{ ...parent, variants: [] }], []).undeclared).toBeNull();
   });
 
   it('bounds the lists independently of the full totals and distinguishes a measured zero', () => {
@@ -664,4 +692,46 @@ describe('what the judge cannot speak for', () => {
     expect(unchecked.undeclaredRoutes).toHaveLength(100);
     expect(uncheckedRoutes(survey, null, [{ operations: mounted }])).toMatchObject({ undeclared: 0, undeclaredRoutes: [] });
   });
+});
+
+it('never links ambiguous or unbound observations to a matching refused declaration', () => {
+  const prefix = { surfaceId: 'unattributed-http', channel: 'http', operation: 'POST /prefix', owner: 'fixture' };
+  const operations = [{ ...prefix, operationId: 'test.prefix', access: 'refused' }];
+  for (const [mounted, cause] of [[[prefix, prefix], 'ambiguous'], [[{ ...prefix, unboundTerminal: true }], 'unboundTerminal']]) {
+    const unchecked = uncheckedRoutes({ mounted, opaque: [], routes: new Map() }, null, [{ operations }]);
+    expect(model({ unchecked }).surveyPage(0)).toMatchObject({ total: 1, discrepancies: [{ id: null, causes: [cause] }] });
+  }
+});
+
+it('keeps a single selector unresolved when two declarations or two surfaces claim it', () => {
+  const mount = { surfaceId: 'http.fixture', channel: 'http', operation: 'POST /prefix', variant: 'read', owner: 'fixture' };
+  const claim = { ...mount, operationId: 'test.prefix', access: 'refused' };
+  const survey = { mounted: [mount], opaque: [], routes: new Map() };
+  for (const [manifests, surfaces] of [
+    [[{ operations: [claim] }, { operations: [{ ...claim, operationId: 'other.prefix' }] }], []],
+    [[], [mount, mount]],
+  ]) {
+    const unchecked = uncheckedRoutes(survey, null, manifests, surfaces);
+    expect(model({ unchecked }).surveyPage(0)).toMatchObject({ total: 1, discrepancies: [
+      { variant: 'read', id: null, causes: expect.arrayContaining(['ambiguous']) },
+    ] });
+  }
+});
+
+it('enumerates long patterns and keeps unsafe operations unresolved without disclosing labels', () => {
+  const route = { surfaceId: 'http.fixture', owner: 'fixture', channel: 'http', unboundTerminal: true };
+  const long = { ...route, operation: 'POST /' + 'a'.repeat(520) };
+  const mounted = [long, { ...route, operation: 'GET /test?token=private', variants: ['read', 'write'] },
+    { ...route, operation: 'GET /test?/private=value' }, { ...route, operation: 'GET /test#private' }];
+  const unchecked = uncheckedRoutes({ mounted, opaque: [], routes: new Map() }, null,
+    [{ operations: [{ ...long, operationId: 'fixture.long', access: 'refused' }] }]);
+  const view = model({ unchecked });
+  expect(view.summary().unchecked).toMatchObject({ discrepancyCount: 5, undeclared: 3, undeclaredRoutes: [] });
+  const { discrepancies } = view.surveyPage(0);
+  expect(discrepancies).toContainEqual(expect.objectContaining({ operation: long.operation, id: null, causes: ['unboundTerminal'] }));
+  expect(JSON.stringify(discrepancies)).not.toContain('private');
+  const unresolved = discrepancies.filter(row => row.operation === null);
+  expect(unresolved).toHaveLength(4);
+  expect(new Set(unresolved.map(row => row.unresolvedRoute)).size).toBe(3);
+  expect(unresolved.every(row => row.id === null && Number.isInteger(row.unresolvedRoute))).toBe(true);
 });

@@ -25,6 +25,7 @@ What is still refused there, in every mode:
 | Admin, Finance, Instruct, the sessions list, invitations | The [live browser policy](browser-policy.md), a switch of its own |
 | A caller outside the house without a sign-in, for the apps behind the outside door | They are not at home |
 | Another site's page, pairing a screen over plain HTTP, a wrong key or code, a bad path | Not about who is asking |
+| An activity report on a lease the server no longer holds, 403 with `ACTIVITY_LEASE_LOST` | Not about who is asking. A restart ends every lease, so each screen gets this once and opens a new one |
 | Actions a route keeps for one person, a grown-up or an administrator | Listed for review in `access-refusals.json` |
 
 **A route has no 401 or 403 of its own.** Declare the permission and let the access layer

@@ -351,3 +351,25 @@ it('retains verified results on a partial screen review and still offers a retry
   expect(screen.getByTestId('entry').textContent).toBe('covered');
   expect(calls('/coverage/')).toHaveLength(1);
 });
+
+it.each(['http', 'job'])('rejects a repeated variant at the %s page boundary even when totals agree', async channel => {
+  const source = fixture.entries.find(row => row.channel === channel);
+  const items = Array.from({ length: 1001 }, (_, i) => ({ ...source, id: 'tags~' + Math.min(i, 999) }));
+  fixture.model.counts.apis += items.length - fixture.entries.filter(row => row.channel === channel).length;
+  if (channel === 'http') fixture.tree.permissions[0].extra = items.length;
+  read.mockImplementation(path => {
+    const params = new URLSearchParams(path.split('?')[1]);
+    if (params.get('channel') !== channel) return fixture.read(path);
+    if (!params.has('rows')) return { total: items.length, groups: [{ id: source.group, operations: items.length,
+      services: [{ id: source.area, operations: items.length }] }] };
+    const offset = Number(params.get('offset'));
+    return { total: items.length, items: items.slice(offset, offset + 1000) };
+  });
+  open();
+  expect(await retry()).toBeTruthy();
+  expect(calls('offset=1000')).toHaveLength(1);
+  expect(status()).toBe('unknown');
+  items.at(-1).id = 'tags~1000';
+  fireEvent.click(await retry());
+  await expectStatus('depends');
+});

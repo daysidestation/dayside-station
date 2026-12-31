@@ -7,13 +7,15 @@ import { InvalidNote, InvalidPicture, MAX_PICTURE_BYTES, NoteIdTaken, PageUnread
 export class NotesService {
   #notes;
   #openPage;
+  #titlePicture;
   #making = new Map();
 
-  /** `openPage(url)` answers a public page as `{ html }`. */
-  constructor({ repository, openPage = async () => { throw new PageUnreadable(); } }) {
+  /** `openPage(url)` answers a public page as `{ html }`. `titlePicture({ type, data })` a headline for it, or null. */
+  constructor({ repository, openPage = async () => { throw new PageUnreadable(); }, titlePicture = async () => null }) {
     if (!repository) throw new Error('NotesService requires a repository');
     this.#notes = repository;
     this.#openPage = openPage;
+    this.#titlePicture = titlePicture;
   }
 
   async list(query) {
@@ -76,11 +78,14 @@ export class NotesService {
   /** Keeps a picture, sent as base64, for a note that names its ID. The same ID can be sent again. */
   async addPicture({ id, data } = {}) {
     if (!isNewNoteId(id)) throw new InvalidNote('A picture\'s ID is 32 lower-case hexadecimal digits');
-    const bytes = typeof data === 'string' && data.length <= MAX_PICTURE_BYTES * 1.4 ? Buffer.from(data, 'base64') : null;
-    const type = pictureType(bytes);
-    if (!type || bytes.length > MAX_PICTURE_BYTES) throw new InvalidPicture();
-    await this.#notes.savePicture({ id, type, data: bytes });
-    return { id, type };
+    const picture = this.#sent(data);
+    await this.#notes.savePicture({ id, ...picture });
+    return { id, type: picture.type };
+  }
+
+  /** `{ title }` for a picture that is not kept yet, or null for one that says nothing. Nothing is kept here. */
+  async titleFor({ data } = {}) {
+    return { title: await this.#titlePicture(this.#sent(data)) };
   }
 
   /** `{ type, data }`. What it is comes from its bytes, whatever the store says. */
@@ -101,6 +106,13 @@ export class NotesService {
     if (!there) return this.#notes.createNote({ ...note, id });
     if (there.title !== note.title || there.body !== note.body || there.sourceUrl !== (note.sourceUrl ?? null)) throw new NoteIdTaken();
     return there;
+  }
+
+  #sent(data) {
+    const bytes = typeof data === 'string' && data.length <= MAX_PICTURE_BYTES * 1.4 ? Buffer.from(data, 'base64') : null;
+    const type = pictureType(bytes);
+    if (!type || bytes.length > MAX_PICTURE_BYTES) throw new InvalidPicture();
+    return { type, data: bytes };
   }
 
   #id(id) {

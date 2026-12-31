@@ -13,6 +13,7 @@ filterable by source uniformly.
 |---|---|---|
 | `trigger.fired` | Every dispatch outcome (success, unregistered, error) | `location`, `modality`, `value`, `registered`, `action`, `target`, `ok`, `effect`, `elapsedMs`, `dispatchId`, `error`, `code` |
 | `trigger.debounced` | Repeat within the per-key debounce window | `location`, `modality`, `value`, `sinceMs`, `windowMs` |
+| `trigger.repeated_tap.observer_failed` | The observer told about a debounced tap threw; the tap is unaffected | `location`, `error` |
 | `trigger.denied` | `authorize` stage denied the event | `location`, `modality`, `value`, `reason` |
 | `trigger.duplicate` | The same `scan_id` sent again | `location`, `modality`, `value`, `scanId`, `dispatchId` |
 | `trigger.registry.refreshed` / `.refresh-failed` | An NFC miss re-read the tag files | `known`, `added`, `updated` |

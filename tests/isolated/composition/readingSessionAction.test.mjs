@@ -110,7 +110,8 @@ describe('reading-session — an ordinary card tap opens a session', () => {
     const result = await handler(tap());
 
     expect(result).toMatchObject({ status: 'reading_session_open', sessionId: before.sessionId });
-    expect(sessions.current('livingroom')).toEqual(before);
+    // The tap counts as activity; nothing else about the session moves.
+    expect(sessions.current('livingroom')).toEqual({ ...before, lastActivityAt: expect.any(Number) });
   });
 
   // §9: a card tap must always answer. A TV that will not wake is worth saying

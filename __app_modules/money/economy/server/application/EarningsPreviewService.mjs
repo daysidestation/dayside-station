@@ -244,7 +244,7 @@ export class EarningsPreviewService {
   /**
    * The week's achievement evidence, shared for a minute so polled surfaces
    * (fitness standings, the school board) cost one read a minute. `fresh`
-   * skips the shared copy and replaces it: a person just opened the Rewards Board,
+   * joins a pending read but replaces a completed copy: a person just opened the Rewards Board,
    * or a race just landed, and a minute-old read would miss it (2026-11-04: a
    * race-of-the-week lead did not show until the page was reloaded).
    */
@@ -252,12 +252,17 @@ export class EarningsPreviewService {
     const key = `${w.school.from}|${roster.map((l) => l.id).join(',')}`;
     const nowMs = this.#clock().getTime();
     const hit = this.#achievementCache.get(key);
-    if (!fresh && hit && nowMs - hit.at < ACHIEVEMENT_TTL_MS) return hit.promise;
+    if (hit && (hit.pending || (!fresh && nowMs - hit.at < ACHIEVEMENT_TTL_MS))) return hit.promise;
     const promise = this.#readAchievements(w, roster);
-    const entry = { at: nowMs, promise };
+    const entry = { at: nowMs, promise, pending: true };
     this.#achievementCache.set(key, entry);
-    promise.catch(() => { if (this.#achievementCache.get(key) === entry) this.#achievementCache.delete(key); });
-    for (const [k, v] of this.#achievementCache) if (nowMs - v.at >= ACHIEVEMENT_TTL_MS) this.#achievementCache.delete(k);
+    promise.then(
+      () => { entry.pending = false; },
+      () => { if (this.#achievementCache.get(key) === entry) this.#achievementCache.delete(key); },
+    );
+    for (const [k, v] of this.#achievementCache) {
+      if (!v.pending && nowMs - v.at >= ACHIEVEMENT_TTL_MS) this.#achievementCache.delete(k);
+    }
     return promise;
   }
 

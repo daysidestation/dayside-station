@@ -44,6 +44,7 @@
 
 import { ResolverRegistry, UnknownModalityError } from "../domain/services/ResolverRegistry.mjs";
 import { dispatchResponse, UnknownResponseKindError } from "./responseHandlers.mjs";
+import { scanTimeOf } from "./scanTime.mjs";
 import { mapIntentToResponse, UnknownActionError } from "./mapIntentToResponse.mjs";
 import { authenticate } from "./guards/authenticate.mjs";
 import { authorize } from "./guards/authorize.mjs";
@@ -110,6 +111,7 @@ export class TriggerDispatchService {
   #deps;
   #tagWriter;
   #onUnknownTag;
+  #onRepeatedTap;
   #locationLabel;
   #broadcast;
   #logger;
@@ -160,6 +162,10 @@ export class TriggerDispatchService {
     // Response, so this is the only point in the pipeline that can tell the
     // screen in front of the child that the book is not known yet.
     onUnknownTag = null,
+    // Told about every debounced tap, with what the first one resolved to:
+    // `{location, modality, uid, sinceMs, response, unknownTag}`. The tap is
+    // still not dispatched. It exists so a surface can show it was heard.
+    onRepeatedTap = null,
     // `(location, locationConfig) => string|null` — the room a person would
     // name for a reader location ("Living Room"). Absent or null, the push
     // falls back to a title-cased location id.
@@ -187,6 +193,7 @@ export class TriggerDispatchService {
     this.#deps = { wakeAndLoadService, actuationGateway: assertTriggerActuationGateway(actuationGateway || unavailableActuationGateway), contentDispatcher, contentInterceptors, endpointGateway, learnerActions, createDispatchId, logger, phoneTargetAvailable, phoneControl, startAmbience };
     this.#tagWriter = tagWriter;
     this.#onUnknownTag = onUnknownTag;
+    this.#onRepeatedTap = onRepeatedTap;
     this.#locationLabel = typeof locationLabel === 'function' ? locationLabel : null;
     this.#broadcast = broadcast || (() => {});
     this.#logger = logger;
@@ -384,9 +391,17 @@ export class TriggerDispatchService {
     const debounceWindowMs = locationConfig.debounce_ms ?? this.#debounceWindowMs;
     const debounceKey = JSON.stringify([location, modality, dialId, normalizedValue]);
     if (!options.dryRun) {
-      const { debounced, sinceMs } = this.#debounce.check(debounceKey, startedAt);
+      const { debounced, sinceMs, note } = this.#debounce.check(debounceKey, startedAt);
       if (debounced) {
         logger.info?.('trigger.debounced', { location, modality, value: normalizedValue, sinceMs, windowMs: debounceWindowMs, dispatchId });
+        try {
+          this.#onRepeatedTap?.({
+            location, modality, uid: normalizedValue, sinceMs,
+            response: note?.response ?? null, unknownTag: note?.unknownTag === true,
+          });
+        } catch (err) {
+          logger.warn?.('trigger.repeated_tap.observer_failed', { location, error: err?.message ?? String(err) });
+        }
         return { ok: true, debounced: true, location, modality, value: normalizedValue, dispatchId, sinceMs };
       }
       // Lock the key now so concurrent retries during the 25-s wake-and-load
@@ -465,7 +480,7 @@ export class TriggerDispatchService {
       this.#emit(location, modality, { ...baseEvent, ...REJECTED, code: 'TRIGGER_NOT_REGISTERED' });
       // Extend debounce to the unknown branch so HA's 2-3 duplicate fires
       // per physical tap collapse to a single placeholder write + notify.
-      this.#debounce.set(debounceKey, this.#clock(), debounceWindowMs);
+      this.#debounce.set(debounceKey, this.#clock(), debounceWindowMs, { unknownTag: modality === 'nfc' });
       return { ok: false, code: 'TRIGGER_NOT_REGISTERED', error: `Trigger not registered: ${normalizedValue}`, location, modality, value: normalizedValue, dispatchId };
     }
 
@@ -515,7 +530,7 @@ export class TriggerDispatchService {
       // prod, which no test observes and no code comment reaches.
       if (modality === 'nfc') {
         await this.#handleUnknownNfc(location, normalizedValue, locationConfig, logger);
-        this.#debounce.set(debounceKey, this.#clock(), debounceWindowMs);
+        this.#debounce.set(debounceKey, this.#clock(), debounceWindowMs, { unknownTag: true });
       }
       await recordUse('failed');
       logger.error?.('trigger.fired', { ...baseLog, error: err.message, code });
@@ -538,6 +553,10 @@ export class TriggerDispatchService {
       this.#emit(location, modality, { ...summary, ...via, ok: true, receipt: 'accepted', effect: 'none', dryRun: true });
       return { ok: true, dryRun: true, ...summary, ...phoneFields, response };
     }
+
+    // A repeat that lands while this dispatch is still running is debounced too,
+    // and its observer needs to know what it repeats.
+    this.#debounce.set(debounceKey, startedAt, debounceWindowMs, { response });
 
     // Suppress the Zombie Wake Guard (or any per-target guard) for the duration
     // of the wake-and-load cycle. Fire-and-forget — don't block dispatch on it.
@@ -563,7 +582,7 @@ export class TriggerDispatchService {
 
     try {
       const dispatchResult = await dispatchResponse({ ...response, dispatchId, ...(dialId ? { requirePlaybackConfirmation: true } : {}) }, {
-        ...this.#deps, logger,
+        ...this.#deps, logger, scan: scanTimeOf(options.scanId, startedAt),
         beforeContentLoad: (device, id) => this.#suppressGuardForTarget(device, id),
         onPhoneContentFound: modality === 'phone' && typeof options.onPhoneContentFound === 'function'
           ? () => notifyPhone(options.onPhoneContentFound, { dispatchId })
@@ -577,7 +596,7 @@ export class TriggerDispatchService {
       // scanning again" locks the child out for the full window, and the retry
       // it asked for is swallowed with the handler never invoked.
       if (dispatchResult?.retryable) this.#debounce.delete(debounceKey);
-      else this.#debounce.set(debounceKey, this.#clock(), debounceWindowMs);
+      else this.#debounce.set(debounceKey, this.#clock(), debounceWindowMs, { response });
       const phoneOutcome = modality === 'phone'
         ? { phoneOutcome: classifyPhoneOutcome(response, dispatchResult) }
         : {};

@@ -616,3 +616,58 @@ it('hides the link when the filtered method differs even with the same ID', asyn
   await waitFor(() => expect(catalogRead).toHaveBeenCalledTimes(1));
   expect(explorerLink()).toBeNull();
 });
+
+it.each(['path', 'access', 'action', 'selector', 'variant', 'stale'])(
+  'keeps the Admin reference unavailable when the filtered %s differs', async field => {
+    const model = filtered('wide');
+    const paths = model.openApi.paths;
+    const item = paths['/api/v1/tags/{id}'];
+    const metadata = item.post['x-dayside-iam'].variants.wide;
+    if (field === 'path') {
+      paths['/api/v1/other/{id}'] = item;
+      delete paths['/api/v1/tags/{id}'];
+    } else if (field === 'access') metadata.access = 'public';
+    else if (field === 'action') metadata.action = 'nfc.tags.read';
+    else if (field === 'selector') metadata.selector.name = 'other';
+    else if (field === 'variant') {
+      item.post.operationId += '~wide';
+      item.post['x-dayside-iam'].variants = { '': metadata };
+    } else item.post.operationId = 'retired';
+    catalogRead.mockResolvedValueOnce(Response.json(model));
+    render(scoped());
+    await looking();
+    await waitFor(() => expect(catalogRead).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/no verified match/)).toBeTruthy();
+    expect(explorerLink()).toBeNull();
+  });
+
+it('retries a short selector page and navigates the signed-in survey beyond the sample', async () => {
+  const fixture = actionFixture();
+  const rows = Array.from({ length: 103 }, (_, i) => ({ operation: 'POST /prefix/' + i, surfaceId: 'unattributed-http',
+    channel: 'http', variant: '', owner: 'fixture', id: null, causes: ['undeclared', 'unboundTerminal'] }));
+  rows[101] = { ...rows[101], operation: null, unresolvedRoute: 1 };
+  fixture.model.unchecked = { discrepancyCount: rows.length, routes: 1, withoutRule: 0, undeclared: rows.length };
+  let short = true;
+  read.mockImplementation(async path => {
+    if (!path.includes('survey=1')) return fixture.read(path);
+    const offset = Number(path.split('offset=')[1]);
+    return { total: rows.length, offset, discrepancies: short && offset ? [] : rows.slice(offset, offset + 100) };
+  });
+  render(<PublicAuthContext.Provider value={{ data: { sessionMode: 'scoped', householdId: session.householdId } }}>
+    <AccessSessionContext.Provider value={session}>{inAccess(base + '/actions')}</AccessSessionContext.Provider>
+  </PublicAuthContext.Provider>);
+  await looking();
+  fireEvent.click(button(/Review domains/));
+  const panel = () => within(document.querySelector('.access-catalog-review'));
+  await screen.findByText(/Partial review/);
+  short = false;
+  fireEvent.click(panel().getByRole('button', { name: /retry|try again/i }));
+  await screen.findByRole('button', { name: /^Discrepancies \(10[3-9]/ });
+  fireEvent.click(button(/^Discrepancies/));
+  fireEvent.click(panel().getByRole('button', { name: 'Next' }));
+  expect(panel().getByText(/Unresolved route 1/)).toBeTruthy();
+  const last = panel().getByText('POST /prefix/102').closest('article');
+  expect(last.textContent).toContain('Unbound terminal');
+  expect(last.textContent).toContain('fixture');
+  expect(last.dataset.variant).toBeUndefined();
+});

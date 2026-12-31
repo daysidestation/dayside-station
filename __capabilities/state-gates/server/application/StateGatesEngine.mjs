@@ -305,7 +305,9 @@ export class StateGatesEngine {
   async #commitNow(householdId, mutate, cause) {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const loadStarted = performance.now();
-      const snapshot = await this.#load(householdId);
+      const snapshot = this.#projection.loadForCommit
+        ? (await this.#projection.loadForCommit(householdId)) ?? emptySnapshot()
+        : await this.#load(householdId);
       if (performance.now() - loadStarted > LONG_COMMIT_MS) await this.#letOthersRun();
       const context = await this.#context(householdId);
       const graph = buildGraph(snapshot, context);

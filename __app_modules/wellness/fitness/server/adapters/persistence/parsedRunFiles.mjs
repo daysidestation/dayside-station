@@ -1,3 +1,4 @@
+import { takeTurns } from '#system/utils/takeTurns.mjs';
 import path from 'path';
 import { fileMtimeMs, fileSignature, listYamlFiles, loadYamlSafe } from '#system/utils/FileIO.mjs';
 import { createRecentFiles } from '#system/utils/recentFiles.mjs';
@@ -52,14 +53,17 @@ export function createRunLogReader({ load, scoreOf, now }) {
   const recent = createRecentFiles({ now });
   const isWhole = (record) => Boolean(record?.run?.status && dayOf(record.run.ended_at))
     && (record.run.status !== 'completed' || Number.isFinite(scoreOf(record)));
-  return (base, dates, { from, to }) => {
+  return async (base, dates, { from, to }) => {
+    const breathe = takeTurns();
     const runs = [];
     const unread = [];
     const unreadable = [];
     const present = [];
     for (const date of dates) {
+      await breathe();
       const dir = path.join(base, date);
       for (const id of listYamlFiles(dir)) {
+        await breathe();
         let record = null;
         try { record = load(path.join(dir, id)); } catch { unreadable.push(id); }
         if (record) runs.push(record);
