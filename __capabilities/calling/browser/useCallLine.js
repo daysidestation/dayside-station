@@ -22,7 +22,7 @@ const RETRY_DELAYS = [2_000, 3_000, 5_000];
  * @param {(message: object) => void} [call.onMessage]
  * @param {(reason: string) => void} [call.onEnd] the other end hung up, or the station expired the lease
  */
-export function useCallLine({ role, session, audio = null, video = null, channels, onMessage, onEnd }) {
+export function useCallLine({ role, session: suppliedSession, audio = null, video = null, channels, onMessage, onEnd }) {
   const logger = useMemo(() => getLogger().child({ component: 'useCallLine', role }), [role]);
   const base = useWebRTCPeer(null, { data: true });
   const latest = useRef({});
@@ -33,11 +33,17 @@ export function useCallLine({ role, session, audio = null, video = null, channel
     rebuild: revision => { base.reset(); return base.createOffer({ revision, channels: latest.current.channels }); },
   }), [base]);
   const connection = peer.connectionState;
-  const live = connection === 'connected' && peer.dataOpen;
   const wasLive = useRef(null);
-  const [ended, setEnded] = useState(null); // the call id that is over
+  const [endedId, setEndedId] = useState(null);
+  const ended = suppliedSession != null && suppliedSession.callId === endedId;
+  const session = ended ? null : suppliedSession;
+  const live = Boolean(session) && connection === 'connected' && peer.dataOpen;
+  // Two terminal events can arrive before React tears down the subscription.
+  const finishing = useRef(null);
   const finish = useCallback(reason => {
-    setEnded(session?.callId ?? null);
+    if (!session || finishing.current === session.callId) return;
+    finishing.current = session.callId;
+    setEndedId(session.callId);
     latest.current.onEnd?.(reason);
   }, [session]);
 
@@ -65,13 +71,13 @@ export function useCallLine({ role, session, audio = null, video = null, channel
   }, [logger, rebuild, session]);
 
   useEffect(() => {
-    if (!session || ended === session.callId) return;
+    if (!session) return;
     if (connection === 'connected') send('media-verified', {});
     if (connection === 'failed' && role === 'phone' && wasLive.current !== session.callId) rebuildLine();
-  }, [connection, ended, rebuildLine, role, send, session]);
+  }, [connection, rebuildLine, role, send, session]);
 
-  if (live && session) wasLive.current = session.callId;
-  const down = Boolean(session) && !live && wasLive.current === session.callId && ended !== session.callId;
+  if (live) wasLive.current = session.callId;
+  const down = Boolean(session) && !live && wasLive.current === session.callId;
   useEffect(() => {
     // Only the caller offers. A new peer cycles through new/connecting/failed,
     // so keep one timer across those transitions until the line is live again.
@@ -109,5 +115,5 @@ export function useCallLine({ role, session, audio = null, video = null, channel
   }, [base.reset, session]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hangUp = useCallback(reason => send('hangup', { reason }), [send]);
-  return { live, reconnecting: down, remoteStream: peer.remoteStream, sendMessage: base.sendData, hangUp };
+  return { live, ended, reconnecting: down, remoteStream: session ? peer.remoteStream : null, sendMessage: base.sendData, hangUp };
 }

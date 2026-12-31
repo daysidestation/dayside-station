@@ -23,7 +23,7 @@ export function useDirectMedia({ session, end, channels = bothWays, onEnd }) {
   });
 
   return {
-    state: !session ? 'idle' : line.live ? 'live' : line.reconnecting ? 'reconnecting' : 'connecting',
+    state: !session || line.ended ? 'idle' : line.live ? 'live' : line.reconnecting ? 'reconnecting' : 'connecting',
     theirs: {
       voice: line.remoteStream?.getAudioTracks()[0] ?? null,
       camera: line.remoteStream?.getVideoTracks()[0] ?? null,

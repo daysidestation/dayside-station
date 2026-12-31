@@ -9,7 +9,7 @@ const { peer, signaling } = vi.hoisted(() => ({
   signaling: { send: vi.fn(), rebuild: vi.fn(async () => {}) },
 }));
 vi.mock('./useWebRTCPeer.js', () => ({ useWebRTCPeer: () => ({ ...peer }) }));
-vi.mock('./useCallSignaling.js', () => ({ useCallSignaling: ({ onEvent }) => { signaling.onEvent = onEvent; return signaling; } }));
+vi.mock('./useCallSignaling.js', () => ({ useCallSignaling: ({ onEvent, session }) => { Object.assign(signaling, { onEvent, session }); return signaling; } }));
 vi.mock('../../../frontend/src/lib/logging/Logger.js', () => ({
   default: () => ({ child: () => ({ info() {}, warn() {} }) }),
 }));
@@ -93,4 +93,23 @@ it('removes direct listeners individually and detaches a local camera without st
   unmount();
   expect(camera.stop).not.toHaveBeenCalled();
   peer.pcRef.current = null;
+});
+
+it('closes a live peer once on invalid authorization while the session stays mounted', () => {
+  const session = { callId: 'revoked' }, onEnd = vi.fn();
+  const { result, rerender, unmount } = renderHook(() => useDirectMedia({ session, end: 'caller', onEnd }));
+  expect(result.current.state).toBe('live');
+  const receive = signaling.onEvent;
+  act(() => {
+    receive({ type: 'invalid-credential' });
+    receive({ type: 'hangup', reason: 'late' });
+  });
+  rerender();
+  act(() => signaling.onEvent({ type: 'invalid-credential' }));
+  expect.soft(onEnd).toHaveBeenCalledExactlyOnceWith('lost');
+  expect.soft(result.current.state).toBe('idle');
+  expect.soft(signaling.session).toBeNull();
+  expect.soft(peer.reset).toHaveBeenCalledOnce();
+  expect.soft(vi.getTimerCount()).toBe(0);
+  unmount();
 });

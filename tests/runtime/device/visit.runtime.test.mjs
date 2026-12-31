@@ -350,6 +350,7 @@ test('a page turn outlives a 30 second media outage and both cameras recover', a
   await called.close()
   await expect.poll(() => state(caller), { timeout: 30000 }).toBe('lost')
   expect(lease.hasActive('den-tv')).toBe(false)
-  await caller.evaluate(() => window.stopSession())
+  await expect.poll(() => caller.evaluate(() => window.call.media.state)).toBe('idle')
   expect(await caller.evaluate(() => window.peers.every(peer => peer.connectionState === 'closed'))).toBe(true)
+  await caller.evaluate(() => window.stopSession())
 })
