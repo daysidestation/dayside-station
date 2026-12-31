@@ -135,7 +135,8 @@ When the screen has it, the tab turns into its remote, and does so again wheneve
   A page that draws something over its pictures gets no such item, as Chrome does not see a picture there.
   The station reads the picture for a headline, such as `Miller Open House 8 Jan 4:30pm`, and puts it in the title, unless you typed one. For
   that the picture goes to the [AI service](../core/ai-structured-wire-layer.md) your station uses, as soon as this opens. Without one, or without an answer in eight seconds, the title is what the page says.
-  Copied text gets the same help: a short title, and the same words laid out as messages, a list, a table or paragraphs. You see the result before you save and can take
+  Copied text gets the same help: a short title, and the same words laid out as messages, a list, a table or paragraphs. Dispatch does the layout itself and keeps the lists,
+  tables and links of the page. The text goes to the station for its title, and for the layout of lines Dispatch cannot place. You see the result before you save and can take
   **As copied** in its place. A small AI model writes the title; the layout holds only the text's own words, as described under [Joplin notes](../integrations/joplin.md).
   One short line is saved as it is. A saved note opens from there at its own address.
 - **Journal** and **Food** save what you write as an entry of that kind.

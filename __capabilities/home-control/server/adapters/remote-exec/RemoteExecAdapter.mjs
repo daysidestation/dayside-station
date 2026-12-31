@@ -15,6 +15,9 @@ import { fileExists, ensureDir, writeFile, readFile } from '#system/utils/FileIO
 
 const execAsync = promisify(exec);
 
+/** One argument to the remote shell, whatever characters it holds. */
+const shellQuote = (value) => `'${value.replace(/'/g, `'\\''`)}'`;
+
 /**
  * @typedef {Object} ExecResult
  * @property {boolean} ok - Whether command succeeded
@@ -138,7 +141,11 @@ export class RemoteExecAdapter {
    * @returns {Promise<ExecResult>}
    */
   async setAudioDevice(device) {
-    const cmd = `wpctl set-default $(wpctl status | grep '${device}' | sed 's/.*│[[:space:]]*\\([0-9]*\\)\\..*/\\1/')`;
+    // The name comes from a request path. An empty one would match every line.
+    if (typeof device !== 'string' || !device.trim() || device.length > 200 || /[\x00-\x1f\x7f]/.test(device)) {
+      return { ok: false, error: 'Invalid audio device', elapsedMs: 0 };
+    }
+    const cmd = `wpctl set-default $(wpctl status | grep -e ${shellQuote(device)} | sed 's/.*│[[:space:]]*\\([0-9]*\\)\\..*/\\1/')`;
     return this.execute(cmd);
   }
 
