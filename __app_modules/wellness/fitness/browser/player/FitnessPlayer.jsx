@@ -5,6 +5,8 @@ import { WORKOUT_FINISHED_EVENT } from './overlays/WorkoutCoinCeremony.jsx';
 import { landSessionAfterClose } from './landSessionAfterClose.js';
 import React, { useState, useEffect, useRef, useLayoutEffect, useCallback, useMemo } from 'react';
 import { CallMainStage } from "../call/FitnessCall.jsx";
+import { useCallCovers } from "../../../../../__capabilities/calling/browser/session.mjs";
+import { useHeldVideo } from "./useHeldVideo.js";
 import FitnessSidebar from "./FitnessSidebar.jsx";
 import "./FitnessPlayer.scss";
 import { useFitness } from "../context/FitnessContext.jsx";
@@ -496,8 +498,9 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   // governance cannot see anyone working. Ungoverned video never waits on sensors.
   const feedLost = Boolean(effectiveGovernanceState?.isGoverned) && (!!transportPause || transportRecovery?.state === 'lost');
   const transportHeld = feedLost || !!transportStopped;
-  // Something a caller opened is in the player's place. The video waits under it.
-  const [callHeld, setCallHeld] = useState(false);
+  // Something a caller opened is in the player's place, or the call has the whole screen. The video waits under it.
+  const [callItemOpen, setCallItemOpen] = useState(false);
+  const callHeld = useCallCovers() || callItemOpen;
   const externalHold = budgetBlocked || presenceBlocked || transportHeld || callHeld;
   const videoHeld = Boolean(effectiveGovernanceState?.videoLocked) || externalHold;
 
@@ -693,6 +696,9 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     };
   }, [setCurrentMedia]);
 
+  const { playWhenFree } = useHeldVideo({ mediaElement, held: feedLost || callHeld, blocked: videoHeld || Boolean(emergencyPlaybackHold) });
+  const emergencyHoldRef = useRef(false); emergencyHoldRef.current = Boolean(emergencyPlaybackHold);
+
   // Simplified governance: just mute during lock, unmute and play on unlock
   const wasGovernancePausedRef = useRef(false);
   const governanceUnlockTimerRef = useRef(null);
@@ -723,7 +729,6 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       // Wait a moment for resilience grace period to take effect, then try to play
       // The resilience system has a 5s grace period after governance unlock
       const tryPlay = (attempt = 0) => {
-        if (isGovernanceLocked()) return;
         const currentMedia = playerRef?.current?.getMediaElement?.();
         if (!currentMedia) {
           // Media element not ready yet, retry later
@@ -734,6 +739,8 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
         }
 
         currentMedia.muted = false;
+        // The riders earned it, but something else still holds it.
+        if (isGovernanceLocked() || emergencyHoldRef.current) { playWhenFree(); return; }
 
         // Only call play() if video is actually ready (readyState >= 3)
         // This prevents AbortError from conflicting play() calls
@@ -762,28 +769,14 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
         governanceUnlockTimerRef.current = null;
       }
     };
-  }, [governancePaused]);
-  
+  }, [governancePaused, isGovernanceLocked, playWhenFree]);
+
   useVoiceMemoPause({
     mediaElement, contentId: currentItem?.contentId ?? currentItemId,
     memoOpen: Boolean(voiceMemoOverlayState?.open), videoPlayerPaused,
     locked: governancePaused || externalHold || emergencyPlaybackHold,
     lastPauseToggleRef, debounceMs: PAUSE_DEBOUNCE_MS,
   });
-
-  // What the lost feed or a call paused, its return plays again.
-  const resumeAfterHoldRef = useRef(false);
-  useEffect(() => {
-    if (!mediaElement) return;
-    if (feedLost || callHeld) {
-      if (!mediaElement.paused) { resumeAfterHoldRef.current = true; mediaElement.pause(); }
-      return;
-    }
-    if (resumeAfterHoldRef.current && !videoHeld) {
-      resumeAfterHoldRef.current = false;
-      mediaElement.play()?.catch?.(() => {});
-    }
-  }, [callHeld, feedLost, videoHeld, mediaElement]);
 
   const TimeDisplay = useMemo(() => React.memo(function TimeDisplay({ ct, dur }) {
     return <>{formatTime(ct)} / {formatTime(dur)}</>;
@@ -2389,7 +2382,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
         style={cycleDim.style}
       >
         {mainContent}
-        <CallMainStage onOpen={setCallHeld} />
+        <CallMainStage onOpen={setCallItemOpen} />
       </FitnessPlayerFrame>
       {/* Always-on webcam capture for the session recap — the camera is the recap's
           primary feed and must record regardless of which panel/widget is visible,

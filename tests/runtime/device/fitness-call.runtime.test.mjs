@@ -214,6 +214,60 @@ test('an emergency covers the call, and the call cannot cover the emergency', as
   await expect.poll(() => video(gym).evaluate(v => v.paused)).toBe(true)
 })
 
+const showsOnly = async (coach, gym) => {
+  await coach.getByRole('button', { name: 'Open', exact: true }).click()
+  await coach.getByRole('button', { name: /only$/ }).click()
+  await expect(gym.locator('.fitness-call-stage')).toBeVisible({ timeout: 20000 })
+}
+const facesAgain = async (coach, gym) => {
+  await coach.getByRole('button', { name: 'Faces', exact: true }).click()
+  await expect(gym.locator('.fitness-call-stage')).toHaveCount(0)
+}
+
+test('putting away what is open during an emergency does not start the video under it', async () => {
+  const gym = await gymAt('/play/7')
+  await expect.poll(() => plays(gym), { timeout: 30000 }).toBe(true)
+  const coach = await coachCalls()
+  await answer(gym, coach)
+  await showsOnly(coach, gym)
+  tell({ topic: 'fitness.emergency.locked', lockedUntil: null, lockedBy: 'rider-a' })
+  await expect(gym.locator('.emergency-overlay')).toBeVisible()
+  await facesAgain(coach, gym)
+  await gym.waitForTimeout(1500)
+  expect(await video(gym).evaluate(v => v.paused)).toBe(true)
+  tell({ topic: 'fitness.emergency.released', by: 'rider-a', at: 1 })
+  await expect(gym.locator('.emergency-overlay')).toHaveCount(0)
+  await expect.poll(() => plays(gym), { timeout: 10000 }).toBe(true)
+})
+
+test('a video that the riders unlock under an open item plays, with its sound, when the item goes', async () => {
+  labels = ['cardio']
+  for (const [, , device] of RIDERS) rates.set(device, 75)
+  const gym = await gymAt('/play/7', '&kiosk')
+  await expect(gym.locator('.fitness-sidebar-devices')).toContainText('75', { timeout: 30000 })
+  const coach = await coachCalls()
+  await answer(gym, coach)
+  await showsOnly(coach, gym)
+  await gym.waitForTimeout(6000)
+  for (const [, , device] of RIDERS) rates.set(device, 128)
+  await gym.waitForTimeout(8000)
+  expect(await video(gym).evaluate(v => v.paused)).toBe(true)
+  await facesAgain(coach, gym)
+  await expect.poll(() => plays(gym), { timeout: 20000 }).toBe(true)
+  expect(await video(gym).evaluate(v => v.muted)).toBe(false)
+})
+
+test('a chart that fills the screen does not hide the caller', async ({}, info) => {
+  const gym = await gymAt('/users')
+  await gym.locator('.fitness-session-app__main').click({ timeout: 30000 })
+  await expect(gym.locator('.fitness-session-app.fullscreen-mode')).toBeVisible()
+  const coach = await coachCalls()
+  await answer(gym, coach)
+  const top = await card(gym).evaluate(node => { const { x, y, width, height } = node.getBoundingClientRect(); return node.contains(document.elementFromPoint(x + width / 2, y + height / 2)) })
+  expect(top).toBe(true)
+  await gym.screenshot({ path: info.outputPath('chart.png') })
+})
+
 test('heart rates still lock and unlock a governed video during a call', async () => {
   labels = ['cardio']
   // A rider's zone counts from the first cool reading on.
@@ -238,9 +292,12 @@ test('the call follows the page: the menu, a reload, and back', async ({}, info)
   const gym = await gymAt()
   await expect(gym.locator('.sidebar-footer')).toBeVisible({ timeout: 30000 })
   const coach = await coachCalls()
-  await expect(gym.locator('.sidebar-footer .call-participant')).toBeVisible({ timeout: 30000 })
+  await expect(card(gym).getByText('Jordan is calling')).toBeInViewport({ timeout: 30000 })
   await gym.screenshot({ path: info.outputPath('menu-ring.png') })
   await answer(gym, coach)
+  await expect(gym.locator('.sidebar-footer .call-participant')).toBeVisible()
+  await expect(card(gym)).toHaveCount(1)
+  expect(await gym.evaluate(() => Boolean(document.activeElement.closest('.call-participant')))).toBe(true)
   // Not inside the card that reloads the screen when it is held.
   await expect(gym.locator('.device-container .call-participant')).toHaveCount(0)
   await coach.getByRole('button', { name: 'Open', exact: true }).click()
@@ -269,7 +326,10 @@ test('with the player on the whole screen, the caller is a small card in a corne
   await coach.getByRole('button', { name: 'Full call', exact: true }).click()
   await expect(gym.locator('.call-shell')).toBeVisible({ timeout: 10000 })
   await expect(card(gym)).toHaveCount(0)
+  // It covers the video, which waits.
+  await expect.poll(() => video(gym).evaluate(v => v.paused)).toBe(true)
   await coach.getByRole('button', { name: 'In Fitness', exact: true }).click()
   await expect(card(gym)).toHaveCount(1)
   await expect(gym.locator('.call-shell')).toHaveCount(0)
+  await expect.poll(() => plays(gym), { timeout: 10000 }).toBe(true)
 })
