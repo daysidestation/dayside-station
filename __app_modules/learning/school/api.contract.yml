@@ -4529,6 +4529,10 @@ operationGroups:
       responses: {"200": {"description": "The day plan.", "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}, "501": {"description": "The printed plan is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The printed plan is not set up."}}}}}}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "name", "in": "query", "required": false, "schema": {"type": "string"}, "example": "Sample learner"}, {"name": "studyDay", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-12-14"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Preview an agenda sheet", "summary": "Render the learner's agenda as a PNG without opening sessions or minting a working ticket. Returns 501 when rendering is not set up. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the image output with a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The response is a rendered image."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/agenda", "id": "school.lifecycle.learners.learnerId.agenda"}
@@ -4545,6 +4549,10 @@ operationGroups:
       responses: {"200": {"description": "The day plan."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}, "501": {"description": "The printed plan is not set up."}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "name", "in": "query", "required": false, "schema": {"type": "string"}, "example": "Sample learner"}, {"name": "studyDay", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-12-14"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Check the agenda image", "summary": "Get only the status and headers for a learner's agenda preview image. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's agenda preview image."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/agenda", "id": "school.lifecycle.learners.learnerId.agenda"}
@@ -4561,6 +4569,10 @@ operationGroups:
       responses: {"200": {"description": "The day plan. Nothing is printed or recorded.", "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}, "application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "studyDay": {"type": ["string", "null"]}, "sections": {"type": "array", "items": {"type": "object"}}, "dayOff": {"type": ["object", "null"]}, "entries": {"type": "array", "items": {"type": "object"}}, "errors": {"type": "array", "items": {}}, "makeup": {"type": ["object", "null"]}}, "required": ["learnerId", "sections", "entries", "errors"]}, "examples": {"sample": {"value": {"learnerId": "sample-learner", "studyDay": null, "sections": [], "dayOff": null, "entries": [], "errors": [], "makeup": null}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}, "501": {"description": "The printed plan is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The printed plan is not set up."}}}}}}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "name", "in": "query", "required": false, "schema": {"type": "string"}, "example": "Sample learner"}, {"name": "studyDay", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-12-14"}, {"name": "format", "in": "query", "required": false, "schema": {"type": "string"}, "example": "json"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Preview a learner's day plan", "summary": "See the planned day as an image, or as data with format json. Nothing is recorded. studyDay picks another day. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Compare all data fields with a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/agenda/preview", "id": "school.lifecycle.learners.learnerId.agenda.preview"}
@@ -4577,6 +4589,10 @@ operationGroups:
       responses: {"200": {"description": "The day plan. Nothing is printed or recorded."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}, "501": {"description": "The printed plan is not set up."}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "name", "in": "query", "required": false, "schema": {"type": "string"}, "example": "Sample learner"}, {"name": "studyDay", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-12-14"}, {"name": "format", "in": "query", "required": false, "schema": {"type": "string"}, "example": "json"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Check the day preview", "summary": "Get only the status and headers for a learner's day plan preview. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's day plan preview."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/agenda/preview", "id": "school.lifecycle.learners.learnerId.agenda.preview"}
@@ -4593,6 +4609,10 @@ operationGroups:
       responses: {"200": {"description": "Today's completion.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Check a learner's day", "summary": "See whether the learner's school day is finished. The answer keeps three states, including a day with no work. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "List the three values from a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/completion", "id": "school.lifecycle.learners.learnerId.completion"}
@@ -4609,6 +4629,10 @@ operationGroups:
       responses: {"200": {"description": "Today's completion."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Check day completion", "summary": "Get only the status and headers for a learner's day completion. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's day completion."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/completion", "id": "school.lifecycle.learners.learnerId.completion"}
@@ -4625,6 +4649,10 @@ operationGroups:
       responses: {"200": {"description": "The term so far.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "termId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "term-1"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Read a learner's term record", "summary": "See one verdict per study day since the term began, or for the term named by termId. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Show day verdicts from a fixture term."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/term", "id": "school.lifecycle.learners.learnerId.term"}
@@ -4641,6 +4669,10 @@ operationGroups:
       responses: {"200": {"description": "The term so far."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "termId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "term-1"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Check the term record", "summary": "Get only the status and headers for a learner's term record. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's term record."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/term", "id": "school.lifecycle.learners.learnerId.term"}
@@ -4721,6 +4753,10 @@ operationGroups:
       responses: {"200": {"description": "The lesson due, if any.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Check the piano lesson gate", "summary": "See whether the learner owes a piano lesson now and which one. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Show both states from a fixture course."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/piano-lesson-gate", "id": "school.lifecycle.learners.learnerId.piano-lesson-gate"}
@@ -4737,6 +4773,10 @@ operationGroups:
       responses: {"200": {"description": "The lesson due, if any."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Check the piano gate", "summary": "Get only the status and headers for a learner's piano lesson gate. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's piano lesson gate."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/piano-lesson-gate", "id": "school.lifecycle.learners.learnerId.piano-lesson-gate"}
@@ -4754,6 +4794,10 @@ operationGroups:
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "name", "in": "query", "required": false, "schema": {"type": "string"}, "example": "Sample learner"}]
       requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Issue an agenda sheet", "summary": "Create a live agenda for a learner, opening sessions and tickets, and return it as a PNG. Returns 501 when not set up. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify what each issue creates on a disposable learner."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call creates real sessions and tickets."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/agenda", "id": "school.lifecycle.learners.learnerId.agenda"}
@@ -4771,6 +4815,10 @@ operationGroups:
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"termId": {"type": ["string", "null"]}, "from": {"type": ["string", "null"]}, "to": {"type": ["string", "null"]}, "force": {"type": "boolean"}, "userId": {"type": "string"}}, "required": ["userId"]}, "examples": {"sample": {"value": {"userId": "sample"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Recalculate term verdicts", "summary": "Rebuild the cached daily verdicts for a learner, for example after a course edit. userId names the teacher. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify the rebuild counts on a disposable term."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/term/rebuild", "id": "school.lifecycle.learners.learnerId.term.rebuild"}
@@ -4788,6 +4836,10 @@ operationGroups:
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"subject": {"type": "string"}, "program": {"type": ["string", "null"]}}, "required": ["subject"]}, "examples": {"sample": {"value": {"subject": "sample"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Make a subject code", "summary": "Create the six digit code for one subject that a printed agenda would carry, for testing in a browser. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify the code reply and its expiry on a disposable learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/subject-code", "id": "school.lifecycle.learners.learnerId.subject-code"}
@@ -4803,6 +4855,10 @@ operationGroups:
       description: "List programs that can be opened without a code."
       responses: {"200": {"description": "The programs.", "content": {"application/json": {"schema": {"type": "object", "properties": {"programs": {"type": "array", "items": {}}}, "required": ["programs"]}, "examples": {"sample": {"value": {"programs": []}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "List programs open without a code", "summary": "See which on-screen programs can be opened directly for a learner. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show a populated program row from a fixture setup."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/lifecycle/direct-launch/programs", "id": "school.lifecycle.direct-launch.programs"}
@@ -4818,6 +4874,10 @@ operationGroups:
       description: "List programs that can be opened without a code."
       responses: {"200": {"description": "The programs."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Check direct launch programs", "summary": "Get only the status and headers for the direct launch program list. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of the direct launch program list."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/lifecycle/direct-launch/programs", "id": "school.lifecycle.direct-launch.programs"}
@@ -4835,6 +4895,10 @@ operationGroups:
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"programId": {"type": "string"}, "instance": {"type": ["string", "null"]}, "unitId": {"type": ["string", "null"]}}, "required": ["programId"]}, "examples": {"sample": {"value": {"programId": "piano-course"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Open a program without a code", "summary": "Create a launch for a learner into an on-screen program, for adult testing or help. programId is required and each use is logged. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify launch results and refusals on a disposable learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/direct-launch", "id": "school.lifecycle.learners.learnerId.direct-launch"}
@@ -4851,6 +4915,10 @@ operationGroups:
       responses: {"200": {"description": "The sessions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"sessions": {"type": "array", "items": {"type": "object"}}}, "required": ["sessions"]}, "examples": {"sample": {"value": {"sessions": []}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "window", "in": "query", "required": false, "schema": {"type": "string"}, "example": "today"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "List a learner's work sessions", "summary": "See a learner's school work sessions, optionally limited by window. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show a populated session from a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/sessions", "id": "school.lifecycle.learners.learnerId.sessions"}
@@ -4867,6 +4935,10 @@ operationGroups:
       responses: {"200": {"description": "The sessions."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "window", "in": "query", "required": false, "schema": {"type": "string"}, "example": "today"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Check work sessions", "summary": "Get only the status and headers for a learner's work sessions. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's work sessions."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/sessions", "id": "school.lifecycle.learners.learnerId.sessions"}
@@ -4915,6 +4987,10 @@ operationGroups:
       responses: {"200": {"description": "The sessions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"sessions": {"type": "array", "items": {"type": "object"}}}, "required": ["sessions"]}, "examples": {"sample": {"value": {"sessions": []}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "window", "in": "query", "required": false, "schema": {"type": "string"}, "example": "today"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "List printable work", "summary": "See a learner's sessions that can be printed, for today unless another window is given. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show a populated session from a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/printable-sessions", "id": "school.lifecycle.learners.learnerId.printable-sessions"}
@@ -4931,6 +5007,10 @@ operationGroups:
       responses: {"200": {"description": "The sessions."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "window", "in": "query", "required": false, "schema": {"type": "string"}, "example": "today"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Check printable work", "summary": "Get only the status and headers for a learner's printable sessions. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's printable sessions."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/lifecycle/learners/:learnerId/printable-sessions", "id": "school.lifecycle.learners.learnerId.printable-sessions"}
@@ -5026,6 +5106,10 @@ operationGroups:
       responses: {"200": {"description": "What happened.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "message": {"type": "string"}, "sessionId": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"status": "done"}}}}}}, "204": {"description": "Nothing matched."}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}, "410": {"description": "This is over or has expired.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This is over or has expired."}}}}}}, "422": {"description": "This cannot be printed or graded.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This cannot be printed or graded."}}}}}}, "502": {"description": "The printer did not take it.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The printer did not take it."}}}}}}, "503": {"description": "This is not set up or not answering.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This is not set up or not answering."}}}}}}}
       requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"sessionId": {"type": ["string", "null"]}, "learnerId": {"type": ["string", "null"]}, "dispatchId": {"type": ["string", "null"]}, "verified": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Record finished media", "summary": "Report that lesson media was completed, naming the session or dispatch. Unfinished checkpoints return 409 and an uncorrelated report returns 204. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify every outcome status with a disposable session."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/lifecycle/media/complete", "id": "school.lifecycle.media.complete"}
@@ -5160,6 +5244,10 @@ operationGroups:
       parameters: [{"name": "cardId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "card-1"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"reportedBy": {"type": "string"}}, "required": ["reportedBy"]}, "examples": {"sample": {"value": {"reportedBy": "sample"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Report a lost answer sheet", "summary": "Replace a lost answer sheet now, naming who reported it. The status in the reply decides the response code, including print failures. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "List each outcome and verify it with a disposable sheet and printer."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call replaces and prints a real sheet."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/lifecycle/answer-sheets/:cardId/lost", "id": "school.lifecycle.answer-sheets.cardId.lost"}
@@ -5177,6 +5265,10 @@ operationGroups:
       parameters: [{"name": "cardId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "card-1"}, {"name": "format", "in": "query", "required": false, "schema": {"type": "string"}, "example": "png"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"requestedBy": {"type": "string"}}, "required": ["requestedBy"]}, "examples": {"sample": {"value": {"requestedBy": "sample"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Make a lost sheet ticket", "summary": "Create a short-lived ticket whose scan reports one answer sheet lost. With format png the reply is the printable image when rendering is available. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify both reply formats and expiry with a disposable sheet."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs an issued answer sheet."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/lifecycle/answer-sheets/:cardId/lost-ticket", "id": "school.lifecycle.answer-sheets.cardId.lost-ticket"}
@@ -5292,6 +5384,10 @@ operationGroups:
       responses: {"200": {"description": "The held sheets."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
       parameters: [{"name": "reviewerId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-parent"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Check the sheet review queue", "summary": "Get only the status and headers for the answer sheet review queue. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of the answer sheet review queue."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/lifecycle/answer-sheet-reviews", "id": "school.lifecycle.answer-sheet-reviews"}
@@ -5308,6 +5404,10 @@ operationGroups:
       responses: {"200": {"description": "The held sheet.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
       parameters: [{"name": "heldScanId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "held-1"}, {"name": "reviewerId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-parent"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Inspect a held answer sheet", "summary": "Open one scanned sheet held for review. reviewerId names the teacher. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show a full held record from a disposable scan."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/lifecycle/answer-sheet-reviews/:heldScanId", "id": "school.lifecycle.answer-sheet-reviews.heldScanId"}
@@ -5324,6 +5424,10 @@ operationGroups:
       responses: {"200": {"description": "The held sheet."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}}
       parameters: [{"name": "heldScanId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "held-1"}, {"name": "reviewerId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-parent"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Check a held sheet", "summary": "Get only the status and headers for one held answer sheet. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one held answer sheet."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/lifecycle/answer-sheet-reviews/:heldScanId", "id": "school.lifecycle.answer-sheet-reviews.heldScanId"}
@@ -5341,6 +5445,10 @@ operationGroups:
       parameters: [{"name": "heldScanId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "held-1"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"action": {"type": "string"}, "targetRecordId": {"type": ["string", "null"]}, "reviewerId": {"type": "string"}, "idempotencyKey": {"type": "string"}}, "required": ["action", "reviewerId", "idempotencyKey"]}, "examples": {"sample": {"value": {"action": "sample", "reviewerId": "sample", "idempotencyKey": "sample"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Resolve a held answer sheet", "summary": "Decide what happens to a held scan, naming the reviewer and an idempotencyKey for safe retries. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "List the accepted actions and verify each on a disposable scan."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a held scan."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/lifecycle/answer-sheet-reviews/:heldScanId/resolve", "id": "school.lifecycle.answer-sheet-reviews.heldScanId.resolve"}
@@ -5358,6 +5466,10 @@ operationGroups:
       parameters: [{"name": "cardId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "card-1"}, {"name": "quarantineId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "quarantine-1"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"method": {"type": "string"}, "reviewerId": {"type": "string"}}, "required": ["method", "reviewerId"]}, "examples": {"sample": {"value": {"method": "sample", "reviewerId": "sample"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Clear a sheet quarantine", "summary": "Release one quarantine on an answer sheet after review, naming the method and reviewer. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "List the accepted methods and verify them on a disposable sheet."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a quarantined sheet."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/lifecycle/answer-sheets/:cardId/quarantines/:quarantineId/clear", "id": "school.lifecycle.answer-sheets.cardId.quarantines.quarantineId.clear"}
@@ -5373,6 +5485,10 @@ operationGroups:
       description: "List published lessons."
       responses: {"200": {"description": "The lessons.", "content": {"application/json": {"schema": {"type": "object", "properties": {"units": {"type": "array", "items": {"type": "object"}}}, "required": ["units"]}, "examples": {"sample": {"value": {"units": []}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "List curriculum units", "summary": "See the published units available to plan with. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show a populated unit from a fixture catalog."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/lifecycle/curriculum/units", "id": "school.lifecycle.curriculum.units"}
@@ -5388,6 +5504,10 @@ operationGroups:
       description: "List published lessons."
       responses: {"200": {"description": "The lessons."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Check the unit list", "summary": "Get only the status and headers for the published curriculum units. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of the published curriculum units."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/lifecycle/curriculum/units", "id": "school.lifecycle.curriculum.units"}
@@ -5404,6 +5524,10 @@ operationGroups:
       responses: {"200": {"description": "The lesson.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
       parameters: [{"name": "unitId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fractions-1"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Read a curriculum unit", "summary": "Load one published unit. Returns 404 when it is not published. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show the unit fields from a fixture catalog."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/lifecycle/curriculum/units/:unitId", "id": "school.lifecycle.curriculum.units.unitId"}
@@ -5420,6 +5544,10 @@ operationGroups:
       responses: {"200": {"description": "The lesson."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}}
       parameters: [{"name": "unitId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "fractions-1"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Check a curriculum unit", "summary": "Get only the status and headers for one published unit. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one published unit."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/lifecycle/curriculum/units/:unitId", "id": "school.lifecycle.curriculum.units.unitId"}
@@ -5435,6 +5563,10 @@ operationGroups:
       description: "List what each learner is assigned."
       responses: {"200": {"description": "The assignments.", "content": {"application/json": {"schema": {"type": "object", "properties": {"assignments": {"type": "array", "items": {"type": "object"}}}, "required": ["assignments"]}, "examples": {"sample": {"value": {"assignments": []}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "List learner assignments", "summary": "See what is assigned to every learner. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show a populated assignment from a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/lifecycle/assignments", "id": "school.lifecycle.assignments"}
@@ -5450,6 +5582,10 @@ operationGroups:
       description: "List what each learner is assigned."
       responses: {"200": {"description": "The assignments."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Check the assignment list", "summary": "Get only the status and headers for all learner assignments. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of all learner assignments."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/lifecycle/assignments", "id": "school.lifecycle.assignments"}
@@ -5466,6 +5602,10 @@ operationGroups:
       responses: {"200": {"description": "The assignment.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Read a learner's assignments", "summary": "See the courses, units and programs assigned to one learner. Returns 404 when nothing is assigned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show a populated record from a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/lifecycle/assignments/:learnerId", "id": "school.lifecycle.assignments.learnerId"}
@@ -5482,6 +5622,10 @@ operationGroups:
       responses: {"200": {"description": "The assignment."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Check a learner's assignments", "summary": "Get only the status and headers for one learner's assignments. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one learner's assignments."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/lifecycle/assignments/:learnerId", "id": "school.lifecycle.assignments.learnerId"}
@@ -5547,6 +5691,10 @@ operationGroups:
       responses: {"200": {"description": "What was found or tidied.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"dryRun": {"type": "boolean"}, "leakAfterHours": {"type": "number"}, "decidedBy": {"type": ["string", "null"]}}, "required": []}, "examples": {"sample": {"value": {}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Tidy answer sheet records", "summary": "Run the answer sheet cleanup now. It only reports unless dryRun is false. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show report and applied replies from a disposable sheet store."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/lifecycle/maintenance/answer-sheets/sweep", "id": "school.lifecycle.maintenance.answer-sheets.sweep"}
@@ -5564,6 +5712,10 @@ operationGroups:
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"courses": {"type": "array", "items": {}}, "units": {"type": "array", "items": {}}, "programs": {"type": "array", "items": {}}, "assignedBy": {"type": "string"}, "baseUpdatedAt": {"type": ["string", "null"]}}, "required": ["assignedBy"]}, "examples": {"sample": {"value": {"courses": [], "units": [], "programs": [], "assignedBy": "sample-parent"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Save a learner's assignments", "summary": "Replace a learner's courses, units and programs. assignedBy must be an allowed adult, and a stale baseUpdatedAt returns 409. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify refusals and the saved record on a disposable learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [PUT]
   paths:
   - {"path": "/api/v1/school/lifecycle/assignments/:learnerId", "id": "school.lifecycle.assignments.learnerId"}
@@ -5677,6 +5829,10 @@ operationGroups:
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"syllabusId": {"type": "string"}, "timingAnchorId": {"type": ["string", "null"]}, "rematerialize": {"type": "boolean"}, "enrolledBy": {"type": "string"}, "baseUpdatedAt": {"type": ["string", "null"]}}, "required": ["syllabusId", "enrolledBy"]}, "examples": {"sample": {"value": {"syllabusId": "math-year-1", "enrolledBy": "sample"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Enroll a learner from a syllabus", "summary": "Put a saved syllabus onto a learner's assignments. rematerialize rebuilds an existing enrollment. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify timing anchors and rematerialize on a disposable learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/lifecycle/enrollments/:learnerId", "id": "school.lifecycle.enrollments.learnerId"}
@@ -5694,6 +5850,10 @@ operationGroups:
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "courseId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "math"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"removedBy": {"type": "string"}, "baseUpdatedAt": {"type": ["string", "null"]}}, "required": ["removedBy"]}, "examples": {"sample": {"value": {"removedBy": "sample"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "Remove a course enrollment", "summary": "Drop one course from a learner's assignments. removedBy must be an allowed adult, and a stale base returns 409. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify what stays in the learner's history after removal."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [DELETE]
   paths:
   - {"path": "/api/v1/school/lifecycle/enrollments/:learnerId/:courseId", "id": "school.lifecycle.enrollments.learnerId.courseId"}
