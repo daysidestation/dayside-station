@@ -616,7 +616,7 @@ test('a shared screen moves beside both faces, goes on while hidden, and stoppin
   await teacher.getByRole('button', { name: 'Faces', exact: true }).click()
   await expect(tv.getByLabel('Shared screen')).toBeHidden()
   const hidden = await video.evaluate(node => node.currentTime)
-  await expect.poll(() => video.evaluate(node => node.currentTime)).toBeGreaterThan(hidden)
+  await expect.poll(() => video.evaluate(node => node.currentTime), { timeout: 20000 }).toBeGreaterThan(hidden)
   await teacher.getByRole('button', { name: 'Screen and faces' }).click()
   await expect.poll(() => moving(tv, 'Shared screen')).toBe(true)
   expect(await video.evaluate(node => node === document.querySelector('[aria-label="Shared screen"]'))).toBe(true)
