@@ -166,6 +166,15 @@ describe('something to read, on every surface', () => {
 });
 
 describe('resume names its point (jellyfin study rec 10, owner-approved 2026-11-27)', () => {
+  it('names each screen that shows pages, with what it would take the place of', () => {
+    const entries = itemMenuEntries({ surface: 'row', kind: 'pages', household: false, where: { read: { label: 'Read', screens: [{ id: 'den-tv', name: 'Den TV', note: 'Playing · will be replaced' }, { id: 'office', name: 'Office' }] } } });
+    expect(entries.slice(0, 4)).toEqual([
+      { kind: 'read', label: 'Read' },
+      { kind: 'readOn:den-tv', label: 'Read on Den TV', note: 'Playing · will be replaced' },
+      { kind: 'readOn:office', label: 'Read on Office' },
+      { kind: 'playOn', label: 'Another screen…' },
+    ]);
+  });
   it('PLAY reads Resume … · 42:10 and More offers From the start', () => {
     expect(resumeLabel('Resume on Office Screen', 2530)).toEqual({ words: 'Resume on Office Screen', time: '42:10' });
     expect(resumeLabel('Continue here', 3723)).toEqual({ words: 'Continue here', time: '1:02:03' });

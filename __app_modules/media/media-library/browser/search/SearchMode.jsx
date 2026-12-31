@@ -52,6 +52,7 @@ import { DispatchProgressTray } from "../cast/DispatchProgressTray.jsx";
 import { itemsForPick, usePickFor } from "./pickFor.js";
 import { LeftOutNote, PickForChip } from "./PickForChip.jsx";
 import { PlayChoice } from "./PlayChoice.jsx";
+import { isReadKind } from '../habits/useReading.js';
 import { askKind, useContentDispatch } from "./useContentDispatch.js";
 import { containerLaunch } from "../lib/mediaPlayContext.js";
 import { useSessionController } from "../controller/useSessionController.js";
@@ -336,7 +337,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
     if (!id) return;
     log.info('row_action', { contentId: id, action });
     if (addTo && action !== 'detail' && action !== 'details') { addOnce(id, item, action); return; }
-    if (['playNow', 'playHere', 'playOn', 'read', 'readHere', 'detail', 'details'].includes(action)) { recordPick(searchTextRef.current, item, action); rememberWords(); }
+    if (isReadKind(action) || ['playNow', 'playHere', 'playOn', 'detail', 'details'].includes(action)) { recordPick(searchTextRef.current, item, action); rememberWords(); }
     if (runHousehold(action, item)) return;
     if (action === 'openScreen') {
       const deviceId = screenFor(item);

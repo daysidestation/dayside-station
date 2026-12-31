@@ -95,9 +95,10 @@ for (const width of [360, 1440]) {
 
     await cover(page, 'Sample 2 1, Issue 1').click({ button: 'right' });
     await expect(entries(page).nth(0)).toHaveText(/^Read on Den TV/);
-    await expect(entries(page).nth(1)).toHaveText('Read here');
-    await expect(entries(page).nth(2)).toHaveText('Read on…');
-    await entries(page).nth(1).click();
+    // The other screens are named, so that each is one press.
+    await expect(entries(page).nth(1)).toHaveText(/^Read on (?!Den TV)/);
+    await expect(menu(page).getByRole('menuitem', { name: 'Another screen…' })).toBeVisible();
+    await menu(page).getByRole('menuitem', { name: 'Read here' }).click();
     await expect(page).toHaveURL(/\/library\/read\//);
   });
 }

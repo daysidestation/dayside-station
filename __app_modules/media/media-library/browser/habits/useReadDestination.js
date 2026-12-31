@@ -8,17 +8,17 @@ import { DOCUMENT, useReadWhere } from './useReadWhere.js';
 export function useReadDestination({ verb } = {}) {
   const { dispatchToTarget } = useDispatch();
   const pick = usePickFor();
-  const { elsewhere, asks, label, targetIds, recordPlay } = useReadWhere({ verb });
-  /** Sends it to the screen Read names. Resolves to the screens it was sent to. */
-  const send = useCallback(async (show, title = null) => {
-    await dispatchToTarget({ targetIds, show, mode: 'fork', ...(title ? { title } : {}) });
-    recordPlay(DOCUMENT, targetIds);
+  const { elsewhere, asks, label, targetIds, screens, recordPlay } = useReadWhere({ verb });
+  /** Sends it to the screen Read names, or to `to`. Resolves to the screens it was sent to. */
+  const send = useCallback(async (show, title = null, to = targetIds) => {
+    await dispatchToTarget({ targetIds: to, show, mode: 'fork', ...(title ? { title } : {}) });
+    recordPlay(DOCUMENT, to);
     pick?.clear();
-    return targetIds;
+    return to;
   }, [dispatchToTarget, recordPlay, targetIds, pick]);
   /** Reading here on purpose, with a screen on offer, counts as a choice too. */
   const choseHere = useCallback(() => recordPlay(DOCUMENT, []), [recordPlay]);
-  return { elsewhere, asks, label, send, choseHere };
+  return { elsewhere, asks, label, screens, send, choseHere };
 }
 
 export default useReadDestination;

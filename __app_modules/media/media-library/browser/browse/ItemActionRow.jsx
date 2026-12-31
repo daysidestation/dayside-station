@@ -9,11 +9,12 @@ import { ChapterList, useChapters } from '../../../../../__capabilities/playback
 // stays. "Play here" and "Play on…" are rows of that list, not buttons.
 import React, { useEffect, useRef, useState } from 'react';
 import { Text, Button, Group, Loader, Menu, Switch } from '@mantine/core';
-import { IconAppWindow, IconCarouselHorizontal, IconChevronDown, IconPlayerSkipBack, IconPlayerPlayFilled, IconPlayerTrackNext, IconRowInsertTop, IconPlaylistAdd, IconCast, IconRotate, IconDots, IconArrowsShuffle, IconPlaylist, IconPhoto, IconAdjustments, IconHeart, IconHeartFilled, IconEye, IconEyeOff } from '@tabler/icons-react';
+import { IconChevronDown, IconPlayerPlayFilled, IconRowInsertTop, IconCast, IconRotate, IconDots } from '@tabler/icons-react';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { askKind, useContentDispatch } from "../search/useContentDispatch.js";
 import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
+import { entryIcon } from "../household/entryIcon.js";
 import { useOpenWindow } from '../cast/useOpenWindow.js';
 import { usePutOnDisplay } from './PutOnDisplay.jsx';
 import { useFavourites } from "../household/useHousehold.js";
@@ -47,11 +48,6 @@ const MORE_TEST_ID = {
   addOn: 'detail-add-on', openWindow: 'detail-open-window', showBrieflyOn: 'detail-show-briefly', quality: 'detail-quality',
   favourite: 'detail-favourite', unfavourite: 'detail-favourite', putOnDisplay: 'detail-put-on-display', watched: 'detail-watched', unwatched: 'detail-unwatched',
 };
-const MORE_ICON = {
-  fromStart: IconPlayerSkipBack, fromEarlier: IconPlayerPlayFilled, shuffle: IconArrowsShuffle, playNext: IconPlayerTrackNext, playFirst: IconRowInsertTop, add: IconPlaylistAdd,
-  addOn: IconPlaylist, openWindow: IconAppWindow, showBrieflyOn: IconPhoto, quality: IconAdjustments,
-  favourite: IconHeart, unfavourite: IconHeartFilled, putOnDisplay: IconCarouselHorizontal, watched: IconEye, unwatched: IconEyeOff,
-};
 
 // "720p" / "Custom" beside Quality… when this item has an override.
 function qualitySummary(quality, item) {
@@ -84,7 +80,7 @@ function DetailMoreMenu({ contentId, entries, qualitySummary: summary, playNextH
     >
       {entries.map((entry, index) => {
         if (entry.divider) return <Menu.Divider key={`divider-${index}`} />;
-        const Icon = MORE_ICON[entry.kind];
+        const Icon = entryIcon(entry.kind);
         const leftSection = Icon ? <Icon size={16} /> : null;
         if (entry.kind === 'playNext') {
           return (

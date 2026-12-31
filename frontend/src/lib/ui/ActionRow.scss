@@ -54,3 +54,6 @@
     > .ds-touch:first-child { flex: 1 1 auto; }
   }
 }
+
+// In a menu, so outside the row.
+.ds-action-note { display: block; color: var(--ds-text-mid, inherit); font-size: 0.8125rem; }

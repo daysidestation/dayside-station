@@ -7,6 +7,7 @@ import { multipleItems, singleRepeatableItem } from "../../../../../__capabiliti
 import React, { useContext, useEffect, useState } from 'react';
 import { ActionIcon, Button, Group, Menu, Text, Badge } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { entryIcon } from '../household/entryIcon.js';
 import { IconArrowsShuffle, IconRepeat, IconRepeatOnce, IconClearAll, IconChevronDown, IconChevronRight, IconDots } from '@tabler/icons-react';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { itemMenuEntries } from "../actions/itemMenuTable.js";
@@ -101,6 +102,11 @@ export function SoloRepeat({ target, available = true }) {
 }
 
 // Feed has no Media detail route. Keep the queue controls, without dead links.
+function EntryMark({ kind }) {
+  const Icon = entryIcon(kind);
+  return Icon && <Icon size={16} aria-hidden />;
+}
+
 export function EmbeddedQueue({ target, available = true }) {
   const { snapshot } = useSessionController(target);
   if (!multipleItems(snapshot)) return <SoloRepeat target={target} available={available} />;
@@ -370,6 +376,7 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
                 data-testid={`${VERB_TESTID[entry.kind]}-${it.queueItemId}`}
                 aria-label={entry.kind === 'details' ? entry.label : `${entry.label}: ${rowLabel}`}
                 disabled={entry.kind !== 'details' && !controlsAvailable}
+                leftSection={<EntryMark kind={entry.kind} />}
                 onClick={() => runRowVerb(entry.kind, it)}
               >
                 {entry.label}
