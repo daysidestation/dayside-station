@@ -11077,7 +11077,7 @@ operationGroups:
       publication: *ref_305
       stability: experimental
       sandbox: *ref_11
-      http: {"description":"Stream curriculum sentence audio.","parameters":[{"$ref":"#/components/parameters/SchoolPathCorpusIdRequired"},{"$ref":"#/components/parameters/SchoolPathSeqRequired"},{"$ref":"#/components/parameters/SchoolPathLangRequired"}],"responses":{"200":{"description":"Stream curriculum sentence audio.","headers":{"Cache-Control":{"schema":{"type":"string"},"example":"private, no-store"}}},"401":{"$ref":"#/components/responses/SchoolHeadUnauthorized"},"403":{"description":"Access refused"},"404":{"description":"Nothing was found, or this feature is not set up."}},"security":[{"session":[]},{"sessionCookie":[]},{"device":[]}]}
+      http: {"description":"Stream curriculum sentence audio.","parameters":[{"$ref":"#/components/parameters/SchoolPathCorpusIdRequired"},{"$ref":"#/components/parameters/SchoolPathSeqRequired"},{"$ref":"#/components/parameters/SchoolPathLangRequired"}],"responses":{"200":{"description":"Stream curriculum sentence audio.","headers":{"Cache-Control":{"schema":{"type":"string"},"example":"public, max-age=31536000, immutable"}}},"401":{"$ref":"#/components/responses/SchoolHeadUnauthorized"},"403":{"description":"Access refused"},"404":{"description":"Nothing was found, or this feature is not set up."}},"security":[{"session":[]},{"sessionCookie":[]},{"device":[]}]}
     methods:
       - HEAD
     paths:
@@ -11516,14 +11516,14 @@ operationGroups:
         summary: See the course title, its first lesson and a solved virtual cube without creating or changing learner progress. Requires the household school.read grant.
       publication: &ref_372
         visibility: withheld
-        reason: The launch grant and progress flow needs verification with a disposable assigned learner.
+        reason: The cube course replies, launch grant and saved progress need verification with a disposable assigned learner.
       stability: experimental
       sandbox: *ref_36
       http:
         description: Read virtual cube course preview.
         parameters: *ref_1
         responses:
-          '200': {description: Read virtual cube course preview., content: {application/json: {schema: {type: object, properties: {course: &ref_373 {type: object, properties: {id: *ref_0, revision: *ref_31}}, lesson: *ref_37, active: &ref_374 {type: object, properties: {revision: *ref_31, moves: *ref_16, hints: *ref_31}}, preview: *ref_58}}, examples: {sample: {value: {course: &ref_375 {id: rubiks-cube, revision: 1}, lesson: &ref_376 {id: lesson-1}, active: &ref_377 {revision: 0, moves: *ref_1, hints: 0}, preview: true}}}}}}
+          '200': {"description": "The course, its first lesson and a solved cube.", "content": {"application/json": {"schema": {"type": "object", "properties": {"course": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "title": {"type": "string"}}, "required": ["id", "revision", "title"]}, "lesson": {"type": "object"}, "active": {"type": "object", "properties": {"cube": {"type": "object", "properties": {"U": {"type": "array", "items": {"type": "string"}}, "R": {"type": "array", "items": {"type": "string"}}, "F": {"type": "array", "items": {"type": "string"}}, "D": {"type": "array", "items": {"type": "string"}}, "L": {"type": "array", "items": {"type": "string"}}, "B": {"type": "array", "items": {"type": "string"}}}}, "revision": {"type": "integer"}, "moves": {"type": "array", "items": {"type": "string"}}, "hints": {"type": "integer"}}, "required": ["cube", "revision", "moves", "hints"]}, "preview": {"type": "boolean"}}, "required": ["course", "lesson", "active", "preview"]}, "examples": {"sample": {"value": {"course": {"id": "rubiks-cube", "revision": 1, "title": "Example cube course"}, "lesson": &ref_376 {"id": "lesson-1"}, "active": {"cube": {}, "revision": 0, "moves": [], "hints": 0}, "preview": true}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -11574,8 +11574,8 @@ operationGroups:
           - *ref_26
           - &ref_379 {$ref: '#/components/parameters/SchoolHeaderX-School-Cube-GrantRequired'}
         responses:
-          '200': {description: 'Open assigned cube course, creating or resuming learner progress.', content: &ref_382 {application/json: {schema: {type: object, properties: {course: *ref_373, lesson: *ref_37, active: *ref_374}}, examples: {sample: {value: {course: *ref_375, lesson: *ref_376, active: *ref_377}}}}}}
-          '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"lesson is locked"}}}}}}
+          '200': {"description": "The course view.", "content": {"application/json": {"schema": {"type": "object", "properties": {"course": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "title": {"type": "string"}, "units": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "revision"]}, "lesson": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "kind": {"type": "string"}}, "required": ["id"]}, "active": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "revision": {"type": "integer"}, "cube": {"type": "object", "properties": {"U": {"type": "array", "items": {"type": "string"}}, "R": {"type": "array", "items": {"type": "string"}}, "F": {"type": "array", "items": {"type": "string"}}, "D": {"type": "array", "items": {"type": "string"}}, "L": {"type": "array", "items": {"type": "string"}}, "B": {"type": "array", "items": {"type": "string"}}}}, "moves": {"type": "array", "items": {"type": "string"}}, "hints": {"type": "integer"}, "startedAt": {"type": "string"}}}, "progress": {"type": "object", "properties": {"completed": {"type": "integer"}, "total": {"type": "integer"}, "score": {"type": "integer"}, "personalBestSeconds": {"type": ["integer", "null"]}}, "required": ["completed", "total", "score", "personalBestSeconds"]}, "physical": {"type": "object", "properties": {"entered": {"type": "boolean"}, "coach": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "phase": {"type": "string", "enum": ["solve", "setup", "complete"]}, "completed": {"type": "integer"}, "total": {"type": "integer"}, "nextMoves": {"type": "array", "items": {"type": "string"}}, "target": {}}}, "verified": {"type": "object"}}, "required": ["entered", "coach", "verified"]}, "packet": {"type": ["object", "null"], "properties": {"id": {"type": "string"}, "unitId": {"type": "string"}, "lessonId": {"type": "string"}, "goal": {"type": "string"}, "generatedAt": {"type": "string"}, "status": {"type": "string", "enum": ["issued", "verified", "superseded"]}, "steps": {"type": "array", "items": {"type": "object"}}, "supersededBy": {"type": ["string", "null"]}}}}, "required": ["course", "lesson", "active"]}, "examples": {"sample": {"value": {"course": {"id": "rubiks-cube", "revision": 1, "title": "Example cube course", "units": []}, "lesson": {"id": "lesson-1"}, "active": {"lessonId": "lesson-1", "revision": 0, "moves": [], "hints": 0}, "progress": {"completed": 0, "total": 1, "score": 0, "personalBestSeconds": null}, "physical": {"entered": false, "coach": null, "verified": {}}, "packet": null}}}}}}
+          '400': {"description": "The request is refused.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "lesson is locked"}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -11638,8 +11638,8 @@ operationGroups:
           - {$ref: '#/components/parameters/SchoolPathPacketIdRequired'}
           - *ref_379
         responses:
-          '200': {description: Read assigned learner paper packet., content: {application/json: {schema: &ref_390 {type: object, properties: {id: *ref_0, status: *ref_0}}, examples: {sample: {value: &ref_391 {id: packet-1, status: issued}}}}}}
-          '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"lesson is locked"}}}}}}
+          '200': {"description": "The packet.", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "unitId": {"type": "string"}, "lessonId": {"type": "string"}, "goal": {"type": "string"}, "generatedAt": {"type": "string"}, "status": {"type": "string", "enum": ["issued", "verified", "superseded"]}, "steps": {"type": "array", "items": {"type": "object"}}, "supersededBy": {"type": ["string", "null"]}}, "required": ["id", "status", "steps"]}, "examples": {"sample": {"value": {"id": "packet-1", "status": "issued", "steps": []}}}}}}
+          '400': {"description": "The request is refused.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "No paper packet is available yet."}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -11676,7 +11676,7 @@ operationGroups:
         resource: cube-course
         group: Rubik’s cube course
         title: Check cube packet access
-        summary: Run the paper packet read and receive its status and headers without a body. Requires school.participant.read for the learner concerned.
+        summary: Run the paper packet read and receive its status and headers without a body. Needs a current cube launch grant. Requires school.participant.read for the learner concerned.
       publication: *ref_372
       stability: experimental
       sandbox: *ref_11
@@ -11704,8 +11704,8 @@ operationGroups:
         description: Open or resume cube lesson.
         parameters: *ref_378
         responses:
-          '200': {description: Open or resume cube lesson., content: *ref_382}
-          '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"lesson is locked"}}}}}}
+          '200': {"description": "The course view.", "content": {"application/json": {"schema": {"type": "object", "properties": {"course": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "title": {"type": "string"}, "units": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "revision"]}, "lesson": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "kind": {"type": "string"}}, "required": ["id"]}, "active": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "revision": {"type": "integer"}, "cube": {"type": "object", "properties": {"U": {"type": "array", "items": {"type": "string"}}, "R": {"type": "array", "items": {"type": "string"}}, "F": {"type": "array", "items": {"type": "string"}}, "D": {"type": "array", "items": {"type": "string"}}, "L": {"type": "array", "items": {"type": "string"}}, "B": {"type": "array", "items": {"type": "string"}}}}, "moves": {"type": "array", "items": {"type": "string"}}, "hints": {"type": "integer"}, "startedAt": {"type": "string"}}}, "progress": {"type": "object", "properties": {"completed": {"type": "integer"}, "total": {"type": "integer"}, "score": {"type": "integer"}, "personalBestSeconds": {"type": ["integer", "null"]}}, "required": ["completed", "total", "score", "personalBestSeconds"]}, "physical": {"type": "object", "properties": {"entered": {"type": "boolean"}, "coach": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "phase": {"type": "string", "enum": ["solve", "setup", "complete"]}, "completed": {"type": "integer"}, "total": {"type": "integer"}, "nextMoves": {"type": "array", "items": {"type": "string"}}, "target": {}}}, "verified": {"type": "object"}}, "required": ["entered", "coach", "verified"]}, "packet": {"type": ["object", "null"], "properties": {"id": {"type": "string"}, "unitId": {"type": "string"}, "lessonId": {"type": "string"}, "goal": {"type": "string"}, "generatedAt": {"type": "string"}, "status": {"type": "string", "enum": ["issued", "verified", "superseded"]}, "steps": {"type": "array", "items": {"type": "object"}}, "supersededBy": {"type": ["string", "null"]}}}}, "required": ["course", "lesson", "active"]}, "examples": {"sample": {"value": {"course": {"id": "rubiks-cube", "revision": 1, "title": "Example cube course", "units": []}, "lesson": {"id": "lesson-1"}, "active": {"lessonId": "lesson-1", "revision": 0, "moves": [], "hints": 0}, "progress": {"completed": 0, "total": 1, "score": 0, "personalBestSeconds": null}, "physical": {"entered": false, "coach": null, "verified": {}}, "packet": null}}}}}}
+          '400': {"description": "The request is refused.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "lesson is locked"}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -11736,8 +11736,8 @@ operationGroups:
         description: Restart virtual cube lesson.
         parameters: *ref_378
         responses:
-          '200': {description: Restart virtual cube lesson., content: *ref_382}
-          '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"lesson is locked"}}}}}}
+          '200': {"description": "The new attempt.", "content": {"application/json": {"schema": {"type": "object", "properties": {"course": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "title": {"type": "string"}, "units": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "revision"]}, "lesson": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "kind": {"type": "string"}}, "required": ["id"]}, "active": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "revision": {"type": "integer"}, "cube": {"type": "object", "properties": {"U": {"type": "array", "items": {"type": "string"}}, "R": {"type": "array", "items": {"type": "string"}}, "F": {"type": "array", "items": {"type": "string"}}, "D": {"type": "array", "items": {"type": "string"}}, "L": {"type": "array", "items": {"type": "string"}}, "B": {"type": "array", "items": {"type": "string"}}}}, "moves": {"type": "array", "items": {"type": "string"}}, "hints": {"type": "integer"}, "startedAt": {"type": "string"}}}, "progress": {"type": "object", "properties": {"completed": {"type": "integer"}, "total": {"type": "integer"}, "score": {"type": "integer"}, "personalBestSeconds": {"type": ["integer", "null"]}}, "required": ["completed", "total", "score", "personalBestSeconds"]}, "physical": {"type": "object", "properties": {"entered": {"type": "boolean"}, "coach": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "phase": {"type": "string", "enum": ["solve", "setup", "complete"]}, "completed": {"type": "integer"}, "total": {"type": "integer"}, "nextMoves": {"type": "array", "items": {"type": "string"}}, "target": {}}}, "verified": {"type": "object"}}, "required": ["entered", "coach", "verified"]}, "packet": {"type": ["object", "null"], "properties": {"id": {"type": "string"}, "unitId": {"type": "string"}, "lessonId": {"type": "string"}, "goal": {"type": "string"}, "generatedAt": {"type": "string"}, "status": {"type": "string", "enum": ["issued", "verified", "superseded"]}, "steps": {"type": "array", "items": {"type": "object"}}, "supersededBy": {"type": ["string", "null"]}}}}, "required": ["course", "lesson", "active"]}, "examples": {"sample": {"value": {"course": {"id": "rubiks-cube", "revision": 1, "title": "Example cube course", "units": []}, "lesson": {"id": "lesson-1"}, "active": {"lessonId": "lesson-1", "revision": 0, "moves": [], "hints": 0}, "progress": {"completed": 0, "total": 1, "score": 0, "personalBestSeconds": null}, "physical": {"entered": false, "coach": null, "verified": {}}, "packet": null}}}}}}
+          '400': {"description": "The request is refused.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "lesson is locked"}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -11766,8 +11766,8 @@ operationGroups:
         description: Apply revision-checked face turn.
         parameters: *ref_378
         responses:
-          '200': {description: Apply revision-checked face turn., content: *ref_382}
-          '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"lesson is locked"}}}}}}
+          '200': {"description": "The course view after the move.", "content": {"application/json": {"schema": {"type": "object", "properties": {"course": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "title": {"type": "string"}, "units": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "revision"]}, "lesson": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "kind": {"type": "string"}}, "required": ["id"]}, "active": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "revision": {"type": "integer"}, "cube": {"type": "object", "properties": {"U": {"type": "array", "items": {"type": "string"}}, "R": {"type": "array", "items": {"type": "string"}}, "F": {"type": "array", "items": {"type": "string"}}, "D": {"type": "array", "items": {"type": "string"}}, "L": {"type": "array", "items": {"type": "string"}}, "B": {"type": "array", "items": {"type": "string"}}}}, "moves": {"type": "array", "items": {"type": "string"}}, "hints": {"type": "integer"}, "startedAt": {"type": "string"}}}, "progress": {"type": "object", "properties": {"completed": {"type": "integer"}, "total": {"type": "integer"}, "score": {"type": "integer"}, "personalBestSeconds": {"type": ["integer", "null"]}}, "required": ["completed", "total", "score", "personalBestSeconds"]}, "physical": {"type": "object", "properties": {"entered": {"type": "boolean"}, "coach": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "phase": {"type": "string", "enum": ["solve", "setup", "complete"]}, "completed": {"type": "integer"}, "total": {"type": "integer"}, "nextMoves": {"type": "array", "items": {"type": "string"}}, "target": {}}}, "verified": {"type": "object"}}, "required": ["entered", "coach", "verified"]}, "packet": {"type": ["object", "null"], "properties": {"id": {"type": "string"}, "unitId": {"type": "string"}, "lessonId": {"type": "string"}, "goal": {"type": "string"}, "generatedAt": {"type": "string"}, "status": {"type": "string", "enum": ["issued", "verified", "superseded"]}, "steps": {"type": "array", "items": {"type": "object"}}, "supersededBy": {"type": ["string", "null"]}}}}, "required": ["course", "lesson", "active"]}, "examples": {"sample": {"value": {"course": {"id": "rubiks-cube", "revision": 1, "title": "Example cube course", "units": []}, "lesson": {"id": "lesson-1"}, "active": {"lessonId": "lesson-1", "revision": 0, "moves": [], "hints": 0}, "progress": {"completed": 0, "total": 1, "score": 0, "personalBestSeconds": null}, "physical": {"entered": false, "coach": null, "verified": {}}, "packet": null}}}}}}
+          '400': {"description": "The request is refused.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "stale or missing lesson attempt"}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -11798,8 +11798,8 @@ operationGroups:
         description: Complete cube demonstration.
         parameters: *ref_378
         responses:
-          '200': {description: Complete cube demonstration., content: *ref_382}
-          '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"lesson is locked"}}}}}}
+          '200': {"description": "The course view after completion.", "content": {"application/json": {"schema": {"type": "object", "properties": {"course": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "title": {"type": "string"}, "units": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "revision"]}, "lesson": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "kind": {"type": "string"}}, "required": ["id"]}, "active": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "revision": {"type": "integer"}, "cube": {"type": "object", "properties": {"U": {"type": "array", "items": {"type": "string"}}, "R": {"type": "array", "items": {"type": "string"}}, "F": {"type": "array", "items": {"type": "string"}}, "D": {"type": "array", "items": {"type": "string"}}, "L": {"type": "array", "items": {"type": "string"}}, "B": {"type": "array", "items": {"type": "string"}}}}, "moves": {"type": "array", "items": {"type": "string"}}, "hints": {"type": "integer"}, "startedAt": {"type": "string"}}}, "progress": {"type": "object", "properties": {"completed": {"type": "integer"}, "total": {"type": "integer"}, "score": {"type": "integer"}, "personalBestSeconds": {"type": ["integer", "null"]}}, "required": ["completed", "total", "score", "personalBestSeconds"]}, "physical": {"type": "object", "properties": {"entered": {"type": "boolean"}, "coach": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "phase": {"type": "string", "enum": ["solve", "setup", "complete"]}, "completed": {"type": "integer"}, "total": {"type": "integer"}, "nextMoves": {"type": "array", "items": {"type": "string"}}, "target": {}}}, "verified": {"type": "object"}}, "required": ["entered", "coach", "verified"]}, "packet": {"type": ["object", "null"], "properties": {"id": {"type": "string"}, "unitId": {"type": "string"}, "lessonId": {"type": "string"}, "goal": {"type": "string"}, "generatedAt": {"type": "string"}, "status": {"type": "string", "enum": ["issued", "verified", "superseded"]}, "steps": {"type": "array", "items": {"type": "object"}}, "supersededBy": {"type": ["string", "null"]}}}}, "required": ["course", "lesson", "active"]}, "examples": {"sample": {"value": {"course": {"id": "rubiks-cube", "revision": 1, "title": "Example cube course", "units": []}, "lesson": {"id": "lesson-1"}, "active": null, "progress": {"completed": 0, "total": 1, "score": 0, "personalBestSeconds": null}, "physical": {"entered": false, "coach": null, "verified": {}}, "packet": null}}}}}}
+          '400': {"description": "The request is refused.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "demo is unavailable"}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -11820,7 +11820,7 @@ operationGroups:
         resource: cube-course
         group: Rubik’s cube course
         title: Get a cube lesson hint
-        summary: Reveal the next of three hint levels for the open lesson and count it, so a later completion is marked assisted. Needs a current cube launch grant. Requires school.participant.write for the learner concerned.
+        summary: "Reveal the next of three hint levels for the open lesson and count it; completing that attempt by turning the cube is then marked assisted. Needs a current cube launch grant. Requires school.participant.write for the learner concerned."
       publication: *ref_372
       stability: experimental
       sandbox: *ref_380
@@ -11828,8 +11828,8 @@ operationGroups:
         description: Reveal cube lesson hint.
         parameters: *ref_378
         responses:
-          '200': {description: Reveal cube lesson hint., content: {application/json: {schema: {type: object, properties: {course: *ref_373, lesson: *ref_37, active: *ref_374, hint: {type: object, properties: {level: *ref_31, text: *ref_0}}}}, examples: {sample: {value: {course: *ref_375, lesson: *ref_376, active: *ref_377, hint: {level: 1, text: Try a face turn}}}}}}}
-          '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"lesson is locked"}}}}}}
+          '200': {"description": "The course view and the hint.", "content": {"application/json": {"schema": {"type": "object", "properties": {"course": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "title": {"type": "string"}, "units": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "revision"]}, "lesson": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "kind": {"type": "string"}}, "required": ["id"]}, "active": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "revision": {"type": "integer"}, "cube": {"type": "object", "properties": {"U": {"type": "array", "items": {"type": "string"}}, "R": {"type": "array", "items": {"type": "string"}}, "F": {"type": "array", "items": {"type": "string"}}, "D": {"type": "array", "items": {"type": "string"}}, "L": {"type": "array", "items": {"type": "string"}}, "B": {"type": "array", "items": {"type": "string"}}}}, "moves": {"type": "array", "items": {"type": "string"}}, "hints": {"type": "integer"}, "startedAt": {"type": "string"}}}, "progress": {"type": "object", "properties": {"completed": {"type": "integer"}, "total": {"type": "integer"}, "score": {"type": "integer"}, "personalBestSeconds": {"type": ["integer", "null"]}}, "required": ["completed", "total", "score", "personalBestSeconds"]}, "physical": {"type": "object", "properties": {"entered": {"type": "boolean"}, "coach": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "phase": {"type": "string", "enum": ["solve", "setup", "complete"]}, "completed": {"type": "integer"}, "total": {"type": "integer"}, "nextMoves": {"type": "array", "items": {"type": "string"}}, "target": {}}}, "verified": {"type": "object"}}, "required": ["entered", "coach", "verified"]}, "packet": {"type": ["object", "null"], "properties": {"id": {"type": "string"}, "unitId": {"type": "string"}, "lessonId": {"type": "string"}, "goal": {"type": "string"}, "generatedAt": {"type": "string"}, "status": {"type": "string", "enum": ["issued", "verified", "superseded"]}, "steps": {"type": "array", "items": {"type": "object"}}, "supersededBy": {"type": ["string", "null"]}}}, "hint": {"type": "object", "properties": {"level": {"type": "integer"}, "text": {"type": "string"}}, "required": ["level", "text"]}}, "required": ["course", "lesson", "active"]}, "examples": {"sample": {"value": {"course": {"id": "rubiks-cube", "revision": 1, "title": "Example cube course", "units": []}, "lesson": {"id": "lesson-1"}, "active": {"lessonId": "lesson-1", "revision": 0, "moves": [], "hints": 0}, "progress": {"completed": 0, "total": 1, "score": 0, "personalBestSeconds": null}, "physical": {"entered": false, "coach": null, "verified": {}}, "packet": null, "hint": {"level": 1, "text": "Try a face turn"}}}}}}}
+          '400': {"description": "The request is refused.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "open this lesson first"}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -11858,8 +11858,8 @@ operationGroups:
         description: Submit cube lesson answers.
         parameters: *ref_378
         responses:
-          '200': {description: Submit cube lesson answers., content: *ref_382}
-          '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"lesson is locked"}}}}}}
+          '200': {"description": "The course view and the score.", "content": {"application/json": {"schema": {"type": "object", "properties": {"course": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "title": {"type": "string"}, "units": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "revision"]}, "lesson": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "kind": {"type": "string"}}, "required": ["id"]}, "active": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "revision": {"type": "integer"}, "cube": {"type": "object", "properties": {"U": {"type": "array", "items": {"type": "string"}}, "R": {"type": "array", "items": {"type": "string"}}, "F": {"type": "array", "items": {"type": "string"}}, "D": {"type": "array", "items": {"type": "string"}}, "L": {"type": "array", "items": {"type": "string"}}, "B": {"type": "array", "items": {"type": "string"}}}}, "moves": {"type": "array", "items": {"type": "string"}}, "hints": {"type": "integer"}, "startedAt": {"type": "string"}}}, "progress": {"type": "object", "properties": {"completed": {"type": "integer"}, "total": {"type": "integer"}, "score": {"type": "integer"}, "personalBestSeconds": {"type": ["integer", "null"]}}, "required": ["completed", "total", "score", "personalBestSeconds"]}, "physical": {"type": "object", "properties": {"entered": {"type": "boolean"}, "coach": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "phase": {"type": "string", "enum": ["solve", "setup", "complete"]}, "completed": {"type": "integer"}, "total": {"type": "integer"}, "nextMoves": {"type": "array", "items": {"type": "string"}}, "target": {}}}, "verified": {"type": "object"}}, "required": ["entered", "coach", "verified"]}, "packet": {"type": ["object", "null"], "properties": {"id": {"type": "string"}, "unitId": {"type": "string"}, "lessonId": {"type": "string"}, "goal": {"type": "string"}, "generatedAt": {"type": "string"}, "status": {"type": "string", "enum": ["issued", "verified", "superseded"]}, "steps": {"type": "array", "items": {"type": "object"}}, "supersededBy": {"type": ["string", "null"]}}}, "quiz": {"type": "object", "properties": {"correct": {"type": "integer"}, "total": {"type": "integer"}, "percent": {"type": "integer"}, "passed": {"type": "boolean"}}, "required": ["correct", "total", "percent", "passed"]}}, "required": ["course", "lesson", "active"]}, "examples": {"sample": {"value": {"course": {"id": "rubiks-cube", "revision": 1, "title": "Example cube course", "units": []}, "lesson": {"id": "lesson-1"}, "active": null, "progress": {"completed": 0, "total": 1, "score": 0, "personalBestSeconds": null}, "physical": {"entered": false, "coach": null, "verified": {}}, "packet": null, "quiz": {"correct": 3, "total": 3, "percent": 100, "passed": true}}}}}}}
+          '400': {"description": "The request is refused.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "quiz is unavailable"}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -11890,8 +11890,8 @@ operationGroups:
         description: Import physical cube facelets.
         parameters: *ref_378
         responses:
-          '200': {description: Import physical cube facelets., content: &ref_385 {application/json: {schema: {type: object, properties: &ref_487 {ok: *ref_58}}, examples: &ref_488 {sample: {value: {ok: true}}}}}}
-          '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"lesson is locked"}}}}}}
+          '200': {"description": "Saved, or the reasons the cube is not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "errors": {"type": "array", "items": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}}, "physical": {"type": "object", "properties": {"entered": {"type": "boolean"}, "coach": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "phase": {"type": "string", "enum": ["solve", "setup", "complete"]}, "completed": {"type": "integer"}, "total": {"type": "integer"}, "nextMoves": {"type": "array", "items": {"type": "string"}}, "target": {}}}, "verified": {"type": "object"}}, "required": ["entered", "coach", "verified"]}, "cube": {"type": "object", "properties": {"U": {"type": "array", "items": {"type": "string"}}, "R": {"type": "array", "items": {"type": "string"}}, "F": {"type": "array", "items": {"type": "string"}}, "D": {"type": "array", "items": {"type": "string"}}, "L": {"type": "array", "items": {"type": "string"}}, "B": {"type": "array", "items": {"type": "string"}}}}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true, "physical": {"entered": true, "coach": null, "verified": {}}, "cube": {}}}}}}}
+          '400': {"description": "The request is refused.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "The request could not be processed."}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -11922,8 +11922,8 @@ operationGroups:
         description: Begin physical cube coach.
         parameters: *ref_378
         responses:
-          '200': {description: Begin physical cube coach., content: {application/json: {schema: &ref_386 {type: object, properties: {entered: *ref_58, coach: {type: object, properties: {step: *ref_31}}, verified: *ref_189}}, examples: {sample: {value: {entered: true, coach: {step: 0}, verified: *ref_68}}}}}}
-          '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"lesson is locked"}}}}}}
+          '200': {"description": "The coach state.", "content": {"application/json": {"schema": {"type": "object", "properties": {"entered": {"type": "boolean"}, "coach": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "phase": {"type": "string", "enum": ["solve", "setup", "complete"]}, "completed": {"type": "integer"}, "total": {"type": "integer"}, "nextMoves": {"type": "array", "items": {"type": "string"}}, "target": {}}}, "verified": {"type": "object"}}, "required": ["entered", "coach", "verified"]}, "examples": {"sample": {"value": {"entered": true, "coach": {"lessonId": "lesson-1", "phase": "solve", "completed": 0, "total": 8, "nextMoves": ["R", "U", "R'", "U'"], "target": null}, "verified": {}}}}}}}
+          '400': {"description": "The request is refused.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Enter your physical cube before starting the reset coach."}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -11952,8 +11952,8 @@ operationGroups:
         description: Advance physical coach.
         parameters: *ref_378
         responses:
-          '200': {description: Advance physical coach., content: {application/json: {schema: *ref_386, examples: {sample: {value: {entered: true, coach: {step: 1}, verified: *ref_68}}}}}}
-          '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"lesson is locked"}}}}}}
+          '200': {"description": "The coach state.", "content": {"application/json": {"schema": {"type": "object", "properties": {"entered": {"type": "boolean"}, "coach": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "phase": {"type": "string", "enum": ["solve", "setup", "complete"]}, "completed": {"type": "integer"}, "total": {"type": "integer"}, "nextMoves": {"type": "array", "items": {"type": "string"}}, "target": {}}}, "verified": {"type": "object"}}, "required": ["entered", "coach", "verified"]}, "examples": {"sample": {"value": {"entered": true, "coach": {"lessonId": "lesson-1", "phase": "solve", "completed": 4, "total": 8, "nextMoves": ["R", "U", "R'", "U'"], "target": null}, "verified": {}}}}}}}
+          '400': {"description": "The request is refused.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Start the reset coach first."}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -11981,8 +11981,8 @@ operationGroups:
         description: Verify physical cube goal.
         parameters: *ref_378
         responses:
-          '200': {description: Verify physical cube goal., content: *ref_385}
-          '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"lesson is locked"}}}}}}
+          '200': {"description": "The result of the check.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "errors": {"type": "array", "items": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}}, "physical": {"type": "object", "properties": {"entered": {"type": "boolean"}, "coach": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "phase": {"type": "string", "enum": ["solve", "setup", "complete"]}, "completed": {"type": "integer"}, "total": {"type": "integer"}, "nextMoves": {"type": "array", "items": {"type": "string"}}, "target": {}}}, "verified": {"type": "object"}}, "required": ["entered", "coach", "verified"]}, "cube": {"type": "object", "properties": {"U": {"type": "array", "items": {"type": "string"}}, "R": {"type": "array", "items": {"type": "string"}}, "F": {"type": "array", "items": {"type": "string"}}, "D": {"type": "array", "items": {"type": "string"}}, "L": {"type": "array", "items": {"type": "string"}}, "B": {"type": "array", "items": {"type": "string"}}}}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true, "physical": {"entered": true, "coach": null, "verified": {}}, "cube": {}}}}}}}
+          '400': {"description": "The request is refused.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "The request could not be processed."}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -12013,8 +12013,8 @@ operationGroups:
         description: Generate physical cube paper packet.
         parameters: *ref_378
         responses:
-          '200': {description: Generate physical cube paper packet., content: {application/json: {schema: {type: object, properties: {course: *ref_373, lesson: *ref_37, active: *ref_374, packet: *ref_390}}, examples: {sample: {value: {course: *ref_375, lesson: *ref_376, active: *ref_377, packet: *ref_391}}}}}}
-          '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"lesson is locked"}}}}}}
+          '200': {"description": "The course view with the new packet.", "content": {"application/json": {"schema": {"type": "object", "properties": {"course": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}, "title": {"type": "string"}, "units": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "revision"]}, "lesson": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "kind": {"type": "string"}}, "required": ["id"]}, "active": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "revision": {"type": "integer"}, "cube": {"type": "object", "properties": {"U": {"type": "array", "items": {"type": "string"}}, "R": {"type": "array", "items": {"type": "string"}}, "F": {"type": "array", "items": {"type": "string"}}, "D": {"type": "array", "items": {"type": "string"}}, "L": {"type": "array", "items": {"type": "string"}}, "B": {"type": "array", "items": {"type": "string"}}}}, "moves": {"type": "array", "items": {"type": "string"}}, "hints": {"type": "integer"}, "startedAt": {"type": "string"}}}, "progress": {"type": "object", "properties": {"completed": {"type": "integer"}, "total": {"type": "integer"}, "score": {"type": "integer"}, "personalBestSeconds": {"type": ["integer", "null"]}}, "required": ["completed", "total", "score", "personalBestSeconds"]}, "physical": {"type": "object", "properties": {"entered": {"type": "boolean"}, "coach": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "phase": {"type": "string", "enum": ["solve", "setup", "complete"]}, "completed": {"type": "integer"}, "total": {"type": "integer"}, "nextMoves": {"type": "array", "items": {"type": "string"}}, "target": {}}}, "verified": {"type": "object"}}, "required": ["entered", "coach", "verified"]}, "packet": {"type": ["object", "null"], "properties": {"id": {"type": "string"}, "unitId": {"type": "string"}, "lessonId": {"type": "string"}, "goal": {"type": "string"}, "generatedAt": {"type": "string"}, "status": {"type": "string", "enum": ["issued", "verified", "superseded"]}, "steps": {"type": "array", "items": {"type": "object"}}, "supersededBy": {"type": ["string", "null"]}}}}, "required": ["course", "lesson", "active"]}, "examples": {"sample": {"value": {"course": {"id": "rubiks-cube", "revision": 1, "title": "Example cube course", "units": []}, "lesson": {"id": "lesson-1"}, "active": {"lessonId": "lesson-1", "revision": 0, "moves": [], "hints": 0}, "progress": {"completed": 0, "total": 1, "score": 0, "personalBestSeconds": null}, "physical": {"entered": false, "coach": null, "verified": {}}, "packet": {"id": "packet-1", "status": "issued", "steps": []}}}}}}}
+          '400': {"description": "The request is refused.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Enter your physical cube before making a paper packet."}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -12043,8 +12043,8 @@ operationGroups:
         description: Verify packet goal against physical facelets.
         parameters: *ref_381
         responses:
-          '200': {description: Verify packet goal against physical facelets., content: {application/json: {schema: {type: object, properties: {ok: *ref_58, packet: *ref_390}}, examples: {sample: {value: {ok: true, packet: {id: packet-1, status: verified}}}}}}}
-          '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"lesson is locked"}}}}}}
+          '200': {"description": "The result of the check.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "errors": {"type": "array", "items": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}}, "packet": {"type": ["object", "null"], "properties": {"id": {"type": "string"}, "unitId": {"type": "string"}, "lessonId": {"type": "string"}, "goal": {"type": "string"}, "generatedAt": {"type": "string"}, "status": {"type": "string", "enum": ["issued", "verified", "superseded"]}, "steps": {"type": "array", "items": {"type": "object"}}, "supersededBy": {"type": ["string", "null"]}}}, "physical": {"type": "object", "properties": {"entered": {"type": "boolean"}, "coach": {"type": ["object", "null"], "properties": {"lessonId": {"type": "string"}, "phase": {"type": "string", "enum": ["solve", "setup", "complete"]}, "completed": {"type": "integer"}, "total": {"type": "integer"}, "nextMoves": {"type": "array", "items": {"type": "string"}}, "target": {}}}, "verified": {"type": "object"}}, "required": ["entered", "coach", "verified"]}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true, "packet": {"id": "packet-1", "status": "verified", "steps": []}, "physical": {"entered": true, "coach": null, "verified": {}}}}}}}}
+          '400': {"description": "The request is refused.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "That paper packet is not available."}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -15732,7 +15732,7 @@ operationGroups:
         resource: self-service
         group: School launch panel
         title: Look up a typed code
-        summary: Turn a code into a launch card with its actions without opening or changing any session. An unknown or expired code returns 200 with ok false and a sentence. Requires the household school.write grant.
+        summary: "Turn a code into a launch card with its actions without opening or changing any session. An unknown, expired or used up code, too many wrong tries or an unavailable school service return 200 with ok false and a sentence. Requires the household school.write grant."
       publication: &ref_467
         visibility: withheld
         reason: The keypad flow needs verification with a disposable launch code and printer.
@@ -15741,7 +15741,7 @@ operationGroups:
       http:
         description: Look up the code a learner typed.
         responses:
-          '200': {description: The work the code opens., content: {application/json: {schema: &ref_468 {type: object, properties: {ok: *ref_58, reason: *ref_0, learner: *ref_48, subject: *ref_48, title: *ref_48, sentence: *ref_48, actions: &ref_490 {type: array}}, required: &ref_480 [ok]}, examples: {sample: {value: {ok: false, reason: unknown_code, learner: null, subject: null, title: null, sentence: Try again., actions: *ref_1}}}}}}
+          '200': {"description": "The launch card, or why there is none.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "reason": {"type": ["string", "null"]}, "learner": {}, "subject": {}, "title": {"type": ["string", "null"]}, "sentence": {"type": ["string", "null"]}, "actions": {"type": "array", "items": {"type": "object"}}}, "required": &ref_480 ["ok"]}, "examples": {"sample": {"value": {"ok": false, "reason": "unknown_code", "learner": null, "subject": null, "title": null, "sentence": "Try again.", "actions": []}}}}}}
           '401': *ref_406
           '403': *ref_407
         requestBody:
@@ -15772,7 +15772,7 @@ operationGroups:
       http:
         description: Show the work behind a preview link.
         responses:
-          '200': {description: The work the link opens., content: {application/json: {schema: *ref_468, examples: {sample: {value: {ok: false, preview: true, reason: malformed, sentence: That preview link could not be read., actions: *ref_1}}}}}}
+          '200': {description: The work the link opens., content: {application/json: {schema: &ref_468 {type: object, properties: {ok: *ref_58, reason: *ref_0, learner: *ref_48, subject: *ref_48, title: *ref_48, sentence: *ref_48, actions: &ref_490 {type: array}}, required: &ref_480 [ok]}, examples: {sample: {value: {ok: false, preview: true, reason: malformed, sentence: That preview link could not be read., actions: *ref_1}}}}}}
           '401': *ref_406
           '403': *ref_407
         parameters: &ref_469
@@ -15825,11 +15825,11 @@ operationGroups:
         group: School launch panel
         title: Show a course cover
         summary: Get the published cover of a course as a JPEG for the launch card. A course without a cover returns 404. Requires the household school.read grant.
-      publication: *ref_467
+      publication: {"visibility": "withheld", "reason": "Check the image reply with fixture course and program artwork."}
       stability: experimental
       sandbox: &ref_474
         support: unavailable
-        reason: The result depends on a live launch code, assigned work and possibly a printer.
+        reason: The result depends on installed artwork, saved School records and possibly a printer.
       http:
         description: Show a course's picture.
         responses: &ref_475
@@ -15888,7 +15888,7 @@ operationGroups:
         group: School launch panel
         title: Show a program’s picture
         summary: Get the JPEG cover of a program for the launch card. Returns 404 when there is none. Requires the household school.read grant.
-      publication: *ref_467
+      publication: {"visibility": "withheld", "reason": "Check the image reply with fixture course and program artwork."}
       stability: experimental
       sandbox: *ref_474
       http:
@@ -15941,7 +15941,7 @@ operationGroups:
         group: School launch panel
         title: Show one program edition’s picture
         summary: Get the JPEG cover for one instance of a program, such as one language corpus. Returns 404 when there is none. Requires the household school.read grant.
-      publication: *ref_467
+      publication: {"visibility": "withheld", "reason": "Check the image reply with fixture course and program artwork."}
       stability: experimental
       sandbox: *ref_474
       http:
@@ -16001,7 +16001,7 @@ operationGroups:
       http:
         description: Do what the learner picked, such as print or open.
         responses:
-          '200': {description: What happened., content: {application/json: {schema: {type: object, properties: {outcome: *ref_0, sentence: *ref_0, action: *ref_48, sessionId: *ref_48, effect: *ref_68, transition: *ref_0}, required: [outcome, sentence]}, examples: {sample: {value: {outcome: refused, sentence: Try again., action: print, sessionId: null, effect: null, transition: message}}}}}}
+          '200': {"description": "What happened.", "content": {"application/json": {"schema": {"type": "object", "properties": {"outcome": {"type": "string", "enum": ["done", "debounced", "pending", "mount", "refused", "failed"]}, "sentence": {"type": "string"}, "action": {"type": ["string", "null"]}, "sessionId": {"type": ["string", "null"]}, "effect": {}, "transition": {"type": "string", "enum": ["confirm-print", "mount", "message", "close"]}}, "required": ["outcome", "sentence"]}, "examples": {"sample": {"value": {"outcome": "refused", "sentence": "Try again.", "action": "print", "sessionId": null, "effect": null, "transition": "message"}}}}}}
           '401': *ref_406
           '403': *ref_407
         requestBody:
@@ -16058,13 +16058,13 @@ operationGroups:
         group: School launch panel
         title: Check whether the printer can print
         summary: Ask whether the School printer is ready, blocked or unknown, with a learner friendly sentence when something needs a grown-up. Requires the household school.read grant.
-      publication: *ref_467
+      publication: {"visibility": "withheld", "reason": "Verify the reported states against a test printer."}
       stability: experimental
       sandbox: *ref_474
       http:
         description: Tell whether the School printer is ready.
         responses:
-          '200': {description: The printer's state., content: *ref_404}
+          '200': {"description": "Printer readiness; healthy is null when it cannot be told.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "healthy": {"type": ["boolean", "null"]}, "state": {"type": ["string", "null"]}, "reasons": {"type": "array", "items": {"type": "string"}}, "sentence": {"type": ["string", "null"]}, "reason": {"type": ["string", "null"]}}, "required": ["ok", "healthy"]}, "examples": {"sample": {"value": {"ok": true, "healthy": true, "state": "idle", "reasons": [], "sentence": null, "reason": null}}}}}}
           '401': *ref_406
           '403': *ref_407
         security: *ref_4
@@ -16114,13 +16114,13 @@ operationGroups:
         group: School launch panel
         title: Save lesson companion progress
         summary: Record how far a learner has watched or listened beside a lesson. The companion id comes from the path. Returns ok false when there is no such companion. Requires the household school.write grant.
-      publication: *ref_467
+      publication: {"visibility": "withheld", "reason": "Verify progress saving with a disposable lesson companion."}
       stability: experimental
       sandbox: *ref_474
       http:
         description: Save progress on work done beside a lesson.
         responses:
-          '200': {description: The saved progress., content: *ref_404}
+          '200': {"description": "Whether progress was saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "tracked": {"type": "boolean"}}, "required": ["ok", "tracked"]}, "examples": {"sample": {"value": {"ok": true, "tracked": true}}}}}}
           '400': *ref_405
           '401': *ref_406
           '403': *ref_407
@@ -16128,9 +16128,7 @@ operationGroups:
           '409': *ref_410
         parameters: &ref_515
           - *ref_482
-        requestBody: &ref_502
-          required: false
-          content: {application/json: {schema: {type: object, properties: *ref_68, required: *ref_1}, examples: *ref_429}}
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"partId": {"type": "string"}, "positionSeconds": {"type": "number"}, "durationSeconds": {"type": "number"}, "completed": {"type": "boolean"}, "playedRanges": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}, "maxRate": {"type": "number"}}}, "examples": {"sample": {"value": {"partId": "part-1", "positionSeconds": 30, "durationSeconds": 120, "completed": false, "playedRanges": [[0, 30]], "maxRate": 1}}}}}}
         security: *ref_4
     methods:
       - POST
@@ -16149,14 +16147,14 @@ operationGroups:
         resource: self-service
         group: School launch panel
         title: Print the next sheet
-        summary: Print the sheet that the learner’s own plan puts next, without a code. A caller cannot choose the unit. A refusal or printer failure returns 200 with a sentence. Requires the household school.write grant.
+        summary: "Print the sheet that the learner’s own plan puts next, without a code. A caller cannot choose the unit, and a repeat tap shortly after printing does not print again. A refusal or printer failure returns 200 with a sentence. Requires the household school.write grant."
       publication: *ref_467
       stability: experimental
       sandbox: *ref_474
       http:
         description: Print a learner's next sheet.
         responses:
-          '200': {description: What printed., content: *ref_404}
+          '200': {"description": "What happened.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "outcome": {"type": "string"}, "sentence": {"type": "string"}, "subject": {"type": ["string", "null"]}, "unit": {"type": ["object", "null"], "properties": {"unitId": {"type": ["string", "null"]}, "title": {"type": ["string", "null"]}, "subject": {"type": ["string", "null"]}, "elective": {"type": "boolean"}}}, "sessionId": {"type": ["string", "null"]}}, "required": ["status", "outcome", "sentence"]}, "examples": {"sample": {"value": {"status": "empty", "outcome": "refused", "sentence": "Ask a grown-up.", "subject": null, "unit": null, "sessionId": null}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"math is not one of this learner's subjects"}}}}}}
           '401': *ref_406
           '403': *ref_407
@@ -16190,7 +16188,7 @@ operationGroups:
       http:
         description: Show a learner's next sheet before printing.
         responses:
-          '200': {description: The next sheet., content: *ref_404}
+          '200': {"description": "What would print next.", "content": {"application/json": {"schema": {"type": "object", "properties": {"subject": {"type": ["string", "null"]}, "unit": {"type": ["object", "null"], "properties": {"unitId": {"type": ["string", "null"]}, "title": {"type": ["string", "null"]}, "subject": {"type": ["string", "null"]}, "elective": {"type": "boolean"}}}, "printable": {"type": "boolean"}, "reward": {"type": ["object", "null"]}}, "required": ["subject", "unit", "printable", "reward"]}, "examples": {"sample": {"value": {"subject": "math", "unit": {"unitId": "addition", "title": "Addition", "subject": "math"}, "printable": true, "reward": null}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"math is not one of this learner's subjects"}}}}}}
           '401': *ref_406
           '403': *ref_407
