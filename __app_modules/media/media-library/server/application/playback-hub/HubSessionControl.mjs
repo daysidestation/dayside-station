@@ -19,6 +19,7 @@
  *   config volume v               → volume {volume: v}; answers the volume set
  *   config repeat off|one|all     → repeat {mode}, once the hub lists `repeat`
  *                                   (an older hub refuses it in plain words)
+ *   config shuffle true|false     → shuffle {on}, once the hub lists `live_shuffle`
  *
  * Everything else answers `{ok:false, code:'UNSUPPORTED', error}` in plain
  * words (HTTP 422). Outcomes:
@@ -143,9 +144,13 @@ export class HubSessionControl {
 
   config(deviceId, { setting, value, commandId } = {}) {
     return this.#run(deviceId, 'config', setting, commandId, { setting, value }, async (ctx) => {
-      if (setting === 'repeat' && this.#supportsRepeat()) {
+      if (setting === 'repeat' && this.#supports('repeat')) {
         if (!isRepeatMode(value)) return ctx.invalid('Repeat needs off, one or all.');
         return this.#press(ctx, 'repeat', { mode: value });
+      }
+      if (setting === 'shuffle' && this.#supports('live_shuffle')) {
+        if (typeof value !== 'boolean') return ctx.invalid('Shuffle needs on or off.');
+        return this.#press(ctx, 'shuffle', { on: value });
       }
       if (setting !== 'volume') return ctx.unsupported(CONFIG_WORDS[setting] || `${ctx.label} has no "${setting}" setting.`);
       if (!isFiniteNumber(value)) return ctx.invalid('Volume needs a number from 0 to 100.');
@@ -155,10 +160,10 @@ export class HubSessionControl {
     });
   }
 
-  /** Whether the hub has said it can repeat (an older hub has not). */
-  #supportsRepeat() {
+  /** Whether the hub has said it can do this (an older hub has not). */
+  #supports(feature) {
     try {
-      return Array.isArray(this.#gateway.features) && this.#gateway.features.includes('repeat');
+      return Array.isArray(this.#gateway.features) && this.#gateway.features.includes(feature);
     } catch {
       return false;
     }

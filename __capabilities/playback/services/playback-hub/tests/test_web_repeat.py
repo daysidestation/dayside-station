@@ -120,6 +120,26 @@ with tempfile.TemporaryDirectory() as td:
     check(len(evs) == 1 and evs[0]["event"] == "playback-hub.web.repeat"
           and evs[0]["data"].get("mode") == "off", f"repeat spools one event with the mode {evs}")
 
+    # --- POST /api/playback/<slot>/shuffle --------------------------------
+    for on, word in ((True, "on"), (False, "off")):
+        with Harness(slots, DEVICES, body={"on": on}) as t:
+            t.h._playback(5, "shuffle")
+            check(t.last() == ({"ok": True, "on": on}, 200), f"shuffle {word} answer {t.last()}")
+            check(t.runs and t.runs[0][0] == [*HUB, "shuffle", "test-a", word], f"shuffle {word} goes through the daemon {t.runs}")
+    for bad in ("yes", None, 1):
+        with Harness(slots, DEVICES, body={"on": bad}) as t:
+            t.h._playback(5, "shuffle")
+            check(t.last()[1] == 400 and not t.runs, f"shuffle rejects {bad!r}: {t.last()}")
+    for reason in ("not_supported", "not_playing"):
+        said = hub_answer([], [{"color": "test-a", "reason": reason, "message": "x"}])
+        with Harness(slots, DEVICES, body={"on": True}, stdout=said) as t:
+            t.h._playback(5, "shuffle")
+            check(t.last() == ({"ok": False, "error": reason}, 409), f"shuffle {reason} -> 409 {t.last()}")
+    check(web.slot_shuffle(slots / "5") is None, "no .shuffle -> not said")
+    for text, answer in (('{"on": true}', True), ('{"on": false}', False), ('[]', None), ('{"on": 1}', None)):
+        (slots / "5" / ".shuffle").write_text(text)
+        check(web.slot_shuffle(slots / "5") is answer, f".shuffle {text} -> {answer}")
+
     # --- /api/play: repeat + start_seconds -----------------------------------
     play_out = hub_answer(["test-a"], [])
 

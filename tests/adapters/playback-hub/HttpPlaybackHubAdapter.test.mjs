@@ -513,6 +513,14 @@ describe('HttpPlaybackHubAdapter', () => {
       expect((await adapter.setRepeat('red', 'one', 1)).skipped[0]).toMatchObject({ color: 'red', reason: 'bad_request' });
     });
 
+    it('playback() accepts the shuffle action', async () => {
+      const seen = {};
+      server = (await hub(200, { ok: true, on: true }, seen)).server;
+      adapter = new HttpPlaybackHubAdapter({ httpClient: server.httpClient, baseUrl: 'http://hub' });
+      expect(await adapter.playback(2, 'shuffle', { on: true })).toMatchObject({ ok: true });
+      expect(seen.path).toBe('/api/playback/2/shuffle');
+    });
+
     it('playback() accepts the repeat action', async () => {
       const seen = {};
       server = (await hub(200, { ok: true, mode: 'off' }, seen)).server;

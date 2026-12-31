@@ -41,8 +41,9 @@
  *                          holding `rate`, not by the rate being absent.
  *   - config.locked        every lockable control (shuffle, repeat,
  *                          queueEdit, rate, subtitles, input) except repeat
- *                          when the hub lists `repeat` and the lane supports
- *                          it (not a wind-down lane; lockedControlsFor): a
+ *                          and shuffle, each when the hub lists it (`repeat`,
+ *                          `live_shuffle`) and the lane supports it (not a
+ *                          wind-down lane; lockedControlsFor): a
  *                          speaker answers a locked one with 422.
  *   - lane                 the hub's own status of the lane in every state:
  *                          `{code, detail, linked, sinkLive, dispatchId}`.
@@ -79,20 +80,18 @@ export const SPEAKER_DEVICE_ID_PREFIX = HUB_SPEAKER_ID_PREFIX;
 
 /**
  * Every control a speaker can refuse (422 UNSUPPORTED). What a lane publishes
- * as `config.locked` is lockedControlsFor(): all of these, or all but repeat.
+ * as `config.locked` is lockedControlsFor(): all of these, less repeat and shuffle where the hub can.
  */
 export const SPEAKER_LOCKED_CONTROLS = Object.freeze([...LOCKABLE_CONTROLS]);
 
 /**
  * The controls to lock given what the hub supports: everything, except repeat
- * when the hub can loop. Pure.
- * @param {{ repeat?: boolean }} [features]
+ * when the hub can loop and shuffle when it can reorder what plays. Pure.
+ * @param {{ repeat?: boolean, shuffle?: boolean }} [features]
  * @returns {string[]}
  */
 export function lockedControlsFor(features) {
-  return features?.repeat === true
-    ? LOCKABLE_CONTROLS.filter((c) => c !== 'repeat')
-    : [...LOCKABLE_CONTROLS];
+  return LOCKABLE_CONTROLS.filter((control) => !(['repeat', 'shuffle'].includes(control) && features?.[control] === true));
 }
 
 /** A position this far (seconds) from where playback should have reached is a seek: publish it. */
@@ -243,9 +242,9 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null, hubFeatures = n
       config: {
         // The lane's own mode (the hub's default is 'all'); published even while repeat is locked.
         // Repeat unlocks only when the hub supports it and this lane does not refuse it (a profile lane).
-        shuffle: false, shader: null, ...volumeFields(volume),
+        shuffle: lane.shuffled === true, shader: null, ...volumeFields(volume),
         repeat: isRepeatMode(lane.repeat) ? lane.repeat : 'all',
-        locked: lockedControlsFor({ repeat: hubFeatures?.repeat === true && lane.repeatSupported !== false }),
+        locked: lockedControlsFor(lane.repeatSupported === false ? {} : hubFeatures ?? {}),
         // A speaker always plays at 1x unless the hub says otherwise; a remote that reads no rate shows
         // "speed unconfirmed" and drops the time left. The locked `rate` is what stops it offering speed.
         playbackRate: Number.isFinite(lane.playbackRate) && lane.playbackRate > 0 ? lane.playbackRate : 1,
@@ -333,7 +332,7 @@ export class HubFleetBridge {
   /**
    * What the hub says it supports: a function returning the hub's feature
    * names (`string[]`, e.g. the hub gateway's `features`). Attached afterwards
-   * like the queue source; without one, or when it throws, repeat stays locked.
+   * like the queue source; without one, or when it throws, repeat and shuffle stay locked.
    * @param {(() => string[])|null} source
    */
   attachFeaturesSource(source) {
@@ -343,9 +342,10 @@ export class HubFleetBridge {
   #hubFeatures() {
     try {
       const list = this.#featuresSource?.();
-      return { repeat: Array.isArray(list) && list.includes('repeat') };
+      const has = (name) => Array.isArray(list) && list.includes(name);
+      return { repeat: has('repeat'), shuffle: has('live_shuffle') };
     } catch {
-      return { repeat: false };
+      return { repeat: false, shuffle: false };
     }
   }
 

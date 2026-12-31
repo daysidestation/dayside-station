@@ -116,6 +116,13 @@ describe('mapLaneToSnapshot repeat', () => {
   const nowIso = '2026-07-14T12:00:00.000Z';
   const map = (extra, features) => mapLaneToSnapshot(playingLane('red', extra), nowIso, null, features).snapshot.config;
 
+  it('shows whether the lane is shuffled, and unlocks shuffle when the hub can change it', () => {
+    expect(map({ shuffled: true }, { shuffle: true })).toMatchObject({ shuffle: true });
+    expect(map({ shuffled: true }, { shuffle: true }).locked).not.toContain('shuffle');
+    expect(map({}, { repeat: true })).toMatchObject({ shuffle: false });
+    expect(map({}, { repeat: true }).locked).toContain('shuffle');
+    expect(map({ repeatSupported: false }, { shuffle: true }).locked).toContain('shuffle');
+  });
   it('shows the lane mode and unlocks repeat when the hub supports it', () => {
     const c = map({ repeat: 'one' }, { repeat: true });
     expect(c.repeat).toBe('one');
@@ -428,9 +435,10 @@ describe('HubFleetBridge features source', () => {
     make();
     bus.emitStatus([playingLane('red', { repeat: 'one' })]);
     expect(last().locked).toContain('repeat');
-    bridge.attachFeaturesSource(() => ['shuffle', 'repeat']);
+    bridge.attachFeaturesSource(() => ['shuffle', 'repeat', 'live_shuffle']);
     bus.emitStatus([playingLane('red', { repeat: 'one' })]);
     expect(last().locked).not.toContain('repeat');
+    expect(last().locked).not.toContain('shuffle');
     bridge.attachFeaturesSource(() => { throw new Error('boom'); });
     bus.emitStatus([playingLane('red', { repeat: 'one', playlist_pos: 4 })]);
     expect(last().locked).toContain('repeat');
