@@ -34,7 +34,7 @@ operations:
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
-    description: "Return audio of one short line of text; the first request for a line pays the speech provider to make it and stores the clip."
+    description: "Check one short line of text and receive status and headers only; the first request for a line still pays the speech provider to make it and stores the clip."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"text","in":"query","required":true,"schema":{"type":"string","maxLength":300},"example":"All done today!"}]
     responses: {"200":{"description":"The spoken line"},"400":{"description":"The line is empty, too long or not text"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"No voice is configured, the budget is spent or the provider failed"}}
