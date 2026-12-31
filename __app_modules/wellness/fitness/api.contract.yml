@@ -86,6 +86,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/voice_memo/review", "id": "fitness.voice_memo.review"}
 - defaults: &route0
+    documentation: {"resource": "configuration", "group": "Fitness setup", "title": "Load fitness settings", "summary": "Get the household fitness setup with people, equipment and playlists filled in. A household without fitness setup returns 404 with code FITNESS_NOT_SET_UP. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Review which configuration and profile fields reach the caller before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -94,13 +98,17 @@ operationGroups:
     registeredDispatch: {"owner": "fitness", "kind": "data", "projectionId": "fitness.read.response"}
     http: &http0
       description: "Read hydrated public Fitness configuration and enrich configured playlists."
-      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"_household": {"type": "string"}, "users": {"type": "object", "properties": {"primary": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "profileId": {"type": "string"}, "birthyear": {"type": "integer", "examples": [3]}, "group_label": {"type": "string"}, "hr": {"type": "integer", "examples": [3]}, "hr_device_ids": {"type": "array", "items": {"type": "integer", "examples": [3]}}, "schoolLearner": {"type": "boolean"}}, "required": ["id"]}}, "family": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "hr": {"type": "integer", "examples": [3]}, "schoolLearner": {"type": "boolean"}}, "required": ["id"]}}, "friends": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "hr": {"type": "integer", "examples": [3]}, "schoolLearner": {"type": "boolean"}}, "required": ["id"]}}}, "required": []}, "equipment": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}}}, "required": ["_household"]}, "examples": {"sample": {"value": {"_household": "home", "users": {"primary": [{"id": "player", "name": "Example Rider", "profileId": "player"}], "family": [], "friends": []}, "equipment": [{"id": "bike"}]}}}}}}, "404": {"description": "404 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Fitness configuration not found"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}}
+      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"_household": {"type": "string"}, "users": {"type": "object", "properties": {"primary": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "profileId": {"type": "string"}, "birthyear": {"type": "integer", "examples": [3]}, "group_label": {"type": "string"}, "hr": {"type": "integer", "examples": [3]}, "hr_device_ids": {"type": "array", "items": {"type": "integer", "examples": [3]}}, "schoolLearner": {"type": "boolean"}}, "required": ["id"]}}, "family": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "hr": {"type": "integer", "examples": [3]}, "schoolLearner": {"type": "boolean"}}, "required": ["id"]}}, "friends": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "hr": {"type": "integer", "examples": [3]}, "schoolLearner": {"type": "boolean"}}, "required": ["id"]}}}, "required": []}, "equipment": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}}}, "required": ["_household"]}, "examples": {"sample": {"value": {"_household": "home", "users": {"primary": [{"id": "player", "name": "Example Rider", "profileId": "player"}], "family": [], "friends": []}, "equipment": [{"id": "bike"}]}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}, "404": {"description": "404 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Fitness configuration not found", "code": "FITNESS_NOT_SET_UP"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]
   paths: &paths0
   - {"path": "/api/v1/fitness", "id": "fitness.config"}
 - defaults:
+    documentation: {"resource": "configuration", "group": "Fitness setup", "title": "Check for fitness setup", "summary": "Learn from the status whether the household has fitness settings, without receiving them. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route0
     http:
       <<: *http0
@@ -108,6 +116,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths0
 - defaults:
+    documentation: {"resource": "activity", "group": "Fitness station", "title": "Record activity from a shared screen", "summary": "A paired room screen reports a seat and reader event, and receives a group receipt with a heart rate when one is known. The body may hold only seatId and eventId, the request must come from the station origin, and a refusal returns 403. Requires a device station cookie holding the room.view grant and the seat grant for the fitness app (action fitness.station-activity.write)."}
+    publication: {"visibility": "internal", "reason": "This is the protocol between a paired station screen and its server, not a call a self-hoster makes by hand."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "Calling it needs a paired station, a current seat and a reader event."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -123,6 +135,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/activity", "id": "fitness.activity"}
 - defaults:
+    documentation: {"resource": "ambience", "group": "Room lighting", "title": "Play an ambience light effect", "summary": "Run the configured light script for one effect of an ambience. Effects closer than 3 seconds apart are skipped as rate_limited, an effect with no lights is skipped, and an unknown ambience or effect returns 404. A Home Assistant failure returns 200 with ok false. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the script call and its failure reply with a disposable Home Assistant setup."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It changes real lights through Home Assistant."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -131,7 +147,7 @@ operationGroups:
     registeredDispatch: {"owner": "fitness", "kind": "command", "effectTarget": "fitness.write"}
     http:
       description: "Apply configured ambience effect through the hardware controller."
-      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "skipped": {"type": "boolean"}, "reason": {"type": "string"}, "scene": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "error": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "failureCount": {"type": "integer", "examples": [3]}, "started": {"type": "boolean"}, "stopped": {"type": "boolean"}, "accented": {"type": "boolean"}, "plugsOnly": {"type": "boolean"}, "bpm": {"type": "number"}, "command": {"type": "string"}, "script": {"type": "string"}, "effect": {"type": "string"}, "lights": {"type": "array", "items": {"type": "string"}}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true, "effect": "pulse", "lights": ["light.fitness_strip"]}}}}}}, "404": {"description": "404 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "reason": {"enum": ["unknown_ambience", "unknown_effect"], "type": "string"}}, "required": ["ok", "reason"]}, "examples": {"sample": {"value": {"ok": false, "reason": "unknown_effect"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}}
+      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "skipped": {"type": "boolean"}, "reason": {"type": "string"}, "scene": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "error": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "failureCount": {"type": "integer", "examples": [3]}, "started": {"type": "boolean"}, "stopped": {"type": "boolean"}, "accented": {"type": "boolean"}, "plugsOnly": {"type": "boolean"}, "bpm": {"type": "number"}, "command": {"type": "string"}, "script": {"type": "string"}, "effect": {"type": "string"}, "lights": {"type": "string"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true, "effect": "pulse", "lights": "lightning"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}, "404": {"description": "404 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "reason": {"enum": ["unknown_ambience", "unknown_effect"], "type": "string"}}, "required": ["ok", "reason"]}, "examples": {"sample": {"value": {"ok": false, "reason": "unknown_effect"}}}}}}}
       parameters: [{"name": "householdId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "minLength": 1}, "example": "aurora"}, {"name": "effectId", "in": "path", "required": true, "schema": {"type": "string", "minLength": 1}, "example": "pulse"}]
       requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"householdId": {"type": "string", "minLength": 1}}, "required": []}, "examples": {"sample": {"value": {}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
@@ -139,6 +155,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/ambience/:id/effect/:effectId", "id": "fitness.ambience.id.effect.effectId"}
 - defaults:
+    documentation: {"resource": "ambience", "group": "Room lighting", "title": "Start an ambience", "summary": "Run the Home Assistant script configured for an ambience with the start command. While it runs, zone colors stand down. Unknown ambiences return 404, and a script failure returns 200 with ok false. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the script call and its failure reply with a disposable Home Assistant setup."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It changes real lights through Home Assistant."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -155,6 +175,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/ambience/:id/start", "id": "fitness.ambience.id.start"}
 - defaults:
+    documentation: {"resource": "ambience", "group": "Room lighting", "title": "Stop an ambience", "summary": "Run the configured ambience script with the stop command and let zone colors resume if that ambience was active. Unknown ambiences return 404, and a script failure returns 200 with ok false. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the script call and its failure reply with a disposable Home Assistant setup."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It changes real lights through Home Assistant."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -171,6 +195,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/ambience/:id/stop", "id": "fitness.ambience.id.stop"}
 - defaults: &route6
+    documentation: {"resource": "cycle-races", "group": "Bike races", "title": "List past bike races", "summary": "With no filter, list the dates that have races. With date, return that day’s races. With courseId or winCondition and length, return matching races to chase as ghosts. Requires the household fitness.shared.races.read grant."}
+    publication: {"visibility": "withheld", "reason": "Race records hold rider readings. Review the full record fields before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -186,6 +214,10 @@ operationGroups:
   paths: &paths6
   - {"path": "/api/v1/fitness/cycle-races", "id": "fitness.cycle-races"}
 - defaults:
+    documentation: {"resource": "cycle-races", "group": "Bike races", "title": "Check race listing", "summary": "Get the status of a race listing without the races. Requires the household fitness.shared.races.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route6
     http:
       <<: *http6
@@ -193,6 +225,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths6
 - defaults:
+    documentation: {"resource": "cycle-races", "group": "Bike races", "title": "Save a bike race", "summary": "Store a race record. A race where no live rider covered distance is skipped and reported with saved false. A missing race ID or failed save returns 400. Requires the household fitness.shared.race.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the record shape with a real race client before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -208,6 +244,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/cycle-races", "id": "fitness.cycle-races"}
 - defaults: &route9
+    documentation: {"resource": "cycle-races", "group": "Bike races", "title": "Read one bike race", "summary": "Get a stored race by ID. An unknown ID returns 404. Requires the household fitness.shared.race.read grant."}
+    publication: {"visibility": "withheld", "reason": "Review the rider readings in the full record before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -223,6 +263,10 @@ operationGroups:
   paths: &paths9
   - {"path": "/api/v1/fitness/cycle-races/:raceId", "id": "fitness.cycle-races.raceId"}
 - defaults:
+    documentation: {"resource": "cycle-races", "group": "Bike races", "title": "Check a bike race", "summary": "Learn from the status whether a race exists, without the record. Requires the household fitness.shared.race.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route9
     http:
       <<: *http9
@@ -230,6 +274,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths9
 - defaults: &route11
+    documentation: {"resource": "cycle-races", "group": "Bike races", "title": "See the weekly race ladder", "summary": "Get this week’s or a chosen ISO week’s standings and all-time record for the featured course. A badly formed week returns 400 and no featured course returns 404. Requires the household fitness.shared.ladder.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify standings against disposable races before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -245,6 +293,10 @@ operationGroups:
   paths: &paths11
   - {"path": "/api/v1/fitness/cycle-races/ladder", "id": "fitness.cycle-races.ladder"}
 - defaults:
+    documentation: {"resource": "cycle-races", "group": "Bike races", "title": "Check the race ladder", "summary": "Get the status of the ladder request without the standings. Requires the household fitness.shared.ladder.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route11
     http:
       <<: *http11
@@ -252,6 +304,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths11
 - defaults: &route13
+    documentation: {"resource": "cycle-races", "group": "Bike races", "title": "Get a rider’s best time or distance", "summary": "Get a rider’s personal best for a course, or null when there is none. Both userId and courseId are required. Requires the person-scoped fitness.participant.read grant for the rider."}
+    publication: {"visibility": "withheld", "reason": "Verify the person restriction on userId before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -267,6 +323,10 @@ operationGroups:
   paths: &paths13
   - {"path": "/api/v1/fitness/cycle-races/personal-bests", "id": "fitness.cycle-races.personal-bests"}
 - defaults:
+    documentation: {"resource": "cycle-races", "group": "Bike races", "title": "Check a personal best request", "summary": "Get the status of a personal best lookup without the result. Requires the person-scoped fitness.participant.read grant for the rider."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route13
     http:
       <<: *http13
@@ -274,6 +334,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths13
 - defaults: &route15
+    documentation: {"resource": "cycle-races", "group": "Bike races", "title": "Find pace rivals", "summary": "List past races of one type and length from the race index, without full race files, to pick a rival to chase. winCondition and a positive goal distance or time are required. Requires the household fitness.shared.rivals.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify ranking and filtering against disposable races."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -289,6 +353,10 @@ operationGroups:
   paths: &paths15
   - {"path": "/api/v1/fitness/cycle-races/rival-pool", "id": "fitness.cycle-races.rival-pool"}
 - defaults:
+    documentation: {"resource": "cycle-races", "group": "Bike races", "title": "Check the rival search", "summary": "Get the status of a rival search without the entries. An unusable request returns 400. Requires the household fitness.shared.rivals.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route15
     http:
       <<: *http15
@@ -296,6 +364,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths15
 - defaults:
+    documentation: {"resource": "dance-lighting", "group": "Room lighting", "title": "Pulse the dance lights", "summary": "Flash or change the effect on the party light strips, then restore the base effect. Calls that come too close together are skipped as rate_limited. Without lighting set up the call returns 200 with skipped true. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the Home Assistant calls and failure replies with a disposable setup."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It can switch real lights and plugs."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -312,6 +384,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/dance/accent", "id": "fitness.dance.accent"}
 - defaults:
+    documentation: {"resource": "dance-lighting", "group": "Room lighting", "title": "Send the music tempo to the lights", "summary": "Copy the current beats per minute into the configured Home Assistant number, clamped to 10 to 200. Unchanged or too frequent values are skipped, and a value that is not a number returns 200 with ok false. Without lighting set up the call returns 200 with skipped true. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the Home Assistant calls and failure replies with a disposable setup."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It can switch real lights and plugs."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -328,6 +404,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/dance/bpm", "id": "fitness.dance.bpm"}
 - defaults:
+    documentation: {"resource": "dance-lighting", "group": "Room lighting", "title": "Start party lighting", "summary": "Turn on the configured plugs and color strips for party mode and, when configured, raise the party flag and switch off the white lights. Without lighting set up the call returns 200 with skipped true. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the Home Assistant calls and failure replies with a disposable setup."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It can switch real lights and plugs."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -344,6 +424,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/dance/start", "id": "fitness.dance.start"}
 - defaults:
+    documentation: {"resource": "dance-lighting", "group": "Room lighting", "title": "Stop party lighting", "summary": "Restore the white lights, turn off the color strips and plugs and clear the party flag. Without lighting set up the call returns 200 with skipped true. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the Home Assistant calls and failure replies with a disposable setup."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It can switch real lights and plugs."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -360,6 +444,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/dance/stop", "id": "fitness.dance.stop"}
 - defaults:
+    documentation: {"resource": "voice-memo-debug", "group": "Captures", "title": "Dump raw audio for debugging", "summary": "Write uploaded audio to a debug folder with no transcription or workout link. The reply includes the server file path. Requires the household fitness.operations.write grant."}
+    publication: {"visibility": "internal", "reason": "A developer diagnostic that returns a server filesystem path."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It writes a raw audio file on the server."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -368,13 +456,17 @@ operationGroups:
     registeredDispatch: {"owner": "fitness", "kind": "command", "effectTarget": "fitness.operations.write"}
     http:
       description: "Persist a debug audio capture."
-      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "filename": {"type": "string"}, "size": {"type": "integer", "examples": [3]}}, "required": ["ok", "filename", "size"]}, "examples": {"sample": {"value": {"ok": true, "filename": "20260101-120000.wav", "size": 204}}}}}}, "400": {"description": "400 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "audioBase64 required"}}}}}}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Debug voice-memo store not configured"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}}
+      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "filename": {"type": "string"}, "size": {"type": "integer", "examples": [3]}, "path": {"type": "string"}, "savedAt": {"type": "number"}}, "required": ["ok", "path", "filename", "size", "savedAt"]}, "examples": {"sample": {"value": {"ok": true, "path": "/srv/data/_debug/voice_memos/2026-01-01T12-00-00.000Z.webm", "filename": "2026-01-01T12-00-00.000Z.webm", "size": 204, "savedAt": 1767268800000}}}}}}, "400": {"description": "400 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "audioBase64 required"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Debug voice-memo store not configured"}}}}}}}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"audioBase64": {"type": "string", "contentEncoding": "base64", "minLength": 1}}, "required": ["audioBase64"]}, "examples": {"sample": {"value": {"audioBase64": "UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [POST]
   paths:
   - {"path": "/api/v1/fitness/debug/voice-memo", "id": "fitness.debug.voice-memo"}
 - defaults: &route22
+    documentation: {"resource": "emergency-lock", "group": "Safety lock", "title": "Check the emergency lock", "summary": "See whether the fitness room is locked, until when and by whom. Reading an expired lock clears it. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Compare the locked, expired and supervision responses on a test household before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -389,6 +481,10 @@ operationGroups:
   paths: &paths22
   - {"path": "/api/v1/fitness/emergency", "id": "fitness.emergency"}
 - defaults:
+    documentation: {"resource": "emergency-lock", "group": "Safety lock", "title": "Check the emergency lock status", "summary": "Get the status of the lock request without the lock details. Like GET, it can clear an expired lock. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route22
     http:
       <<: *http22
@@ -396,6 +492,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths22
 - defaults:
+    documentation: {"resource": "emergency-lock", "group": "Safety lock", "title": "Cancel a pending emergency lock", "summary": "Cancel a detected emergency before it is committed. The confirmed flag is true only when a recent fingerprint detection was waiting. Under activity supervision it always returns false. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "Rehearse the detection and cancel sequence with a fingerprint reader before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It depends on a live fingerprint detection."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -410,6 +510,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/emergency/abort", "id": "fitness.emergency.abort"}
 - defaults:
+    documentation: {"resource": "emergency-lock", "group": "Safety lock", "title": "Lock the fitness room", "summary": "Commit a recently detected emergency: the screens lock, the configured Home Assistant shutdown script runs and active workouts are ended. It returns 409 when no detection is pending, and the lock is released again with a 500 if the shutdown script cannot be called. A repeat while locked returns the current lock. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "This stops room equipment. Review the ceremony and the failure path on test hardware."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It shuts down real equipment."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -418,13 +522,17 @@ operationGroups:
     registeredDispatch: {"owner": "fitness", "kind": "command", "effectTarget": "fitness.write"}
     http:
       description: "Confirm pending emergency detection and lock the room."
-      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"locked": {"type": "boolean"}, "lockedUntil": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "lockedBy": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["locked", "lockedUntil", "lockedBy"]}, "examples": {"sample": {"value": {"locked": true, "lockedUntil": null, "lockedBy": "parent"}}}}}}, "409": {"description": "409 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "no-pending-detection"}}}}}}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "emergency-unavailable"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}}
+      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"locked": {"type": "boolean"}, "lockedUntil": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "lockedBy": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["locked", "lockedUntil", "lockedBy"]}, "examples": {"sample": {"value": {"locked": true, "lockedUntil": null, "lockedBy": "parent"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}, "409": {"description": "409 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "no-pending-detection"}}}}}}, "500": {"description": "The shutdown script could not be called and the lock was released"}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "emergency-unavailable"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [POST]
   paths:
   - {"path": "/api/v1/fitness/emergency/commit", "id": "fitness.emergency.commit"}
 - defaults:
+    documentation: {"resource": "emergency-lock", "group": "Safety lock", "title": "Unlock the fitness room", "summary": "Release an active lock after an administrator fingerprint. The server arms the reader and waits for a scan; released false means no match or no administrator prints, 503 means no reader is available and 500 means the scan failed. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "Rehearse the reader wait and every refusal with a fingerprint reader before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It waits on a physical fingerprint reader."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -433,13 +541,17 @@ operationGroups:
     registeredDispatch: {"owner": "fitness", "kind": "command", "effectTarget": "fitness.write"}
     http:
       description: "Release lock after independent fingerprint verification."
-      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"released": {"type": "boolean"}}, "required": ["released"]}, "examples": {"sample": {"value": {"released": true}}}}}}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unlock-service-unavailable"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}}
+      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"released": {"type": "boolean"}}, "required": ["released"]}, "examples": {"sample": {"value": {"released": true}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}, "500": {"description": "The fingerprint scan failed"}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unlock-service-unavailable"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [POST]
   paths:
   - {"path": "/api/v1/fitness/emergency/release", "id": "fitness.emergency.release"}
 - defaults:
+    documentation: {"resource": "equipment-fan", "group": "Room equipment", "title": "Start an equipment fan", "summary": "Report cadence and heart-rate zones so the server can switch on a fan when its pedaling, zone and temperature thresholds are all met. A fan fires once per workout and is never switched off here; sessionEnded re-arms it. Each fan reports why it was skipped. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify thresholds and the plug call on a disposable Home Assistant setup."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It can switch a real smart plug."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -455,6 +567,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/equipment_fan", "id": "fitness.equipment_fan"}
 - defaults:
+    documentation: {"resource": "equipment-fan", "group": "Room equipment", "title": "Reset fan memory", "summary": "Forget which fans have already fired and clear the failure back-off, without switching any plug. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the reset behavior after a plug failure before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It changes the live fan controller state."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -469,6 +585,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/equipment_fan/reset", "id": "fitness.equipment_fan.reset"}
 - defaults: &route29
+    documentation: {"resource": "equipment-fan", "group": "Room equipment", "title": "Check equipment fans", "summary": "See the configured fans, their thresholds, which have already fired and whether the controller is backing off after failures. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Compare the response with a configured fan before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -484,6 +604,10 @@ operationGroups:
   paths: &paths29
   - {"path": "/api/v1/fitness/equipment_fan/status", "id": "fitness.equipment_fan.status"}
 - defaults:
+    documentation: {"resource": "equipment-fan", "group": "Room equipment", "title": "Check fan status availability", "summary": "Check that the fan controller is configured without reading its state. A missing controller returns 503. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route29
     http:
       <<: *http29
@@ -491,6 +615,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths29
 - defaults: &route31
+    documentation: {"resource": "exercises", "group": "Exercise library", "title": "Browse exercises", "summary": "Search the exercise library by muscle group, muscle, equipment or text. Repeating one filter widens it and different filters narrow together. The result includes whether the library has been built. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the exercise data licence and field list before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -506,6 +634,10 @@ operationGroups:
   paths: &paths31
   - {"path": "/api/v1/fitness/exercises", "id": "fitness.exercises"}
 - defaults:
+    documentation: {"resource": "exercises", "group": "Exercise library", "title": "Check exercise browsing", "summary": "Get the status of an exercise search without the matches. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route31
     http:
       <<: *http31
@@ -513,6 +645,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths31
 - defaults: &route33
+    documentation: {"resource": "exercises", "group": "Exercise library", "title": "Read one exercise", "summary": "Get the full reference entry for an exercise slug. A missing slug returns 404 with the library status, so an unbuilt library can be told apart from a wrong slug. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the exercise data licence and full record fields before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -528,6 +664,10 @@ operationGroups:
   paths: &paths33
   - {"path": "/api/v1/fitness/exercises/:slug", "id": "fitness.exercises.slug"}
 - defaults:
+    documentation: {"resource": "exercises", "group": "Exercise library", "title": "Check an exercise slug", "summary": "Learn from the status whether an exercise slug exists, without its entry. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route33
     http:
       <<: *http33
@@ -535,6 +675,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths33
 - defaults: &route35
+    documentation: {"resource": "exercises", "group": "Exercise library", "title": "List exercise filters", "summary": "Get the muscle groups, muscles and equipment that can filter the exercise library, with its build status. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Compare the taxonomy entry fields with a built library before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -549,6 +693,10 @@ operationGroups:
   paths: &paths35
   - {"path": "/api/v1/fitness/exercises/taxonomy", "id": "fitness.exercises.taxonomy"}
 - defaults:
+    documentation: {"resource": "exercises", "group": "Exercise library", "title": "Check exercise filters", "summary": "Get the status of the filter list without the values. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route35
     http:
       <<: *http35
@@ -556,6 +704,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths35
 - defaults:
+    documentation: {"resource": "fingerprints", "group": "Fingerprints", "title": "Remove a finger", "summary": "Delete one named finger from the reader and the person’s profile after the same identity check as enrollment. Unknown or duplicated finger names are refused. Requires the household fitness.operations.write grant."}
+    publication: {"visibility": "withheld", "reason": "Biometric removal needs a reader rehearsal covering denial and partial failure."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It deletes a real biometric record."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -564,7 +716,7 @@ operationGroups:
     registeredDispatch: {"owner": "fitness", "kind": "command", "effectTarget": "fitness.operations.write"}
     http:
       description: "Remove the matched finger after identity and reader confirmation."
-      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}}, "required": ["success"]}, "examples": {"sample": {"value": {"success": true}}}}}}, "400": {"description": "400 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unknown-fingerprint"}}}}}}, "409": {"description": "409 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "ambiguous-finger"}}}}}}, "422": {"description": "Unprocessable request"}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "manage-access-unavailable"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}}
+      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}}, "required": ["success"]}, "examples": {"sample": {"value": {"success": true}}}}}}, "400": {"description": "400 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unknown-fingerprint"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}, "409": {"description": "409 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "ambiguous-finger"}}}}}}, "500": {"description": "The identity check or reader deletion failed"}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "manage-access-unavailable"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"username": {"type": "string", "minLength": 1}, "finger": {"type": "string", "minLength": 1}}, "required": ["username", "finger"]}, "examples": {"sample": {"value": {"username": "player", "finger": "right-index"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
@@ -572,6 +724,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/fingerprints", "id": "fitness.fingerprints"}
 - defaults: &route38
+    documentation: {"resource": "fingerprints", "group": "Fingerprints", "title": "List enrolled fingerprints", "summary": "List the people allowed to enroll, their admin flag and enrolled fingers with dates, plus a quality grade when the reader service answers. Reader IDs are not returned. Requires the household fitness.operations.read grant."}
+    publication: {"visibility": "withheld", "reason": "This exposes who has biometric enrollment. Review the fields and quality grades with a reader before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -594,6 +750,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths38
 - defaults:
+    documentation: {"resource": "fingerprints", "group": "Fingerprints", "title": "Enroll a finger", "summary": "Add one finger for an eligible person. A person with prints already needs a recent administrator scan or a fingerprint match first. The request stays open while someone touches the reader; once keep-alive bytes are sent the status stays 200 and errors arrive in the body. Requires the household fitness.operations.write grant."}
+    publication: {"visibility": "withheld", "reason": "Biometric enrollment needs a reader rehearsal covering duplicates, low quality and the late-error reply."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It waits on a physical fingerprint reader and stores a print."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -602,7 +762,7 @@ operationGroups:
     registeredDispatch: {"owner": "fitness", "kind": "command", "effectTarget": "fitness.operations.write"}
     http:
       description: "Enroll a finger using independent eligibility, identity gate and reader acknowledgement."
-      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"success": {"const": true}, "finger": {"type": "string"}}, "required": ["success", "finger"]}, {"type": "object", "properties": {"error": {"type": "string"}, "reason": {"type": "string"}, "registeredTo": {"type": "string"}, "registeredUsername": {"type": "string"}, "registeredFinger": {"type": "string"}}, "required": ["error"]}]}, "examples": {"sample": {"value": {"success": true, "finger": "right-index"}}}}}}, "400": {"description": "400 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "missing-finger"}}}}}}, "409": {"description": "409 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "registeredTo": {"type": "string"}, "registeredUsername": {"type": "string"}, "registeredFinger": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "duplicate-finger", "registeredTo": "other"}}}}}}, "422": {"description": "422 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"enum": ["enroll-failed"], "type": "string"}, "reason": {"enum": ["low-quality", "unconfirmed"], "type": "string"}}, "required": ["error", "reason"]}, "examples": {"sample": {"value": {"error": "enroll-failed", "reason": "low-quality"}}}}}}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "manage-access-unavailable"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}}
+      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"success": {"const": true}, "finger": {"type": "string"}}, "required": ["success", "finger"]}, {"type": "object", "properties": {"error": {"type": "string"}, "reason": {"type": "string"}, "registeredTo": {"type": "string"}, "registeredUsername": {"type": "string"}, "registeredFinger": {"type": "string"}}, "required": ["error"]}]}, "examples": {"sample": {"value": {"success": true, "finger": "right-index"}}}}}}, "400": {"description": "400 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "missing-finger"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}, "409": {"description": "409 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "registeredTo": {"type": "string"}, "registeredUsername": {"type": "string"}, "registeredFinger": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "duplicate-finger", "registeredTo": "other"}}}}}}, "422": {"description": "422 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"enum": ["enroll-failed"], "type": "string"}, "reason": {"enum": ["low-quality", "unconfirmed"], "type": "string"}}, "required": ["error", "reason"]}, "examples": {"sample": {"value": {"error": "enroll-failed", "reason": "low-quality"}}}}}}, "500": {"description": "The identity check or enrollment failed"}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "manage-access-unavailable"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"username": {"type": "string", "minLength": 1}, "finger": {"type": "string", "minLength": 1}, "clientToken": {"type": "string"}}, "required": ["username", "finger"]}, "examples": {"sample": {"value": {"username": "player", "finger": "right-index"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
