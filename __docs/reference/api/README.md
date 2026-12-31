@@ -4,6 +4,33 @@ Use [Admin Access → Actions](/admin/access/actions) on your station to find th
 
 Use the [contract playbook](../../runbooks/api-contract-playbook.md) for setup, capture and scaffolding. This guide explains the decisions to make before accepting the scaffold.
 
+## Inventory and verification
+
+Use the owner’s `api.contract.yml` for the declaration and the [central manifest](../../../__contracts/api.manifest.yml) to locate owners and guides. The [Actions view](../iam/access-model.md#actions-in-admin) shows the station’s inventory. An operation can be declared even when it is unavailable on this installation or hidden from this viewer in Explorer.
+
+For a revision-specific audit, open the [Architecture workflow](../../../.github/workflows/architecture.yml) run for the commit and download `api-contract-coverage`. Match the owner and full operation ID, including `~variant` when present. Read the reports together.
+
+| Question | Report |
+| --- | --- |
+| What was mounted in each disposable assembly, and what differed from the catalogs? | `api-reconciliation.json` |
+| Did the contracts, schemas and owner tests pass? | `api-contract-coverage.json` |
+| Which permissions and roles apply, and do explanations agree with enforcement? | `api-permission-matrix.json` and `api-decision-parity.json` |
+| Which scenarios were exercised, missing or exempt? | `api-evidence.json` |
+| Do the links resolve across the full inventory? | `api-reference-links.json` |
+| What blocks documentation for this ID or changed since the base revision? | `api-docs-coverage.json` and, when comparison ran, `api-docs-changes.json` |
+
+If a report is missing, inspect the producing step and any `api-docs-failure.json`. A green job can retain historical gaps. Check `complete` and individual outcomes before claiming coverage. Follow the [playbook](../../runbooks/api-contract-playbook.md#operation-evidence-and-ci) to reproduce the evidence.
+
+### Mounted routes
+
+Scoped middleware capture identifies reviewed request preparation, admission and error handlers. Provider passthrough and development webhook forwarding mount an entire prefix and can receive every Node request-listener HTTP method (CONNECT uses a separate event). The inventory enumerates those methods against the Express optional suffix pattern, including when a forwarder is disabled or an upstream is unconfigured. Station room-seat creation is recorded at its concrete POST paths when the station origin is configured. These observations preserve existing runtime dispatch and carry `unboundTerminal: true`. The compiler and coverage checker report them until their terminal effect boundaries are integrated. Unreviewed scoped middleware produces an opaque inventory issue.
+
+### Browser entry checks
+
+For a page, declare the rendered component, enclosing `SetupCheck` boundary, `AuthGate` scoped and legacy settings, resource type, scope and proof. Unknown gate props, unresolved spreads and unexpected component overrides leave the route unclassified. Update the declaration when the route, renderer or production availability changes.
+
+The push check reads source routes. The installed check reads the route and renderer inventory emitted by Vite. Rebuild the frontend before capture. Verify the page ID, renderer, parent and action against the owning manifest and check the [runtime entry rules](../iam/api-contracts.md#browser-entry-declarations).
+
 ## From handler to checked action
 
 1. Start in the [owning module](../core/project-layout.md). Its version 1 `api.contract.yml` declares permissions and operations. Match the [schema](../../../__backend/src/5_composition/access/apiContract.schema.json) and capture the actual mounted `surfaceId`, channel, literal operation and variant. Include MQTT dispatch, implicit HEAD routes, aliases and the exact selector at dispatch. Give aliases separate IDs. Variants under one HTTP method and path share `operationId` and the same HTTP documentation. Admin identifies each by `operationId~variant`.
@@ -92,6 +119,21 @@ For phone NFC administration, retain the enrolled phone, NFC-admin eligibility, 
 
 For WebSocket, jobs or CLI dispatch, use the actual channel and selector from capture. The [backend manifest](../../../__backend/api.contract.yml) describes WebSocket session, subscription, queue command and delivery bindings independently. For example, `publish media:command` on `browser-socket` uses the checked `media.queue` effect. Delivery uses a real projection for the verified current recipient and subscription. The delegated job `fitness:recap-sweep` uses `job.run` with an exact `job.fitness.recap-sweep` effect and registered scheduler authority. [Local operator commands and delegated jobs](../iam/workloads.md) require independently verified workload authority, source, scope and credential. They use their own selector and shared authorization infrastructure.
 
+## Publication and sandbox support
+
+Record these decisions on each operation or variant in the [owner schema](../../../__backend/src/5_composition/access/apiContract.schema.json).
+
+| Field | What to declare |
+| --- | --- |
+| `publication.visibility` | Choose `published`, `internal` or `withheld`. Give a `publication.reason` for either exclusion. A protected operation can have public documentation. |
+| `stability` | Choose `experimental`, `stable` or `deprecated`. The v0 beta carries no compatibility guarantee. |
+| `documentation` | Supply `resource`, `group`, `title` and `summary`. Link the [registered guide](authoring/style.md#register-the-journey) and related operations by ID. |
+| `sandbox.support` | For `native` or `simulated`, name the adapter. For `example-only` or `unavailable`, give a reason and omit the adapter. Publishing without execution requires a reviewed, expiring exemption. |
+
+The [installed contract checker](../../../__backend/src/5_composition/access/openApiValidation.mjs) validates OpenAPI 3.2 and compiles payload schemas with JSON Schema 2020-12. The [public compiler](../../../scripts/access/docs/compile.mjs) produces OpenAPI 3.1 and AsyncAPI 3.0 from the reviewed selection. For a shared route, verify that excluded selectors, fields, examples and links stay out of every download, page and search result. Keep browser page inventory in Admin.
+
+The [documentation gate](../../../scripts/access/docs/compliance.mjs) checks the complete inventory even when no operations are selected. It compares [existing documentation gaps](../../../scripts/access/docs/baseline.json) by owner, ID and dimension. Retire resolved gaps. Do not transfer an allowance to a sibling variant. A successful push to `main` packages public files only when the gate supplies an approved digest. The [preview workflow](../../../.github/workflows/docs-artifact.yml) checks that artifact separately. Neither a passing check nor a preview authorizes a public release.
+
 ## Change, retire and verify
 
 Preserve IDs for compatible changes. Give a new meaning or authority its own reviewed ID. Migrate clients and persisted policy deliberately. Update selectors, request and response schemas, redacted synthetic examples, security and tests together. Document every response with its real media type and status. HEAD has no response body. On retirement remove the registration, handler, variant, selector value, links and examples. Check aliases, secondary references and saved grants before removing a permission or its baseline. Recapture and confirm retired links open no editor.
@@ -100,6 +142,9 @@ Follow the [playbook checks](../../runbooks/api-contract-playbook.md#check-contr
 
 ### Exit checklist
 
+- [ ] Register the owning source and each guide, then confirm the exact operation IDs, aliases, selectors and HEAD routes against the applicable installations.
+- [ ] Review [publication and sandbox support](#publication-and-sandbox-support) for every variant. Provide synthetic request and outcome examples where applicable. Prove the expected responses with mounted assertions. Keep bodyless responses empty.
+- [ ] Check the [compatibility report](../../../scripts/access/docs/changes.mjs). During beta, acknowledge breaking changes against the exact reviewed diff. Recheck after edits. Review withdrawals separately.
 - [ ] Register tests with the [checker](../../../scripts/access/check-api-contracts.mjs). Exercise unknown selectors, retries and revocation across transports. Verify [decision and outcome correlation](../../runbooks/iam-observability.md) using `X-Request-Id`. Exclude tokens, raw payloads and tag IDs from logs.
 - [ ] Review every affected journey and its prerequisites. Check anchor destinations, example ownership, recovery and public visibility. Resolve gaps before publishing. Keep contributor files and private evidence out of the release.
 - [ ] Record revision, assembly, owner, reviewer and UTC date. Link test IDs, expected and observed outcomes. Use disposable identities and data.

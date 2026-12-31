@@ -1,6 +1,6 @@
 # What is pending
 
-Every mounted operation is declared and no enforcement binding is pending ([API contracts](api-contracts.md#verification-at-merge)). The work below is what remains between `warn` and `enforce`, and what the Access view does not do.
+Check [the candidate revision’s evidence](../api/README.md#inventory-and-verification) for missing declarations, unresolved bindings and untested scenarios. This page tracks the remaining rollout decisions and limitations of the Access view.
 
 ## Turning enforcement on
 
@@ -31,7 +31,7 @@ These are choices, not open work.
 
 ## What CI measures
 
-The Architecture workflow runs `api-contracts` on every push to `main`. It checks [contract coverage](api-contracts.md#verification-at-merge) and [compares warnings with enforcement](warning-mode.md#what-warnings-cannot-tell-you). The Access view compares the running server's own HTTP routes with the declarations and shows the result as [`unchecked.undeclared`](access-model.md#summary). CI also covers static source changes and the other channels.
+The [Architecture workflow](../../../.github/workflows/architecture.yml) runs `api-contracts` on pushes to `main` unless [paused](api-contracts.md#deployment-settings). It checks [contract coverage](api-contracts.md#verification-at-merge) and [compares warnings with enforcement](warning-mode.md#what-warnings-cannot-tell-you). The Access view compares the running server's own HTTP routes with the declarations and shows the result as [`unchecked.undeclared`](access-model.md#summary). CI also covers static source changes and the other channels.
 
 ## Not measured
 
