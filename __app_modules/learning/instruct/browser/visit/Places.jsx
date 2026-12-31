@@ -1,10 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { forgetCall } from '../../../../../__capabilities/calling/browser/public.mjs';
+import { forgetCall, Lineup, useLineup } from '../../../../../__capabilities/calling/browser/public.mjs';
 import { IconPhone } from '@tabler/icons-react';
 import { Button } from '@/lib/ui';
 import { SchoolRead, Waiting } from '../SchoolRead.jsx';
 import { PlacesShape } from '../shapes.jsx';
-import { Lineup, useLineup } from './Lineup.jsx';
 import { PlaceNow } from './PlaceNow.jsx';
 import './visit.scss';
 
@@ -68,7 +67,7 @@ export function Places({ calls, resumeId, activities, onVisiting }) {
         </li>)}</ul> : <p>No place in the house takes a call.</p>}
         {message && <p role="status">{message}</p>}
       </section>
-      {rows.some(row => row.kind !== 'piano') && <Lineup activities={activities} lineup={lineup} />}
+      {rows.some(row => row.kind !== 'piano') && <Lineup providers={activities} lineup={lineup} />}
     </>;
   }}</SchoolRead>;
 }

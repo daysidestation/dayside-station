@@ -64,7 +64,7 @@ function VisitScreen({ activities, settingsOf, overPage, logger }) {
 
   const leading = Boolean(activity) && lead === 'called';
   const offered = activity && activities.get(activity.provider);
-  const turning = leading && Boolean(offered.turnsWithArrows);
+  const turning = leading && Boolean(offered.ownsArrows);
   // With the material alone on the screen the buttons go away until someone presses something.
   const wake = useCallback(() => setAwake(value => (value ? value : true)), []);
   const hides = answered && layout === 'full';
@@ -111,7 +111,7 @@ function VisitScreen({ activities, settingsOf, overPage, logger }) {
     <small>The camera and microphone turn on when you answer.</small>
   </div>;
   return <div className="visit-screen" data-over={overPage ? '' : undefined} ref={root} data-small={small || undefined} data-layout={activity ? layout : 'faces'} data-awake={!hides || awake || undefined}>
-    {activity && layout !== 'faces' && <Material offered={offered} activity={activity} at={at} leading={leading} onMove={go} />}
+    {activity && layout !== 'faces' && <Material offered={offered} item={activity} place={at} leading={leading} onMove={go} />}
     <div className="visit-screen__faces">
       <figure><CallVideo stream={theirCamera ? line.remoteStream : null} label={name}>{portrait}</CallVideo><figcaption>{name}</figcaption></figure>
       <figure><CallVideo stream={media.stream} label="Your camera" mirrored /><figcaption>You</figcaption></figure>

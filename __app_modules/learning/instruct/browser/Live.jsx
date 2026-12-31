@@ -89,7 +89,7 @@ export function Live({ api }) {
       {lesson || assignmentId ? <Link state={location.state} to={open(location)}>All lessons</Link>
         : <Link state={location.state} to={instructLocation(location, { view: 'schedule' })}>Choose a scheduled lesson</Link>}
     </header>
-    {api.calls && !lesson && !assignmentId && <Places key={visitPage} calls={api.calls} resumeId={resumeId} activities={api.visitActivities} onVisiting={setVisiting} />}
+    {api.calls && !lesson && !assignmentId && <Places key={visitPage} calls={api.calls} resumeId={resumeId} activities={api.stageProviders} onVisiting={setVisiting} />}
     <div className="visit-rest" hidden={visiting}>
     {lesson ? <Room key={lesson} api={api} sessionId={lesson} /> :
       <SchoolRead load={api.sessions} label="Live lessons" placeholder={LiveShape}>{({ sessions }, deny) =>

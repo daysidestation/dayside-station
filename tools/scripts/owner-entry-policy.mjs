@@ -31,9 +31,9 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   // The names of Instruct's private connections, for a root that asks about a learner's lessons without loading Instruct.
   '__app_modules/learning/instruct/browser/visit-screen.mjs': null,
   '__app_modules/learning/instruct/browser/visit-door.mjs': null,
-  '__app_modules/learning/instruct/browser/visit-activities.mjs': null,
-  '__app_modules/media/media-library/browser/visit.mjs': null,
-  '__app_modules/wellness/fitness/browser/visit.mjs': null,
+  '__app_modules/learning/instruct/browser/stage.mjs': null,
+  '__app_modules/media/media-library/browser/stage.mjs': null,
+  '__app_modules/wellness/fitness/browser/stage.mjs': null,
   // For the window that holds one title (frontend/src/composition/screens/widgets/TitleWindow.jsx).
   '__app_modules/wellness/fitness/browser/ways.mjs': null,
   '__app_modules/media/media-library/browser/ways.mjs': null,

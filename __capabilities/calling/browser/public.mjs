@@ -8,3 +8,4 @@ export { useIndependentMedia } from './useIndependentMedia.js';
 export { useInstructionMedia } from './useInstructionMedia.js';
 export { useMediaHealth } from './useMediaHealth.js';
 export { useWebRTCPeer } from './useWebRTCPeer.js';
+export { Lineup, useLineup } from './Lineup.jsx';

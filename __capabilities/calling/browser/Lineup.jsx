@@ -1,11 +1,12 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { IconArrowLeft, IconX } from '@tabler/icons-react';
 import { Button } from '@/lib/ui';
-import { readItem } from '../../../../../__capabilities/calling/portable/providers.mjs';
+import { readItem } from '../portable/providers.mjs';
+import './lineup.scss';
 
 const KEY = 'instruct.visit.lineup', LONGEST = 30;
-function lineupItem(activities, row) {
-  const item = readItem(activities, row);
+function lineupItem(providers, row) {
+  const item = readItem(providers, row);
   if (!item) return null;
   const metadata = {};
   for (const key of ['from', 'image', 'last']) {
@@ -14,7 +15,7 @@ function lineupItem(activities, row) {
   return { ...item, ...metadata };
 }
 
-function saved(activities) {
+function saved(providers) {
   let rows;
   try { rows = JSON.parse(localStorage.getItem(KEY)); } catch { return []; }
   if (!Array.isArray(rows)) return [];
@@ -22,12 +23,12 @@ function saved(activities) {
   return rows.map(row => {
     if (!row) return null;
     const { provider = row.kind, id, title, data = row.plan, from, image, last } = row;
-    return lineupItem(activities, { provider, id, title, data, from, image, last });
+    return lineupItem(providers, { provider, id, title, data, from, image, last });
   }).filter(Boolean).slice(-LONGEST);
 }
-/** What the instructor picked to use on a visit, in order, kept in this browser. */
-export function useLineup(activities) {
-  const [items, setItems] = useState(() => saved(activities));
+/** What the caller picked to use on a call, in order, kept in this browser. */
+export function useLineup(providers) {
+  const [items, setItems] = useState(() => saved(providers));
   const [kind, setKind] = useState(null); // the activity being picked from, which a call that starts leaves open
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(items)); } catch { /* storage unavailable */ } }, [items]);
   const note = useCallback((id, last) => setItems(now => now.map(row => (row.id === id ? { ...row, last } : row))), []);
@@ -35,14 +36,17 @@ export function useLineup(activities) {
     remove: id => setItems(now => now.filter(row => row.id !== id)) };
 }
 
-/** Offers what there is to do together, and keeps what was picked. With `onOpen`, a visit is on and an item opens on the other screen. */
-export function Lineup({ activities, lineup, openId = null, onOpen }) {
-  const { kind, setKind } = lineup;
-  const chosen = kind && activities.get(kind);
+/** Offers what there is to do together, and keeps what was picked. With `onOpen`, a call is on and an item opens on the other screen. */
+export function Lineup({ providers, lineup, item = null, place = null, onOpen }) {
+  const { kind, setKind, note } = lineup;
+  const openId = item?.id;
+  const did = item && place != null && providers.get(item.provider)?.summary?.(place, item);
+  useEffect(() => { if (did) note(openId, did); }, [did, note, openId]);
+  const chosen = kind && providers.get(kind);
   const picked = useCallback(id => lineup.items.some(row => row.id === id), [lineup.items]);
   return <section className="visit-lineup">
     <h3>Lineup</h3>
-    {lineup.items.length > 0 && <ul>{lineup.items.map(item => { const { icon: Icon, words } = activities.get(item.provider); return <li key={item.id} className="instruct-line visit-item">
+    {lineup.items.length > 0 && <ul>{lineup.items.map(item => { const { icon: Icon, words } = providers.get(item.provider); return <li key={item.id} className="visit-item">
       {item.image ? <img src={item.image} alt="" loading="lazy" /> : <Icon aria-hidden="true" />}
       <span><strong>{item.title}</strong>{item.from && <small>{item.from}</small>}{item.last && <small>Done: {item.last}</small>}</span>
       {onOpen && <Button density="compact" disabled={item.id === openId} onClick={() => onOpen(item)}>{item.id === openId ? 'On screen' : words.start}</Button>}
@@ -51,10 +55,10 @@ export function Lineup({ activities, lineup, openId = null, onOpen }) {
     {chosen ? <div className="visit-picker" role="group" aria-label={chosen.label}>
       <Button density="compact" variant="secondary" onClick={() => setKind(null)}><IconArrowLeft aria-hidden="true" size={18} /> {chosen.label}</Button>
       <Suspense fallback={<p role="status">Opening</p>}><chosen.Picker picked={picked} onPick={item => {
-        const pick = lineupItem(activities, { ...item, provider: kind });
+        const pick = lineupItem(providers, { ...item, provider: kind });
         if (pick) lineup.add(pick);
       }} /></Suspense>
-    </div> : <ul className="visit-offers" aria-label="Things to do together">{[...activities].map(([key, { label, about, icon: Icon }]) =>
+    </div> : <ul className="visit-offers" aria-label="Things to do together">{[...providers].map(([key, { label, about, icon: Icon }]) =>
       <li key={key}><button type="button" onClick={() => setKind(key)}><Icon aria-hidden="true" size={28} /><span><strong>{label}</strong><small>{about}</small></span></button></li>)}</ul>}
   </section>;
 }

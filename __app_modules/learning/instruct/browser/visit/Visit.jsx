@@ -2,10 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { IconArrowsExchange, IconMaximize, IconMicrophone, IconMicrophoneOff, IconPhoneOff, IconVideo, IconVideoOff, IconX } from '@tabler/icons-react';
 import { Button } from '@/lib/ui';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { CallVideo, Level, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
+import { CallVideo, Level, Lineup, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
 import { CallMediaElements, CallSession, useCall, useCallReport } from '../../../../../__capabilities/calling/browser/session.mjs';
 import { useVisitStage } from './useVisitStage.js';
-import { Lineup } from './Lineup.jsx';
 import { layoutNames, Material } from './Material.jsx';
 import './visit.scss';
 
@@ -67,10 +66,6 @@ function VisitRoom({ place, activities, lineup, logger, count }) {
   };
   const go = next => { count.current.moves += 1; move(next); };
   const offered = activity && activities.get(activity.provider), words = offered?.words;
-  // What was done stays with the item, also when the call ends by itself.
-  const did = offered?.summary?.(at, activity) ?? '';
-  const { note } = lineup, openId = activity?.id;
-  useEffect(() => { if (did) note(openId, did); }, [did, note, openId]);
   const voiceThere = moved ?? there.levels?.find(source => source.id === 'voice')?.value ?? null;
   Object.assign(count.current, { callId: caller.callId, hear, voiceThere, answered: Boolean(there.answered) });
 
@@ -90,7 +85,7 @@ function VisitRoom({ place, activities, lineup, logger, count }) {
     {caller.problem && <p role="alert">{caller.problem}</p>}
     <div className="visit__room" data-open={activity ? '' : undefined}>
       {activity && <div className="visit__stage" ref={stage}>
-        <Material offered={offered} activity={activity} at={at} leading={lead === 'caller'} onMove={go} />
+        <Material offered={offered} item={activity} place={at} leading={lead === 'caller'} onMove={go} />
         <div className="visit__controls">
           <strong>{activity.title}</strong>
           <span role="group" aria-label="On their screen"><small>Their screen</small>{Object.entries(layoutNames(offered)).map(([key, label]) =>
@@ -107,7 +102,7 @@ function VisitRoom({ place, activities, lineup, logger, count }) {
           <figcaption>{place.name}{talking && !there.camera && (there.cameraFailed ? ' · the camera did not open' : ' · camera off')}{talking && !there.mic && ' · microphone off'}</figcaption></figure>
         {camera && <figure><CallVideo stream={camera} label="Your camera" mirrored /><figcaption>You</figcaption></figure>}
       </div>
-      <Lineup activities={activities} lineup={lineup} openId={openId} onOpen={open} />
+      <Lineup providers={activities} lineup={lineup} item={activity} place={at} onOpen={open} />
     </div>
     {there.answered && <CallMediaElements level={hear} onBlocked={() => logger.warn('visit.voice-blocked', { callId: caller.callId })} />}
   </section>;

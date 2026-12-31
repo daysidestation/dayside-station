@@ -1,7 +1,7 @@
 import { IconHourglass } from '@tabler/icons-react';
 import { lazy } from 'react';
 
-const Stage = lazy(() => import('./SharedTimer.jsx').then(module => ({ default: module.SharedTimer })));
+const View = lazy(() => import('./SharedTimer.jsx').then(module => ({ default: module.SharedTimer })));
 const Picker = lazy(() => import('./TimerPicker.jsx').then(module => ({ default: module.TimerPicker })));
 const MOST = 3 * 60 * 60;
 const whole = (value, from, to) => Number.isInteger(value) && value >= from && value <= to;
@@ -13,7 +13,7 @@ export const pause = (at, now) => ({ endsAt: null, left: secondsLeft(at, now) })
 
 /** A countdown both ends see, for a turn, a rest or practice. */
 export const countDown = Object.freeze({
-  label: 'Count down', about: 'A timer for turns, rests or practice', icon: IconHourglass, Picker, Stage,
+  label: 'Count down', about: 'A timer for turns, rests or practice', icon: IconHourglass, Picker, View, compact: true,
   words: { name: 'Timer', start: 'Open', give: 'Let them run it', take: 'Take back the timer', leading: 'You run the timer', close: 'Close timer' },
   readData: raw => (whole(raw?.seconds, 1, MOST) ? { seconds: raw.seconds } : null),
   start: ({ data }) => ({ endsAt: null, left: data.seconds }),

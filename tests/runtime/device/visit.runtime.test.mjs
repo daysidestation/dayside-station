@@ -26,7 +26,7 @@ test.beforeAll(async () => {
       import { MemoryRouter } from 'react-router-dom'
       import InstructApp from '../__app_modules/learning/instruct/browser/InstructApp.jsx'
       import VisitPlace from './src/composition/visitScreen.jsx'
-      import { visitActivities } from './src/composition/visitActivities.js'
+      import { stageProviders } from './src/composition/stageProviders.js'
       import { VisitDoor } from '../__app_modules/learning/instruct/browser/visit-door.mjs'
       import bus from './src/services/WebSocketService.js'
       window.dropSocket = () => bus.disconnect()
@@ -62,8 +62,8 @@ test.beforeAll(async () => {
       if (screen) window.__DAYSIDE_DEVICE_ID = 'den-tv'
       const gym = location.pathname === '/gym'
       function Screen() { const [open, setOpen] = useState(true); return open ? <VisitPlace device="den-tv" clear={() => setOpen(false)} /> : <p>Den TV menu</p> }
-      if (location.pathname !== '/session') createRoot(document.getElementById('app')).render(<MantineProvider>{gym ? <main style={{ minHeight: '100vh', background: '#234', color: '#fff' }}><h1>Gym page</h1><VisitDoor activities={visitActivities} deviceId="gym" /></main> : screen ? <React.StrictMode><Screen /></React.StrictMode>
-        : <MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls, visitActivities }} /></MemoryRouter>}</MantineProvider>)
+      if (location.pathname !== '/session') createRoot(document.getElementById('app')).render(<MantineProvider>{gym ? <main style={{ minHeight: '100vh', background: '#234', color: '#fff' }}><h1>Gym page</h1><VisitDoor activities={stageProviders} deviceId="gym" /></main> : screen ? <React.StrictMode><Screen /></React.StrictMode>
+        : <MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls, stageProviders }} /></MemoryRouter>}</MantineProvider>)
     ` },
     alias: { '@shared-contracts': absolute('shared/contracts'), '@shared-interaction': absolute('shared/interaction'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
       'react-dom': absolute('frontend/node_modules/react-dom'), '@mantine': absolute('frontend/node_modules/@mantine') },
@@ -320,6 +320,11 @@ test('a coach counts a workout on a page that stays open', async ({}, info) => {
   await gym.screenshot({ path: info.outputPath('gym-small.png') })
   await gym.reload()
   await expect(gym.getByRole('heading', { name: 'Row' })).toBeVisible({ timeout: 30000 })
+  await coach.reload()
+  await expect(coach.getByRole('heading', { name: 'Row' })).toBeVisible({ timeout: 30000 })
+  await expect(coach.getByText('Done: Goblet squat 3, 2')).toBeVisible()
+  await gym.getByRole('button', { name: 'Count one' }).click()
+  await expect(reps(coach)).toHaveAttribute('aria-label', '1 of 12 repetitions')
   await coach.getByRole('button', { name: 'End', exact: true }).click()
   await expect(gym.locator('.visit-screen')).toHaveCount(0, { timeout: 20000 })
   await expect(coach.getByText('Done: Goblet squat 3, 2')).toBeVisible()
