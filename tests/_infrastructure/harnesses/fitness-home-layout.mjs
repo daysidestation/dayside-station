@@ -39,6 +39,7 @@ import FitnessFrame from './__app_modules/wellness/fitness/browser/player/frames
 import FitnessModuleContainer from './__app_modules/wellness/fitness/browser/player/FitnessModuleContainer.jsx';
 import FitnessMomentum from './__app_modules/wellness/fitness/browser/widgets/FitnessMomentum/FitnessMomentum.jsx';
 import FitnessSessionsWidget from './__app_modules/wellness/fitness/browser/widgets/FitnessSessionsWidget/FitnessSessionsWidget.jsx';
+import { useHomePadNav } from './__app_modules/wellness/fitness/browser/lib/homePadNav/useHomePadNav.js';
 import { FitnessRewardsContext } from 'fixture:rewards';
 
 const theme = {
@@ -58,8 +59,10 @@ const App = ({ children }) => (
 const Widget = ({ basis, grow = 0, children }) => (
   <div className="screen-widget" style={{ flexGrow: grow, flexShrink: 1, flexBasis: basis }}>{children}</div>
 );
-window.renderHome = ({ view }) => flushSync(() => root.render(<App><div className="screen-app">
-  <FitnessRewardsContext.Provider value={{ view, loading: false }}>
+window.picked = [];
+const PadHome = ({ children }) => { const ref = React.useRef(null); useHomePadNav({ rootRef: ref, active: true }); return <div ref={ref} style={{ display: 'contents' }}>{children}</div>; };
+window.renderHome = ({ view, selectable = [] }) => flushSync(() => root.render(<App><PadHome><div className="screen-app">
+  <FitnessRewardsContext.Provider value={{ view, loading: false, selectable }}>
     <div className="screen-root" style={{ ...theme, width: '100%', height: '100%', boxSizing: 'border-box', gap: '1rem', padding: '1rem' }}>
       <div className="screen-area" style={{ flexDirection: 'column', gap: '0.5rem', flex: '0 1 33%' }}>
         <Widget basis="80%"><FitnessSessionsWidget /></Widget>
@@ -71,7 +74,7 @@ window.renderHome = ({ view }) => flushSync(() => root.render(<App><div classNam
       </div>
     </div>
   </FitnessRewardsContext.Provider>
-</div></App>));
+</div></PadHome></App>));
 window.renderBank = () => flushSync(() => root.render(<App><FitnessModuleContainer moduleId="fitness:bank" /></App>));
 `;
 
@@ -79,7 +82,7 @@ window.renderBank = () => flushSync(() => root.render(<App><FitnessModuleContain
 const stubs = {
   useScreenData: 'export const useScreenData = () => window.fixtureSessions; export const useScreenDataRefetch = () => () => {};',
   useScreen: 'const s = { replace: () => ({ revert() {} }), restore() {}, getNode: () => null }; export const useScreen = () => s;',
-  useFitnessScreen: 'const s = { roster: window.fixtureRoster, householdLabel: "Example Family", compareWeeks: 4, zoneRingRates: { active: 1, warm: 2, hot: 3, fire: 5 }, setScrollToDate() {}, setSelectedSessionId() {} }; export const useFitnessScreen = () => s;',
+  useFitnessScreen: 'const s = { roster: window.fixtureRoster, householdLabel: "Example Family", compareWeeks: 4, zoneRingRates: { active: 1, warm: 2, hot: 3, fire: 5 }, setScrollToDate() {}, setSelectedSessionId(id) { window.picked.push(id); } }; export const useFitnessScreen = () => s;',
   useRewardEpisodes: 'export const useRewardEpisodes = () => ({ byChild: {}, refresh() {} });',
   RewardEpisodeFlow: 'export default () => null;',
   RewardCollection: 'export const RewardCollection = () => null; export default RewardCollection;',
@@ -150,7 +153,7 @@ const failures = [];
 const check = (name, ok, seen) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `: ${JSON.stringify(seen)}`}`); if (!ok) failures.push(name); };
 const same = values => Math.max(...values) - Math.min(...values) <= 1;
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
 try {
   // The garage: a 1920x1080 screen shown at 1.4.
   const context = await browser.newContext({ viewport: { width: 1371, height: 771 }, deviceScaleFactor: 1.4, reducedMotion: 'reduce', hasTouch: true });
@@ -194,6 +197,11 @@ try {
     check('cards: gems stay on one row', cards.every(c => new Set(c.gemTops).size <= 1), cards.map(c => c.gemTops));
     check('cards: all the same height, wallet or not', same(cards.map(c => c.bottom)), cards.map(c => Math.round(c.bottom)));
     check('cards: bars share a baseline', same(cards.map(c => c.barsBottom)), cards.map(c => c.barsBottom));
+    // A personal screen may not read the family's rewards: its rider gets a coin alone, in a foot of the same height.
+    await page.evaluate(id => window.renderHome({ view: null, selectable: [id] }), people[1].id);
+    const coinOnly = await page.evaluate(() => ({ bars: document.querySelector('.fitness-momentum__weekbar').getBoundingClientRect().bottom, coins: document.querySelectorAll('.fitness-momentum__coin').length }));
+    check('cards: a coin alone keeps the bars where they were', coinOnly.coins === 1 && Math.abs(coinOnly.bars - cards[0].barsBottom) <= 1, { ...coinOnly, was: cards[0].barsBottom });
+    await page.evaluate(v => window.renderHome({ view: v }), view);
   }
   if (has('list')) {
     const list = await page.evaluate(() => {
@@ -205,6 +213,31 @@ try {
     check('list: ends inside its panel', list.over <= 0, list.over);
     check('list: scrolls', list.scrolls, list);
     check('list: fades out at the bottom', list.mask?.includes('gradient'), list.mask);
+
+    // A finger that drags the list scrolls it and opens nothing; a tap opens the row.
+    const at = await page.locator('.session-row').nth(2).boundingBox();
+    const finger = { x: Math.round(at.x + at.width / 2), y: Math.round(at.y + 40) };
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Input.synthesizeScrollGesture', { ...finger, yDistance: -200, gestureSourceType: 'touch', speed: 800 });
+    const dragged = await page.evaluate(() => ({ top: document.querySelector('.dashboard-card--workouts > .mantine-Stack-root').scrollTop, picked: [...window.picked] }));
+    check('list: a finger drag scrolls and opens nothing', dragged.top > 100 && dragged.picked.length === 0, dragged);
+    await page.touchscreen.tap(finger.x, finger.y);
+    const picked = await page.evaluate(() => window.picked);
+    check('list: a tap opens one workout', picked.length === 1, picked);
+
+    // The gamepad's row is whole: clear of the fade going down, of the date header going up.
+    const covered = () => page.evaluate(() => {
+      const row = document.activeElement, stack = document.querySelector('.dashboard-card--workouts > .mantine-Stack-root');
+      if (!row?.matches('.session-row')) return { focus: row?.className };
+      const r = row.getBoundingClientRect(), box = stack.getBoundingClientRect();
+      const header = Math.max(...[...stack.querySelectorAll('.session-date-header')].map(h => h.getBoundingClientRect()).filter(h => h.top <= box.top + 1).map(h => h.bottom));
+      return { below: Math.round(r.bottom - (box.bottom - 32)), above: Math.round(Math.max(header, box.top) - r.top) };
+    });
+    const walk = async (key, n) => { const seen = []; for (let i = 0; i < n; i++) { await page.keyboard.press(key); seen.push(await covered()); } return seen; };
+    const clear = seen => seen.every(c => c.below <= 1 && c.above <= 1);
+    const down = await walk('ArrowDown', 8), up = await walk('ArrowUp', 8);
+    check('list: the gamepad row clears the fade', clear(down), down);
+    check('list: the gamepad row clears the date header', clear(up), up);
   }
   if (has('bank')) {
     await page.evaluate(() => window.renderBank());
@@ -225,6 +258,11 @@ try {
       const box = await page.evaluate(() => { const r = document.querySelector('.fitness-app-viewport').getBoundingClientRect(); return { width: Math.round(r.width), height: Math.round(r.height) }; });
       check(`window: fills ${size.width}x${size.height}`, box.width === size.width && box.height === size.height, box);
     }
+    // Scrollbars that take room (browser.launch keeps them).
+    await page.setViewportSize({ width: 1371, height: 700 });
+    await page.addStyleTag({ content: 'html{overflow-y:scroll;scrollbar-gutter:stable}' });
+    const short = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, room: document.documentElement.clientWidth, scrolls: document.documentElement.scrollHeight > document.documentElement.clientHeight }));
+    check('window: a short one scrolls down, never sideways', short.scrolls && short.page <= short.room, short);
   }
   check('the app font was used', await page.evaluate(() => [...document.fonts].some(f => f.family.includes('Roboto Condensed') && f.status === 'loaded')), 'not loaded');
   check('no page errors', errors.length === 0, errors);

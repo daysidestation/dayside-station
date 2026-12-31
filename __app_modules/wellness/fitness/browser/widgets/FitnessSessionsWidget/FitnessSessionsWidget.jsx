@@ -117,9 +117,9 @@ function SessionsCard({ sessions, onSessionClick, selectedSessionId, innerRef })
                   style={bgUrl ? { backgroundImage: `url(${bgUrl})` } : undefined}
                   /* A pad stop on the home view (useHomePadNav): focusable, pressed as a tap. */
                   data-pad-target=""
-                  data-pad-activate="pointerdown"
                   tabIndex={-1}
-                  onPointerDown={() => onSessionClick?.(s.sessionId)}
+                  /* On click, not pointerdown: a finger that lands here may be scrolling the list. */
+                  onClick={() => onSessionClick?.(s.sessionId)}
                 >
                   <div className="session-row__top">
                     {pm?.grandparentId ? (

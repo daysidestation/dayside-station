@@ -16,6 +16,10 @@ describe('fitness module resolution', () => {
     expect(getModuleManifest('fingerprint-manager')).toBeTruthy();
   });
 
+  it('keeps the Bank full-bleed through the registry', () => {
+    expect(getModuleManifest('fitness:bank')?.fullBleed).toBe(true);
+  });
+
   it('resolves the fully namespaced registry key', () => {
     expect(getModule('fitness:fingerprint-manager')).toBeTruthy();
   });

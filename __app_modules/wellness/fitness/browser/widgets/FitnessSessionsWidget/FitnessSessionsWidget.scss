@@ -29,6 +29,7 @@
 // The list fades out above the panel's bottom edge; the padding lets the last row scroll clear of the fade.
 .dashboard-card--workouts > .mantine-Stack-root {
   padding-bottom: 32px;
+  scroll-padding: 32px 0; // the date header covers the top, the fade the bottom (read by useHomePadNav)
   mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
 }
 

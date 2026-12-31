@@ -353,7 +353,7 @@ export default function FitnessMomentum() {
   const rewards = useRewardEpisodes(members.map((m) => m.id));
   if (loading && !members.length) return <MomentumShape />;
 
-  const hasRail = (id) => purseById.has(id) || reserveRails || selectable.includes(id);
+  const hasRail = (id) => purseById.has(id) || reserveRails || (selectable.includes(id) && !paused);
   const anyRail = members.some((m) => hasRail(m.id));
   const anyActive = household.weeks.some((w) => w.rings > 0);
 
@@ -408,7 +408,8 @@ export default function FitnessMomentum() {
               : reserveRails ? <RailPlaceholder /> : selectable.includes(m.id) && !paused && (
                 <button type="button" className="fitness-momentum__rail" aria-label={`Open rewards for ${m.name}`}
                   onClick={event => openBoard(event, m.id)}>
-                  <CoinIcon metal="silver" size="1em" className="fitness-momentum__coin" /></button>
+                  <CoinIcon metal="silver" size="1em" className="fitness-momentum__coin" />
+                  <span className="fitness-momentum__gems" /></button>
               )}
             {anyRail && !hasRail(m.id) && <span className="fitness-momentum__rail is-empty" aria-hidden="true" />}
           </div>

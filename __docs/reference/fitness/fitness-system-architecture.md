@@ -1352,6 +1352,14 @@ columns cannot fit everything, the bars give up height first. The widget pads it
 
 The sessions card is the panel's direct child: a wrapper around it would stop it
 giving up its own box and stop the list scrolling.
+A row opens on `click`, so a finger that drags the list opens nothing. The list's
+`scroll-padding` is what its date header and bottom fade cover; `useHomePadNav` reads it
+to bring a gamepad's row fully into view.
+
+The app fills its window, so the player's shape follows it. `normalLayout`
+(`player/normalLayoutFooter.js`) keeps at least 12% of the height for the footer and
+shrinks the video in a wide, short window.
+
 `tests/_infrastructure/harnesses/fitness-home-layout.mjs` measures the cards, the
 list, the Bank door and the window in a real browser.
 

@@ -230,7 +230,7 @@
     --momentum-count: clamp(20px, calc(var(--col) * 0.14), 28px);
   }
   &__rail.is-empty { cursor: default; }
-  &__rail:active, &__gems-chip:active { background: rgba(255, 255, 255, 0.12); }
+  &__rail:not(.is-empty):active, &__gems-chip:active { background: rgba(255, 255, 255, 0.12); }
   &__silver {
     flex: none;
     display: inline-flex;

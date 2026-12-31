@@ -16,8 +16,8 @@
 //   the emergency overlay). Their own key handling is untouched; on the way
 //   back focus returns to the target that opened them (or, if it is gone, to
 //   the target nearest where it was).
-// - A target that acts on pointerdown rather than click (the nav rail, the
-//   session rows) carries data-pad-activate="pointerdown"; a control whose
+// - A target that acts on pointerdown rather than click (the nav rail)
+//   carries data-pad-activate="pointerdown"; a control whose
 //   press must never be faked (a long-press reload) carries data-pad-skip.
 import { useEffect, useRef, useState } from 'react';
 import getLogger from '@/lib/logging/Logger.js';
@@ -107,14 +107,18 @@ function scrollerOf(el, root) {
  * Bring a target into its list's view by the least scroll. Only that one
  * scrolling list moves (no scrollIntoView, which would also shift
  * overflow:hidden panels and the page); a target already in view moves nothing.
+ * The list's scroll-padding is what it covers at its edges (a sticky header, a fade).
  */
 function reveal(el, root) {
   const list = scrollerOf(el, root);
   if (!list) return;
   const r = el.getBoundingClientRect();
   const c = list.getBoundingClientRect();
-  if (r.bottom > c.bottom) list.scrollTop += r.bottom - c.bottom;
-  else if (r.top < c.top) list.scrollTop -= c.top - r.top;
+  const cs = getComputedStyle(list);
+  const top = c.top + (parseFloat(cs.scrollPaddingTop) || 0);
+  const bottom = c.bottom - (parseFloat(cs.scrollPaddingBottom) || 0);
+  if (r.bottom > bottom) list.scrollTop += r.bottom - bottom;
+  else if (r.top < top) list.scrollTop -= top - r.top;
   if (r.right > c.right) list.scrollLeft += r.right - c.right;
   else if (r.left < c.left) list.scrollLeft -= c.left - r.left;
 }

@@ -198,14 +198,14 @@ describe('FitnessSessionsWidget outside selection', () => {
     const row = container.querySelector('.session-row:not(.session-row--skeleton)');
     expect(row).not.toBeNull();
 
-    // Rows are wired to onPointerDown, not onClick — .click() only synthesizes
-    // a 'click' event in happy-dom, so fire the pointer event the row actually
-    // listens for.
+    // Touching a row may be the start of a scroll: only a completed tap opens it.
     act(() => { fireEvent.pointerDown(row); });
+    expect(nav.path).toBe('/fitness/home');
+    act(() => { fireEvent.click(row); });
     expect(nav.path).toBe('/fitness/home/session-s7');
     expect(states.at(-1)).toHaveLength(1);
 
-    act(() => { fireEvent.pointerDown(container.querySelector('.session-row--selected')); });
+    act(() => { fireEvent.click(container.querySelector('.session-row--selected')); });
     expect(nav.path).toBe('/fitness/home');
     expect(states.at(-1)).toHaveLength(0);
     expect(container.querySelector('.session-row--selected')).toBeNull();
