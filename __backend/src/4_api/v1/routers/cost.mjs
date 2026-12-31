@@ -5,7 +5,11 @@ export default function createCostRouter({ costApiService }) {
   if (!costApiService) throw new Error('costApiService is required');
   const router = Router();
   const route = (operation) => async (req, res, next) => {
-    try { res.json(await operation(req.query)); } catch (error) { next(error); }
+    // A query may name only the household the request already belongs to.
+    if (req.query.household !== undefined && req.query.household !== req.householdId) {
+      return res.status(403).json({ code: 'forbidden' });
+    }
+    try { res.json(await operation({ ...req.query, household: req.householdId })); } catch (error) { next(error); }
   };
   const numeric = (query, keys) => ({
     ...query,
