@@ -12,7 +12,7 @@ operations:
   action: sheets.read
   access: protected
   registeredDispatch: {"owner":"sheets","kind":"data","projectionId":"sheets.read.response"}
-  documentation: {"resource": "printable-sheet", "group": "Printing", "title": "Open a sheet of printable codes", "summary": "Render one configured sheet of codes as a PDF for viewing or printing; nothing is sent to a printer. The file name carries a short mark that changes when the codes change. An unknown or disabled sheet is 404. Requires the household sheets.read grant."}
+  documentation: {"resource": "printable-sheet", "group": "Printing", "title": "Open a sheet of printable codes", "summary": "Render one configured sheet of codes as a PDF for viewing or printing; nothing is sent to a printer. The file name carries a short mark that changes when the codes change. A sheet that is unknown or disabled, or that names an unsupported source, cell kind or page size, is 404. Requires the household sheets.read grant."}
   publication: {"visibility": "withheld", "reason": "Verify rendering for each configured sheet kind and what its source parameters accept."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The answer is a PDF built from household configuration."}
