@@ -371,7 +371,6 @@ operations:
                   opaqueHandle: {type: string}
         '403': {$ref: '#/components/responses/IamStatus403'}
         '409': {$ref: '#/components/responses/IamStatus409'}
-        '503': {$ref: '#/components/responses/IamStatus503'}
   - surfaceId: http.access
     channel: http
     operation: DELETE /api/v1/admin/api-explorer/assumption
@@ -398,7 +397,6 @@ operations:
               schema: {type: object, required: [status], properties: {status: {const: 200}}}
         '403': {$ref: '#/components/responses/IamStatus403'}
         '409': {$ref: '#/components/responses/IamStatus409'}
-        '503': {$ref: '#/components/responses/IamStatus503'}
   - surfaceId: http.access
     channel: http
     operation: GET /api/v1/admin/api-explorer/catalog
@@ -430,7 +428,6 @@ operations:
                   permissions: {type: array, items: {$ref: '#/components/schemas/IamPermission'}}
         '403': {$ref: '#/components/responses/IamStatus403'}
         '409': {$ref: '#/components/responses/IamStatus409'}
-        '503': {$ref: '#/components/responses/IamStatus503'}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/api-explorer/catalog
@@ -452,7 +449,6 @@ operations:
         '200': {description: Explorer catalog accessible}
         '403': {description: Explorer access unavailable}
         '409': {description: Policy changed while the request was answered}
-        '503': {description: Catalog or policy unavailable}
   - surfaceId: http.access
     channel: http
     operation: POST /api/v1/admin/api-explorer/explain
@@ -527,7 +523,6 @@ operations:
                             conditional: {type: boolean}
                             resource: *simulationResource
         '403': {$ref: '#/components/responses/IamStatus403'}
-        '503': {$ref: '#/components/responses/IamStatus503'}
         '404': {$ref: '#/components/responses/IamStatus404'}
         '409': {$ref: '#/components/responses/IamStatus409'}
   - surfaceId: http.access
@@ -577,7 +572,6 @@ operations:
         '401': {$ref: '#/components/responses/IamAdminSignIn'}
         '403': {$ref: '#/components/responses/IamAdminForbidden'}
         '409': {$ref: '#/components/responses/IamStatus409'}
-        '503': {$ref: '#/components/responses/IamAdminUnavailable'}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/catalog
@@ -602,8 +596,6 @@ operations:
           description: Administrator session or access unavailable
         '409':
           description: Policy or directory changed while the request was answered
-        '503':
-          description: Policy store unavailable
   - surfaceId: http.access
     channel: http
     operation: GET /api/v1/admin/access/targets
@@ -643,7 +635,6 @@ operations:
         '401': {$ref: '#/components/responses/IamAdminSignIn'}
         '403': {$ref: '#/components/responses/IamAdminForbidden'}
         '409': {$ref: '#/components/responses/IamStatus409'}
-        '503': {$ref: '#/components/responses/IamAdminUnavailable'}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/targets
@@ -670,8 +661,6 @@ operations:
           description: Administrator access or role unavailable
         '409':
           description: Policy or directory changed while the request was answered
-        '503':
-          description: Policy store unavailable
   - surfaceId: http.access
     channel: http
     operation: POST /api/v1/admin/access/effective
