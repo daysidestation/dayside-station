@@ -5,7 +5,7 @@ import './sharedSets.scss';
 
 /** One end's view of the set list. Whoever leads counts; the other end shows the same count, large enough to read from a bench. */
 export function SharedSets({ activity, at, leading, onMove }) {
-  const { plan } = activity, now = plan[at.item], over = finished(at, plan);
+  const { data: plan } = activity, now = plan[at.item], over = finished(at, plan);
   const latest = useRef({}); latest.current = { at, plan, onMove };
   useEffect(() => {
     if (!leading) return undefined;

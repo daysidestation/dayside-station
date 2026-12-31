@@ -21,7 +21,7 @@ export function SharedBook({ activity, at: { page }, leading, onMove }) {
     else if (turned && !place.pages.includes(latest.current.page)) latest.current.onMove({ page: place.page });
   }, [settle]);
   return <div className="visit-book" inert={leading ? undefined : ''}>
-    <DocumentReader key={activity.key} contentId={activity.id} manifestUrl={'/api/v1/content/manifest/' + activity.id.replace(':', '/')}
+    <DocumentReader key={activity.opening} contentId={activity.id} manifestUrl={'/api/v1/content/manifest/' + activity.id.replace(':', '/')}
       page={page} controlRef={control} onPlace={onPlace} following={!leading} referenceOnly />
   </div>;
 }

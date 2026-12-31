@@ -119,10 +119,10 @@ because then it is how the learner hears the playing. `piano-tutor.ended` counts
 ### An instructor's visit to a screen
 
 Only Instruct can place this kind. The screen joins at once but sends nothing until someone answers there: its camera
-and microphone are not opened before that. What is open is shared as a few facts
-([`visit.mjs`](../../../__app_modules/learning/instruct/portable/visit.mjs)): the material, the place in it, who leads
-and the layout. What a place is belongs to the activity: a page, a count, a moment a timer ends. The instructor's page holds the true copy and sends all of it after every change. The screen asks for a
-place or a layout. Each end draws the material itself, so no picture of it is sent.
+and microphone are not opened before that. The [station ledger](../../../__capabilities/calling/portable/stageLedger.mjs)
+keeps the open item, place, leader and layout. It sends both ends a numbered copy after each accepted change.
+Each end uses the [provider](../../../__capabilities/calling/portable/providers.mjs) to check and draw the item
+and its place, such as a page, a count or the moment a timer ends.
 
 | Event | Says |
 |---|---|

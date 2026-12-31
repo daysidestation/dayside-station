@@ -4,7 +4,7 @@ import { coachSets } from '../../../__app_modules/wellness/fitness/browser/visit
 
 /**
  * What an instructor and a learner can do together on a visit, in the order it is offered. Both ends load this list. To
- * add one, write it in the app that owns its material (the shape is in Instruct's `portable/visit.mjs`) and add a line.
+ * add one, write it in the app that owns its material (the shape is in Calling's `portable/providers.mjs`) and add a line.
  */
 export const visitActivities = new Map([
   ['library.book', readTogether],

@@ -13,7 +13,7 @@ export function SharedTimer({ activity, at, leading, onMove }) {
     const timer = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(timer);
   }, [running, at.endsAt]);
-  const { seconds } = activity.plan, left = Math.min(seconds, secondsLeft(at, now)), over = left === 0;
+  const { seconds } = activity.data, left = Math.min(seconds, secondsLeft(at, now)), over = left === 0;
   return <div className="visit-timer" data-over={over || undefined}>
     <time role="timer" aria-label={`${Math.floor(left / 60)} minutes ${left % 60} seconds left`}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</time>
     <progress max={seconds} value={left} aria-hidden="true" />

@@ -1,12 +1,29 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { IconArrowLeft, IconX } from '@tabler/icons-react';
 import { Button } from '@/lib/ui';
-import { visitRules } from '../../portable/visit.mjs';
+import { readItem } from '../../../../../__capabilities/calling/portable/providers.mjs';
 
 const KEY = 'instruct.visit.lineup', LONGEST = 30;
+function lineupItem(activities, row) {
+  const item = readItem(activities, row);
+  if (!item) return null;
+  const metadata = {};
+  for (const key of ['from', 'image', 'last']) {
+    if (typeof row[key] === 'string') metadata[key] = row[key];
+  }
+  return { ...item, ...metadata };
+}
+
 function saved(activities) {
-  const { readItem } = visitRules(activities);
-  try { const rows = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(rows) ? rows.filter(readItem) : []; } catch { return []; }
+  let rows;
+  try { rows = JSON.parse(localStorage.getItem(KEY)); } catch { return []; }
+  if (!Array.isArray(rows)) return [];
+  // Migrate stored picks once. The effect below writes back the checked rows.
+  return rows.map(row => {
+    if (!row) return null;
+    const { provider = row.kind, id, title, data = row.plan, from, image, last } = row;
+    return lineupItem(activities, { provider, id, title, data, from, image, last });
+  }).filter(Boolean).slice(-LONGEST);
 }
 /** What the instructor picked to use on a visit, in order, kept in this browser. */
 export function useLineup(activities) {
@@ -25,7 +42,7 @@ export function Lineup({ activities, lineup, openId = null, onOpen }) {
   const picked = useCallback(id => lineup.items.some(row => row.id === id), [lineup.items]);
   return <section className="visit-lineup">
     <h3>Lineup</h3>
-    {lineup.items.length > 0 && <ul>{lineup.items.map(item => { const { icon: Icon, words } = activities.get(item.kind); return <li key={item.id} className="instruct-line visit-item">
+    {lineup.items.length > 0 && <ul>{lineup.items.map(item => { const { icon: Icon, words } = activities.get(item.provider); return <li key={item.id} className="instruct-line visit-item">
       {item.image ? <img src={item.image} alt="" loading="lazy" /> : <Icon aria-hidden="true" />}
       <span><strong>{item.title}</strong>{item.from && <small>{item.from}</small>}{item.last && <small>Done: {item.last}</small>}</span>
       {onOpen && <Button density="compact" disabled={item.id === openId} onClick={() => onOpen(item)}>{item.id === openId ? 'On screen' : words.start}</Button>}
@@ -33,7 +50,10 @@ export function Lineup({ activities, lineup, openId = null, onOpen }) {
     </li>; })}</ul>}
     {chosen ? <div className="visit-picker" role="group" aria-label={chosen.label}>
       <Button density="compact" variant="secondary" onClick={() => setKind(null)}><IconArrowLeft aria-hidden="true" size={18} /> {chosen.label}</Button>
-      <Suspense fallback={<p role="status">Opening</p>}><chosen.Picker picked={picked} onPick={item => lineup.add({ ...item, kind })} /></Suspense>
+      <Suspense fallback={<p role="status">Opening</p>}><chosen.Picker picked={picked} onPick={item => {
+        const pick = lineupItem(activities, { ...item, provider: kind });
+        if (pick) lineup.add(pick);
+      }} /></Suspense>
     </div> : <ul className="visit-offers" aria-label="Things to do together">{[...activities].map(([key, { label, about, icon: Icon }]) =>
       <li key={key}><button type="button" onClick={() => setKind(key)}><Icon aria-hidden="true" size={28} /><span><strong>{label}</strong><small>{about}</small></span></button></li>)}</ul>}
   </section>;

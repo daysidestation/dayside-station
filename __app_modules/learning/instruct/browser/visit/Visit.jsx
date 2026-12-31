@@ -63,10 +63,10 @@ function VisitRoom({ place, activities, lineup, logger, count }) {
   const open = item => {
     if (!start(item)) return;
     count.current.opened += 1;
-    logger.info('visit.activity-opened', { callId: caller.callId, kind: item.kind, contentId: item.id });
+    logger.info('visit.activity-opened', { callId: caller.callId, kind: item.provider, contentId: item.id });
   };
   const go = next => { count.current.moves += 1; move(next); };
-  const offered = activity && activities.get(activity.kind), words = offered?.words;
+  const offered = activity && activities.get(activity.provider), words = offered?.words;
   // What was done stays with the item, also when the call ends by itself.
   const did = offered?.summary?.(at, activity) ?? '';
   const { note } = lineup, openId = activity?.id;
@@ -90,13 +90,13 @@ function VisitRoom({ place, activities, lineup, logger, count }) {
     {caller.problem && <p role="alert">{caller.problem}</p>}
     <div className="visit__room" data-open={activity ? '' : undefined}>
       {activity && <div className="visit__stage" ref={stage}>
-        <Material offered={offered} activity={activity} at={at} leading={lead === 'teacher'} onMove={go} />
+        <Material offered={offered} activity={activity} at={at} leading={lead === 'caller'} onMove={go} />
         <div className="visit__controls">
           <strong>{activity.title}</strong>
           <span role="group" aria-label="On their screen"><small>Their screen</small>{Object.entries(layoutNames(offered)).map(([key, label]) =>
             <Button key={key} density="compact" variant="secondary" aria-pressed={layout === key} onClick={() => show(key)}>{label}</Button>)}</span>
-          <Button density="compact" variant="secondary" aria-pressed={lead === 'learner'} onClick={handOver}>
-            <IconArrowsExchange aria-hidden="true" size={18} /> {lead === 'teacher' ? words.give : words.take}</Button>
+          <Button density="compact" variant="secondary" aria-pressed={lead === 'called'} onClick={handOver}>
+            <IconArrowsExchange aria-hidden="true" size={18} /> {lead === 'caller' ? words.give : words.take}</Button>
           <Button density="compact" variant="secondary" aria-label="Full screen" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : stage.current.requestFullscreen()).catch(() => {})}>
             <IconMaximize aria-hidden="true" size={18} /></Button>
           <Button density="compact" variant="secondary" onClick={close}><IconX aria-hidden="true" size={18} /> {words.close}</Button>

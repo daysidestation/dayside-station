@@ -7,7 +7,6 @@ import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { CallVideo, Level, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
 import { CallMediaElements, CallSession, useCall, useCallReport } from '../../../../../__capabilities/calling/browser/session.mjs';
 import { useEchoReference, useScreenMedia } from '../../../../../__capabilities/calling/browser/screen-media.mjs';
-import { LAYOUTS } from '../../portable/visit.mjs';
 import { useVisitStage } from './useVisitStage.js';
 import { layoutNames, Material } from './Material.jsx';
 import VisitShape from './VisitShape.jsx';
@@ -63,8 +62,8 @@ function VisitScreen({ activities, settingsOf, overPage, logger }) {
     });
   }, [answered, cameraFailed, sendReport, session, theirVoice, voice, withCamera, withMic]);
 
-  const leading = Boolean(activity) && lead === 'learner';
-  const offered = activity && activities.get(activity.kind);
+  const leading = Boolean(activity) && lead === 'called';
+  const offered = activity && activities.get(activity.provider);
   const turning = leading && Boolean(offered.turnsWithArrows);
   // With the material alone on the screen the buttons go away until someone presses something.
   const wake = useCallback(() => setAwake(value => (value ? value : true)), []);
@@ -122,7 +121,7 @@ function VisitScreen({ activities, settingsOf, overPage, logger }) {
       <span role="status">{line.reconnecting ? 'Reconnecting' : !live ? 'Connecting' : leading ? offered.words.leading : ''}</span>
       {media.problem && <span role="alert">{media.problem}</span>}
       <Level label={`${name}’s voice`} value={voice} onChange={setVoice} />
-      {activity && LAYOUTS.map(key => <button key={key} type="button" aria-pressed={layout === key} onClick={() => show(key)}>{layoutNames(offered)[key]}</button>)}
+      {activity && Object.entries(layoutNames(offered)).map(([key, label]) => <button key={key} type="button" aria-pressed={layout === key} onClick={() => show(key)}>{label}</button>)}
       {overPage && <button type="button" onClick={() => setSmall(now => !now)}>{small ? <IconArrowsMaximize aria-hidden="true" /> : <IconArrowsMinimize aria-hidden="true" />}{small ? 'Larger' : 'Smaller'}</button>}
       <button type="button" className="visit-screen__mute" aria-pressed={!micOn} onClick={() => setMicOn(now => !now)}>{withMic ? <IconMicrophone aria-hidden="true" /> : <IconMicrophoneOff aria-hidden="true" />}{micOn ? 'Mute' : 'Unmute'}</button>
       <button type="button" className="visit-screen__leave" onClick={() => leave()}><IconPhoneOff aria-hidden="true" />Leave</button>

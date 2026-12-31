@@ -661,6 +661,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/household/screens/server/windows.mjs': 'domain',
   '__capabilities/calling/server/composition.mjs': 'composition',
   '__capabilities/calling/server/public.mjs': 'application',
+  '__capabilities/calling/portable/providers.mjs': null,
   '__capabilities/calling/browser/public.mjs': null,
   '__capabilities/calling/browser/session.mjs': null,
   '__capabilities/calling/browser/screen-media.mjs': null,

@@ -51,7 +51,7 @@ so a ride or a video stays in view. An emergency lockdown covers the visit.
 
 Instruct and the visit pages know no activity by name. Each one is an object written in the app that owns its material:
 how it is offered, how an item is picked, how each end draws it and what a valid place in it is.
-[`visit.mjs`](../../../__app_modules/learning/instruct/portable/visit.mjs) describes the shape. Add it to the list in
+[`providers.mjs`](../../../__capabilities/calling/portable/providers.mjs) describes the shape. Add it to the list in
 [`visitActivities.js`](../../../frontend/src/composition/visitActivities.js); both ends load that list, and a test checks
 every entry in it.
 
