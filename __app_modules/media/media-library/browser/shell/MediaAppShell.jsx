@@ -26,6 +26,7 @@ import { TitleMenuProvider } from '../household/TitleMenu.jsx';
 import { SearchLauncherContext } from "./SearchLauncherContext.js";
 import { PickForContext, makePick } from "../search/pickFor.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
+import { useOpenRemoteOnSend } from '../cast/pagesSent.js';
 import { SearchContext } from "../search/SearchProvider.jsx";
 import { PlaybackQualityHost } from "../quality/PlaybackQualityProvider.jsx";
 import mediaLog from "../logging/mediaLog.js";
@@ -42,7 +43,7 @@ function ShellInner({ baseDismissRef }) {
     const target = searchInputRef.current?.getClientRects().length ? searchInputRef.current : searchButtonRef.current;
     target?.focus({ preventScroll: true });
   }, []);
-  const { pop, depth, view, params } = useNav();
+  const { push, pop, depth, view, params } = useNav();
   const search = useContext(SearchContext);
   const setScopeKey = search?.setScopeKey ?? null;
   const [searchOpen, setSearchOpen] = useState(false);
@@ -116,6 +117,11 @@ function ShellInner({ baseDismissRef }) {
     const backToSearch = last.view === 'item' && last.params?.from === 'search' && depth < last.depth;
     if (!opened && !backToSearch) setPickFor(null);
   }, [view, params, depth]);
+  // Something to read was sent to a screen: this page is its remote now. An open search sheet is left, not returned to.
+  useOpenRemoteOnSend((deviceId) => {
+    if (view === 'device' && params?.deviceId === deviceId) return;
+    if (searchOpen) { push('device', { deviceId }, { replaceEntry: true }); setSearchOpen(false); } else push('device', { deviceId });
+  });
   const queueKeptCount = useLocalStopFeedbackCount();
   useLayoutEffect(() => {
     baseDismissRef.current = () => { if (depth > 1) pop(); };

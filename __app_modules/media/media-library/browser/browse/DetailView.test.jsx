@@ -27,7 +27,7 @@ vi.mock("../controller/useSessionController.js", () => ({
   useSessionController: () => ({ queue: { playNow: queuePlayNow, playNext: vi.fn(), addUpNext: vi.fn(), add: vi.fn() } }),
 }));
 let readOn;
-vi.mock("../habits/useReadDestination.js", () => ({ useReadDestination: ({ verb = 'Read' } = {}) => ({ ...readOn, label: readOn.label.replace(/^Read/, verb) }) }));
+vi.mock("../habits/useReadDestination.js", () => ({ useReadDestination: ({ verb = 'Read' } = {}) => ({ screens: [], ...readOn, label: readOn.label.replace(/^Read/, verb) }) }));
 vi.mock("../cast/CastButton.jsx", () => ({ CastButton: () => null }));
 vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ view: 'item', params: { contentId: 'plex:404' }, pop, push: navPush, backDestination, nameEntry }) }));
 vi.mock("../logging/mediaLog.js", () => {
@@ -948,6 +948,15 @@ describe('DetailView of something to read', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Read here' }));
     expect(readOn.choseHere).toHaveBeenCalled();
     expect(navPush).toHaveBeenCalledWith('read', expect.objectContaining({ contentId: 'komga:b' }));
+  });
+  it('names each other screen under its arrow, and sends it there in one press', () => {
+    readOn = { elsewhere: false, label: 'Read', send: vi.fn(), choseHere: vi.fn(), screens: [{ id: 'den-tv', name: 'Den TV', note: 'Playing · will be replaced' }] };
+    contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged' };
+    show('komga:b');
+    fireEvent.click(screen.getByRole('button', { name: 'Other ways to read' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Read on Den TV/ }));
+    expect(readOn.send).toHaveBeenCalledWith({ contentId: 'komga:b' }, 'December 1985', ['den-tv']);
+    expect(navPush).not.toHaveBeenCalled();
   });
   it('Read asks where while the chosen device is not known, and Read here is under its arrow', () => {
     readOn = { elsewhere: false, asks: true, label: 'Read on…', send: vi.fn(), choseHere: vi.fn() };

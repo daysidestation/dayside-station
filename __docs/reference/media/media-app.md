@@ -2334,7 +2334,7 @@ Paths are under `B/` unless they start elsewhere.
 - Length: a list's line ends in an ellipsis; a name under a cover has two lines at most.
 - Count: empty; more rows load as the end nears; over 150 rows, those far from view are drawn as a name only (`LongRows`); a letter index for long lists; a handful that is no grid is laid out as few rows.
 - Outcome: its own shape while loading and after a failure with Retry (`ListingShape`), empty, and "More titles couldn't be loaded" with Retry (`:753-760,882-888`).
-- Kind: something to read has no ▶ and offers "Read on…" (`:268-270`).
+- Kind: something to read has no ▶; its menu names up to three screens ("Read on Den TV"), then "Another screen…".
 - Input: ▶ and ⋮ appear under a pointer or focus; on touch a cover keeps its ⋮, a list row shows them only with focus, and a long press opens the menu.
 - Target ability: as the header. Viewer, E4: as the Catalog.
 
@@ -3618,6 +3618,13 @@ devices stay visible with their last-known snapshot.
 ### J5. Peek and control a remote session
 Open a device's remote-control panel and drive its transport and queue
 without altering the local session in any way.
+
+Something to read, sent to one screen from anywhere in the Library, opens that
+screen's remote at once (`cast/pagesSent.js`). The page says "Opening <title>
+on <screen>…" until the screen shows it, then has its pages: next, previous,
+zoom, drag, close. A send that failed says so there, with Retry. A book alone
+on a screen has no queue beside it. On the Devices page a card of something to
+read has **Zoom and pages**, which opens the same controls inside the card.
 
 ### J6. Take over a remote session
 Pull a device's session to this browser: the device stops, the local session

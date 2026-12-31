@@ -44,7 +44,8 @@ import { ActivityControls } from "../fleet/ActivityControls.jsx";
 import { isGame } from "../cast/gameTargets.js";
 import { endsItself } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
 import { ReadingControls } from "./ReadingControls.jsx";
-import PageRemote from "./PageRemote.jsx";
+import PageRemote, { PagesShape } from "./PageRemote.jsx";
+import { usePagesOnTheWay } from '../cast/pagesSent.js';
 import { hasPages } from "./useScreenPages.js";
 import { remoteStatusLine, playbackStateLabel } from "./stateCopy.js";
 import { heroSubtitle } from "./nowPlayingModel.js";
@@ -315,6 +316,9 @@ function DevicePage({ deviceId }) {
   );
 
   const pages = hasPages(snap?.currentItem);
+  const coming = usePagesOnTheWay(deviceId, realSnap?.currentItem?.contentId ?? null);
+  // One thing to read has no queue: nothing to repeat, and nothing comes at its end.
+  const alone = !!coming || (pages && reading && (snap.queue?.items?.length ?? 0) < 2);
   const startedByLine = snap?.currentItem ? <StartedByLine deviceId={deviceId} contentId={snap.currentItem.contentId ?? null} /> : null;
   const moveTo = snap?.currentItem ? (
     <MoveToMenu key={deviceId} sourceId={deviceId} available={availability.available !== false} title={itemTitle}
@@ -374,7 +378,7 @@ function DevicePage({ deviceId }) {
   </>;
 
   return (
-    <div data-testid="peek-panel" className={`peek-panel${(waiting ? !wasIdle : hasLayout) ? '' : ' peek-panel--noqueue'}`}>
+    <div data-testid="peek-panel" className={`peek-panel${(waiting ? !wasIdle : hasLayout) && !alone ? '' : ' peek-panel--noqueue'}`}>
       <div className="peek-top">
         <PlainButton data-testid="peek-back" className="np-back-btn" onClick={() => pop()}>
           <UiIcon name="back" /> {backDestination}
@@ -422,7 +426,10 @@ function DevicePage({ deviceId }) {
       <div className="peek-layout">
       <SessionControlFrame targetKind="remote">
       <section className="peek-main" aria-label="Playback">
-        {waiting ? <ReadSlot name={`what is on ${name}`} refusal={refusal} outcome={answer.outcome} onRetry={answer.retry} placeholder={wasIdle ? PeekIdleShape : PeekPlayerShape} data-testid="peek-loading" /> : pages ? (
+        {coming ? <div data-testid="peek-coming">
+          <Text size="sm" role="status">{`Opening ${coming.title ?? 'it'} on ${name}…`}</Text>
+          <PagesShape />
+        </div> : waiting ? <ReadSlot name={`what is on ${name}`} refusal={refusal} outcome={answer.outcome} onRetry={answer.retry} placeholder={wasIdle ? PeekIdleShape : PeekPlayerShape} data-testid="peek-loading" /> : pages ? (
           <PageRemote deviceId={deviceId} name={name} title={itemTitle} stale={availability.available === false} hotkeys
             otherwise={player}>{reading ? null : moveTo}</PageRemote>
         ) : player}
@@ -455,7 +462,7 @@ function DevicePage({ deviceId }) {
         )}
       </section>
 
-      <section key={waiting ? 'shape' : 'queue'} className="peek-queue" aria-label="Queue" ref={queueRef} tabIndex={-1}>
+      {!alone && <section key={waiting ? 'shape' : 'queue'} className="peek-queue" aria-label="Queue" ref={queueRef} tabIndex={-1}>
         {waiting ? !wasIdle && (answer.outcome === 'failed' ? <div className="ds-slot__held" aria-hidden="true"><QueueShape /></div>
           : <DataSlot name="the queue" outcome="loading" placeholder={QueueShape} />)
           : <QueuePanel target={{ deviceId }} availability={availability} showPlayedEarlier={false} emptySaid={addInBar && !reading} />}
@@ -466,7 +473,7 @@ function DevicePage({ deviceId }) {
             {addToQueue}
           </div>
         )}
-      </section>
+      </section>}
       </SessionControlFrame>
 
       {historyPlaced.current === deviceId && <div className={`peek-history${foldHistory ? ' peek-history--folded' : ''}`}>

@@ -23,7 +23,7 @@ export function ReadActionRow({ item, contentId, entry = null, pendingResume = f
   const favourite = useFavourites().has(contentId);
   const reading = readingOf(item);
   const { verb, resumeVerb } = verbsOf(item);
-  const { elsewhere, asks, label, read } = useReading({ verb: progressLine(item, entry) ? resumeVerb : verb });
+  const { elsewhere, asks, label, screens, read } = useReading({ verb: progressLine(item, entry) ? resumeVerb : verb });
   // The place is read after the button is drawn: it has the wider words' room from the start.
   const [waitedFor, setWaitedFor] = useState(null);
   if (pendingResume && waitedFor !== contentId) setWaitedFor(contentId);
@@ -38,8 +38,9 @@ export function ReadActionRow({ item, contentId, entry = null, pendingResume = f
             onKeyDown={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }}
             onClick={() => { if (read('read', own) === 'ask') choose(); }}
             othersLabel="Other ways to read" others={[
+              ...screens.map(({ id, name, note }) => ({ label: MENU_LABELS.readOn(name), note, icon: 'cast', onSelect: () => read(`readOn:${id}`, own) })),
               (elsewhere || asks) && { label: `${verb} here`, icon: 'notebook', onSelect: () => read('readHere', own) },
-              { label: 'Another screen…', icon: 'cast', onSelect: choose },
+              { label: MENU_LABELS.anotherScreen, icon: 'cast', onSelect: choose },
             ]} />
         )}>
         <Button variant="plain" density="compact" tone="muted" wrapLabel={false} data-testid="detail-favourite" aria-pressed={favourite}

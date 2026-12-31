@@ -1,3 +1,4 @@
+import { observeOutcome } from '../../../tests/_lib/api-contract/observeOutcome.mjs';
 import express from 'express';
 import request from 'supertest';
 import { expect, it, onTestFinished } from 'vitest';
@@ -113,7 +114,8 @@ it('reconciles Health mounts and enforces personal and administrator access befo
       markDayStatus: (user, date, status) => { closures[user][date] = status; },
       clearDayStatus: (user, date) => { delete closures[user][date]; },
     },
-    nutritionItems, nutritionInput: { reviewPending: input => reviewService.execute(input) },
+    nutritionItems, nutritionInput: { reviewPending: input => reviewService.execute(input),
+      suggestMealGroups: async () => { throw Object.assign(new Error('Unavailable'), { status: 503 }); } },
     today: () => '2026-01-02', newId: () => 'food-1',
   });
   const observationPairing = createObservationPairingService({
@@ -362,4 +364,8 @@ it('reconciles Health mounts and enforces personal and administrator access befo
   member.roles = ['member'];
   await auth(app.put(coach)).send({ parsed: {} }).expect(403);
   expect(coachDocs).toEqual(beforeCoach);
+  // The suggestions are out: the reason reaches the caller as it is.
+  const meal = { date: '2026-01-02', bucket: 'evening', selectedIds: [] };
+  observeOutcome('health.nutrition.meal-suggestions.post', 'unavailable',
+    await auth(app.post(prefix + '/nutrition/meal-suggestions')).send(meal).expect(503));
 }, 60_000);

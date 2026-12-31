@@ -25,6 +25,8 @@ export const MENU_LABELS = Object.freeze({
   add: (on = '') => `Add to Queue${on}`,
   playOn: (verb = PLAY) => `${verb} on…`,
   readHere: `${ITEM_VERBS.reading.verb} here`,
+  readOn: (name) => `${ITEM_VERBS.reading.verb} on ${name}`,
+  anotherScreen: 'Another screen…',
   showBrieflyOn: 'Show briefly on…',
   more: 'More',
   addOn: 'Add on…',
@@ -97,7 +99,7 @@ const SURFACES = Object.freeze({
 });
 
 // Something to read, and a game, is never played here or queued, on any surface. A game has the one way its page has.
-const ONLY_OPENED = Object.freeze(['read', 'readHere', 'game', 'openScreen', 'playOn', 'openWindow', 'details', '|', 'favourite', 'putOnDisplay', 'hide']);
+const ONLY_OPENED = Object.freeze(['read', 'readOn', 'readHere', 'game', 'openScreen', 'playOn', 'openWindow', 'details', '|', 'favourite', 'putOnDisplay', 'hide']);
 
 /**
  * The entries of one item menu.
@@ -150,6 +152,8 @@ export function itemMenuEntries({
     playNow: atTitle && where.ask ? null : { kind: 'playNow', label: elsewhere && where.sentence ? where.sentence : MENU_LABELS.playNow(verbs.verb), ...note },
     game: kind === 'game' ? { kind: 'playNow', label: elsewhere && where.sentence ? where.sentence : MENU_LABELS.playOn(verbs.onScreen), ...note } : null,
     read: kind === 'pages' && where.read && !where.read.asks ? { kind: 'read', label: where.read.label, ...note } : null,
+    // Each screen by its name: sending it there is one press.
+    readOn: kind === 'pages' ? (where.read?.screens ?? []).map(({ id, name, note: now }) => ({ kind: `readOn:${id}`, label: MENU_LABELS.readOn(name), ...(now ? { note: now } : {}) })) : null,
     readHere: kind === 'pages' && (where.read?.elsewhere || where.read?.asks) ? { kind: 'readHere', label: MENU_LABELS.readHere } : null,
     playHere: elsewhere || (atTitle && where.ask) ? { kind: 'playHere', label: MENU_LABELS.playHere(verbs.verb) } : null,
     shuffle: collection && shuffle ? { kind: 'shuffle', label: MENU_LABELS.shuffle } : null,
@@ -158,7 +162,7 @@ export function itemMenuEntries({
     playNext: { kind: 'playNext', label: MENU_LABELS.playNext(on, queueVerb), hold: 'playFirst' },
     playFirst: { kind: 'playFirst', label: MENU_LABELS.playFirst(on, queueVerb) },
     add: { kind: 'add', label: MENU_LABELS.add(on) },
-    playOn: { kind: 'playOn', label: MENU_LABELS.playOn((kind === 'show' ? ITEM_VERBS.photos : kind === 'pages' ? ITEM_VERBS.reading : verbs).onScreen) },
+    playOn: { kind: 'playOn', label: kind === 'pages' && where.read?.screens?.length ? MENU_LABELS.anotherScreen : MENU_LABELS.playOn((kind === 'show' ? ITEM_VERBS.photos : kind === 'pages' ? ITEM_VERBS.reading : verbs).onScreen) },
     addOn: { kind: 'addOn', label: MENU_LABELS.addOn },
     openWindow: windows ? { kind: 'openWindow', label: MENU_LABELS.openWindow } : null,
     showBriefly: { kind: 'showBrieflyOn', label: MENU_LABELS.showBrieflyOn },
@@ -182,7 +186,7 @@ export function itemMenuEntries({
       continue;
     }
     if (key === 'keep') { for (const k of Array.isArray(keep) ? keep : []) if (k?.kind && k?.label) out.push(k); continue; }
-    if (entry[key]) out.push(entry[key]);
+    if (entry[key]) out.push(...[entry[key]].flat());
   }
   while (out.length && out[out.length - 1].divider) out.pop();
   return out;
