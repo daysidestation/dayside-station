@@ -2566,6 +2566,10 @@ operations:
   action: "activity.record"
   access: "protected"
   registeredDispatch: {"owner": "household-identity", "kind": "command", "effectTarget": "activity.seat"}
+  documentation: {"resource":"activity-seats","group":"Shared screens","title":"Take a seat for a school activity","summary":"A paired screen gets a seat ID: send an empty body for a guest seat of one minute, or a reader-signed claim naming a person. Needs an HTTPS station cookie, matching Origin, no personal sign-in, and the screen’s activity.record and room.view grants for School. Refused claims get 403."}
+  publication: {"visibility":"withheld","reason":"Verify signed and expired claims with a disposable reader key and paired screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a real seat needs a paired screen and reader key."}
   http:
     description: "Issue a short-lived guest or reader-signed activity seat. Requires a current device station cookie on the dedicated HTTPS origin, matching Origin, no account identity, and exact app grants for both activity.record and room.view."
     security: [{"stationCookie": []}]
@@ -5007,6 +5011,10 @@ operations:
   action: installation.scheduler.read
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "data", "projectionId": "installation.scheduler.read.response"}
+  documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Check scheduler status","summary":"See each job's last and next run, last result, whether it is due or running, and whether the scheduler is enabled. Requires the installation.scheduler.read grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Verify against a disposable job store, including refusal for a non-owner, before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a disposable job store is needed to run it."}
   http:
     description: "Show every scheduled job with its last run, next run and current state."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5019,6 +5027,10 @@ operations:
   action: installation.scheduler.read
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "data", "projectionId": "installation.scheduler.read.response"}
+  documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Check that scheduler status responds","summary":"Get the status code of the scheduler status read without the job states. Requires the installation.scheduler.read grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Verify against a disposable job store, including refusal for a non-owner, before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
   http:
     description: "Show every scheduled job with its last run, next run and current state."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5031,6 +5043,10 @@ operations:
   action: installation.scheduler.read
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "data", "projectionId": "installation.scheduler.read.response"}
+  documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"List loaded jobs","summary":"See the jobs the scheduler loads, with schedule, timeout, dependencies, bucket and whether each is enabled. Requires the installation.scheduler.read grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Verify against a disposable job store, including refusal for a non-owner, before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a disposable job store is needed to run it."}
   http:
     description: "List the jobs the scheduler has loaded."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5043,6 +5059,10 @@ operations:
   action: installation.scheduler.read
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "data", "projectionId": "installation.scheduler.read.response"}
+  documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Check the loaded job list","summary":"Get the status of the loaded job list without its contents. Requires the installation.scheduler.read grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Verify against a disposable job store, including refusal for a non-owner, before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
   http:
     description: "List the jobs the scheduler has loaded."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5055,6 +5075,10 @@ operations:
   action: installation.scheduler.read
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "data", "projectionId": "installation.scheduler.read.response"}
+  documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"See jobs running now","summary":"List running jobs by job and execution ID. The startedAt value is the time of your request, not when the job began. Requires the installation.scheduler.read grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"The misleading startedAt value needs a decision before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a disposable job store is needed to run it."}
   http:
     description: "List the jobs that are running now."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5067,6 +5091,10 @@ operations:
   action: installation.scheduler.read
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "data", "projectionId": "installation.scheduler.read.response"}
+  documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Check the running job list","summary":"Get the status of the running job list without its contents. Requires the installation.scheduler.read grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Verify against a disposable job store, including refusal for a non-owner, before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
   http:
     description: "List the jobs that are running now."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5079,6 +5107,10 @@ operations:
   action: installation.scheduler.write
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
+  documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Run a scheduled job now","summary":"Run one loaded job and wait for it. A 200 answer can still report a failed run in status and error. An unknown job gets 404. Requires the installation.scheduler.write grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Verify failed and already-running results with a disposable job before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a disposable job store is needed to run it."}
   http:
     description: "Run one scheduled job now and wait for its result."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5092,6 +5124,10 @@ operations:
   action: installation.scheduler.write
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
+  documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Run the ten-minute jobs","summary":"Start the jobs grouped to run every ten minutes, one after another, including disabled ones. The answer is sent first, so job results are only logged. A job with no saved run state can stop the jobs after it. Requires the installation.scheduler.write grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"A GET that runs jobs, and the job with no saved state stopping later ones, need review before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The answer and 403 examples are synthetic; running jobs has real effects."}
   http:
     description: "Run every job grouped to run every ten minutes. The answer is sent before the jobs start. GET and HEAD both run them."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5104,6 +5140,10 @@ operations:
   action: installation.scheduler.write
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
+  documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Run the ten-minute jobs without a response body","summary":"HEAD starts the same jobs as GET, those grouped to run every ten minutes, and returns no body. It is not a safe status check. Requires the installation.scheduler.write grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"A HEAD that runs jobs needs review before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
   http:
     description: "Run every job grouped to run every ten minutes. The answer is sent before the jobs start. GET and HEAD both run them."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5116,6 +5156,10 @@ operations:
   action: installation.scheduler.write
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
+  documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Run the hourly jobs","summary":"Start the jobs grouped to run every hour, one after another, including disabled ones. The answer is sent first, so job results are only logged. A job with no saved run state can stop the jobs after it. Requires the installation.scheduler.write grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"A GET that runs jobs, and the job with no saved state stopping later ones, need review before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The answer and 403 examples are synthetic; running jobs has real effects."}
   http:
     description: "Run every job grouped to run every hour. The answer is sent before the jobs start. GET and HEAD both run them."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5128,6 +5172,10 @@ operations:
   action: installation.scheduler.write
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
+  documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Run the hourly jobs without a response body","summary":"HEAD starts the same jobs as GET, those grouped to run every hour, and returns no body. It is not a safe status check. Requires the installation.scheduler.write grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"A HEAD that runs jobs needs review before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
   http:
     description: "Run every job grouped to run every hour. The answer is sent before the jobs start. GET and HEAD both run them."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5140,6 +5188,10 @@ operations:
   action: installation.scheduler.write
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
+  documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Run the daily jobs","summary":"Start the jobs grouped to run every day, one after another, including disabled ones. The answer is sent first, so job results are only logged. A job with no saved run state can stop the jobs after it. Requires the installation.scheduler.write grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"A GET that runs jobs, and the job with no saved state stopping later ones, need review before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The answer and 403 examples are synthetic; running jobs has real effects."}
   http:
     description: "Run every job grouped to run every day. The answer is sent before the jobs start. GET and HEAD both run them."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5152,6 +5204,10 @@ operations:
   action: installation.scheduler.write
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
+  documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Run the daily jobs without a response body","summary":"HEAD starts the same jobs as GET, those grouped to run every day, and returns no body. It is not a safe status check. Requires the installation.scheduler.write grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"A HEAD that runs jobs needs review before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
   http:
     description: "Run every job grouped to run every day. The answer is sent before the jobs start. GET and HEAD both run them."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5164,6 +5220,10 @@ operations:
   action: installation.scheduler.write
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
+  documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Run the weekly jobs","summary":"Start the jobs grouped to run every week, one after another, including disabled ones. The answer is sent first, so job results are only logged. A job with no saved run state can stop the jobs after it. Requires the installation.scheduler.write grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"A GET that runs jobs, and the job with no saved state stopping later ones, need review before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The answer and 403 examples are synthetic; running jobs has real effects."}
   http:
     description: "Run every job grouped to run every week. The answer is sent before the jobs start. GET and HEAD both run them."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5176,6 +5236,10 @@ operations:
   action: installation.scheduler.write
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
+  documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Run the weekly jobs without a response body","summary":"HEAD starts the same jobs as GET, those grouped to run every week, and returns no body. It is not a safe status check. Requires the installation.scheduler.write grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"A HEAD that runs jobs needs review before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
   http:
     description: "Run every job grouped to run every week. The answer is sent before the jobs start. GET and HEAD both run them."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5188,6 +5252,10 @@ operations:
   action: installation.scheduler.read
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "data", "projectionId": "installation.scheduler.read.response"}
+  documentation: {"resource":"job-definitions","group":"Scheduler","title":"List job definitions","summary":"See every stored job with its last recorded run, if any. Requires the installation.scheduler.read grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Verify against a disposable job store, including refusal for a non-owner, before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a disposable job store is needed to run it."}
   http:
     description: "List the stored job definitions with their last recorded run."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5200,6 +5268,10 @@ operations:
   action: installation.scheduler.read
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "data", "projectionId": "installation.scheduler.read.response"}
+  documentation: {"resource":"job-definitions","group":"Scheduler","title":"Check the job definition list","summary":"Get the status of the job list without the definitions. Requires the installation.scheduler.read grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Verify against a disposable job store, including refusal for a non-owner, before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
   http:
     description: "List the stored job definitions with their last recorded run."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5212,6 +5284,10 @@ operations:
   action: installation.scheduler.write
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
+  documentation: {"resource":"job-definitions","group":"Scheduler","title":"Add a scheduled job","summary":"Save a new job with an ID, name and cron schedule. An ID with spaces or a missing field gets 400 and a used ID 409. Requires the installation.scheduler.write grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Verify against a disposable job store, including refusal for a non-owner, before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a disposable job store is needed to run it."}
   http:
     description: "Add a scheduled job definition."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5225,6 +5301,10 @@ operations:
   action: installation.scheduler.read
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "data", "projectionId": "installation.scheduler.read.response"}
+  documentation: {"resource":"job-definitions","group":"Scheduler","title":"See one job definition","summary":"See a stored job and its last recorded run. An unknown ID gets 404. Requires the installation.scheduler.read grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Verify against a disposable job store, including refusal for a non-owner, before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a disposable job store is needed to run it."}
   http:
     description: "Show one stored job definition with its last recorded run."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5238,6 +5318,10 @@ operations:
   action: installation.scheduler.read
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "data", "projectionId": "installation.scheduler.read.response"}
+  documentation: {"resource":"job-definitions","group":"Scheduler","title":"Check one job definition","summary":"Check whether a job ID exists without receiving the definition. Requires the installation.scheduler.read grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Verify against a disposable job store, including refusal for a non-owner, before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
   http:
     description: "Show one stored job definition with its last recorded run."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5251,6 +5335,10 @@ operations:
   action: installation.scheduler.write
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
+  documentation: {"resource":"job-definitions","group":"Scheduler","title":"Change a scheduled job","summary":"Change the name, schedule, dependencies or window of a job; other fields stay as they are and the ID cannot change. The new values are not validated here. Requires the installation.scheduler.write grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Decide how a malformed schedule should be handled, and verify with a disposable job store, before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a disposable job store is needed to run it."}
   http:
     description: "Change the name, schedule, dependencies or window of a stored job."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5265,6 +5353,10 @@ operations:
   action: installation.scheduler.write
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
+  documentation: {"resource":"job-definitions","group":"Scheduler","title":"Delete a scheduled job","summary":"Remove a job definition by ID. An unknown ID gets 404. Requires the installation.scheduler.write grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Verify against a disposable job store, including refusal for a non-owner, before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a disposable job store is needed to run it."}
   http:
     description: "Delete a stored job definition."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5278,6 +5370,10 @@ operations:
   action: installation.scheduler.write
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
+  documentation: {"resource":"job-definitions","group":"Scheduler","title":"Run a stored job now","summary":"Run one job and wait. A 202 answer carries the finished result, so read its status and error to see whether it worked. An installation that cannot run jobs by hand answers 501. Requires the installation.scheduler.write grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Verify failed, timed-out and already-running results with a disposable job before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a disposable job store is needed to run it."}
   http:
     description: "Run a stored job now and wait for its result."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6471,6 +6567,10 @@ operations:
   action: qrcode.read
   access: protected
   registeredDispatch: {"owner": "qrcode", "kind": "data", "projectionId": "qrcode.read.response"}
+  documentation: {"resource":"qr-codes","group":"QR codes","title":"Draw a QR code","summary":"Get an SVG code for text, a content ID, or a play, queue or open action, with optional labels, size and colours. Size, colour and label settings change only the picture. Requires the household qrcode.read grant."}
+  publication: {"visibility":"withheld","reason":"Check the generated codes for each action against a disposable household before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The SVG and error examples are synthetic."}
   http:
     description: "Draw a QR code for a link, a content item or a play, queue or open action."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6484,6 +6584,10 @@ operations:
   action: qrcode.read
   access: protected
   registeredDispatch: {"owner": "qrcode", "kind": "data", "projectionId": "qrcode.read.response"}
+  documentation: {"resource":"qr-codes","group":"QR codes","title":"Check a QR code request","summary":"Get the status and headers for a QR code request without the picture. The server still draws the code. Requires the household qrcode.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
   http:
     description: "Draw a QR code for a link, a content item or a play, queue or open action."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7127,6 +7231,10 @@ operations:
   action: screens.read
   access: protected
   registeredDispatch: {"owner": "screens", "kind": "data", "projectionId": "screens.read.response"}
+  documentation: {"resource":"screens","group":"Screens","title":"List household screens","summary":"Find each screen’s ID, name and pixel size, when the size is set. An empty list means no screen folder was found. Requires the household screens.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the list with a disposable screen folder, including unreadable files, before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic."}
   http:
     description: "List the household screens."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7177,6 +7285,10 @@ operations:
   action: screens.read
   access: protected
   registeredDispatch: {"owner": "screens", "kind": "data", "projectionId": "screens.read.response"}
+  documentation: {"resource":"screens","group":"Screens","title":"Confirm a screen may show an app","summary":"A screen asks whether it may show one app. The answer repeats the screen, household and app; any other screen or app gets 403. The declared permission is screens.read; a request without that screen’s identity for that app is refused."}
+  publication: {"visibility":"withheld","reason":"Verify station admission for each app on a paired screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The example is synthetic; a paired screen is needed."}
   http:
     description: "Confirm that the requesting screen may show one app. Only the screen itself is confirmed."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7190,6 +7302,10 @@ operations:
   action: screens.read
   access: protected
   registeredDispatch: {"owner": "screens", "kind": "data", "projectionId": "screens.read.response"}
+  documentation: {"resource":"screens","group":"Screens","title":"Check a screen app admission","summary":"Check by status alone whether the requesting screen may show an app. Only that screen itself is confirmed; others get 403."}
+  publication: {"visibility":"withheld","reason":"Verify station admission on a paired screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
   http:
     description: "Confirm that the requesting screen may show one app. Only the screen itself is confirmed."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7203,6 +7319,10 @@ operations:
   action: scan.history
   access: protected
   registeredDispatch: {"owner": "scan", "kind": "data", "projectionId": "scan.history.response"}
+  documentation: {"resource":"phone-scanner","group":"Scanning","title":"See your phone scanner","summary":"Find the phone scanner set up for you and the destinations its scans may go to. A person without a phone scanner gets 403. Requires the scan.history grant for your own record."}
+  publication: {"visibility":"withheld","reason":"Verify the scanner setup and refusal cases with disposable accounts before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a signed-in account is needed."}
   http:
     description: "Show the caller's own phone scanner and where its scans can go."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7215,6 +7335,10 @@ operations:
   action: scan.history
   access: protected
   registeredDispatch: {"owner": "scan", "kind": "data", "projectionId": "scan.history.response"}
+  documentation: {"resource":"phone-scanner","group":"Scanning","title":"Check your phone scanner","summary":"Check whether your phone scanner can be read, without receiving its details. Requires the scan.history grant for your own record."}
+  publication: {"visibility":"withheld","reason":"Verify the status cases with disposable accounts before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
   http:
     description: "Show the caller's own phone scanner and where its scans can go."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7227,6 +7351,10 @@ operations:
   action: scan.write
   access: protected
   registeredDispatch: {"owner": "scan", "kind": "command", "effectTarget": "scan.write"}
+  documentation: {"resource":"phone-scanner","group":"Scanning","title":"Send a scanned code","summary":"Send a code read by your phone camera. It can start content or log food. A 202 answer means the scan was accepted; its outcome is announced separately on the barcode-relay topic. Requires the scan.write grant for your own record."}
+  publication: {"visibility":"withheld","reason":"Verify each destination and a repeated scan in a disposable household before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; sending a scan has effects in a household."}
   http:
     description: "Send a code scanned with the caller's own phone. It can start content or log food."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -8231,6 +8359,10 @@ operationGroups:
     action: null
     access: refused
     reason: Scoped playback delivery accepts only GET and HEAD.
+    documentation: {"resource":"media-proxy","group":"Media proxy","title":"Refuse other methods on the Reddit image proxy paths","summary":"Only GET and HEAD deliver media here. Where playback access rules apply to the household, this method receives 403 before the provider is contacted, and no grant allows it. Where they do not apply, the mount passes it on to the image host."}
+    publication: {"visibility":"internal","reason":"This row records a method the playback mount refuses under access rules; it offers a reader no operation to call."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The 403 example is synthetic and applies only where playback access rules are in force."}
     http:
       description: Scoped playback refuses this method before reaching a provider.
       parameters:
@@ -8794,6 +8926,10 @@ operationGroups:
       owner: proxy
       kind: data
       projectionId: proxy.read.response
+    documentation: {"resource":"media-proxy","group":"Media proxy","title":"Get a game cover thumbnail","summary":"Get a RetroArch thumbnail by its path under the thumbnail folder. A cached copy is used first; otherwise it is read from the device that holds it, with one retry, and cached. A path containing two dots gets 403 and an unreachable source 503. Requires the proxy.read grant and permission for that exact request."}
+    publication: {"visibility":"withheld","reason":"Verify cache misses, a disconnected device and audience refusal against a disposable setup before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The image and error examples are synthetic; a real thumbnail needs a configured device."}
     http:
       description: Fetch or cache a remote thumbnail. The optional empty path matches the handler and is rejected as
         missing thumbnail path. Uses the existing proxy.read response projection and the independent exact playback target
@@ -8828,6 +8964,10 @@ operationGroups:
       owner: proxy
       kind: data
       projectionId: proxy.read.response
+    documentation: {"resource":"media-proxy","group":"Media proxy","title":"Check a game cover thumbnail","summary":"Get the status and headers for a thumbnail without the image. An uncached thumbnail is still read from the device and cached. Requires the proxy.read grant and permission for that exact request."}
+    publication: {"visibility":"withheld","reason":"Verify cache behaviour and headers for this request before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
     http:
       description: Fetch or cache a remote thumbnail. The optional empty path matches the handler and is rejected as
         missing thumbnail path. Uses the existing proxy.read response projection and the independent exact playback target
@@ -8862,6 +9002,10 @@ operationGroups:
       owner: proxy
       kind: data
       projectionId: proxy.read.response
+    documentation: {"resource":"media-proxy","group":"Media proxy","title":"Play a web stream through the server","summary":"Fetch a web address given as src. HLS playlists are rewritten so their parts also come through here. A profile adds its configured request headers. Blocked or invalid addresses get 400, upstream errors keep their status and fetch failures get 502. Requires the proxy.read grant and permission for that exact request."}
+    publication: {"visibility":"withheld","reason":"Verify address blocking, redirects, range requests and audience refusal against a disposable origin before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The playlist and error examples are synthetic; a real stream needs a reachable origin."}
     http:
       description: Open a checked dynamic stream or rewrite its HLS playlist. Uses the existing proxy.read response projection
         and the independent exact playback target check.
@@ -8891,6 +9035,10 @@ operationGroups:
       owner: proxy
       kind: data
       projectionId: proxy.read.response
+    documentation: {"resource":"media-proxy","group":"Media proxy","title":"Check a web stream","summary":"Get the status and headers for a stream without the body. The server still fetches the address and reads the upstream body to its end, so avoid endless live streams. Requires the proxy.read grant and permission for that exact request."}
+    publication: {"visibility":"withheld","reason":"HEAD reads the whole upstream body; settle that behaviour before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
     http:
       description: Open a checked dynamic stream or rewrite its HLS playlist. Uses the existing proxy.read response projection
         and the independent exact playback target check.
