@@ -9,6 +9,7 @@ import { IFoodCatalogDatastore } from "../../../application/health/ports/IFoodCa
 import { FoodCatalogEntry } from "../../../domain/health/entities/FoodCatalogEntry.mjs";
 import { randomUUID } from 'node:crypto';
 import { readHealthYaml, writeHealthYaml } from "./healthYaml.mjs";
+import { changeHealthList, listRow, openHealthList } from "./healthYamlList.mjs";
 
 export class YamlFoodCatalogDatastore extends IFoodCatalogDatastore {
   #dataService;
@@ -25,8 +26,9 @@ export class YamlFoodCatalogDatastore extends IFoodCatalogDatastore {
 
   // Storage -> Domain. The datastore owns hydration (adapter-layer-guidelines
   // Hydration Pattern); the entity no longer carries fromJSON.
-  #hydrate(raw) {
+  #hydrate(stored) {
     const now = new Date();
+    const raw = structuredClone(stored);
     return new FoodCatalogEntry({
       ...raw,
       id: raw.id || randomUUID(),
@@ -74,79 +76,105 @@ export class YamlFoodCatalogDatastore extends IFoodCatalogDatastore {
     };
   }
 
-  #loadCatalog(userId) {
-    const raw = readHealthYaml(this.#dataService, YamlFoodCatalogDatastore.CATALOG_PATH, userId);
-    if (raw == null) return [];
-    if (!Array.isArray(raw)) throw new Error('Saved foods could not be read: invalid catalog format.');
-
-    // Older catalog rows may predate stable IDs. Persist IDs before returning
-    // them so later edit/remove requests can address the same entry, while
-    // keeping every stored field (including fields this adapter doesn't know).
-    if (raw.some(item => !item.id)) {
-      const withIds = raw.map(item => item.id ? item : { ...item, id: randomUUID() });
-      writeHealthYaml(
-        this.#dataService,
-        YamlFoodCatalogDatastore.CATALOG_PATH,
-        userId,
-        withIds,
-        'CATALOG_WRITE_FAILED',
-      );
-      return withIds.map(item => this.#hydrate(item));
-    }
-
-    return raw.map(item => this.#hydrate(item));
+  /** The catalog's file, or null when the DataService holds the rows in memory (the repair tools, isolated tests). */
+  #file(userId) {
+    return this.#dataService.user.resolvePath?.(YamlFoodCatalogDatastore.CATALOG_PATH, userId) ?? null;
   }
 
-  async #saveCatalog(entries, userId) {
-    const data = entries.map(e => this.#dehydrate(e));
-    return writeHealthYaml(this.#dataService, YamlFoodCatalogDatastore.CATALOG_PATH, userId, data, 'CATALOG_WRITE_FAILED');
+  /** The stored rows. They are shared with other readers: hydrate one before using it. */
+  async #rows(userId) {
+    const file = this.#file(userId);
+    const read = async () => {
+      if (!file) {
+        const raw = readHealthYaml(this.#dataService, YamlFoodCatalogDatastore.CATALOG_PATH, userId);
+        if (raw != null && !Array.isArray(raw)) throw Object.assign(new Error('Expected a list'), { code: 'YAML_NOT_A_LIST' });
+        return raw ?? [];
+      }
+      return (await openHealthList(file)).rows.map(row => row.value);
+    };
+    try {
+      const rows = await read();
+      if (rows.every(item => item.id)) return rows;
+      // Older catalog rows may predate stable IDs. Persist IDs before returning
+      // them so later edit/remove requests can address the same entry, while
+      // keeping every stored field (including fields this adapter doesn't know).
+      await this.#change(userId, items => items.map(item => (item.id ? item : { ...item, id: randomUUID() })), { reshape: false });
+      return await read();
+    } catch (error) {
+      if (error.code === 'YAML_NOT_A_LIST') throw new Error('Saved foods could not be read: invalid catalog format.', { cause: error });
+      throw error;
+    }
+  }
+
+  /**
+   * Replace the rows with what `change` makes of them (null: leave them). A row
+   * handed back as it came keeps its text in the file; only new ones are written.
+   * In memory every row is brought to the current shape instead: the repair
+   * tools count on that, and write the whole file once themselves.
+   */
+  async #change(userId, change, { reshape = true } = {}) {
+    const file = this.#file(userId);
+    if (!file) {
+      const next = change(readHealthYaml(this.#dataService, YamlFoodCatalogDatastore.CATALOG_PATH, userId) ?? []);
+      if (!next) return false;
+      const rows = reshape ? next.map(raw => this.#dehydrate(this.#hydrate(raw))) : next;
+      writeHealthYaml(this.#dataService, YamlFoodCatalogDatastore.CATALOG_PATH, userId, rows, 'CATALOG_WRITE_FAILED');
+      return true;
+    }
+    await openHealthList(file); // a file that cannot be read is not a failed write
+    try {
+      return await changeHealthList(file, (rows) => {
+        const kept = new Map(rows.map(row => [row.value, row]));
+        return change(rows.map(row => row.value))?.map(value => kept.get(value) ?? listRow(value)) ?? null;
+      });
+    } catch (cause) {
+      throw Object.assign(new Error(`Could not save ${YamlFoodCatalogDatastore.CATALOG_PATH} for ${userId}. Please retry.`, { cause }), { code: 'CATALOG_WRITE_FAILED' });
+    }
+  }
+
+  /** The first stored row that fits, as an entry of the caller's own. */
+  async #find(userId, fits) {
+    const raw = (await this.#rows(userId)).find(fits);
+    return raw ? this.#hydrate(raw) : null;
   }
 
   async findByNormalizedName(name, userId) {
-    const catalog = await this.#loadCatalog(userId);
     const normalized = FoodCatalogEntry.normalize(name);
-    return catalog.find(e => e.matches(normalized)) || null;
+    return this.#find(userId, raw => (raw.normalizedName || FoodCatalogEntry.normalize(raw.name)) === normalized);
   }
 
   async search(query, userId, limit = 10) {
-    const catalog = await this.#loadCatalog(userId);
-    return catalog
+    return (await this.getAll(userId))
       .filter(e => e.matchesSearch(query))
       .sort((a, b) => b.useCount - a.useCount)
       .slice(0, limit);
   }
 
   async getRecent(userId, limit = 10) {
-    const catalog = await this.#loadCatalog(userId);
-    return catalog
+    return (await this.getAll(userId))
       .sort((a, b) => b.lastUsed.localeCompare(a.lastUsed))
       .slice(0, limit);
   }
 
   async save(entry, userId) {
-    const catalog = this.#loadCatalog(userId);
-    const idx = catalog.findIndex(e => e.id === entry.id);
-    if (idx >= 0) {
-      catalog[idx] = entry;
-    } else {
-      catalog.push(entry);
-    }
-    await this.#saveCatalog(catalog, userId);
+    const raw = this.#dehydrate(entry);
+    await this.#rows(userId); // gives every stored row its ID first
+    await this.#change(userId, (rows) => {
+      const index = rows.findIndex(row => row.id === entry.id);
+      return index < 0 ? [...rows, raw] : rows.with(index, raw);
+    });
   }
 
   async getById(id, userId) {
-    const catalog = await this.#loadCatalog(userId);
-    return catalog.find(e => e.id === id) || null;
+    return this.#find(userId, raw => raw.id === id);
   }
 
   async getAll(userId) {
-    return this.#loadCatalog(userId);
+    return (await this.#rows(userId)).map(raw => this.#hydrate(raw));
   }
 
   async findByUpc(upc, userId) {
-    if (!upc) return null;
-    const catalog = await this.#loadCatalog(userId);
-    return catalog.find(e => e.barcodeUpc === upc) || null;
+    return upc ? this.#find(userId, raw => raw.barcodeUpc === upc) : null;
   }
 
   /**
@@ -157,11 +185,7 @@ export class YamlFoodCatalogDatastore extends IFoodCatalogDatastore {
    * (e.g. YamlMedicalReadingsDatastore).
    */
   async removeById(id, userId) {
-    const catalog = this.#loadCatalog(userId);
-    const idx = catalog.findIndex(e => e.id === id);
-    if (idx < 0) return false;
-    catalog.splice(idx, 1);
-    await this.#saveCatalog(catalog, userId);
-    return true;
+    await this.#rows(userId);
+    return this.#change(userId, rows => (rows.some(row => row.id === id) ? rows.filter(row => row.id !== id) : null));
   }
 }

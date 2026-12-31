@@ -67,6 +67,17 @@ describe('PianoLearningService', () => {
     expect(attemptStore.readAhead).toHaveBeenCalledTimes(1);
   });
 
+  it('builds the programs again only when the bank changes', () => {
+    const bank = { revision: vi.fn(() => 'one'), available: vi.fn(() => false) };
+    const service = new PianoLearningService({ exerciseBank: bank, attemptStore: {}, learningStore: {} });
+    const first = service.programs();
+    expect(service.programs()).toBe(first);
+    expect(bank.available).toHaveBeenCalledTimes(1);
+    bank.revision.mockReturnValue('two');
+    expect(service.programs()).not.toBe(first);
+    expect(bank.available).toHaveBeenCalledTimes(2);
+  });
+
   it('puts an unfinished video checkpoint ahead of a program and clears it from evidence', () => {
     const checkpoint = { contentId: 'plex:lesson-1', title: 'Lesson 1', requirement };
     expect(subject({ enrollments: [{ programId: 'hanon' }], pending: [checkpoint] }).service.summary('learner4').next_up)
