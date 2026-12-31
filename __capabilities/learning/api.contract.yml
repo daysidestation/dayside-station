@@ -674,6 +674,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "participant-launches", "kind": "command", "effectTarget": "participant-launches.write"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "participant-launches.write"}
+  documentation: {"resource": "rooms", "group": "Learning", "title": "Control a lesson room", "summary": "Send one command with a unique commandId and the revision you saw: move slides, run a poll, vote, open references, manage the roster or end the room. Who may send each command depends on whether you are the screen, a paired phone or a host. A stale revision returns 409. Requires the household participant-launches.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify each command type and caller against a disposable room."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample command and room are invented."}
   http:
     description: "Execute revision-checked room control, poll or roster command."
     security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
