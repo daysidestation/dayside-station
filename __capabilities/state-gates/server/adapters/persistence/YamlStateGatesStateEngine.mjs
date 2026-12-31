@@ -172,13 +172,30 @@ export class YamlStateGatesStateEngine {
    * already serialised per household (#serialized), so one copy is safe:
    * mutate it under the queue, write through, and drop it if the write fails
    * so the next read comes from disk — the interrupted-write contract that
-   * stateGatesPersistence.matrix.test.mjs pins. Read paths hand out
+   * stateGatesPersistence.matrix.test.mjs pins. Public read paths hand out
    * structuredClone()s, never the copy itself.
    */
+  #owned = new WeakSet();
+
+  // Only objects frozen by this store can bypass copying. A caller's frozen
+  // container may still contain mutable values.
+  #immutable(value, copy) {
+    if (!value || typeof value !== 'object' || this.#owned.has(value)) return value;
+    const target = copy ? (Array.isArray(value) ? [] : {}) : value;
+    const entries = value instanceof Map ? value.entries() : Object.entries(value);
+    for (const [key, item] of entries) {
+      const child = this.#immutable(item, copy);
+      if (copy) Object.defineProperty(target, key, { value: child, enumerable: true, configurable: true, writable: true });
+    }
+    this.#owned.add(target);
+    return Object.freeze(target);
+  }
+
   #state(householdId) {
     let state = this.#cache.get(householdId);
     if (!state) {
       state = this.#read(householdId);
+      this.#immutable(state.projection, false);
       this.#cache.set(householdId, state);
     }
     return state;
@@ -186,7 +203,7 @@ export class YamlStateGatesStateEngine {
 
   #write(householdId, state) {
     const startedAt = performance.now();
-    // State is plain by construction (commit() runs plain() on caller input
+    // State is plain by construction (commit() runs #immutable() on caller input
     // before it touches the cached copy), so no deep walk is needed here.
     const content = JSON.stringify({ ...state, schema: STATE_SCHEMA_V2 });
     // Only the save is guarded. `state` is plain by construction here — commit()
@@ -227,18 +244,23 @@ export class YamlStateGatesStateEngine {
     return structuredClone(this.#state(householdId).projection);
   }
 
+  async loadForCommit(householdId = 'default') {
+    await (this.#queues.get(householdId) ?? Promise.resolve());
+    return this.#state(householdId).projection;
+  }
+
   async commit(householdId, expectedRevision, projection, envelopes) {
     return this.#serialized(householdId, () => {
       const state = this.#state(householdId);
       const currentRevision = state.projection?.householdRevision ?? 0;
       if (currentRevision !== expectedRevision) return { committed: false, currentRevision };
-      // Serialise caller input BEFORE touching the cached copy. plain() throws on
+      // Serialise caller input BEFORE touching the cached copy. the copy throws on
       // a value it cannot walk (a self-referential one recurses to RangeError),
       // and that throw must leave nothing mutated -- so the cache stays truthful
       // and there is no half-applied commit to drop.
       let nextProjection; let appended;
       try {
-        nextProjection = plain(projection);
+        nextProjection = this.#immutable(projection, true);
         appended = plain(envelopes).map(envelope => ({ ...envelope, published: false }));
       } catch (error) { throw persistenceError('State Gates state could not be saved', error); }
       state.projection = nextProjection;
