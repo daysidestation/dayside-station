@@ -396,7 +396,7 @@ operationGroups:
     sandbox: {"support": "unavailable", "reason": "The report depends on live supervised devices."}
     http:
       description: "Show supervision's details."
-      responses: {"200": {"description": "The details.", "content": {"application/json": {"schema": {"type": ["object", "null"]}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission or is not an adult.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "PARENT_AUTHENTICATION_REQUIRED"}}}}}}}
+      responses: {"200": {"description": "The details.", "content": {"application/json": {"schema": {"type": ["object", "null"]}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission or is not an adult.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "PARENT_AUTHENTICATION_REQUIRED"}}}}}}, "503": {"description": "This backend may not write supervision records.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Supervision records cannot be written here", "code": "SUPERVISION_WRITER_HOST_REFUSED"}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]
   paths:
@@ -415,7 +415,7 @@ operationGroups:
     sandbox: {"support": "unavailable", "reason": "The request has no response body to replay."}
     http:
       description: "Show supervision's details."
-      responses: {"200": {"description": "The details."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission or is not an adult."}}
+      responses: {"200": {"description": "The details."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission or is not an adult."}, "503": {"description": "This backend may not write supervision records."}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [HEAD]
   paths:
@@ -434,7 +434,7 @@ operationGroups:
     sandbox: {"support": "unavailable", "reason": "The report depends on live supervised devices."}
     http:
       description: "Show whether supervised screens are obeying."
-      responses: {"200": {"description": "The state of each screen.", "content": {"application/json": {"schema": {"type": ["object", "null"]}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission or is not an adult.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "PARENT_AUTHENTICATION_REQUIRED"}}}}}}}
+      responses: {"200": {"description": "The state of each screen.", "content": {"application/json": {"schema": {"type": ["object", "null"]}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission or is not an adult.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "PARENT_AUTHENTICATION_REQUIRED"}}}}}}, "503": {"description": "This backend may not write supervision records.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Supervision records cannot be written here", "code": "SUPERVISION_WRITER_HOST_REFUSED"}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]
   paths:
@@ -453,7 +453,7 @@ operationGroups:
     sandbox: {"support": "unavailable", "reason": "The request has no response body to replay."}
     http:
       description: "Show whether supervised screens are obeying."
-      responses: {"200": {"description": "The state of each screen."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission or is not an adult."}}
+      responses: {"200": {"description": "The state of each screen."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission or is not an adult."}, "503": {"description": "This backend may not write supervision records."}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [HEAD]
   paths:
@@ -472,7 +472,7 @@ operationGroups:
     sandbox: {"support": "example-only", "reason": "Controls real devices."}
     http:
       description: "Stop the household's supervised screens."
-      responses: {"200": {"description": "What happened.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"epoch": 1, "active": true, "deviceIds": ["den"], "actorId": "sample", "requestedAt": 1767225600000, "publication": "acknowledged", "commandRevisions": {"den": 2}, "actuationByDevice": {"den": {}}}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission or is not an adult.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "PARENT_AUTHENTICATION_REQUIRED"}}}}}}}
+      responses: {"200": {"description": "What happened.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"epoch": 1, "active": true, "deviceIds": ["den"], "actorId": "sample", "requestedAt": 1767225600000, "publication": "acknowledged", "commandRevisions": {"den": 2}, "actuationByDevice": {"den": {}}}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission or is not an adult.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "PARENT_AUTHENTICATION_REQUIRED"}}}}}}, "503": {"description": "This backend may not write supervision records.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Supervision records cannot be written here", "code": "SUPERVISION_WRITER_HOST_REFUSED"}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [POST]
   paths:
@@ -491,7 +491,7 @@ operationGroups:
     sandbox: {"support": "example-only", "reason": "Controls real devices."}
     http:
       description: "Let supervised screens run again."
-      responses: {"200": {"description": "What happened.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"epoch": 1, "active": false, "deviceIds": ["den"], "actorId": "system", "requestedAt": 1767225600000, "publication": "acknowledged", "commandRevisions": {"den": 2}, "actuationByDevice": {"den": {}}}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission or is not an adult.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "PARENT_AUTHENTICATION_REQUIRED"}}}}}}}
+      responses: {"200": {"description": "What happened.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"epoch": 1, "active": false, "deviceIds": ["den"], "actorId": "system", "requestedAt": 1767225600000, "publication": "acknowledged", "commandRevisions": {"den": 2}, "actuationByDevice": {"den": {}}}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission or is not an adult.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "PARENT_AUTHENTICATION_REQUIRED"}}}}}}, "503": {"description": "This backend may not write supervision records.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Supervision records cannot be written here", "code": "SUPERVISION_WRITER_HOST_REFUSED"}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [POST]
   paths:

@@ -51,7 +51,7 @@ operations:
   action: device.trust.read
   access: protected
   registeredDispatch: {"owner":"device-trust","kind":"data","projectionId":"device.trust.read.response"}
-  documentation: {"resource": "device.keys", "group": "Device security", "title": "List one device’s keys", "summary": "See one device’s keys and whether the device is marked lost. The device may ask about itself with its token, and an administrator may ask about any device. A lost device is refused with device_lost. No key material is returned. The route checks these itself, so a saved device.trust grant alone does not open it."}
+  documentation: {"resource": "device.keys", "group": "Device security", "title": "List one device’s keys", "summary": "See one device’s keys and whether the device is marked lost. The device may ask about itself with its token, and an administrator may ask about any device. An administrator uses the session cookie; a request with a bearer token is treated as the device’s own. A lost device is refused with device_lost. No key material is returned. The route checks these itself, so a saved device.trust grant alone does not open it."}
   publication: {"visibility": "withheld", "reason": "Review the lost mark and user names shown to each kind of caller."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
@@ -68,7 +68,7 @@ operations:
   action: device.trust.read
   access: protected
   registeredDispatch: {"owner":"device-trust","kind":"data","projectionId":"device.trust.read.response"}
-  documentation: {"resource": "device.keys", "group": "Device security", "title": "Check access to one device’s keys", "summary": "Get only the status of one device’s key list, for that device or an administrator, without the keys or the lost mark. The route checks these itself, so a saved device.trust grant alone does not open it."}
+  documentation: {"resource": "device.keys", "group": "Device security", "title": "Check access to one device’s keys", "summary": "Get only the status of one device’s key list, for that device or an administrator, without the keys or the lost mark. A request with a bearer token is treated as the device’s own. The route checks these itself, so a saved device.trust grant alone does not open it."}
   publication: {"visibility": "withheld", "reason": "Choose which status and response headers to illustrate for this bodyless request."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
