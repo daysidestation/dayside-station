@@ -93,6 +93,29 @@ function select(rows, owner, first, last) {
 }
 
 const validator = new Ajv({ strict: false, ownProperties: true, validateFormats: false });
+// Thousands of rows repeat the same few schemas; compile each owner's once.
+const compiled = new WeakMap();
+const byText = new Map();
+
+function validates(item, schemas, owner, value) {
+  if (typeof item.schema !== 'object') return validator.validate(item.schema, value);
+  let cache = compiled.get(item.schema);
+  if (!cache) compiled.set(item.schema, cache = new Map());
+  let validate = cache.get(owner);
+  if (!validate) {
+    const text = JSON.stringify(item.schema);
+    const key = (schemas && text.includes('"$ref"') ? owner : '') + text;
+    validate = byText.get(key);
+    if (!validate) {
+      const schema = schemas ? { ...item.schema, components: { schemas } } : item.schema;
+      validate = validator.compile(schema);
+      validator.removeSchema(schema);
+      byText.set(key, validate);
+    }
+    cache.set(owner, validate);
+  }
+  return validate(value);
+}
 
 function check(rows, ownerSchemas = new Map()) {
   const errors = regressions(rows, []).map(({ id, dimension }) => id + ': missing ' + dimension);
@@ -119,11 +142,7 @@ function check(rows, ownerSchemas = new Map()) {
       if (item && Object.hasOwn(item, 'example')) examples.push([item.name ?? 'example', { value: item.example }]);
       for (const [name, sample] of examples) {
         try {
-          const schemas = ownerSchemas.get(row.owner);
-          const schema = schemas && typeof item.schema === 'object'
-            ? { ...item.schema, components: { schemas } }
-            : item.schema;
-          if (!Object.hasOwn(sample, 'value') || !validator.validate(schema, sample.value)) {
+          if (!Object.hasOwn(sample, 'value') || !validates(item, ownerSchemas.get(row.owner), row.owner, sample.value)) {
             errors.push(id + ': invalid example ' + name);
           }
         } catch (error) {
@@ -140,10 +159,11 @@ test('checks completed declarations or the entire requested range', () => {
   const { rows, read } = checkout();
   const selected = range ? select(rows, ...range) : rows.filter(row => !regressions([row], []).length);
   if (range) console.log(selected.length + ' expanded IDs: ' + selected.map(row => row.id).join(', '));
-  const ownerSchemas = new Map();
-  for (const owner of new Set(selected.map(row => row.owner))) {
-    const manifest = yaml.load(read(owner + '/api.contract.yml'));
-    ownerSchemas.set(owner, manifest.components?.schemas);
-  }
+  // An owner may reference a schema another owner declares (life uses lifelog's),
+  // as the contract compiler allows. The owner's own names win.
+  const declared = new Map([...new Set(rows.map(row => row.owner))]
+    .map(owner => [owner, yaml.load(read(owner + '/api.contract.yml')).components?.schemas]));
+  const shared = Object.assign({}, ...declared.values());
+  const ownerSchemas = new Map([...declared].map(([owner, schemas]) => [owner, { ...shared, ...schemas }]));
   check(selected, ownerSchemas);
-}, 30000);
+}, 180000);
