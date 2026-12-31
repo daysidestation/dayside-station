@@ -1631,6 +1631,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"deviceId": {"type": "string"}, "playing": {"anyOf": [{"type": "object", "properties": {"contentId": {"type": "string"}, "title": {"type": "string"}}, "required": ["contentId", "title"]}, {"type": "null"}]}, "startedBy": {"anyOf": [{"type": "object", "properties": {"kind": {"type": "string"}, "id": {"type": "string"}, "name": {"type": "string"}}, "required": []}, {"type": "null"}]}, "at": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "source": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "runStartedAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "audience": {"type": "array", "items": {"type": "string"}}, "audiencePeople": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"]}}, "surface": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["deviceId", "playing", "startedBy"]}}}, "required": ["items"]}, "examples": {"sample": {"value": {"items": [{"deviceId": "browser:den", "playing": {"contentId": "plex:42", "title": "Morning"}, "startedBy": {"kind": "device", "id": "browser:den", "name": "Den"}, "at": "2026-01-01T12:00:00Z", "source": "ledger", "runStartedAt": "2026-01-01T12:00:00Z", "audience": ["p"], "audiencePeople": [{"id": "p", "name": "Example Viewer"}], "surface": "media"}]}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "HOUSEHOLD_NOT_FOUND"}}, "required": ["error", "code"]}, "examples": {"household_not_found": {"value": {"error": "Household not found: other", "code": "HOUSEHOLD_NOT_FOUND"}}}}}}, "501": {"description": "Screen playback not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Screen playback not configured"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "playback", "group": "Playback history and suggestions", "title": "See who started what is playing", "summary": "For every screen with something playing now, get the item and whether a device, routine or share started it, with the audience when known. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Review what this tells one person about another before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths46
   - {"path": "/api/v1/media/started-by", "id": "media.media.started.by"}
@@ -1639,6 +1643,10 @@ operationGroups:
     http:
       <<: *http46
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused"}, "501": {"description": "Screen playback not configured"}}
+    documentation: {"resource": "playback", "group": "Playback history and suggestions", "title": "Check starters on all screens", "summary": "Run the starter lookup for its status and headers only. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths46
 - defaults: &route47
@@ -1653,6 +1661,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"deviceId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "generatedAt": {"type": "string"}, "rows": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "type": {"type": "string"}, "title": {"type": "string"}, "thumbnail": {"type": "string"}, "art": {"type": "object", "properties": {"url": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "shape": {"enum": ["landscape", "square", "tall", "vertical"]}}, "required": ["url", "shape"]}}, "required": ["id"]}}}, "required": []}}, "empty": {"type": "boolean"}, "degraded": {"type": "boolean"}, "unresolved": {"type": "integer"}}, "required": ["deviceId", "generatedAt", "rows", "empty", "degraded", "unresolved"]}, "examples": {"sample": {"value": {"deviceId": "browser:den", "generatedAt": "2026-01-01T12:00:00Z", "rows": [{"id": "carry-on", "title": "Carry on", "items": [{"id": "plex:42", "kind": "item", "type": "movie", "title": "Morning", "thumbnail": "/thumb/42", "art": {"url": "/thumb/42", "shape": "tall"}}]}], "empty": false, "degraded": false, "unresolved": 0}}}}}}, "400": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "INVALID_SCREEN_ID"}}, "required": ["error", "code"]}, "examples": {"invalid_screen_id": {"value": {"error": "deviceId must be a screen id (fleet:|browser:|screen:)", "code": "INVALID_SCREEN_ID"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "HOUSEHOLD_NOT_FOUND"}}, "required": ["error", "code"]}, "examples": {"household_not_found": {"value": {"error": "Household not found: other", "code": "HOUSEHOLD_NOT_FOUND"}}}}}}, "501": {"description": "Suggestions not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Suggestions not configured"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "deviceId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "browser:den"}, {"name": "X-Dayside-Device", "in": "header", "required": false, "schema": {"type": "string"}, "example": "browser:den"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "playback", "group": "Playback history and suggestions", "title": "Get start page suggestions", "summary": "Get the Up next and Favourites rows for the asking screen (deviceId or the X-Dayside-Device header), without repeats or removed items. degraded means a source could not be read. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify rows and the degraded flag with disposable progress data."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths47
   - {"path": "/api/v1/media/suggestions", "id": "media.media.suggestions"}
@@ -1661,6 +1673,10 @@ operationGroups:
     http:
       <<: *http47
       responses: {"200": {"description": "Successful response"}, "400": {"description": "Screen or household request refused"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused"}, "501": {"description": "Suggestions not configured"}}
+    documentation: {"resource": "playback", "group": "Playback history and suggestions", "title": "Check start page suggestions", "summary": "Run the suggestion rows for their status and headers only. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths47
 - defaults: &route48
@@ -1675,6 +1691,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"provenance": {"anyOf": [{"type": "object", "properties": {"ratingKey": {"type": "string"}, "titleKey": {"type": "string"}, "provider": {"type": "string"}, "name": {"type": "string"}, "tier": {"type": "string"}, "source": {"type": "string"}, "rule": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "accent": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "offerType": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "checkedAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "logo": {"type": "string"}, "secondary": {"type": "array", "items": {"type": "object", "properties": {"logo": {"type": "string"}, "name": {"type": "string"}}, "required": ["logo", "name"]}}}, "required": ["provider", "name", "logo", "secondary"]}, {"type": "null"}]}, "startSec": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "resumeShowsScene": {"type": "boolean"}}, "required": ["provenance", "startSec", "resumeShowsScene"]}, "examples": {"sample": {"value": {"provenance": {"ratingKey": "42", "titleKey": "42", "provider": "example-tv", "name": "Example TV", "tier": "subscribed", "source": "availability", "rule": null, "accent": null, "offerType": "flatrate", "checkedAt": "2026-01-01T00:00:00Z", "logo": "/api/v1/provenance/logo/example-tv", "secondary": [{"logo": "/api/v1/provenance/logo/example-tv", "name": "Example TV"}]}, "startSec": 0, "resumeShowsScene": false}}}}}}, "400": {"description": "bad ratingKey", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "bad ratingKey"}}}}}}, "403": {"description": "Current grant or handler proof refused"}, "401": {"description": "Current authenticated caller required"}}
       parameters: [{"name": "ratingKey", "in": "path", "required": true, "schema": {"type": "string"}, "example": "42"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "provenance", "group": "Where a title comes from", "title": "See where a title comes from", "summary": "Get the provider of a film, episode or live channel, where playback would start, and whether resuming shows a scene. provenance is null when unknown. Requires the household provenance.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the lookup rules against a media server fixture."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths48
   - {"path": "/api/v1/provenance/:ratingKey", "id": "media.provenance.ratingKey"}
@@ -1683,6 +1703,10 @@ operationGroups:
     http:
       <<: *http48
       responses: {"200": {"description": "Successful response"}, "400": {"description": "bad ratingKey"}, "403": {"description": "Current grant or handler proof refused"}, "401": {"description": "Current authenticated caller required"}}
+    documentation: {"resource": "provenance", "group": "Where a title comes from", "title": "Check a title’s provenance", "summary": "Run the provenance lookup for its status and headers only. Requires the household provenance.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths48
 - defaults: &route49
@@ -1697,6 +1721,10 @@ operationGroups:
       responses: {"200": {"description": "Media bytes", "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}}}, "400": {"description": "bad provider", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "bad provider"}}}}}}, "404": {"description": "no logo", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "no logo"}}}}}}, "403": {"description": "Current grant or handler proof refused"}, "401": {"description": "Current authenticated caller required"}}
       parameters: [{"name": "variant", "in": "query", "required": false, "schema": {"type": "string"}, "example": "white"}, {"name": "provider", "in": "path", "required": true, "schema": {"type": "string"}, "example": "example-tv"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "provenance", "group": "Where a title comes from", "title": "Get a provider logo", "summary": "Fetch the logo image for a provider, or its white version with variant=white. It may be cached for a day. 404 means no logo is stored. Requires the household provenance.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the rights to republish provider logos."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths49
   - {"path": "/api/v1/provenance/logo/:provider", "id": "media.provenance.logo.provider"}
@@ -1705,6 +1733,10 @@ operationGroups:
     http:
       <<: *http49
       responses: {"200": {"description": "Media bytes"}, "400": {"description": "bad provider"}, "404": {"description": "no logo"}, "403": {"description": "Current grant or handler proof refused"}, "401": {"description": "Current authenticated caller required"}}
+    documentation: {"resource": "provenance", "group": "Where a title comes from", "title": "Check a provider logo", "summary": "Get the status and image headers without the image. Requires the household provenance.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths49
 - defaults: &route50
@@ -1720,6 +1752,10 @@ operationGroups:
       responses: {"200": {"description": "Media bytes", "content": {"audio/*": {"schema": {"type": "string", "format": "binary"}}, "video/*": {"schema": {"type": "string", "format": "binary"}}, "image/*": {"schema": {"type": "string", "format": "binary"}}, "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}, "headers": {"Accept-Ranges": {"schema": {"type": "string"}, "example": "bytes"}, "Content-Length": {"schema": {"type": "integer"}, "example": 1000}, "Cache-Control": {"schema": {"type": "string"}, "example": "public, max-age=31536000"}}}, "206": {"description": "Partial media bytes", "content": {"audio/*": {"schema": {"type": "string", "format": "binary"}}, "video/*": {"schema": {"type": "string", "format": "binary"}}, "image/*": {"schema": {"type": "string", "format": "binary"}}, "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}, "headers": {"Accept-Ranges": {"schema": {"type": "string"}, "example": "bytes"}, "Content-Length": {"schema": {"type": "integer"}, "example": 100}, "Cache-Control": {"schema": {"type": "string"}, "example": "public, max-age=31536000"}, "Content-Range": {"schema": {"type": "string"}, "example": "bytes 0-99/1000"}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Ambient track not found", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Ambient track not found"}}}}}}}
       parameters: [{"name": "Range", "in": "header", "required": false, "schema": {"type": "string"}, "example": "bytes=0-99"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "stream", "group": "Audio streams", "title": "Play an ambient track", "summary": "Stream one ambient track, with byte ranges for seeking. Responses are marked publicly cacheable for a year. Requires the household stream.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the public cross-origin caching headers are intended for household audio."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The answer is media bytes from the household library."}
   methods: [GET]
   paths: &paths50
   - {"path": "/api/v1/stream/ambient/:id", "id": "media.stream.ambient.id"}
@@ -1728,6 +1764,10 @@ operationGroups:
     http:
       <<: *http50
       responses: {"200": {"description": "Media bytes", "headers": {"Accept-Ranges": {"schema": {"type": "string"}, "example": "bytes"}, "Content-Length": {"schema": {"type": "integer"}, "example": 1000}, "Cache-Control": {"schema": {"type": "string"}, "example": "public, max-age=31536000"}}}, "206": {"description": "Partial media bytes", "headers": {"Accept-Ranges": {"schema": {"type": "string"}, "example": "bytes"}, "Content-Length": {"schema": {"type": "integer"}, "example": 100}, "Cache-Control": {"schema": {"type": "string"}, "example": "public, max-age=31536000"}, "Content-Range": {"schema": {"type": "string"}, "example": "bytes 0-99/1000"}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Ambient track not found"}}
+    documentation: {"resource": "stream", "group": "Audio streams", "title": "Check an ambient track", "summary": "Get size and type headers for an ambient track without the audio. Requires the household stream.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths50
 - defaults: &route51
@@ -1740,10 +1780,14 @@ operationGroups:
     permissionRef: {"owner": "__capabilities/content-catalog", "action": "stream.read"}
     http: &http51
       description: "Resolve and stream readalong media with byte ranges."
-      responses: {"200": {"description": "Media bytes", "content": {"audio/*": {"schema": {"type": "string", "format": "binary"}}, "video/*": {"schema": {"type": "string", "format": "binary"}}, "image/*": {"schema": {"type": "string", "format": "binary"}}, "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}, "headers": {"Accept-Ranges": {"schema": {"type": "string"}, "example": "bytes"}, "Content-Length": {"schema": {"type": "integer"}, "example": 1000}, "Cache-Control": {"schema": {"type": "string"}, "example": "public, max-age=31536000"}}}, "206": {"description": "Partial media bytes", "content": {"audio/*": {"schema": {"type": "string", "format": "binary"}}, "video/*": {"schema": {"type": "string", "format": "binary"}}, "image/*": {"schema": {"type": "string", "format": "binary"}}, "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}, "headers": {"Accept-Ranges": {"schema": {"type": "string"}, "example": "bytes"}, "Content-Length": {"schema": {"type": "integer"}, "example": 100}, "Cache-Control": {"schema": {"type": "string"}, "example": "public, max-age=31536000"}, "Content-Range": {"schema": {"type": "string"}, "example": "bytes 0-99/1000"}}}, "400": {"description": "No item path specified", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "No item path specified"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Media file not found", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Media file not found"}}}}}}}
+      responses: {"200": {"description": "Media bytes", "content": {"audio/*": {"schema": {"type": "string", "format": "binary"}}, "video/*": {"schema": {"type": "string", "format": "binary"}}, "image/*": {"schema": {"type": "string", "format": "binary"}}, "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}, "headers": {"Accept-Ranges": {"schema": {"type": "string"}, "example": "bytes"}, "Content-Length": {"schema": {"type": "integer"}, "example": 1000}, "Cache-Control": {"schema": {"type": "string"}, "example": "public, max-age=31536000"}}}, "206": {"description": "Partial media bytes", "content": {"audio/*": {"schema": {"type": "string", "format": "binary"}}, "video/*": {"schema": {"type": "string", "format": "binary"}}, "image/*": {"schema": {"type": "string", "format": "binary"}}, "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}, "headers": {"Accept-Ranges": {"schema": {"type": "string"}, "example": "bytes"}, "Content-Length": {"schema": {"type": "integer"}, "example": 100}, "Cache-Control": {"schema": {"type": "string"}, "example": "public, max-age=31536000"}, "Content-Range": {"schema": {"type": "string"}, "example": "bytes 0-99/1000"}}}, "400": {"description": "No item path specified", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "No item path specified"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "The item path leaves the collection.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Path traversal not allowed"}}}}}}, "404": {"description": "Media file not found", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Media file not found"}}}}}}}
       parameters: [{"name": "Range", "in": "header", "required": false, "schema": {"type": "string"}, "example": "bytes=0-99"}, {"name": "collection", "in": "path", "required": true, "schema": {"type": "string"}, "example": "scripture"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "nt/26046"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
       optionalPath: {"operationId": "media.stream.readalong.collection.splat.get.empty", "description": "Resolve and stream readalong media with byte ranges. (without trailing item path).", "responses": {"400": {"description": "No item path specified", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "No item path specified"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}}}
+    documentation: {"resource": "stream", "group": "Audio streams", "title": "Play a read-along recording", "summary": "Stream a recording by collection and item path, with byte ranges. A missing path returns 400 and a path leaving the collection 403. Requires the household stream.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the public cross-origin caching headers are intended for household audio."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The answer is media bytes from the household library."}
   methods: [GET]
   paths: &paths51
   - {"path": "/api/v1/stream/readalong/:collection{/*splat}", "id": "media.stream.readalong.collection.splat"}
@@ -1751,8 +1795,12 @@ operationGroups:
     <<: *route51
     http:
       <<: *http51
-      responses: {"200": {"description": "Media bytes", "headers": {"Accept-Ranges": {"schema": {"type": "string"}, "example": "bytes"}, "Content-Length": {"schema": {"type": "integer"}, "example": 1000}, "Cache-Control": {"schema": {"type": "string"}, "example": "public, max-age=31536000"}}}, "206": {"description": "Partial media bytes", "headers": {"Accept-Ranges": {"schema": {"type": "string"}, "example": "bytes"}, "Content-Length": {"schema": {"type": "integer"}, "example": 100}, "Cache-Control": {"schema": {"type": "string"}, "example": "public, max-age=31536000"}, "Content-Range": {"schema": {"type": "string"}, "example": "bytes 0-99/1000"}}}, "400": {"description": "No item path specified"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Media file not found"}}
+      responses: {"200": {"description": "Media bytes", "headers": {"Accept-Ranges": {"schema": {"type": "string"}, "example": "bytes"}, "Content-Length": {"schema": {"type": "integer"}, "example": 1000}, "Cache-Control": {"schema": {"type": "string"}, "example": "public, max-age=31536000"}}}, "206": {"description": "Partial media bytes", "headers": {"Accept-Ranges": {"schema": {"type": "string"}, "example": "bytes"}, "Content-Length": {"schema": {"type": "integer"}, "example": 100}, "Cache-Control": {"schema": {"type": "string"}, "example": "public, max-age=31536000"}, "Content-Range": {"schema": {"type": "string"}, "example": "bytes 0-99/1000"}}}, "400": {"description": "No item path specified"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "The item path leaves the collection."}, "404": {"description": "Media file not found"}}
       optionalPath: {"operationId": "media.stream.readalong.collection.splat.head.empty", "description": "Resolve and stream readalong media with byte ranges. (without trailing item path).", "responses": {"400": {"description": "No item path specified"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}}}
+    documentation: {"resource": "stream", "group": "Audio streams", "title": "Check a read-along recording", "summary": "Get size and type headers for a read-along recording without the media. Requires the household stream.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths51
 - defaults: &route52
@@ -1768,6 +1816,10 @@ operationGroups:
       responses: {"200": {"description": "Media bytes", "content": {"audio/*": {"schema": {"type": "string", "format": "binary"}}, "video/*": {"schema": {"type": "string", "format": "binary"}}, "image/*": {"schema": {"type": "string", "format": "binary"}}, "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}, "headers": {"Accept-Ranges": {"schema": {"type": "string"}, "example": "bytes"}, "Content-Length": {"schema": {"type": "integer"}, "example": 1000}, "Cache-Control": {"schema": {"type": "string"}, "example": "public, max-age=31536000"}}}, "206": {"description": "Partial media bytes", "content": {"audio/*": {"schema": {"type": "string", "format": "binary"}}, "video/*": {"schema": {"type": "string", "format": "binary"}}, "image/*": {"schema": {"type": "string", "format": "binary"}}, "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}, "headers": {"Accept-Ranges": {"schema": {"type": "string"}, "example": "bytes"}, "Content-Length": {"schema": {"type": "integer"}, "example": 100}, "Cache-Control": {"schema": {"type": "string"}, "example": "public, max-age=31536000"}, "Content-Range": {"schema": {"type": "string"}, "example": "bytes 0-99/1000"}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Media file not found", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Media file not found"}}}}}}}
       parameters: [{"name": "Range", "in": "header", "required": false, "schema": {"type": "string"}, "example": "bytes=0-99"}, {"name": "collection", "in": "path", "required": true, "schema": {"type": "string"}, "example": "scripture"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "stream", "group": "Audio streams", "title": "Play a sing-along recording", "summary": "Stream a recording by collection and number, with byte ranges for seeking. Requires the household stream.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the public cross-origin caching headers are intended for household audio."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The answer is media bytes from the household library."}
   methods: [GET]
   paths: &paths52
   - {"path": "/api/v1/stream/singalong/:collection/:id", "id": "media.stream.singalong.collection.id"}
@@ -1776,6 +1828,10 @@ operationGroups:
     http:
       <<: *http52
       responses: {"200": {"description": "Media bytes", "headers": {"Accept-Ranges": {"schema": {"type": "string"}, "example": "bytes"}, "Content-Length": {"schema": {"type": "integer"}, "example": 1000}, "Cache-Control": {"schema": {"type": "string"}, "example": "public, max-age=31536000"}}}, "206": {"description": "Partial media bytes", "headers": {"Accept-Ranges": {"schema": {"type": "string"}, "example": "bytes"}, "Content-Length": {"schema": {"type": "integer"}, "example": 100}, "Cache-Control": {"schema": {"type": "string"}, "example": "public, max-age=31536000"}, "Content-Range": {"schema": {"type": "string"}, "example": "bytes 0-99/1000"}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Media file not found"}}
+    documentation: {"resource": "stream", "group": "Audio streams", "title": "Check a sing-along recording", "summary": "Get size and type headers for a sing-along recording without the media. Requires the household stream.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths52
 - defaults: &route53
@@ -1791,6 +1847,10 @@ operationGroups:
       parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "42"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
       optionalPath: {"operationId": "media.track.chapters.source.splat.get.empty", "description": "Resolve track chapters from configured media providers. (without trailing item path).", "responses": {"400": {"description": "track id required", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "track id required"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}}}
+    documentation: {"resource": "track", "group": "Track details", "title": "Get a track’s chapters", "summary": "Get chapter titles and times from Plex, or a matching Audiobookshelf book. 204 means there are none. Answers are cached. Requires the household track.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm what metadata from outside providers may be shown in published material."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths53
   - {"path": "/api/v1/track/chapters/:source{/*splat}", "id": "media.track.chapters.source.splat"}
@@ -1800,6 +1860,10 @@ operationGroups:
       <<: *http53
       responses: {"200": {"description": "Successful response"}, "204": {"description": "No chapters available"}, "400": {"description": "track id required"}, "404": {"description": "Item not found"}, "403": {"description": "Current grant or handler proof refused"}, "401": {"description": "Current authenticated caller required"}}
       optionalPath: {"operationId": "media.track.chapters.source.splat.head.empty", "description": "Resolve track chapters from configured media providers. (without trailing item path).", "responses": {"400": {"description": "track id required"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}}}
+    documentation: {"resource": "track", "group": "Track details", "title": "Check a track’s chapters", "summary": "Run the chapter lookup for its status and headers only. Requires the household track.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths53
 - defaults: &route54
@@ -1815,6 +1879,10 @@ operationGroups:
       parameters: [{"name": "samples", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 120}, {"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "42"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
       optionalPath: {"operationId": "media.track.levels.source.splat.get.empty", "description": "Resolve track levels from configured media providers. (without trailing item path).", "responses": {"400": {"description": "track id required", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "track id required"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}}}
+    documentation: {"resource": "track", "group": "Track details", "title": "Get a track’s loudness shape", "summary": "Get 16 to 400 level values (120 unless samples says otherwise) for drawing a waveform, with quality details when known. 204 means none. Requires the household track.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify level and quality values against a media server fixture."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths54
   - {"path": "/api/v1/track/levels/:source{/*splat}", "id": "media.track.levels.source.splat"}
@@ -1824,6 +1892,10 @@ operationGroups:
       <<: *http54
       responses: {"200": {"description": "Successful response"}, "204": {"description": "No levels available"}, "400": {"description": "track id required"}, "404": {"description": "Item not found"}, "403": {"description": "Current grant or handler proof refused"}, "401": {"description": "Current authenticated caller required"}}
       optionalPath: {"operationId": "media.track.levels.source.splat.head.empty", "description": "Resolve track levels from configured media providers. (without trailing item path).", "responses": {"400": {"description": "track id required"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}}}
+    documentation: {"resource": "track", "group": "Track details", "title": "Check a track’s levels", "summary": "Run the level lookup for its status and headers only. Requires the household track.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths54
 - defaults: &route55
@@ -1839,6 +1911,10 @@ operationGroups:
       parameters: [{"name": "source", "in": "path", "required": true, "schema": {"type": "string"}, "example": "plex"}, {"name": "splat", "in": "path", "required": true, "schema": {"type": "string"}, "example": "42"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
       optionalPath: {"operationId": "media.track.lyrics.source.splat.get.empty", "description": "Resolve track lyrics from configured media providers. (without trailing item path).", "responses": {"400": {"description": "track id required", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "track id required"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}}}
+    documentation: {"resource": "track", "group": "Track details", "title": "Get a track’s lyrics", "summary": "Get lyrics, timed when available, from Plex or else the LRCLIB service unless that is turned off. The LRCLIB lookup sends track details outside the house. 204 means none. Requires the household track.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm what metadata from outside providers may be shown in published material."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths55
   - {"path": "/api/v1/track/lyrics/:source{/*splat}", "id": "media.track.lyrics.source.splat"}
@@ -1848,6 +1924,10 @@ operationGroups:
       <<: *http55
       responses: {"200": {"description": "Successful response"}, "204": {"description": "No lyrics available"}, "400": {"description": "track id required"}, "404": {"description": "Item not found"}, "403": {"description": "Current grant or handler proof refused"}, "401": {"description": "Current authenticated caller required"}}
       optionalPath: {"operationId": "media.track.lyrics.source.splat.head.empty", "description": "Resolve track lyrics from configured media providers. (without trailing item path).", "responses": {"400": {"description": "track id required"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}}}
+    documentation: {"resource": "track", "group": "Track details", "title": "Check a track’s lyrics", "summary": "Run the lyrics lookup for status and headers only; it can still query the outside service. Requires the household track.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths55
 - defaults: &route103
@@ -2833,6 +2913,10 @@ operationGroups:
       description: "Show what each hub speaker is doing."
       responses: {"200": {"description": "Speaker states.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "slots": {"type": "array", "items": {"type": "object", "properties": {"position": {"type": ["integer", "null"]}, "color": {"type": "string"}, "bt_connected": {"type": ["boolean", "null"]}, "paused": {"type": ["boolean", "null"]}, "now_playing": {"type": ["object", "string", "null"]}, "volume": {"type": ["number", "null"]}, "playlist_pos": {"type": ["number", "null"]}, "playlist_count": {"type": ["number", "null"]}, "armed_source": {"type": ["object", "string", "null"]}, "status": {"type": ["string", "null"]}, "status_code": {"type": ["string", "null"]}, "status_detail": {"type": ["string", "null"]}}, "required": ["position", "color"]}}, "fetchedAt": {"type": ["string", "null"]}}, "required": ["ok", "slots", "fetchedAt"]}, "examples": {"sample": {"value": {"ok": true, "slots": [{"position": 1, "color": "red"}], "fetchedAt": "2026-01-04T00:00:00.000Z"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "502": {"description": "The hub did not accept the request.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub unreachable", "code": "HUB_UNREACHABLE"}}}}}}, "504": {"description": "The hub took too long.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub timed out", "code": "HUB_TIMEOUT"}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "playback-hub", "group": "Speaker hub", "title": "See what the speakers are doing", "summary": "Get each speaker’s connection, pause state, current item and volume, as the hub reports them now. Requires the household playback-hub.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the answer against a test hub; it reveals what is playing where."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/playback-hub/status", "id": "media.playback.hub.status"}
@@ -2848,6 +2932,10 @@ operationGroups:
       description: "Show what each hub speaker is doing."
       responses: {"200": {"description": "Speaker states."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "502": {"description": "The hub did not accept the request."}, "504": {"description": "The hub took too long."}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "playback-hub", "group": "Speaker hub", "title": "Check the hub status", "summary": "Ask the hub for status and return only the status code and headers. Requires the household playback-hub.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/playback-hub/status", "id": "media.playback.hub.status"}
@@ -2864,6 +2952,10 @@ operationGroups:
       responses: {"200": {"description": "What the hub measured.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"ok": true}}}}}}, "400": {"description": "A value is missing or not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "unknown action", "code": "INVALID_COMMAND"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "502": {"description": "The hub did not accept the request.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub unreachable", "code": "HUB_UNREACHABLE"}}}}}}, "504": {"description": "The hub took too long.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub timed out", "code": "HUB_TIMEOUT"}}}}}}}
       parameters: [{"name": "color", "in": "path", "required": true, "schema": {"type": "string"}, "example": "red", "description": "Speaker colour"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "playback-hub", "group": "Speaker hub", "title": "Check that sound is coming out", "summary": "Have the hub measure whether audio is reaching one speaker and return what it measured. Requires the household playback-hub.read grant."}
+    publication: {"visibility": "withheld", "reason": "It acts on or reads real speakers; verify against a test hub before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A trial would reach the speakers in the house."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/playback-hub/verify/:color", "id": "media.playback.hub.verify.color"}
@@ -2880,6 +2972,10 @@ operationGroups:
       responses: {"200": {"description": "What the hub measured."}, "400": {"description": "A value is missing or not allowed."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "502": {"description": "The hub did not accept the request."}, "504": {"description": "The hub took too long."}}
       parameters: [{"name": "color", "in": "path", "required": true, "schema": {"type": "string"}, "example": "red", "description": "Speaker colour"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "playback-hub", "group": "Speaker hub", "title": "Check the audio measurement status", "summary": "Run the same audio measurement and return only its status and headers. Requires the household playback-hub.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/playback-hub/verify/:color", "id": "media.playback.hub.verify.color"}
@@ -2893,9 +2989,13 @@ operationGroups:
     registeredDispatch: {"owner": "playback-hub", "kind": "command", "effectTarget": "playback-hub.control"}
     http:
       description: "Play, pause, stop or change the volume on hub speakers."
-      responses: {"200": {"description": "Which speakers took the command.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "applied": {"type": "array", "items": {"type": "string"}}, "skipped": {"type": "array", "items": {"type": "object", "properties": {"color": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}}, "required": ["color", "reason"]}}}, "required": ["ok", "applied", "skipped"]}, "examples": {"sample": {"value": {"ok": true, "applied": ["red"], "skipped": []}}}}}}, "400": {"description": "A value is missing or not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "unknown action", "code": "INVALID_COMMAND"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "409": {"description": "Every speaker declined.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "applied": {"type": "array", "items": {"type": "string"}}, "skipped": {"type": "array", "items": {"type": "object", "properties": {"color": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}}, "required": ["color", "reason"]}}}, "required": ["ok", "applied", "skipped"]}, "examples": {"sample": {"value": {"ok": true, "applied": [], "skipped": [{"color": "red", "reason": "not_playing"}]}}}}}}, "502": {"description": "The hub, or every speaker, could not be reached.", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"ok": {"const": true}, "applied": {"type": "array", "items": {"type": "string"}}, "skipped": {"type": "array", "items": {"type": "object", "properties": {"color": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}}, "required": ["color", "reason"]}}}, "required": ["ok", "applied", "skipped"]}, {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}]}, "examples": {"sample": {"value": {"ok": false, "error": "hub unreachable", "code": "HUB_UNREACHABLE"}}}}}}, "504": {"description": "The hub took too long.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub timed out", "code": "HUB_TIMEOUT"}}}}}}}
+      responses: {"200": {"description": "Which speakers took the command.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "applied": {"type": "array", "items": {"type": "string"}}, "skipped": {"type": "array", "items": {"type": "object", "properties": {"color": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}}, "required": ["color", "reason"]}}}, "required": ["ok", "applied", "skipped"]}, "examples": {"sample": {"value": {"ok": true, "applied": ["red"], "skipped": []}}}}}}, "400": {"description": "A value is missing or not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "unknown action", "code": "INVALID_COMMAND"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "409": {"description": "Every speaker declined.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "applied": {"type": "array", "items": {"type": "string"}}, "skipped": {"type": "array", "items": {"type": "object", "properties": {"color": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}}, "required": ["color", "reason"]}}}, "required": ["ok", "applied", "skipped"]}, "examples": {"sample": {"value": {"ok": true, "applied": [], "skipped": [{"color": "red", "reason": "not_playing"}]}}}}}}, "502": {"description": "The hub, or every speaker, could not be reached.", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"ok": {"const": true}, "applied": {"type": "array", "items": {"type": "string"}}, "skipped": {"type": "array", "items": {"type": "object", "properties": {"color": {"type": "string"}, "reason": {"type": "string"}, "message": {"type": "string"}}, "required": ["color", "reason"]}}}, "required": ["ok", "applied", "skipped"]}, {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}]}, "examples": {"sample": {"value": {"ok": false, "error": "hub unreachable", "code": "HUB_UNREACHABLE"}}}}}}, "504": {"description": "The hub took too long.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub timed out", "code": "HUB_TIMEOUT"}}}}}}, "404": {"description": "A named speaker color is not configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "HubDevice not found: green", "code": null}}}}}}}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"action": {"type": "string"}, "target": {"type": ["string", "array"]}, "contentId": {"type": "string"}, "volume": {"type": "number"}, "durationMin": {"type": "number"}, "resumePrevious": {"type": "boolean"}, "shuffle": {"type": "boolean"}, "start": {"type": ["string", "number"]}}, "required": ["action", "target"]}, "examples": {"sample": {"value": {"action": "pause", "target": "red"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "playback-hub", "group": "Speaker hub", "title": "Play, pause or stop hub speakers", "summary": "Send an action to speakers named by color list or group (all, all-private, all-public). Volume is held within each speaker’s limits. 200 lists applied and skipped speakers; 409 means all declined and 502 that none could be reached. A missing target currently returns 500. Requires the household playback-hub.control grant."}
+    publication: {"visibility": "withheld", "reason": "Fix the missing-target status and verify against a test hub."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A trial would reach the speakers in the house."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/playback-hub/command", "id": "media.playback.hub.command"}
@@ -2912,6 +3012,10 @@ operationGroups:
       responses: {"200": {"description": "What the hub did, in one line.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "code": {"type": "string"}, "result": {"type": "string"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true, "code": "reconnected", "result": "Reconnected"}}}}}}, "400": {"description": "A value is missing or not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "unknown action", "code": "INVALID_COMMAND"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "502": {"description": "The hub did not accept the request.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub unreachable", "code": "HUB_UNREACHABLE"}}}}}}, "504": {"description": "The hub took too long.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "hub timed out", "code": "HUB_TIMEOUT"}}}}}}}
       parameters: [{"name": "color", "in": "path", "required": true, "schema": {"type": "string"}, "example": "red", "description": "Speaker colour"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "playback-hub", "group": "Speaker hub", "title": "Reconnect a speaker", "summary": "Ask the hub to reconnect one speaker, restart its player if needed and confirm it plays. The result line says what happened; ok can be false on a 200. Requires the household playback-hub.control grant."}
+    publication: {"visibility": "withheld", "reason": "It acts on or reads real speakers; verify against a test hub before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A trial would reach the speakers in the house."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/playback-hub/fix/:color", "id": "media.playback.hub.fix.color"}
@@ -2927,6 +3031,10 @@ operationGroups:
       description: "Show the hub settings, including Bluetooth addresses."
       responses: {"200": {"description": "The hub settings.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "config": {"type": "object", "properties": {"devices": {"type": "array", "items": {"type": "object", "properties": {"slot": {"type": "integer"}, "color": {"type": "string"}, "mac": {"type": "string"}, "class": {"type": "string"}, "ha_entity_id": {"type": "string"}, "ha_turn_off_on_stop": {"type": "boolean"}, "volume": {"type": "object"}, "schedules": {"type": "array", "items": {"type": "object"}}}, "required": ["slot", "color", "mac", "class"]}}, "scheduled": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "time": {"type": "string"}, "target": {"type": "string"}, "queue": {"type": "string"}, "days": {"type": ["string", "array"]}, "duration_min": {"type": "number"}, "volume_override": {"type": "number"}}, "required": ["id", "time", "target", "queue", "days"]}}, "dayside_station": {"type": "object"}}, "required": ["devices"]}}, "required": ["ok", "config"]}, "examples": {"sample": {"value": {"ok": true, "config": {"devices": [{"slot": 1, "color": "red", "mac": "00:00:00:00:00:01", "class": "speaker"}]}}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "502": {"description": "The hub settings could not be read.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "read failed", "code": null}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "playback-hub", "group": "Speaker hub", "title": "Read hub settings", "summary": "Get each speaker’s position, color, Bluetooth address, class, volume limits and schedules, and the scheduled plays. Requires the household playback-hub.manage grant."}
+    publication: {"visibility": "withheld", "reason": "It returns hardware addresses; confirm it stays limited to hub managers."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/playback-hub/config", "id": "media.playback.hub.config"}
@@ -2942,6 +3050,10 @@ operationGroups:
       description: "Show the hub settings, including Bluetooth addresses."
       responses: {"200": {"description": "The hub settings."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "502": {"description": "The hub settings could not be read."}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "playback-hub", "group": "Speaker hub", "title": "Check hub settings", "summary": "Get the status of the settings read without the settings. Requires the household playback-hub.manage grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/playback-hub/config", "id": "media.playback.hub.config"}
@@ -2959,6 +3071,10 @@ operationGroups:
       parameters: [{"name": "color", "in": "path", "required": true, "schema": {"type": "string"}, "example": "red", "description": "Speaker colour"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"position": {"type": "number"}, "color": {"type": "string"}, "mac": {"type": "string"}, "class": {"type": "string"}, "volume": {"type": "object"}, "schedules": {"type": "array", "items": {"type": "object"}}, "ha_entity_id": {"type": ["string", "null"]}, "ha_turn_off_on_stop": {"type": "boolean"}}, "required": []}, "examples": {"sample": {"value": {"volume": {"max": 60}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "playback-hub", "group": "Speaker hub", "title": "Change one speaker’s settings", "summary": "Change the settings sent for the speaker with this color and save the hub configuration. An unknown color returns 404. Requires the household playback-hub.manage grant."}
+    publication: {"visibility": "withheld", "reason": "Verify saving on a disposable configuration."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [PATCH]
   paths:
   - {"path": "/api/v1/playback-hub/devices/:color", "id": "media.playback.hub.devices.color"}
@@ -2975,6 +3091,10 @@ operationGroups:
       responses: {"201": {"description": "The saved schedule.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "fire": {"type": "object", "properties": {"id": {"type": "string"}, "time": {"type": "string"}, "target": {"type": "string"}, "queue": {"type": "string"}, "days": {"type": ["string", "array"]}, "duration_min": {"type": "number"}, "volume_override": {"type": "number"}}, "required": ["id", "time", "target", "queue", "days"]}}, "required": ["ok", "fire"]}, "examples": {"sample": {"value": {"ok": true, "fire": {"id": "morning", "time": "07:00", "target": "red", "queue": "plex:123", "days": "all"}}}}}}}, "400": {"description": "A value is missing or not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "unknown action", "code": "INVALID_COMMAND"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "422": {"description": "The change conflicts with the rest of the hub settings.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "duplicate color", "code": null}}}}}}, "502": {"description": "The hub settings could not be saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "write failed", "code": null}}}}}}}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "time": {"type": "string"}, "target": {"type": "string"}, "queue": {"type": "string"}, "days": {"type": ["string", "array"]}, "durationMin": {"type": "number"}, "volumeOverride": {"type": "number"}}, "required": ["time", "target", "queue"]}, "examples": {"sample": {"value": {"id": "morning", "time": "07:00", "target": "red", "queue": "plex:123", "days": "all"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "playback-hub", "group": "Speaker hub", "title": "Add a scheduled play", "summary": "Save a new scheduled play with its time, days, target and queue. An entry with the same id is replaced. Requires the household playback-hub.manage grant."}
+    publication: {"visibility": "withheld", "reason": "Verify id handling and refusals on a disposable configuration."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/playback-hub/scheduled", "id": "media.playback.hub.scheduled"}
@@ -2992,6 +3112,10 @@ operationGroups:
       parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "morning", "description": "Schedule id"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "time": {"type": "string"}, "target": {"type": "string"}, "queue": {"type": "string"}, "days": {"type": ["string", "array"]}, "durationMin": {"type": "number"}, "volumeOverride": {"type": "number"}}, "required": ["time", "target", "queue"]}, "examples": {"sample": {"value": {"id": "morning", "time": "07:00", "target": "red", "queue": "plex:123", "days": "all"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "playback-hub", "group": "Speaker hub", "title": "Add or replace a scheduled play", "summary": "Save a scheduled play under this id with its time, days, target and queue, after checking them against the speakers. Requires the household playback-hub.manage grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the refusals on a disposable configuration."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [PUT]
   paths:
   - {"path": "/api/v1/playback-hub/scheduled/:id", "id": "media.playback.hub.scheduled.id"}
@@ -3008,6 +3132,10 @@ operationGroups:
       responses: {"204": {"description": "Removed."}, "400": {"description": "A value is missing or not allowed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "unknown action", "code": "INVALID_COMMAND"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "No scheduled play has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "not found", "code": null}}}}}}, "502": {"description": "The hub settings could not be saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"type": "string"}, "code": {"type": ["string", "null"]}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "write failed", "code": null}}}}}}}
       parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "morning", "description": "Schedule id"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "playback-hub", "group": "Speaker hub", "title": "Remove a scheduled play", "summary": "Delete the scheduled play with this id. An unknown id returns 404. Requires the household playback-hub.manage grant."}
+    publication: {"visibility": "withheld", "reason": "Verify on a disposable configuration."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [DELETE]
   paths:
   - {"path": "/api/v1/playback-hub/scheduled/:id", "id": "media.playback.hub.scheduled.id"}
