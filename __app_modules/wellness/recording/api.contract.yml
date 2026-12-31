@@ -17,6 +17,10 @@ operations:
   operation: "GET /api/v1/admin/recording/overview"
   variant: ""
   operationId: recording.overview.get
+  documentation: {"resource": "studio-status", "group": "Recording", "title": "See what can be filmed", "summary": "See the filmed person, screen address, rooms, sensors, approved programs and the take in progress. No tokens are included. Requires a signed-in household administrator with the admin.recording.read grant."}
+  publication: {"visibility": "withheld", "reason": "Review the personal and equipment details in the overview."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
   action: admin.recording.read
   access: protected
   installed: when-configured
@@ -30,6 +34,10 @@ operations:
   operation: "HEAD /api/v1/admin/recording/overview"
   variant: ""
   operationId: recording.overview.head
+  documentation: {"resource": "studio-status", "group": "Recording", "title": "Check the recording overview", "summary": "Check the status of the operator overview without receiving rooms, programs or take details. Requires a signed-in household administrator with the admin.recording.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
   action: admin.recording.read
   access: protected
   installed: when-configured
@@ -43,6 +51,10 @@ operations:
   operation: "GET /api/v1/admin/recording/status"
   variant: ""
   operationId: recording.status.get
+  documentation: {"resource": "studio-status", "group": "Recording", "title": "Read the current take", "summary": "Read the current take, its state and held receivers; the response is null when there is none. Requires a signed-in household administrator with the admin.recording.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify each take state against a simulated station."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
   action: admin.recording.read
   access: protected
   installed: when-configured
@@ -56,6 +68,10 @@ operations:
   operation: "HEAD /api/v1/admin/recording/status"
   variant: ""
   operationId: recording.status.head
+  documentation: {"resource": "studio-status", "group": "Recording", "title": "Check the take status request", "summary": "Check the status of the take query without receiving the take. Requires a signed-in household administrator with the admin.recording.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
   action: admin.recording.read
   access: protected
   installed: when-configured
@@ -69,6 +85,10 @@ operations:
   operation: "POST /api/v1/admin/recording/presentation"
   variant: ""
   operationId: recording.presentation.post
+  documentation: {"resource": "takes", "group": "Recording", "title": "Review a program for a take", "summary": "Check that a program is approved and get the digest that confirms this review for one take. It reserves nothing. Requires a signed-in household administrator with the admin.recording.write grant."}
+  publication: {"visibility": "withheld", "reason": "Filming is limited to simulated equipment; verify the full take lifecycle before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
   action: admin.recording.write
   access: protected
   installed: when-configured
@@ -83,6 +103,10 @@ operations:
   operation: "POST /api/v1/admin/recording/takes"
   variant: ""
   operationId: recording.takes.post
+  documentation: {"resource": "takes", "group": "Recording", "title": "Reserve equipment for a take", "summary": "Reserve the chosen person, room, sensors, controller and screen for one reviewed program. Nothing is filmed yet. Requires a signed-in household administrator with the admin.recording.write grant."}
+  publication: {"visibility": "withheld", "reason": "Filming is limited to simulated equipment; verify the full take lifecycle before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
   action: admin.recording.write
   access: protected
   installed: when-configured
@@ -97,6 +121,10 @@ operations:
   operation: "POST /api/v1/admin/recording/acquire"
   variant: ""
   operationId: recording.acquire.post
+  documentation: {"resource": "takes", "group": "Recording", "title": "Borrow sensors for a take", "summary": "Stop the reserved sensors reporting to the home and arm the take. If a receiver cannot confirm, the take is refused and its sensors stay held for handback. Requires a signed-in household administrator with the admin.recording.write grant."}
+  publication: {"visibility": "withheld", "reason": "Filming is limited to simulated equipment; verify the full take lifecycle before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
   action: admin.recording.write
   access: protected
   installed: when-configured
@@ -111,6 +139,10 @@ operations:
   operation: "POST /api/v1/admin/recording/display/bind"
   variant: ""
   operationId: recording.display.bind.post
+  documentation: {"resource": "takes", "group": "Recording", "title": "Get codes for screen and controller", "summary": "Issue an eight-character code for the filming screen and a token for the controller of an armed take. Earlier ones stop working. Requires a signed-in household administrator with the admin.recording.write grant."}
+  publication: {"visibility": "withheld", "reason": "Review how the returned secrets are shown and handled."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
   action: admin.recording.write
   access: protected
   installed: when-configured
@@ -125,6 +157,10 @@ operations:
   operation: "POST /api/v1/admin/recording/start"
   variant: ""
   operationId: recording.start.post
+  documentation: {"resource": "takes", "group": "Recording", "title": "Start filming", "summary": "Start an armed take once its assigned screen is attached and still answering. Requires a signed-in household administrator with the admin.recording.write grant."}
+  publication: {"visibility": "withheld", "reason": "Filming is limited to simulated equipment; verify the full take lifecycle before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
   action: admin.recording.write
   access: protected
   installed: when-configured
@@ -139,6 +175,10 @@ operations:
   operation: "POST /api/v1/admin/recording/renew"
   variant: ""
   operationId: recording.renew.post
+  documentation: {"resource": "takes", "group": "Recording", "title": "Keep a take alive", "summary": "Extend the lease of the current take before it expires. With borrowed sensors and a screen, both must still answer. Requires a signed-in household administrator with the admin.recording.write grant."}
+  publication: {"visibility": "withheld", "reason": "Filming is limited to simulated equipment; verify the full take lifecycle before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
   action: admin.recording.write
   access: protected
   installed: when-configured
@@ -153,6 +193,10 @@ operations:
   operation: "POST /api/v1/admin/recording/end"
   variant: ""
   operationId: recording.end.post
+  documentation: {"resource": "takes", "group": "Recording", "title": "End a take", "summary": "End the current take and clear its screen. Its sensors stay away from home until handed back. Requires a signed-in household administrator with the admin.recording.write grant."}
+  publication: {"visibility": "withheld", "reason": "Filming is limited to simulated equipment; verify the full take lifecycle before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
   action: admin.recording.write
   access: protected
   installed: when-configured
@@ -167,6 +211,10 @@ operations:
   operation: "POST /api/v1/admin/recording/handback"
   variant: ""
   operationId: recording.handback.post
+  documentation: {"resource": "takes", "group": "Recording", "title": "Return sensors to the home", "summary": "After an ended take, confirm and return every held receiver to normal use. Check the restored field: a 200 reply can report that nothing was restored. Requires a signed-in household administrator with the admin.recording.write grant."}
+  publication: {"visibility": "withheld", "reason": "Filming is limited to simulated equipment; verify the full take lifecycle before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
   action: admin.recording.write
   access: protected
   installed: when-configured
@@ -181,6 +229,10 @@ operations:
   operation: "POST /api/v1/admin/recording/generation"
   variant: ""
   operationId: recording.generation.post
+  documentation: {"resource": "takes", "group": "Recording", "title": "Start a new recording round", "summary": "Begin the next generation once no take is open and nothing awaits handback, retiring earlier screens and reviews. Requires a signed-in household administrator with the admin.recording.write grant."}
+  publication: {"visibility": "withheld", "reason": "Filming is limited to simulated equipment; verify the full take lifecycle before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
   action: admin.recording.write
   access: protected
   installed: when-configured
@@ -194,6 +246,10 @@ operations:
   operation: "POST /api/v1/recording/control"
   variant: ""
   operationId: recording.control.post
+  documentation: {"resource": "playback", "group": "Recording", "title": "Control take playback", "summary": "Play, pause or restart the current recording from its assigned controller, using the token issued for that take and a rising sequence number."}
+  publication: {"visibility": "withheld", "reason": "The token holder is the assigned controller; review its delivery and verify against a simulated take."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "It needs a running simulated take and its one-take token."}
   action: null
   access: public
   installed: when-configured
