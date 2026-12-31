@@ -7740,7 +7740,6 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/abs", id: proxy.abs.base}
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
-  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
   - {path: "/api/v1/proxy/reddit", id: proxy.reddit.base}
 - defaults:
     <<: *proxyGroup1
@@ -7751,6 +7750,15 @@ operationGroups:
   methods: [GET]
   paths:
   - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup1
+    documentation: {"resource":"plex-proxy","group":"Media proxy","title":"Fetch the Plex server root","summary":"Forward a GET for the root of the configured Plex server with the household token. Upstream statuses pass through after retries for rate limits and server errors, and an unconfigured Plex answers 503. Requires the household media.play grant under scoped access, and the playback rules must allow the exact path and query. An admitted media station is checked under its own station grants."}
+    publication: {"visibility":"withheld","reason":"Review which provider paths the household credential exposes through this mount, and the cache headers it returns, before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"Delivery needs a configured provider server with media behind it."}
+  methods: [GET]
+  paths:
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
 - defaults:
     <<: *proxyGroup1
     documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Request the live TV proxy root","summary":"The root holds no channel: it answers 404 with a JSON error, or 503 when no Plex token is configured, and makes no upstream request. Requires the household media.play grant under scoped access, and the playback rules must allow the exact path and query. An admitted media station is checked under its own station grants."}
@@ -7802,7 +7810,6 @@ operationGroups:
   paths:
   - {path: "/api/v1/proxy/abs", id: proxy.abs.base}
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
-  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
   - {path: "/api/v1/proxy/reddit", id: proxy.reddit.base}
 - defaults:
     <<: *proxyGroup2
@@ -7813,6 +7820,15 @@ operationGroups:
   methods: [HEAD]
   paths:
   - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup2
+    documentation: {"resource":"plex-proxy","group":"Media proxy","title":"Check the Plex server root","summary":"Request the headers of the Plex root without a body. The upstream status passes through, and an unconfigured Plex answers 503. Requires the household media.play grant under scoped access, and the playback rules must allow the exact path and query. An admitted media station is checked under its own station grants."}
+    publication: {"visibility":"withheld","reason":"Review which provider paths the household credential exposes through this mount, and the cache headers it returns, before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"A HEAD reply has no body to replay, and producing its headers needs configured media."}
+  methods: [HEAD]
+  paths:
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
 - defaults:
     <<: *proxyGroup2
     documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Check the live TV proxy root","summary":"Return the status of the live TV root without a body: 404 when configured and 503 without a Plex token. Requires the household media.play grant under scoped access, and the playback rules must allow the exact path and query. An admitted media station is checked under its own station grants."}
@@ -7852,13 +7868,17 @@ operationGroups:
   methods: ["ACL","BIND","CHECKOUT","COPY","DELETE","LINK","LOCK","M-SEARCH","MERGE","MKACTIVITY","MKCALENDAR","MKCOL","MOVE","NOTIFY","OPTIONS","PATCH","POST","PROPFIND","PROPPATCH","PURGE","PUT","QUERY","REBIND","REPORT","SEARCH","SOURCE","SUBSCRIBE","TRACE","UNBIND","UNLINK","UNLOCK","UNSUBSCRIBE"]
   paths:
   - {path: "/api/v1/proxy/abs", id: proxy.abs.base}
-  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
   - {path: "/api/v1/proxy/reddit", id: proxy.reddit.base}
 - defaults:
     <<: *proxyGroup3
   methods: ["ACL","BIND","CHECKOUT","COPY","DELETE","LINK","LOCK","M-SEARCH","MERGE","MKACTIVITY","MKCALENDAR","MKCOL","MOVE","NOTIFY"]
   paths:
   - {path: "/api/v1/proxy/immich", id: proxy.immich.base}
+- defaults:
+    <<: *proxyGroup3
+  methods: ["MOVE","NOTIFY","OPTIONS","PATCH","POST","PROPFIND","PROPPATCH","PURGE","PUT","QUERY","REBIND","REPORT","SEARCH","SOURCE","SUBSCRIBE","TRACE","UNBIND","UNLINK","UNLOCK","UNSUBSCRIBE"]
+  paths:
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
 - defaults:
     <<: *proxyGroup3
     documentation: {"resource":"komga-proxy","group":"Media proxy","title":"Refuse ACL on the Komga proxy root","summary":"Under scoped playback access, ACL on the Komga proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Komga mount, which uses the household credential when configured."}
@@ -7868,6 +7888,15 @@ operationGroups:
   methods: [ACL]
   paths:
   - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"plex-proxy","group":"Media proxy","title":"Refuse ACL on the Plex proxy root","summary":"Under scoped playback access, ACL on the Plex proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Plex mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [ACL]
+  paths:
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
 - defaults:
     <<: *proxyGroup3
     documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse ACL on the Plex live TV proxy root","summary":"Under scoped playback access, ACL on the Plex live TV proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply, but the mount still forwards nothing for its root."}
@@ -7897,6 +7926,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
 - defaults:
     <<: *proxyGroup3
+    documentation: {"resource":"plex-proxy","group":"Media proxy","title":"Refuse BIND on the Plex proxy root","summary":"Under scoped playback access, BIND on the Plex proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Plex mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [BIND]
+  paths:
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse BIND on the Plex live TV proxy root","summary":"Under scoped playback access, BIND on the Plex live TV proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply, but the mount still forwards nothing for its root."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7922,6 +7960,15 @@ operationGroups:
   methods: [CHECKOUT]
   paths:
   - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"plex-proxy","group":"Media proxy","title":"Refuse CHECKOUT on the Plex proxy root","summary":"Under scoped playback access, CHECKOUT on the Plex proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Plex mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [CHECKOUT]
+  paths:
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
 - defaults:
     <<: *proxyGroup3
     documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse CHECKOUT on the Plex live TV proxy root","summary":"Under scoped playback access, CHECKOUT on the Plex live TV proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply, but the mount still forwards nothing for its root."}
@@ -7951,6 +7998,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
 - defaults:
     <<: *proxyGroup3
+    documentation: {"resource":"plex-proxy","group":"Media proxy","title":"Refuse COPY on the Plex proxy root","summary":"Under scoped playback access, COPY on the Plex proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Plex mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [COPY]
+  paths:
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse COPY on the Plex live TV proxy root","summary":"Under scoped playback access, COPY on the Plex live TV proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply, but the mount still forwards nothing for its root."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -7976,6 +8032,15 @@ operationGroups:
   methods: [DELETE]
   paths:
   - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"plex-proxy","group":"Media proxy","title":"Refuse DELETE on the Plex proxy root","summary":"Under scoped playback access, DELETE on the Plex proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Plex mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [DELETE]
+  paths:
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
 - defaults:
     <<: *proxyGroup3
     documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse DELETE on the Plex live TV proxy root","summary":"Under scoped playback access, DELETE on the Plex live TV proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply, but the mount still forwards nothing for its root."}
@@ -8005,6 +8070,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
 - defaults:
     <<: *proxyGroup3
+    documentation: {"resource":"plex-proxy","group":"Media proxy","title":"Refuse LINK on the Plex proxy root","summary":"Under scoped playback access, LINK on the Plex proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Plex mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [LINK]
+  paths:
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse LINK on the Plex live TV proxy root","summary":"Under scoped playback access, LINK on the Plex live TV proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply, but the mount still forwards nothing for its root."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8030,6 +8104,15 @@ operationGroups:
   methods: [LOCK]
   paths:
   - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"plex-proxy","group":"Media proxy","title":"Refuse LOCK on the Plex proxy root","summary":"Under scoped playback access, LOCK on the Plex proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Plex mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [LOCK]
+  paths:
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
 - defaults:
     <<: *proxyGroup3
     documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse LOCK on the Plex live TV proxy root","summary":"Under scoped playback access, LOCK on the Plex live TV proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply, but the mount still forwards nothing for its root."}
@@ -8059,6 +8142,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
 - defaults:
     <<: *proxyGroup3
+    documentation: {"resource":"plex-proxy","group":"Media proxy","title":"Refuse M-SEARCH on the Plex proxy root","summary":"Under scoped playback access, M-SEARCH on the Plex proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Plex mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [M-SEARCH]
+  paths:
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse M-SEARCH on the Plex live TV proxy root","summary":"Under scoped playback access, M-SEARCH on the Plex live TV proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply, but the mount still forwards nothing for its root."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8084,6 +8176,15 @@ operationGroups:
   methods: [MERGE]
   paths:
   - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"plex-proxy","group":"Media proxy","title":"Refuse MERGE on the Plex proxy root","summary":"Under scoped playback access, MERGE on the Plex proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Plex mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [MERGE]
+  paths:
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
 - defaults:
     <<: *proxyGroup3
     documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse MERGE on the Plex live TV proxy root","summary":"Under scoped playback access, MERGE on the Plex live TV proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply, but the mount still forwards nothing for its root."}
@@ -8113,6 +8214,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
 - defaults:
     <<: *proxyGroup3
+    documentation: {"resource":"plex-proxy","group":"Media proxy","title":"Refuse MKACTIVITY on the Plex proxy root","summary":"Under scoped playback access, MKACTIVITY on the Plex proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Plex mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [MKACTIVITY]
+  paths:
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse MKACTIVITY on the Plex live TV proxy root","summary":"Under scoped playback access, MKACTIVITY on the Plex live TV proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply, but the mount still forwards nothing for its root."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8140,6 +8250,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
 - defaults:
     <<: *proxyGroup3
+    documentation: {"resource":"plex-proxy","group":"Media proxy","title":"Refuse MKCALENDAR on the Plex proxy root","summary":"Under scoped playback access, MKCALENDAR on the Plex proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Plex mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [MKCALENDAR]
+  paths:
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
+- defaults:
+    <<: *proxyGroup3
     documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse MKCALENDAR on the Plex live TV proxy root","summary":"Under scoped playback access, MKCALENDAR on the Plex live TV proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply, but the mount still forwards nothing for its root."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -8165,6 +8284,15 @@ operationGroups:
   methods: [MKCOL]
   paths:
   - {path: "/api/v1/proxy/komga", id: proxy.komga.base}
+- defaults:
+    <<: *proxyGroup3
+    documentation: {"resource":"plex-proxy","group":"Media proxy","title":"Refuse MKCOL on the Plex proxy root","summary":"Under scoped playback access, MKCOL on the Plex proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Plex mount, which uses the household credential when configured."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [MKCOL]
+  paths:
+  - {path: "/api/v1/proxy/plex", id: proxy.plex.base}
 - defaults:
     <<: *proxyGroup3
     documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse MKCOL on the Plex live TV proxy root","summary":"Under scoped playback access, MKCOL on the Plex live TV proxy root answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply, but the mount still forwards nothing for its root."}
@@ -9047,11 +9175,6 @@ operationGroups:
   - {path: "/api/v1/proxy/reddit/*splat", id: proxy.reddit.nested}
 - defaults:
     <<: *proxyGroup6
-  methods: ["LOCK","M-SEARCH","MERGE","MKACTIVITY","MKCALENDAR","MKCOL","MOVE","NOTIFY","OPTIONS","PATCH","POST","PROPFIND","PROPPATCH","PURGE","PUT","QUERY","REBIND","REPORT","SEARCH","SOURCE","SUBSCRIBE","TRACE","UNBIND","UNLINK","UNLOCK","UNSUBSCRIBE"]
-  paths:
-  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
-- defaults:
-    <<: *proxyGroup6
     documentation: {"resource":"immich-proxy","group":"Media proxy","title":"Refuse ACL on a path under the Immich proxy","summary":"Under scoped playback access, ACL on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -9286,6 +9409,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
 - defaults:
     <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse LOCK on a path under the Plex live TV proxy","summary":"Under scoped playback access, LOCK on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [LOCK]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
+- defaults:
+    <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse LOCK on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, LOCK on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -9311,6 +9443,15 @@ operationGroups:
   methods: [M-SEARCH]
   paths:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse M-SEARCH on a path under the Plex live TV proxy","summary":"Under scoped playback access, M-SEARCH on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [M-SEARCH]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
 - defaults:
     <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse M-SEARCH on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, M-SEARCH on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
@@ -9340,6 +9481,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
 - defaults:
     <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse MERGE on a path under the Plex live TV proxy","summary":"Under scoped playback access, MERGE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [MERGE]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
+- defaults:
+    <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse MERGE on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, MERGE on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -9365,6 +9515,15 @@ operationGroups:
   methods: [MKACTIVITY]
   paths:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse MKACTIVITY on a path under the Plex live TV proxy","summary":"Under scoped playback access, MKACTIVITY on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [MKACTIVITY]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
 - defaults:
     <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse MKACTIVITY on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, MKACTIVITY on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
@@ -9394,6 +9553,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
 - defaults:
     <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse MKCALENDAR on a path under the Plex live TV proxy","summary":"Under scoped playback access, MKCALENDAR on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [MKCALENDAR]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
+- defaults:
+    <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse MKCALENDAR on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, MKCALENDAR on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -9419,6 +9587,15 @@ operationGroups:
   methods: [MKCOL]
   paths:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse MKCOL on a path under the Plex live TV proxy","summary":"Under scoped playback access, MKCOL on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [MKCOL]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
 - defaults:
     <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse MKCOL on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, MKCOL on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
@@ -9448,6 +9625,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
 - defaults:
     <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse MOVE on a path under the Plex live TV proxy","summary":"Under scoped playback access, MOVE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [MOVE]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
+- defaults:
+    <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse MOVE on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, MOVE on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -9473,6 +9659,15 @@ operationGroups:
   methods: [NOTIFY]
   paths:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse NOTIFY on a path under the Plex live TV proxy","summary":"Under scoped playback access, NOTIFY on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [NOTIFY]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
 - defaults:
     <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse NOTIFY on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, NOTIFY on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
@@ -9502,6 +9697,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
 - defaults:
     <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse OPTIONS on a path under the Plex live TV proxy","summary":"Under scoped playback access, OPTIONS on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only. A cross-origin preflight from a configured extra origin is answered 204 by the CORS layer before it reaches this route."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [OPTIONS]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
+- defaults:
+    <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse OPTIONS on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, OPTIONS on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only. A cross-origin preflight from a configured extra origin is answered 204 by the CORS layer before it reaches this route."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -9527,6 +9731,15 @@ operationGroups:
   methods: [PATCH]
   paths:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse PATCH on a path under the Plex live TV proxy","summary":"Under scoped playback access, PATCH on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [PATCH]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
 - defaults:
     <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse PATCH on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, PATCH on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
@@ -9556,6 +9769,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
 - defaults:
     <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse POST on a path under the Plex live TV proxy","summary":"Under scoped playback access, POST on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [POST]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
+- defaults:
+    <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse POST on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, POST on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -9581,6 +9803,15 @@ operationGroups:
   methods: [PROPFIND]
   paths:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse PROPFIND on a path under the Plex live TV proxy","summary":"Under scoped playback access, PROPFIND on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [PROPFIND]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
 - defaults:
     <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse PROPFIND on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, PROPFIND on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
@@ -9610,6 +9841,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
 - defaults:
     <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse PROPPATCH on a path under the Plex live TV proxy","summary":"Under scoped playback access, PROPPATCH on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [PROPPATCH]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
+- defaults:
+    <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse PROPPATCH on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, PROPPATCH on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -9635,6 +9875,15 @@ operationGroups:
   methods: [PURGE]
   paths:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse PURGE on a path under the Plex live TV proxy","summary":"Under scoped playback access, PURGE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [PURGE]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
 - defaults:
     <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse PURGE on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, PURGE on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
@@ -9664,6 +9913,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
 - defaults:
     <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse PUT on a path under the Plex live TV proxy","summary":"Under scoped playback access, PUT on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [PUT]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
+- defaults:
+    <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse PUT on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, PUT on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -9689,6 +9947,15 @@ operationGroups:
   methods: [QUERY]
   paths:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse QUERY on a path under the Plex live TV proxy","summary":"Under scoped playback access, QUERY on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [QUERY]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
 - defaults:
     <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse QUERY on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, QUERY on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
@@ -9718,6 +9985,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
 - defaults:
     <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse REBIND on a path under the Plex live TV proxy","summary":"Under scoped playback access, REBIND on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [REBIND]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
+- defaults:
+    <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse REBIND on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, REBIND on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -9743,6 +10019,15 @@ operationGroups:
   methods: [REPORT]
   paths:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse REPORT on a path under the Plex live TV proxy","summary":"Under scoped playback access, REPORT on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [REPORT]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
 - defaults:
     <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse REPORT on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, REPORT on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
@@ -9772,6 +10057,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
 - defaults:
     <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse SEARCH on a path under the Plex live TV proxy","summary":"Under scoped playback access, SEARCH on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [SEARCH]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
+- defaults:
+    <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse SEARCH on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, SEARCH on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -9797,6 +10091,15 @@ operationGroups:
   methods: [SOURCE]
   paths:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse SOURCE on a path under the Plex live TV proxy","summary":"Under scoped playback access, SOURCE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [SOURCE]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
 - defaults:
     <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse SOURCE on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, SOURCE on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
@@ -9826,6 +10129,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
 - defaults:
     <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse SUBSCRIBE on a path under the Plex live TV proxy","summary":"Under scoped playback access, SUBSCRIBE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [SUBSCRIBE]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
+- defaults:
+    <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse SUBSCRIBE on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, SUBSCRIBE on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -9851,6 +10163,15 @@ operationGroups:
   methods: [TRACE]
   paths:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse TRACE on a path under the Plex live TV proxy","summary":"Under scoped playback access, TRACE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [TRACE]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
 - defaults:
     <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse TRACE on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, TRACE on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
@@ -9880,6 +10201,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
 - defaults:
     <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse UNBIND on a path under the Plex live TV proxy","summary":"Under scoped playback access, UNBIND on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [UNBIND]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
+- defaults:
+    <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse UNBIND on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, UNBIND on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -9905,6 +10235,15 @@ operationGroups:
   methods: [UNLINK]
   paths:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse UNLINK on a path under the Plex live TV proxy","summary":"Under scoped playback access, UNLINK on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [UNLINK]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
 - defaults:
     <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse UNLINK on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, UNLINK on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
@@ -9934,6 +10273,15 @@ operationGroups:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
 - defaults:
     <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse UNLOCK on a path under the Plex live TV proxy","summary":"Under scoped playback access, UNLOCK on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [UNLOCK]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
+- defaults:
+    <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse UNLOCK on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, UNLOCK on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
     publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
     stability: "experimental"
@@ -9959,6 +10307,15 @@ operationGroups:
   methods: [UNSUBSCRIBE]
   paths:
   - {path: "/api/v1/proxy/komga/*splat", id: proxy.komga.nested}
+- defaults:
+    <<: *proxyGroup6
+    documentation: {"resource":"plex-live-proxy","group":"Media proxy","title":"Refuse UNSUBSCRIBE on a path under the Plex live TV proxy","summary":"Under scoped playback access, UNSUBSCRIBE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only."}
+    publication: {"visibility":"internal","reason":"Declares a refusal so that the access catalog covers this method on the mount. There is no client task to document."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The Forbidden text example matches the router refusal; a sandbox does not send this method to a provider mount."}
+  methods: [UNSUBSCRIBE]
+  paths:
+  - {path: "/api/v1/proxy/plex-live/*splat", id: proxy.plex-live.nested}
 - defaults:
     <<: *proxyGroup6
     documentation: {"resource":"plex-live-art-proxy","group":"Media proxy","title":"Refuse UNSUBSCRIBE on a path under the Plex live TV artwork proxy","summary":"Under scoped playback access, UNSUBSCRIBE on a path under the Plex live TV artwork proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for image paths under epg/cms only."}
