@@ -1,0 +1,109 @@
+// @vitest-environment node
+import { expect, test } from 'vitest';
+import Ajv from 'ajv/dist/2020.js';
+import { checkout } from './build.mjs';
+import { normalize, regressions } from './model.mjs';
+
+const defaults = {
+  surfaceId: 'tools', channel: 'http', variant: '', action: null, access: 'public',
+  reason: 'Public tools', http: { responses: { 200: { description: 'Count' } } },
+};
+const manifest = owner => ({
+  version: 1, owner, permissions: [], operations: [],
+  operationGroups: [{ defaults, methods: ['GET', 'HEAD'], paths: [{ id: 'a', path: '/a' }] }],
+});
+
+test('includes both boundaries and all variants for one owner', () => {
+  const tools = manifest('tools');
+  tools.operations.push(
+    { ...defaults, operation: 'POST /b', operationId: 'b', variant: 'read', selector: { in: 'body', name: 'op', value: 'read' } },
+    { ...defaults, operation: 'GET /c', operationId: 'c' },
+  );
+  const other = manifest('frontend');
+  other.operationGroups[0].paths = [{ id: 'ab', path: '/ab' }];
+  const rows = normalize([tools, other]);
+  expect(select(rows, 'tools', 'a', 'b').map(r => r.id).sort()).toEqual(['a.get', 'a.head', 'b~read']);
+  expect(() => select(rows, 'tools', 'x', 'z')).toThrow(/empty/i);
+  expect(() => check(rows)).toThrow(/a.get.*publication/);
+});
+
+test('rejects partial bounds', () => {
+  expect(() => bounds({ DOC_OWNER: 'tools' })).toThrow(/DOC_LAST/);
+});
+
+test('rejects placeholder copy and incompatible examples', () => {
+  const row = {
+    ...normalize([manifest('tools')])[0],
+    publication: { visibility: 'internal', reason: 'Used only by the toolbar.' },
+    stability: 'experimental', sandbox: { support: 'example-only', reason: 'The toolbar needs a browser.' },
+    documentation: { resource: 'tools', group: 'Tools', title: 'Count tools', summary: 'TODO' },
+    http: { responses: { 200: { content: { 'application/json': {
+      schema: { type: 'integer' }, examples: { count: { value: 'two' } },
+    } } } } },
+  };
+  expect(() => check([row])).toThrow(/summary/);
+  row.documentation.summary = 'Count available tools.';
+  expect(() => check([row])).toThrow(/count/);
+  row.http.responses[200].content['application/json'].examples.count.value = 2;
+  expect(() => check([row])).not.toThrow();
+  delete row.publication.reason;
+  expect(() => check([row])).toThrow(/publication.reason/);
+});
+
+function bounds(env) {
+  const values = [env.DOC_OWNER, env.DOC_FIRST, env.DOC_LAST];
+  if (values.every(value => value === undefined)) return null;
+  if (values.some(value => !value?.trim())) throw new Error('Set DOC_OWNER, DOC_FIRST and DOC_LAST together');
+  return values;
+}
+
+function select(rows, owner, first, last) {
+  const selected = rows.filter(row => row.owner === owner && first <= row.operationId && row.operationId <= last);
+  if (!selected.length) throw new Error('Empty range for ' + owner);
+  return selected;
+}
+
+const validator = new Ajv({ strict: false, ownProperties: true, validateFormats: false });
+
+function check(rows) {
+  const errors = regressions(rows, []).map(({ id, dimension }) => id + ': missing ' + dimension);
+  for (const row of rows) {
+    const { id, publication, sandbox, documentation, http } = row;
+    const copy = {};
+    if (documentation) {
+      for (const field of ['resource', 'group', 'title', 'summary']) copy[field] = documentation[field];
+    }
+    if (publication && publication.visibility !== 'published') copy['publication.reason'] = publication?.reason;
+    if (['unavailable', 'example-only'].includes(sandbox?.support)) copy['sandbox.reason'] = sandbox.reason;
+    for (const [field, value] of Object.entries(copy)) {
+      if (!value?.trim() || /\b(?:todo|tbd|fixme|placeholder|unresolved)\b/i.test(value) || value.trim() === row.operationId) {
+        errors.push(id + ': invalid ' + field);
+      }
+    }
+
+    const responses = [...Object.values(http?.responses ?? {}), ...Object.values(http?.optionalPath?.responses ?? {})]
+      .map(response => row.responseRefs?.[response.$ref] ?? response);
+    const parts = [http?.requestBody, ...(http?.parameters ?? []), ...responses];
+    const media = [documentation?.message, ...parts.flatMap(part => [part, ...Object.values(part?.content ?? {})])];
+    for (const item of media) {
+      for (const [name, sample] of Object.entries(item?.examples ?? {})) {
+        try {
+          if (!Object.hasOwn(sample, 'value') || !validator.validate(item.schema, sample.value)) {
+            errors.push(id + ': invalid example ' + name);
+          }
+        } catch (error) {
+          errors.push(id + ': example ' + name + ': ' + error.message);
+        }
+      }
+    }
+  }
+  if (errors.length) throw new Error(errors.join('\n'));
+}
+
+test('checks completed declarations or the entire requested range', () => {
+  const range = bounds(process.env);
+  const { rows } = checkout();
+  const selected = range ? select(rows, ...range) : rows.filter(row => !regressions([row], []).length);
+  if (range) console.log(selected.length + ' expanded IDs: ' + selected.map(row => row.id).join(', '));
+  check(selected);
+}, 30000);
