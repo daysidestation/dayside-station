@@ -28,6 +28,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "places", "group": "Automotive", "title": "List named places", "summary": "See each saved place’s coordinates, category and matching radius. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
     description: "List the places the household has named and where they are."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -40,6 +44,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "places", "group": "Automotive", "title": "Check the place list", "summary": "Check the status of the household place list without receiving coordinates. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "List the places the household has named and where they are."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -52,6 +60,10 @@ operations:
   action: automotive.write
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
+  documentation: {"resource": "places", "group": "Automotive", "title": "Save a named place", "summary": "Give a location a label and coordinates. Reusing a place ID replaces its entry. An omitted ID is derived from the label and replaces any entry with that ID. Requires the household automotive.write grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
     description: "Name a place, or replace the one with the same id."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -65,6 +77,10 @@ operations:
   action: automotive.write
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
+  documentation: {"resource": "places", "group": "Automotive", "title": "Delete a named place", "summary": "Remove a place by ID. The deleted flag indicates whether an entry was removed. Requires the household automotive.write grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
     description: "Forget a named place."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -78,6 +94,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "service", "group": "Automotive", "title": "List service types", "summary": "Find the configured service types for recording maintenance. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
     description: "List the kinds of service the household records."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -90,6 +110,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "service", "group": "Automotive", "title": "Check the service types", "summary": "Check the status of the service vocabulary without downloading it. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "List the kinds of service the household records."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -102,6 +126,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "vehicles", "group": "Automotive", "title": "List vehicles", "summary": "Find the household vehicle IDs to use for records and driving history. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
     description: "List the household vehicles."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -114,6 +142,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "vehicles", "group": "Automotive", "title": "Check the vehicle list", "summary": "Check the status of the household vehicle list without receiving the entries. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "List the household vehicles."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -126,6 +158,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "vehicles", "group": "Automotive", "title": "Review a vehicle", "summary": "See distance driven, the latest readings, fuel use and maintenance reminders for one vehicle. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
     description: "Summarize one vehicle: distance driven, last readings, fuel use and what is due."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -139,6 +175,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "vehicles", "group": "Automotive", "title": "Check a vehicle overview", "summary": "Check the overview status without receiving readings. An unknown ID can also return 200. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "Summarize one vehicle: distance driven, last readings, fuel use and what is due."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -152,6 +192,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "documents", "group": "Automotive", "title": "List vehicle documents", "summary": "Find registration, insurance and other document records. A record can lack an attached file. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
     description: "List the papers kept for one vehicle, such as insurance and registration."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -165,6 +209,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "documents", "group": "Automotive", "title": "Check the document list", "summary": "Check the status of a vehicle’s document list without receiving its contents. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "List the papers kept for one vehicle, such as insurance and registration."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -178,6 +226,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "documents", "group": "Automotive", "title": "Open a vehicle document", "summary": "Retrieve the indexed file as bytes. A missing attachment returns 404. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the binary download and conditional responses in the preview."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The download requires a stored document file."}
   http:
     description: "Open one of the papers kept for a vehicle."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -191,6 +243,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "documents", "group": "Automotive", "title": "Check a document file", "summary": "Check the file status and media type without receiving bytes. A missing attachment returns 404. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "Open one of the papers kept for a vehicle."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -204,6 +260,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "events", "group": "Automotive", "title": "List recorder events", "summary": "Review events for a vehicle. Filter by date and comma-separated event names. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
     description: "List what one vehicle's recorder reported between and during drives."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -217,6 +277,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "events", "group": "Automotive", "title": "Check recorder events", "summary": "Check the status of the filtered event request without receiving event details. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "List what one vehicle's recorder reported between and during drives."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -230,6 +294,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "fuel", "group": "Automotive", "title": "Review fuel use", "summary": "Compare logged fills and fuel economy with possible unlogged fills inferred from readings. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
     description: "Show one vehicle's fill-ups, its fuel use and likely fill-ups nobody recorded."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -243,6 +311,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "fuel", "group": "Automotive", "title": "Check fuel history", "summary": "Check the status of the fuel report without receiving logs or estimates. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "Show one vehicle's fill-ups, its fuel use and likely fill-ups nobody recorded."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -256,6 +328,10 @@ operations:
   action: automotive.write
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
+  documentation: {"resource": "fuel", "group": "Automotive", "title": "Record a fill-up", "summary": "Save the date and volume for a fill-up. Reusing a log ID replaces that entry. Requires the household automotive.write grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
     description: "Add a fill-up to one vehicle, or replace the one with the same id."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -270,6 +346,10 @@ operations:
   action: automotive.write
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
+  documentation: {"resource": "fuel", "group": "Automotive", "title": "Delete a fill-up", "summary": "Remove a vehicle’s fuel log by ID. The deleted flag indicates whether an entry was removed. Requires the household automotive.write grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
     description: "Remove one fill-up from a vehicle."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -283,6 +363,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "journeys", "group": "Automotive", "title": "List journeys", "summary": "Review trips over the default 90-day window or specify dates. Set shuffles to 1 to include short movements and ignition blips. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
     description: "List where and when one vehicle was driven, by default in the last ninety days."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -296,6 +380,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "journeys", "group": "Automotive", "title": "Check journey history", "summary": "Check the status of a vehicle’s journey query without receiving its routes. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "List where and when one vehicle was driven, by default in the last ninety days."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -309,6 +397,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "service", "group": "Automotive", "title": "List service records", "summary": "Review a vehicle’s maintenance history, including recorded costs and service intervals. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
     description: "List the service done on one vehicle."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -322,6 +414,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "service", "group": "Automotive", "title": "Check service history", "summary": "Check the status of the service list without receiving maintenance records. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "List the service done on one vehicle."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -335,6 +431,10 @@ operations:
   action: automotive.write
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
+  documentation: {"resource": "service", "group": "Automotive", "title": "Record vehicle service", "summary": "Save a service date and type for one vehicle. Reusing a record ID replaces that entry. Requires the household automotive.write grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
     description: "Add a service record to one vehicle, or replace the one with the same id."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -349,6 +449,10 @@ operations:
   action: automotive.write
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
+  documentation: {"resource": "service", "group": "Automotive", "title": "Delete a service record", "summary": "Remove a service entry by ID. The deleted flag indicates whether an entry was removed. Requires the household automotive.write grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
     description: "Remove one service record from a vehicle."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -362,11 +466,15 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "trips", "group": "Automotive", "title": "Read a trip recording", "summary": "Use the relative file path to retrieve the route and samples for a single drive. A missing recording returns 404. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
     description: "Read the full recording of one drive, including its route."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"van"},{"name":"file","in":"query","required":true,"schema":{"type":"string"},"example":"2030-01/2030-01-05_trip-1.yml"}]
-    responses: {"200":{"description":"The recording","content":{"application/json":{"schema":{"type":"object","properties":{"meta":{"type":"object"},"units":{"type":"object"},"track":{"type":"array","items":{"type":"object","properties":{"t":{},"lat":{"type":"number"},"lon":{"type":"number"},"speed_kph":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["lat","lon","speed_kph"]}},"samples":{"type":"array","items":{"type":"object"}},"derived":{"type":"object","properties":{"gps_distance_km":{"anyOf":[{"type":"number"},{"type":"null"}]},"integrated_distance_km":{"anyOf":[{"type":"number"},{"type":"null"}]},"track_points":{"type":"integer"},"sample_count":{"type":"integer"}},"required":["gps_distance_km","integrated_distance_km","track_points","sample_count"]}},"required":["meta","units","track","samples","derived"]},"examples":{"sample":{"value":{"meta":{},"units":{},"track":[{"t":0,"lat":1.5,"lon":2.5,"speed_kph":20}],"samples":[],"derived":{"gps_distance_km":4,"integrated_distance_km":null,"track_points":1,"sample_count":0}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such recording","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Trip not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
+    responses: {"200":{"description":"The recording","content":{"application/json":{"schema":{"type":"object","properties":{"meta":{"type":"object"},"units":{"type":"object"},"track":{"type":"array","items":{"type":"object","properties":{"t":{},"lat":{"type":"number"},"lon":{"type":"number"},"speed_kph":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["lat","lon","speed_kph"]}},"samples":{"type":"array","items":{"type":"object"}},"derived":{"type":"object","properties":{"gps_distance_km":{"anyOf":[{"type":"number"},{"type":"null"}]},"integrated_distance_km":{"anyOf":[{"type":"number"},{"type":"null"}]},"track_points":{"type":"integer"},"sample_count":{"type":"integer"}},"required":["gps_distance_km","integrated_distance_km","track_points","sample_count"]}},"required":["meta","units","track","samples","derived"]},"examples":{"sample":{"value":{"meta":{},"units":{},"track":[{"t":0,"lat":1.5,"lon":2.5,"speed_kph":20}],"samples":[],"derived":{"gps_distance_km":4,"integrated_distance_km":null,"track_points":1,"sample_count":0}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such recording","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Trip not found: 2030-01/2030-01-05_trip-1.yml"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AutomotiveError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"INTERNAL"}}}}}}}
 - surfaceId: http.automotive
   channel: http
   operation: "HEAD /api/v1/automotive/vehicles/:id/trip"
@@ -375,6 +483,10 @@ operations:
   action: automotive.read
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
+  documentation: {"resource": "trips", "group": "Automotive", "title": "Check a trip recording", "summary": "Check the status of a recording by relative file path without receiving route data. Requires the household automotive.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "Read the full recording of one drive, including its route."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]

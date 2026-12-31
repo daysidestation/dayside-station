@@ -971,6 +971,37 @@ describe('DetailView of something to read', () => {
     fireEvent.click(screen.getByTestId('detail-read'));
     expect(navPush).toHaveBeenCalledWith('read', expect.objectContaining({ contentId: 'komga:b' }));
   });
+  it('lists the issues beside it, each a way to its own page, and the way to the whole series', async () => {
+    contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged', terms: { unit: 'issue', units: 'issues', parent: 'series', ordinal: 'Issue 7', roles: {} },
+      relations: { credits: [], tree: [{ role: 'parent', kind: 'series', id: 'komga:series:s', title: 'Sample Geographic' }] }, metadata: { type: 'issue' } };
+    apiMock.mockImplementation((url) => Promise.resolve(url === 'api/v1/siblings/komga/b'
+      ? { items: ['a', 'b', 'c'].map((id) => ({ id: `komga:${id}`, title: `Issue ${id}`, type: 'issue' })), pagination: { total: 40 } } : { items: [] }));
+    show('komga:b');
+    const others = await screen.findByRole('region', { name: 'Other issues of Sample Geographic' });
+    expect(screen.getByTestId('detail-place')).toHaveTextContent('Sample Geographic · Issue 7');
+    expect(screen.queryByTestId('detail-facts')).toBeNull();
+    expect(within(others).getAllByRole('listitem').map((row) => row.textContent)).toEqual(['Issue a', 'Issue c']);
+    fireEvent.click(screen.getByTestId('detail-contents-row-komga:c'));
+    expect(navPush).toHaveBeenCalledWith('item', { contentId: 'komga:c' });
+    fireEvent.click(within(others).getByRole('button', { name: 'See all 40' }));
+    expect(navPush).toHaveBeenCalledWith('catalog', expect.objectContaining({ label: 'Sample Geographic' }));
+  });
+  it('says that the issues beside it could not be read, and reads them again when asked', async () => {
+    contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged', terms: { unit: 'issue', units: 'issues', parent: 'series', ordinal: 'Issue 7', roles: {} },
+      relations: { credits: [], tree: [{ role: 'parent', kind: 'series', id: 'komga:series:s', title: 'Sample Geographic' }] }, metadata: { type: 'issue' } };
+    let down = true;
+    apiMock.mockImplementation((url) => {
+      if (url !== 'api/v1/siblings/komga/failed') return Promise.resolve({ items: [] });
+      return down ? Promise.reject(Object.assign(new Error('HTTP 502'), { status: 502 })) : Promise.resolve({ items: [{ id: 'komga:a', title: 'Issue a', type: 'issue' }], pagination: { total: 2 } });
+    });
+    show('komga:failed');
+    const slot = await screen.findByTestId('detail-others-slot');
+    const again = await within(slot).findByRole('button', { name: /Retry|Try again/ });
+    expect(screen.queryByRole('region', { name: /^Other issues/ })).toBeNull();
+    down = false;
+    fireEvent.click(again);
+    expect(await screen.findByRole('region', { name: 'Other issues of Sample Geographic' })).toBeInTheDocument();
+  });
   it('says which page a magazine was left at', async () => {
     contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged' };
     apiMock.mockImplementation((url) => Promise.resolve(String(url).includes('carry-on')

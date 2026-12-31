@@ -89,7 +89,7 @@ function LinkResultRow({ link }) {
       item={link.item}
       title={link.item.title}
       subtitle={link.rowLabels.subtitle}
-      art={<ArtFrame item={link.item} />}
+      art={<ArtFrame item={link.item} menu={false} />}
       onTap={() => moreTriggerRef.current?.click()}
       onPlayAll={link.playPrimary}
       rowLabels={link.rowLabels}
@@ -336,7 +336,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
     if (!id) return;
     log.info('row_action', { contentId: id, action });
     if (addTo && action !== 'detail' && action !== 'details') { addOnce(id, item, action); return; }
-    if (['playNow', 'playHere', 'playOn', 'detail', 'details'].includes(action)) { recordPick(searchTextRef.current, item, action); rememberWords(); }
+    if (['playNow', 'playHere', 'playOn', 'read', 'readHere', 'detail', 'details'].includes(action)) { recordPick(searchTextRef.current, item, action); rememberWords(); }
     if (runHousehold(action, item)) return;
     if (action === 'openScreen') {
       const deviceId = screenFor(item);
@@ -348,7 +348,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
     if (action === 'playOn' || action === 'addOn') {
       const returnFocusRef = {
         get current() {
-          const trigger = moreTriggerRef.current;
+          const trigger = moreTriggerRef?.current;
           return trigger?.isConnected ? trigger : searchInputRef.current;
         },
       };
@@ -356,7 +356,8 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
       return;
     }
     if (action !== 'detail' && action !== 'details') {
-      const route = dispatchLeafVerb(action === 'upNext' ? 'playFirst' : action, id, item, from);
+      const route = dispatchLeafVerb(action === 'upNext' ? 'playFirst' : action, id, item, { ...from, push: pushOverSurface });
+      if (route === 'read') { closeSurface('dispatch', { navigated: true }); return; }
       if (route === 'ask') setOneShotAction({ kind: askKind(action), item, returnFocusRef: searchInputRef, ...from });
       closeWhenPicked(route);
       return;
@@ -661,7 +662,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
                         item={item}
                         title={displayTitle(item)}
                         subtitle={rowSubtitle(item, rowLabelsFor(item)?.subtitle)}
-                        art={<ArtFrame item={item} />}
+                        art={<ArtFrame item={item} menu={{ onVerb: (kind) => handleMore(kind, item) }} />}
                         onTap={() => { log.info('search.recent-picked', { kind: 'continue', contentId: item.id, via: 'tap' }); handleChange(item.id, item); }}
                         onPlayAll={() => handlePlayAll(item)}
                         rowLabels={rowLabelsWithChoice(item)}
@@ -768,7 +769,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
               item={item}
               title={displayTitle(item)}
               subtitle={rowSubtitle(item, rowLabelsFor(item)?.subtitle, item.line ?? resultSubtitle(item))}
-              art={<ArtFrame item={item} />}
+              art={<ArtFrame item={item} menu={{ onVerb: (kind) => handleMore(kind, item) }} />}
               // The shared combobox select() helper commits and closes its
               // editing machine after onChange. SearchMode is a retained work
               // surface, so Play invokes its dispatch boundary directly and
@@ -797,7 +798,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
                     item={item}
                     title={displayTitle(item)}
                     subtitle={rowSubtitle(item, rowLabelsFor(item)?.subtitle)}
-                    art={<ArtFrame item={item} />}
+                    art={<ArtFrame item={item} menu={{ onVerb: (kind) => handleMore(kind, item) }} />}
                     onTap={() => handleChange(item.id, item)}
                     onPlayAll={() => handlePlayAll(item)}
                     rowLabels={rowLabelsWithChoice(item)}

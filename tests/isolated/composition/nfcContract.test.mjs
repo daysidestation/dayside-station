@@ -1,5 +1,4 @@
 import { observeOutcome } from '../../_lib/api-contract/observeOutcome.mjs';
-import { pilotHttp } from '../../../scripts/access/docs/pilot.mjs';
 import { mountInspectableRouter } from '#system/http/inspectableRouterMount.mjs';
 import { TabletEscape } from '../../../__capabilities/state-gates/server/application/usecases/TabletEscape.mjs';
 import { createAdminNfcRouter } from '#api/v1/routers/admin/nfc.mjs';
@@ -24,7 +23,7 @@ import { createApiExplorerRouter } from '#api/v1/routers/apiExplorer.mjs';
 import { createPolicyAdministration } from '#composition/access/policyAdministration.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { createAccessFoundation, installedContracts, selectInstalledContracts } from '#composition/access/foundation.mjs';
-import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
+import { validateApiDocument, validateApiPayload } from '#composition/access/openApiValidation.mjs';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
 import { iamBrowserMounts } from './iamBrowserFixtures.mjs';
 import { checkSurfaceCoverage } from '#composition/access/surfaceCatalog.mjs';
@@ -485,13 +484,22 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   const station = express().use(mountedPilot.result);
   const pilotPost = browserPost(station);
   const route = '/api/v1/admin/household/nfc';
-  const contract = pilotHttp(pilotCatalog.openApi.paths[route].post);
+  const contract = pilotCatalog.openApi.paths[route].post;
   const examples = block => block.content['application/json'].examples;
-  const { read: list, detail: inspectTag, map } = examples(contract.requestBody);
+  const { read: list, detail: inspectTag, map, remove: clearTag } = examples(contract.requestBody);
   const success = examples(contract.responses[200]);
+  const writes = contract.responses[200]['x-variant-responses'];
+  const requestSchema = contract.requestBody.content['application/json'].schema;
+  for (const { value } of [list, inspectTag, map, clearTag]) {
+    expect(validateApiPayload(requestSchema, value, {})).toEqual([]);
+  }
+  for (const response of Object.values(writes)) {
+    const { schema, examples } = response.content['application/json'];
+    for (const { value } of Object.values(examples)) expect(validateApiPayload(schema, value, {})).toEqual([]);
+  }
   const empty = structuredClone(pilot.disk);
   setBrowser(['member']);
-  for (const { value } of [list, inspectTag, map]) {
+  for (const { value } of [list, inspectTag, map, clearTag]) {
     await request(station).post(route).send(value).expect(401);
     await pilotPost(value).expect(403);
   }
@@ -499,6 +507,12 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   expect((await pilotPost(list.value).expect(200)).body).toMatchObject(success.list.value);
   const initial = (await pilotPost(inspectTag.value).expect(200)).body;
   expect(initial).toMatchObject(success.detail.value);
+  const { contentId, ...noTarget } = map.value;
+  for (const invalid of [noTarget, { ...map.value, personId: 'other' }, { ...clearTag.value, contentId },
+    { ...inspectTag.value, revision: initial.admin.revision }]) {
+    expect(validateApiPayload(requestSchema, invalid, {})).not.toEqual([]);
+    await pilotPost(invalid).expect(400, contract.responses[400].content['text/plain'].examples.sample.value);
+  }
   expect(pilot.disk).toEqual(empty);
   expect(map.value).toMatchObject({ uid: initial.admin.uid, revision: initial.admin.revision });
   // A second editor gets there first. The old revision must never overwrite it.
@@ -509,12 +523,19 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   expect(fresh.mapping.contentId).toBe('plex:222');
   expect(pilot.disk).toEqual(intervening);
   const mappedResult = (await pilotPost({ ...map.value, revision: fresh.revision }).expect(200)).body;
-  expect(mappedResult).toMatchObject(examples(contract.responses[200]['x-variant-responses'].map).mapped.value);
+  expect(mappedResult).toMatchObject(examples(writes.map).mapped.value);
   const saved = mappedResult.admin;
   expect(saved).toMatchObject({ uid: inspectTag.value.uid, state: 'mapped', mapping: { contentId: map.value.contentId } });
   const assignedDisk = structuredClone(pilot.disk);
   expect((await pilotPost(inspectTag.value).expect(200)).body.admin).toEqual(saved);
   expect(pilot.disk).toEqual(assignedDisk);
+  expect(clearTag.value).toMatchObject({ uid: saved.uid, revision: saved.revision });
+  const staleClear = await pilotPost({ ...clearTag.value, revision: initial.admin.revision }).expect(409);
+  expect(staleClear.body).toEqual(examples(contract.responses[409]).sample.value);
+  expect(pilot.disk).toEqual(assignedDisk);
+  const cleared = await pilotPost(clearTag.value).expect(200);
+  expect(cleared.body).toMatchObject(examples(writes.remove).cleared.value);
+  expect((await pilotPost(inspectTag.value).expect(200)).body.admin).toEqual(cleared.body.admin);
   expect(pilot.observed).toEqual([]);
   const adminApi = suffix => request(app).get('/api/v1/admin/access' + suffix).set('Cookie', 'sid=x');
   const baselineDisk = structuredClone(h.disk);
@@ -605,7 +626,11 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
     } else {
       const view = (await web({op:'read',uid:'04aa'}).expect(200)).body.admin;
       expect([view.canMap,view.canRemove]).toEqual([op !== 'map',op !== 'remove']);
+      const target = { op: 'read', uid: edit.uid };
+      const before = (await web(target).expect(200)).body.admin;
+      expect(before.revision).toBe(edit.revision);
       await web(op === 'map' ? edit : {op,uid:view.uid,revision:view.revision}).expect(403);
+      expect((await web(target).expect(200)).body.admin).toEqual(before);
     }
     expect(h.disk).toEqual(beforeDenial);
     grants = previous;

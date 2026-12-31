@@ -1,0 +1,8 @@
+// A long press on a title opens its menu (TitleMenu.jsx), not the phone's own for a picture or a word.
+@media (hover: none) {
+  .media-app [data-title-id],
+  .media-app :is(button, a, li):has([data-title-id]) {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}

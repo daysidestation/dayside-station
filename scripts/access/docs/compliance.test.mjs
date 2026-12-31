@@ -17,8 +17,7 @@ const waiver = { owner, id, dimension: 'sandbox', approver: 'independent', ratio
   followUp: 'Test on a disposable worker', expires: '2027-01-01T00:00:00Z' };
 const manifest = readContractManifests().find(m => m.owner === owner);
 const map = manifest.operations.find(o => o.operationId === 'nfc.household' && o.variant === 'map');
-const rows = [{ ...map, owner, id, publication: { visibility: 'published' }, stability: 'experimental',
-  documentation: { guide: 'guide.assign-tag' }, sandbox: { support: 'example-only' } }];
+const rows = [{ ...map, owner, id, publication: { visibility: 'published' } }];
 const checks = { registration: 'confirmed', implementation: 'confirmed', identity: 'confirmed', IAM: 'confirmed',
   documentation: 'confirmed', publication: 'confirmed', validation: 'confirmed', sandbox: 'missing',
   discoverability: 'confirmed', compatibility: 'confirmed', editorial: 'confirmed' };
@@ -140,10 +139,9 @@ test('publication cannot substitute catalog membership for a checked example', a
 
 test('keeps request and parameter evidence separate from NFC outcomes and their mounted variant', async () => {
   const { statuses } = await import('./compliance.mjs');
-  const { pilotHttp } = await import('./pilot.mjs');
   const read = manifest.operations.find(o => o.operationId === 'nfc.household' && o.variant === 'read');
   const key = 'nfc.household~read';
-  const row = { ...rows[0], ...read, id: key, http: pilotHttp(read.http) };
+  const row = { ...structuredClone(read), owner, id: key, publication: { visibility: 'published' } };
   const examples = [{ id: key, location: 'request' }, { id: key, location: 'parameter:query:uid' },
     { id: key, location: '403' }, { id: key, location: '200', mediaType: 'application/json',
       value: row.http.responses[200].content['application/json'].examples.detail.value }];
@@ -172,9 +170,7 @@ function draftFixture() {
     { encoding: 'utf8' }).split('\0');
   const rows = manifest.operations.filter(row => row.operationId === 'nfc.household').map(row => ({
     ...row, owner, id: row.operationId + '~' + row.variant,
-    publication: { visibility: 'withheld', reason: 'Not yet reviewed' }, stability: 'experimental',
-    documentation: row.variant === 'map' ? { guide: 'guide.misspelled' } : {},
-    sandbox: { support: 'unavailable', reason: 'No adapter' },
+    documentation: { ...row.documentation, ...(row.variant === 'map' ? { guide: 'guide.misspelled' } : {}) },
   }));
   const candidate = { rows, paths, read: path => readFileSync(path, 'utf8'), revision };
   const capture = { revision, complete: true, differences: [], rows: rows.map(row => ({

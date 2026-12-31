@@ -30,9 +30,10 @@ let made = 0;
 const unnamed = () => `new:${made += 1}`;
 export const isUnnamed = (id) => String(id).startsWith('new:');
 
-export const addTab = (name) => {
+/** `more`: what else is known of it before the server answers, such as that it is theirs alone. */
+export const addTab = (name, more = {}) => {
   const id = unnamed();
-  return tabs(`Added ${name}`, (list) => [...list.filter((tab) => tab.id !== id), { id, name, up: null, hidden: false, now: true, until: null, from: null, displays: [] }], { adds: 'tab', name });
+  return tabs(`Added ${name}`, (list) => [...list.filter((tab) => tab.id !== id), { id, name, up: null, hidden: false, now: true, until: null, from: null, displays: [], ...more }], { adds: 'tab', name });
 };
 export const renameTab = (tab, name) => onTab(tab.id, `Renamed ${tab.name} to ${name}`, () => ({ name }));
 export const moveTab = (tab, from, to) => tabs(`Moved ${tab.name} ${way(from, to)}`, (list) => {
@@ -199,7 +200,7 @@ export function whyNot(error) {
   if (gone || body?.code === 'DISPLAY_NOT_FOUND' || body?.code === 'TAB_NOT_FOUND') return 'It is not there any more.';
   if (body?.code === 'ARRANGEMENT_CHANGED') return whatChanged(body.changed);
   if (body?.code === 'NOTHING_TO_UNDO') return 'It is too late to undo it.';
-  if (body?.code === 'DISPLAYS_UNREADABLE' || body?.code === 'CANNOT_CHECK' || body?.code === 'HALF_SAVED' || body?.code === 'INVALID_ARRANGEMENT' || body?.code === 'INVALID_LINE') return `${body.error}.`;
+  if (body?.code === 'DISPLAYS_UNREADABLE' || body?.code === 'CANNOT_CHECK' || body?.code === 'HALF_SAVED' || body?.code === 'INVALID_ARRANGEMENT' || body?.code === 'INVALID_LINE' || body?.code === 'NOBODY_SIGNED_IN') return `${body.error}.`;
   const refused = cannotChange(refusalOf({ status }), 'what is on display');
   if (refused) return `${refused}.`;
   if (!status || error.restart) return 'The server did not answer.';

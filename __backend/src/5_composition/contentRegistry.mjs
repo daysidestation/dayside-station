@@ -29,7 +29,7 @@ import { SCREEN_APP_DEFINITIONS } from "../../../__capabilities/screen-host/port
 import { registerStarterContentProvider } from '../../../__capabilities/starter-library/server/public.mjs';
 
 export function createContentRegistry(config, deps = {}) {
-  const { registry, savedQueryService, sequenceStore, httpClient, mediaProgressMemory, app } = createCatalogSources(config, deps, { curriculumEnrichment: pianoCurriculumEnrichment });
+  const { registry, savedQueryService, queryReading, sequenceStore, httpClient, mediaProgressMemory, app } = createCatalogSources(config, deps, { curriculumEnrichment: pianoCurriculumEnrichment });
 
   // Register FreshVideoAdapter for freshvideo: prefix (teded, kidnuz, etc.)
   // Uses FileAdapter for file listing and mediaProgressMemory for watch state
@@ -72,5 +72,5 @@ export function createContentRegistry(config, deps = {}) {
     );
   }
 
-  return { registry, savedQueryService, sequenceStore };
+  return { registry, savedQueryService, queryReading, sequenceStore };
 }

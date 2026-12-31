@@ -186,7 +186,11 @@ export function evidenceIndex({ revision, reports, manifests, historical, matrix
       if (!residual && !['passing', 'exempt'].includes(status)) issue('scenario', testId, status);
     };
     if (verified.has(id)) {
-      const checks = verified.get(id);
+      // One proof file may run for two owners; the other run's copy of the owner's
+      // own proof is not a second, foreign claim.
+      const proof = check => JSON.stringify([check.file, check.assertion]);
+      const own = new Set(verified.get(id).filter(check => check.owner === owner).map(proof));
+      const checks = verified.get(id).filter(check => check.owner === owner || !own.has(proof(check)));
       record('fixture-selectors', 'coverage', true, checks.every(check => check.owner === owner && check.status === 'passed'),
         { assembly: 'owner fixture', checks });
       verified.delete(id);

@@ -23,10 +23,14 @@ operations:
   action: admin.home-assistant.read
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"admin.home-assistant.read.response"}
+  documentation: {"resource": "home-assistant.settings", "group": "Home Assistant", "title": "See what Home Assistant may use", "summary": "List the gates and triggers exposed to Home Assistant, with configured entries that were skipped as invalid. Requires a household administrator session and the admin.home-assistant.read grant, which no role receives by default."}
+  publication: {"visibility": "withheld", "reason": "Review which household gate and learner names the settings view may show."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
   http:
     description: "Show which gates and triggers Home Assistant is allowed to see or press."
     security: [{"session":[]},{"sessionCookie":[]}]
-    responses: {"200":{"description":"What is exposed, and any configured entry that was skipped","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantExposure"},"examples":{"sample":{"value":{"gates":[{"id":"chores.done","subject":{"kind":"learner","id":"learner-1"},"name":"Chores done","uniqueId":"gate__chores.done__learner__learner-1"}],"triggers":[{"location":"den","type":"nfc","value":"04a1","name":"Story card","inbound":true,"outbound":false,"uniqueId":"trigger__den__nfc__04a1"}]}},"skipped":{"value":{"gates":[],"triggers":[],"invalid":[{"index":1,"kind":"trigger","field":"triggers[1].value","reason":"triggers[1].value is required"}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
+    responses: {"200":{"description":"What is exposed, and any configured entry that was skipped","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantExposure"},"examples":{"sample":{"value":{"gates":[{"id":"chores.done","subject":{"kind":"learner","id":"learner-1"},"name":"Chores done","uniqueId":"gate__chores.done__learner__learner-1"}],"triggers":[{"location":"den","type":"nfc","value":"04a1","name":"Story card","inbound":true,"outbound":false,"uniqueId":"trigger__den__nfc__04a1"}],"invalid":[]}},"skipped":{"value":{"gates":[],"triggers":[],"invalid":[{"index":1,"kind":"trigger","field":"triggers[1].value","reason":"triggers[1].value is required"}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
 - surfaceId: http.home-assistant
   channel: http
   operation: "HEAD /api/v1/home-assistant/admin/exposure"
@@ -35,6 +39,10 @@ operations:
   action: admin.home-assistant.read
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"admin.home-assistant.read.response"}
+  documentation: {"resource": "home-assistant.settings", "group": "Home Assistant", "title": "Check access to the exposure settings", "summary": "Get only the status of the exposure settings read. Requires a household administrator session and the admin.home-assistant.read grant, which no role receives by default."}
+  publication: {"visibility": "withheld", "reason": "Choose which status and response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "Show which gates and triggers Home Assistant is allowed to see or press."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -47,10 +55,14 @@ operations:
   action: admin.home-assistant.write
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"command","effectTarget":"admin.home-assistant.write"}
+  documentation: {"resource": "home-assistant.settings", "group": "Home Assistant", "title": "Choose what Home Assistant may use", "summary": "Replace the whole exposure list; a list left out is emptied. Connected Home Assistant instances are told to reload. A trigger can be pressed only when marked inbound and reported only when marked outbound. Requires a household administrator session and the admin.home-assistant.write grant, which no role receives by default."}
+  publication: {"visibility": "withheld", "reason": "Review the effect of replacing the whole list and of exposing triggers that act in the home."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only; saving rewrites the household exposure file."}
   http:
     description: "Replace what Home Assistant may see and press, and tell connected ones to reload."
     security: [{"session":[]},{"sessionCookie":[]}]
-    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"gates":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"subject":{"$ref":"#/components/schemas/HomeAssistantSubject"},"name":{"type":"string"}},"required":["id","subject"]}},"triggers":{"type":"array","items":{"type":"object","properties":{"location":{"type":"string"},"type":{"enum":["nfc","state","barcode","voice"]},"value":{"type":"string"},"name":{"type":"string"},"inbound":{"type":"boolean"},"outbound":{"type":"boolean"}},"required":["location","type","value","name"]}}},"additionalProperties":false},"examples":{"sample":{"value":{"gates":[{"id":"chores.done","subject":{"kind":"learner","id":"learner-1"},"name":"Chores done"}],"triggers":[{"location":"den","type":"nfc","value":"04a1","name":"Story card","inbound":true}]}}}}}}
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"gates":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"subject":{"$ref":"#/components/schemas/HomeAssistantSubject"},"name":{"type":"string"}},"required":["id","subject","name"]}},"triggers":{"type":"array","items":{"type":"object","properties":{"location":{"type":"string"},"type":{"enum":["nfc","state","barcode","voice"]},"value":{"type":"string"},"name":{"type":"string"},"inbound":{"type":"boolean"},"outbound":{"type":"boolean"}},"required":["location","type","value","name"]}}}},"examples":{"sample":{"value":{"gates":[{"id":"chores.done","subject":{"kind":"learner","id":"learner-1"},"name":"Chores done"}],"triggers":[{"location":"den","type":"nfc","value":"04a1","name":"Story card","inbound":true}]}}}}}}
     responses: {"200":{"description":"What is now exposed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantExposure"},"examples":{"sample":{"value":{"gates":[{"id":"chores.done","subject":{"kind":"learner","id":"learner-1"},"name":"Chores done","uniqueId":"gate__chores.done__learner__learner-1"}],"triggers":[{"location":"den","type":"nfc","value":"04a1","name":"Story card","inbound":true,"outbound":false,"uniqueId":"trigger__den__nfc__04a1"}]}}}}}},"400":{"description":"An entry is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"triggers[0].name is required","code":"INVALID_EXPOSURE"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
 - surfaceId: http.home-assistant
   channel: http
@@ -60,6 +72,10 @@ operations:
   action: admin.home-assistant.read
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"admin.home-assistant.read.response"}
+  documentation: {"resource": "home-assistant.settings", "group": "Home Assistant", "title": "See what could be exposed", "summary": "List gates, subjects, NFC tags per reader and state values that could be exposed. A source that cannot be read comes back empty and is named in errors. Requires a household administrator session and the admin.home-assistant.read grant, which no role receives by default."}
+  publication: {"visibility": "withheld", "reason": "Review how household names and tag identifiers are shown."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
   http:
     description: "List the gates, people, rooms and triggers that could be exposed."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -72,6 +88,10 @@ operations:
   action: admin.home-assistant.read
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"admin.home-assistant.read.response"}
+  documentation: {"resource": "home-assistant.settings", "group": "Home Assistant", "title": "Check access to the candidate list", "summary": "Get only the status of the candidate list; it cannot show whether a part failed. Requires a household administrator session and the admin.home-assistant.read grant, which no role receives by default."}
+  publication: {"visibility": "withheld", "reason": "Choose which status and response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "List the gates, people, rooms and triggers that could be exposed."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -84,6 +104,10 @@ operations:
   action: admin.home-assistant.read
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"admin.home-assistant.read.response"}
+  documentation: {"resource": "home-assistant.settings", "group": "Home Assistant", "title": "Preview Home Assistant entities", "summary": "See the entities a paired Home Assistant would create from the current exposure, and the exposed gates skipped because the policy lacks them. Requires a household administrator session and the admin.home-assistant.read grant, which no role receives by default."}
+  publication: {"visibility": "withheld", "reason": "Review the preview against a household policy before publication."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
   http:
     description: "Show the entities a paired Home Assistant would create."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -96,6 +120,10 @@ operations:
   action: admin.home-assistant.read
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"admin.home-assistant.read.response"}
+  documentation: {"resource": "home-assistant.settings", "group": "Home Assistant", "title": "Check the entity preview", "summary": "Get only the status, which shows whether the preview can be built. Requires a household administrator session and the admin.home-assistant.read grant, which no role receives by default."}
+  publication: {"visibility": "withheld", "reason": "Choose which status and response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "Show the entities a paired Home Assistant would create."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -108,6 +136,10 @@ operations:
   action: admin.home-assistant.read
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"admin.home-assistant.read.response"}
+  documentation: {"resource": "home-assistant.settings", "group": "Home Assistant", "title": "List paired Home Assistant instances", "summary": "See each pairing’s label, creation time, last use and whether its live stream is connected. Tokens are never returned. Requires a household administrator session and the admin.home-assistant.read grant, which no role receives by default."}
+  publication: {"visibility": "withheld", "reason": "Review which connection details the list may show."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
   http:
     description: "List paired Home Assistant instances, when each was last seen and whether it is connected."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -120,6 +152,10 @@ operations:
   action: admin.home-assistant.read
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"admin.home-assistant.read.response"}
+  documentation: {"resource": "home-assistant.settings", "group": "Home Assistant", "title": "Check access to the pairing list", "summary": "Get only the status of the pairing list. Requires a household administrator session and the admin.home-assistant.read grant, which no role receives by default."}
+  publication: {"visibility": "withheld", "reason": "Choose which status and response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "List paired Home Assistant instances, when each was last seen and whether it is connected."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -132,10 +168,14 @@ operations:
   action: admin.home-assistant.write
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"command","effectTarget":"admin.home-assistant.write"}
+  documentation: {"resource": "home-assistant.settings", "group": "Home Assistant", "title": "Make a pairing code", "summary": "Create a one-use code that lets one Home Assistant pair with the household within ten minutes. Anyone holding the code can use it, so share it only with that installation. Requires a household administrator session and the admin.home-assistant.write grant, which no role receives by default."}
+  publication: {"visibility": "withheld", "reason": "Review how the code is shown and protected before publication."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only; a real code grants access to the household."}
   http:
     description: "Create a short-lived code that lets one Home Assistant pair with this household."
     security: [{"session":[]},{"sessionCookie":[]}]
-    responses: {"200":{"description":"The code to type into Home Assistant","content":{"application/json":{"schema":{"type":"object","properties":{"code":{"type":"string"},"expiresAt":{"type":"number"}},"required":["code","expiresAt"],"additionalProperties":false},"examples":{"sample":{"value":{"code":"EXAMPLE1","expiresAt":1767226200000}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
+    responses: {"200":{"description":"The code to type into Home Assistant","content":{"application/json":{"schema":{"type":"object","properties":{"code":{"type":"string"},"expiresAt":{"type":"number"}},"required":["code","expiresAt"],"additionalProperties":false},"examples":{"sample":{"value":{"code":"ABCD2345","expiresAt":1767226200000}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant or administrator role refused"}}
 - surfaceId: http.home-assistant
   channel: http
   operation: "DELETE /api/v1/home-assistant/admin/pairings/:id"
@@ -144,6 +184,10 @@ operations:
   action: admin.home-assistant.write
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"command","effectTarget":"admin.home-assistant.write"}
+  documentation: {"resource": "home-assistant.settings", "group": "Home Assistant", "title": "Revoke a Home Assistant pairing", "summary": "Remove one pairing so its token stops working, and close its live stream. It cannot be undone; pair again with a new code. Requires a household administrator session and the admin.home-assistant.write grant, which no role receives by default."}
+  publication: {"visibility": "withheld", "reason": "Review the confirmation step for removing a pairing."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
   http:
     description: "Revoke a pairing and disconnect that Home Assistant."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -157,11 +201,15 @@ operations:
   action: home-assistant.write
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"command","effectTarget":"home-assistant.write"}
+  documentation: {"resource": "home-assistant.bridge", "group": "Home Assistant", "title": "Pair a Home Assistant", "summary": "Exchange a one-use pairing code for a token that is shown once. The code alone is the proof. Five attempts a minute are allowed from one address. Signed-in accounts and screens are refused. The home-assistant.write permission is declared for this action."}
+  publication: {"visibility": "withheld", "reason": "Review the pairing rules before publication."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only; a real call issues a household credential."}
   http:
     description: "Exchange a pairing code from an administrator for this Home Assistant's own credential; no other proof is asked for."
     security: [{"service":[]}]
-    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"code":{"type":"string"},"label":{"type":"string"}},"required":["code"],"additionalProperties":false},"examples":{"sample":{"value":{"code":"EXAMPLE1","label":"Home Assistant"}}}}}}
-    responses: {"200":{"description":"The credential, shown once","content":{"application/json":{"schema":{"type":"object","properties":{"token":{"type":"string"},"pairingId":{"type":"string"}},"required":["token","pairingId"],"additionalProperties":false},"examples":{"sample":{"value":{"token":"example","pairingId":"pairing-1"}}}}}},"400":{"description":"No household was resolved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"No household was resolved for this request","code":"HOUSEHOLD_REQUIRED"}}}}}},"401":{"description":"The code is wrong, used or expired","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Pairing code is not valid","code":"PAIRING_CODE_INVALID"}}}}}},"403":{"description":"A signed-in account or a screen cannot act as Home Assistant"},"429":{"description":"More than five attempts in a minute from this address","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Too many pairing attempts","code":"PAIRING_RATE_LIMITED"}}}}}}}
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"code":{"type":"string"},"label":{"type":"string"}},"required":["code"]},"examples":{"sample":{"value":{"code":"ABCD2345","label":"Home Assistant"}}}}}}
+    responses: {"200":{"description":"The credential, shown once","content":{"application/json":{"schema":{"type":"object","properties":{"token":{"type":"string"},"pairingId":{"type":"string"}},"required":["token","pairingId"],"additionalProperties":false},"examples":{"sample":{"value":{"token":"example","pairingId":"pairing-1"}}}}}},"400":{"description":"No household was resolved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"No household was resolved for this request","code":"HOUSEHOLD_REQUIRED"}}}}}},"401":{"description":"The code is wrong, used or expired","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Pairing code is invalid or expired","code":"PAIRING_CODE_INVALID"}}}}}},"403":{"description":"A signed-in account or a screen cannot act as Home Assistant"},"429":{"description":"More than five attempts in a minute from this address","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Too many pairing attempts","code":"PAIRING_RATE_LIMITED"}}}}}}}
 - surfaceId: http.home-assistant
   channel: http
   operation: "GET /api/v1/home-assistant/manifest"
@@ -170,6 +218,10 @@ operations:
   action: home-assistant.read
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"home-assistant.read.response"}
+  documentation: {"resource": "home-assistant.bridge", "group": "Home Assistant", "title": "Get the entities to create", "summary": "A paired Home Assistant reads the sensors, buttons and events it should create, with exposed gates that were skipped. Needs a current pairing token; a saved home-assistant.read grant alone does not open it. Using the token records when the pairing was last seen."}
+  publication: {"visibility": "withheld", "reason": "Verify against a supported Home Assistant integration release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
   http:
     description: "Give a paired Home Assistant the entities it should create."
     security: [{"service":[]}]
@@ -182,6 +234,10 @@ operations:
   action: home-assistant.read
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"home-assistant.read.response"}
+  documentation: {"resource": "home-assistant.bridge", "group": "Home Assistant", "title": "Check the entity list", "summary": "Get only the status of the entity list. Needs a current pairing token; a saved home-assistant.read grant alone does not open it. Using the token records when the pairing was last seen."}
+  publication: {"visibility": "withheld", "reason": "Choose which status and response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "Give a paired Home Assistant the entities it should create."
     security: [{"service":[]}]
@@ -194,10 +250,14 @@ operations:
   action: home-assistant.read
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"home-assistant.read.response"}
+  documentation: {"resource": "home-assistant.bridge", "group": "Home Assistant", "title": "Read exposed gate states", "summary": "A paired Home Assistant reads each exposed gate as on, off or unavailable, with reasons and expiry. Needs a current pairing token; a saved home-assistant.read grant alone does not open it. Using the token records when the pairing was last seen."}
+  publication: {"visibility": "withheld", "reason": "Review which learner states and reasons leave the household."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
   http:
     description: "Give a paired Home Assistant the current state of every exposed gate."
     security: [{"service":[]}]
-    responses: {"200":{"description":"Gate states by entity id","content":{"application/json":{"schema":{"type":"object","properties":{"revision":{"anyOf":[{"type":"number"},{"type":"null"}]},"entities":{"type":"object","additionalProperties":{"type":"object","properties":{"on":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"available":{"type":"boolean"},"attributes":{"type":"object","properties":{"gate_id":{"type":"string"},"subject":{"type":"string"},"state":{"type":"string"},"reasons":{"type":"array","items":{}},"expires_at":{"anyOf":[{"type":"string"},{"type":"null"}]},"revision":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["gate_id","subject"],"additionalProperties":false}},"required":["on","available","attributes"],"additionalProperties":false}}},"required":["revision","entities"],"additionalProperties":false},"examples":{"sample":{"value":{"revision":4,"entities":{"gate__chores.done__learner__learner-1":{"on":true,"available":true,"attributes":{"gate_id":"chores.done","subject":"learner:learner-1","state":"satisfied","reasons":[],"revision":4}}}}}}}}},"400":{"description":"No household was resolved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"No household was resolved for this request","code":"HOUSEHOLD_REQUIRED"}}}}}},"401":{"description":"The pairing credential is missing or revoked","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Home Assistant token is missing or not valid","code":"HA_TOKEN_INVALID"}}}}}},"403":{"description":"A signed-in account or a screen cannot act as Home Assistant"},"503":{"description":"State Gates has no usable policy","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"State Gates policy is unavailable","code":"POLICY_UNAVAILABLE"}}}}}}}
+    responses: {"200":{"description":"Gate states by entity id","content":{"application/json":{"schema":{"type":"object","properties":{"revision":{"anyOf":[{"type":"number"},{"type":"null"}]},"entities":{"type":"object","additionalProperties":{"type":"object","properties":{"on":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"available":{"type":"boolean"},"attributes":{"type":"object","properties":{"gate_id":{"type":"string"},"subject":{"type":"string"},"state":{"type":"string"},"reasons":{"type":"array","items":{}},"expires_at":{"anyOf":[{"type":"number"},{"type":"null"}],"description":"Milliseconds since 1970."},"revision":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["gate_id","subject"],"additionalProperties":false}},"required":["on","available","attributes"],"additionalProperties":false}}},"required":["revision","entities"],"additionalProperties":false},"examples":{"sample":{"value":{"revision":4,"entities":{"gate__chores.done__learner__learner-1":{"on":true,"available":true,"attributes":{"gate_id":"chores.done","subject":"learner:learner-1","state":"satisfied","reasons":[],"revision":4}}}}}}}}},"400":{"description":"No household was resolved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"No household was resolved for this request","code":"HOUSEHOLD_REQUIRED"}}}}}},"401":{"description":"The pairing credential is missing or revoked","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Home Assistant token is missing or not valid","code":"HA_TOKEN_INVALID"}}}}}},"403":{"description":"A signed-in account or a screen cannot act as Home Assistant"},"503":{"description":"State Gates has no usable policy","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"State Gates policy is unavailable","code":"POLICY_UNAVAILABLE"}}}}}}}
 - surfaceId: http.home-assistant
   channel: http
   operation: "HEAD /api/v1/home-assistant/state"
@@ -206,6 +266,10 @@ operations:
   action: home-assistant.read
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"home-assistant.read.response"}
+  documentation: {"resource": "home-assistant.bridge", "group": "Home Assistant", "title": "Check the gate state read", "summary": "Get only the status of the gate state read. Needs a current pairing token; a saved home-assistant.read grant alone does not open it. Using the token records when the pairing was last seen."}
+  publication: {"visibility": "withheld", "reason": "Choose which status and response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "Give a paired Home Assistant the current state of every exposed gate."
     security: [{"service":[]}]
@@ -218,11 +282,15 @@ operations:
   action: home-assistant.read
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"home-assistant.read.response"}
+  documentation: {"resource": "home-assistant.bridge", "group": "Home Assistant", "title": "Follow changes live", "summary": "A paired Home Assistant keeps a server-sent event stream of gate changes, settings changes and successful outbound triggers. Last-Event-ID resumes after a short drop; resync means read the state again. Revoking the pairing closes the stream. Needs a current pairing token; a saved home-assistant.read grant alone does not open it. Using the token records when the pairing was last seen."}
+  publication: {"visibility": "withheld", "reason": "Verify reconnect, resync and revocation with the integration."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A live stream cannot be replayed as a single reply."}
   http:
     description: "Keep a live connection that tells a paired Home Assistant about gate changes and fired triggers."
     security: [{"service":[]}]
     parameters: [{"name":"Last-Event-ID","in":"header","required":false,"schema":{"type":"string"},"example":"a1b2.3","description":"The last event received, to resume from."}]
-    responses: {"200":{"description":"Server-sent events: hello, resync, state, manifest_changed and trigger. The connection stays open.","content":{"text/event-stream":{"schema":{"type":"string"},"examples":{"sample":{"value":"event: hello\ndata: {}\n\n"}}}}},"400":{"description":"No household was resolved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"No household was resolved for this request","code":"HOUSEHOLD_REQUIRED"}}}}}},"401":{"description":"The pairing credential is missing or revoked","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Home Assistant token is missing or not valid","code":"HA_TOKEN_INVALID"}}}}}},"403":{"description":"A signed-in account or a screen cannot act as Home Assistant"}}
+    responses: {"200":{"description":"Server-sent events: hello, resync, state, manifest_changed and trigger. The connection stays open.","content":{"text/event-stream":{"schema":{"type":"string"},"examples":{"sample":{"value":"id: a1b2.3\nevent: hello\ndata: {\"cursor\":\"a1b2.3\"}\n\n"}}}}},"400":{"description":"No household was resolved","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"No household was resolved for this request","code":"HOUSEHOLD_REQUIRED"}}}}}},"401":{"description":"The pairing credential is missing or revoked","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomeAssistantError"},"examples":{"sample":{"value":{"error":"Home Assistant token is missing or not valid","code":"HA_TOKEN_INVALID"}}}}}},"403":{"description":"A signed-in account or a screen cannot act as Home Assistant"}}
 - surfaceId: http.home-assistant
   channel: http
   operation: "HEAD /api/v1/home-assistant/stream"
@@ -231,6 +299,10 @@ operations:
   action: home-assistant.read
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"data","projectionId":"home-assistant.read.response"}
+  documentation: {"resource": "home-assistant.bridge", "group": "Home Assistant", "title": "Check a pairing token", "summary": "Confirm that the token is accepted without opening the stream. Needs a current pairing token; a saved home-assistant.read grant alone does not open it. Using the token records when the pairing was last seen."}
+  publication: {"visibility": "withheld", "reason": "Choose which status and response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "Check that a pairing credential works, without opening the stream."
     security: [{"service":[]}]
@@ -244,6 +316,10 @@ operations:
   action: home-assistant.write
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"command","effectTarget":"home-assistant.write"}
+  documentation: {"resource": "home-assistant.bridge", "group": "Home Assistant", "title": "Press an exposed trigger", "summary": "Run an exposed inbound trigger, which does whatever that tag or state is set to do. The reply only says the press was accepted; its outcome is not reported, and a location that requires its own token refuses it afterwards. The same trigger is limited to one press every two seconds. Needs a current pairing token; the home-assistant.write permission is declared for this action."}
+  publication: {"visibility": "withheld", "reason": "Presses change devices in the home; review the behaviour and replies."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only; a real press changes devices in the home."}
   http:
     description: "Press an exposed trigger from Home Assistant, which runs whatever that card, code or phrase does in the home."
     security: [{"service":[]}]

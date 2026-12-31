@@ -23,6 +23,10 @@ operations:
   action: art.read
   access: protected
   registeredDispatch: {"owner":"art","kind":"data","projectionId":"art.read.response"}
+  documentation: {"resource":"artwork","group":"Art","title":"Choose a picture for a screen","summary":"Get one picture, or two portraits shown side by side, with matte colors. An unknown collection draws from all artwork. Picks from household collections are recorded to reduce repeats. Requires the household art.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the sample responses with a representative art collection before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented artwork and the operation needs a household picture library."}
   http:
     description: "Choose a picture for a screen and record that it was shown."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -36,6 +40,10 @@ operations:
   action: art.read
   access: protected
   registeredDispatch: {"owner":"art","kind":"data","projectionId":"art.read.response"}
+  documentation: {"resource":"artwork","group":"Art","title":"Check that a picture can be chosen","summary":"Check the status of a picture choice without receiving it. This still runs the choice and can record it as shown. Requires the household art.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Choose a picture for a screen and record that it was shown."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -49,6 +57,10 @@ operations:
   action: art.read
   access: protected
   registeredDispatch: {"owner":"art","kind":"data","projectionId":"art.read.response"}
+  documentation: {"resource":"presets","group":"Art","title":"Read an art display preset","summary":"Get the display settings for a named preset or collection, with household defaults and frame sizes applied. An unknown name returns 404. Requires the household art.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the sample responses with a representative art collection before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented artwork and the operation needs a household picture library."}
   http:
     description: "Show the display settings of a named art preset or collection."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -62,6 +74,10 @@ operations:
   action: art.read
   access: protected
   registeredDispatch: {"owner":"art","kind":"data","projectionId":"art.read.response"}
+  documentation: {"resource":"presets","group":"Art","title":"Check that an art preset exists","summary":"Check whether a preset or collection name resolves, without receiving its settings. Requires the household art.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Show the display settings of a named art preset or collection."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -75,11 +91,15 @@ operations:
   action: art.read
   access: protected
   registeredDispatch: {"owner":"art","kind":"data","projectionId":"art.read.response"}
+  documentation: {"resource":"ambiance","group":"Art","title":"List approved tracks for an ambiance","summary":"List the IDs of music tracks whose review approves them for this ambiance profile and its limits. An unknown profile returns 404. Requires the household art.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the sample responses with a representative art collection before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented artwork and the operation needs a household picture library."}
   http:
     description: "List the music tracks reviewed for an ambiance profile."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"profile","in":"path","required":true,"schema":{"type":"string"},"example":"calm-evening"}]
-    responses: {"200":{"description":"Track ids","content":{"application/json":{"schema":{"type":"object","properties":{"trackIds":{"type":"array","items":{"type":"string"}}},"required":["trackIds"]},"examples":{"sample":{"value":{"trackIds":["sample:track-1"]}}}}}},"400":{"description":"The profile name or request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid ambiance profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such profile","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Ambiance unavailable"}}}}}},"503":{"description":"Reviewed music and art are not set up, or could not be read","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Ambiance unavailable"}}}}}}}
+    responses: {"200":{"description":"Track ids","content":{"application/json":{"schema":{"type":"object","properties":{"trackIds":{"type":"array","items":{"type":"string"}}},"required":["trackIds"]},"examples":{"sample":{"value":{"trackIds":["sample:track-1"]}}}}}},"400":{"description":"The profile name or request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid ambiance profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such profile, including when the reviewed catalog is missing or unreadable","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Ambiance unavailable"}}}}}},"503":{"description":"The picture library failed while the reviewed catalog was in use","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Ambiance unavailable"}}}}}}}
 - surfaceId: http.art
   channel: http
   operation: "HEAD /api/v1/art/ambiance/:profile/tracks"
@@ -88,11 +108,15 @@ operations:
   action: art.read
   access: protected
   registeredDispatch: {"owner":"art","kind":"data","projectionId":"art.read.response"}
+  documentation: {"resource":"ambiance","group":"Art","title":"Check an ambiance profile","summary":"Check whether the track list for a profile can be read, without receiving the IDs. Requires the household art.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "List the music tracks reviewed for an ambiance profile."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"profile","in":"path","required":true,"schema":{"type":"string"},"example":"calm-evening"}]
-    responses: {"200":{"description":"Track ids"},"400":{"description":"The profile name or request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such profile"},"503":{"description":"Reviewed music and art are not set up, or could not be read"}}
+    responses: {"200":{"description":"Track ids"},"400":{"description":"The profile name or request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such profile, including when the reviewed catalog is missing or unreadable"},"503":{"description":"The picture library failed while the reviewed catalog was in use"}}
 - surfaceId: http.art
   channel: http
   operation: "POST /api/v1/art/ambiance/:profile/match"
@@ -101,12 +125,16 @@ operations:
   action: art.write
   access: protected
   registeredDispatch: {"owner":"art","kind":"command","effectTarget":"art.write"}
+  documentation: {"resource":"ambiance","group":"Art","title":"Match a picture to a music track","summary":"Choose a reviewed picture for the playing track and record it as shown. A track or catalog with no suitable match yields a neutral screen. Requires the household art.write grant."}
+  publication: {"visibility":"withheld","reason":"Compare the sample responses with a representative art collection before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented artwork and the operation needs a household picture library."}
   http:
     description: "Choose a reviewed picture to go with a music track and record that it was shown."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"profile","in":"path","required":true,"schema":{"type":"string"},"example":"calm-evening"}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"trackId":{"type":"string","minLength":1,"maxLength":512},"recentIds":{"type":"array","maxItems":50,"items":{"type":"string","maxLength":1024}}},"required":["trackId"]},"examples":{"sample":{"value":{"trackId":"sample:track-1","recentIds":[]}}}}}}
-    responses: {"200":{"description":"The chosen picture, or a neutral screen when nothing fits","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArtPresentation"},"examples":{"sample":{"value":{"mode":"neutral","panels":[],"matte":null,"match":{"kind":"neutral"}}}}}}},"400":{"description":"The profile name or request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid ambiance profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such profile","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Ambiance unavailable"}}}}}},"503":{"description":"Reviewed music and art are not set up, or could not be read","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Ambiance unavailable"}}}}}}}
+    responses: {"200":{"description":"The chosen picture, or a neutral screen when nothing fits","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArtPresentation"},"examples":{"sample":{"value":{"mode":"neutral","panels":[],"matte":null,"match":{"kind":"neutral"}}}}}}},"400":{"description":"The profile name or request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"profile":{"value":{"error":"Invalid ambiance profile"}},"body":{"value":{"error":"Invalid ambiance match request"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such profile, including when the reviewed catalog is missing or unreadable","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Ambiance unavailable"}}}}}},"503":{"description":"The picture library failed while the reviewed catalog was in use","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Ambiance unavailable"}}}}}}}
 - surfaceId: http.art
   channel: http
   operation: "GET /api/v1/art/ambiance/:profile/featured"
@@ -115,11 +143,15 @@ operations:
   action: art.read
   access: protected
   registeredDispatch: {"owner":"art","kind":"data","projectionId":"art.read.response"}
+  documentation: {"resource":"ambiance","group":"Art","title":"Choose a picture for an ambiance","summary":"Get a reviewed picture for a profile without naming a track, and record it as shown. A missing profile or no usable reviewed picture returns 404. Requires the household art.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the sample responses with a representative art collection before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented artwork and the operation needs a household picture library."}
   http:
     description: "Choose a reviewed picture for an ambiance profile and record that it was shown."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"profile","in":"path","required":true,"schema":{"type":"string"},"example":"calm-evening"}]
-    responses: {"200":{"description":"The chosen picture","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArtPresentation"},"examples":{"sample":{"value":{"mode":"single","matte":{"branch":"neutral","base":"#444444","glow":"#555555","edge":"#333333","bevelTop":"#333333","bevelLeft":"#383838","bevelRight":"#4c4c4c","bevelBottom":"#505050"},"panels":[{"image":"/media/img/art/classic/sample/image.jpg","meta":{"title":"Sample landscape"},"color":null}],"match":{"artId":"sample-landscape","kind":"reviewed"}}}}}}},"400":{"description":"The profile name or request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid ambiance profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such profile, or it has no reviewed picture","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"No reviewed artwork available"}}}}}},"503":{"description":"Reviewed music and art are not set up, or could not be read","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Ambiance unavailable"}}}}}}}
+    responses: {"200":{"description":"The chosen picture","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArtPresentation"},"examples":{"sample":{"value":{"mode":"single","matte":{"branch":"neutral","base":"#444444","glow":"#555555","edge":"#333333","bevelTop":"#333333","bevelLeft":"#383838","bevelRight":"#4c4c4c","bevelBottom":"#505050"},"panels":[{"image":"/media/img/art/classic/sample/image.jpg","meta":{"title":"Sample landscape"},"color":null}],"match":{"artId":"sample-landscape","kind":"reviewed"}}}}}}},"400":{"description":"The profile name or request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid ambiance profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such profile (also when the reviewed catalog is missing or unreadable), or it has no usable reviewed picture","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"noPicture":{"value":{"error":"No reviewed artwork available"}},"unknownProfile":{"value":{"error":"Ambiance unavailable"}}}}}},"503":{"description":"The picture library failed while the reviewed catalog was in use","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Ambiance unavailable"}}}}}}}
 - surfaceId: http.art
   channel: http
   operation: "HEAD /api/v1/art/ambiance/:profile/featured"
@@ -128,11 +160,15 @@ operations:
   action: art.read
   access: protected
   registeredDispatch: {"owner":"art","kind":"data","projectionId":"art.read.response"}
+  documentation: {"resource":"ambiance","group":"Art","title":"Check that an ambiance has a picture","summary":"Check the status of an ambiance picture choice without receiving it. This still makes the choice and records it as shown. Requires the household art.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Choose a reviewed picture for an ambiance profile and record that it was shown."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"profile","in":"path","required":true,"schema":{"type":"string"},"example":"calm-evening"}]
-    responses: {"200":{"description":"The chosen picture"},"400":{"description":"The profile name or request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such profile, or it has no reviewed picture"},"503":{"description":"Reviewed music and art are not set up, or could not be read"}}
+    responses: {"200":{"description":"The chosen picture"},"400":{"description":"The profile name or request is not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such profile (also when the reviewed catalog is missing or unreadable), or it has no usable reviewed picture"},"503":{"description":"The picture library failed while the reviewed catalog was in use"}}
 - surfaceId: http.canvas
   channel: http
   operation: "GET /api/v1/canvas/current"
@@ -141,11 +177,15 @@ operations:
   action: canvas.read
   access: protected
   registeredDispatch: {"owner":"canvas","kind":"data","projectionId":"canvas.read.response"}
+  documentation: {"resource":"wall-display","group":"Art","title":"Get the picture for a wall display","summary":"Intended to choose a picture for the named display and record it. In the current server assembly the picture selector is missing and a request naming a device answers 500. Requires the household canvas.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify the canvas selection service and its responses before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"There is no verified working request to replay yet."}
   http:
     description: "Choose the picture for a wall display and record that it was shown there."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"deviceId","in":"query","required":true,"schema":{"type":"string"},"example":"den-frame"}]
-    responses: {"200":{"description":"The chosen picture","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CanvasItem"},"examples":{"sample":{"value":{"id":"canvas:sample.jpg","title":"Sample landscape"}}}}}},"400":{"description":"No device was named","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"deviceId is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Nothing fits this display","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"No art available"}}}}}}}
+    responses: {"200":{"description":"The chosen picture","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CanvasItem"},"examples":{"sample":{"value":{"id":"canvas:sample.jpg","title":"Sample landscape"}}}}}},"400":{"description":"No device was named","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"deviceId is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The current server assembly has no canvas selection service"},"404":{"description":"Nothing fits this display","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"No art available"}}}}}}}
 - surfaceId: http.canvas
   channel: http
   operation: "HEAD /api/v1/canvas/current"
@@ -154,11 +194,15 @@ operations:
   action: canvas.read
   access: protected
   registeredDispatch: {"owner":"canvas","kind":"data","projectionId":"canvas.read.response"}
+  documentation: {"resource":"wall-display","group":"Art","title":"Check a wall display picture","summary":"Check the status of the picture choice for a display without a response body. In the current server assembly the picture selector is missing and a request naming a device answers 500. Requires the household canvas.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify the canvas selection service and its responses before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"There is no verified working request to replay yet."}
   http:
     description: "Choose the picture for a wall display and record that it was shown there."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"deviceId","in":"query","required":true,"schema":{"type":"string"},"example":"den-frame"}]
-    responses: {"200":{"description":"The chosen picture"},"400":{"description":"No device was named"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Nothing fits this display"}}
+    responses: {"200":{"description":"The chosen picture"},"400":{"description":"No device was named"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The current server assembly has no canvas selection service"},"404":{"description":"Nothing fits this display"}}
 - surfaceId: http.canvas
   channel: http
   operation: "POST /api/v1/canvas/next"
@@ -167,11 +211,15 @@ operations:
   action: canvas.write
   access: protected
   registeredDispatch: {"owner":"canvas","kind":"command","effectTarget":"canvas.write"}
+  documentation: {"resource":"wall-display","group":"Art","title":"Change to another picture","summary":"Intended to choose another picture for the named display and record it. In the current server assembly the picture selector is missing and a request naming a device answers 500. Requires the household canvas.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the canvas selection service and its responses before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"There is no verified working request to replay yet."}
   http:
     description: "Choose another picture for a wall display and record that it was shown there."
     security: [{"session":[]},{"sessionCookie":[]}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"deviceId":{"type":"string"}},"required":["deviceId"]},"examples":{"sample":{"value":{"deviceId":"den-frame"}}}}}}
-    responses: {"200":{"description":"The chosen picture, or null when nothing fits","content":{"application/json":{"schema":{"anyOf":[{"$ref":"#/components/schemas/CanvasItem"},{"type":"null"}]},"examples":{"sample":{"value":{"id":"canvas:sample.jpg","title":"Sample landscape"}}}}}},"400":{"description":"No device was named","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"deviceId is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+    responses: {"200":{"description":"The chosen picture, or null when nothing fits","content":{"application/json":{"schema":{"anyOf":[{"$ref":"#/components/schemas/CanvasItem"},{"type":"null"}]},"examples":{"sample":{"value":{"id":"canvas:sample.jpg","title":"Sample landscape"}}}}}},"400":{"description":"No device was named","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"deviceId is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The current server assembly has no canvas selection service"}}
 - surfaceId: http.canvas
   channel: http
   operation: "POST /api/v1/canvas/rotation/start"
@@ -180,11 +228,15 @@ operations:
   action: canvas.write
   access: protected
   registeredDispatch: {"owner":"canvas","kind":"command","effectTarget":"canvas.write"}
+  documentation: {"resource":"wall-display","group":"Art","title":"Start timed picture changes","summary":"Intended to start choosing new pictures for a display on a timer. In the current server assembly the picture selector is missing and a request naming a device answers 500. No timer starts. Requires the household canvas.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the canvas selection service and its responses before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"There is no verified working request to replay yet."}
   http:
     description: "Start changing the picture on a wall display on a timer."
     security: [{"session":[]},{"sessionCookie":[]}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"deviceId":{"type":"string"}},"required":["deviceId"]},"examples":{"sample":{"value":{"deviceId":"den-frame"}}}}}}
-    responses: {"200":{"description":"Done","content":{"application/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"}},"required":["success"]},"examples":{"sample":{"value":{"success":true}}}}}},"400":{"description":"No device was named","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"deviceId is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+    responses: {"200":{"description":"Done","content":{"application/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"}},"required":["success"]},"examples":{"sample":{"value":{"success":true}}}}}},"400":{"description":"No device was named","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"deviceId is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The current server assembly has no canvas selection service"}}
 - surfaceId: http.canvas
   channel: http
   operation: "POST /api/v1/canvas/rotation/stop"
@@ -193,11 +245,15 @@ operations:
   action: canvas.write
   access: protected
   registeredDispatch: {"owner":"canvas","kind":"command","effectTarget":"canvas.write"}
+  documentation: {"resource":"wall-display","group":"Art","title":"Stop timed picture changes","summary":"Intended to cancel the picture timer for a display. In the current server assembly the picture selector is missing and a request naming a device answers 500. Requires the household canvas.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the canvas selection service and its responses before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"There is no verified working request to replay yet."}
   http:
     description: "Stop changing the picture on a wall display."
     security: [{"session":[]},{"sessionCookie":[]}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"deviceId":{"type":"string"}},"required":["deviceId"]},"examples":{"sample":{"value":{"deviceId":"den-frame"}}}}}}
-    responses: {"200":{"description":"Done","content":{"application/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"}},"required":["success"]},"examples":{"sample":{"value":{"success":true}}}}}},"400":{"description":"No device was named","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"deviceId is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+    responses: {"200":{"description":"Done","content":{"application/json":{"schema":{"type":"object","properties":{"success":{"type":"boolean"}},"required":["success"]},"examples":{"sample":{"value":{"success":true}}}}}},"400":{"description":"No device was named","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"deviceId is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The current server assembly has no canvas selection service"}}
 - surfaceId: http.canvas
   channel: http
   operation: "GET /api/v1/canvas/image/*splat"
@@ -206,11 +262,15 @@ operations:
   action: canvas.read
   access: protected
   registeredDispatch: {"owner":"canvas","kind":"data","projectionId":"canvas.read.response"}
+  documentation: {"resource":"wall-display","group":"Art","title":"Download a wall display picture","summary":"Retrieve a picture file by its path inside the canvas folder. Range and conditional requests are accepted. A path outside the folder is refused and a missing file returns 404. Requires the household canvas.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify the binary download, range and conditional responses in the preview."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The download needs a stored picture file."}
   http:
     description: "Send a picture file for a wall display."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"splat","in":"path","required":true,"schema":{"type":"string"},"example":"landscapes/sample.jpg"}]
-    responses: {"200":{"description":"The picture","content":{"image/jpeg":{"schema":{"type":"string","format":"binary"}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or: the path leaves the picture folder","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Access denied"}}}}}},"404":{"description":"No such picture","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"path":{"type":"string"}},"required":["error","path"]},"examples":{"sample":{"value":{"error":"Image not found","path":"landscapes/sample.jpg"}}}}}},"503":{"description":"No picture folder is set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Canvas basePath not configured"}}}}}}}
+    responses: {"200":{"description":"The picture","content":{"image/jpeg":{"schema":{"type":"string","format":"binary"}},"image/png":{"schema":{"type":"string","format":"binary"}},"image/gif":{"schema":{"type":"string","format":"binary"}},"image/webp":{"schema":{"type":"string","format":"binary"}},"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"206":{"description":"The requested byte range of the picture"},"304":{"description":"The cached copy is current"},"416":{"description":"The requested range cannot be served"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or: the path leaves the picture folder","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Access denied"}}}}}},"404":{"description":"No such picture","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"path":{"type":"string"}},"required":["error","path"]},"examples":{"sample":{"value":{"error":"Image not found","path":"landscapes/sample.jpg"}}}}}},"503":{"description":"No picture folder is set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Canvas basePath not configured"}}}}}}}
 - surfaceId: http.canvas
   channel: http
   operation: "HEAD /api/v1/canvas/image/*splat"
@@ -219,11 +279,15 @@ operations:
   action: canvas.read
   access: protected
   registeredDispatch: {"owner":"canvas","kind":"data","projectionId":"canvas.read.response"}
+  documentation: {"resource":"wall-display","group":"Art","title":"Check a wall display picture file","summary":"Check that a picture file is available and read its headers without downloading it. Requires the household canvas.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Send a picture file for a wall display."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"splat","in":"path","required":true,"schema":{"type":"string"},"example":"landscapes/sample.jpg"}]
-    responses: {"200":{"description":"The picture"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or: the path leaves the picture folder"},"404":{"description":"No such picture"},"503":{"description":"No picture folder is set up"}}
+    responses: {"200":{"description":"The picture headers"},"304":{"description":"The cached copy is current"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or: the path leaves the picture folder"},"404":{"description":"No such picture"},"503":{"description":"No picture folder is set up"}}
 - surfaceId: http.art
   channel: http
   operation: "GET /api/v1/admin/art/works"
@@ -232,6 +296,10 @@ operations:
   action: admin.art.read
   access: protected
   registeredDispatch: {"owner":"art","kind":"data","projectionId":"admin.art.read.response"}
+  documentation: {"resource":"art-curation","group":"Art","title":"Browse the art collection","summary":"Page through artwork details, filtered by folder, collection or tag, title or artist text, hidden or flagged. Panoramas and works without recorded size or an image are left out. Requires the household admin.art.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the sample responses with a representative art collection before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented artwork and the operation needs a household picture library."}
   http:
     description: "List the art works and their details for curation."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -245,6 +313,10 @@ operations:
   action: admin.art.read
   access: protected
   registeredDispatch: {"owner":"art","kind":"data","projectionId":"admin.art.read.response"}
+  documentation: {"resource":"art-curation","group":"Art","title":"Check the art collection listing","summary":"Check the status of a filtered artwork listing without receiving the works. Requires the household admin.art.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "List the art works and their details for curation."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -258,6 +330,10 @@ operations:
   action: admin.art.write
   access: protected
   registeredDispatch: {"owner":"art","kind":"command","effectTarget":"admin.art.write"}
+  documentation: {"resource":"art-curation","group":"Art","title":"Edit the details of an artwork","summary":"Change title, artist, tags, crop, visibility and other stored details of one work. Unlisted fields are ignored and null removes a detail. The metadata file is rewritten. Requires the household admin.art.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the edit and its refusals on a disposable art folder before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented artwork and the operation needs a household picture library."}
   http:
     description: "Change the stored details of an art work. A null value removes the detail."
     security: [{"session":[]},{"sessionCookie":[]}]

@@ -12,6 +12,10 @@ operations:
   action: speech.read
   access: protected
   registeredDispatch: {"owner":"speech","kind":"data","projectionId":"speech.read.response"}
+  documentation: {"resource": "spoken-line", "group": "Speech", "title": "Hear a short line read aloud", "summary": "Get audio of up to 300 characters in the household voice. A stored clip is returned at once; a new line is bought from the speech provider within its hourly and spending limits and then kept, so this read can cost money. 503 means no voice, a spent budget or a provider failure. Requires the household speech.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify budget refusals and provider audio types on a configured station."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The answer is audio from a paid speech provider."}
   http:
     description: "Return audio of one short line of text; the first request for a line pays the speech provider to make it and stores the clip."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -25,6 +29,10 @@ operations:
   action: speech.read
   access: protected
   registeredDispatch: {"owner":"speech","kind":"data","projectionId":"speech.read.response"}
+  documentation: {"resource": "spoken-line", "group": "Speech", "title": "Check a spoken line", "summary": "Run the same work as GET and receive status and headers without audio. A new line is still bought and stored. Requires the household speech.read grant."}
+  publication: {"visibility": "withheld", "reason": "Decide whether a check that can spend money should be offered to callers."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Return audio of one short line of text; the first request for a line pays the speech provider to make it and stores the clip."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]

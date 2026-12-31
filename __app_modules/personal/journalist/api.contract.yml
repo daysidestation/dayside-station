@@ -26,6 +26,10 @@ operations:
   action: journalist.history
   access: protected
   registeredDispatch: {"owner":"journalist","kind":"data","projectionId":"journalist.history.response"}
+  documentation: {"resource":"journal-service","group":"Journal","title":"Check that the journal answers","summary":"Confirm that the journal routes are running; the reply names the bot and does not test storage or messaging. Requires your own journalist.history grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"Decide whether a status check behind a personal grant belongs in the public reference."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household member with a journal bot conversation."}
   http:
     description: "Check that the journal is running."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -38,6 +42,10 @@ operations:
   action: journalist.history
   access: protected
   registeredDispatch: {"owner":"journalist","kind":"data","projectionId":"journalist.history.response"}
+  documentation: {"resource":"journal-service","group":"Journal","title":"Check journal status headers","summary":"Receive only the status and headers of the journal status check. Requires your own journalist.history grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"Decide whether a status check behind a personal grant belongs in the public reference."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay."}
   http:
     description: "Check that the journal is running."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -50,6 +58,10 @@ operations:
   action: journalist.history
   access: protected
   registeredDispatch: {"owner":"journalist","kind":"data","projectionId":"journalist.history.response"}
+  documentation: {"resource":"journal","group":"Journal","title":"Download your journal","summary":"Get your own journal as Markdown, grouped by date with the newest day first, optionally from a start date. Another person’s journal or chat is refused; 501 means export is not set up. Requires your own journalist.history grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"Verify the Markdown download against a disposable journal before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household member with a journal bot conversation."}
   http:
     description: "Download the signed-in member’s own journal."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -63,6 +75,10 @@ operations:
   action: journalist.history
   access: protected
   registeredDispatch: {"owner":"journalist","kind":"data","projectionId":"journalist.history.response"}
+  documentation: {"resource":"journal","group":"Journal","title":"Check your journal download","summary":"Check the status and download headers for your own journal without receiving its text. Requires your own journalist.history grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"Confirm which download headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay."}
   http:
     description: "Download the signed-in member’s own journal."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -76,6 +92,10 @@ operations:
   action: journalist.history
   access: protected
   registeredDispatch: {"owner":"journalist","kind":"data","projectionId":"journalist.history.response"}
+  documentation: {"resource":"journal-jobs","group":"Journal","title":"Send a morning summary","summary":"A job that composes a member’s morning summary and sends it to their chat. Signed-in callers are always refused with 403, even with journalist.history."}
+  publication: {"visibility":"internal","reason":"A legacy chat-addressed job. Signed-in requests are refused, so it is not an API for callers."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Every signed-in request is refused and the job behind it sends chat messages."}
   http:
     description: "Send a member’s morning summary. Signed-in people are always refused."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -88,6 +108,10 @@ operations:
   action: journalist.history
   access: protected
   registeredDispatch: {"owner":"journalist","kind":"data","projectionId":"journalist.history.response"}
+  documentation: {"resource":"journal-jobs","group":"Journal","title":"Probe the morning summary job","summary":"The bodyless form of the morning summary job. Signed-in callers are always refused with 403, even with journalist.history."}
+  publication: {"visibility":"internal","reason":"A legacy chat-addressed job. Signed-in requests are refused, so it is not an API for callers."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Every signed-in request is refused and the job behind it sends chat messages."}
   http:
     description: "Send a member’s morning summary. Signed-in people are always refused."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -100,6 +124,10 @@ operations:
   action: journalist.write
   access: protected
   registeredDispatch: {"owner":"journalist","kind":"command","effectTarget":"journalist.write"}
+  documentation: {"resource":"journal-jobs","group":"Journal","title":"Start a journal prompt","summary":"A job that starts a journal prompt in a named chat. Signed-in callers are always refused with 403, even with journalist.write."}
+  publication: {"visibility":"internal","reason":"A legacy chat-addressed job. Signed-in requests are refused, so it is not an API for callers."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Every signed-in request is refused and the job behind it sends chat messages."}
   http:
     description: "Start a journal prompt in a conversation. Signed-in people are always refused."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -112,6 +140,10 @@ operations:
   action: journalist.write
   access: protected
   registeredDispatch: {"owner":"journalist","kind":"command","effectTarget":"journalist.write"}
+  documentation: {"resource":"journal-jobs","group":"Journal","title":"Probe the journal prompt job","summary":"The bodyless form of the journal prompt job. Signed-in callers are always refused with 403, even with journalist.write."}
+  publication: {"visibility":"internal","reason":"A legacy chat-addressed job. Signed-in requests are refused, so it is not an API for callers."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Every signed-in request is refused and the job behind it sends chat messages."}
   http:
     description: "Start a journal prompt in a conversation. Signed-in people are always refused."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -124,12 +156,16 @@ operations:
   action: journalist.intake.write
   access: protected
   registeredDispatch: {"owner":"journalist","kind":"command","effectTarget":"journalist.intake.write"}
+  documentation: {"resource":"voice-entries","group":"Journal","title":"Add a spoken journal entry","summary":"Send a recording of up to 25 MB; it is transcribed, saved, echoed to the member’s bot chat and followed by a question. A repeated input ID is not stored twice. Requires a device credential granted journalist.intake.write for a member the device is configured to serve."}
+  publication: {"visibility":"withheld","reason":"Verify transcription, retry and allowance behavior with a disposable bot before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household member with a journal bot conversation."}
   http:
     description: "Add a voice recording to a member’s journal from a device assigned to them."
     security: [{"device":[]}]
-    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name"},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to"},{"name":"X-Dayside-Input-Id","in":"header","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"},{"name":"X-Dayside-Recorded-At","in":"header","required":false,"schema":{"type":"string"},"example":"1767344400000","description":"When it was recorded"},{"name":"X-Dayside-Capture-Receipt","in":"header","required":false,"schema":{"enum":["1"]},"example":"1","description":"1 asks for the final receipt"}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":true,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name"},{"name":"user","in":"query","required":true,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to"},{"name":"X-Dayside-Input-Id","in":"header","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"},{"name":"X-Dayside-Recorded-At","in":"header","required":false,"schema":{"type":"string"},"example":"1767344400000","description":"When it was recorded"},{"name":"X-Dayside-Capture-Receipt","in":"header","required":false,"schema":{"enum":["1"]},"example":"1","description":"1 asks for the final receipt"}]
     requestBody: {"required":true,"content":{"audio/mp4":{"schema":{"type":"string","format":"binary"}},"audio/m4a":{"schema":{"type":"string","format":"binary"}},"audio/mpeg":{"schema":{"type":"string","format":"binary"}},"audio/mp3":{"schema":{"type":"string","format":"binary"}},"audio/ogg":{"schema":{"type":"string","format":"binary"}},"audio/webm":{"schema":{"type":"string","format":"binary"}},"audio/wav":{"schema":{"type":"string","format":"binary"}},"audio/x-wav":{"schema":{"type":"string","format":"binary"}}}}
-    responses: {"200":{"description":"Taken in, or taken in earlier","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputTaken"},"examples":{"sample":{"value":{"ok":true,"inputId":"input-1","duplicate":false,"memoId":"input-1"}}}}}},"400":{"description":"No user, no usable input id, or an empty or unreadable body","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_input_id"}}}}}},"401":{"description":"A signed-in person is not accepted here","content":{"text/plain":{"schema":{"type":"string"},"example":"Unauthorized"}}},"403":{"description":"The credential or grant was refused, or the sender may not write for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":1024}}}}}},"415":{"description":"Not one of the accepted content types","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unsupported_media_type"}}}}}},"422":{"description":"Nothing usable was found in it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unusable_input","inputId":"input-1"}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"500":{"description":"It could not be processed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"processing_failed","inputId":"input-1"}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
+    responses: {"200":{"description":"Taken in, or taken in earlier","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputTaken"},"examples":{"sample":{"value":{"ok":true,"inputId":"input-1","duplicate":false,"memoId":"input-1"}}}}}},"400":{"description":"No user, no usable input id, or an empty or unreadable body","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_input_id"}}}}}},"401":{"description":"A signed-in person is not accepted here","content":{"text/plain":{"schema":{"type":"string"},"example":"Unauthorized"}}},"403":{"description":"The credential or grant was refused, or the sender may not write for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":26214400}}}}}},"415":{"description":"Not one of the accepted content types","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unsupported_media_type"}}}}}},"422":{"description":"Nothing usable was found in it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unusable_input","inputId":"input-1","memoId":"input-1"}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"500":{"description":"It could not be processed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"processing_failed","inputId":"input-1","memoId":"input-1"}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
 - surfaceId: http.journalist
   channel: http
   operation: "POST /api/v1/journalist/memo"
@@ -138,12 +174,16 @@ operations:
   action: journalist.intake.write
   access: protected
   registeredDispatch: {"owner":"journalist","kind":"command","effectTarget":"journalist.intake.write"}
+  documentation: {"resource":"voice-entries","group":"Journal","title":"Add a voice memo","summary":"The earlier name of the voice entry route: it takes the same recording, identified by a memo ID, and reports the daily limit as memos. Requires a device credential granted journalist.intake.write for a member the device is configured to serve."}
+  publication: {"visibility":"withheld","reason":"Decide whether to publish the older alias beside the voice route and verify it with a disposable bot."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household member with a journal bot conversation."}
   http:
     description: "Add a voice recording to a member’s journal, under the route’s earlier name."
     security: [{"device":[]}]
-    parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name"},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to"},{"name":"X-Dayside-Memo-Id","in":"header","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"},{"name":"X-Dayside-Recorded-At","in":"header","required":false,"schema":{"type":"string"},"example":"1767344400000","description":"When it was recorded"}]
+    parameters: [{"name":"X-Dayside-Device","in":"header","required":true,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name"},{"name":"user","in":"query","required":true,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to"},{"name":"X-Dayside-Memo-Id","in":"header","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"},{"name":"X-Dayside-Recorded-At","in":"header","required":false,"schema":{"type":"string"},"example":"1767344400000","description":"When it was recorded"}]
     requestBody: {"required":true,"content":{"audio/mp4":{"schema":{"type":"string","format":"binary"}},"audio/m4a":{"schema":{"type":"string","format":"binary"}},"audio/mpeg":{"schema":{"type":"string","format":"binary"}},"audio/mp3":{"schema":{"type":"string","format":"binary"}},"audio/ogg":{"schema":{"type":"string","format":"binary"}},"audio/webm":{"schema":{"type":"string","format":"binary"}},"audio/wav":{"schema":{"type":"string","format":"binary"}},"audio/x-wav":{"schema":{"type":"string","format":"binary"}}}}
-    responses: {"200":{"description":"Taken in, or taken in earlier","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputTaken"},"examples":{"sample":{"value":{"ok":true,"memoId":"input-1","duplicate":false}}}}}},"400":{"description":"No user, no usable input id, or an empty or unreadable body","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_memo_id"}}}}}},"401":{"description":"A signed-in person is not accepted here","content":{"text/plain":{"schema":{"type":"string"},"example":"Unauthorized"}}},"403":{"description":"The credential or grant was refused, or the sender may not write for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":1024}}}}}},"415":{"description":"Not one of the accepted content types","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unsupported_media_type"}}}}}},"422":{"description":"Nothing usable was found in it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unusable_input","inputId":"input-1"}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"500":{"description":"It could not be processed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"processing_failed","inputId":"input-1"}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
+    responses: {"200":{"description":"Taken in, or taken in earlier","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputTaken"},"examples":{"sample":{"value":{"ok":true,"memoId":"input-1","duplicate":false}}}}}},"400":{"description":"No user, no usable input id, or an empty or unreadable body","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_memo_id"}}}}}},"401":{"description":"A signed-in person is not accepted here","content":{"text/plain":{"schema":{"type":"string"},"example":"Unauthorized"}}},"403":{"description":"The credential or grant was refused, or the sender may not write for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":26214400}}}}}},"415":{"description":"Not one of the accepted content types","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unsupported_media_type"}}}}}},"422":{"description":"Nothing usable was found in it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unusable_input","memoId":"input-1"}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"memos","retryAfterSeconds":60}}}}}},"500":{"description":"It could not be processed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"processing_failed","memoId":"input-1"}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
 - surfaceId: http.journalist
   channel: http
   operation: "POST /api/v1/journalist/text"
@@ -152,12 +192,16 @@ operations:
   action: journalist.quick.write
   access: protected
   registeredDispatch: {"owner":"journalist","kind":"command","effectTarget":"journalist.quick.write"}
+  documentation: {"resource":"written-entries","group":"Journal","title":"Add a written journal note","summary":"Send up to 16 KB of plain text; it is saved and followed by a question in the member’s bot chat. Use your Bearer session, holding your own journalist.quick.write and journalist.write grants, or a configured device granted journalist.quick.write."}
+  publication: {"visibility":"withheld","reason":"Verify the session and device paths with a disposable bot before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household member with a journal bot conversation."}
   http:
     description: "Add a written note to a member’s journal, from the member’s own session or a device assigned to them."
     security: [{"session":[]},{"device":[]}]
     parameters: [{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:example-device","description":"The sending device’s own name"},{"name":"user","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"Sent by a device: the member it is assigned to"},{"name":"X-Dayside-Input-Id","in":"header","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"example":"input-1","description":"The sender’s own id for this input, so a repeat is not stored twice"},{"name":"X-Dayside-Recorded-At","in":"header","required":false,"schema":{"type":"string"},"example":"1767344400000","description":"When it was recorded"},{"name":"X-Dayside-Capture-Receipt","in":"header","required":false,"schema":{"enum":["1"]},"example":"1","description":"1 asks for the final receipt"}]
     requestBody: {"required":true,"content":{"text/plain":{"examples":{"sample":{"value":"Went for a walk after lunch."}},"schema":{"type":"string"}}}}
-    responses: {"200":{"description":"Taken in, or taken in earlier","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputTaken"},"examples":{"sample":{"value":{"ok":true,"inputId":"input-1","duplicate":false}}}}}},"400":{"description":"No user, no usable input id, or an empty or unreadable body","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_input_id"}}}}}},"401":{"description":"Current session or device credential required"},"403":{"description":"The credential or grant was refused, or the sender may not write for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":1024}}}}}},"415":{"description":"Not one of the accepted content types","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unsupported_media_type"}}}}}},"422":{"description":"Nothing usable was found in it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unusable_input","inputId":"input-1"}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"500":{"description":"It could not be processed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"processing_failed","inputId":"input-1"}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
+    responses: {"200":{"description":"Taken in, or taken in earlier","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputTaken"},"examples":{"sample":{"value":{"ok":true,"inputId":"input-1","duplicate":false}}}}}},"400":{"description":"No user, no usable input id, or an empty or unreadable body","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_input_id"}}}}}},"401":{"description":"Current session or device credential required"},"403":{"description":"The credential or grant was refused, or the sender may not write for this member","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"device_not_allowed"}}}}}},"404":{"description":"This member has no conversation with this bot","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unknown_user"}}}}}},"413":{"description":"The body is too large","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"too_large","maxBytes":16384}}}}}},"415":{"description":"Not one of the accepted content types","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unsupported_media_type"}}}}}},"422":{"description":"Nothing usable was found in it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unusable_input","inputId":"input-1"}}}}}},"429":{"description":"The daily allowance is used up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"daily_limit","limit":"inputs","retryAfterSeconds":60}}}}}},"500":{"description":"It could not be processed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"processing_failed","inputId":"input-1"}}}}}},"503":{"description":"This input is unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/JournalistInputError"},"examples":{"sample":{"value":{"ok":false,"error":"unavailable"}}}}}}}
 - surfaceId: http.journalist
   channel: http
   operation: "POST /api/v1/journalist/webhook"
@@ -167,6 +211,10 @@ operations:
   access: protected
   installed: when-configured
   registeredDispatch: {"owner":"journalist","kind":"command","effectTarget":"journalist.telegram.write"}
+  documentation: {"resource":"bot-updates","group":"Journal","title":"Receive journal bot messages","summary":"Telegram delivers a message or button press, which can record journal text and reply in the chat. Requires the bot’s webhook secret; a wrong secret gets 200 and nothing happens, and processing failures are also acknowledged with 200."}
+  publication: {"visibility":"internal","reason":"Called only by Telegram with the bot’s own secret."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A run sends messages through a live bot."}
   http:
     description: "Take a message or button press from Telegram for the journal bot, which may add to the sender’s journal and reply. A wrong secret is answered 200 and nothing is done."
     security: [{"telegramSecret":[]}]
@@ -180,6 +228,10 @@ operations:
   action: null
   access: public
   reason: "Browsers send preflights without credentials. The answer is always a refusal and no entry is read."
+  documentation: {"resource":"browser-preflight","group":"Journal","title":"Refuse a memo preflight","summary":"A browser preflight for the memo route is always refused with 403, so pages on other sites cannot send recordings. No entry is read and no sign-in is involved."}
+  publication: {"visibility":"internal","reason":"A browser preflight refusal that enforces the same-origin rule; callers never request it directly."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The refusal body is synthetic; a browser sends the request on its own."}
   http:
     description: "Refuse a browser preflight, so a page on another site cannot send an entry."
     responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This can only be sent from the household site."}}}}}}}
@@ -191,6 +243,10 @@ operations:
   action: null
   access: public
   reason: "Browsers send preflights without credentials. The answer is always a refusal and no entry is read."
+  documentation: {"resource":"browser-preflight","group":"Journal","title":"Refuse a note preflight","summary":"A browser preflight for the written note route is always refused with 403, so pages on other sites cannot send notes. No entry is read and no sign-in is involved."}
+  publication: {"visibility":"internal","reason":"A browser preflight refusal that enforces the same-origin rule; callers never request it directly."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The refusal body is synthetic; a browser sends the request on its own."}
   http:
     description: "Refuse a browser preflight, so a page on another site cannot send an entry."
     responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This can only be sent from the household site."}}}}}}}
@@ -202,6 +258,10 @@ operations:
   action: null
   access: public
   reason: "Browsers send preflights without credentials. The answer is always a refusal and no entry is read."
+  documentation: {"resource":"browser-preflight","group":"Journal","title":"Refuse a recording preflight","summary":"A browser preflight for the voice route is always refused with 403, so pages on other sites cannot send recordings. No entry is read and no sign-in is involved."}
+  publication: {"visibility":"internal","reason":"A browser preflight refusal that enforces the same-origin rule; callers never request it directly."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The refusal body is synthetic; a browser sends the request on its own."}
   http:
     description: "Refuse a browser preflight, so a page on another site cannot send an entry."
     responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This can only be sent from the household site."}}}}}}}

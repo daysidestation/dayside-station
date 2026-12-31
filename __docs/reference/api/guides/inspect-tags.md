@@ -26,7 +26,7 @@ Use a disposable station with household NFC enabled and a single unassigned tag
    with response example `list`. Find the row for `04cc` titled Unassigned.
 2. Send request example `detail` with that UID. Check the UID in `admin` against
    the one you selected. In response example `detail`, the state is `unmapped`
-   and the mapping is empty. Keep the returned `admin.revision` for this tag.
+   and the mapping is empty. Stop if the UID differs. Keep the returned `admin.revision` for this tag.
 
 ## Recover access
 

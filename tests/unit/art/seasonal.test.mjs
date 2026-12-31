@@ -48,6 +48,10 @@ describe('resolveSeasonal', () => {
       expect(pick(y, m, d)).toBe('christmas-sacred');
     }
   });
+  it('a date nobody can read does not undo another that matches', () => {
+    const odd = { ...shell, seasons: [{ from: '12-01', to: '12-31', rules: [{ when: { dates: ['12-25', 'someday'] }, pick: 'winter' }] }] };
+    expect(resolveSeasonal(odd, on(2026, 12, 25))).toBe('winter');
+  });
   it('Christmas Eve, Christmas Day and Epiphany are sacred', () => {
     expect(pick(2026, 12, 24)).toBe('christmas-sacred');
     expect(pick(2026, 12, 25)).toBe('christmas-sacred');

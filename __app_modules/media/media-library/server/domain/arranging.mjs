@@ -10,7 +10,7 @@
  */
 import { createHash } from 'node:crypto';
 import { activeSeason, anchorDay } from '#shared/calendar/seasonCalendar.mjs';
-import { NOT_TAB_IDS, ONLY_TAB, dateOf, dayOf, readableDisplays } from './displays.mjs';
+import { NOT_TAB_IDS, ONLY_TAB, dateOf, dayOf, isOwn, readableDisplays } from './displays.mjs';
 
 const TURNS = ['never', 'daily', 'weekly'];
 const NAME_MAX = 60;
@@ -43,10 +43,45 @@ export function newId(name, salt, taken) {
   }
 }
 
+/** The same for a person's own: also the id, which stands in logs, says nothing of the name. */
+const newOwnId = (name, salt, taken) => {
+  const bare = new Set([...taken].map((id) => String(id).replace(/^~/, '')));
+  return `~${newId('mine', `${salt}|${name}`, bare)}`;
+};
+export const idMaker = (own) => (own ? newOwnId : newId);
+
 /** The file with the one tab of a household that names none. */
-export function arrangedFile(raw) {
-  const file = readableDisplays({ tabs: raw.tabs ?? null, displays: raw.displays ?? [] });
+export function arrangedFile(raw, person = null) {
+  const file = readableDisplays({ tabs: raw.tabs ?? null, displays: raw.displays ?? [] }, { own: Boolean(person) });
+  // A person's own has no such tab, and each of its displays says whose it is.
+  if (person) return { tabs: file.tabs ?? [], displays: file.displays.map((display) => ({ ...display, person })) };
   return { displays: file.displays, tabs: file.tabs ?? [{ ...ONLY_TAB, hidden: false, displays: file.displays.map(({ id }) => id) }] };
+}
+
+/**
+ * A person's own file with an entry for each household tab they see, to put their displays on.
+ * @param {Array<{id: string}>} tabs - the household's, as they see them
+ */
+export function withPlaces(raw, tabs) {
+  const entries = raw.tabs ?? [];
+  return { ...raw, tabs: [...entries, ...tabs.filter(({ id }) => !entries.some((entry) => idOf(entry) === id)).map(({ id }) => ({ id, displays: [] }))] };
+}
+
+/** That file without the entries that place nothing. */
+export function withoutEmptyPlaces(raw) {
+  const { tabs, ...rest } = raw;
+  const held = (tabs ?? []).filter((entry) => !plain(entry) || isOwn(idOf(entry)) || listIn(entry.displays).length > 0);
+  return held.length ? { tabs: held, ...rest } : rest;
+}
+
+/** Refuses a change to a household tab from somebody's own list of tabs, but for which of their displays stand on it. */
+export function checkedPlaces(shown, sent) {
+  const known = new Map(shown.filter(({ id }) => !isOwn(id)).map((tab) => [tab.id, tab]));
+  for (const { id, displays: _displays, ...rest } of sent) {
+    const tab = known.get(id);
+    if (tab && Object.keys(rest).some((key) => !same(rest[key], tab[key]))) throw invalid('tabs', 'this tab is the household\'s');
+  }
+  return sent.map(({ id, displays, ...rest }) => (known.has(id) ? { id, ...(displays && { displays }) } : { id, ...(displays && { displays }), ...rest }));
 }
 
 /**
@@ -195,8 +230,9 @@ const withTabs = (raw, tabs) => (!raw.tabs && same(tabs, tabsIn(raw)) ? raw : { 
  * @param {Object} raw - the file as it is written
  * @param {{tabs: Object[], displays: Array<{id: string}>}} shown - what they were shown of it
  * @param {Object[]} sent - `checkedTabs`
+ * @param {(name: string, salt: string, taken: Set<string>) => string} [makeId]
  */
-export function withTabList(raw, shown, sent, salt) {
+export function withTabList(raw, shown, sent, salt, makeId = newId) {
   const entries = tabsIn(raw);
   const known = new Map(shown.tabs.map((tab) => [tab.id, tab]));
   const displays = new Set(shown.displays.map(({ id }) => id));
@@ -207,7 +243,7 @@ export function withTabList(raw, shown, sent, salt) {
     if (id !== null && !known.has(id)) throw refuse('TAB_NOT_FOUND', 'There is no such tab');
     for (const display of changes.displays ?? []) if (!displays.has(display)) throw refuse('DISPLAY_NOT_FOUND', 'Nothing on display under this name');
     if (id === null) {
-      const made = newId(changes.name, salt, taken);
+      const made = makeId(changes.name, salt, taken);
       taken.add(made);
       return changed({ id: made, name: changes.name, displays: [] }, { name: changes.name, displays: [], hidden: false }, changes);
     }

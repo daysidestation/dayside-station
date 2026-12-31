@@ -154,6 +154,10 @@ operations:
     action: device.meetings.join
     operationId: device.meetings.join
     access: protected
+    documentation: {"resource": "meetings", "group": "Meetings", "title": "Join a Zoom meeting on a screen", "summary": "Send a Zoom invitation to one screen, waking it first when it can be woken, and get a receipt: launched, busy, refused or unconfirmed. The dispatch ID keeps a repeated send from opening the meeting twice; reusing it with another link is a conflict. An unconfirmed reply means the screen may have opened it. Requires the household device.meetings.join grant. The caller is a session user or the bound phone with its owner, limited to screens that relationship allows; no role receives this grant by default."}
+    publication: {"visibility": "withheld", "reason": "Verify wake, busy, conflict and unconfirmed outcomes against a stand-in screen."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "Synthetic examples only; a real call wakes a screen and opens a meeting."}
     http:
       summary: Launch Zoom immediately on an authorized screen
       description: Requires a current browser session or a bound phone and its owner with destination permission.
@@ -172,14 +176,14 @@ operations:
                 url: {type: string, format: uri}
                 dispatchId: {type: string, format: uuid}
       responses:
-        '200': {description: Capability or launch receipt}
-        '400': {description: Invalid request}
+        '200': {"description": "The meeting was launched", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}, "observedInFront": {"type": ["boolean", "null"]}, "reason": {"type": "string"}}}, "examples": {"launched": {"value": {"status": "launched", "dispatchId": "a9f34503-020b-4aa9-a7f1-db5dff3f176d", "observedInFront": true}}}}}}
+        '400': {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"invalid": {"value": {"status": "invalid"}}}}}}
         '401': {description: Authentication required}
-        '403': {description: Not authorized}
-        '409': {description: Busy or dispatch conflict}
-        '422': {description: Unsupported destination}
-        '503': {description: Unavailable}
-        '504': {description: Launch unconfirmed}
+        '403': {"description": "Not authorized", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"forbidden": {"value": {"status": "forbidden"}}}}}}
+        '409': {"description": "Busy or dispatch conflict", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"busy": {"value": {"status": "busy"}}, "conflict": {"value": {"status": "conflict"}}}}}}
+        '422': {"description": "Unsupported destination", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"unsupported": {"value": {"status": "unsupported"}}, "not-installed": {"value": {"status": "not_installed"}}, "not-allowed": {"value": {"status": "not_allowed"}}, "refused": {"value": {"status": "refused"}}}}}}
+        '503': {"description": "Unavailable", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"unavailable": {"value": {"status": "unavailable"}}}}}}
+        '504': {"description": "Launch unconfirmed", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"unconfirmed": {"value": {"status": "unconfirmed"}}}}}}
   - surfaceId: http.device
     channel: http
     operation: HEAD /api/v1/device/:deviceId/meetings/zoom
@@ -187,19 +191,23 @@ operations:
     action: device.meetings.read
     operationId: device.meetings.head
     access: protected
+    documentation: {"resource": "meetings", "group": "Meetings", "title": "Check a screen’s meeting support by status", "summary": "Get only the status that says whether a screen can open Zoom meetings, without the wake detail. Query strings are refused. Requires the household device.meetings.read grant. The caller is a session user or the bound phone with its owner, limited to screens that relationship allows; no role receives this grant by default."}
+    publication: {"visibility": "withheld", "reason": "Choose which status and response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
     http:
       summary: Check whether an authorized screen supports Zoom
       description: Requires a current browser session or a bound phone and its owner with destination permission.
       security: [{device: []}, {session: []}]
       responses:
-        '200': {description: Capability or launch receipt}
+        '200': {description: The screen can open Zoom meetings}
         '400': {description: Invalid request}
         '401': {description: Authentication required}
         '403': {description: Not authorized}
-        '409': {description: Busy or dispatch conflict}
+        '409': {description: Not produced by this check}
         '422': {description: Unsupported destination}
         '503': {description: Unavailable}
-        '504': {description: Launch unconfirmed}
+        '504': {description: Not produced by this check}
   - surfaceId: http.device
     channel: http
     operation: GET /api/v1/device/:deviceId/meetings/zoom
@@ -207,19 +215,23 @@ operations:
     action: device.meetings.read
     operationId: device.meetings.read
     access: protected
+    documentation: {"resource": "meetings", "group": "Meetings", "title": "See whether a screen can join Zoom", "summary": "Learn whether a screen can open Zoom meetings and whether it can be woken. It does not report whether the screen is free. Query strings are refused. Requires the household device.meetings.read grant. The caller is a session user or the bound phone with its owner, limited to screens that relationship allows; no role receives this grant by default."}
+    publication: {"visibility": "withheld", "reason": "Review the reply that distinguishes an unsupported screen from an unavailable service."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
     http:
       summary: Check whether an authorized screen supports Zoom
       description: Requires a current browser session or a bound phone and its owner with destination permission.
       security: [{device: []}, {session: []}]
       responses:
-        '200': {description: Capability or launch receipt}
-        '400': {description: Invalid request}
+        '200': {"description": "The screen can open Zoom meetings", "content": {"application/json": {"schema": {"type": "object", "required": ["available", "wakeable"], "properties": {"available": {"const": true}, "wakeable": {"type": "boolean"}}}, "examples": {"available": {"value": {"available": true, "wakeable": false}}}}}}
+        '400': {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"invalid": {"value": {"status": "invalid"}}}}}}
         '401': {description: Authentication required}
-        '403': {description: Not authorized}
-        '409': {description: Busy or dispatch conflict}
-        '422': {description: Unsupported destination}
-        '503': {description: Unavailable}
-        '504': {description: Launch unconfirmed}
+        '403': {"description": "Not authorized", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"forbidden": {"value": {"status": "forbidden"}}}}}}
+        '409': {description: Not produced by this check}
+        '422': {"description": "This screen cannot open meetings", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}}}, "examples": {"unsupported": {"value": {"status": "unsupported"}}}}}}
+        '503': {"description": "Unavailable", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"unavailable": {"value": {"status": "unavailable"}}}}}}
+        '504': {description: Not produced by this check}
   - surfaceId: http.device
     channel: http
     operation: POST /api/v1/device/:deviceId/tablet-escape
@@ -227,6 +239,10 @@ operations:
     action: tablet.escape.request
     operationId: tablet.escape.request
     access: protected
+    documentation: {"resource": "tablet-exit", "group": "Devices", "title": "Ask to leave the tablet’s locked app", "summary": "From the tablet itself, list the parents who can approve, submit a parent code, or ask one parent’s phone and then collect or cancel that ask. The server only answers; the tablet acts on an approval, which can be collected once. A code is accepted only when the household code policy requires a parent. Requests must arrive over private HTTPS without a browser origin, session or query string. Requires the tablet.escape.request device grant on this tablet; no role receives it by default."}
+    publication: {"visibility": "withheld", "reason": "Review the refusal replies and lockout behaviour with a commissioned test tablet."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "Synthetic examples only; the call needs a real enrolled tablet credential."}
     http:
       summary: Request temporary Android access on this tablet
       description: HTTPS only. Requires a fresh parent code or a verified phone approval.
@@ -248,10 +264,10 @@ operations:
                 approverId: {type: string}
                 requestId: {type: string}
       responses:
-        '200': {description: Parent choices or operation result}
+        '200': {description: 'Depends on op: the parents, the code verdict (ok false with a reason when refused), the new request ID, its state (pending, approved or closed) or whether it was cancelled'}
         '400': {description: Invalid request}
         '401': {description: Device authentication failed}
-        '403': {description: Not authorized}
+        '403': {description: 'Not authorized, or that approver has no phone that can approve'}
         '409': {description: Request already open}
         '429': {description: Recently asked}
         '503': {description: Service unavailable}
@@ -262,6 +278,10 @@ operations:
     action: otp.cards.enroll
     operationId: otp.cards.enroll
     access: protected
+    documentation: {"resource": "security-cards", "group": "Devices", "title": "Set up a security code card from a phone", "summary": "From an enrolled card administrator phone, list possible owners, issue a card key, confirm it with its first code, or change who owns a card. Issuing and reassigning need a one-use biometric signature. The issued key is returned once and must not be logged or stored; a COMMIT_UNCERTAIN reply means the card may be active. Requests must arrive over private HTTPS. Requires the otp.cards.enroll device grant on this phone; no role receives it by default."}
+    publication: {"visibility": "withheld", "reason": "Review handling of the one-time key and the uncertain-commit reply before publication."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "Enrollment returns a secret key and needs a phone that can sign with biometrics."}
     http:
       summary: Enroll or reassign an OTP card from an enrolled administrator phone
       description: HTTPS only. Issuing or reassigning requires a single-use biometric proof. Never log, store or replay the issuance response.
@@ -309,6 +329,10 @@ operations:
     operationId: nfc.admin
     access: protected
     selector: {in: body, name: op, value: map}
+    documentation: {"resource": "nfc.phone", "group": "NFC tags", "title": "Assign a tag from an admin phone", "summary": "Point a tag at content, a household profile or a trigger. With a revision the change is refused if the tag changed since it was read; without one the older content-only form is used. The phone policy may first require an unlocked screen or a signed challenge. Stickers and protected triggers cannot be changed this way. Requires the nfc.tags.map and nfc.tags.read device grants, given to administrators and owners by default. The request carries the phone’s own token and acts as the device’s owner."}
+    publication: {"visibility": "withheld", "reason": "Review the two request forms and the conflict and signing steps before publication."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "Synthetic examples only; saving needs a writable household tag registry."}
     http: &admin
       summary: Read, map or remove a phone NFC tag
       description: Requires an eligible enrolled admin phone and independent owner and device access. Mutations require the configured unlock or signing proof. Tag descriptions require nfc.tags.read.
@@ -358,6 +382,10 @@ operations:
     operationId: nfc.admin
     access: protected
     selector: {in: body, name: op, value: remove}
+    documentation: {"resource": "nfc.phone", "group": "NFC tags", "title": "Clear a tag from an admin phone", "summary": "Clear a tag’s assignment while keeping the tag in the household list. With a revision a changed tag is refused. The phone policy may first require an unlocked screen or a signed challenge. Requires the nfc.tags.remove and nfc.tags.read device grants, given to administrators and owners by default. The request carries the phone’s own token and acts as the device’s owner."}
+    publication: {"visibility": "withheld", "reason": "Clearing an assignment needs a reviewed way to restore the previous target."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "Synthetic examples only; clearing needs a writable household tag registry."}
     http: *admin
   - surfaceId: http.device
     channel: http
@@ -367,6 +395,10 @@ operations:
     operationId: nfc.admin
     access: protected
     selector: {in: body, name: op, value: read}
+    documentation: {"resource": "nfc.phone", "group": "NFC tags", "title": "Inspect tags from an admin phone", "summary": "List the household tags, or give a tag ID to see its assignment, revision and recent use. Only a phone marked as a tag administrator may ask. Nothing is changed. Requires the nfc.tags.read device grant, given to administrators and owners by default. The request carries the phone’s own token and acts as the device’s owner."}
+    publication: {"visibility": "withheld", "reason": "Review which household names and tag history a phone view may show."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "Synthetic examples only; a real call needs an enrolled admin phone."}
     http: *admin
   - surfaceId: http.device
     channel: http
@@ -377,6 +409,10 @@ operations:
     additionalActionConditions: {nfc.tags.read: tag_lookup}
     operationId: nfc.taps
     access: protected
+    documentation: {"resource": "nfc.phone", "group": "NFC tags", "title": "Tap a tag with a phone", "summary": "Report a tag read by an enrolled phone. A bound sticker runs its real action as the phone’s owner and may require an unlocked screen or a signed challenge; on an admin phone another tag is shown for editing and nothing runs. A repeated tap ID returns the earlier answer for two minutes. Requires the nfc.taps.submit device grant, given to members, administrators and owners by default; tag details also need nfc.tags.read."}
+    publication: {"visibility": "withheld", "reason": "Verify the challenge, replay and stale-assignment replies with a test phone."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "Synthetic examples only; a real tap can change devices in the home."}
     http:
       summary: Submit an NFC tap from an enrolled phone
       description: Administrative tag descriptions require separate nfc.tags.read access and nfc_admin eligibility.
@@ -407,6 +443,19 @@ operations:
     operationId: nfc.household
     access: protected
     selector: {in: body, name: op, value: read}
+    documentation:
+      resource: nfc.tags
+      group: Household
+      title: Inspect NFC tags
+      summary: List household tags or supply a UID to see one assignment and its current revision without changing it.
+      guide: guide.inspect-tags
+    publication:
+      visibility: withheld
+      reason: The inspection guide and the household details shown in its examples await publication review.
+    stability: experimental
+    sandbox:
+      support: example-only
+      reason: The examples use a disposable household with a known tag. The sandbox has no adapter for household NFC requests.
     http: &web
       summary: Inspect or update household NFC assignments
       description: >-
@@ -420,25 +469,46 @@ operations:
           application/json:
             examples:
               read: {summary: List the tags, value: {op: read}}
-              map: {summary: Give a tag something to play, value: {op: map, uid: 04cc, revision: 0123456789abcdef0123456789abcdef, contentId: 'sample:1'}}
-              remove: {summary: Forget a tag, value: {op: remove, uid: 04cc, revision: 0123456789abcdef0123456789abcdef}}
+              detail: {summary: Inspect one tag, value: {op: read, uid: 04cc}}
+              map: {summary: Assign content to the tag, value: {op: map, uid: 04cc, revision: 355fbbab8e60b13061312c707e54b113, contentId: 'plex:111'}}
+              remove: {summary: Clear the assignment, value: {op: remove, uid: 04cc, revision: 6b4a2cc3a4481e4494c3c0306ae0c235}}
             schema:
-              type: object
               required: [op]
-              additionalProperties: false
-              description: >-
-                Read takes an optional uid and lists every tag without one. Map takes uid, revision and exactly one of
-                contentId, personId or trigger. Remove takes uid and revision.
               properties:
-                op: {type: string, enum: [read, map, remove]}
-                uid: {type: string}
-                revision: {type: string, pattern: '^[a-f0-9]{32}$', description: The revision the last read of this tag returned.}
-                contentId: {type: string}
-                personId: {type: string}
-                trigger: {type: object}
+                op: {enum: [read, map, remove]}
+              oneOf:
+                - type: object
+                  required: [op]
+                  additionalProperties: false
+                  properties:
+                    op: {const: read}
+                    uid: &tagUid
+                      type: string
+                      description: Use a known tag UID or a complete 4, 7 or 10 byte UID.
+                - type: object
+                  required: [op, uid, revision]
+                  additionalProperties: false
+                  minProperties: 4
+                  maxProperties: 4
+                  description: Supply exactly one content ID, household profile ID or supported trigger.
+                  properties:
+                    op: {const: map}
+                    uid: *tagUid
+                    revision: &tagRevision {type: string, pattern: '^[a-f0-9]{32}$', description: The revision from a fresh detail request for this UID.}
+                    contentId: {type: string}
+                    personId: {type: string}
+                    trigger: {type: object}
+                - type: object
+                  required: [op, uid, revision]
+                  additionalProperties: false
+                  properties:
+                    op: {const: remove}
+                    uid: *tagUid
+                    revision: *tagRevision
       responses:
         '200':
-          description: The tag list, or one tag as it is after the command
+          x-variants: &tagCommands [read, map, remove]
+          description: The household tag list or one tag's current assignment
           content:
             application/json:
               schema:
@@ -450,14 +520,15 @@ operations:
                       tags: {type: array, items: {type: object, required: [uid, kind, title, editable], properties: {uid: {type: string}, kind: {type: string}, title: {type: string}, editable: {type: boolean}}}}
                       canMap: {type: boolean}
                       canRemove: {type: boolean}
-                  - type: object
+                  - &tagDetail
+                    type: object
                     required: [status, admin]
-                    properties:
+                    properties: &tagFields
                       status: {const: admin}
-                      admin:
+                      admin: &tagAdmin
                         type: object
                         required: [uid, state, revision, mapping, canMap, canRemove]
-                        properties:
+                        properties: &adminFields
                           uid: {type: string}
                           state: {type: string}
                           revision: {type: string}
@@ -465,23 +536,59 @@ operations:
                           canMap: {type: boolean}
                           canRemove: {type: boolean}
               examples:
-                list: {value: {status: listed, tags: [{uid: 04cc, kind: content, title: A sample song, editable: true}], canMap: true, canRemove: false}}
+                list: {value: {status: listed, tags: [{uid: 04cc, kind: unmapped, title: Unassigned, editable: true}], canMap: true, canRemove: true}}
+                detail:
+                  value: &unassignedTag
+                    status: admin
+                    admin: {uid: 04cc, state: unmapped, revision: 355fbbab8e60b13061312c707e54b113, mapping: null, canMap: true, canRemove: false}
+          x-variant-responses:
+            map:
+              description: The tag details after saving the assignment
+              content:
+                application/json:
+                  schema:
+                    <<: *tagDetail
+                    properties:
+                      <<: *tagFields
+                      admin:
+                        <<: *tagAdmin
+                        properties:
+                          <<: *adminFields
+                          mapping: {type: [object, 'null'], properties: {contentId: {type: string}}}
+                  examples:
+                    mapped:
+                      value:
+                        status: admin
+                        admin: {uid: 04cc, state: mapped, revision: 6b4a2cc3a4481e4494c3c0306ae0c235, mapping: {contentId: 'plex:111'}, canMap: true, canRemove: true}
+            remove:
+              description: The tag details after clearing the assignment
+              content:
+                application/json:
+                  schema: *tagDetail
+                  examples:
+                    cleared: {value: *unassignedTag}
         '400':
+          x-variants: *tagCommands
           description: Unknown op, a field the op does not take, or a value that cannot be used
           content: {text/plain: {schema: {type: string}, examples: {sample: {value: Bad Request}}}}
         '401':
+          x-variants: *tagCommands
           description: Session required
           content: {text/plain: {schema: {type: string}, examples: {sample: {value: Unauthorized}}}}
         '403':
-          description: The permission is missing, or the request names a household, person or device
+          x-variants: *tagCommands
+          description: Access denied. Check household permissions and omit query parameters and identity overrides.
           content: {text/plain: {schema: {type: string}, examples: {sample: {value: Forbidden}}}}
         '409':
-          description: The tag changed since it was read. Read it again and retry.
+          x-variants: [map, remove]
+          x-excluded-variants: [read]
+          description: The tag changed since it was read. Read it again and compare the assignment before retrying.
           content:
             application/json:
               schema: {type: object, required: [status, refreshRequired], properties: {status: {const: STALE_REVISION}, refreshRequired: {const: true}}}
               examples: {sample: {value: {status: STALE_REVISION, refreshRequired: true}}}
         '503':
+          x-variants: *tagCommands
           description: The tags or the access rules cannot be read now
           content: {text/plain: {schema: {type: string}, examples: {sample: {value: Service Unavailable}}}}
   - surfaceId: http.household
@@ -493,6 +600,20 @@ operations:
     operationId: nfc.household
     access: protected
     selector: {in: body, name: op, value: map}
+    documentation:
+      resource: nfc.tags
+      group: Household
+      title: Assign an NFC tag
+      summary: Replace an editable tag's assignment with content, a household profile or a trigger. Use the revision from a fresh detail request and check the saved assignment in the response.
+      guide: guide.assign-tag
+      related: [nfc.household~read]
+    publication:
+      visibility: withheld
+      reason: The assignment guide awaits review of write permissions and recovery after conflicting edits.
+    stability: experimental
+    sandbox:
+      support: example-only
+      reason: Saving an assignment requires a writable household tag registry unavailable in the sandbox.
     http: *web
   - surfaceId: http.household
     channel: http
@@ -503,6 +624,18 @@ operations:
     operationId: nfc.household
     access: protected
     selector: {in: body, name: op, value: remove}
+    documentation:
+      resource: nfc.tags
+      group: Household
+      title: Clear an NFC tag assignment
+      summary: Clear a known editable tag's assignment using its current revision. The tag stays in the household list and the response shows its unassigned state.
+    publication:
+      visibility: withheld
+      reason: Clearing an assignment needs a reviewed recovery procedure for restoring the previous target.
+    stability: experimental
+    sandbox:
+      support: example-only
+      reason: Clearing the example assignment requires a disposable writable tag registry outside the sandbox.
     http: *web
   - surfaceId: http.trigger
     channel: http
@@ -512,11 +645,15 @@ operations:
     action: trigger.read
     access: protected
     registeredDispatch: {"owner":"trigger","kind":"data","projectionId":"trigger.read.response"}
+    documentation: {"resource": "triggers", "group": "Triggers", "title": "Run a trigger reported by a reader", "summary": "Act on a tag, barcode, keyword or state at a location: the configured action runs, such as playing media or changing a scene, and an unknown NFC tag is recorded and announced. A quick repeat is reported as debounced and not run again. dryRun describes the action without running it, though an unknown NFC tag is still recorded. Requires the household trigger.read grant; no role receives it by default. A location may also demand its own token."}
+    publication: {"visibility": "withheld", "reason": "A read method that changes the home needs reviewed warnings and a dry-run behaviour that records nothing."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "Synthetic examples only; a real call changes devices in the home."}
     http:
       description: "Act on a tag, barcode, keyword or state reported by a reader: this runs the configured action, such as playing media or changing a scene, unless dryRun is set."
       security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
-      parameters: [{"name":"location","in":"path","required":true,"schema":{"type":"string"},"example":"den"},{"name":"type","in":"path","required":true,"schema":{"type":"string"},"example":"state"},{"name":"value","in":"path","required":true,"schema":{"type":"string"},"example":"on"},{"name":"token","in":"query","required":false,"schema":{"type":"string"},"example":"example","description":"The location's own token, when one is configured."},{"name":"dryRun","in":"query","required":false,"schema":{"enum":["1","true"]},"example":"1","description":"Say what would happen without doing it."},{"name":"scan_id","in":"query","required":false,"schema":{"type":"string","maxLength":200},"example":"scan-1","description":"One physical tap's id; a repeated id counts once where the sender is a verified reader."}]
-      responses: {"200":{"description":"The action ran, was skipped as a repeat, or was only described","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"location":{"type":"string"},"modality":{"type":"string"},"value":{"type":"string"},"dispatchId":{"type":"string"},"code":{"type":"string"},"error":{"type":"string"},"registered":{"type":"boolean"},"action":{"anyOf":[{"type":"string"},{"type":"null"}]},"target":{"anyOf":[{"type":"string"},{"type":"null"}]},"label":{"anyOf":[{"type":"string"},{"type":"null"}]},"phoneResponse":{},"home":{},"dispatch":{},"elapsedMs":{"type":"number"},"debounced":{"type":"boolean"},"sinceMs":{"type":"number"},"dryRun":{"type":"boolean"},"response":{"type":"object","properties":{}},"duplicate":{"type":"boolean"},"kind":{"type":"string"},"require":{"type":"string"}},"required":["ok"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":true,"location":"den","modality":"state","value":"on","action":"scene.example","target":null,"dispatchId":"dispatch-1","label":null,"phoneResponse":null,"home":null,"dispatch":{"ok":true},"elapsedMs":12}},"repeat":{"value":{"ok":true,"debounced":true,"location":"den","modality":"state","value":"on","dispatchId":"dispatch-2","sinceMs":200}}}}}},"400":{"description":"The kind of trigger or its configured action is not usable","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"location":{"type":"string"},"modality":{"type":"string"},"value":{"type":"string"},"dispatchId":{"type":"string"},"code":{"type":"string"},"error":{"type":"string"},"registered":{"type":"boolean"},"action":{"anyOf":[{"type":"string"},{"type":"null"}]},"target":{"anyOf":[{"type":"string"},{"type":"null"}]},"label":{"anyOf":[{"type":"string"},{"type":"null"}]},"phoneResponse":{},"home":{},"dispatch":{},"elapsedMs":{"type":"number"},"debounced":{"type":"boolean"},"sinceMs":{"type":"number"},"dryRun":{"type":"boolean"},"response":{"type":"object","properties":{}},"duplicate":{"type":"boolean"},"kind":{"type":"string"},"require":{"type":"string"}},"required":["ok"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"code":"UNKNOWN_ACTION","error":"Unknown action","location":"den","modality":"state","value":"on","dispatchId":"dispatch-1"}}}}}},"401":{"description":"Current authenticated caller required, or the location's token is wrong"},"403":{"description":"Current household grant refused, or the caller is not a verified reader or service for this location"},"404":{"description":"No such location, or nothing is set up for this value","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"location":{"type":"string"},"modality":{"type":"string"},"value":{"type":"string"},"dispatchId":{"type":"string"},"code":{"type":"string"},"error":{"type":"string"},"registered":{"type":"boolean"},"action":{"anyOf":[{"type":"string"},{"type":"null"}]},"target":{"anyOf":[{"type":"string"},{"type":"null"}]},"label":{"anyOf":[{"type":"string"},{"type":"null"}]},"phoneResponse":{},"home":{},"dispatch":{},"elapsedMs":{"type":"number"},"debounced":{"type":"boolean"},"sinceMs":{"type":"number"},"dryRun":{"type":"boolean"},"response":{"type":"object","properties":{}},"duplicate":{"type":"boolean"},"kind":{"type":"string"},"require":{"type":"string"}},"required":["ok"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"code":"TRIGGER_NOT_REGISTERED","error":"Trigger not registered: off","location":"den","modality":"state","value":"off","dispatchId":"dispatch-1"}}}}}},"500":{"description":"The trigger needs something this route cannot supply, such as an unlocked phone","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"location":{"type":"string"},"modality":{"type":"string"},"value":{"type":"string"},"dispatchId":{"type":"string"},"code":{"type":"string"},"error":{"type":"string"},"registered":{"type":"boolean"},"action":{"anyOf":[{"type":"string"},{"type":"null"}]},"target":{"anyOf":[{"type":"string"},{"type":"null"}]},"label":{"anyOf":[{"type":"string"},{"type":"null"}]},"phoneResponse":{},"home":{},"dispatch":{},"elapsedMs":{"type":"number"},"debounced":{"type":"boolean"},"sinceMs":{"type":"number"},"dryRun":{"type":"boolean"},"response":{"type":"object","properties":{}},"duplicate":{"type":"boolean"},"kind":{"type":"string"},"require":{"type":"string"}},"required":["ok"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"code":"UNLOCK_REQUIRED","error":"Requires unlock","location":"den","modality":"state","value":"on","dispatchId":"dispatch-1"}}}}}},"502":{"description":"The action was started but failed","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"location":{"type":"string"},"modality":{"type":"string"},"value":{"type":"string"},"dispatchId":{"type":"string"},"code":{"type":"string"},"error":{"type":"string"},"registered":{"type":"boolean"},"action":{"anyOf":[{"type":"string"},{"type":"null"}]},"target":{"anyOf":[{"type":"string"},{"type":"null"}]},"label":{"anyOf":[{"type":"string"},{"type":"null"}]},"phoneResponse":{},"home":{},"dispatch":{},"elapsedMs":{"type":"number"},"debounced":{"type":"boolean"},"sinceMs":{"type":"number"},"dryRun":{"type":"boolean"},"response":{"type":"object","properties":{}},"duplicate":{"type":"boolean"},"kind":{"type":"string"},"require":{"type":"string"}},"required":["ok"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"code":"DISPATCH_FAILED","error":"The action failed","location":"den","modality":"state","value":"on","dispatchId":"dispatch-1"}}}}}}}
+      parameters: [{"name":"location","in":"path","required":true,"schema":{"type":"string"},"example":"den"},{"name":"type","in":"path","required":true,"schema":{"type":"string"},"example":"state"},{"name":"value","in":"path","required":true,"schema":{"type":"string"},"example":"on"},{"name":"token","in":"query","required":false,"schema":{"type":"string"},"example":"example","description":"The location's own token, when one is configured."},{"name":"dryRun","in":"query","required":false,"schema":{"enum":["1","true"]},"example":"1","description":"Say what would happen without running the action. An unknown NFC tag is still recorded and announced."},{"name":"scan_id","in":"query","required":false,"schema":{"type":"string","maxLength":200},"example":"scan-1","description":"One physical tap's id; a repeated id counts once where the sender is a verified reader."}]
+      responses: {"200":{"description":"The action ran, was skipped as a repeat, or was only described","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"location":{"type":"string"},"modality":{"type":"string"},"value":{"type":"string"},"dispatchId":{"type":"string"},"code":{"type":"string"},"error":{"type":"string"},"registered":{"type":"boolean"},"action":{"anyOf":[{"type":"string"},{"type":"null"}]},"target":{"anyOf":[{"type":"string"},{"type":"null"}]},"label":{"anyOf":[{"type":"string"},{"type":"null"}]},"phoneResponse":{},"home":{},"dispatch":{},"elapsedMs":{"type":"number"},"debounced":{"type":"boolean"},"sinceMs":{"type":"number"},"dryRun":{"type":"boolean"},"response":{"type":"object","properties":{}},"duplicate":{"type":"boolean"},"kind":{"type":"string"},"require":{"type":"string"}},"required":["ok"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":true,"location":"den","modality":"state","value":"on","action":"scene.example","target":null,"dispatchId":"dispatch-1","label":null,"phoneResponse":null,"home":null,"dispatch":{"ok":true},"elapsedMs":12}},"repeat":{"value":{"ok":true,"debounced":true,"location":"den","modality":"state","value":"on","dispatchId":"dispatch-2","sinceMs":200}}}}}},"400":{"description":"The kind of trigger or its configured action is not usable","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"location":{"type":"string"},"modality":{"type":"string"},"value":{"type":"string"},"dispatchId":{"type":"string"},"code":{"type":"string"},"error":{"type":"string"},"registered":{"type":"boolean"},"action":{"anyOf":[{"type":"string"},{"type":"null"}]},"target":{"anyOf":[{"type":"string"},{"type":"null"}]},"label":{"anyOf":[{"type":"string"},{"type":"null"}]},"phoneResponse":{},"home":{},"dispatch":{},"elapsedMs":{"type":"number"},"debounced":{"type":"boolean"},"sinceMs":{"type":"number"},"dryRun":{"type":"boolean"},"response":{"type":"object","properties":{}},"duplicate":{"type":"boolean"},"kind":{"type":"string"},"require":{"type":"string"}},"required":["ok"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"code":"UNKNOWN_ACTION","error":"Unknown action","location":"den","modality":"state","value":"on","dispatchId":"dispatch-1"}}}}}},"401":{"description":"Current authenticated caller required, or the location's token is wrong"},"403":{"description":"Current household grant refused, or the caller is not a verified reader or service for this location"},"404":{"description":"No such location, or nothing is set up for this value","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"location":{"type":"string"},"modality":{"type":"string"},"value":{"type":"string"},"dispatchId":{"type":"string"},"code":{"type":"string"},"error":{"type":"string"},"registered":{"type":"boolean"},"action":{"anyOf":[{"type":"string"},{"type":"null"}]},"target":{"anyOf":[{"type":"string"},{"type":"null"}]},"label":{"anyOf":[{"type":"string"},{"type":"null"}]},"phoneResponse":{},"home":{},"dispatch":{},"elapsedMs":{"type":"number"},"debounced":{"type":"boolean"},"sinceMs":{"type":"number"},"dryRun":{"type":"boolean"},"response":{"type":"object","properties":{}},"duplicate":{"type":"boolean"},"kind":{"type":"string"},"require":{"type":"string"}},"required":["ok"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"code":"TRIGGER_NOT_REGISTERED","error":"Trigger not registered: off","location":"den","modality":"state","value":"off","dispatchId":"dispatch-1"}}}}}},"500":{"description":"The binding has a condition or requirement this route cannot meet, such as an unlocked phone, or an unexpected failure occurred","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"location":{"type":"string"},"modality":{"type":"string"},"value":{"type":"string"},"dispatchId":{"type":"string"},"code":{"type":"string"},"error":{"type":"string"},"registered":{"type":"boolean"},"action":{"anyOf":[{"type":"string"},{"type":"null"}]},"target":{"anyOf":[{"type":"string"},{"type":"null"}]},"label":{"anyOf":[{"type":"string"},{"type":"null"}]},"phoneResponse":{},"home":{},"dispatch":{},"elapsedMs":{"type":"number"},"debounced":{"type":"boolean"},"sinceMs":{"type":"number"},"dryRun":{"type":"boolean"},"response":{"type":"object","properties":{}},"duplicate":{"type":"boolean"},"kind":{"type":"string"},"require":{"type":"string"}},"required":["ok"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"code":"UNLOCK_REQUIRED","error":"Requires unlock","location":"den","modality":"state","value":"on","dispatchId":"dispatch-1"}}}}}},"502":{"description":"The action was started but failed","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"location":{"type":"string"},"modality":{"type":"string"},"value":{"type":"string"},"dispatchId":{"type":"string"},"code":{"type":"string"},"error":{"type":"string"},"registered":{"type":"boolean"},"action":{"anyOf":[{"type":"string"},{"type":"null"}]},"target":{"anyOf":[{"type":"string"},{"type":"null"}]},"label":{"anyOf":[{"type":"string"},{"type":"null"}]},"phoneResponse":{},"home":{},"dispatch":{},"elapsedMs":{"type":"number"},"debounced":{"type":"boolean"},"sinceMs":{"type":"number"},"dryRun":{"type":"boolean"},"response":{"type":"object","properties":{}},"duplicate":{"type":"boolean"},"kind":{"type":"string"},"require":{"type":"string"}},"required":["ok"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"code":"DISPATCH_FAILED","error":"The action failed","location":"den","modality":"state","value":"on","dispatchId":"dispatch-1"}}}}}}}
   - surfaceId: http.trigger
     channel: http
     operation: "HEAD /api/v1/trigger/:location/:type/:value"
@@ -525,11 +662,15 @@ operations:
     action: trigger.read
     access: protected
     registeredDispatch: {"owner":"trigger","kind":"data","projectionId":"trigger.read.response"}
+    documentation: {"resource": "triggers", "group": "Triggers", "title": "Run a trigger and receive only the status", "summary": "Run the same configured action as the GET form and return only its status. This is not a safe availability check. Requires the household trigger.read grant; no role receives it by default. A location may also demand its own token."}
+    publication: {"visibility": "withheld", "reason": "Decide whether a bodyless method that runs actions should be offered to other clients."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
     http:
       description: "Run the same action as GET, without a response body; a HEAD request is not a safe check here."
       security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
-      parameters: [{"name":"location","in":"path","required":true,"schema":{"type":"string"},"example":"den"},{"name":"type","in":"path","required":true,"schema":{"type":"string"},"example":"state"},{"name":"value","in":"path","required":true,"schema":{"type":"string"},"example":"on"},{"name":"token","in":"query","required":false,"schema":{"type":"string"},"example":"example","description":"The location's own token, when one is configured."},{"name":"dryRun","in":"query","required":false,"schema":{"enum":["1","true"]},"example":"1","description":"Say what would happen without doing it."},{"name":"scan_id","in":"query","required":false,"schema":{"type":"string","maxLength":200},"example":"scan-1","description":"One physical tap's id; a repeated id counts once where the sender is a verified reader."}]
-      responses: {"200":{"description":"The action ran, was skipped as a repeat, or was only described"},"400":{"description":"The kind of trigger or its configured action is not usable"},"401":{"description":"Current authenticated caller required, or the location's token is wrong"},"403":{"description":"Current household grant refused, or the caller is not a verified reader or service for this location"},"404":{"description":"No such location, or nothing is set up for this value"},"500":{"description":"The trigger needs something this route cannot supply, such as an unlocked phone"},"502":{"description":"The action was started but failed"}}
+      parameters: [{"name":"location","in":"path","required":true,"schema":{"type":"string"},"example":"den"},{"name":"type","in":"path","required":true,"schema":{"type":"string"},"example":"state"},{"name":"value","in":"path","required":true,"schema":{"type":"string"},"example":"on"},{"name":"token","in":"query","required":false,"schema":{"type":"string"},"example":"example","description":"The location's own token, when one is configured."},{"name":"dryRun","in":"query","required":false,"schema":{"enum":["1","true"]},"example":"1","description":"Say what would happen without running the action. An unknown NFC tag is still recorded and announced."},{"name":"scan_id","in":"query","required":false,"schema":{"type":"string","maxLength":200},"example":"scan-1","description":"One physical tap's id; a repeated id counts once where the sender is a verified reader."}]
+      responses: {"200":{"description":"The action ran, was skipped as a repeat, or was only described"},"400":{"description":"The kind of trigger or its configured action is not usable"},"401":{"description":"Current authenticated caller required, or the location's token is wrong"},"403":{"description":"Current household grant refused, or the caller is not a verified reader or service for this location"},"404":{"description":"No such location, or nothing is set up for this value"},"500":{"description":"The binding has a condition or requirement this route cannot meet, such as an unlocked phone, or an unexpected failure occurred"},"502":{"description":"The action was started but failed"}}
   - surfaceId: http.trigger
     channel: http
     operation: "PUT /api/v1/trigger/:location/:type/:value/note"
@@ -538,6 +679,10 @@ operations:
     action: trigger.write
     access: protected
     registeredDispatch: {"owner":"trigger","kind":"command","effectTarget":"trigger.write"}
+    documentation: {"resource": "triggers", "group": "Triggers", "title": "Name an NFC tag", "summary": "Save a name of up to 200 characters on an NFC tag at a reader location, creating the tag entry when it is new. It replaces any earlier name and runs no action. Requires the household trigger.write grant; no role receives it by default. A location may also demand its own token."}
+    publication: {"visibility": "withheld", "reason": "Review how a mistaken name or a newly created entry is undone."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "Synthetic examples only; saving writes the household tag registry."}
     http:
       description: "Name an NFC tag, creating its entry when it is new."
       security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -552,6 +697,10 @@ operations:
     action: trigger.write
     access: protected
     registeredDispatch: {"owner":"trigger","kind":"command","effectTarget":"trigger.write"}
+    documentation: {"resource": "triggers", "group": "Triggers", "title": "Act on a spoken command", "summary": "Send what someone said at a location. An exact command runs at once; otherwise a paid decision model may match it, and the location either runs the match or returns a proposal to confirm within two minutes. Nothing runs when no command matches. dryRun stores no proposal and runs nothing but can still call the model. Requires the household trigger.write grant; no role receives it by default. A location may also demand its own token."}
+    publication: {"visibility": "withheld", "reason": "Review cost, transcript handling and the automatic-run mode before publication."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "Synthetic examples only; a real call may spend money and change devices."}
     http:
       description: "Match what someone said to one of a location's commands, then run it or propose it for confirmation; a paid decision model may do the matching."
       security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -566,6 +715,10 @@ operations:
     action: trigger.write
     access: protected
     registeredDispatch: {"owner":"trigger","kind":"command","effectTarget":"trigger.write"}
+    documentation: {"resource": "triggers", "group": "Triggers", "title": "Confirm a proposed voice command", "summary": "Run a command that an earlier voice request proposed. A proposal works once, belongs to one location, expires after two minutes and is lost on restart. This step has no dry run. Requires the household trigger.write grant; no role receives it by default. A location may also demand its own token."}
+    publication: {"visibility": "withheld", "reason": "Verify single use and expiry before publication."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "Synthetic examples only; confirming changes devices in the home."}
     http:
       description: "Run a spoken command that was proposed for confirmation; each proposal works once."
       security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -580,11 +733,15 @@ operations:
     action: trigger.write
     access: protected
     registeredDispatch: {"owner":"trigger","kind":"command","effectTarget":"trigger.write"}
+    documentation: {"resource": "triggers", "group": "Triggers", "title": "Report a playback end effect", "summary": "Run a named end-of-playback effect: tv-off turns off the television for a location and clear empties a screen. A marker ID stops the same marker from running twice within a minute. A success reply means the effect was attempted; read the result for what the device reported. Requires the household trigger.write grant; no role receives it by default. A location may also demand its own token."}
+    publication: {"visibility": "withheld", "reason": "Review which screens a caller may name and how a failed device reply is shown."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "Synthetic examples only; a real call turns off or clears a device."}
     http:
       description: "Run a named effect that a playing screen reports, such as turning a TV off or clearing a screen."
       security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
       requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"behavior":{"type":"string","minLength":1,"description":"tv-off or clear."},"location":{"type":"string"},"deviceId":{"type":"string"},"markerId":{"type":"string"}},"required":["behavior"]},"examples":{"sample":{"value":{"behavior":"tv-off","location":"den","deviceId":"screen-1","markerId":"marker-1"}}}}}}
-      responses: {"200":{"description":"The effect ran, or this marker already ran it","content":{"application/json":{"schema":{"anyOf":[{"type":"object","properties":{"ok":{"enum":[true]},"behavior":{"type":"string"},"elapsedMs":{"type":"number"},"result":{}},"required":["ok"],"additionalProperties":false},{"type":"object","properties":{"ok":{"enum":[true]},"deduped":{"enum":[true]}},"required":["ok","deduped"],"additionalProperties":false}]},"examples":{"sample":{"value":{"ok":true,"behavior":"tv-off","elapsedMs":12,"result":{"ok":true}}},"repeat":{"value":{"ok":true,"deduped":true}}}}}},"400":{"description":"The effect is missing or unknown","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"error":{"type":"string"},"elapsedMs":{"type":"number"}},"required":["ok","error"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"error":"behavior required"}}}}}},"401":{"description":"Current authenticated caller required, or the location's token is wrong"},"403":{"description":"Current household grant refused, or the caller is not a verified reader or service for this location"},"502":{"description":"The effect failed","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"error":{"type":"string"},"elapsedMs":{"type":"number"}},"required":["ok","error","elapsedMs"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"error":"The screen did not answer","elapsedMs":12}}}}}}}
+      responses: {"200":{"description":"The effect was attempted, or this marker already ran it; result holds what the device reported","content":{"application/json":{"schema":{"anyOf":[{"type":"object","properties":{"ok":{"enum":[true]},"behavior":{"type":"string"},"elapsedMs":{"type":"number"},"result":{}},"required":["ok"],"additionalProperties":false},{"type":"object","properties":{"ok":{"enum":[true]},"deduped":{"enum":[true]}},"required":["ok","deduped"],"additionalProperties":false}]},"examples":{"sample":{"value":{"ok":true,"behavior":"tv-off","elapsedMs":12,"result":{"ok":true}}},"repeat":{"value":{"ok":true,"deduped":true}}}}}},"400":{"description":"The effect is missing or unknown","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"error":{"type":"string"},"elapsedMs":{"type":"number"}},"required":["ok","error"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"error":"behavior required"}}}}}},"401":{"description":"Current authenticated caller required, or the location's token is wrong"},"403":{"description":"Current household grant refused, or the caller is not a verified reader or service for this location"},"502":{"description":"The effect failed","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"error":{"type":"string"},"elapsedMs":{"type":"number"}},"required":["ok","error","elapsedMs"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"error":"The screen did not answer","elapsedMs":12}}}}}}}
   - surfaceId: http.platform
     channel: http
     operation: "GET /api/v1/meeting-approvals/screens"
@@ -593,9 +750,13 @@ operations:
     action: null
     access: public
     reason: "Nobody signed in can ask. The route grants nothing: a valid invitation for a configured screen raises a parent's biometric approval, and only that approval opens the screen."
+    documentation: {"resource": "meeting.asks", "group": "Meeting approvals", "title": "Find screens a parent can open a meeting on", "summary": "List the screens that can open a meeting, each with the parents whose phones can approve it now. Screens nobody can approve are left out. No sign-in or grant is needed; the reply grants nothing by itself, and query strings are refused."}
+    publication: {"visibility": "withheld", "reason": "Review the visitor view before publication."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
     http:
       description: "List the screens that can open a meeting and the parents whose phones can approve it."
-      responses: {"200": {"description": "Askable screens", "content": {"application/json": {"schema": {"type": "object", "properties": {"screens": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "parents": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"]}}}, "required": ["id", "label", "parents"]}}}, "required": ["screens"]}, "examples": {"sample": {"value": {"screens": [{"id": "living-room-tv", "label": "Living Room TV", "parents": [{"id": "parent-1", "name": "Pat"}]}]}}}}}}, "503": {"description": "Not available", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "UNAVAILABLE"}}}}}}}
+      responses: {"200": {"description": "Askable screens", "content": {"application/json": {"schema": {"type": "object", "properties": {"screens": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "parents": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"]}}}, "required": ["id", "label", "parents"]}}}, "required": ["screens"]}, "examples": {"sample": {"value": {"screens": [{"id": "living-room-tv", "label": "Living Room TV", "parents": [{"id": "parent-1", "name": "Pat"}]}]}}}}}}, "503": {"description": "Not available", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "UNAVAILABLE"}}}}}}, "400": {"description": "A query string was sent", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "INVALID"}}}}}}}
   - surfaceId: http.platform
     channel: http
     operation: "HEAD /api/v1/meeting-approvals/screens"
@@ -604,9 +765,13 @@ operations:
     action: null
     access: public
     reason: "Nobody signed in can ask. The route grants nothing: a valid invitation for a configured screen raises a parent's biometric approval, and only that approval opens the screen."
+    documentation: {"resource": "meeting.asks", "group": "Meeting approvals", "title": "Check that meeting asks are offered", "summary": "Get only the status of the screen list. It does the same lookup without returning screens or parents. No sign-in or grant is needed; the reply grants nothing by itself, and query strings are refused."}
+    publication: {"visibility": "withheld", "reason": "Choose which status and response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
     http:
       description: "List the screens that can open a meeting and the parents whose phones can approve it."
-      responses: {"200": {"description": "Askable screens"}, "503": {"description": "Not available"}}
+      responses: {"200": {"description": "Askable screens"}, "503": {"description": "Not available"}, "400": {"description": "A query string was sent"}}
   - surfaceId: http.platform
     channel: http
     operation: "POST /api/v1/meeting-approvals/screens/:deviceId/asks"
@@ -615,11 +780,15 @@ operations:
     action: null
     access: public
     reason: "Nobody signed in can ask. The route grants nothing: a valid invitation for a configured screen raises a parent's biometric approval, and only that approval opens the screen."
+    documentation: {"resource": "meeting.asks", "group": "Meeting approvals", "title": "Ask a parent to open a meeting", "summary": "Ask one parent’s phone to open one Zoom invitation on one screen. A biometric approval there opens it once. The ask lasts at most ten minutes, a screen holds one open ask, and another cannot be made for fifteen seconds. The invitation is kept in memory only. No sign-in or grant is needed; the reply grants nothing by itself, and query strings are refused."}
+    publication: {"visibility": "withheld", "reason": "Review the request rules before publication."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "Synthetic examples only; a real call sends a request to a parent’s phone."}
     http:
       description: "Ask one parent, on their own phone, to open one meeting invitation on this screen. The invitation is kept on the server and never shown on the approval card."
       parameters: [{"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "living-room-tv"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"approverId": {"type": "string"}, "url": {"type": "string"}}, "required": ["approverId", "url"], "additionalProperties": false}, "examples": {"sample": {"value": {"approverId": "parent-1", "url": "https://example.zoom.us/j/12345678901"}}}}}}
-      responses: {"201": {"description": "The ask is open", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [true]}, "askId": {"type": "string"}, "expiresAt": {"type": "number"}}, "required": ["ok", "askId", "expiresAt"]}, "examples": {"sample": {"value": {"ok": true, "askId": "00000000-0000-4000-8000-000000000000", "expiresAt": 1}}}}}}, "400": {"description": "Not a valid invitation, screen or parent", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "INVALID"}}}}}}, "403": {"description": "That parent has no phone that can approve", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "NO_PHONE"}}}}}}, "409": {"description": "This screen already has an open ask", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "ALREADY_OPEN"}}}}}}, "429": {"description": "This screen was asked a moment ago", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "JUST_ASKED"}}}}}}, "503": {"description": "Not available", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "UNAVAILABLE"}}}}}}}
+      responses: {"201": {"description": "The ask is open", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [true]}, "askId": {"type": "string"}, "expiresAt": {"type": "number"}}, "required": ["ok", "askId", "expiresAt"]}, "examples": {"sample": {"value": {"ok": true, "askId": "00000000-0000-4000-8000-000000000000", "expiresAt": 1}}}}}}, "400": {"description": "Malformed request, or not a meeting invitation this screen can open", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "INVALID"}}}}}}, "403": {"description": "That parent has no phone that can approve", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "NO_PHONE"}}}}}}, "409": {"description": "This screen already has an open ask", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "ALREADY_OPEN"}}}}}}, "429": {"description": "This screen was asked a moment ago", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "JUST_ASKED"}}}}}}, "503": {"description": "Not available", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "UNAVAILABLE"}}}}}}}
   - surfaceId: http.platform
     channel: http
     operation: "GET /api/v1/meeting-approvals/screens/:deviceId/asks/:askId"
@@ -628,10 +797,14 @@ operations:
     action: null
     access: public
     reason: "Nobody signed in can ask. The route grants nothing: a valid invitation for a configured screen raises a parent's biometric approval, and only that approval opens the screen."
+    documentation: {"resource": "meeting.asks", "group": "Meeting approvals", "title": "Follow a meeting ask", "summary": "See whether the ask is pending, opening, launched, failed, denied, expired, cancelled or closed. Closed also covers an unknown or forgotten ask ID. A finished result is kept for about five minutes. No sign-in or grant is needed; the reply grants nothing by itself, and query strings are refused."}
+    publication: {"visibility": "withheld", "reason": "Review the visitor view before publication."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
     http:
       description: "Where an ask stands. Only the page that made it, and holds its id, learns anything."
       parameters: [{"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "living-room-tv"}, {"name": "askId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "00000000-0000-4000-8000-000000000000"}]
-      responses: {"200": {"description": "The ask's state", "content": {"application/json": {"schema": {"type": "object", "properties": {"state": {"enum": ["pending", "opening", "launched", "failed", "denied", "expired", "closed"]}, "observedInFront": {"type": "boolean"}, "reason": {"type": "string"}}, "required": ["state"]}, "examples": {"sample": {"value": {"state": "pending"}}}}}}, "400": {"description": "Malformed ids", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "INVALID"}}}}}}, "503": {"description": "Not available", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "UNAVAILABLE"}}}}}}}
+      responses: {"200": {"description": "The ask's state", "content": {"application/json": {"schema": {"type": "object", "properties": {"state": {"enum": ["pending", "opening", "launched", "failed", "denied", "expired", "cancelled", "closed"]}, "observedInFront": {"type": "boolean"}, "reason": {"type": "string"}}, "required": ["state"]}, "examples": {"sample": {"value": {"state": "pending"}}}}}}, "400": {"description": "Malformed ids", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "INVALID"}}}}}}, "503": {"description": "Not available", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "UNAVAILABLE"}}}}}}}
   - surfaceId: http.platform
     channel: http
     operation: "HEAD /api/v1/meeting-approvals/screens/:deviceId/asks/:askId"
@@ -640,6 +813,10 @@ operations:
     action: null
     access: public
     reason: "Nobody signed in can ask. The route grants nothing: a valid invitation for a configured screen raises a parent's biometric approval, and only that approval opens the screen."
+    documentation: {"resource": "meeting.asks", "group": "Meeting approvals", "title": "Check the status request for a meeting ask", "summary": "Get only the HTTP status, which does not say how the ask stands. An unknown ask ID still answers successfully. No sign-in or grant is needed; the reply grants nothing by itself, and query strings are refused."}
+    publication: {"visibility": "withheld", "reason": "Choose which status and response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
     http:
       description: "Where an ask stands."
       parameters: [{"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "living-room-tv"}, {"name": "askId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "00000000-0000-4000-8000-000000000000"}]
@@ -652,6 +829,10 @@ operations:
     action: null
     access: public
     reason: "Nobody signed in can ask. The route grants nothing: a valid invitation for a configured screen raises a parent's biometric approval, and only that approval opens the screen."
+    documentation: {"resource": "meeting.asks", "group": "Meeting approvals", "title": "Take back a meeting ask", "summary": "Cancel an unanswered ask and dismiss the parent’s approval card. ok is false when the ask is unknown or already approved; an approved meeting is not closed. No sign-in or grant is needed; the reply grants nothing by itself, and query strings are refused."}
+    publication: {"visibility": "withheld", "reason": "Review the visitor view before publication."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
     http:
       description: "Take an ask back before it is answered; the parent's card is dismissed."
       parameters: [{"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "living-room-tv"}, {"name": "askId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "00000000-0000-4000-8000-000000000000"}]

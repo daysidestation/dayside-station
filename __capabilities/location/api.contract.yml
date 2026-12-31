@@ -25,6 +25,10 @@ operations:
   action: location.places.read
   access: protected
   registeredDispatch: {"owner":"location","kind":"data","projectionId":"location.places.read.response"}
+  documentation: {"resource": "places", "group": "Location", "title": "List named places", "summary": "See the household’s named places. A phone using its own token receives only geofenced places for its member. Send the ETag back to get 304 when nothing changed. A signed-in person needs the household location.places.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the signed-in and phone lists and the 304 answer."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample place is invented."}
   http:
     description: "List the household’s named places. A phone gets only the places it should watch for its own member."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -38,6 +42,10 @@ operations:
   action: location.places.read
   access: protected
   registeredDispatch: {"owner":"location","kind":"data","projectionId":"location.places.read.response"}
+  documentation: {"resource": "places", "group": "Location", "title": "Check whether places changed", "summary": "Check the status and ETag of the place list without receiving places. A matching If-None-Match gets 304. A signed-in person needs the household location.places.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the ETag and 304 headers on a running station."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "List the household’s named places. A phone gets only the places it should watch for its own member."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -51,10 +59,14 @@ operations:
   action: location.places.write
   access: protected
   registeredDispatch: {"owner":"location","kind":"command","effectTarget":"location.places.write"}
+  documentation: {"resource": "places", "group": "Location", "title": "Add a named place", "summary": "Add a place with a name and coordinates. Kind defaults to other, radius to 100 metres and geofence to off. A second home returns 409. Connected location accounts are updated later. Requires an admin or parent sign-in and the household location.places.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify validation, the home rule and later account updates on test data."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample place is invented."}
   http:
     description: "Add a named place."
     security: [{"session":[]},{"sessionCookie":[]}]
-    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"name":{"type":"string","maxLength":100},"kind":{"enum":["home","school","work","gym","shop","other"]},"lat":{"type":"number"},"lng":{"type":"number"},"radiusM":{"type":"number"},"geofence":{"type":"boolean"},"users":{"anyOf":[{"type":"array","items":{"type":"string"}},{"type":"null"}]},"id":{"type":"string"}},"required":["name","kind","lat","lng"]},"examples":{"sample":{"value":{"name":"Library","kind":"other","lat":10.5,"lng":20.5,"radiusM":150,"geofence":true}}}}}}
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"name":{"type":"string","maxLength":100},"kind":{"enum":["home","school","work","gym","shop","other"]},"lat":{"type":"number"},"lng":{"type":"number"},"radiusM":{"type":"number"},"geofence":{"type":"boolean"},"users":{"anyOf":[{"type":"array","items":{"type":"string"}},{"type":"null"}]},"id":{"type":"string"}},"required":["name","lat","lng"]},"examples":{"sample":{"value":{"name":"Library","kind":"other","lat":10.5,"lng":20.5,"radiusM":150,"geofence":true}}}}}}
     responses: {"201":{"description":"The new place","content":{"application/json":{"schema":{"type":"object","properties":{"place":{"$ref":"#/components/schemas/LocationPlace"}},"required":["place"]},"examples":{"sample":{"value":{"place":{"id":"library","name":"Library","kind":"other","lat":10.5,"lng":20.5,"radiusM":150,"geofence":true,"users":null,"updatedAt":"2026-01-02T09:00:00.000Z","version":1}}}}}}},"400":{"description":"A field is not usable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LocationError"},"examples":{"sample":{"value":{"ok":false,"error":"invalid_place","message":"radiusM must be 50-2000","field":"radiusM"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a parent or administrator"},"409":{"description":"There is a home already","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LocationError"},"examples":{"sample":{"value":{"ok":false,"error":"place_exists","message":"There is already a home place"}}}}}}}
 - surfaceId: http.location
   channel: http
@@ -64,6 +76,10 @@ operations:
   action: location.places.write
   access: protected
   registeredDispatch: {"owner":"location","kind":"command","effectTarget":"location.places.write"}
+  documentation: {"resource": "places", "group": "Location", "title": "Change a named place", "summary": "Change any of a place’s fields. The home place keeps kind home, and an unknown ID returns 404. Requires an admin or parent sign-in and the household location.places.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify partial changes and the home rule on test data."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample place is invented."}
   http:
     description: "Change a named place."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -78,6 +94,10 @@ operations:
   action: location.places.write
   access: protected
   registeredDispatch: {"owner":"location","kind":"command","effectTarget":"location.places.write"}
+  documentation: {"resource": "places", "group": "Location", "title": "Delete a named place", "summary": "Remove a place and return 204. The home place cannot be deleted and returns 409. Requires an admin or parent sign-in and the household location.places.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify deletion and the protected home on test data."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample ID and refusals are invented."}
   http:
     description: "Delete a named place."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -91,6 +111,10 @@ operations:
   action: location.history
   access: protected
   registeredDispatch: {"owner":"location","kind":"data","projectionId":"location.history.response"}
+  documentation: {"resource": "timeline", "group": "Location", "title": "Read your location history", "summary": "Get your stays for a window of at most seven days, with the trail when routes is 1 or true. Only the person or the phone assigned to them can read it. A signed-in person needs the location.history grant for themselves."}
+  publication: {"visibility": "withheld", "reason": "Verify window limits, privacy refusals and an unavailable store."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample stays and coordinates are synthetic."}
   http:
     description: "Read a member’s own location history for up to seven days."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -104,6 +128,10 @@ operations:
   action: location.history
   access: protected
   registeredDispatch: {"owner":"location","kind":"data","projectionId":"location.history.response"}
+  documentation: {"resource": "timeline", "group": "Location", "title": "Check a history window", "summary": "Check the status of a history read without receiving stays or the trail. The location store is still queried. A signed-in person needs the location.history grant for themselves."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Read a member’s own location history for up to seven days."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -117,6 +145,10 @@ operations:
   action: location.write
   access: protected
   registeredDispatch: {"owner":"location","kind":"command","effectTarget":"location.write"}
+  documentation: {"resource": "positions", "group": "Location", "title": "Send positions from your phone", "summary": "Upload a batch of up to 500 positions and 50 geofence events with the phone’s device token. A repeated batch answers duplicate; 422 means some points were refused and the rest stored. On 503 keep the batch and send it again. A signed-in person cannot use this."}
+  publication: {"visibility": "withheld", "reason": "Verify duplicate, rejected and store-outage batches with a test device."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample phone, batch and position are synthetic."}
   http:
     description: "Store a batch of positions sent by a member’s own phone. Only the phone’s device token is accepted; a signed-in person is refused."
     security: [{"device":[]}]

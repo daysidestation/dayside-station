@@ -121,6 +121,7 @@ export function createWeeklyReviewRouter(config) {
       res.json(result);
     } catch (err) {
       logger.error?.('weekly-review.api.recording.error', { error: err.message, durationMs: Date.now() - startMs });
+      if (/^invalid week/.test(err.message)) return res.status(400).json({ ok: false, error: 'week must be YYYY-MM-DD' });
       sendInternalError(res, { ok: false, error: err.message });
     }
   });

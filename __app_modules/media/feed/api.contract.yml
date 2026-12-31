@@ -29,6 +29,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"reading","group":"Feed","title":"List news reader folders","summary":"See the folders in your news reader account. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with a disposable news reader account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "List the caller's news reader folders."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -41,6 +45,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"reading","group":"Feed","title":"Check news reader folders","summary":"Check the status of your folder list without receiving it. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "List the caller's news reader folders."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -53,6 +61,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"reading","group":"Feed","title":"List your news subscriptions","summary":"See the sources your news reader account follows. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with a disposable news reader account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "List the news sources the caller follows."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -65,6 +77,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"reading","group":"Feed","title":"Check your news subscriptions","summary":"Check the status of your subscription list without receiving it. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "List the news sources the caller follows."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -77,6 +93,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"reading","group":"Feed","title":"List articles from one source","summary":"Page through one news source’s articles, optionally leaving out read ones. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with a disposable news reader account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "List articles from one news source."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -90,6 +110,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"reading","group":"Feed","title":"Check a source’s article list","summary":"Check the status of one source’s article list without receiving it. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "List articles from one news source."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -103,6 +127,10 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"reading","group":"Feed","title":"Mark articles in the news reader","summary":"Mark up to 200 articles read or unread in your news reader account. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with a disposable news reader account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Mark articles read or unread in the news reader."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -116,6 +144,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"reading","group":"Feed","title":"Read your article timeline","summary":"Get articles across your sources, limited by count, days or chosen sources, and record them in your history. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with a disposable news reader account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Show the caller's recent articles from every source, and record them in the caller's history."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -129,6 +161,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"reading","group":"Feed","title":"Check your article timeline","summary":"Check the status of the timeline without receiving it. The request still records articles in your history. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Show the caller's recent articles from every source, and record them in the caller's history."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -142,6 +178,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"headlines","group":"Feed","title":"List your headline pages","summary":"Find the IDs and names of your configured headline pages. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with a disposable news reader account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "List the caller's headline pages."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -154,6 +194,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"headlines","group":"Feed","title":"Check your headline pages","summary":"Check the status of the headline page list without receiving it. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "List the caller's headline pages."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -166,6 +210,10 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"headlines","group":"Feed","title":"Refresh your headlines","summary":"Fetch and store headlines for every configured source, or those on one page. A story review continues after the reply. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Fetch fresh headlines from every configured news site, or one page of them."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -179,11 +227,15 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"headlines","group":"Feed","title":"Refresh one headline source","summary":"Fetch and store headlines from one configured source. A fetch that finds nothing keeps the old headlines and reports an error. An unknown source returns 500. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Fetch fresh headlines from one news site."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"source","in":"path","required":true,"schema":{"type":"string"},"example":"sample"}]
-    responses: {"200":{"description":"What was fetched","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"integer"},"error":{"type":"boolean"}},"required":["items","error"]},"examples":{"sample":{"value":{"items":4,"error":false}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+    responses: {"200":{"description":"What was fetched","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"integer"},"error":{"type":"boolean"}},"required":["items","error"]},"examples":{"sample":{"value":{"items":4,"error":false}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The source is not configured, or the feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
 - surfaceId: http.feed
   channel: http
   operation: "GET /api/v1/feed/headlines"
@@ -192,6 +244,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"headlines","group":"Feed","title":"Read a headline page","summary":"Get stored headlines for one page, or the first page, and record them in your history. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with a disposable news reader account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Show a page of stored headlines, and record them in the caller's history."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -205,6 +261,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"headlines","group":"Feed","title":"Check a headline page","summary":"Check the status of a headline page without receiving it. The request still records the headlines in your history. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Show a page of stored headlines, and record them in the caller's history."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -218,6 +278,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"headlines","group":"Feed","title":"Read one source’s headlines","summary":"Get the stored headlines for one source. A source with nothing stored returns 404. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Review the source selection rules before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Show the stored headlines of one news site."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -231,6 +295,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"headlines","group":"Feed","title":"Check one source’s headlines","summary":"Check whether headlines are stored for a source without receiving them. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Review the source selection rules before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Show the stored headlines of one news site."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -244,6 +312,10 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"history","group":"Feed","title":"Mark feed items","summary":"Mark items read, saved or archived, or undo it. Read marks are sent to the source and may be reported as pending. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Mark feed items read, saved or archived, or undo that."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -257,6 +329,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"history","group":"Feed","title":"Count your feed items","summary":"See unread, reader unread, saved, archived and waiting-to-sync counts. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Count the caller's unread, saved and archived items."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -269,6 +345,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"history","group":"Feed","title":"Check your feed counts","summary":"Check the status of your item counts without receiving them. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Count the caller's unread, saved and archived items."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -281,6 +361,10 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"history","group":"Feed","title":"Retry unsent read marks","summary":"Send waiting read and unread marks to their news sources again, then get your item counts. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Try again to send read marks that a news source did not take."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -293,11 +377,15 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"history","group":"Feed","title":"Open an item from your history","summary":"Get an item you have seen, with its details. An item outside your history returns 404. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Show one item from the caller's history, with its details fetched from its source."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string"},"example":"c2FtcGxlOjE"}]
-    responses: {"200":{"description":"The item","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FeedDetail"},"examples":{"sample":{"value":{"item":{"id":"sample:1","stateKey":"feed:sample","title":"Garden opens","summary":"","url":"https://news.example/story","publishedAt":"2026-01-01T12:00:00.000Z","source":"sample","sourceInfo":{"id":"sample","type":"sample","label":"Sample","iconUrl":null},"state":{"isRead":false,"isSaved":false,"isArchived":false,"readAt":null,"savedAt":null,"archivedAt":null,"syncStatus":"synced"},"isRead":false},"sections":[],"ogImage":null,"ogDescription":null}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"Not in the caller's history","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Item not found"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"History or article lookup is unavailable","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+    responses: {"200":{"description":"The item","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FeedDetail"},"examples":{"sample":{"value":{"item":{"id":"sample:1","stateKey":"feed:sample","title":"Garden opens","summary":"","url":"https://news.example/story","publishedAt":"2026-01-01T12:00:00.000Z","source":"sample","sourceInfo":{"id":"sample","type":"sample","label":"Sample","iconUrl":null},"state":{"isRead":false,"isSaved":false,"isArchived":false,"readAt":null,"savedAt":null,"archivedAt":null,"syncStatus":"synced"},"isRead":false},"sections":[],"ogImage":null,"ogDescription":null}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"Not in the caller's history","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Item not found"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"History or article lookup is unavailable","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"history":{"value":{"error":"Feed state service unavailable"}},"article":{"value":{"error":"Article temporarily unavailable"}}}}}}}
 - surfaceId: http.feed
   channel: http
   operation: "HEAD /api/v1/feed/items/:slug"
@@ -306,6 +394,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"history","group":"Feed","title":"Check an item in your history","summary":"Check an item and its details without receiving them. This can still contact the source. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Show one item from the caller's history, with its details fetched from its source."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -319,6 +411,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"workspace","group":"Feed","title":"Read your feed settings","summary":"See your reading settings, source choices and saved places. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Show the caller's feed settings and where they left off."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -331,6 +427,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"workspace","group":"Feed","title":"Check your feed settings","summary":"Check the status of your settings without receiving them. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Show the caller's feed settings and where they left off."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -343,6 +443,10 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"workspace","group":"Feed","title":"Change your reading settings","summary":"Change theme, density, typeface, text sizing and session budget. Unsupported values are replaced or limited to allowed ones. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Change the caller's feed reading settings."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -356,6 +460,10 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"workspace","group":"Feed","title":"Save your place in the feed","summary":"Store the item and scroll position for the reader, headlines, scroll or search view, replacing the earlier one. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Remember where the caller left off in one view of the feed."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -370,6 +478,10 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"workspace","group":"Feed","title":"Adjust a source in your feed","summary":"Ask for more or less of a source, mute it, or return it to normal. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Ask for more or less of a source in the caller's feed, or mute it."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -384,6 +496,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"notes","group":"Feed","title":"List your feed notes","summary":"See your notes and highlights, newest first, or those for one item in creation order. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "List the caller's notes and highlights."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -397,6 +513,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"notes","group":"Feed","title":"Check your note list","summary":"Check the status of your note list without receiving the notes. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "List the caller's notes and highlights."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -410,11 +530,15 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"notes","group":"Feed","title":"Add a note to a feed item","summary":"Attach a note or quoted highlight to an item in your history. Reusing an existing note ID fails with 500. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Add a note or highlight to an item."
     security: [{"session":[]},{"sessionCookie":[]}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"itemId":{"type":"string","minLength":1,"maxLength":512},"id":{"type":"string"},"quote":{"type":"string"},"note":{"type":"string"},"color":{"enum":["yellow","blue","green","pink","none"]},"locator":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["itemId"]},"examples":{"sample":{"value":{"itemId":"sample:1","note":"Read later"}}}}}}
-    responses: {"201":{"description":"The new note","content":{"application/json":{"schema":{"type":"object","properties":{"annotation":{"$ref":"#/components/schemas/FeedNote"}},"required":["annotation"]},"examples":{"sample":{"value":{"annotation":{"id":"note-1","itemId":"sample:1","stateKey":"feed:sample","quote":"","note":"Read later","color":"yellow","locator":null,"createdAt":"2026-01-01T12:00:00.000Z","updatedAt":"2026-01-01T12:00:00.000Z"}}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Valid itemId required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"Not in the caller's history","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed item not found"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+    responses: {"201":{"description":"The new note","content":{"application/json":{"schema":{"type":"object","properties":{"annotation":{"$ref":"#/components/schemas/FeedNote"}},"required":["annotation"]},"examples":{"sample":{"value":{"annotation":{"id":"note-1","itemId":"sample:1","stateKey":"feed:sample","quote":"","note":"Read later","color":"yellow","locator":null,"createdAt":"2026-01-01T12:00:00.000Z","updatedAt":"2026-01-01T12:00:00.000Z"}}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"item":{"value":{"error":"Valid itemId required"}},"empty":{"value":{"error":"Annotation requires a note or quote"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"Not in the caller's history","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed item not found"}}}}}},"500":{"description":"The feed could not be read or changed, or the note ID is already in use","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
 - surfaceId: http.feed
   channel: http
   operation: "PATCH /api/v1/feed/annotations/:annotationId"
@@ -423,12 +547,16 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"notes","group":"Feed","title":"Change a feed note","summary":"Edit the note, quote, color or position of your highlight. Omitted fields stay, and a note must keep either text or a quote. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Change a note or highlight."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"annotationId","in":"path","required":true,"schema":{"type":"string"},"example":"note-1"}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"quote":{"type":"string"},"note":{"type":"string"},"color":{"enum":["yellow","blue","green","pink","none"]},"locator":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":[]},"examples":{"sample":{"value":{"note":"Read tonight"}}}}}}
-    responses: {"200":{"description":"The changed note","content":{"application/json":{"schema":{"type":"object","properties":{"annotation":{"$ref":"#/components/schemas/FeedNote"}},"required":["annotation"]},"examples":{"sample":{"value":{"annotation":{"id":"note-1","itemId":"sample:1","stateKey":"feed:sample","quote":"","note":"Read later","color":"yellow","locator":null,"createdAt":"2026-01-01T12:00:00.000Z","updatedAt":"2026-01-01T12:00:00.000Z"}}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Annotation requires a note or quote"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"No such note","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Annotation not found"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+    responses: {"200":{"description":"The changed note","content":{"application/json":{"schema":{"type":"object","properties":{"annotation":{"$ref":"#/components/schemas/FeedNote"}},"required":["annotation"]},"examples":{"sample":{"value":{"annotation":{"id":"note-1","itemId":"sample:1","stateKey":"feed:sample","quote":"","note":"Read later","color":"yellow","locator":null,"createdAt":"2026-01-01T12:00:00.000Z","updatedAt":"2026-01-01T12:00:00.000Z"}}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"empty":{"value":{"error":"Annotation requires a note or quote"}},"badId":{"value":{"error":"Invalid annotation id"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"No such note","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Annotation not found"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed annotations unavailable"}}}}}}}
 - surfaceId: http.feed
   channel: http
   operation: "DELETE /api/v1/feed/annotations/:annotationId"
@@ -437,11 +565,15 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"notes","group":"Feed","title":"Delete a feed note","summary":"Remove one of your notes or highlights by ID. An unknown ID returns 404. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Delete a note or highlight."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"annotationId","in":"path","required":true,"schema":{"type":"string"},"example":"note-1"}]
-    responses: {"200":{"description":"Deleted","content":{"application/json":{"schema":{"type":"object","properties":{"removed":{"type":"boolean"}},"required":["removed"]},"examples":{"sample":{"value":{"removed":true}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid annotation id"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"No such note","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Annotation not found"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed state service unavailable"}}}}}}}
+    responses: {"200":{"description":"Deleted","content":{"application/json":{"schema":{"type":"object","properties":{"removed":{"type":"boolean"}},"required":["removed"]},"examples":{"sample":{"value":{"removed":true}}}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid annotation id"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"No such note","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Annotation not found"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}},"503":{"description":"Feed history is not set up","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Feed annotations unavailable"}}}}}}}
 - surfaceId: http.feed
   channel: http
   operation: "GET /api/v1/feed/data/export"
@@ -450,6 +582,10 @@ operations:
   action: feed.export
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.export.response"}
+  documentation: {"resource":"history","group":"Feed","title":"Download your feed data","summary":"Download preferences, source choices, reading places, item marks, notes and history as a JSON attachment. Requires both your personal feed.history and feed.export grants."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Download everything the feed keeps about the caller. The history grant is needed as well as the export grant."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -462,6 +598,10 @@ operations:
   action: feed.export
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.export.response"}
+  documentation: {"resource":"history","group":"Feed","title":"Check your feed export","summary":"Check the status and attachment headers of the export without receiving your data. Requires both your personal feed.history and feed.export grants."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Download everything the feed keeps about the caller. The history grant is needed as well as the export grant."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -474,6 +614,10 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"history","group":"Feed","title":"Restore feed data from a file","summary":"Merge a feed export into your data. Imported marks replace those for the same item, and oversized files are refused with nothing written. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify a merge and an oversized file against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Add a downloaded feed file to the caller's feed data."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -487,6 +631,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"history","group":"Feed","title":"Search your feed history","summary":"Search items you have seen, or get today’s unread reader selection with daily=1. A search outside reader mode can start a history import. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with disposable feed sources and history before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Search the caller's feed history. Request daily=1 with mode=reader and state=unread for today’s selection. Other modes can start a history import."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -500,6 +648,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"history","group":"Feed","title":"Check a feed history search","summary":"Check the status of a search without receiving matches. It can still start the same work as the download. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Search the caller's feed history. Request daily=1 with mode=reader and state=unread for today’s selection. Other modes can start a history import."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -513,6 +665,10 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"scroll","group":"Feed","title":"Start a scrolling session","summary":"Start a session and get its first page of mixed items, which are recorded in your history. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with disposable feed sources and history before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Start a scrolling session and get its first page."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -526,6 +682,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"scroll","group":"Feed","title":"Continue a scrolling session","summary":"Get the next page, or with resume=1 everything shown so far. A session idle for more than a day, or another person’s, returns 404. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with disposable feed sources and history before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Get the next page of a scrolling session, or everything it has shown."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -539,6 +699,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"scroll","group":"Feed","title":"Check a scrolling session","summary":"Check a session without receiving items. Without resume=1 this still takes the next page. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Get the next page of a scrolling session, or everything it has shown."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -552,6 +716,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"scroll","group":"Feed","title":"Browse your mixed feed","summary":"Get a page from your feed sources, optionally focused or filtered, and record it in your history. Omitting the cursor starts afresh. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with disposable feed sources and history before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Show the caller's mixed feed, fetching from its sources as needed, and record it in the caller's history."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -565,6 +733,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"scroll","group":"Feed","title":"Check your mixed feed","summary":"Check the status of a feed page without receiving it. The request still builds the page and records it. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Show the caller's mixed feed, fetching from its sources as needed, and record it in the caller's history."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -578,6 +750,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"scroll","group":"Feed","title":"Open a recently served feed item","summary":"Get an item still held from a recent scroll, with its details. One no longer held returns 404. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Review how served items are cached before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Open one feed item from a link, with its details."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -591,6 +767,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"scroll","group":"Feed","title":"Check a recently served item","summary":"Check whether a recently served item can still be opened, without receiving it. This can still contact its source. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Review how served items are cached before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Open one feed item from a link, with its details."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -604,6 +784,10 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"scroll","group":"Feed","title":"Dismiss items from your feed","summary":"Mark items read at their source. Items from sources without read marks are dismissed for the whole household. Partial failure returns 207 and total failure 502. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the partial and failed cases and the dismissal scope."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Take items out of the feed and mark them read at their source."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -617,6 +801,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"web-content","group":"Feed","title":"Read the details of a feed item","summary":"Get the item’s detail sections from its source, or extract the article from a supplied link. No details returns 404. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Review the article extraction rules before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Get the full details of a feed item from its source."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -630,6 +818,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"web-content","group":"Feed","title":"Check for item details","summary":"Check whether details can be found, without receiving them. This still contacts the source. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Get the full details of a feed item from its source."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -643,11 +835,15 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"web-content","group":"Feed","title":"Fetch a website icon","summary":"Get the icon for a site or channel address. No icon returns 404. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Review the icon response rules before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The response is fetched bytes from a website and no sample file is supplied."}
   http:
     description: "Fetch the icon of a website."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"url","in":"query","required":true,"schema":{"type":"string"},"example":"https://news.example/story"}]
-    responses: {"200":{"description":"The icon","content":{"image/png":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"url parameter required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"The site has no icon that could be fetched","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Icon not found"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+    responses: {"200":{"description":"The icon, labelled with the content type the source sent","content":{"image/x-icon":{"schema":{"type":"string","format":"binary"}},"image/png":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"url parameter required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"404":{"description":"The site has no icon that could be fetched","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Icon not found"}}}}}},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
 - surfaceId: http.feed
   channel: http
   operation: "HEAD /api/v1/feed/icon"
@@ -656,6 +852,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"web-content","group":"Feed","title":"Check for a website icon","summary":"Check whether an icon can be fetched, without receiving its bytes. This still contacts the source. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Fetch the icon of a website."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -669,11 +869,15 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"web-content","group":"Feed","title":"Fetch a feed picture","summary":"Retrieve a picture from a public web address. A failed fetch returns a stand-in drawing with 200. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Review the icon response rules before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The response is fetched bytes from a website and no sample file is supplied."}
   http:
     description: "Fetch a picture from a website, or a placeholder when it cannot be fetched."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"url","in":"query","required":true,"schema":{"type":"string"},"example":"https://news.example/story"}]
-    responses: {"200":{"description":"The picture","content":{"image/jpeg":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"url parameter required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
+    responses: {"200":{"description":"The picture, labelled with the content type the source sent, or a stand-in drawing when the fetch fails","content":{"image/svg+xml":{"schema":{"type":"string","format":"binary"}},"image/png":{"schema":{"type":"string","format":"binary"}},"image/jpeg":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"The request is not valid","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"url parameter required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current personal grant refused"},"500":{"description":"The feed could not be read or changed","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Internal error"}}}}}}}
 - surfaceId: http.feed
   channel: http
   operation: "HEAD /api/v1/feed/image"
@@ -682,6 +886,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"web-content","group":"Feed","title":"Check a feed picture","summary":"Read the headers for a picture without receiving it. This still fetches from the source. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Fetch a picture from a website, or a placeholder when it cannot be fetched."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -695,6 +903,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"web-content","group":"Feed","title":"Get the readable text of a page","summary":"Return cleaned article content from a stored copy or a public web address. A failed extraction returns 502. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Review the article extraction rules before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
     description: "Fetch a web page and return its article text."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -708,6 +920,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"web-content","group":"Feed","title":"Check that a page can be read","summary":"Check whether article text can be extracted without receiving it. This can still fetch the page. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Fetch a web page and return its article text."
     security: [{"session":[]},{"sessionCookie":[]}]

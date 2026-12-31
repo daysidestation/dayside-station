@@ -45,6 +45,7 @@ hidden: ["plex:14"]                   # libraries kept off the page, Other inclu
 | `abs:lib:<id>`, `komga:lib:<id>` | An Audiobookshelf or Komga library |
 | `immich:`, `<instance>:` | A whole Immich server (each extra Immich instance has its own name, e.g. `familyphotos:`) |
 | `text:<collection>` | One text collection (`text:scripture`) |
+| `retroarch:<console>` | One console's games (`retroarch:snes`). Name every console on one shelf for all the games |
 | `singalong:<set>`, `readalong:<set>` | A sing-along or read-along set (`singalong:hymn`, `readalong:scripture`) |
 | `plex:playlists`, `program:`, `watchlist:`, `menu:` | The household's playlists, programs, watchlists and custom lists. They are ordinary shelves: put them in a group of their own (for example "Your lists" first) to place them. |
 
@@ -149,6 +150,8 @@ pages. Every other surface gets every shelf.
 - `covers` is empty when `art` is set, or when a source failed.
 - `from` is what the shelf is made of, each id in its one spelling (`plex:<section>`). The web app
   lists the whole answer as its Catalog, and reads `from` to turn an old address with a section number into the shelf's own.
+  The address of a whole source goes to the one shelf that holds everything the shelves take from it, from
+  more than one of its folders: `retroarch:snes`, `retroarch:n64` and the rest on one Games shelf.
 - `count` is how many items the shelf holds, summed over its sources; it is left
   out when any source could not say.
 

@@ -641,6 +641,8 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/playback/browser/surround-host.mjs': null,
   '__capabilities/content-catalog/server/image-dimensions.mjs': 'domain',
   '__capabilities/content-catalog/server/media-terms.mjs': 'domain',
+  // What a query answers with: whoever plays or shows it reads these.
+  '__capabilities/content-catalog/server/queries.mjs': 'domain',
   '__capabilities/content-catalog/server/media-describer.mjs': 'application',
   '__capabilities/playback/browser/playback-fit.mjs': null,
   '__app_modules/media/media-library/server/composition/play-ledger.mjs': 'composition',
@@ -966,6 +968,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/media/media-library/cli/immich.cli.mjs': null,
   '__app_modules/media/media-library/cli/segment-timings.cli.mjs': null,
   '__app_modules/media/media-library/cli/concert-index.cli.mjs': null,
+  '__app_modules/media/media-library/cli/compare-queries.cli.mjs': null,
   '__app_modules/media/media-library/cli/texture.cli.mjs': null,
   '__app_modules/learning/piano/cli/lilypond-import.cli.mjs': null,
   '__app_modules/learning/piano/cli/midi-to-musicxml.mjs': null,

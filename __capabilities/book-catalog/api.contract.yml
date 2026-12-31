@@ -16,8 +16,12 @@ operations:
   action: books.read
   access: protected
   registeredDispatch: {"owner":"books","kind":"data","projectionId":"books.read.response"}
+  documentation: {"resource": "books", "group": "Books", "title": "Look up a book by ISBN", "summary": "Get a book’s details from an ISBN-10 or ISBN-13. A saved record answers at once and is refreshed in the background after 30 days; refresh=1 asks the catalogs again. An unsaved book is asked of outside catalogs, saved, and its cover fetch started. Library record numbers are not resolved by this route. Requires the household books.read grant, given to administrators and owners by default."}
+  publication: {"visibility": "withheld", "reason": "Verify found, unknown and catalog-failure replies with stand-in catalogs."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only; a real lookup contacts outside catalogs."}
   http:
-    description: "Look a book up by ISBN or library record; on a miss this asks outside book catalogs, saves the record and starts fetching its cover."
+    description: "Look a book up by ISBN; on a miss this asks outside book catalogs, saves the record and starts fetching its cover."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"id","in":"query","required":true,"schema":{"type":"string"},"example":"9780000000002"},{"name":"refresh","in":"query","required":false,"schema":{"enum":["1"]},"example":"1","description":"Ask the catalogs again even when a saved record exists."}]
     responses: {"200":{"description":"The book, from the saved record or the catalogs","content":{"application/json":{"schema":{"$ref":"#/components/schemas/BookCatalogLookup"},"examples":{"sample":{"value":{"status":"ok","book":{"sources":["example-catalog"],"isbn13":"9780000000002","isbn10":null,"title":"Example Book","subtitle":null,"publisher":"Example Press","publishedYear":2001,"pageCount":120,"language":"en","description":null,"coverUrl":"/api/v1/books/9780000000002/cover","authors":["A. Writer"],"subjects":[]}}},"saved":{"value":{"status":"ok","book":{"sources":["example-catalog"],"isbn13":"9780000000002","isbn10":null,"title":"Example Book","subtitle":null,"publisher":"Example Press","publishedYear":2001,"pageCount":120,"language":"en","description":null,"coverUrl":"/api/v1/books/9780000000002/cover","authors":["A. Writer"],"subjects":[]},"fromCache":true,"refreshing":true}}}}}},"400":{"description":"The id is empty or not a book identifier","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["invalid"]},"reason":{"type":"string"}},"required":["status","reason"],"additionalProperties":false},"examples":{"sample":{"value":{"status":"invalid","reason":"empty"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No catalog knows the book","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["not-found"]},"reason":{"type":"string"}},"required":["status"],"additionalProperties":false},"examples":{"sample":{"value":{"status":"not-found"}}}}}},"503":{"description":"Every catalog that was asked failed","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["unavailable"]},"reason":{"type":"string"},"failures":{"type":"array","items":{"type":"object","properties":{"source":{"anyOf":[{"type":"string"},{"type":"null"}]},"error":{"type":"string"}},"required":["source","error"],"additionalProperties":false}}},"required":["status"],"additionalProperties":false},"examples":{"sample":{"value":{"status":"unavailable","failures":[{"source":"example-catalog","error":"timed out"}]}}}}}}}
@@ -29,8 +33,12 @@ operations:
   action: books.read
   access: protected
   registeredDispatch: {"owner":"books","kind":"data","projectionId":"books.read.response"}
+  documentation: {"resource": "books", "group": "Books", "title": "Check whether a book can be looked up", "summary": "Get the lookup status without the details. It runs the same lookup as a read, including outside catalog calls, saving and cover fetching. Requires the household books.read grant, given to administrators and owners by default."}
+  publication: {"visibility": "withheld", "reason": "Choose which status and response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
-    description: "Look a book up by ISBN or library record; on a miss this asks outside book catalogs, saves the record and starts fetching its cover."
+    description: "Look a book up by ISBN; on a miss this asks outside book catalogs, saves the record and starts fetching its cover."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"id","in":"query","required":true,"schema":{"type":"string"},"example":"9780000000002"},{"name":"refresh","in":"query","required":false,"schema":{"enum":["1"]},"example":"1","description":"Ask the catalogs again even when a saved record exists."}]
     responses: {"200":{"description":"The book, from the saved record or the catalogs"},"400":{"description":"The id is empty or not a book identifier"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No catalog knows the book"},"503":{"description":"Every catalog that was asked failed"}}
@@ -42,6 +50,10 @@ operations:
   action: books.read
   access: protected
   registeredDispatch: {"owner":"books","kind":"data","projectionId":"books.read.response"}
+  documentation: {"resource": "covers", "group": "Books", "title": "Get a book cover", "summary": "Receive the household’s picture for a 13-digit ISBN. A missing cover is searched for in outside sources and stored; if none is found, a plain one is drawn. refresh=1 searches again, and a matching If-None-Match returns 304. Requires the household books.read grant, given to administrators and owners by default."}
+  publication: {"visibility": "withheld", "reason": "Verify the binary and conditional replies in the preview."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The reply is an image produced from stored or outside art."}
   http:
     description: "Show a book's cover; when none is stored this searches outside image sources, keeps the result, and otherwise draws a plain cover."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -55,6 +67,10 @@ operations:
   action: books.read
   access: protected
   registeredDispatch: {"owner":"books","kind":"data","projectionId":"books.read.response"}
+  documentation: {"resource": "covers", "group": "Books", "title": "Check a book cover", "summary": "Get the status and caching headers for a 13-digit ISBN without the picture. It can still search outside sources and store what it finds. Requires the household books.read grant, given to administrators and owners by default."}
+  publication: {"visibility": "withheld", "reason": "Choose which status and response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "Show a book's cover; when none is stored this searches outside image sources, keeps the result, and otherwise draws a plain cover."
     security: [{"session":[]},{"sessionCookie":[]}]

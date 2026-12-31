@@ -2,12 +2,15 @@
 import { readFileSync } from 'node:fs';
 import yaml from 'js-yaml';
 import { expect, test } from 'vitest';
+import { project } from './project.mjs';
 import { normalize } from './model.mjs';
 import { compareDocs } from './changes.mjs';
 
 const rows = normalize([yaml.load(readFileSync('__capabilities/device-dispatch/api.contract.yml', 'utf8'))]);
 const id = 'nfc.household~read';
-const read = rows.find(row => row.id === id);
+// Exercise schema changes on the installed read branch in isolation.
+const [read] = project(rows.map(row => row.id === id
+  ? { ...row, publication: { visibility: 'published' } } : row), [id]);
 const before = [{ ...read, scope: 'household' }];
 const changed = [{ ...read, scope: 'system' }];
 const changedAgain = [{ ...read, scope: 'person' }];
@@ -64,11 +67,6 @@ function reviewed() {
   const row = structuredClone(read);
   row.publication = { visibility: 'published' };
   row.stability = 'deprecated';
-  row.sandbox = { support: 'simulated', adapter: 'fixture' };
-  row.documentation = { group: 'Devices', resource: 'tags', title: 'Tags', summary: 'Read tags' };
-  const schema = body(row).schema;
-  schema.properties = { op: { const: 'read' }, uid: schema.properties.uid };
-  delete row.http.responses[409];
   for (const response of Object.values(row.http.responses)) response['x-variants'] = ['read'];
   return row;
 }
@@ -78,7 +76,7 @@ test('recomputes changes from approved projections and withholds hidden samples 
   const base = [reviewed(), hidden];
   const candidate = structuredClone(base);
   candidate[0].documentation.summary = 'Read a tag';
-  body(candidate[0]).examples.map.value.contentId = 'PRIVATE_CANARY';
+  body(candidate[0]).examples.map = { value: { op: 'map', contentId: 'PRIVATE_CANARY' } };
   candidate[1].action = 'PRIVATE_CANARY';
   const selection = { beforeIds: [id], afterIds: [id] };
   const diff = compareDocs(base, candidate, 'beta', [], selection);
@@ -243,13 +241,14 @@ test('compares referenced response bodies without granting request compatibility
   const pick = () => normalize([source]).find(r => r.id === 'explorer.assumption.issue');
   const after = pick();
   const prior = structuredClone(after);
-  delete prior.responseRefs;
+  const shared = '#/components/responses/IamStatus403';
+  delete prior.responseRefs[shared];
   prior.http.responses[403] = { description: 'Refused' };
   expect(compareDocs([prior], [after], 'beta').blocked).toBe(false);
   source.components.responses.IamStatus403.content['application/json'].schema.properties.status.const = 401;
   expect(compareDocs([after], [pick()], 'beta').blocked).toBe(true);
   const unresolved = structuredClone(after);
-  delete unresolved.responseRefs;
+  delete unresolved.responseRefs[shared];
   expect(compareDocs([prior], [unresolved], 'beta').blocked).toBe(true);
 });
 

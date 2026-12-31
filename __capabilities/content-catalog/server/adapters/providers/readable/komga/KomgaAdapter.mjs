@@ -4,6 +4,7 @@ import { ListableItem } from "../../../../domain/capabilities/Listable.mjs";
 import { ReadableItem } from "../../../../domain/capabilities/Readable.mjs";
 import { ContentCategory } from "../../../../domain/value-objects/ContentCategory.mjs";
 import { normalizeText } from "../../../../domain/services/RelevanceScoringService.mjs";
+import { buildRelations, treeNode } from "../../../../domain/media/mediaRelations.mjs";
 import { contentFacts } from "../../../guardContentSource.mjs";
 import { KomgaClient } from "./KomgaClient.mjs";
 import { issueContents } from '#shared/contracts/reading/issueContents.mjs';
@@ -16,6 +17,8 @@ const MANIFEST_PATH = '/api/v1/content/manifest/komga';
 const THUMBNAIL_WIDTH = 300;
 // Sharp at the height of a screen. Komga's own cover is 300 pixels tall.
 const COVER_WIDTH = 800;
+/** The cover on a book's own page. Komga's thumbnail is 300 px high, which is a blur there. */
+const PAGE_COVER_WIDTHS = Object.freeze([COVER_WIDTH, 1200]);
 
 /** What a book and its series are called, and the shape of their covers (domain/media/describeMedia.mjs). */
 const PRINTED = Object.freeze({
@@ -527,22 +530,17 @@ export class KomgaAdapter {
 
   /**
    * Resolve parent + siblings for an item.
-   * Returns the books of the same series. A single item has none.
+   * Returns the books of the same series. A single item has none. A read that fails throws: it says nothing of the series.
    * @param {string} compoundId - e.g. "komga:abc123"
    * @returns {Promise<{parent: Object|null, items: Array}>}
    */
   async resolveSiblings(compoundId) {
-    try {
-      const localId = this.#stripPrefix(compoundId);
-      const book = await this.#client.getBook(localId);
-      if (!book?.seriesId || book.oneshot) return { parent: null, items: [] };
+    const book = await this.#client.getBook(this.#stripPrefix(compoundId));
+    if (!book?.seriesId || book.oneshot) return { parent: null, items: [] };
 
-      const rows = await allRows((page) => this.#client.getBooks(book.seriesId, page));
-      const items = rows.map(b => this.#toBookListable(b));
-      return { parent: { id: `komga:series:${book.seriesId}`, title: book.seriesTitle || 'Series' }, items };
-    } catch {
-      return { parent: null, items: [] };
-    }
+    const rows = await allRows((page) => this.#client.getBooks(book.seriesId, page));
+    const items = rows.map(b => this.#toBookListable(b));
+    return { parent: { id: `komga:series:${book.seriesId}`, title: book.seriesTitle || 'Series' }, items };
   }
 
   /**
@@ -584,6 +582,8 @@ export class KomgaAdapter {
         ...(book.oneshot ? {} : { number: metadata.number }),
         releaseDate: metadata.releaseDate,
         publisher: metadata.publisher,
+        ...(media.pagesCount > 0 ? { pageCount: media.pagesCount } : {}),
+        artSizes: PAGE_COVER_WIDTHS.map((width) => ({ width, url: `${this.#sizedPageUrl(book.id, 1)}?w=${width}` })),
         completed: readProgress.completed || false,
         // The format the play and info answers name, so the browser picks the paged reader.
         contentFormat: 'readable_paged'
@@ -610,7 +610,11 @@ export class KomgaAdapter {
   /** The series a book is in, under the names every item says its parent by. */
   #seriesOf(book) {
     if (!book.seriesId) return {};
-    return { parentId: `komga:series:${book.seriesId}`, parentType: 'series', ...(book.seriesTitle ? { parentTitle: book.seriesTitle } : {}) };
+    const id = `komga:series:${book.seriesId}`;
+    return {
+      parentId: id, parentType: 'series', ...(book.seriesTitle ? { parentTitle: book.seriesTitle } : {}),
+      relations: buildRelations({ tree: [treeNode('parent', 'series', { id, title: book.seriesTitle })] }),
+    };
   }
 
   /**

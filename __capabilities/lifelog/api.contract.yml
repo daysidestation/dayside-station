@@ -11,6 +11,10 @@ operations:
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
   permissionRef: {"owner": "__app_modules/personal/life","action": "life.history"}
+  documentation: {"resource": "lifelog-day", "group": "Life history", "title": "Gather one day of a person’s records", "summary": "Combine that day’s records from every available source into grouped data and text summaries. A guardian needs the named relationship and the history grant. A date not in YYYY-MM-DD form returns 400. Requires the household life.history grant for the selected person."}
+  publication: {"visibility": "withheld", "reason": "Verify own and guardian reads against test records from several sources."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample day is synthetic."}
   http:
     description: "Aggregate configured extractor data on the requested day for the bound subject. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "username","required": true,"schema": {"type": "string","minLength": 1},"description": "Bound subject person identifier or storage key; the router canonicalizes it to the selected subject storage key."},{"in": "path","name": "date","required": true,"schema": {"type": "string","pattern": "^\\d{4}-\\d{2}-\\d{2}$"}}]
@@ -31,6 +35,10 @@ operations:
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
   permissionRef: {"owner": "__app_modules/personal/life","action": "life.history"}
+  documentation: {"resource": "lifelog-sources", "group": "Life history", "title": "List the day sources", "summary": "Get the names of the record sources the day view can draw on. Requires the household life.history grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the names with the installed extractors."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample source list is invented."}
   http:
     description: "List configured extractor sources. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -50,6 +58,10 @@ operations:
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
   permissionRef: {"owner": "__app_modules/personal/life","action": "life.history"}
+  documentation: {"resource": "weight-history", "group": "Life history", "title": "Read weight history", "summary": "Get the stored weight entries by date for the selected person, or an empty array when there are none. Nothing is averaged or filled in by this read. Requires the household life.history grant for the selected person."}
+  publication: {"visibility": "withheld", "reason": "Verify empty and populated histories for self and guardian."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample weights are invented."}
   http:
     description: "Read raw date-indexed weight history; empty array when absent. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -69,6 +81,10 @@ operations:
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
   permissionRef: {"owner": "__app_modules/personal/life","action": "life.history"}
+  documentation: {"resource": "lifelog-day", "group": "Life history", "title": "Check a day request", "summary": "Run the day aggregation and check its status without receiving records or summaries. Requires the household life.history grant for the selected person."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Aggregate configured extractor data on the requested day for the bound subject. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "username","required": true,"schema": {"type": "string","minLength": 1},"description": "Bound subject person identifier or storage key; the router canonicalizes it to the selected subject storage key."},{"in": "path","name": "date","required": true,"schema": {"type": "string","pattern": "^\\d{4}-\\d{2}-\\d{2}$"}}]
@@ -89,6 +105,10 @@ operations:
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
   permissionRef: {"owner": "__app_modules/personal/life","action": "life.history"}
+  documentation: {"resource": "lifelog-sources", "group": "Life history", "title": "Check the source list", "summary": "Check the status of the source list without receiving names. Requires the household life.history grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "List configured extractor sources. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -108,6 +128,10 @@ operations:
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
   permissionRef: {"owner": "__app_modules/personal/life","action": "life.history"}
+  documentation: {"resource": "weight-history", "group": "Life history", "title": "Check the weight read", "summary": "Check the status of the weight history read without receiving entries. Requires the household life.history grant for the selected person."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Read raw date-indexed weight history; empty array when absent. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]

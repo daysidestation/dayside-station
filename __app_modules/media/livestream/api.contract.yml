@@ -16,6 +16,10 @@ operations:
   action: livestream.read
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"data","projectionId":"livestream.read.response"}
+  documentation: {"resource":"channels","group":"Livestream","title":"List audio channels","summary":"See saved and running channels and what each is playing. A saved channel that is not running shows as off. Requires the household livestream.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify playback and refusals on a disposable channel with a working audio encoder."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
     description: "List the audio channels and what each is playing. A channel the household wrote down is listed as off until somebody starts it."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -28,6 +32,10 @@ operations:
   action: livestream.read
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"data","projectionId":"livestream.read.response"}
+  documentation: {"resource":"channels","group":"Livestream","title":"Check the channel list","summary":"Check the status of the channel list without receiving it. Requires the household livestream.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "List the audio channels and what each is playing. A channel the household wrote down is listed as off until somebody starts it."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -40,6 +48,10 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  documentation: {"resource":"channels","group":"Livestream","title":"Start an audio channel","summary":"Create and start a channel. A saved channel’s name brings up its settings and playlist. A name already running returns 409. Requires the household livestream.write grant."}
+  publication: {"visibility":"withheld","reason":"Review the audio selection rules before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
     description: "Create an audio channel and start its encoder. The name of a channel the household wrote down starts that one, with its settings and playlist."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -53,6 +65,10 @@ operations:
   action: livestream.read
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"data","projectionId":"livestream.read.response"}
+  documentation: {"resource":"channels","group":"Livestream","title":"Read one channel","summary":"See the current track, queue and listener count of a running channel. A channel that is not running returns 404. Requires the household livestream.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify playback and refusals on a disposable channel with a working audio encoder."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
     description: "Show what one audio channel is playing and what is queued."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -66,6 +82,10 @@ operations:
   action: livestream.read
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"data","projectionId":"livestream.read.response"}
+  documentation: {"resource":"channels","group":"Livestream","title":"Check that a channel is running","summary":"Check whether a channel is running without receiving its state. Requires the household livestream.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Show what one audio channel is playing and what is queued."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -79,6 +99,10 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  documentation: {"resource":"channels","group":"Livestream","title":"Change channel settings","summary":"Remake a running channel with new settings. Its queue, current track and program are lost. Requires the household livestream.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify listener behavior when a channel is removed or remade."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
     description: "Change a channel's settings. The channel is stopped and made again, so its playback and queue are lost."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -93,6 +117,10 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  documentation: {"resource":"channels","group":"Livestream","title":"Remove a running channel","summary":"Stop a channel and remove it. A saved channel stays listed as off. Requires the household livestream.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify listener behavior when a channel is removed or remade."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
     description: "Stop and remove an audio channel."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -106,6 +134,10 @@ operations:
   action: livestream.read
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"data","projectionId":"livestream.read.response"}
+  documentation: {"resource":"playback","group":"Livestream","title":"Listen to a channel","summary":"Receive the channel as a continuous AAC audio stream until you disconnect. Requires the household livestream.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify the audio stream and disconnect behavior on a disposable channel."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The reply is a continuous audio stream from a running encoder."}
   http:
     description: "Listen to a channel. The audio keeps coming until the listener leaves."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -119,6 +151,10 @@ operations:
   action: livestream.read
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"data","projectionId":"livestream.read.response"}
+  documentation: {"resource":"playback","group":"Livestream","title":"Check a listening address","summary":"Check that a channel can be listened to without receiving audio. The request counts as a listener while its connection stays open. Requires the household livestream.read grant."}
+  publication: {"visibility":"withheld","reason":"Review HEAD behavior before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Listen to a channel. The audio keeps coming until the listener leaves."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -132,6 +168,10 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  documentation: {"resource":"queue","group":"Livestream","title":"Add audio files to a queue","summary":"Append files to a channel’s queue. An idle channel does not start on its own, so skip to begin. An unknown channel returns 500. Requires the household livestream.write grant."}
+  publication: {"visibility":"withheld","reason":"Review the audio selection rules before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
     description: "Add files to a channel's queue."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -146,6 +186,10 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  documentation: {"resource":"queue","group":"Livestream","title":"Remove a queued file","summary":"Take out the file at a zero-based position. A position outside the queue changes nothing. An unknown channel returns 500. Requires the household livestream.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify playback and refusals on a disposable channel with a working audio encoder."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
     description: "Take one file out of a channel's queue. A position that is not in the queue changes nothing."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -159,6 +203,10 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  documentation: {"resource":"playback","group":"Livestream","title":"Skip to the next audio","summary":"Stop the current track and play the next queued file or program step, else the background sound. An unknown channel returns 500. Requires the household livestream.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify playback and refusals on a disposable channel with a working audio encoder."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
     description: "Skip to the next queued file on a channel."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -172,6 +220,10 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  documentation: {"resource":"playback","group":"Livestream","title":"Play a file now","summary":"Interrupt the current audio and play the named file, keeping the queue. An unknown channel returns 500. Requires the household livestream.write grant."}
+  publication: {"visibility":"withheld","reason":"Review the audio selection rules before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
     description: "Play a file on a channel now, ahead of its queue."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -186,6 +238,10 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  documentation: {"resource":"playback","group":"Livestream","title":"Stop a channel’s audio","summary":"Empty the queue and return to the background sound. A loaded program is not removed. An unknown channel returns 500. Requires the household livestream.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify playback and refusals on a disposable channel with a working audio encoder."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
     description: "Stop playback on a channel and empty its queue."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -199,6 +255,10 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  documentation: {"resource":"program","group":"Livestream","title":"Start a program on a channel","summary":"Run a named scripted audio program, or a supplied file definition, on a running channel. A program that cannot start returns 400. Requires the household livestream.write grant."}
+  publication: {"visibility":"withheld","reason":"Review the program selection rules before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
     description: "Start a scripted program on a channel."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -213,6 +273,10 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  documentation: {"resource":"program","group":"Livestream","title":"Stop a channel’s program","summary":"Remove the program and empty the queue, returning to the background sound. An unknown channel returns 404. Requires the household livestream.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify playback and refusals on a disposable channel with a working audio encoder."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
     description: "Stop the scripted program on a channel, with its playback and queue."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -226,6 +290,10 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
+  documentation: {"resource":"program","group":"Livestream","title":"Answer a program’s question","summary":"Send button a, b, c or d to a waiting program. It is ignored when nothing is waiting. An unknown channel returns 500. Requires the household livestream.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify playback and refusals on a disposable channel with a working audio encoder."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
     description: "Answer a program that is waiting for button a, b, c or d."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]

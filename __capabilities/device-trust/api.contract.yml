@@ -19,6 +19,10 @@ operations:
   action: device.trust.read
   access: protected
   registeredDispatch: {"owner":"device-trust","kind":"data","projectionId":"device.trust.read.response"}
+  documentation: {"resource": "device.keys", "group": "Device security", "title": "List every device key", "summary": "See all household device keys with their purpose and whether each is pending, active or revoked. No key material is returned. Needs a signed-in household administrator, admin or owner; the route checks this itself, so a saved device.trust grant alone does not open it."}
+  publication: {"visibility": "withheld", "reason": "Review how much enrollment detail and which user names the list may show."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
   http:
     description: "List every device key in the household and whether each is waiting, active or revoked."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -31,6 +35,10 @@ operations:
   action: device.trust.read
   access: protected
   registeredDispatch: {"owner":"device-trust","kind":"data","projectionId":"device.trust.read.response"}
+  documentation: {"resource": "device.keys", "group": "Device security", "title": "Check access to the household key list", "summary": "Get only the status of the key list, to see whether this session may read it. Needs a signed-in household administrator, admin or owner; the route checks this itself, so a saved device.trust grant alone does not open it."}
+  publication: {"visibility": "withheld", "reason": "Choose which status and response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "List every device key in the household and whether each is waiting, active or revoked."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -43,6 +51,10 @@ operations:
   action: device.trust.read
   access: protected
   registeredDispatch: {"owner":"device-trust","kind":"data","projectionId":"device.trust.read.response"}
+  documentation: {"resource": "device.keys", "group": "Device security", "title": "List one device’s keys", "summary": "See one device’s keys and whether the device is marked lost. The device may ask about itself with its token, and an administrator may ask about any device. A lost device is refused with device_lost. No key material is returned. The route checks these itself, so a saved device.trust grant alone does not open it."}
+  publication: {"visibility": "withheld", "reason": "Review the lost mark and user names shown to each kind of caller."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
   http:
     description: "List one device's keys, for the device itself or an adult administrator."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -56,11 +68,15 @@ operations:
   action: device.trust.read
   access: protected
   registeredDispatch: {"owner":"device-trust","kind":"data","projectionId":"device.trust.read.response"}
+  documentation: {"resource": "device.keys", "group": "Device security", "title": "Check access to one device’s keys", "summary": "Get only the status of one device’s key list, for that device or an administrator, without the keys or the lost mark. The route checks these itself, so a saved device.trust grant alone does not open it."}
+  publication: {"visibility": "withheld", "reason": "Choose which status and response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: "List one device's keys, for the device itself or an adult administrator."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"deviceId","in":"path","required":true,"schema":{"type":"string"},"example":"phone-1"},{"name":"X-Dayside-Device","in":"header","required":false,"schema":{"type":"string"},"example":"fleet:phone-1","description":"Required when a device calls; it must be the device in the path."}]
-    responses: {"200":{"description":"The device's keys, without their key material"},"401":{"description":"A valid device credential or a signed-in household administrator is required"},"403":{"description":"Not this device and not an adult administrator of this household"}}
+    responses: {"200":{"description":"The device's keys, without their key material"},"401":{"description":"A valid device credential or a signed-in household administrator is required"},"403":{"description":"Not this device and not an adult administrator of this household, or the household marked the device lost"}}
 - surfaceId: http.device-trust
   channel: http
   operation: "POST /api/v1/device-trust/devices/:deviceId/challenges"
@@ -69,6 +85,10 @@ operations:
   action: device.trust.write
   access: protected
   registeredDispatch: {"owner":"device-trust","kind":"command","effectTarget":"device.trust.write"}
+  documentation: {"resource": "device.keys", "group": "Device security", "title": "Get an enrollment challenge", "summary": "A device asks for a one-time value to build into the attestation of a new key. Only the enroll purpose is offered here. It expires, can be used once and is lost on restart. Needs the device’s own token and a matching X-Dayside-Device header; the route checks this itself, so a saved device.trust grant alone does not open it."}
+  publication: {"visibility": "withheld", "reason": "Verify the flow against a device that can attest a hardware key."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only; a real challenge needs an enrolled device token."}
   http:
     description: "Give a device the one-time challenge it needs to enroll a key."
     security: [{"device":[]}]
@@ -83,6 +103,10 @@ operations:
   action: device.trust.write
   access: protected
   registeredDispatch: {"owner":"device-trust","kind":"command","effectTarget":"device.trust.write"}
+  documentation: {"resource": "device.keys", "group": "Device security", "title": "Enroll a device key", "summary": "Send a new hardware public key with its attestation chain and challenge. An accepted key is saved as pending and the device owner is notified; it cannot sign until an administrator confirms it. The challenge is spent once it is matched, even if enrollment then fails. Needs the device’s own token and a matching X-Dayside-Device header; the route checks this itself, so a saved device.trust grant alone does not open it."}
+  publication: {"visibility": "withheld", "reason": "Verify attestation refusal reasons and owner notification with test hardware."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Enrollment needs an attestation chain from real device hardware."}
   http:
     description: "Enroll a device's hardware key as pending and notify the device's owner; it cannot sign anything until an administrator confirms it."
     security: [{"device":[]}]
@@ -97,6 +121,10 @@ operations:
   action: device.trust.write
   access: protected
   registeredDispatch: {"owner":"device-trust","kind":"command","effectTarget":"device.trust.write"}
+  documentation: {"resource": "device.keys", "group": "Device security", "title": "Confirm a pending key", "summary": "Make a pending key active so the device can sign with it. Any other active key of the same purpose on that device is revoked and listed as replaced. Needs a signed-in household administrator, admin or owner; the route checks this itself, so a saved device.trust grant alone does not open it."}
+  publication: {"visibility": "withheld", "reason": "Review the confirmation step and what the administrator is shown before approving a key."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
   http:
     description: "Make a waiting key active, so the device can sign approvals; an older active key of the same kind is revoked."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -110,11 +138,15 @@ operations:
   action: device.trust.write
   access: protected
   registeredDispatch: {"owner":"device-trust","kind":"command","effectTarget":"device.trust.write"}
+  documentation: {"resource": "device.keys", "group": "Device security", "title": "Revoke a device key", "summary": "Permanently revoke one key so that nothing it signs is accepted. A reason of up to 80 characters is kept; a longer or missing one is saved as revoked. There is no undo; the device must enroll another key. Needs a signed-in household administrator, admin or owner; the route checks this itself, so a saved device.trust grant alone does not open it."}
+  publication: {"visibility": "withheld", "reason": "Review a recovery procedure for revoking the wrong key."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
   http:
     description: "Revoke a device key for good, so nothing it signs is accepted."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"deviceId","in":"path","required":true,"schema":{"type":"string"},"example":"phone-1"},{"name":"keyId","in":"path","required":true,"schema":{"type":"string"},"example":"device-1"}]
-    requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"reason":{"type":"string","maxLength":80}},"additionalProperties":false},"examples":{"sample":{"value":{"reason":"lost phone"}}}}}}
+    requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"reason":{"type":"string","maxLength":80,"description":"A longer or non-text value is not refused; the reason is saved as revoked."}},"additionalProperties":false},"examples":{"sample":{"value":{"reason":"lost phone"}}}}}}
     responses: {"200":{"description":"The key is revoked","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[true]},"key":{"$ref":"#/components/schemas/DeviceTrustKey"}},"required":["ok","key"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":true,"key":{"deviceId":"phone-1","keyId":"device-1","purpose":"device","status":"revoked","securityLevel":"StrongBox","userAuth":"none","enrolledAt":"2026-01-01T12:00:00.000Z","confirmedAt":null,"confirmedBy":null,"revokedAt":"2026-01-02T12:00:00.000Z","revokedReason":"lost phone"}}}}}}},"401":{"description":"A signed-in household administrator is required"},"403":{"description":"Not an adult administrator of this household"},"404":{"description":"The device has no such key","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"code":{"type":"string"},"status":{"type":"string"}},"required":["ok","code"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"code":"KEY_UNKNOWN"}}}}}},"409":{"description":"The key is not in a state that allows this","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"code":{"type":"string"},"status":{"type":"string"}},"required":["ok","code"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"code":"KEY_ALREADY_REVOKED"}}}}}}}
 - surfaceId: http.device-trust
   channel: http
@@ -124,6 +156,10 @@ operations:
   action: device.trust.write
   access: protected
   registeredDispatch: {"owner":"device-trust","kind":"command","effectTarget":"device.trust.write"}
+  documentation: {"resource": "device.keys", "group": "Device security", "title": "Mark a device lost or found", "summary": "Set or clear the lost mark on a device. Marking it lost ends the sessions it holds and its token and signatures are refused; clearing the mark does not restore ended sessions. Repeating the same value changes nothing. Needs a signed-in household administrator, admin or owner; the route checks this itself, so a saved device.trust grant alone does not open it."}
+  publication: {"visibility": "withheld", "reason": "Review the effects of a mistaken lost mark and the recovery steps."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
   http:
     description: "Mark a device lost, or found again. A lost device's own token is refused everywhere with device_lost, nothing it signs is accepted, and the sessions it holds end."
     security: [{"session":[]},{"sessionCookie":[]}]

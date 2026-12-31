@@ -129,13 +129,55 @@ The two families are a consequence of these, so keep them in mind when you add t
 
 Until that changes: put no setting of a shelf in a query, and add no new way of playing to one.
 
+## The model that takes their place
+
+One way to ask a query, whoever asks. It is built and proved, and **nothing in the app asks it yet**: until the player and
+the displays do, everything above holds.
+
+    gather(query, moment)             reads the sources, for the household
+    settle(gathered, moment, person)  limits, rules and choice, for one person; reads nothing
+    the player, or a shelf            decides how the answer is played or shown
+
+- A query **chooses among its entries**: all that stand today, or (`choose: first`) the first by `priority` that has
+  something. An entry whose source failed is not passed over.
+- With `once: true` a title that several entries hold is there **once, where it was found first**. Its rows are joined: a
+  name or picture that a list gives it wins over its source's, and an id that only another entry knows (a menu's `app:`)
+  is filled in from there. So a pinned title keeps its place and the menu's words.
+- An entry stands while all its **conditions** hold (`when`). `days:` is one of them.
+- An entry's **rule** is for its own titles: filters (`keep`), one `order`, how long a choice stays (`per: ask`, `day`,
+  `week` or `month`) and how many (`take`). Limits come before it, so a cut is of what the person may see.
+- The answer is titles, cards and groups. A **card** opens, divides or closes; a query in a query is a **group**. `because`
+  and `until` say which conditions held and when the answer may change, and `dependsOn` what it rests on (`played`),
+  also when a source goes by it itself, as fresh videos do.
+- A person's limits are applied in `settle`. `failed`, `missing` and a title's `facts` stay on the server.
+
+What it is made of is found by name. To add one, write its handler; nothing else changes.
+
+| Register | There are | In |
+|---|---|---|
+| Conditions | `days`; `dates` (`12-24`, `christmas`, `epiphany+1`); `season` (a name, or `from` and `to`) | `domain/queries/conditions.mjs` |
+| Filters and orders | those of menus and programs, with `leftOut`, `notPlayedFor`, `newest` and `turn` | `domain/services/ItemSelectionService.mjs` |
+| Sources | every kind above but the feed's | `application/queries/titleSources.mjs`, `adapters/providers/query/playerSources.mjs` |
+| Looks of a card | the player's slide; on a shelf nothing yet | `domain/queries/registers.mjs` |
+
+A handler says what it has to know (`played`, of the household or of one person) and is given it. A reader of facts
+(`application/ports/IFactReader.mjs`) fetches all of it in one read. What nobody can say is *not known*, which is not
+"never": `watched` keeps such a title, `notPlayedFor` does not. A person's own plays are not known yet.
+
+A word nobody knows is logged once (`content.query.problem`) and changes only its own entry: the condition does not hold,
+the source gives nothing, the filter keeps nothing, the order changes nothing.
+
+`node tools/cli/compare-queries.cli.mjs` compares the model with today's readers for a household's own files, and only
+reads. `tests/isolated/content-queries/` does the same for invented files of every shape.
+
 ## In the code
 
 | | |
 |---|---|
 | Reads, lists and writes the files | `YamlSavedQueryDatastore`, `SavedQueryService` |
-| Items to play, search, siblings | `adapters/providers/query/QueryAdapter.mjs` |
-| Titles to look at | `application/QueryTitlesService.mjs`; the kinds and what they may hold: `domain/titleLines.mjs` |
+| Items to play, search, siblings | `adapters/providers/query/QueryAdapter.mjs`; its kinds: `PlayerKinds.mjs` |
+| Titles to look at | `application/QueryTitlesService.mjs`; what the kinds may hold: `domain/titleLines.mjs`; reading them: `application/queries/` |
+| The model | `domain/queries/`, `application/queries/`; put together by `createQueryAnswers` |
 | Displays | [Media app technical reference](../media/media-app-technical.md), 2.9c |
 
 All but the last are in `__capabilities/content-catalog/server/`.

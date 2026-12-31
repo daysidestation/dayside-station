@@ -28,6 +28,7 @@
 import { classifyZoom } from '../../../../../__capabilities/device-dispatch/shared/zoomInvite.mjs';
 import { nothingFound } from "./nothingFound.js";
 import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { useTitleMenuOpen } from '../household/TitleMenu.jsx';
 import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { usePastedInvite } from './link/usePastedInvite.jsx';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
@@ -92,6 +93,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
   }, [picked]);
   const { extraActions, runHousehold } = useHouseholdResultActions();
   const { push } = useNav();
+  const titleMenuOpen = useTitleMenuOpen();
   const { scoresFor, rememberedFor, recordPick } = usePlayDestination();
   const lastRankedRef = useRef(null);
   const log = useMemo(() => getLogger().child({ component: 'media-content-search' }), []);
@@ -267,7 +269,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
     if (!id) return;
     if (isLinkItem(item)) { link.onAction(action); return; }
     log.info('row_action', { contentId: id, action });
-    if (['playNow', 'playHere', 'playOn', 'detail', 'details'].includes(action)) { recordPick(queryRef.current, item, action); rememberWords(); }
+    if (['playNow', 'playHere', 'playOn', 'read', 'readHere', 'detail', 'details'].includes(action)) { recordPick(queryRef.current, item, action); rememberWords(); }
     if (runHousehold(action, item)) return;
     if (action === 'openScreen') {
       const deviceId = screenFor(item);
@@ -281,6 +283,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
     if (action !== 'detail' && action !== 'details') {
       const route = dispatchLeafVerb(action === 'upNext' ? 'playFirst' : action, id, item, from);
       if (route === 'ask') setOneShotAction({ kind: askKind(action), item, ...from });
+      if (route === 'read') { closingRef.current = { opened: true }; return 'close'; }
       return picked(route);
     }
     // Details is a look, like selecting the row: the list closes (the words
@@ -341,7 +344,8 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
           onShowAll={(counts) => mediaLog.listMoreExpanded({ surface: 'search', ...counts })}
           resultExtraActions={extraActions}
           resultRowLabels={rowLabels}
-          renderArt={(item, Icon) => <ArtFrame item={item.thumbnail || !item.imageUrl ? item : { ...item, thumbnail: item.imageUrl }} icon={Icon} iconSize={16} />}
+          renderArt={(item, Icon) => <ArtFrame item={item.thumbnail || !item.imageUrl ? item : { ...item, thumbnail: item.imageUrl }} icon={Icon} iconSize={16}
+            menu={isLinkItem(item) ? false : { onVerb: (kind) => { if (handleMore(kind, item) === 'close') closeListRef.current?.(); } }} />}
           // Always square: a source that answers later must not resize the rows on screen.
           renderArtSet={(items, rows) => <ArtCollection frame="square" items={items} className="media-search-art">{rows}</ArtCollection>}
           // The box names the scope it searches while one other than All is on.
@@ -389,7 +393,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
           // results shown on reopen are the ones it found.
           // A one-shot Play on… / Add on… picker is a destination choice made FOR this search: its
           // modal takes focus, which must not read as leaving the search (FIND.1a/AC5).
-          destinationInteractionActive={destinationInteractionActive || oneShotAction !== null}
+          destinationInteractionActive={destinationInteractionActive || oneShotAction !== null || titleMenuOpen}
         />}
       </div>
     </div>

@@ -479,6 +479,18 @@ Commands live in `cli/lib/fitness/`, one module per operation, each exporting
 4. Keep module import **side-effect free** — the dispatcher imports every module just to
    build help text, so all work belongs inside `run()`.
 
+### `tools/cli/compare-queries.cli.mjs`
+
+Whether the query model answers for a household's own saved queries and displays as today's readers do. It only reads, and
+starts no server.
+
+```
+DAYSIDE_BASE_PATH=... node tools/cli/compare-queries.cli.mjs [--date YYYY-MM-DD] [--only <name>] [--json]
+```
+
+Away from the server, set `DAYSIDE_ENV` to the machine's name in `services.yml`. The exit code is 1 when anything differs.
+See [Saved queries](../../__docs/reference/content/queries.md).
+
 ### `tools/cli/concert-index.cli.mjs`
 
 Evidence for where the music and the talk are inside each native chapter of a concert video. It names nothing and writes no sidecar: the evidence is for a person or agent to judge.

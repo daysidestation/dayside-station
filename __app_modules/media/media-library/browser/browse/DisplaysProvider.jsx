@@ -18,7 +18,10 @@ import { useAskAgain } from './useAskAgain.js';
 
 const REFRESH_MS = 30 * 60 * 1000;
 
-/** `{shown, visit, mayArrange}`: is there an entry, what is remembered for whom, and whether they may arrange it: null while that is asked, undefined when it could not be. */
+/**
+ * `{shown, visit, mayArrange, mayArrangeMine}`: is there an entry, what is remembered for whom, and whether they may arrange the
+ * household's and their own: null while that is asked, undefined when it could not be.
+ */
 export const DisplaysContext = createContext(null);
 const NO_VISIT = Object.freeze({ shown: false, visit: displaysVisit('') });
 export const useDisplaysVisit = () => useContext(DisplaysContext) ?? NO_VISIT;
@@ -47,12 +50,14 @@ function DisplaysOf({ person, answers, children }) {
   const { data } = read;
   // A server without On display (one put back to an older version) has nothing on display.
   const none = isNotServed(read.error);
-  const known = none ? false : data && (data.tabs?.length > 0 || !data.pending) ? data.tabs?.length > 0 || data.mayArrange === true : null;
-  const mayArrange = none ? false : data ? data.mayArrange === true : read.error ? undefined : null;
+  const known = none ? false : data && (data.tabs?.length > 0 || !data.pending) ? data.tabs?.length > 0 || data.mayArrange === true || data.mayArrangeMine === true : null;
+  const said = (may) => (none ? false : data ? may === true : read.error ? undefined : null);
+  const [mayArrange, mayArrangeMine] = [said(data?.mayArrange), said(data?.mayArrangeMine)];
   useEffect(() => { if (known !== null) visit.keepOn(known); }, [known, visit]);
   useEffect(() => { if (typeof mayArrange === 'boolean') visit.keepMayArrange(mayArrange); }, [mayArrange, visit]);
+  useEffect(() => { if (typeof mayArrangeMine === 'boolean') visit.keepMayArrangeMine(mayArrangeMine); }, [mayArrangeMine, visit]);
   const shown = known ?? expected;
-  const value = useMemo(() => ({ shown, visit, mayArrange }), [shown, visit, mayArrange]);
+  const value = useMemo(() => ({ shown, visit, mayArrange, mayArrangeMine }), [shown, visit, mayArrange, mayArrangeMine]);
   return <DisplaysContext.Provider value={value}>{children}</DisplaysContext.Provider>;
 }
 

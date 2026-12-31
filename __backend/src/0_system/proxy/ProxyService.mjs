@@ -17,6 +17,7 @@ import http from 'http';
 import https from 'https';
 import { URL } from 'url';
 import { sendPlaceholderSvg } from './placeholders.mjs';
+import { keepPrivate } from './cachePrivacy.mjs';
 import { createStreamTransferMeter } from './streamTransferMeter.mjs';
 import { createSegmentDeliveryMeter } from './segmentDeliveryMeter.mjs';
 
@@ -160,7 +161,7 @@ export class ProxyService {
         this.#logger.info?.('proxy.answered-without-upstream', {
           service: serviceName, status: answer.status, reason: answer.body?.reason ?? null,
         });
-        res.writeHead(answer.status, { 'content-type': 'application/json', ...(answer.headers || {}) });
+        res.writeHead(answer.status, keepPrivate(res, { 'content-type': 'application/json', ...(answer.headers || {}) }));
         res.end(JSON.stringify(answer.body ?? {}));
         return;
       }
@@ -353,7 +354,7 @@ export class ProxyService {
             this.#logger.info?.('proxy.answered-without-upstream', {
               service: serviceName, status: gone.status, reason: gone.body?.reason ?? null, attempt, upstreamStatus: statusCode,
             });
-            res.writeHead(gone.status, { 'content-type': 'application/json', ...(gone.headers || {}) });
+            res.writeHead(gone.status, keepPrivate(res, { 'content-type': 'application/json', ...(gone.headers || {}) }));
             res.end(JSON.stringify(gone.body ?? {}));
             resolve();
             return;
@@ -423,7 +424,7 @@ export class ProxyService {
                 return this.#proxyWithRetry(adapter, req, res, retryConfig, timeout, 0, fallbackPath, fallbackDepth + 1);
               }
               if (!res.headersSent && !res.destroyed) {
-                res.writeHead(statusCode, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+                res.writeHead(statusCode, keepPrivate(res, { 'content-type': 'application/json', 'cache-control': 'no-store' }));
                 res.end(JSON.stringify({ error: 'Not found upstream' }));
               }
               return undefined;
@@ -447,10 +448,10 @@ export class ProxyService {
               reason: replacement.body?.reason ?? null,
               attempt,
             });
-            res.writeHead(replacement.status, {
+            res.writeHead(replacement.status, keepPrivate(res, {
               'content-type': 'application/json',
               ...(replacement.headers || {}),
-            });
+            }));
             res.end(JSON.stringify(replacement.body ?? {}));
             resolve();
             const event = {
@@ -497,7 +498,7 @@ export class ProxyService {
             Object.assign(responseHeaders, cacheHeaders);
           }
 
-          res.writeHead(statusCode, responseHeaders);
+          res.writeHead(statusCode, keepPrivate(res, responseHeaders));
         }
         this.#meterStream(adapter, req, proxyRes, res, path, serviceName, requestStartedAtMs);
         proxyRes.pipe(res);
@@ -593,7 +594,7 @@ export class ProxyService {
         const extra = adapter.getResponseHeaders?.(req.url, statusCode, responseHeaders);
         if (extra) Object.assign(responseHeaders, extra);
         responseHeaders['content-length'] = String(body.length);
-        res.writeHead(statusCode, responseHeaders);
+        res.writeHead(statusCode, keepPrivate(res, responseHeaders));
         res.end(body);
         resolve();
       });
@@ -654,7 +655,7 @@ export class ProxyService {
           const responseHeaders = { ...proxyRes.headers };
           const cacheHeaders = adapter.getResponseHeaders?.(targetUrl.pathname + targetUrl.search, statusCode, responseHeaders);
           if (cacheHeaders) Object.assign(responseHeaders, cacheHeaders);
-          res.writeHead(statusCode, responseHeaders);
+          res.writeHead(statusCode, keepPrivate(res, responseHeaders));
         }
         // No `req` here: the meter only reads headers, which are the client's own.
         this.#meterStream(adapter, { headers: reqHeaders }, proxyRes, res, targetUrl.pathname, serviceName, requestStartedAtMs);

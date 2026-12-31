@@ -13,7 +13,7 @@ const apps = {
   Life: ['personal/life', ['/life/*']],
   Instruct: ['learning/instruct', ['/instruct', '/school/teacher', '/school/teacher/*', '/school/teacher-next', '/school/teacher-next/*']],
   Study: ['learning/study', ['/study']],
-  Notes: ['personal/notes', ['/notes']],
+  Notes: ['personal/notes', ['/notes', '/notes/:note']],
   Finance: ['money/finance', ['/budget', '/finances']],
   Showrunner: ['household/showrunner', ['/showrunner', '/showtime']], // Live cues take the whole screen.
 };

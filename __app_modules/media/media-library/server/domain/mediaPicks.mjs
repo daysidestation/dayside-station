@@ -16,6 +16,7 @@
  *
  * @module domains/media/mediaPicks
  */
+import { seededRandom } from '#shared/random/seededRandom.mjs';
 
 export const PICKS_DEFAULTS = Object.freeze({
   max: 5,
@@ -25,28 +26,6 @@ export const PICKS_DEFAULTS = Object.freeze({
 
 /** The order reasons are taken in, one each per turn. */
 export const PICK_REASON_ORDER = Object.freeze(['next', 'favourite', 'added', 'unwatched']);
-
-/** FNV-1a: a stable 32-bit hash of the seed text. */
-function hash(text) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i += 1) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return h >>> 0;
-}
-
-/** mulberry32: a small seeded generator; the same seed gives the same sequence. */
-export function seededRandom(seedText) {
-  let a = hash(String(seedText ?? ''));
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** A copy of `list` in an order fixed by `seed` (Fisher–Yates). */
 export function seededShuffle(list, seed) {

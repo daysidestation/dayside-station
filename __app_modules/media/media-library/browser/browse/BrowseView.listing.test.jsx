@@ -5,13 +5,14 @@
 // column that looks at one row.
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { BrowseView, aboutLine, fewRows, numberedList } from "./BrowseView.jsx";
 import { recentPathOf } from "./shelfModel.js";
 import { resetShelfSummaries } from "./shelfSummaries.js";
 import { headerArt } from "./browseHeaderModel.js";
 import { firstVerse, lookDetails } from "./BrowseLook.jsx";
+import { titleAt } from '../household/titleAt.js';
 import { NavProvider } from "../shell/NavProvider.jsx";
 import { CastTargetProvider } from "../cast/CastTargetProvider.jsx";
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
@@ -252,31 +253,10 @@ describe('Browse item listings', () => {
     expect(screen.queryByTestId('browse-look')).toBeNull();
   });
 
-  it('on touch, pressing and holding a row opens its menu and the release is not a tap; a short tap still opens', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      show({ path: 'plex/library/sections/6/all', label: 'Movies' });
-      const row = await screen.findByTestId('browse-row-plex:1');
-      const trigger = within(row).getByTestId('result-more-plex:1');
-      const clicked = vi.fn();
-      trigger.addEventListener('click', clicked);
-      const touch = (type) => fireEvent(row, Object.assign(new MouseEvent(type, { bubbles: true, clientX: 5, clientY: 5 }), { pointerType: 'touch', pointerId: 1 }));
-      touch('pointerdown');
-      await act(async () => { vi.advanceTimersByTime(520); });
-      expect(clicked).toHaveBeenCalledTimes(1);
-      touch('pointerup');
-      // The release's click is swallowed: the row did not open.
-      const before = window.location.pathname;
-      fireEvent.click(screen.getByTestId('browse-open-plex:1'));
-      expect(window.location.pathname).toBe(before);
-      // A quick tap never opens the menu.
-      touch('pointerdown');
-      touch('pointerup');
-      await act(async () => { vi.advanceTimersByTime(600); });
-      expect(clicked).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.useRealTimers();
-    }
+  it('a row says which title it is, so its menu opens anywhere on it', async () => {
+    show({ path: 'plex/library/sections/6/all', label: 'Movies' });
+    const row = await screen.findByTestId('browse-row-plex:1');
+    expect(titleAt(row).item.id).toBe('plex:1');
   });
 
   it('a picture that will not load leaves the icon of its kind in its place, in the row and in the look', async () => {

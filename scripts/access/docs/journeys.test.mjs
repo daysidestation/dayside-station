@@ -20,6 +20,29 @@ const paths = execFileSync('git', ['ls-files', '-z', '*api.contract.yml', '*/api
 const source = registeredRows(paths, read);
 const { rows, guides, files: pilotFiles } = previewPilot(paths, read, source);
 
+test.each(['read', 'map', 'remove'])('the owner explains and withholds household NFC %s', variant => {
+  const row = source.find(item => item.id === 'nfc.household~' + variant);
+  expect(row.publication).toMatchObject({ visibility: 'withheld', reason: expect.stringMatching(/\S/) });
+  expect(row.documentation.summary).toMatch(/assignment/i);
+  expect(row.documentation.title).toMatch(/tag/i);
+  expect(row.stability).toBe('experimental');
+  expect(row.sandbox).toMatchObject({ support: 'example-only', reason: expect.stringMatching(/\S/) });
+  if (variant === 'remove') expect(rows.find(item => item.id === row.id)).toEqual(row);
+  else expect(rows.find(item => item.id === row.id)).toEqual({ ...row, publication: { visibility: 'published' } });
+});
+
+test('a read-only projection omits write inputs, examples and conflicts', () => {
+  const [read] = project(rows, ['nfc.household~read']);
+  const body = read.http.requestBody.content['application/json'];
+  expect(Object.keys(body.schema.properties).sort()).toEqual(['op', 'uid']);
+  expect(body.schema.properties.op.const).toBe('read');
+  expect(body.schema.additionalProperties).toBe(false);
+  expect(Object.keys(body.examples).sort()).toEqual(['detail', 'read']);
+  expect(read.http.responses[409]).toBeUndefined();
+  expect(JSON.stringify(read)).not.toMatch(/plex:111|"mapped"|"map"|"remove"|STALE_REVISION/);
+  expect(source.find(row => row.id === 'nfc.household~map').additionalActions).toEqual(['nfc.household.read']);
+});
+
 test('refuses to load synthetic decisions outside tests', () => {
   vi.stubEnv('NODE_ENV', 'production');
   try {
@@ -63,3 +86,19 @@ test('compiles the registered NFC preview with only applicable examples and perm
   expect(payload.examples.filter(e => e.location === 'request').map(e => e.name).sort()).toEqual(['detail','map','read']);
   expect(JSON.stringify(payload)).not.toMatch(/nfc\.household[.~]remove|"remove"|x-excluded-variants|x-variant-responses|api\.docs\//);
 }, 120000);
+
+function checkRecovery(body) {
+  const [assignment, conflict] = body.split('## Check a conflict');
+  expect(assignment).toMatch(/403[\s\S]*unchanged[\s\S]*verify both read and\s+assignment permissions/);
+  expect(conflict).toMatch(/409[\s\S]*STALE_REVISION[\s\S]*Read the same UID again[\s\S]*stop[\s\S]*confirming the change[\s\S]*revision from that fresh detail response/);
+}
+
+test('resolved assignment explains denial and conflict recovery', () => {
+  expect(guides[0].operations).toEqual(['nfc.household~map', 'nfc.household~read']);
+  checkRecovery(guides[0].body);
+});
+
+test('a conflict warning alone fails recovery verification', () => {
+  const incomplete = guides[0].body.split('Read the same UID again')[0];
+  expect(() => checkRecovery(incomplete)).toThrow();
+});

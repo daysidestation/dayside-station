@@ -21,6 +21,10 @@ operations:
   action: triage.history
   access: protected
   registeredDispatch: {"owner":"triage","kind":"data","projectionId":"triage.history.response"}
+  documentation: {"resource":"sorting","group":"Triage","title":"See whether sorting is on","summary":"See whether mail and task sorting is enrolled for a member and in which mode. Requires a signed-in session with triage.history for yourself, or for a child you have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable mailbox and task account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs an enrolled member with stored triage data."}
   http:
     description: "See whether sorting is on for the member."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -33,6 +37,10 @@ operations:
   action: triage.history
   access: protected
   registeredDispatch: {"owner":"triage","kind":"data","projectionId":"triage.history.response"}
+  documentation: {"resource":"sorting","group":"Triage","title":"Check the sorting status","summary":"Check the status and headers of the sorting setting without receiving it. Requires a signed-in session with triage.history for yourself, or for a child you have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "See whether sorting is on for the member."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -45,6 +53,10 @@ operations:
   action: triage.history
   access: protected
   registeredDispatch: {"owner":"triage","kind":"data","projectionId":"triage.history.response"}
+  documentation: {"resource":"sorting","group":"Triage","title":"Count what is waiting","summary":"See counts of open cards, ready drafts and work already done, without any mail or task content. Requires a signed-in session with triage.history for yourself, or for a child you have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable mailbox and task account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs an enrolled member with stored triage data."}
   http:
     description: "Count what is waiting for the member and what was done for them."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -57,6 +69,10 @@ operations:
   action: triage.history
   access: protected
   registeredDispatch: {"owner":"triage","kind":"data","projectionId":"triage.history.response"}
+  documentation: {"resource":"sorting","group":"Triage","title":"Check the sorting counts","summary":"Check the status and headers of the sorting counts without receiving them. Requires a signed-in session with triage.history for yourself, or for a child you have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Count what is waiting for the member and what was done for them."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -69,10 +85,14 @@ operations:
   action: triage.history
   access: protected
   registeredDispatch: {"owner":"triage","kind":"data","projectionId":"triage.history.response"}
+  documentation: {"resource":"cards","group":"Triage","title":"List your waiting cards","summary":"See the cards waiting for your decision, grouped by step, with a recap of work done for you. Only your own list is available. Requires a signed-in session with your triage.history grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable mailbox and task account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs an enrolled member with stored triage data."}
   http:
     description: "List the cards waiting for the member’s decision."
     security: [{"session":[]},{"sessionCookie":[]}]
-    responses: {"200":{"description":"The cards in order","content":{"application/json":{"schema":{"type":"object","properties":{"steps":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"count":{"type":"integer"}},"required":["id","count"]}},"cards":{"type":"array","items":{"$ref":"#/components/schemas/TriageCard"}},"total":{"type":"integer"},"done":{"type":"integer"}},"required":["steps","cards","total","done"]},"examples":{"sample":{"value":{"steps":[{"id":"unsure","count":1}],"cards":[{"cardId":"card-1","kind":"email","step":"unsure","status":"open","choices":[{"key":"archive","label":"Archive"}],"source":null}],"total":1,"done":0}}}}}},"401":{"description":"A current signed-in session is required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"This member is not known here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"Unknown user: reader"}}}}}},"500":{"description":"It could not be done","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_summary_failed"}}}}}},"503":{"description":"Sorting is not set up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_unavailable"}}}}}}}
+    responses: {"200":{"description":"The cards in order","content":{"application/json":{"schema":{"type":"object","properties":{"steps":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"count":{"type":"integer"}},"required":["id","count"]}},"cards":{"type":"array","items":{"$ref":"#/components/schemas/TriageCard"}},"total":{"type":"integer"},"done":{"type":"integer"}},"required":["steps","cards","total","done"]},"examples":{"sample":{"value":{"steps":[{"id":"unsure","count":1}],"cards":[{"cardId":"card-1","kind":"email","step":"unsure","status":"open","choices":[{"key":"archive","label":"Archive"}],"source":null}],"total":1,"done":0}}}}}},"401":{"description":"A current signed-in session is required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"This member is not known here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"Unknown user: reader"}}}}}},"500":{"description":"It could not be done","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_session_failed"}}}}}},"503":{"description":"Sorting is not set up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_unavailable"}}}}}}}
 - surfaceId: http.triage
   channel: http
   operation: "HEAD /api/v1/triage/session"
@@ -81,6 +101,10 @@ operations:
   action: triage.history
   access: protected
   registeredDispatch: {"owner":"triage","kind":"data","projectionId":"triage.history.response"}
+  documentation: {"resource":"cards","group":"Triage","title":"Check your card list","summary":"Check the status and headers of your card list without receiving mail or task content. Requires a signed-in session with your triage.history grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "List the cards waiting for the member’s decision."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -93,11 +117,15 @@ operations:
   action: triage.history
   access: protected
   registeredDispatch: {"owner":"triage","kind":"data","projectionId":"triage.history.response"}
+  documentation: {"resource":"history","group":"Triage","title":"Review what was done","summary":"List actions taken on your mail and tasks over the last 7 days, or 1 to 90 days, newest first, with whether each can be undone. Requires a signed-in session with your triage.history grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable mailbox and task account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs an enrolled member with stored triage data."}
   http:
     description: "List what was done to the member’s mail and tasks."
     security: [{"session":[]},{"sessionCookie":[]}]
-    parameters: [{"name":"sinceDays","in":"query","required":false,"schema":{"type":"string"},"example":"7","description":"How many days back, 90 at most"}]
-    responses: {"200":{"description":"What was done, newest first","content":{"application/json":{"schema":{"type":"object","properties":{"sinceDays":{"type":"integer"},"entries":{"type":"array","items":{"$ref":"#/components/schemas/TriageEntry"}}},"required":["sinceDays","entries"]},"examples":{"sample":{"value":{"sinceDays":7,"entries":[{"id":"log.1","at":1,"actor":"system","action":"archive","kind":"email","title":"Newsletter","dryRun":false,"uncertain":false,"undoneAt":null,"undoable":true}]}}}}}},"401":{"description":"A current signed-in session is required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"This member is not known here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"Unknown user: reader"}}}}}},"500":{"description":"It could not be done","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_summary_failed"}}}}}},"503":{"description":"Sorting is not set up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_unavailable"}}}}}}}
+    parameters: [{"name":"sinceDays","in":"query","required":false,"schema":{"type":"string"},"example":"7","description":"How many days back, from 1 to 90; 7 when missing or not a number"}]
+    responses: {"200":{"description":"What was done, newest first","content":{"application/json":{"schema":{"type":"object","properties":{"sinceDays":{"type":"integer"},"entries":{"type":"array","items":{"$ref":"#/components/schemas/TriageEntry"}}},"required":["sinceDays","entries"]},"examples":{"sample":{"value":{"sinceDays":7,"entries":[{"id":"log.1","at":1,"actor":"system","action":"archive","kind":"email","title":"Newsletter","dryRun":false,"uncertain":false,"undoneAt":null,"undoable":true}]}}}}}},"401":{"description":"A current signed-in session is required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"This member is not known here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"Unknown user: reader"}}}}}},"500":{"description":"It could not be done","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_log_failed"}}}}}},"503":{"description":"Sorting is not set up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_unavailable"}}}}}}}
 - surfaceId: http.triage
   channel: http
   operation: "HEAD /api/v1/triage/log"
@@ -106,10 +134,14 @@ operations:
   action: triage.history
   access: protected
   registeredDispatch: {"owner":"triage","kind":"data","projectionId":"triage.history.response"}
+  documentation: {"resource":"history","group":"Triage","title":"Check your action history","summary":"Check the status and headers of your action history without receiving entries. Requires a signed-in session with your triage.history grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "List what was done to the member’s mail and tasks."
     security: [{"session":[]},{"sessionCookie":[]}]
-    parameters: [{"name":"sinceDays","in":"query","required":false,"schema":{"type":"string"},"example":"7","description":"How many days back, 90 at most"}]
+    parameters: [{"name":"sinceDays","in":"query","required":false,"schema":{"type":"string"},"example":"7","description":"How many days back, from 1 to 90; 7 when missing or not a number"}]
     responses: {"200":{"description":"What was done, newest first"},"401":{"description":"A current signed-in session is required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"This member is not known here"},"500":{"description":"It could not be done"},"503":{"description":"Sorting is not set up"}}
 - surfaceId: http.triage
   channel: http
@@ -119,10 +151,14 @@ operations:
   action: triage.write
   access: protected
   registeredDispatch: {"owner":"triage","kind":"command","effectTarget":"triage.write"}
+  documentation: {"resource":"sorting","group":"Triage","title":"Sort mail and tasks now","summary":"Run a sorting pass for yourself. In live mode it can archive mail, save draft replies and close stale tasks. It reports that it skipped when you are not enrolled or a pass is already running. Requires your own signed-in session and triage.write grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"This changes a member’s mail or tasks; verify each outcome with disposable accounts before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run acts on a real mailbox or task account."}
   http:
     description: "Sort the member’s mail and tasks now. This can archive mail, write draft replies and close stale tasks."
     security: [{"session":[]},{"sessionCookie":[]}]
-    responses: {"200":{"description":"What was sorted, or why nothing was","content":{"application/json":{"schema":{"type":"object","properties":{"passId":{"type":"string"},"skipped":{"type":"string"},"preDone":{"$ref":"#/components/schemas/TriagePreDone"},"queued":{"type":"object","properties":{"unsure":{"type":"integer"},"reply":{"type":"integer"},"todo":{"type":"integer"},"urgent":{"type":"integer"}},"required":["unsure","reply","todo","urgent"]},"mailbox":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":[]},"examples":{"sample":{"value":{"passId":"pass.1","preDone":{"archived":1,"closed":0,"kept":0},"queued":{"unsure":1,"reply":0,"todo":0,"urgent":0},"mailbox":"ok"}},"off":{"value":{"skipped":"not_enrolled"}}}}}},"401":{"description":"A current signed-in session is required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"This member is not known here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"Unknown user: reader"}}}}}},"500":{"description":"It could not be done","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_summary_failed"}}}}}},"503":{"description":"Sorting is not set up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_unavailable"}}}}}}}
+    responses: {"200":{"description":"What was sorted, or why nothing was","content":{"application/json":{"schema":{"type":"object","properties":{"passId":{"type":"string"},"skipped":{"type":"string"},"preDone":{"$ref":"#/components/schemas/TriagePreDone"},"queued":{"type":"object","properties":{"unsure":{"type":"integer"},"reply":{"type":"integer"},"todo":{"type":"integer"},"urgent":{"type":"integer"}},"required":["unsure","reply","todo","urgent"]},"mailbox":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":[]},"examples":{"sample":{"value":{"passId":"pass.1","preDone":{"archived":1,"closed":0,"kept":0},"queued":{"unsure":1,"reply":0,"todo":0,"urgent":0},"mailbox":"ok"}},"off":{"value":{"skipped":"not_enrolled"}}}}}},"401":{"description":"A current signed-in session is required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"This member is not known here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"Unknown user: reader"}}}}}},"500":{"description":"It could not be done","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_pass_failed"}}}}}},"503":{"description":"Sorting is not set up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_unavailable"}}}}}}}
 - surfaceId: http.triage
   channel: http
   operation: "POST /api/v1/triage/cards/:cardId/answer"
@@ -131,12 +167,16 @@ operations:
   action: triage.write
   access: protected
   registeredDispatch: {"owner":"triage","kind":"command","effectTarget":"triage.write"}
+  documentation: {"resource":"cards","group":"Triage","title":"Decide a card","summary":"Answer one card, which can archive mail, send a reply or change a task, even in dry-run mode. Free text is interpreted and never sends a reply. A 200 can report failed or conflict, so read the outcome. Requires your own signed-in session and triage.write grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"This changes a member’s mail or tasks; verify each outcome with disposable accounts before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run acts on a real mailbox or task account."}
   http:
     description: "Decide one card. This can archive mail, send a reply or change a task."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"cardId","in":"path","required":true,"schema":{"type":"string"},"example":"card-1"}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"choice":{"type":"string"},"text":{"type":"string"},"draft":{"type":"object","properties":{"body":{"type":"string"}},"required":["body"]}},"required":[]},"examples":{"sample":{"value":{"choice":"archive"}}}}}}
-    responses: {"200":{"description":"What happened","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageOutcome"},"examples":{"sample":{"value":{"outcome":"applied","card":{"cardId":"card-1","kind":"email","step":"unsure","status":"answered","choices":[{"key":"archive","label":"Archive"}],"source":null},"entryId":"log.1"}}}}}},"400":{"description":"That answer does not fit this card","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"invalid_answer"}}}}}},"401":{"description":"A current signed-in session is required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"No such card, or this member is not known here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"card_not_found"}}}}}},"409":{"description":"Already answered, in doubt, or another run is under way","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"card_not_open","status":"answered"}}}}}},"500":{"description":"It could not be done","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_summary_failed"}}}}}},"503":{"description":"Sorting is not set up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_unavailable"}}}}}}}
+    responses: {"200":{"description":"What happened","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageOutcome"},"examples":{"sample":{"value":{"outcome":"applied","card":{"cardId":"card-1","kind":"email","step":"unsure","status":"answered","choices":[{"key":"archive","label":"Archive"}],"source":null},"entryId":"log.1"}}}}}},"400":{"description":"That answer does not fit this card","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"invalid_answer"}}}}}},"401":{"description":"A current signed-in session is required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"No such card, or this member is not known here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"card_not_found"}}}}}},"409":{"description":"Already answered, in doubt, or another run is under way","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"card_not_open","status":"answered"}}}}}},"500":{"description":"It could not be done","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_answer_failed"}}}}}},"503":{"description":"Sorting is not set up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_unavailable"}}}}}}}
 - surfaceId: http.triage
   channel: http
   operation: "POST /api/v1/triage/cards/:cardId/resolve"
@@ -145,12 +185,16 @@ operations:
   action: triage.write
   access: protected
   registeredDispatch: {"owner":"triage","kind":"command","effectTarget":"triage.write"}
+  documentation: {"resource":"cards","group":"Triage","title":"Settle an answer left in doubt","summary":"Say whether an interrupted send or task creation happened. Yes records it as done; no reopens the card. Nothing is run again. Requires your own signed-in session and triage.write grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"This changes a member’s mail or tasks; verify each outcome with disposable accounts before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run acts on a real mailbox or task account."}
   http:
     description: "Say whether an answer that was left in doubt really happened."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"cardId","in":"path","required":true,"schema":{"type":"string"},"example":"card-1"}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"happened":{"type":"boolean"}},"required":["happened"]},"examples":{"sample":{"value":{"happened":true}}}}}}
-    responses: {"200":{"description":"The card as it now stands","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageOutcome"},"examples":{"sample":{"value":{"outcome":"reopened","card":{"cardId":"card-1","kind":"email","step":"unsure","status":"open","choices":[{"key":"archive","label":"Archive"}],"source":null}}}}}}},"400":{"description":"No clear yes or no","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"invalid_answer"}}}}}},"401":{"description":"A current signed-in session is required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"No such card, or this member is not known here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"card_not_found"}}}}}},"409":{"description":"Already answered, in doubt, or another run is under way","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"card_not_open","status":"answered"}}}}}},"500":{"description":"It could not be done","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_summary_failed"}}}}}},"503":{"description":"Sorting is not set up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_unavailable"}}}}}}}
+    responses: {"200":{"description":"The card as it now stands","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageOutcome"},"examples":{"sample":{"value":{"outcome":"reopened","card":{"cardId":"card-1","kind":"email","step":"unsure","status":"open","choices":[{"key":"archive","label":"Archive"}],"source":null}}}}}}},"400":{"description":"No clear yes or no","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"invalid_answer"}}}}}},"401":{"description":"A current signed-in session is required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"No such card, or this member is not known here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"card_not_found"}}}}}},"409":{"description":"The card is not in doubt, or another answer or run is under way","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"CARD_NOT_APPLYING","status":"open"}}}}}},"500":{"description":"It could not be done","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_resolve_failed"}}}}}},"503":{"description":"Sorting is not set up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_unavailable"}}}}}}}
 - surfaceId: http.triage
   channel: http
   operation: "POST /api/v1/triage/cards/:cardId/skip"
@@ -159,11 +203,15 @@ operations:
   action: triage.write
   access: protected
   registeredDispatch: {"owner":"triage","kind":"command","effectTarget":"triage.write"}
+  documentation: {"resource":"cards","group":"Triage","title":"Put a card off","summary":"Move an open card behind the others in its step. The mail or task is not changed. Requires your own signed-in session and triage.write grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable mailbox and task account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs an enrolled member with stored triage data."}
   http:
     description: "Put one card off until later."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"cardId","in":"path","required":true,"schema":{"type":"string"},"example":"card-1"}]
-    responses: {"200":{"description":"The card","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageOutcome"},"examples":{"sample":{"value":{"outcome":"skipped","card":{"cardId":"card-1","kind":"email","step":"unsure","status":"open","choices":[{"key":"archive","label":"Archive"}],"source":null}}}}}}},"401":{"description":"A current signed-in session is required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"No such card, or this member is not known here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"card_not_found"}}}}}},"409":{"description":"Already answered, in doubt, or another run is under way","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"card_not_open","status":"answered"}}}}}},"500":{"description":"It could not be done","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_summary_failed"}}}}}},"503":{"description":"Sorting is not set up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_unavailable"}}}}}}}
+    responses: {"200":{"description":"The card","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageOutcome"},"examples":{"sample":{"value":{"outcome":"skipped","card":{"cardId":"card-1","kind":"email","step":"unsure","status":"open","choices":[{"key":"archive","label":"Archive"}],"source":null}}}}}}},"401":{"description":"A current signed-in session is required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"No such card, or this member is not known here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"card_not_found"}}}}}},"409":{"description":"Already answered, in doubt, or another run is under way","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"card_not_open","status":"answered"}}}}}},"500":{"description":"It could not be done","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_skip_failed"}}}}}},"503":{"description":"Sorting is not set up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_unavailable"}}}}}}}
 - surfaceId: http.triage
   channel: http
   operation: "POST /api/v1/triage/log/:entryId/undo"
@@ -172,8 +220,12 @@ operations:
   action: triage.write
   access: protected
   registeredDispatch: {"owner":"triage","kind":"command","effectTarget":"triage.write"}
+  documentation: {"resource":"history","group":"Triage","title":"Undo a sorting action","summary":"Reverse one logged action where possible, such as restoring archived mail or reopening a task. Sent mail and created tasks cannot be undone, so read the returned outcome. Requires your own signed-in session and triage.write grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"This changes a member’s mail or tasks; verify each outcome with disposable accounts before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run acts on a real mailbox or task account."}
   http:
     description: "Undo one thing that was done to the member’s mail or tasks."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"entryId","in":"path","required":true,"schema":{"type":"string"},"example":"log.1"}]
-    responses: {"200":{"description":"Whether it was undone","content":{"application/json":{"schema":{"type":"object","properties":{"outcome":{"type":"string"},"reason":{"type":"string"},"warning":{"type":"string"},"partial":{"type":"array","items":{"type":"string"}}},"required":["outcome"]},"examples":{"sample":{"value":{"outcome":"undone"}}}}}},"401":{"description":"A current signed-in session is required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"This member is not known here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"Unknown user: reader"}}}}}},"500":{"description":"It could not be done","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_summary_failed"}}}}}},"503":{"description":"Sorting is not set up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_unavailable"}}}}}}}
+    responses: {"200":{"description":"Whether it was undone","content":{"application/json":{"schema":{"type":"object","properties":{"outcome":{"type":"string"},"reason":{"type":"string"},"warning":{"type":"string"},"partial":{"type":"array","items":{"type":"string"}}},"required":["outcome"]},"examples":{"sample":{"value":{"outcome":"undone"}}}}}},"401":{"description":"A current signed-in session is required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"This member is not known here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"Unknown user: reader"}}}}}},"500":{"description":"It could not be done","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_undo_failed"}}}}}},"503":{"description":"Sorting is not set up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_unavailable"}}}}}}}

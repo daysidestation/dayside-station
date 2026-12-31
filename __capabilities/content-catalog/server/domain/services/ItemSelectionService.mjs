@@ -1,4 +1,5 @@
 // __backend/src/2_domains/content/services/ItemSelectionService.mjs
+import { inTurn } from "#shared/random/seededRandom.mjs";
 import { QueueService } from "./QueueService.mjs";
 
 /**
@@ -123,13 +124,28 @@ const FILTER_METHODS = {
   // ctx.servedSince is set for rotation only: an item started since then
   // counts as heard for this cycle.
   watched: (items, ctx) => QueueService.filterByWatched(items).filter((item) => !servedSince(item, ctx?.servedSince)),
-  days: (items, ctx) => QueueService.filterByDayOfWeek(items, ctx.now)
+  days: (items, ctx) => QueueService.filterByDayOfWeek(items, ctx.now),
+  // `days` ago or longer, or never. An item nobody can say it of is not kept.
+  notPlayedFor: (items, ctx) => items.filter((item) => item.playsKnown !== false
+    && playedAt(item.lastPlayed) <= ctx.now.getTime() - ctx.options.days * DAY_MS),
+  leftOut: (items, ctx) => items.filter((item) => !(ctx.options.ids ?? []).includes(item.id))
+};
+
+/**
+ * What a filter or a sort has to know of an item that its source does not say.
+ * Queries read it beforehand (queries/titleRules.mjs); the other callers enrich
+ * their items themselves.
+ */
+const FACTS_NEEDED = {
+  watched: ['played'],
+  notPlayedFor: ['played'],
+  least_recent: ['played'],
 };
 
 /**
  * Filters that require a date.
  */
-const DATE_REQUIRED_FILTERS = ['skipAfter', 'waitUntil', 'days'];
+const DATE_REQUIRED_FILTERS = ['skipAfter', 'waitUntil', 'days', 'notPlayedFor'];
 
 /**
  * Sort methods.
@@ -201,6 +217,14 @@ const SORT_METHODS = {
     return shuffled.sort((a, b) => playedAt(a.lastPlayed) - playedAt(b.lastPlayed));
   },
 
+  newest: (items) => SORT_METHODS.date_desc(items),
+
+  // The order of one day, week or month, named by the seed.
+  turn: (items, _random, { seed } = {}) => {
+    if (typeof seed !== 'string') throw new TypeError('seed is required for turn sort');
+    return inTurn(items, seed);
+  },
+
   title: (items) => {
     return [...items].sort((a, b) => {
       const titleA = a.title || '';
@@ -212,11 +236,19 @@ const SORT_METHODS = {
 
 /**
  * ItemSelectionService provides unified item selection logic for content queries.
+ * It is the register of filters and sorts: menus, programs and queries choose here.
  * Pure domain service with no I/O dependencies.
  *
  * @class ItemSelectionService
  */
 export class ItemSelectionService {
+  static knowsFilter(name) { return Object.hasOwn(FILTER_METHODS, name ?? ''); }
+
+  static knowsSort(name) { return Object.hasOwn(SORT_METHODS, name ?? ''); }
+
+  /** The kinds of fact a filter or sort rests on, e.g. `played`. */
+  static factsFor(name) { return Object.hasOwn(FACTS_NEEDED, name ?? '') ? FACTS_NEEDED[name] : []; }
+
   /**
    * Get a named strategy preset.
    *
@@ -236,9 +268,10 @@ export class ItemSelectionService {
    * Apply a single named filter to items.
    *
    * @param {Array} items - Items to filter
-   * @param {string} filterName - Filter name (skipAfter, waitUntil, hold, watched, days)
+   * @param {string} filterName - Filter name (skipAfter, waitUntil, hold, watched, days, notPlayedFor, leftOut)
    * @param {Object} context - Filter context
    * @param {Date} context.now - Current date (required for date-dependent filters)
+   * @param {Object} [context.options] - The filter's own words: `days` (notPlayedFor), `ids` (leftOut)
    * @returns {Array} Filtered items
    * @throws {Error} If filter is unknown or required context missing
    */
@@ -272,16 +305,18 @@ export class ItemSelectionService {
    * Apply a named sort to items.
    *
    * @param {Array} items - Items to sort
-   * @param {string} sortName - Sort name (priority, track_order, source_order, date_asc, date_desc, random, least_recent, title)
+   * @param {string} sortName - Sort name (priority, track_order, source_order, date_asc, date_desc, random, least_recent, newest, turn, title)
+   * @param {() => number} [random]
+   * @param {{seed?: string}} [options] - `seed` names the turn
    * @returns {Array} Sorted items (new array)
    * @throws {Error} If sort is unknown
    */
-  static applySort(items, sortName, random) {
+  static applySort(items, sortName, random, options) {
     const sortFn = SORT_METHODS[sortName];
     if (!sortFn) {
       throw new Error(`Unknown sort: ${sortName}`);
     }
-    return sortFn(items, random);
+    return sortFn(items, random, options);
   }
 
   /**

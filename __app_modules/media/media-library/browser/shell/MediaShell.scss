@@ -438,7 +438,7 @@
 
       // The poster sits behind the video until frames arrive (no black box).
       &.mini-player-video-dock-host--poster {
-        background-size: contain;
+        background-size: cover;
         background-position: center;
         background-repeat: no-repeat;
       }
@@ -982,13 +982,6 @@
     > .detail-play-split { flex: 1 1 min(100%, 12rem); max-width: 28rem; }
     &:has(.detail-shuffle-switch) > .detail-play-split { flex: 1 0 100%; }
   }
-}
-
-// Read and Continue reading in one cell, as wide as the longer: the place comes after the button is drawn.
-.detail-read-label {
-  display: inline-grid;
-  > span { grid-area: 1 / 1; }
-  .detail-play-label-spare { visibility: hidden; }
 }
 
 // Pause, and the way to the device it plays on: a long name takes a second line.

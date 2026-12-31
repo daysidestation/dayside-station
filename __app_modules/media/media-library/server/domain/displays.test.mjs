@@ -193,6 +193,13 @@ describe('shelfOrder: which titles face out first', () => {
       expect([...on('2026-12-28')].sort()).toEqual(ids(list).sort());
     });
 
+    // Written out: any other way of turning would move every shelf in the house in the middle of its week.
+    it('is this order and no other', () => {
+      const six = many('t', 6);
+      expect(on('2026-12-29', { id: 'd', turn: 'daily' }, six)).toEqual(['t:1', 't:2', 't:3', 't:6', 't:5', 't:4']);
+      expect(on('2026-12-29', { id: 'd', turn: 'weekly' }, six)).toEqual(['t:1', 't:2', 't:5', 't:6', 't:4', 't:3']);
+    });
+
     it('daily changes with the date', () => {
       expect(on('2026-12-28', { id: 'd', turn: 'daily' })).not.toEqual(on('2026-12-29', { id: 'd', turn: 'daily' }));
     });

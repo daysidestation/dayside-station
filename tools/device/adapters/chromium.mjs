@@ -50,7 +50,8 @@ export function extensionManifest(manifest) {
 function inspectArtifact(path) {
   const bytes = readFileSync(path)
   checkArtifact(bytes, true)
-  const extract = file => runToolSync('unzip', ['-p', path, file])
+  // Dispatch's own screens are one file of about 1 MB, which is where Node stops reading a tool's output by itself.
+  const extract = file => runToolSync('unzip', ['-p', path, file], { maxBuffer: 1e8 })
   const { target, modules, files } = JSON.parse(extract('selection.json'))
   const names = runToolSync('unzip', ['-Z1', path], { encoding: 'utf8' }).trim().split('\n')
   if (names.length !== Object.keys(files).length + 1 || new Set(names).size !== names.length
