@@ -62,10 +62,12 @@ function Host({context,display,showOverlay=false}) {
 }
 export function installIntegration(root, context) {
   FixtureContext=context;
+  // The hold bar runs on the wall clock and the engine on `now`: an advance moves both.
+  const wallNow=Date.now.bind(Date);let skipped=0;Date.now=()=>wallNow()+skipped;
   window.integrationStart=start;
   window.renderIntegration=({count=5,rpm=2,showOverlay=false,zones,advance=0,heartRates={},pedal=false,...options}={})=>{
     if(options.reset || !engine) start({count,...options});
-    now+=advance; evaluate(zones);
+    now+=advance; skipped+=advance; evaluate(zones);
     const state=engine.state;
     const people=Object.keys(lastZones).map((id,i)=>({id,profileId:id,deviceId:String(101+i),type:'heart_rate',heartRate:Object.hasOwn(heartRates,id)?heartRates[id]:(ranks[lastZones[id]]==null?null:80+ranks[lastZones[id]]*30),name:'Long Participant Name '+i,zoneId:lastZones[id],zoneTrusted:true,rawZoneId:'fire',isActive:true,lastSeen:Date.now()}));
     const displayMap=new Map(people.map(d=>[d.id,{...d,displayName:d.name,avatarSrc:'/fixture.svg',zoneSequence:sequence}]));

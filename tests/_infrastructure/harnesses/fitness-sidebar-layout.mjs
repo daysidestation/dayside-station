@@ -138,6 +138,18 @@ const bundle = await build({
     builder.onResolve({ filter: /identity\/useIdentity\.js$/ }, () => ({ path: 'fixture-identity', namespace: 'identity' }));
     builder.onLoad({ filter: /.*/, namespace: 'identity' }, () => ({ contents:
       'const identity = { registerAdmin: () => new Promise(() => {}), clearUnlock: () => {}, unlockState: "idle", unlockedUser: null }; export const useIdentity = () => identity; export const useOptionalIdentity = () => identity;' }));
+    // The audio mix lives on the server: here a level is what was last pressed, and each press is kept.
+    builder.onResolve({ filter: /useContentLevel\.js$/ }, () => ({path:'fixture-level',namespace:'level'}));
+    builder.onLoad({filter:/.*/,namespace:'level'},()=>({resolveDir:join(repo,'frontend'),contents:`
+      import { useState } from 'react';
+      const press = p => (window.levelPresses ||= []).push(p);
+      export const useContentLevel = channel => {
+        const [level, setLevel] = useState(50), [over, setOver] = useState(0);
+        return { level, over, audible: level > 0, muted: level === 0, channelLevel: level, content: { assetId: channel, selector: 'fixture:' + channel, trimDb: 0, label: 'Example Show' },
+          set: async value => { press({ channel, level: value }); setLevel(value); setOver(0); return { ok: true }; },
+          setOver: async db => { press({ channel, over: db }); setOver(db); return { ok: true }; } };
+      };
+      export default useContentLevel;`}));
     builder.onResolve({ filter: /logging\/singleton\.js$/ }, () => ({path:'fixture-singleton',namespace:'singleton'}));
     builder.onLoad({filter:/.*/,namespace:'singleton'},()=>({contents:'export const getChildLogger = () => ({info:()=>{},debug:()=>{},warn:()=>{},error:()=>{},sampled:()=>{}});'}));
     builder.onResolve({ filter: /logging\/Logger\.js$/ }, () => ({ path: 'fixture-logger', namespace: 'logger' }));
@@ -155,7 +167,7 @@ const js = bundle.outputFiles.find(file => file.path.endsWith('.js')).text;
 const css = bundle.outputFiles.find(file => file.path.endsWith('.css')).text;
 const server = createServer((req, res) => {
   if (req.url === '/api/v1/fitness') { res.setHeader('Content-Type','application/json'); res.end(JSON.stringify({fitness:{content:{nav_items:[{name:'Fixture',type:'collection',target:{collection_id:'fixture'}}]}}})); }
-  else if (req.url === '/api/v1/list/plex/fixture') { res.setHeader('Content-Type','application/json'); res.end(JSON.stringify({items:Array.from({length:35},(_,i)=>({id:'show-'+i,label:'Workout '+i,image:'/fixture.svg',play:{plex:'show-'+i}}))})); }
+  else if (req.url === '/api/v1/fitness/menu/fixture') { res.setHeader('Content-Type','application/json'); res.end(JSON.stringify({items:Array.from({length:35},(_,i)=>({id:'show-'+i,label:'Workout '+i,image:'/fixture.svg',play:{plex:'show-'+i}}))})); }
   else if (req.url === '/bundle.js') { res.setHeader('Content-Type', 'application/javascript'); res.end(js); }
   else if (req.url === '/bundle.css') { res.setHeader('Content-Type', 'text/css'); res.end(css); }
   else if (req.url === '/') { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><html><head><link rel="stylesheet" href="/bundle.css"></head><body style="margin:0;background:#111"><div id="root"></div><script src="/bundle.js"></script></body></html>'); }
@@ -268,7 +280,7 @@ try {
         const root=document.querySelector('.fitness-sidebar-menu');
         const body=root.querySelector('.sidebar-menu-content');
         const rect=el=>el.getBoundingClientRect().toJSON();
-        const controls=[...root.querySelectorAll('.settings-stack button, .settings-stack input')].map(el=>{const t=el.closest('label')||el;return {name:el.getAttribute('aria-label')||el.textContent.trim(),top:rect(t).top,bottom:rect(t).bottom,height:rect(t).height};});
+        const controls=[...root.querySelectorAll('.settings-stack button, .settings-stack input')].map(el=>{const t=el.closest('label')||el;return {group:el.closest('section')?.getAttribute('aria-label'),name:el.getAttribute('aria-label')||el.textContent.trim(),top:rect(t).top,bottom:rect(t).bottom,height:rect(t).height};});
         const overflow=body.scrollHeight-body.clientHeight;
         body.scrollTop=0;
         const firstTop=controls.length?rect(root.querySelector('.settings-stack button, .settings-stack input')).top:null;
@@ -288,9 +300,11 @@ try {
         assert.ok(geometry.labels.every(label=>label.width>=label.scrollWidth),'normal controls untruncated: '+JSON.stringify(geometry));
         assert.ok(geometry.controls.every(c=>c.height>=40),'touch targets: '+JSON.stringify(geometry.controls));
         if(viewport.height>=777) {
-          // Kiosk height and up: everything fits without scrolling, in the lower 60%.
+          // Kiosk height and up: everything fits without scrolling, with Sound (reached for
+          // most in a workout) nearest Close, in the lower half (settings-menu.md).
           assert.ok(geometry.overflow<=0,'settings fit unscrolled: '+geometry.overflow);
-          assert.ok(geometry.controls.every(c=>c.top>=geometry.root.top+geometry.root.height*0.35),'controls in the lower band: '+JSON.stringify(geometry.controls));
+          const sound=geometry.controls.filter(c=>c.group==='Sound');
+          assert.ok(sound.length>0 && geometry.controls.at(-1).group==='Sound' && sound.every(c=>c.top>=geometry.root.top+geometry.root.height*0.5),'Sound in the lower half: '+JSON.stringify(geometry.controls));
         } else {
           assert.ok(geometry.firstTopAtScrollTop0>=geometry.body.top-1,'top of a short stack stays reachable by scroll');
         }

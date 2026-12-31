@@ -44,26 +44,20 @@ export async function verifyIntegration(page,evidence,engine,outDir=mkdtempSync(
       const rect=sel=>document.querySelector(sel).getBoundingClientRect().toJSON();
       const list=document.querySelector('.fitness-devices');
       const grid=document.querySelector('.device-grid');
-      return {viewport:{width:innerWidth,height:innerHeight},frame:rect('.fitness-player-frame'),sidebar:rect('.fitness-sidebar-container'),list:rect('.fitness-devices'),pinned:rect('.fitness-devices-pinned'),media:rect('.fitness-sidebar-media'),footer:rect('#fixture-footer'),scroll:list.scrollHeight,room:list.clientHeight,
+      return {viewport:{width:innerWidth,height:innerHeight},frame:rect('.fitness-player-frame'),sidebar:rect('.fitness-sidebar-container'),list:rect('.fitness-devices'),pinned:rect('.fitness-devices-pinned'),media:rect('.fitness-sidebar-media'),footer:rect('#fixture-footer'),scroll:list.scrollHeight,room:list.clientHeight,zoom:parseFloat(getComputedStyle(document.querySelector('.fitness-devices-content')).zoom),
         bottom:Math.max(...[...grid.children].map(e=>e.getBoundingClientRect().bottom)),cards:[...document.querySelectorAll('.fitness-device.heart-rate')].map(e=>e.getBoundingClientRect().height)};
     });
     assert.equal(parent.cards.length,5);
-    assert.ok(parent.cards.every(h=>h>=63.5),'readable cards in parent');
-    const minimumContent=5*64+(parent.bottom-parent.list.top-parent.cards.reduce((sum,h)=>sum+h,0));
-    if(minimumContent<=parent.room) assert.ok(parent.scroll<=parent.room+3,'five cards fit actual parent '+JSON.stringify(parent));
-    else {
-      assert.ok(parent.cards.every(h=>Math.abs(h-64)<1),'scroll only at readable minimum');
-      const scrolled=await page.locator('.fitness-devices').evaluate(list=>{list.scrollTop=list.scrollHeight;return {last:list.querySelector('.device-grid').lastElementChild.getBoundingClientRect().bottom,bottom:list.getBoundingClientRect().bottom};});
-      assert.ok(scrolled.last<=scrolled.bottom+1,'last rider reachable at minimum-supported height');
-      parent.scrolled=scrolled;
-    }
+    // A crowded list draws everything smaller, by one scale, so all of it shows without scrolling.
+    assert.ok(parent.zoom<=1 && parent.cards.every(h=>h>=63.5*parent.zoom),'readable cards in parent '+JSON.stringify(parent));
+    assert.ok(parent.scroll<=parent.room+3,'five cards fit actual parent '+JSON.stringify(parent));
     assert.ok(parent.media.bottom<=parent.sidebar.bottom+1,'media reservation fits');
     // RPM is pinned below the scrolling list (never scrolled away), and an 8px
     // gap keeps both off the camera panel (2026-10-23 cutout bug).
     assert.ok(parent.pinned.top>=parent.list.bottom-0.5,'RPM pinned below the list '+JSON.stringify(parent));
     const gapAboveMedia=parent.media.top-parent.pinned.bottom;
     assert.ok(gapAboveMedia>=7.5&&gapAboveMedia<10,'8px gap above media '+JSON.stringify(parent));
-    assert.ok(Math.abs(parent.list.bottom-(parent.scrolled?.last??parent.bottom))<8,'no parent allocation gap '+JSON.stringify(parent));
+    assert.ok(Math.abs(parent.list.bottom-parent.bottom)<8,'no parent allocation gap '+JSON.stringify(parent));
     assert.equal(Math.round(parent.footer.height),80);
     assert.equal(Math.round(parent.sidebar.height),viewport.height);
     evidence.push({acceptance:'full-parent',...parent});
@@ -123,7 +117,7 @@ export async function verifyIntegration(page,evidence,engine,outDir=mkdtempSync(
       if(focused.final) {keyboardReached=true;break;}
     }
     assert.ok(keyboardReached,'ArrowUp traversal reaches End Session: '+JSON.stringify(keyboardPath));
-    assert.ok(keyboardPath[0]&&/volume/i.test(keyboardPath[0]),'Up from Close lands on video volume first: '+JSON.stringify(keyboardPath));
+    assert.equal(keyboardPath[0],'All channels','Up from Close lands on the nearest row, All channels: '+JSON.stringify(keyboardPath));
     positions=await reach();
     const keyboardPositions=positions;
     assert.ok(positions.first.top>=positions.body.top-1&&positions.first.bottom<=positions.body.bottom+1,'Up traversal keeps the top action in content bounds');
@@ -142,11 +136,16 @@ export async function verifyIntegration(page,evidence,engine,outDir=mkdtempSync(
       positions=await reach();assert.ok(positions.first.top>=positions.body.top-1,'native touch reaches the top Settings action');
       await cdp.detach();
     }
+    // The show's strip, then Louder, which is offered only at the top of the strip.
+    await page.evaluate(()=>{window.levelPresses=[];});
     await page.getByRole('button',{name:'30% volume',exact:true}).click();
-    assert.ok(await page.evaluate(()=>window.volumeCount>0),'volume action');
-    await page.getByRole('button',{name:'Video boost 5 times',exact:true}).click();
+    const louder=page.getByRole('button',{name:'This show 5 times louder than full',exact:true});
+    assert.equal(await louder.count(),0,'Louder waits for the top of the strip');
+    await page.getByRole('button',{name:'100% volume',exact:true}).click();
+    await louder.click();
+    const presses=await page.evaluate(()=>window.levelPresses);
+    assert.ok(presses.length===3 && presses.every(p=>p.channel==='video') && presses[0].level===30 && presses[1].level===100 && presses[2].over===14,'volume and Louder reach the show: '+JSON.stringify(presses));
     await page.locator('.toggle-item').filter({hasText:'Webcam'}).click();
-    assert.equal(await page.evaluate(()=>window.boostCount), (evidence.filter(e=>e.acceptance==='settings').length+1));
     const endedBefore=await page.evaluate(()=>window.endCount||0);
     await page.getByRole('button',{name:'End current fitness session',exact:true}).click();
     assert.equal(await page.evaluate(()=>window.endCount||0),endedBefore,'confirmation precedes action');
@@ -205,13 +204,14 @@ export async function verifyIntegration(page,evidence,engine,outDir=mkdtempSync(
     const painted=await settledProgress();
     assertPaintedProgress(painted,[percent]);
     const notch=await page.evaluate(()=>{
-      const n=document.querySelector('.governance-lock__progress-indicator');const track=n.parentElement;
-      return {label:n.textContent,notch:n.getBoundingClientRect().toJSON(),track:track.getBoundingClientRect().toJSON(),meta:document.querySelector('.governance-lock__chip-meta').textContent};
+      const n=document.querySelector('.governance-lock__progress-indicator');const track=n.closest('.governance-lock__progress-track');
+      return {label:n.textContent,notch:n.getBoundingClientRect().toJSON(),track:track.getBoundingClientRect().toJSON(),cell:track.parentElement.getBoundingClientRect().toJSON(),meta:document.querySelector('.governance-lock__chip-meta').textContent};
     });
     assert.equal(notch.label,percent+'%');assert.equal(notch.meta,hr+' / 200');
-    const expectedLeft=notch.track.left+(notch.track.width-notch.notch.width)*percent/100;
-    assert.ok(Math.abs(notch.notch.left-expectedLeft)<1,'notch follows actual percentage '+JSON.stringify(notch));
-    assert.ok(notch.notch.left>=notch.track.left-1 && notch.notch.right<=notch.track.right+1,JSON.stringify(notch));
+    // Centred on the bar's tip: past the bar's end at 0 % and 100 %, never past its cell.
+    const tip=notch.track.left+notch.track.width*percent/100;
+    assert.ok(Math.abs((notch.notch.left+notch.notch.right)/2-tip)<1,'notch follows actual percentage '+JSON.stringify(notch));
+    assert.ok(notch.notch.left>=notch.cell.left-1 && notch.notch.right<=notch.cell.right+1,JSON.stringify(notch));
     evidence.push({acceptance:'percentage',percent,painted,...notch});
   }
   await render({reset:true,count:3,challenge:false,target:'fire',showOverlay:true,zones:{'rider-0':'cool','rider-1':'cool','rider-2':'cool'}});
@@ -242,7 +242,8 @@ export async function verifyIntegration(page,evidence,engine,outDir=mkdtempSync(
       assertPaintedProgress(painted,[100,100,0]);
       const bars=await page.locator('.governance-hold-progress').evaluateAll(nodes=>nodes.map(e=>({max:e.getAttribute('aria-valuemax'),now:e.getAttribute('aria-valuenow'),text:e.getAttribute('aria-valuetext'),height:e.getBoundingClientRect().height})));
       assert.equal(bars.length,2);assert.equal(Number(bars[0].max),hold*1000);assert.ok(bars.every(b=>b.height<=4));
-      assert.deepEqual(bars.map(b=>Number(b.now)).sort((a,b)=>a-b),[0,hold*500]);
+      const held=bars.map(b=>Number(b.now)).sort((a,b)=>a-b);
+      assert.ok(held[0]<100 && held[1]>=hold*500 && held[1]<hold*500+100,'hold bars show each rider\'s own hold: '+JSON.stringify(held));
       assert.ok(!/\bHolding\b/.test(await page.locator('.governance-lock').innerText()));
       evidence.push({acceptance:'hold',hold,bars,painted});await screenshot('hold-'+hold);
       result=await render({advance:hold*500,showOverlay:true});
