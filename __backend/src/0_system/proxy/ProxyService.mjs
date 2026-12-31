@@ -394,7 +394,7 @@ export class ProxyService {
         if (maxRedirects > 0 && isRedirect && proxyRes.headers.location) {
           proxyRes.resume(); // discard redirect body
           this.#followRedirect(
-            adapter, proxyRes.headers.location, headers, timeout, res, maxRedirects
+            adapter, proxyRes.headers.location, targetUrl, upstreamHeadersOf(req.headers), timeout, res, maxRedirects
           ).then(resolve);
           return;
         }
@@ -603,18 +603,19 @@ export class ProxyService {
 
   /**
    * Follow an upstream redirect server-side (GET), resolving the Location
-   * against the adapter's base URL and re-applying auth. Recurses up to
-   * `depth` hops, then pipes the final response. Used so redirects that
+   * against the URL that sent it. The adapter's auth headers go only to the
+   * origin of its base URL. Recurses up to `depth` hops, then pipes the final response. Used so redirects that
    * point back at the upstream (e.g. Immich size fallbacks) don't leak a
    * relative Location to the browser. Reuses the image-proxy SVG fallback.
    * @private
    */
-  #followRedirect(adapter, location, reqHeaders, timeout, res, depth) {
+  #followRedirect(adapter, location, from, reqHeaders, timeout, res, depth) {
     const serviceName = adapter.getServiceName();
-    const targetUrl = new URL(location, adapter.getBaseUrl());
+    const targetUrl = new URL(location, from);
 
     const headers = upstreamHeadersOf(reqHeaders);
-    const authHeaders = adapter.getAuthHeaders?.();
+    const sameOrigin = targetUrl.origin === new URL(adapter.getBaseUrl()).origin;
+    const authHeaders = sameOrigin ? adapter.getAuthHeaders?.() : null;
     if (authHeaders) Object.assign(headers, authHeaders);
 
     const protocol = targetUrl.protocol === 'https:' ? https : http;
@@ -638,7 +639,7 @@ export class ProxyService {
 
         if ([301, 302, 303, 307, 308].includes(statusCode) && proxyRes.headers.location && depth > 1) {
           proxyRes.resume();
-          this.#followRedirect(adapter, proxyRes.headers.location, reqHeaders, timeout, res, depth - 1)
+          this.#followRedirect(adapter, proxyRes.headers.location, targetUrl, reqHeaders, timeout, res, depth - 1)
             .then(resolve);
           return;
         }

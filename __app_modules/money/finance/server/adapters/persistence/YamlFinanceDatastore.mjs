@@ -15,6 +15,7 @@
 import path from 'path';
 import { IFinanceStore } from "../../application/ports/IFinanceStore.mjs";
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
+import { ValidationError } from '#domains/core/errors/index.mjs';
 import {
   ensureDir,
   dirExists,
@@ -65,6 +66,17 @@ export class YamlFinanceDatastore extends IFinanceStore {
   // ==========================================================================
   // Private Helpers
   // ==========================================================================
+
+  /**
+   * The folder of one budget period, which is named by its start date
+   * @private
+   */
+  #periodPath(budgetPeriodId, householdId) {
+    if (typeof budgetPeriodId !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(budgetPeriodId)) {
+      throw new ValidationError('A budget period is named by its start date (YYYY-MM-DD)', { field: 'budgetDate' });
+    }
+    return path.join(this.getBasePath(householdId), budgetPeriodId);
+  }
 
   /**
    * Read a data file
@@ -179,11 +191,7 @@ export class YamlFinanceDatastore extends IFinanceStore {
    * @returns {Object[]|null}
    */
   getTransactions(budgetPeriodId, householdId) {
-    const filePath = path.join(
-      this.getBasePath(householdId),
-      budgetPeriodId,
-      'transactions'
-    );
+    const filePath = path.join(this.#periodPath(budgetPeriodId, householdId), 'transactions');
     const data = this.#readData(filePath);
     return data?.transactions || null;
   }
@@ -195,7 +203,7 @@ export class YamlFinanceDatastore extends IFinanceStore {
    * @param {string} [householdId]
    */
   saveTransactions(budgetPeriodId, transactions, householdId) {
-    const dirPath = path.join(this.getBasePath(householdId), budgetPeriodId);
+    const dirPath = this.#periodPath(budgetPeriodId, householdId);
     ensureDir(dirPath);
 
     const filePath = path.join(dirPath, 'transactions');
