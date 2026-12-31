@@ -401,6 +401,32 @@
       }
     },
     {
+      "id": "notes.tidy.post",
+      "file": "tests/isolated/composition/backendContract.household.test.mjs",
+      "fullName": "opens notes only to the person they belong to",
+      "assembly": "backendArea with configured and unconfigured Notes",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ],
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "positive": "owner asks for a title and layout of a text",
+        "denied": "another account with its own write grant",
+        "invalid-context": "no signed-in account",
+        "unavailable": "Notes is unconfigured"
+      }
+    },
+    {
       "id": "economy.reviews",
       "dimensions": [
         [

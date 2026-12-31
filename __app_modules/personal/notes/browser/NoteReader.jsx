@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { NotePicture, isNotePicture } from './NotePicture.jsx';
@@ -37,6 +37,19 @@ function ToolButton({ icon, label, className = '', ...props }) {
   </Button>;
 }
 
+function CopyLink({ address }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  // A browser gives no clipboard to a page without a secure address.
+  if (!address || !navigator.clipboard) return null;
+  return <ToolButton icon={copied ? 'check' : 'link'} label={copied ? 'Link copied' : 'Copy link'}
+    onClick={() => navigator.clipboard.writeText(address).then(() => setCopied(true), () => {})} />;
+}
+
 /**
  * The right pane: the editor when a draft is open, otherwise the open note,
  * otherwise one empty message. It fills the width the list leaves it. With
@@ -45,7 +58,7 @@ function ToolButton({ icon, label, className = '', ...props }) {
 export default function NoteReader({
   draft, onDraftChange, onSave, onCancel, busy, opening, detailError, onRetry, note, actionError,
   notebookOptions, notebookName, sourceHref, onEdit, onTrash, empty, onCreateInbox, creatingInbox, inboxError, filed = true,
-  onBack = null,
+  onBack = null, onTidy, address,
 }) {
   const reasonId = useId();
   const editorId = useId();
@@ -60,6 +73,8 @@ export default function NoteReader({
         <div className="notes-reader__tools">
           {filed && !notebookOptions.length && <Button variant="secondary" density="compact" className="notes-reader__icon-action"
             busy={creatingInbox} onClick={onCreateInbox}><UiIcon name="plus" />Create Inbox</Button>}
+          {draft.body.trim() && <Button variant="secondary" density="compact" busy={busy} onClick={onTidy}
+            title="Find a title and lay the text out. Nothing is saved until you press Save.">Tidy up</Button>}
           <Button variant="secondary" density="compact" busy={busy} onClick={onCancel}>Cancel</Button>
           <Button type="submit" density="compact" busy={busy} disabled={!!reason}
             aria-describedby={reason ? reasonId : undefined}>Save</Button>
@@ -93,6 +108,7 @@ export default function NoteReader({
         {back}
         <h2 className="notes-reader__title" title={note.title || 'Untitled'}>{note.title || 'Untitled'}</h2>
         <div className="notes-reader__tools">
+          <CopyLink key={address} address={address} />
           <ToolButton icon="edit" label="Edit" busy={busy} onClick={onEdit} />
           <ToolButton icon="trash" label="Move to Trash" className="notes-reader__tool--danger" busy={busy} onClick={onTrash} />
         </div>

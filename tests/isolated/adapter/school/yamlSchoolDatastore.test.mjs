@@ -306,6 +306,17 @@ describe('readAllBankRaws', () => {
     expect(ds.readBankRaw('math/algebra/_secret')).toBeNull();
   });
 
+  it('lets other requests run between the files of one course', async () => {
+    let clock = 0;
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 60));
+    let turns = 0;
+    let reading = true;
+    const other = () => { if (reading) { turns += 1; setImmediate(other); } };
+    setImmediate(other);
+    try { await ds.readAllBankRaws(); } finally { reading = false; now.mockRestore(); }
+    expect(turns).toBeGreaterThanOrEqual(5);
+  });
+
   it('walks a v2 course directory once, not once per bank id', async () => {
     const spy = vi.spyOn(fs, 'readdirSync');
     await ds.readAllBankRaws();

@@ -28,6 +28,7 @@
       {"surfaceId":"http.notes","channel":"http","operation":"POST /api/v1/notes","variant":"","operationId":"notes.create.post"},
       {"surfaceId":"http.notes","channel":"http","operation":"POST /api/v1/notes/notebooks","variant":"","operationId":"notes.notebooks.create.post"},
       {"surfaceId":"http.notes","channel":"http","operation":"POST /api/v1/notes/page","variant":"","operationId":"notes.page.post"},
+      {"surfaceId":"http.notes","channel":"http","operation":"POST /api/v1/notes/tidy","variant":"","operationId":"notes.tidy.post"},
       {"surfaceId":"http.notes","channel":"http","operation":"POST /api/v1/notes/pictures","variant":"","operationId":"notes.picture.create.post"},
       {"surfaceId":"http.notes","channel":"http","operation":"POST /api/v1/notes/pictures/title","variant":"","operationId":"notes.picture.title.post"},
       {"surfaceId":"http.notes","channel":"http","operation":"PUT /api/v1/notes/:id","variant":"","operationId":"notes.update.put"},

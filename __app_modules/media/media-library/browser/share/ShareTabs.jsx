@@ -52,11 +52,11 @@ function MappingNote({ sent, url, sender: { state, offer } }) {
 /**
  * Where one share goes. The station picks the tab that opens; the person can
  * take another, and nothing is sent or saved until they tap a screen or Save.
- * `destinations` are the apps that keep words: { label, icon, title, placeholder, saved, app?: { label, path }, save(entry, id) }, where an entry
+ * `destinations` are the apps that keep words: { label, icon, title, placeholder, saved, app?: { label, path, saved?: { label, path(id) } }, save(entry, id) }, where an entry
  * is `{ text, source, at }` and the answer is null once it is kept, `{ waiting }` when it will be sent later, or a refusal in words;
  * and `takesLinks: false` for one that a page's address means nothing to: it opens empty then. One with a `Page`
  * keeps the page itself, not its address: it draws what it found there and calls `onSave(entry, name)`. One with a
- * `Picture` does the same for a picture taken from a page, which only those are offered.
+ * `Picture` does the same for a picture taken from a page, which only those are offered, and one with a `Text`, `{ Clip, takes(text) }`, for copied words it `takes`.
  * In the phone app nobody is asked to sign in (lib/phoneSignIn.js): a refused save stays as it is, to be sent again.
  * In Dispatch an entry is kept on the computer first, so nobody has to be signed in to save one.
  */
@@ -90,6 +90,10 @@ export function ShareTabs({ proposal, destinations: all, onSent, onPick }) {
   const deciding = !chosen && !sorted.done;
   // A page is kept whole, whether or not something on it plays.
   const clips = Boolean(link && destination?.Page);
+  // Words that came along, as they came: what the person writes here stays a plain field.
+  const Words = !link && !proposal.now && proposal.text && destination?.Text?.takes(proposal.text) ? destination.Text.Clip : null;
+  // What was saved opens by itself, once the station has it.
+  const opens = savedTo && !savedTo.waiting ? destination?.app?.saved : null;
   const linkFree = Boolean(link) && destination?.takesLinks === false;
   const text = linkFree ? typed[tab] ?? '' : shared;
   const setText = value => (linkFree ? setTyped(was => ({ ...was, [tab]: value })) : setShared(value));
@@ -116,7 +120,7 @@ export function ShareTabs({ proposal, destinations: all, onSent, onPick }) {
       const refusal = typeof answer === 'string' ? answer : null;
       logger().info(refusal ? 'share.save-refused' : 'share.saved', { to: tab, guess, length: value.length });
       setProblem(refusal ?? '');
-      if (!refusal) setSavedTo({ tab, shows, waiting: answer?.waiting });
+      if (!refusal) setSavedTo({ tab, shows, waiting: answer?.waiting, id: attempt.current.id });
     } catch (error) {
       logger().warn('share.save-failed', { to: tab, status: error.status ?? null });
       if (phoneNotSignedIn(error)) setProblem(phoneRefusedWords());
@@ -144,13 +148,14 @@ export function ShareTabs({ proposal, destinations: all, onSent, onPick }) {
         : savedTo?.tab === tab ? <Stack gap="xs">
           <Group justify="space-between" wrap="nowrap">
             <Text role="status" fw={600}>{savedTo.waiting ?? destination.saved}</Text>
-            {destination.app && <Button component="a" variant="default" size="sm" h={44} href={stationOrigin() + destination.app.path} target="_blank" rel="noopener" style={{ flexShrink: 0 }}
-              rightSection={<IconExternalLink size={16} stroke={1.75} aria-hidden />}>{destination.app.label}</Button>}
+            {destination.app && <Button component="a" variant="default" size="sm" h={44} href={stationOrigin() + (opens?.path(savedTo.id) ?? destination.app.path)} target="_blank" rel="noopener" style={{ flexShrink: 0 }}
+              rightSection={<IconExternalLink size={16} stroke={1.75} aria-hidden />}>{(opens ?? destination.app).label}</Button>}
           </Group>
           <Text lineClamp={6} style={{ whiteSpace: 'pre-line' }}>{savedTo.shows}</Text>
         </Stack> : pictured ? <destination.Picture picture={carriedAlong()} title={proposal.title} source={proposal.source} saving={state === 'saving'} problem={problem}
           onSave={(entry, name) => save(entry.picture.id, entry, name)} /> : clips ? <destination.Page url={link} title={proposal.title} readPage={pageHtml} saving={state === 'saving'} problem={problem}
-          onSave={(entry, name) => save(link, entry, name)} onSignIn={inDispatch() || inPhoneApp() ? null : () => setAskSignIn(true)} /> : <Stack>
+          onSave={(entry, name) => save(link, entry, name)} onSignIn={inDispatch() || inPhoneApp() ? null : () => setAskSignIn(true)} /> : Words ? <Words text={proposal.text} source={proposal.source} deciding={deciding} saving={state === 'saving'} problem={problem}
+          onSave={(entry, name) => save(proposal.text, entry, name)} /> : <Stack>
           <Textarea aria-label={destination.title} placeholder={destination.placeholder} rows={7} data-autofocus autoFocus
             value={text} readOnly={state === 'saving'} onChange={event => setText(event.currentTarget.value)}
             onKeyDown={event => {

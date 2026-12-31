@@ -202,7 +202,7 @@ it('opens notes only to the person they belong to', async () => {
     getHouseholdAuth: () => ({ data_api_url: 'http://notes.example', data_api_token: 'sample', owner: 'member' }),
   });
   const base = '/api/v1/notes', one = base + '/{id}', at = `${base}/${id}`, value = { title: 'Sample note', body: 'Text', notebookId: parent_id };
-  const { allowed, guard, complete, grant } = await backendArea({ paths: [base], count: 15, mount: app => app.use(base, createNotesRouter({ notesFor: notes.notesFor })) });
+  const { allowed, guard, complete, grant } = await backendArea({ paths: [base], count: 16, mount: app => app.use(base, createNotesRouter({ notesFor: notes.notesFor })) });
   await guard('notes.history', client => client.get(at), { spies: [fetch], without: ['notes.write'], signedOut });
   await allowed('member', 'get', base);
   await allowed('member', 'get', base, { build: request => request.query({ q: 'garden' }) });
@@ -232,11 +232,14 @@ it('opens notes only to the person they belong to', async () => {
     expect(headers.text).toBeUndefined();
     const named = await call(account, 'post', base + '/pictures/title', { build: upload, status: status ?? 200 });
     observeOutcome('notes.picture.title.post', scenario, named);
+    const tidied = await call(account, 'post', base + '/tidy', { build: send({ text: 'Two eggs' }), status: status ?? 200 });
+    observeOutcome('notes.tidy.post', scenario, tidied);
     if (scenario === 'positive') {
       expect(saved.body).toEqual({ id, type: 'image/png' });
       expect(read.body).toEqual(picture);
       expect(headers.type).toBe('image/png');
       expect(named.body).toEqual({ title: null });
+      expect(tidied.body).toEqual({ title: null, body: null });
     }
   }
   fetch.mockClear();
@@ -245,6 +248,7 @@ it('opens notes only to the person they belong to', async () => {
   await pictures(allowed, 'member', 'positive');
   await allowed('member', 'post', base + '/pictures', { build: send({ id: 'no', data: picture.toString('base64') }), status: 400 });
   await allowed('member', 'post', base + '/pictures', { build: send({ id, data: 'PHN2Zy8+' }), status: 415 });
+  await allowed('member', 'post', base + '/tidy', { build: send({ text: ' ' }), status: 400 });
   await allowed('member', 'post', base + '/pictures/title', { build: send({ data: 'PHN2Zy8+' }), status: 415 });
   await allowed('member', 'get', shown, { at: base + '/pictures/no', status: 400 });
   await allowed('member', 'delete', one, { at });
@@ -261,7 +265,7 @@ it('opens notes only to the person they belong to', async () => {
     await allowed('member', 'put', one, { at, build: send(value), status });
   }
   complete();
-  const unset = await backendArea({ paths: [base], count: 15, mount: app => app.use(base, createNotesRouter({ notesFor: createNotes({ dataService: { user: { readStrict: () => null } }, env: {}, getHouseholdAuth: () => ({}) }).notesFor })) });
+  const unset = await backendArea({ paths: [base], count: 16, mount: app => app.use(base, createNotesRouter({ notesFor: createNotes({ dataService: { user: { readStrict: () => null } }, env: {}, getHouseholdAuth: () => ({}) }).notesFor })) });
   unset.grant('notes.history');
   unset.grant('notes.write');
   await pictures(unset.allowed, 'member', 'unavailable', 503);

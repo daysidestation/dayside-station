@@ -876,6 +876,13 @@
       "render": "SetupCheck>PhoneServiceAuth"
     },
     {
+      "operation": "/notes/:note",
+      "operationId": "browser.notes.note",
+      "surfaceId": "personal",
+      "action": "browser.personal.view",
+      "render": "SetupCheck>PhoneServiceAuth"
+    },
+    {
       "operation": "/office",
       "operationId": "browser.office",
       "surfaceId": "shared",
@@ -1227,6 +1234,7 @@
     "/auto": "auto",
     "/auto/*": "auto",
     "/notes": "notes",
+    "/notes/:note": "notes",
     "/study": "study",
     "/showrunner": "showrunner",
     "/showtime": "showrunner",

@@ -163,6 +163,32 @@ it('takes an ID from the sender, for one note, and says nothing about anybody el
   expect([await mine.listNotes(), await theirs.listNotes()].map((list) => list.length)).toEqual([1, 1]);
 });
 
+describe('a text that is about to be saved', () => {
+  it('gets a title and a layout without being kept', async () => {
+    const mine = new InMemoryNoteRepository();
+    const app = mount({ personal: () => mine, tidyText: async text => ({ title: 'Eggs', body: `- ${text}` }) });
+    await request(app).post('/notes/tidy').send({ text: '2 eggs' }).expect(401);
+    await as(app).post('/notes/tidy', { text: ' 2 eggs\n' }).expect(200, { title: 'Eggs', body: '- 2 eggs' });
+    await as(app).post('/notes/tidy', {}).expect(400);
+    await as(app).post('/notes/tidy', { text: 'x'.repeat(50_001) }).expect(400);
+    await as(mount({ personal: () => mine })).post('/notes/tidy', { text: '2 eggs' }).expect(200, { title: null, body: null });
+    expect(await mine.listNotes()).toEqual([]);
+  });
+});
+
+describe('a note by its short key', () => {
+  it('opens, changes and is thrown away', async () => {
+    const mine = new InMemoryNoteRepository({ notebooks: [{ id: 'inbox', title: 'Inbox' }] });
+    const app = mount({ personal: () => mine }), id = '0123456789abcdef0123456789abcdef', at = '/notes/ASNFZ4mrze';
+    await as(app).post('/notes', { id, title: 'Eggs', body: 'Two', notebookId: 'inbox' }).expect(201);
+    expect((await as(app).get(at).expect(200)).body.id).toBe(id);
+    expect((await as(app).put(at, { title: 'Eggs', body: 'Three', notebookId: 'inbox' }).expect(200)).body).toMatchObject({ id, body: 'Three' });
+    await as(app).delete(at).expect(200);
+    await as(app).get(at).expect(404);
+    await as(app).get('/notes/AAAAAAAAAA').expect(404);
+  });
+});
+
 describe('a picture in a note', () => {
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jp9sAAAAASUVORK5CYII=';
   const id = 'c'.repeat(32);
