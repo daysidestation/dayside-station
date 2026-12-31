@@ -24,7 +24,9 @@ export class TriggerEmergencyLockdown {
     if (this.#shutdownBufferMs > 0) await this.#pause(this.#shutdownBufferMs);
 
     try {
-      await this.#haGateway.callService('script', 'turn_on', { entity_id: entity });
+      // The gateway reports failure as { ok: false, error } rather than throwing.
+      const result = await this.#haGateway.callService('script', 'turn_on', { entity_id: entity });
+      if (!result?.ok) throw new Error(result?.error || 'Home automation call failed');
       this.#logger.info?.('emergency.ha_fired', { entity });
     } catch (err) {
       // The shutdown never reached the garage — don't strand the user behind a

@@ -75,3 +75,15 @@ test('trigger requires repo, haGateway, publications', () => {
   assert.throws(() => new TriggerEmergencyLockdown({ repo: {}, publications: {} }));
   assert.throws(() => new TriggerEmergencyLockdown({ repo: {}, haGateway: {} }));
 });
+
+test('a failure the gateway reports without throwing also releases', async () => {
+  const { repo, publications, broadcasts } = makeFakes();
+  const logs = [];
+  const logger = { info: (event) => logs.push(event), warn: (event) => logs.push(event) };
+  const haGateway = { async callService() { return { ok: false, error: 'garage offline' }; } };
+  const uc = new TriggerEmergencyLockdown({ repo, haGateway, publications, logger, scriptId: 'garage_deactivate', shutdownBufferMs: 0 });
+  await assert.rejects(() => uc.execute({ lockedBy: 'alice', now: 1000 }), /garage offline/);
+  assert.equal(await repo.load(), null);
+  assert.equal(broadcasts.at(-1).topic, 'fitness.emergency.released');
+  assert.ok(!logs.includes('emergency.ha_fired'));
+});
