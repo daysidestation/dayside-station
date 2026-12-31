@@ -445,6 +445,11 @@ export function createProxyRouter(config = {}) {
     if (result.contentRange) res.set('Content-Range', result.contentRange);
     if (result.contentLength) res.set('Content-Length', result.contentLength);
     if (!result.body) return res.end();
+    if (req.method === 'HEAD') {
+      // Headers are the whole answer; let the upstream connection go.
+      result.body.cancel?.().catch(error => logger.debug?.('proxy.stream.cancelFailed', { host: result.host, error: error.message }));
+      return res.end();
+    }
     try {
       const reader = result.body.getReader();
       const pump = async () => {
