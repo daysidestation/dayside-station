@@ -2945,15 +2945,51 @@ operationGroups:
   paths: &route216Paths
   - {"path": "/api/v1/school/card-ladder/intro", "id": "school.card-ladder.intro"}
   - {"path": "/api/v1/school/card-ladder/test/intro", "id": "school.card-ladder.test.intro"}
-  - {"path": "/api/v1/school/word-ladder/intro", "id": "school.word-ladder.intro"}
-  - {"path": "/api/v1/school/word-ladder/test/intro", "id": "school.word-ladder.test.intro"}
 - defaults:
+    <<: *route216
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"See today’s word practice","summary":"Get the start card for a learner’s deck, with the number of new and review words and an estimate, without opening a sitting. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The older word-ladder practice addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/intro", "id": "school.word-ladder.intro"}
+- defaults:
+    <<: *route216
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Rehearse the start card","summary":"See the start card built from a named test scenario without touching the learner’s progress. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"internal","reason":"Rehearsal address used to try word practice over throwaway copies of learner progress."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/test/intro", "id": "school.word-ladder.test.intro"}
+- defaults: &schoolB14
     <<: *route216
     http:
       <<: *route216Http
       responses: {"200": {"description": "Read start card before opening study; test alias reads named scenario.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
-  paths: *route216Paths
+  paths:
+  - {"path": "/api/v1/school/card-ladder/intro", "id": "school.card-ladder.intro"}
+  - {"path": "/api/v1/school/card-ladder/test/intro", "id": "school.card-ladder.test.intro"}
+- defaults:
+    <<: *schoolB14
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Check start card access","summary":"Run the start card read and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The older word-ladder practice addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/intro", "id": "school.word-ladder.intro"}
+- defaults:
+    <<: *schoolB14
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Check the rehearsal start card","summary":"Run the rehearsal start card read and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"internal","reason":"Rehearsal address used to try word practice over throwaway copies of learner progress."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/test/intro", "id": "school.word-ladder.test.intro"}
 - defaults: &route218
     <<: *route36
     http: &route218Http
@@ -2966,49 +3002,113 @@ operationGroups:
   paths: &route218Paths
   - {"path": "/api/v1/school/card-ladder/open", "id": "school.card-ladder.open"}
   - {"path": "/api/v1/school/card-ladder/test/open", "id": "school.card-ladder.test.open"}
+- defaults:
+    <<: *route218
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Start or resume word practice","summary":"Open or resume today’s sitting for an assigned deck and serve the first item. A deck linked to a lesson that is not reached yet returns 403. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The older word-ladder practice addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/open", "id": "school.word-ladder.open"}
+- defaults:
+    <<: *route218
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Start a rehearsal sitting","summary":"Open a sitting on a copy of progress for a named scenario. Lesson readiness is not checked and nothing is kept as learner progress. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"internal","reason":"Rehearsal address used to try word practice over throwaway copies of learner progress."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/test/open", "id": "school.word-ladder.test.open"}
 - defaults: &route219
     <<: *route36
     http: &route219Http
       description: "Save spoken take within learner sitting; test sink discards recording."
       parameters: [{"$ref": "#/components/parameters/SchoolPathSittingIdRequired"}, {"$ref": "#/components/parameters/SchoolPathItemIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryUserIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryExt"}]
-      responses: {"200": {"description": "Save spoken take within learner sitting; test sink discards recording.", "content": {"application/json": {"schema": {"type": "object", "properties": {"itemId": {"type": "string"}}}, "examples": {"sample": {"value": {"itemId": "item-1"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+      responses: {"200": {"description": "The saved take number, with the word revealed after some steps.", "content": {"application/json": {"schema": {"type": "object", "properties": {"take": {"type": ["integer", "null"]}, "reveal": {"type": "object"}}, "required": ["take"]}, "examples": {"sample": {"value": {"take": 1}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
       requestBody: {"required": true, "content": {"audio/webm": {"schema": {"type": "string", "format": "binary"}}, "audio/ogg": {"schema": {"type": "string", "format": "binary"}}, "audio/mp4": {"schema": {"type": "string", "format": "binary"}}, "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}
   methods: ["POST"]
   paths: &route219Paths
   - {"path": "/api/v1/school/card-ladder/sittings/:sittingId/recordings/:itemId", "id": "school.card-ladder.sittings.sittingId.recordings.itemId"}
   - {"path": "/api/v1/school/card-ladder/test/sittings/:sittingId/recordings/:itemId", "id": "school.card-ladder.test.sittings.sittingId.recordings.itemId"}
+- defaults:
+    <<: *route219
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Save a spoken take","summary":"Upload audio up to 10 MB for the current speaking item. Some steps then reveal the word and its audio. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The older word-ladder practice addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/sittings/:sittingId/recordings/:itemId", "id": "school.word-ladder.sittings.sittingId.recordings.itemId"}
+- defaults:
+    <<: *route219
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Rehearse a spoken take","summary":"Upload audio for a speaking item in a rehearsal sitting. The take is discarded. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"internal","reason":"Rehearsal address used to try word practice over throwaway copies of learner progress."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/test/sittings/:sittingId/recordings/:itemId", "id": "school.word-ladder.test.sittings.sittingId.recordings.itemId"}
 - defaults: &route220
     <<: *route36
     http: &route220Http
       description: "Start practice within sitting."
       parameters: [{"$ref": "#/components/parameters/SchoolPathSittingIdRequired"}]
-      responses: {"200": {"description": "Start practice within sitting.", "content": {"application/json": {"schema": {"type": "object", "properties": {"sittingId": {"type": "string"}, "item": {"type": "object", "properties": {"id": {"type": "string"}}}, "progress": {"type": "object", "properties": {}}}}, "examples": {"sample": {"value": {"sittingId": "sitting-1", "item": {"id": "item-1"}, "progress": {}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+      responses: {"200": {"description": "Start practice within sitting.", "content": {"application/json": {"schema": {"type": "object", "properties": {"item": {"type": "object", "properties": {"id": {"type": "string"}}}, "progress": {"type": "object", "properties": {}}}}, "examples": {"sample": {"value": {"item": {"id": "item-1"}, "progress": {}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "mode": {"type": "string", "enum": ["flashcards", "match", "say", "write", "listen", "drill", "quiz"]}, "help": {"type": "boolean"}, "filter": {"type": "string", "enum": ["working", "introduced", "tricky", "chosen"]}, "chosen": {"type": "array", "items": {"type": "string"}}, "frontSide": {"type": "string"}}}, "examples": {"sample": {"value": {"userId": "learner", "mode": "flashcards", "help": true, "filter": "introduced", "chosen": ["word-1"], "frontSide": "term"}}}}}}
   methods: ["POST"]
   paths: &route220Paths
   - {"path": "/api/v1/school/card-ladder/sittings/:sittingId/practice", "id": "school.card-ladder.sittings.sittingId.practice"}
   - {"path": "/api/v1/school/card-ladder/test/sittings/:sittingId/practice", "id": "school.card-ladder.test.sittings.sittingId.practice"}
+- defaults:
+    <<: *route220
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Practice chosen words","summary":"Start a practice run in the sitting with a mode, a word filter and the side shown first. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The older word-ladder practice addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/sittings/:sittingId/practice", "id": "school.word-ladder.sittings.sittingId.practice"}
+- defaults:
+    <<: *route220
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Rehearse a practice run","summary":"Start a practice run in a rehearsal sitting. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"internal","reason":"Rehearsal address used to try word practice over throwaway copies of learner progress."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/test/sittings/:sittingId/practice", "id": "school.word-ladder.test.sittings.sittingId.practice"}
 - defaults: &route221
     <<: *route36
     http: &route221Http
       description: "Start weekly dictation within sitting."
       parameters: [{"$ref": "#/components/parameters/SchoolPathSittingIdRequired"}]
-      responses: {"200": {"description": "Start weekly dictation within sitting.", "content": {"application/json": {"schema": {"type": "object", "properties": {"sittingId": {"type": "string"}, "item": {"type": "object", "properties": {"id": {"type": "string"}}}, "progress": {"type": "object", "properties": {}}}}, "examples": {"sample": {"value": {"sittingId": "sitting-1", "item": {"id": "item-1"}, "progress": {}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+      responses: {"200": {"description": "Start weekly dictation within sitting.", "content": {"application/json": {"schema": {"type": "object", "properties": {"item": {"type": "object", "properties": {"id": {"type": "string"}}}, "progress": {"type": "object", "properties": {}}}}, "examples": {"sample": {"value": {"item": {"id": "item-1"}, "progress": {}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "review": {"type": "boolean"}}}, "examples": {"sample": {"value": {"userId": "learner", "review": false}}}}}}
   methods: ["POST"]
   paths: &route221Paths
   - {"path": "/api/v1/school/card-ladder/sittings/:sittingId/dictation", "id": "school.card-ladder.sittings.sittingId.dictation"}
   - {"path": "/api/v1/school/card-ladder/test/sittings/:sittingId/dictation", "id": "school.card-ladder.test.sittings.sittingId.dictation"}
+- defaults:
+    <<: *route221
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Start this week’s dictation","summary":"Start the weekly dictation run inside a sitting, or a review of it once done. It is refused when no list is set for the week. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The older word-ladder practice addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/sittings/:sittingId/dictation", "id": "school.word-ladder.sittings.sittingId.dictation"}
+- defaults:
+    <<: *route221
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Rehearse dictation","summary":"Start the weekly dictation run in a rehearsal sitting. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"internal","reason":"Rehearsal address used to try word practice over throwaway copies of learner progress."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/test/sittings/:sittingId/dictation", "id": "school.word-ladder.test.sittings.sittingId.dictation"}
 - defaults: &route222
     <<: *route36
@@ -3022,7 +3122,23 @@ operationGroups:
   paths: &route222Paths
   - {"path": "/api/v1/school/card-ladder/sittings/:sittingId/menu", "id": "school.card-ladder.sittings.sittingId.menu"}
   - {"path": "/api/v1/school/card-ladder/test/sittings/:sittingId/menu", "id": "school.card-ladder.test.sittings.sittingId.menu"}
+- defaults:
+    <<: *route222
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Show practice choices","summary":"Serve the practice menu for the sitting at any time. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The older word-ladder practice addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/sittings/:sittingId/menu", "id": "school.word-ladder.sittings.sittingId.menu"}
+- defaults:
+    <<: *route222
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Rehearse the practice menu","summary":"Serve the practice menu in a rehearsal sitting. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"internal","reason":"Rehearsal address used to try word practice over throwaway copies of learner progress."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/test/sittings/:sittingId/menu", "id": "school.word-ladder.test.sittings.sittingId.menu"}
 - defaults: &route223
     <<: *route36
@@ -3036,7 +3152,23 @@ operationGroups:
   paths: &route223Paths
   - {"path": "/api/v1/school/card-ladder/sittings/:sittingId/learn-more", "id": "school.card-ladder.sittings.sittingId.learn-more"}
   - {"path": "/api/v1/school/card-ladder/test/sittings/:sittingId/learn-more", "id": "school.card-ladder.test.sittings.sittingId.learn-more"}
+- defaults:
+    <<: *route223
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Learn more words","summary":"Add another guided round of new words to the sitting. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The older word-ladder practice addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/sittings/:sittingId/learn-more", "id": "school.word-ladder.sittings.sittingId.learn-more"}
+- defaults:
+    <<: *route223
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Rehearse learning more","summary":"Add another round of new words in a rehearsal sitting. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"internal","reason":"Rehearsal address used to try word practice over throwaway copies of learner progress."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/test/sittings/:sittingId/learn-more", "id": "school.word-ladder.test.sittings.sittingId.learn-more"}
 - defaults: &route224
     <<: *route14
@@ -3049,49 +3181,137 @@ operationGroups:
   paths: &route224Paths
   - {"path": "/api/v1/school/card-ladder/words", "id": "school.card-ladder.words"}
   - {"path": "/api/v1/school/card-ladder/test/words", "id": "school.card-ladder.test.words"}
-  - {"path": "/api/v1/school/word-ladder/words", "id": "school.word-ladder.words"}
-  - {"path": "/api/v1/school/word-ladder/test/words", "id": "school.word-ladder.test.words"}
 - defaults:
+    <<: *route224
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"See your words","summary":"List a learner’s words for a deck with state, stage and due day. Words a grown-up excluded are left out. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The older word-ladder practice addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/words", "id": "school.word-ladder.words"}
+- defaults:
+    <<: *route224
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"See rehearsal words","summary":"List the words as they stand in a rehearsal sitting. sittingId is required. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"internal","reason":"Rehearsal address used to try word practice over throwaway copies of learner progress."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/test/words", "id": "school.word-ladder.test.words"}
+- defaults: &schoolB15
     <<: *route224
     http:
       <<: *route224Http
       responses: {"200": {"description": "Read learner words; test alias reads named shadow sitting.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
-  paths: *route224Paths
+  paths:
+  - {"path": "/api/v1/school/card-ladder/words", "id": "school.card-ladder.words"}
+  - {"path": "/api/v1/school/card-ladder/test/words", "id": "school.card-ladder.test.words"}
+- defaults:
+    <<: *schoolB15
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Check word list access","summary":"Run the word list and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The older word-ladder practice addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/words", "id": "school.word-ladder.words"}
+- defaults:
+    <<: *schoolB15
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Check rehearsal word access","summary":"Run the rehearsal word list and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"internal","reason":"Rehearsal address used to try word practice over throwaway copies of learner progress."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/test/words", "id": "school.word-ladder.test.words"}
 - defaults: &route226
     <<: *route36
     http: &route226Http
       description: "Submit item response in sitting."
       parameters: [{"$ref": "#/components/parameters/SchoolPathSittingIdRequired"}, {"$ref": "#/components/parameters/SchoolPathItemIdRequired"}]
-      responses: {"200": {"description": "Submit item response in sitting.", "content": {"application/json": {"schema": {"type": "object", "properties": {"sittingId": {"type": "string"}, "item": {"type": "object", "properties": {"id": {"type": "string"}}}, "progress": {"type": "object", "properties": {}}}}, "examples": {"sample": {"value": {"sittingId": "sitting-1", "item": {"id": "item-1"}, "progress": {}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+      responses: {"200": {"description": "Submit item response in sitting.", "content": {"application/json": {"schema": {"type": "object", "properties": {"item": {"type": "object", "properties": {"id": {"type": "string"}}}, "progress": {"type": "object", "properties": {}}}}, "examples": {"sample": {"value": {"item": {"id": "item-1"}, "progress": {}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "response": {"type": "object", "properties": {"given": {"type": "string"}}}}}, "examples": {"sample": {"value": {"userId": "learner", "response": {"given": "hola"}}}}}}}
   methods: ["POST"]
   paths: &route226Paths
   - {"path": "/api/v1/school/card-ladder/sittings/:sittingId/items/:itemId", "id": "school.card-ladder.sittings.sittingId.items.itemId"}
   - {"path": "/api/v1/school/card-ladder/test/sittings/:sittingId/items/:itemId", "id": "school.card-ladder.test.sittings.sittingId.items.itemId"}
+- defaults:
+    <<: *route226
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Answer a word item","summary":"Submit the answer for the current item, record it and get the result and next item. A stale item returns 400. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The older word-ladder practice addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/sittings/:sittingId/items/:itemId", "id": "school.word-ladder.sittings.sittingId.items.itemId"}
+- defaults:
+    <<: *route226
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Answer a rehearsal item","summary":"Submit an answer in a rehearsal sitting. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"internal","reason":"Rehearsal address used to try word practice over throwaway copies of learner progress."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/test/sittings/:sittingId/items/:itemId", "id": "school.word-ladder.test.sittings.sittingId.items.itemId"}
 - defaults: &route227
     <<: *route14
     http: &route227Http
       description: "Read sitting in learner-scoped store."
       parameters: [{"$ref": "#/components/parameters/SchoolPathSittingIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryUserIdRequired"}]
-      responses: {"200": {"description": "Read sitting in learner-scoped store.", "content": {"application/json": {"schema": {"type": "object", "properties": {"sittingId": {"type": "string"}, "item": {"type": "object", "properties": {"id": {"type": "string"}}}, "progress": {"type": "object", "properties": {}}}}, "examples": {"sample": {"value": {"sittingId": "sitting-1", "item": {"id": "item-1"}, "progress": {}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+      responses: {"200": {"description": "Read sitting in learner-scoped store.", "content": {"application/json": {"schema": {"type": "object", "properties": {"item": {"type": "object", "properties": {"id": {"type": "string"}}}, "progress": {"type": "object", "properties": {}}}}, "examples": {"sample": {"value": {"item": {"id": "item-1"}, "progress": {}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: ["GET"]
   paths: &route227Paths
   - {"path": "/api/v1/school/card-ladder/sittings/:sittingId", "id": "school.card-ladder.sittings.sittingId"}
   - {"path": "/api/v1/school/card-ladder/test/sittings/:sittingId", "id": "school.card-ladder.test.sittings.sittingId"}
-  - {"path": "/api/v1/school/word-ladder/sittings/:sittingId", "id": "school.word-ladder.sittings.sittingId"}
-  - {"path": "/api/v1/school/word-ladder/test/sittings/:sittingId", "id": "school.word-ladder.test.sittings.sittingId"}
 - defaults:
+    <<: *route227
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Return to a sitting","summary":"Get the current item and progress of a learner’s sitting. It can record the served item, so it may save state. userId is required. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The older word-ladder practice addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/sittings/:sittingId", "id": "school.word-ladder.sittings.sittingId"}
+- defaults:
+    <<: *route227
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Read a rehearsal sitting","summary":"Get the current item and progress of a rehearsal sitting. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"internal","reason":"Rehearsal address used to try word practice over throwaway copies of learner progress."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/test/sittings/:sittingId", "id": "school.word-ladder.test.sittings.sittingId"}
+- defaults: &schoolB16
     <<: *route227
     http:
       <<: *route227Http
       responses: {"200": {"description": "Read sitting in learner-scoped store.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
-  paths: *route227Paths
+  paths:
+  - {"path": "/api/v1/school/card-ladder/sittings/:sittingId", "id": "school.card-ladder.sittings.sittingId"}
+  - {"path": "/api/v1/school/card-ladder/test/sittings/:sittingId", "id": "school.card-ladder.test.sittings.sittingId"}
+- defaults:
+    <<: *schoolB16
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Return to a sitting without a body","summary":"Run the same sitting read as GET, which may save state, and receive only status and headers. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The older word-ladder practice addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/sittings/:sittingId", "id": "school.word-ladder.sittings.sittingId"}
+- defaults:
+    <<: *schoolB16
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Check a rehearsal sitting","summary":"Run the rehearsal sitting read and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"internal","reason":"Rehearsal address used to try word practice over throwaway copies of learner progress."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/test/sittings/:sittingId", "id": "school.word-ladder.test.sittings.sittingId"}
 - defaults: &route229
     <<: *route36
     http: &route229Http
@@ -3104,7 +3324,23 @@ operationGroups:
   paths: &route229Paths
   - {"path": "/api/v1/school/card-ladder/sittings/:sittingId/close", "id": "school.card-ladder.sittings.sittingId.close"}
   - {"path": "/api/v1/school/card-ladder/test/sittings/:sittingId/close", "id": "school.card-ladder.test.sittings.sittingId.close"}
+- defaults:
+    <<: *route229
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Leave word practice","summary":"Close the sitting with a reason. Progress stays saved, and closing again reports already closed. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The older word-ladder practice addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/sittings/:sittingId/close", "id": "school.word-ladder.sittings.sittingId.close"}
+- defaults:
+    <<: *route229
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Close a rehearsal sitting","summary":"Close the rehearsal sitting. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"internal","reason":"Rehearsal address used to try word practice over throwaway copies of learner progress."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package and a live sitting."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/test/sittings/:sittingId/close", "id": "school.word-ladder.test.sittings.sittingId.close"}
 - defaults: &route230
     <<: *route16
@@ -3116,14 +3352,32 @@ operationGroups:
   methods: ["GET"]
   paths: &route230Paths
   - {"path": "/api/v1/school/card-ladder/stage", "id": "school.card-ladder.stage"}
-  - {"path": "/api/v1/school/word-ladder/stage", "id": "school.word-ladder.stage"}
 - defaults:
+    <<: *route230
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Find the practice stage screen","summary":"Get the screen id used as the word practice stage, or null when none is set. Requires the household school.curriculum.read grant."}
+    publication: {"visibility":"withheld","reason":"The older word-ladder practice addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/stage", "id": "school.word-ladder.stage"}
+- defaults: &schoolB17
     <<: *route230
     http:
       <<: *route230Http
       responses: {"200": {"description": "Read stage display configuration.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
-  paths: *route230Paths
+  paths:
+  - {"path": "/api/v1/school/card-ladder/stage", "id": "school.card-ladder.stage"}
+- defaults:
+    <<: *schoolB17
+    documentation: {"resource":"word-ladder-practice","group":"Word practice","title":"Check stage screen access","summary":"Run the stage screen read and receive its status and headers without a body. Requires the household school.curriculum.read grant."}
+    publication: {"visibility":"withheld","reason":"The older word-ladder practice addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/stage", "id": "school.word-ladder.stage"}
 - defaults: &route232
     <<: *route30
     http: &route232Http
@@ -3135,6 +3389,14 @@ operationGroups:
   methods: ["POST"]
   paths: &route232Paths
   - {"path": "/api/v1/school/card-ladder/fold", "id": "school.card-ladder.fold"}
+- defaults:
+    <<: *route232
+    documentation: {"resource":"word-ladder-review","group":"Word practice","title":"Recheck mastered words","summary":"Fold the learner’s saved evidence into their word status across assigned word packages, which can demote words. actorId must name a listed teacher. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"These older word-ladder addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/fold", "id": "school.word-ladder.fold"}
 - defaults: &route233
     <<: *route2
@@ -3146,14 +3408,32 @@ operationGroups:
   methods: ["GET"]
   paths: &route233Paths
   - {"path": "/api/v1/school/card-ladder/admin/words", "id": "school.card-ladder.admin.words"}
-  - {"path": "/api/v1/school/word-ladder/admin/words", "id": "school.word-ladder.admin.words"}
 - defaults:
+    <<: *route233
+    documentation: {"resource":"word-ladder-review","group":"Word practice","title":"Review a learner’s words","summary":"See each word’s state, stage, due day and recent typed answers for one learner’s deck. actorId must name a listed teacher. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"These older word-ladder addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/admin/words", "id": "school.word-ladder.admin.words"}
+- defaults: &schoolB18
     <<: *route233
     http:
       <<: *route233Http
       responses: {"200": {"description": "Read teacher learner-word controls.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
-  paths: *route233Paths
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/words", "id": "school.card-ladder.admin.words"}
+- defaults:
+    <<: *schoolB18
+    documentation: {"resource":"word-ladder-review","group":"Word practice","title":"Check word review access","summary":"Run the word review read and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"These older word-ladder addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/admin/words", "id": "school.word-ladder.admin.words"}
 - defaults: &route235
     <<: *route2
     http: &route235Http
@@ -3273,6 +3553,14 @@ operationGroups:
   methods: ["POST"]
   paths: &route241Paths
   - {"path": "/api/v1/school/card-ladder/admin/reset", "id": "school.card-ladder.admin.reset"}
+- defaults:
+    <<: *route241
+    documentation: {"resource":"word-ladder-review","group":"Word practice","title":"Reset one word","summary":"Return one word to new for a learner. actorId must name a listed teacher. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"These older word-ladder addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/admin/reset", "id": "school.word-ladder.admin.reset"}
 - defaults: &route242
     <<: *route30
@@ -3345,6 +3633,14 @@ operationGroups:
   methods: ["POST"]
   paths: &route245Paths
   - {"path": "/api/v1/school/card-ladder/admin/regrade", "id": "school.card-ladder.admin.regrade"}
+- defaults:
+    <<: *route245
+    documentation: {"resource":"word-ladder-review","group":"Word practice","title":"Regrade a typed answer","summary":"Change one typed answer to pass or fail for a learner’s day and recalculate the effect. Only typed answers with text can be regraded. actorId must name a listed teacher. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"These older word-ladder addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/admin/regrade", "id": "school.word-ladder.admin.regrade"}
 - defaults: &route246
     <<: *route30
@@ -3357,6 +3653,14 @@ operationGroups:
   methods: ["POST"]
   paths: &route246Paths
   - {"path": "/api/v1/school/card-ladder/admin/tuning/undo", "id": "school.card-ladder.admin.tuning.undo"}
+- defaults:
+    <<: *route246
+    documentation: {"resource":"word-ladder-review","group":"Word practice","title":"Undo one tuning change","summary":"Restore the previous value of one tuned setting. It returns 409 when there is nothing to undo, the value has changed since, or a tuning run is in progress. actorId must name a listed teacher. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"These older word-ladder addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/word-ladder/admin/tuning/undo", "id": "school.word-ladder.admin.tuning.undo"}
 - defaults: &route247
     <<: *route2
@@ -3368,14 +3672,32 @@ operationGroups:
   methods: ["GET"]
   paths: &route247Paths
   - {"path": "/api/v1/school/card-ladder/admin/tuning", "id": "school.card-ladder.admin.tuning"}
-  - {"path": "/api/v1/school/word-ladder/admin/tuning", "id": "school.word-ladder.admin.tuning"}
 - defaults:
+    <<: *route247
+    documentation: {"resource":"word-ladder-review","group":"Word practice","title":"See practice tuning","summary":"Compare current practice settings with their defaults and limits, with the change history and which changes can be undone. actorId must name a listed teacher. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"These older word-ladder addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner enrolled in a word package."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/admin/tuning", "id": "school.word-ladder.admin.tuning"}
+- defaults: &schoolB19
     <<: *route247
     http:
       <<: *route247Http
       responses: {"200": {"description": "Read current tuning values and history.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
-  paths: *route247Paths
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/tuning", "id": "school.card-ladder.admin.tuning"}
+- defaults:
+    <<: *schoolB19
+    documentation: {"resource":"word-ladder-review","group":"Word practice","title":"Check tuning access","summary":"Run the tuning read and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"These older word-ladder addresses need the same walkthrough as card-ladder before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/word-ladder/admin/tuning", "id": "school.word-ladder.admin.tuning"}
 - defaults: &route249
     <<: *route0
     http: &route249Http
