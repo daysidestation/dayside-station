@@ -7874,6 +7874,10 @@ operationGroups:
     action: null
     access: refused
     reason: Scoped playback delivery accepts only GET and HEAD.
+    documentation: {"resource":"media-proxy","group":"Media proxy","title":"Refuse other methods on the Reddit image proxy root","summary":"Only GET and HEAD deliver media here. Where playback access rules apply to the household, this method receives 403 before the provider is contacted, and no grant allows it. Where they do not apply, the mount passes it on to the image host."}
+    publication: {"visibility":"internal","reason":"This row records a method the playback mount refuses under access rules; it offers a reader no operation to call."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The 403 example is synthetic and applies only where playback access rules are in force."}
     http:
       description: Scoped playback refuses this method before reaching a provider.
       parameters:
@@ -8025,6 +8029,39 @@ operationGroups:
   - {path: /api/v1/proxy/komga/*splat, id: proxy.komga.nested}
   - {path: /api/v1/proxy/plex-live/*splat, id: proxy.plex-live.nested}
   - {path: /api/v1/proxy/plex-live-art/*splat, id: proxy.plex-live-art.nested}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: media.play
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: command
+      effectTarget: media.delivery
+    documentation: {"resource":"media-proxy","group":"Media proxy","title":"Get a web image through the server","summary":"Name an allowed Reddit, YouTube thumbnail or Imgur image host as the first path part. A refused host or a failed fetch answers 200 with a blank SVG image. Requires the household media.play grant for the current playback audience. An admitted media station is checked separately."}
+    publication: {"visibility":"withheld","reason":"Verify the host list, blank-image answers and audience refusal in a disposable household before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The provider body and 403 examples are synthetic; a real image needs a remote host."}
+    http:
+      description: Provider media delivery with exact current playback audience and complete query-bearing target. Provider
+        GET/HEAD may create, stop or update upstream resources, including Plex HLS sessions. Accounts use media.play;
+        admitted media stations retain independent current station and audience checks.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyProviderBody'}
+        '206': {$ref: '#/components/responses/ProxyProviderBody'}
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
+        default: {$ref: '#/components/responses/ProxyProviderBody'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [GET]
+  paths:
   - {path: /api/v1/proxy/reddit/*splat, id: proxy.reddit.nested}
 - defaults:
     surfaceId: http.proxy
@@ -8094,6 +8131,39 @@ operationGroups:
   - {path: /api/v1/proxy/komga/*splat, id: proxy.komga.nested}
   - {path: /api/v1/proxy/plex-live/*splat, id: proxy.plex-live.nested}
   - {path: /api/v1/proxy/plex-live-art/*splat, id: proxy.plex-live-art.nested}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: media.play
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: command
+      effectTarget: media.delivery
+    documentation: {"resource":"media-proxy","group":"Media proxy","title":"Check a proxied web image","summary":"Name an allowed Reddit, YouTube thumbnail or Imgur image host as the first path part. A refused host or a failed fetch answers 200 with a blank SVG image. HEAD returns the status and headers without a body. Requires the household media.play grant for the current playback audience. An admitted media station is checked separately."}
+    publication: {"visibility":"withheld","reason":"Verify blank-image headers and audience refusal in a disposable household before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The response has no body and depends on a remote image host."}
+    http:
+      description: Provider media delivery with exact current playback audience and complete query-bearing target. Provider
+        GET/HEAD may create, stop or update upstream resources, including Plex HLS sessions. Accounts use media.play;
+        admitted media stations retain independent current station and audience checks.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyHead'}
+        '206': {$ref: '#/components/responses/ProxyHead'}
+        '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
+        default: {$ref: '#/components/responses/ProxyHead'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [HEAD]
+  paths:
   - {path: /api/v1/proxy/reddit/*splat, id: proxy.reddit.nested}
 - defaults:
     surfaceId: http.proxy
@@ -8154,6 +8224,70 @@ operationGroups:
   - {path: /api/v1/proxy/komga/*splat, id: proxy.komga.nested}
   - {path: /api/v1/proxy/plex-live/*splat, id: proxy.plex-live.nested}
   - {path: /api/v1/proxy/plex-live-art/*splat, id: proxy.plex-live-art.nested}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: null
+    access: refused
+    reason: Scoped playback delivery accepts only GET and HEAD.
+    http:
+      description: Scoped playback refuses this method before reaching a provider.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
+      security: []
+  methods: [UNBIND, UNLINK, UNLOCK, UNSUBSCRIBE]
+  paths:
+  - {path: /api/v1/proxy/reddit/*splat, id: proxy.reddit.nested}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: null
+    access: refused
+    reason: Scoped playback delivery accepts only GET and HEAD.
+    documentation: {"resource":"media-proxy","group":"Media proxy","title":"Refuse other methods on the Reddit image proxy paths","summary":"Only GET and HEAD deliver media here. Where playback access rules apply to the household, this method receives 403 before the provider is contacted, and no grant allows it. Where they do not apply, the mount passes it on to the image host."}
+    publication: {"visibility":"internal","reason":"This row records a method the playback mount refuses under access rules; it offers a reader no operation to call."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The 403 example is synthetic and applies only where playback access rules are in force."}
+    http:
+      description: Scoped playback refuses this method before reaching a provider.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
+      security: []
+  methods: [ACL, BIND, CHECKOUT, COPY, DELETE, LINK, LOCK, M-SEARCH, MERGE, MKACTIVITY, MKCALENDAR, MKCOL, MOVE, NOTIFY, PATCH, POST, PROPFIND, PROPPATCH, PURGE, PUT, QUERY, REBIND, REPORT, SEARCH, SOURCE, SUBSCRIBE, TRACE]
+  paths:
+  - {path: /api/v1/proxy/reddit/*splat, id: proxy.reddit.nested}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: null
+    access: refused
+    reason: Scoped playback delivery accepts only GET and HEAD.
+    documentation: {"resource":"media-proxy","group":"Media proxy","title":"Send OPTIONS to the Reddit image proxy paths","summary":"Only GET and HEAD deliver media here. Where playback access rules apply to the household, this method receives 403 before the provider is contacted, and no grant allows it. Where they do not apply, the mount passes it on to the image host. A cross-origin preflight from an allowed origin is answered before it reaches the proxy."}
+    publication: {"visibility":"internal","reason":"This row records a method the playback mount refuses under access rules; it offers a reader no operation to call."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The 403 example is synthetic and applies only where playback access rules are in force."}
+    http:
+      description: Scoped playback refuses this method before reaching a provider.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRelativePath'}
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
+      security: []
+  methods: [OPTIONS]
+  paths:
   - {path: /api/v1/proxy/reddit/*splat, id: proxy.reddit.nested}
 - defaults:
     surfaceId: http.proxy
