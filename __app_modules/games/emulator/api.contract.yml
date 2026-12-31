@@ -377,7 +377,7 @@ operations:
   action: emulator.effect.write
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"command","effectTarget":"emulator.effect.write"}
-  documentation: {"resource": "emulator", "group": "Lighting", "title": "Start or end a lighting effect", "summary": "Ask a paired game screen to start or end a lighting effect. The screen needs permission for the effect."}
+  documentation: {"resource": "emulator", "group": "Lighting", "title": "Start or end a lighting effect", "summary": "A paired game screen sends enter or exit to control a household lighting effect. The screen needs permission for that effect."}
   publication: {"visibility": "withheld", "reason": "Review screen grants and effect refusals against the installed lighting service."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The declared examples illustrate responses without running the emulator service."}
@@ -597,7 +597,7 @@ operations:
   action: emulator.catalog.read
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
-  documentation: {"resource": "emulator", "group": "Handheld", "title": "Download a handheld layout file", "summary": "Fetch a frame or layout file from the selected runner's presentation."}
+  documentation: {"resource": "emulator", "group": "Handheld", "title": "Download a handheld layout file", "summary": "Select a frame or layout file with the path query parameter. Send a Range header to request part of the file."}
   publication: {"visibility": "withheld", "reason": "Verify file links and media types against the installed handheld runner."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The declared examples illustrate responses without running the emulator service."}
@@ -614,7 +614,7 @@ operations:
   action: emulator.catalog.read
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
-  documentation: {"resource": "emulator", "group": "Handheld", "title": "Check handheld layout file", "summary": "Check the response status without a body. The server still checks access to this resource."}
+  documentation: {"resource": "emulator", "group": "Handheld", "title": "Check handheld layout file", "summary": "Check the file selected by the path query parameter without downloading it. A Range header can produce 206."}
   publication: {"visibility": "withheld", "reason": "Verify the mounted HEAD status and headers for this request."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "No verified sandbox serves this bodyless status check."}
