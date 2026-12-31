@@ -2913,7 +2913,7 @@ operationGroups:
         description: Record learner reflection on an observation.
         parameters: *ref_1
         responses:
-          '200': &ref_113 {description: Record learner reflection on an observation., content: &ref_114 {application/json: {schema: *ref_112, examples: {sample: {value: {status: recorded}}}}}}
+          '200': {description: 'The same reflection, already saved.', content: {application/json: {schema: *ref_112, examples: {sample: {value: {status: duplicate}}}}}}
           '201': {"description": "A new reflection was saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string", "enum": ["recorded", "duplicate"]}, "evidence": {"type": "object"}}, "required": ["status", "evidence"]}, "examples": {"sample": {"value": {"status": "recorded", "evidence": {"schema": "school.learning-evidence/v1", "evidenceId": "evidence-1", "learnerId": "learner", "verification": "self_reported"}}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Learning reflection observationId is invalid"}}}}}}
           '401': *ref_5
@@ -2941,7 +2941,7 @@ operationGroups:
         parameters: *ref_1
         responses:
           '200': &ref_115 {description: An exact replay of a saved step., content: {application/json: {schema: {type: object, properties: {status: {type: string, enum: [duplicate]}}}, examples: {sample: {value: {status: duplicate}}}}}}
-          '201': {description: A new step was saved., content: *ref_114}
+          '201': {description: A new step was saved., content: &ref_114 {application/json: {schema: *ref_112, examples: {sample: {value: {status: recorded}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Learning probe observationId is invalid"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -11194,7 +11194,7 @@ operationGroups:
       publication: *ref_305
       stability: experimental
       sandbox: *ref_11
-      http: {"description":"Stream cue audio.","parameters":[{"$ref":"#/components/parameters/SchoolPathNameRequired"}],"responses":{"200":{"description":"Stream cue audio.","headers":{"Cache-Control":{"schema":{"type":"string"},"example":"private, no-store"}}},"401":{"$ref":"#/components/responses/SchoolHeadUnauthorized"},"403":{"description":"Access refused"},"404":{"description":"Nothing was found, or this feature is not set up."}},"security":[{"session":[]},{"sessionCookie":[]},{"device":[]}]}
+      http: {"description":"Stream cue audio.","parameters":[{"$ref":"#/components/parameters/SchoolPathNameRequired"}],"responses":{"200":{"description":"Stream cue audio.","headers":{"Cache-Control":{"schema":{"type":"string"},"example":"public, max-age=31536000, immutable"}}},"401":{"$ref":"#/components/responses/SchoolHeadUnauthorized"},"403":{"description":"Access refused"},"404":{"description":"Nothing was found, or this feature is not set up."}},"security":[{"session":[]},{"sessionCookie":[]},{"device":[]}]}
     methods:
       - HEAD
     paths:

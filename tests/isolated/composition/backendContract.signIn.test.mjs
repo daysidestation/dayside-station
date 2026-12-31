@@ -18,13 +18,12 @@ async function setup() {
   const enrollment = { claim: vi.fn(async ({ secret }) => { if (secret !== 'code') throw refusal('forbidden', 403); return user; }), issueInvite: vi.fn(async () => ({ secret: 'sample', recipientCode: '1234' })),
     lookupInvite: vi.fn(async ({ secret }) => secret === 'sample' ? { username: 'pat' } : null), acceptInvite: vi.fn(async () => user) };
   const context = { needsSetup: false }, support = { ok: true };
-  const answer = async () => support;
   const scopedAuth = {
     enabledFor: req => req.get('X-Older-Household') === undefined, boundFor: () => true, now: () => 1000, signingConfig: () => ({ secret: 'sample-signing-key', issuer: 'sample', algorithm: 'HS256' }),
     publicContext: () => context,
     // One phone that somebody owns, with its own token.
     appsFor: async () => ({ apps: ['school'], stepUpApps: [], policyRevision: 1 }), sessionPolicy: () => ({ offlineGraceMs: null }), enrollment,
-    support: { request: answer, approve: answer, count: answer },
+    support: { request: async () => ({ ...support, requestId: 'request-1' }), approve: async () => ({ ...support, supportId: 'support-1' }), count: async () => ({ ...support, result: 1 }) },
     accountFactors: { begin: vi.fn(async () => ({ ceremonyId: 'sample' })), finish: vi.fn(async ({ purpose }) => purpose === 'enroll' ? {} : { ...user, credentialRevision: 1, authMethod: 'passkey', factorRevision: 1 }) },
     // Managing other people's sessions and invitations stays with the decision service.
     accessService: { runAuthorized: async ({ action, ctx }, effect) => {

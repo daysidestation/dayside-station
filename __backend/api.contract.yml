@@ -3518,6 +3518,8 @@ operations:
       "503": *householdResponse3
       "500": *householdResponse4
       "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Member \"removed\" not found in household"}}}}}}
+      "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid username format"}}}}}}
+      "409": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "The head of the household cannot be removed."}}}}}}
     parameters:
     - {"name": "username", "in": "path", "required": true, "schema": {"type": "string"}, "example": "member"}
 - surfaceId: "http.household"
