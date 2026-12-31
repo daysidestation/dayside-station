@@ -354,7 +354,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.manage.write"}
   documentation: {"resource":"snapshots","group":"Gratitude","title":"Restore a saved copy","summary":"Overwrite the board’s lists with those held in a saved copy. A copy is named by its file name or ID; the newest saved one is used when none is given. An unknown name returns 404. The current board is saved as a copy first. Requires an administrator holding the gratitude.manage.write grant."}
-  publication: {"visibility":"withheld","reason":"Decide whether falling back to the newest copy for an unmatched name is acceptable, and verify a restore on a disposable board."}
+  publication: {"visibility":"withheld","reason":"A restore overwrites the board; verify it, and the copy taken before it, on a disposable board."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:

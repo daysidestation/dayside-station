@@ -4869,8 +4869,9 @@ operations:
     title: Report who has been calling the station
     summary: Reads the log store between two UTC times and reports observed callers and unknown use. With
       --build it captures a release, and with --household and --surface it rehearses cutover readiness.
-      Needs the private operator key file and the loopback operator listener (DAYSIDE_OPERATOR_URL and DAYSIDE_OPERATOR_KEY_FILE);
-      there is no default grant.
+      Those --build forms need the private operator key file and the loopback operator listener
+      (DAYSIDE_OPERATOR_URL and DAYSIDE_OPERATOR_KEY_FILE); a plain report needs them only on a scoped
+      installation. There is no default grant.
     cli:
       arguments:
       - name: --since
@@ -4978,7 +4979,7 @@ operations:
       - code: 0
         meaning: Ready.
       - code: 1
-        meaning: Bad arguments or the station refused.
+        meaning: Bad arguments, missing key or listener, or the station refused.
       - code: 2
         meaning: Not ready; blockers are in the report.
   publication:
