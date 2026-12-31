@@ -79,6 +79,10 @@ operationGroups:
   methods: [HEAD]
   paths: *pathsMenu
 - defaults:
+    documentation: {"resource": "voice-memos", "group": "Voice memos", "title": "Keep, replace or delete a memo", "summary": "Decide what happens to a memo on a workout. Delete discards the recording and words, replace takes a second recording, and keep or replace is refused when there are no usable words. Requires the household fitness.shared.memo-review.write grant."}
+    publication: {"visibility": "withheld", "reason": "Deleting is permanent. Verify each decision on disposable recordings."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2072,6 +2076,10 @@ operationGroups:
   paths: &paths117
   - {"path": "/api/v1/fitness/skyline-glider/courses", "id": "fitness.skyline-glider.courses"}
 - defaults:
+    documentation: {"resource": "skyline-glider", "group": "Skyline Glider", "title": "Check Skyline Glider courses", "summary": "Get the status of the Skyline Glider courses list without the entries. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route117
     http:
       <<: *http117
@@ -2079,6 +2087,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths117
 - defaults:
+    documentation: {"resource": "skyline-glider", "group": "Skyline Glider", "title": "Unlock a Skyline Glider act", "summary": "Skip a rider ahead by opening one act. The recorded unlocker is whatever the request names. An unknown act returns 404. Requires the household fitness.unlock.skyline-glider.write grant."}
+    publication: {"visibility": "withheld", "reason": "The unlocker name is taken from the request body. Review that before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2095,6 +2107,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/skyline-glider/progress/:riderId/unlock", "id": "fitness.skyline-glider.progress.riderId.unlock"}
 - defaults:
+    documentation: {"resource": "skyline-glider", "group": "Skyline Glider", "title": "Save a Skyline Glider run", "summary": "Store a finished run and update the rider’s progress when completed. Sending the identical record again returns it with 200; a different record with that ID returns 409. Requires the person-scoped fitness.participant.write grant for the rider."}
+    publication: {"visibility": "withheld", "reason": "Scores come from the client. Verify the record shape with the game before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2110,6 +2126,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/skyline-glider/runs", "id": "fitness.skyline-glider.runs"}
 - defaults: &route121
+    documentation: {"resource": "skyline-glider", "group": "Skyline Glider", "title": "Read a Skyline Glider run", "summary": "Get one stored run. A signed-in member sees only their own runs; others return 404. Requires the person-scoped fitness.participant.read grant for the rider."}
+    publication: {"visibility": "withheld", "reason": "Verify the rider restriction on disposable runs."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2125,6 +2145,10 @@ operationGroups:
   paths: &paths121
   - {"path": "/api/v1/fitness/skyline-glider/runs/:runId", "id": "fitness.skyline-glider.runs.runId"}
 - defaults:
+    documentation: {"resource": "skyline-glider", "group": "Skyline Glider", "title": "Check a Skyline Glider run", "summary": "Learn from the status whether a run is visible to you, without the record. Requires the person-scoped fitness.participant.read grant for the rider."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route121
     http:
       <<: *http121
@@ -2132,6 +2156,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths121
 - defaults:
+    documentation: {"resource": "skyline-glider", "group": "Skyline Glider", "title": "Note an interrupted flight", "summary": "A game page being closed sends where the flight stopped. The server only logs it and returns 202. Requires the person-scoped fitness.participant.write grant for the rider."}
+    publication: {"visibility": "internal", "reason": "A page-close diagnostic beacon from the game."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2141,12 +2169,16 @@ operationGroups:
     http:
       description: "Record a rider suspension diagnostic beacon."
       responses: {"202": {"description": "202 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}}, "required": ["accepted"]}, "examples": {"sample": {"value": {"accepted": true}}}}}}, "400": {"description": "400 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "invalid Skyline Glider suspension"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}}
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"runId": {"type": "string", "minLength": 1}, "riderId": {"type": "string", "minLength": 1}, "equipmentId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "courseId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "courseVersion": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "courseTime": {"type": "number"}, "inputMode": {"type": "string"}, "reason": {"enum": ["pagehide"], "type": "string"}}, "required": ["runId", "riderId", "courseTime", "inputMode", "reason"]}, "examples": {"sample": {"value": {"runId": "skyline-glider-run-1", "riderId": "player", "courseTime": 32, "inputMode": "inferred-slowdown", "reason": "pagehide"}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"runId": {"type": "string", "minLength": 1}, "riderId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "equipmentId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "courseId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "courseVersion": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "courseTime": {"type": "number"}, "inputMode": {"type": "string"}, "reason": {"enum": ["pagehide"], "type": "string"}}, "required": ["runId", "courseTime", "inputMode", "reason"]}, "examples": {"sample": {"value": {"runId": "skyline-glider-run-1", "riderId": "player", "courseTime": 32, "inputMode": "inferred-slowdown", "reason": "pagehide"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [POST]
   paths:
   - {"path": "/api/v1/fitness/skyline-glider/suspensions", "id": "fitness.skyline-glider.suspensions"}
 - defaults: &route124
+    documentation: {"resource": "skyline-glider", "group": "Skyline Glider", "title": "See Skyline Glider progress", "summary": "Get the Skyline Glider map with each act locked, open or completed for a rider, or as a new rider sees it. A rider with no stored progress has it rebuilt from their runs and saved. A bad rider ID returns 400. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the map for new and returning riders on disposable data."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2162,6 +2194,10 @@ operationGroups:
   paths: &paths124
   - {"path": "/api/v1/fitness/skyline-glider/world", "id": "fitness.skyline-glider.world"}
 - defaults:
+    documentation: {"resource": "skyline-glider", "group": "Skyline Glider", "title": "Check Skyline Glider progress", "summary": "Get the status of the progress map without its contents. Like GET, it can save rebuilt progress. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route124
     http:
       <<: *http124
@@ -2169,6 +2205,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths124
 - defaults: &route126
+    documentation: {"resource": "skyline-invaders", "group": "Skyline Invaders", "title": "List Skyline Invaders levels", "summary": "Get the levels installed for this household. An empty list means none are installed. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the entry fields against the installed game data."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2184,6 +2224,10 @@ operationGroups:
   paths: &paths126
   - {"path": "/api/v1/fitness/skyline-invaders/levels", "id": "fitness.skyline-invaders.levels"}
 - defaults:
+    documentation: {"resource": "skyline-invaders", "group": "Skyline Invaders", "title": "Check Skyline Invaders levels", "summary": "Get the status of the Skyline Invaders levels list without the entries. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route126
     http:
       <<: *http126
@@ -2191,6 +2235,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths126
 - defaults:
+    documentation: {"resource": "skyline-invaders", "group": "Skyline Invaders", "title": "Choose an aim gesture", "summary": "Save the aiming gesture a rider picked so it follows them on a shared screen. An unknown gesture or bad rider ID returns 400. Requires the person-scoped fitness.participant.write grant for the rider."}
+    publication: {"visibility": "withheld", "reason": "Verify with the game’s controls intro before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2207,6 +2255,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/skyline-invaders/progress/:riderId/controls", "id": "fitness.skyline-invaders.progress.riderId.controls"}
 - defaults:
+    documentation: {"resource": "skyline-invaders", "group": "Skyline Invaders", "title": "Unlock a Skyline Invaders level", "summary": "Skip a rider ahead by opening one level. The recorded unlocker is whatever the request names. An unknown level returns 404. Requires the household fitness.unlock.skyline-invaders.write grant."}
+    publication: {"visibility": "withheld", "reason": "The unlocker name is taken from the request body. Review that before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2223,6 +2275,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/skyline-invaders/progress/:riderId/unlock", "id": "fitness.skyline-invaders.progress.riderId.unlock"}
 - defaults:
+    documentation: {"resource": "skyline-invaders", "group": "Skyline Invaders", "title": "Save a Skyline Invaders run", "summary": "Store a finished run and update the rider’s progress when completed. Sending the identical record again returns it with 200; a different record with that ID returns 409. Requires the person-scoped fitness.participant.write grant for the rider."}
+    publication: {"visibility": "withheld", "reason": "Scores come from the client. Verify the record shape with the game before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2238,6 +2294,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/skyline-invaders/runs", "id": "fitness.skyline-invaders.runs"}
 - defaults: &route131
+    documentation: {"resource": "skyline-invaders", "group": "Skyline Invaders", "title": "Read a Skyline Invaders run", "summary": "Get one stored run. A signed-in member sees only their own runs; others return 404. Requires the person-scoped fitness.participant.read grant for the rider."}
+    publication: {"visibility": "withheld", "reason": "Verify the rider restriction on disposable runs."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2253,6 +2313,10 @@ operationGroups:
   paths: &paths131
   - {"path": "/api/v1/fitness/skyline-invaders/runs/:runId", "id": "fitness.skyline-invaders.runs.runId"}
 - defaults:
+    documentation: {"resource": "skyline-invaders", "group": "Skyline Invaders", "title": "Check a Skyline Invaders run", "summary": "Learn from the status whether a run is visible to you, without the record. Requires the person-scoped fitness.participant.read grant for the rider."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route131
     http:
       <<: *http131
@@ -2260,6 +2324,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths131
 - defaults: &route133
+    documentation: {"resource": "skyline-invaders", "group": "Skyline Invaders", "title": "See Skyline Invaders progress", "summary": "Get the Skyline Invaders map with each level locked, open or completed for a rider, or as a new rider sees it. A rider with no stored progress has it rebuilt from their runs and saved. A bad rider ID returns 400. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the map for new and returning riders on disposable data."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2275,6 +2343,10 @@ operationGroups:
   paths: &paths133
   - {"path": "/api/v1/fitness/skyline-invaders/world", "id": "fitness.skyline-invaders.world"}
 - defaults:
+    documentation: {"resource": "skyline-invaders", "group": "Skyline Invaders", "title": "Check Skyline Invaders progress", "summary": "Get the status of the progress map without its contents. Like GET, it can save rebuilt progress. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route133
     http:
       <<: *http133
@@ -2282,6 +2354,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths133
 - defaults: &route135
+    documentation: {"resource": "strava-health", "group": "Strava connection", "title": "Check Strava sync health", "summary": "See when each sync stage last worked, which are stale, missing events and dropped event counts. Requires the household fitness.operations.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which activity names and IDs the report may expose."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2296,6 +2372,10 @@ operationGroups:
   paths: &paths135
   - {"path": "/api/v1/fitness/strava/health", "id": "fitness.strava.health"}
 - defaults:
+    documentation: {"resource": "strava-health", "group": "Strava connection", "title": "Check sync health availability", "summary": "Get the status of the health report without its contents. Without a monitor it returns 404. Requires the household fitness.operations.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route135
     http:
       <<: *http135
@@ -2303,6 +2383,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths135
 - defaults: &route137
+    documentation: {"resource": "suggestions", "group": "Fitness content", "title": "Get workout video suggestions", "summary": "Fill a grid with suggested videos, with extra entries in overflow. Results are cached and rebuilt after workouts change or the day rolls over. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the suggestion and overflow entry shapes against a disposable library and history."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2318,6 +2402,10 @@ operationGroups:
   paths: &paths137
   - {"path": "/api/v1/fitness/suggestions", "id": "fitness.suggestions"}
 - defaults:
+    documentation: {"resource": "suggestions", "group": "Fitness content", "title": "Check suggestions", "summary": "Get the status of the suggestion request without the items. It can still build the cached grid. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route137
     http:
       <<: *http137
@@ -2325,6 +2413,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths137
 - defaults:
+    documentation: {"resource": "voice-memos", "group": "Voice memos", "title": "Record a workout voice memo", "summary": "Upload audio; it is stored before transcription, then attached to the workout when the workout has ended. A repeat of the same audio within ten minutes reuses the first capture. Too large returns 413, a transcription failure returns 502 with the saved capture, and a discarded recording returns 404. Requires the household fitness.shared.memo.write grant."}
+    publication: {"visibility": "withheld", "reason": "Audio and transcripts are sensitive and go to an outside provider. Verify retention and retry on disposable audio."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It needs a transcription provider."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2333,13 +2425,17 @@ operationGroups:
     registeredDispatch: {"owner": "fitness", "kind": "command", "effectTarget": "fitness.shared.memo.write"}
     http:
       description: "Capture audio, transcribe through configured provider, persist memo and schedule retry on failure."
-      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "memo": {"type": "object", "properties": {"memoId": {"type": "string"}, "artifactRef": {"type": "string"}, "sessionId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "transcriptRaw": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "transcriptClean": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "durationSeconds": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "createdAt": {"type": "number"}, "startedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "endedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["memoId"]}, "artifact": {"type": "object", "properties": {"ref": {"type": "string"}, "state": {"type": "string"}, "sessionId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "bytes": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "mimeType": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "capturedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "updatedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "attempts": {"type": "integer", "examples": [3]}, "maxAttempts": {"type": "integer", "examples": [3]}, "nextAttemptAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "audioAvailable": {"type": "boolean"}, "hasTranscript": {"type": "boolean"}, "persistedToSession": {"type": "boolean"}, "givenUpReason": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "lastFailure": {"anyOf": [{"type": "object", "properties": {"classification": {"type": "string"}, "retryable": {"type": "boolean"}, "providerStatus": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "at": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["classification", "retryable", "providerStatus", "at"]}, {"type": "null"}]}}, "required": ["ref", "state", "sessionId", "bytes", "mimeType", "capturedAt", "updatedAt", "attempts", "maxAttempts", "nextAttemptAt", "audioAvailable", "hasTranscript", "persistedToSession", "givenUpReason", "lastFailure"]}}, "required": ["ok", "memo"]}, "examples": {"sample": {"value": {"ok": true, "memo": {"memoId": "vm_Abcdef0123456789", "artifactRef": "vm_Abcdef0123456789", "sessionId": "20260101120000", "transcriptRaw": "Finished the warmup.", "transcriptClean": "Finished the warmup.", "durationSeconds": 0.01, "createdAt": 1767268801000, "startedAt": 1767268800000, "endedAt": 1767268800010}, "artifact": {"ref": "vm_Abcdef0123456789", "state": "transcribed", "sessionId": "20260101120000", "bytes": 204, "mimeType": "audio/wav", "capturedAt": 1767268800000, "updatedAt": 1767268801000, "attempts": 1, "maxAttempts": 6, "nextAttemptAt": null, "audioAvailable": false, "hasTranscript": true, "persistedToSession": true, "givenUpReason": null, "lastFailure": null}}}}}}}, "400": {"description": "400 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "audioBase64 required"}}}}}}, "413": {"description": "413 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "maxBytes": {"type": "integer", "examples": [3]}}, "required": ["ok", "error", "maxBytes"]}, "examples": {"sample": {"value": {"ok": false, "error": "Recording is too large", "maxBytes": 12582912}}}}}}, "502": {"description": "502 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "artifact": {"type": "object", "properties": {"ref": {"type": "string"}, "state": {"type": "string"}, "sessionId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "bytes": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "mimeType": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "capturedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "updatedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "attempts": {"type": "integer", "examples": [3]}, "maxAttempts": {"type": "integer", "examples": [3]}, "nextAttemptAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "audioAvailable": {"type": "boolean"}, "hasTranscript": {"type": "boolean"}, "persistedToSession": {"type": "boolean"}, "givenUpReason": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "lastFailure": {"anyOf": [{"type": "object", "properties": {"classification": {"type": "string"}, "retryable": {"type": "boolean"}, "providerStatus": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "at": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["classification", "retryable", "providerStatus", "at"]}, {"type": "null"}]}}, "required": ["ref", "state", "sessionId", "bytes", "mimeType", "capturedAt", "updatedAt", "attempts", "maxAttempts", "nextAttemptAt", "audioAvailable", "hasTranscript", "persistedToSession", "givenUpReason", "lastFailure"]}, "retryScheduled": {"type": "boolean"}}, "required": ["ok", "error", "retryScheduled"]}, "examples": {"sample": {"value": {"ok": false, "error": "Transcription failed; the recording is saved and will be retried", "retryScheduled": true}}}}}}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Transcription service not configured"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}}
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"audioBase64": {"type": "string", "contentEncoding": "base64", "minLength": 1}, "mimeType": {"type": "string"}, "sessionId": {"type": "string"}, "startedAt": {"type": "number"}, "endedAt": {"type": "number"}, "context": {"type": "object", "properties": {"householdId": {"type": "string"}, "participants": {"type": "array", "items": {"type": "string"}}}, "required": []}}, "required": ["audioBase64"]}, "examples": {"sample": {"value": {"audioBase64": "UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "mimeType": "audio/wav", "sessionId": "20260101120000", "startedAt": 1767268800000, "endedAt": 1767268800010}}}}}}
+      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "memo": {"type": "object", "properties": {"memoId": {"type": "string"}, "artifactRef": {"type": "string"}, "sessionId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "transcriptRaw": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "transcriptClean": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "durationSeconds": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "createdAt": {"type": "number"}, "startedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "endedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["memoId"]}, "artifact": {"type": "object", "properties": {"ref": {"type": "string"}, "state": {"type": "string"}, "sessionId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "bytes": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "mimeType": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "capturedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "updatedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "attempts": {"type": "integer", "examples": [3]}, "maxAttempts": {"type": "integer", "examples": [3]}, "nextAttemptAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "audioAvailable": {"type": "boolean"}, "hasTranscript": {"type": "boolean"}, "persistedToSession": {"type": "boolean"}, "givenUpReason": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "lastFailure": {"anyOf": [{"type": "object", "properties": {"classification": {"type": "string"}, "retryable": {"type": "boolean"}, "providerStatus": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "at": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["classification", "retryable", "providerStatus", "at"]}, {"type": "null"}]}}, "required": ["ref", "state", "sessionId", "bytes", "mimeType", "capturedAt", "updatedAt", "attempts", "maxAttempts", "nextAttemptAt", "audioAvailable", "hasTranscript", "persistedToSession", "givenUpReason", "lastFailure"]}}, "required": ["ok", "memo"]}, "examples": {"sample": {"value": {"ok": true, "memo": {"memoId": "vm_Abcdef0123456789", "artifactRef": "vm_Abcdef0123456789", "sessionId": "20260101120000", "transcriptRaw": "Finished the warmup.", "transcriptClean": "Finished the warmup.", "durationSeconds": 0.01, "createdAt": 1767268801000, "startedAt": 1767268800000, "endedAt": 1767268800010}, "artifact": {"ref": "vm_Abcdef0123456789", "state": "transcribed", "sessionId": "20260101120000", "bytes": 204, "mimeType": "audio/wav", "capturedAt": 1767268800000, "updatedAt": 1767268801000, "attempts": 1, "maxAttempts": 6, "nextAttemptAt": null, "audioAvailable": false, "hasTranscript": true, "persistedToSession": true, "givenUpReason": null, "lastFailure": null}}}}}}}, "400": {"description": "400 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "audioBase64 required"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}, "404": {"description": "The same recording was already discarded", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": false}}}}}}, "413": {"description": "413 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "maxBytes": {"type": "integer", "examples": [3]}}, "required": ["ok", "error", "maxBytes"]}, "examples": {"sample": {"value": {"ok": false, "error": "Recording is too large", "maxBytes": 12582912}}}}}}, "500": {"description": "Transcribed but not saved to the workout"}, "502": {"description": "502 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "artifact": {"type": "object", "properties": {"ref": {"type": "string"}, "state": {"type": "string"}, "sessionId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "bytes": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "mimeType": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "capturedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "updatedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "attempts": {"type": "integer", "examples": [3]}, "maxAttempts": {"type": "integer", "examples": [3]}, "nextAttemptAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "audioAvailable": {"type": "boolean"}, "hasTranscript": {"type": "boolean"}, "persistedToSession": {"type": "boolean"}, "givenUpReason": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "lastFailure": {"anyOf": [{"type": "object", "properties": {"classification": {"type": "string"}, "retryable": {"type": "boolean"}, "providerStatus": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "at": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["classification", "retryable", "providerStatus", "at"]}, {"type": "null"}]}}, "required": ["ref", "state", "sessionId", "bytes", "mimeType", "capturedAt", "updatedAt", "attempts", "maxAttempts", "nextAttemptAt", "audioAvailable", "hasTranscript", "persistedToSession", "givenUpReason", "lastFailure"]}, "retryScheduled": {"type": "boolean"}}, "required": ["ok", "error", "retryScheduled"]}, "examples": {"sample": {"value": {"ok": false, "error": "Transcription failed; the recording is saved and will be retried", "retryScheduled": true}}}}}}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Transcription service not configured"}}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"audioBase64": {"type": "string", "contentEncoding": "base64", "minLength": 1}, "mimeType": {"type": "string"}, "sessionId": {"type": "string"}, "startedAt": {"type": "number"}, "endedAt": {"type": "number"}, "context": {"type": "object", "properties": {"participants": {"type": "array", "items": {"type": "string"}}}, "required": []}}, "required": ["audioBase64"]}, "examples": {"sample": {"value": {"audioBase64": "UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "mimeType": "audio/wav", "sessionId": "20260101120000", "startedAt": 1767268800000, "endedAt": 1767268800010}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [POST]
   paths:
   - {"path": "/api/v1/fitness/voice_memo", "id": "fitness.voice_memo"}
 - defaults: &route140
+    documentation: {"resource": "voice-memos", "group": "Voice memos", "title": "Check memo processing", "summary": "See the state, attempts and last failure of stored recordings, filtered by workout or state, up to 500. Audio and transcripts are not returned. Requires the household fitness.shared.artifacts.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which diagnostic fields to publish."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2349,12 +2445,16 @@ operationGroups:
     http: &http140
       description: "Read artifact lifecycle diagnostics without audio or transcript."
       responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "artifacts": {"type": "array", "items": {"type": "object", "properties": {"ref": {"type": "string"}, "state": {"type": "string"}, "sessionId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "bytes": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "mimeType": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "capturedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "updatedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "attempts": {"type": "integer", "examples": [3]}, "maxAttempts": {"type": "integer", "examples": [3]}, "nextAttemptAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "audioAvailable": {"type": "boolean"}, "hasTranscript": {"type": "boolean"}, "persistedToSession": {"type": "boolean"}, "givenUpReason": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "lastFailure": {"anyOf": [{"type": "object", "properties": {"classification": {"type": "string"}, "retryable": {"type": "boolean"}, "providerStatus": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "at": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["classification", "retryable", "providerStatus", "at"]}, {"type": "null"}]}}, "required": ["ref", "state", "sessionId", "bytes", "mimeType", "capturedAt", "updatedAt", "attempts", "maxAttempts", "nextAttemptAt", "audioAvailable", "hasTranscript", "persistedToSession", "givenUpReason", "lastFailure"]}}}, "required": ["ok", "artifacts"]}, "examples": {"sample": {"value": {"ok": true, "artifacts": [{"ref": "vm_Abcdef0123456789", "state": "transcribed", "sessionId": "20260101120000", "bytes": 204, "mimeType": "audio/wav", "capturedAt": 1767268800000, "updatedAt": 1767268801000, "attempts": 1, "maxAttempts": 6, "nextAttemptAt": null, "audioAvailable": false, "hasTranscript": true, "persistedToSession": true, "givenUpReason": null, "lastFailure": null}]}}}}}}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Voice memo artifact store not configured"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}}
-      parameters: [{"name": "sessionId", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[a-zA-Z0-9_:-][a-zA-Z0-9_.:-]{0,180}$"}}, {"name": "state", "in": "query", "required": false, "schema": {"type": "string"}, "example": "retryable"}, {"name": "householdId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "examples": [3]}, "example": 20}]
+      parameters: [{"name": "sessionId", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[a-zA-Z0-9_:-][a-zA-Z0-9_.:-]{0,180}$"}, "example": "20260101120000"}, {"name": "state", "in": "query", "required": false, "schema": {"type": "string"}, "example": "retryable"}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "examples": [3]}, "example": 20}]
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]
   paths: &paths140
   - {"path": "/api/v1/fitness/voice_memo/artifacts", "id": "fitness.voice_memo.artifacts"}
 - defaults:
+    documentation: {"resource": "voice-memos", "group": "Voice memos", "title": "Check memo processing availability", "summary": "Get the status of the recording list without its entries. Returns 503 when recordings are not stored. Requires the household fitness.shared.artifacts.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route140
     http:
       <<: *http140
@@ -2362,6 +2462,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths140
 - defaults:
+    documentation: {"resource": "voice-memos", "group": "Voice memos", "title": "Retry a memo transcription", "summary": "Reset the attempt count for one recording and try again now. It returns 404 for unknown or discarded recordings, 409 while one is processing and 502 if it fails again. Requires the household fitness.shared.retry.write grant."}
+    publication: {"visibility": "withheld", "reason": "Each retry calls a paid provider. Verify the failure classes on disposable audio."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It needs a transcription provider."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2371,13 +2475,16 @@ operationGroups:
     http:
       description: "Retry isolated artifact transcription and session persistence."
       responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "memo": {"anyOf": [{"type": "object", "properties": {"memoId": {"type": "string"}, "artifactRef": {"type": "string"}, "sessionId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "transcriptRaw": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "transcriptClean": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "durationSeconds": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "createdAt": {"type": "number"}, "startedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "endedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["memoId"]}, {"type": "null"}]}, "artifact": {"anyOf": [{"type": "object", "properties": {"ref": {"type": "string"}, "state": {"type": "string"}, "sessionId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "bytes": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "mimeType": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "capturedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "updatedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "attempts": {"type": "integer", "examples": [3]}, "maxAttempts": {"type": "integer", "examples": [3]}, "nextAttemptAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "audioAvailable": {"type": "boolean"}, "hasTranscript": {"type": "boolean"}, "persistedToSession": {"type": "boolean"}, "givenUpReason": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "lastFailure": {"anyOf": [{"type": "object", "properties": {"classification": {"type": "string"}, "retryable": {"type": "boolean"}, "providerStatus": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "at": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["classification", "retryable", "providerStatus", "at"]}, {"type": "null"}]}}, "required": ["ref", "state", "sessionId", "bytes", "mimeType", "capturedAt", "updatedAt", "attempts", "maxAttempts", "nextAttemptAt", "audioAvailable", "hasTranscript", "persistedToSession", "givenUpReason", "lastFailure"]}, {"type": "null"}]}}, "required": ["ok", "memo", "artifact"]}, "examples": {"sample": {"value": {"ok": true, "memo": {"memoId": "vm_Abcdef0123456789", "artifactRef": "vm_Abcdef0123456789", "sessionId": "20260101120000", "transcriptRaw": "Finished the warmup.", "transcriptClean": "Finished the warmup.", "durationSeconds": 0.01, "createdAt": 1767268801000, "startedAt": 1767268800000, "endedAt": 1767268800010}, "artifact": {"ref": "vm_Abcdef0123456789", "state": "transcribed", "sessionId": "20260101120000", "bytes": 204, "mimeType": "audio/wav", "capturedAt": 1767268800000, "updatedAt": 1767268801000, "attempts": 1, "maxAttempts": 6, "nextAttemptAt": null, "audioAvailable": false, "hasTranscript": true, "persistedToSession": true, "givenUpReason": null, "lastFailure": null}}}}}}}, "404": {"description": "404 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "No such voice memo artifact"}}}}}}, "409": {"description": "409 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "That recording is already being transcribed"}}}}}}, "502": {"description": "502 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "error": {"type": "string"}, "artifact": {"anyOf": [{"type": "object", "properties": {"ref": {"type": "string"}, "state": {"type": "string"}, "sessionId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "bytes": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "mimeType": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "capturedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "updatedAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "attempts": {"type": "integer", "examples": [3]}, "maxAttempts": {"type": "integer", "examples": [3]}, "nextAttemptAt": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "audioAvailable": {"type": "boolean"}, "hasTranscript": {"type": "boolean"}, "persistedToSession": {"type": "boolean"}, "givenUpReason": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "lastFailure": {"anyOf": [{"type": "object", "properties": {"classification": {"type": "string"}, "retryable": {"type": "boolean"}, "providerStatus": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "at": {"anyOf": [{"type": "number"}, {"type": "null"}]}}, "required": ["classification", "retryable", "providerStatus", "at"]}, {"type": "null"}]}}, "required": ["ref", "state", "sessionId", "bytes", "mimeType", "capturedAt", "updatedAt", "attempts", "maxAttempts", "nextAttemptAt", "audioAvailable", "hasTranscript", "persistedToSession", "givenUpReason", "lastFailure"]}, {"type": "null"}]}}, "required": ["ok", "error", "artifact"]}, "examples": {"sample": {"value": {"ok": false, "error": "Transcription failed again", "artifact": null}}}}}}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Voice memo artifact store not configured"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}}
-      requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"householdId": {"type": "string", "minLength": 1}}, "required": []}, "examples": {"sample": {"value": {}}}}}}
       parameters: [{"name": "ref", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^vm_[A-Za-z0-9]{16}$"}, "example": "vm_Abcdef0123456789"}]
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [POST]
   paths:
   - {"path": "/api/v1/fitness/voice_memo/artifacts/:ref/retry", "id": "fitness.voice_memo.artifacts.ref.retry"}
 - defaults: &route143
+    documentation: {"resource": "workouts", "group": "Saved workouts", "title": "List saved workouts", "summary": "Get a summary of each household workout with its author and exercise and set counts. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify summaries against disposable workouts."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2393,6 +2500,10 @@ operationGroups:
   paths: &paths143
   - {"path": "/api/v1/fitness/workouts", "id": "fitness.workouts"}
 - defaults:
+    documentation: {"resource": "workouts", "group": "Saved workouts", "title": "Check the workout list", "summary": "Get the status of the saved workout list without the entries. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route143
     http:
       <<: *http143
@@ -2400,6 +2511,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths143
 - defaults:
+    documentation: {"resource": "workouts", "group": "Saved workouts", "title": "Save a workout plan", "summary": "Create a workout, or update the one whose ID is sent. Returns 201 when created and 200 when updated; unknown exercise slugs return 400 naming every one. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify overwrite behavior on disposable workouts."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2408,7 +2523,7 @@ operationGroups:
     registeredDispatch: {"owner": "fitness", "kind": "command", "effectTarget": "fitness.write"}
     http:
       description: "Save authored workout with known exercise slugs."
-      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "created": {"type": "boolean"}, "createdAt": {"type": "string", "format": "date-time"}, "updatedAt": {"type": "string", "format": "date-time"}}, "required": ["id", "created", "createdAt", "updatedAt"]}, "examples": {"sample": {"value": {"id": "strength-day", "created": false, "createdAt": "2026-01-01T12:00:00.000Z", "updatedAt": "2026-01-01T12:01:00.000Z"}}}}}}, "201": {"description": "201 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "created": {"type": "boolean"}, "createdAt": {"type": "string", "format": "date-time"}, "updatedAt": {"type": "string", "format": "date-time"}}, "required": ["id", "created", "createdAt", "updatedAt"]}, "examples": {"sample": {"value": {"id": "strength-day", "created": true, "createdAt": "2026-01-01T12:00:00.000Z", "updatedAt": "2026-01-01T12:00:00.000Z"}}}}}}, "400": {"description": "400 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Unknown exercise slugs: missing-exercise"}}}}}}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "workouts unavailable"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}}
+      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "created": {"type": "boolean"}, "createdAt": {"type": "string", "format": "date-time"}, "updatedAt": {"type": "string", "format": "date-time"}}, "required": ["id", "created", "createdAt", "updatedAt"]}, "examples": {"sample": {"value": {"id": "strength-day", "created": false, "createdAt": "2026-01-01T12:00:00.000Z", "updatedAt": "2026-01-01T12:01:00.000Z"}}}}}}, "201": {"description": "201 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "created": {"type": "boolean"}, "createdAt": {"type": "string", "format": "date-time"}, "updatedAt": {"type": "string", "format": "date-time"}}, "required": ["id", "created", "createdAt", "updatedAt"]}, "examples": {"sample": {"value": {"id": "strength-day", "created": true, "createdAt": "2026-01-01T12:00:00.000Z", "updatedAt": "2026-01-01T12:00:00.000Z"}}}}}}, "400": {"description": "400 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "unknownSlugs": {"type": "array", "items": {"type": "string"}}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unknown exercise slug: \"missing-exercise\"", "unknownSlugs": ["missing-exercise"]}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "workouts unavailable"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"id": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "title": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "author": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "groups": {"type": "array", "items": {"type": "object", "properties": {"rounds": {"anyOf": [{"type": "number"}, {"type": "string"}]}, "exercises": {"type": "array", "items": {"type": "object", "properties": {"slug": {"type": "string"}, "sets": {"anyOf": [{"type": "number"}, {"type": "string"}]}, "reps": {"anyOf": [{"anyOf": [{"type": "number"}, {"type": "string"}]}, {"type": "null"}]}, "seconds": {"anyOf": [{"anyOf": [{"type": "number"}, {"type": "string"}]}, {"type": "null"}]}, "load": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "restSeconds": {"anyOf": [{"type": "number"}, {"type": "string"}]}}, "required": ["slug"]}}}, "required": ["exercises"]}}}, "required": []}, {"type": "object", "properties": {"workout": {"type": "object", "properties": {"id": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "title": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "author": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "groups": {"type": "array", "items": {"type": "object", "properties": {"rounds": {"anyOf": [{"type": "number"}, {"type": "string"}]}, "exercises": {"type": "array", "items": {"type": "object", "properties": {"slug": {"type": "string"}, "sets": {"anyOf": [{"type": "number"}, {"type": "string"}]}, "reps": {"anyOf": [{"anyOf": [{"type": "number"}, {"type": "string"}]}, {"type": "null"}]}, "seconds": {"anyOf": [{"anyOf": [{"type": "number"}, {"type": "string"}]}, {"type": "null"}]}, "load": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "restSeconds": {"anyOf": [{"type": "number"}, {"type": "string"}]}}, "required": ["slug"]}}}, "required": ["exercises"]}}}, "required": []}}, "required": ["workout"]}]}, "examples": {"sample": {"value": {"title": "Example workout", "groups": [{"exercises": [{"slug": "back-squat"}]}]}}, "wrapped": {"value": {"workout": {"title": "Example plan", "groups": [{"rounds": 2, "exercises": [{"slug": "plank", "seconds": 30, "restSeconds": 10}]}]}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
@@ -2416,6 +2531,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/workouts", "id": "fitness.workouts"}
 - defaults:
+    documentation: {"resource": "workouts", "group": "Saved workouts", "title": "Delete a saved workout", "summary": "Remove one workout by ID. An unknown ID returns 404. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm whether starter workouts can be removed and whether deletion is recoverable."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2431,6 +2550,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/workouts/:id", "id": "fitness.workouts.id"}
 - defaults: &route147
+    documentation: {"resource": "workouts", "group": "Saved workouts", "title": "Read a saved workout", "summary": "Get one workout with its groups and exercises. An unknown ID returns 404. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify starter and household records before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2446,6 +2569,10 @@ operationGroups:
   paths: &paths147
   - {"path": "/api/v1/fitness/workouts/:id", "id": "fitness.workouts.id"}
 - defaults:
+    documentation: {"resource": "workouts", "group": "Saved workouts", "title": "Check a saved workout", "summary": "Learn from the status whether a workout ID exists, without its contents. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route147
     http:
       <<: *http147
@@ -2453,6 +2580,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths147
 - defaults: &route149
+    documentation: {"resource": "workouts", "group": "Saved workouts", "title": "Prepare a saved workout to run", "summary": "Expand a saved workout into ordered work and rest steps with exercise names and pictures, listing slugs no longer in the library. Nothing is saved. An unknown ID returns 404. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify step ordering and starter cues against disposable workouts."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2461,13 +2592,17 @@ operationGroups:
     registeredDispatch: {"owner": "fitness", "kind": "data", "projectionId": "fitness.read.response"}
     http: &http149
       description: "Expand stored workout into ordered runner steps without persisting."
-      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "workout": {"type": "object", "properties": {"id": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "title": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id", "title"]}, "steps": {"type": "array", "items": {"anyOf": [{"type": "object", "properties": {"kind": {"enum": ["work"], "type": "string"}, "groupIndex": {"type": "integer", "examples": [3]}, "groupKind": {"type": "string"}, "slug": {"type": "string"}, "round": {"type": "integer", "examples": [3]}, "totalRounds": {"type": "integer", "examples": [3]}, "set": {"type": "integer", "examples": [3]}, "setsPerRound": {"type": "integer", "examples": [3]}, "setNumber": {"type": "integer", "examples": [3]}, "totalSets": {"type": "integer", "examples": [3]}, "reps": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "seconds": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "load": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "index": {"type": "integer", "examples": [3]}, "totalSteps": {"type": "integer", "examples": [3]}}, "required": ["kind", "groupIndex", "groupKind", "slug", "round", "totalRounds", "set", "setsPerRound", "setNumber", "totalSets", "reps", "seconds", "load", "index", "totalSteps"]}, {"type": "object", "properties": {"kind": {"enum": ["rest"], "type": "string"}, "groupIndex": {"type": "integer", "examples": [3]}, "groupKind": {"type": "string"}, "seconds": {"type": "integer", "examples": [3]}, "afterSlug": {"type": "string"}, "nextSlug": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "index": {"type": "integer", "examples": [3]}, "totalSteps": {"type": "integer", "examples": [3]}}, "required": ["kind", "groupIndex", "groupKind", "seconds", "afterSlug", "nextSlug", "index", "totalSteps"]}]}}, "exercises": {"type": "object", "additionalProperties": {"type": "object", "properties": {"name": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "image": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["name", "image"]}}, "missingSlugs": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "workout", "steps", "exercises", "missingSlugs"]}, "examples": {"sample": {"value": {"ok": true, "workout": {"id": "strength-day", "title": "Strength Day"}, "steps": [{"kind": "work", "groupIndex": 0, "groupKind": "sets", "slug": "back-squat", "round": 1, "totalRounds": 1, "set": 1, "setsPerRound": 1, "setNumber": 1, "totalSets": 1, "reps": 8, "seconds": null, "load": null, "index": 0, "totalSteps": 1}], "exercises": {"back-squat": {"name": "Back Squat", "image": null}}, "missingSlugs": []}}}}}}, "400": {"description": "400 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "workoutId or workout is required"}}}}}}, "404": {"description": "404 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unknown workout \"strength-day\""}}}}}}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "workouts unavailable"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}}
+      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "workout": {"type": "object", "properties": {"id": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "title": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id", "title"]}, "steps": {"type": "array", "items": {"anyOf": [{"type": "object", "properties": {"kind": {"enum": ["work"], "type": "string"}, "groupIndex": {"type": "integer", "examples": [3]}, "groupKind": {"type": "string"}, "slug": {"type": "string"}, "round": {"type": "integer", "examples": [3]}, "totalRounds": {"type": "integer", "examples": [3]}, "set": {"type": "integer", "examples": [3]}, "setsPerRound": {"type": "integer", "examples": [3]}, "setNumber": {"type": "integer", "examples": [3]}, "totalSets": {"type": "integer", "examples": [3]}, "reps": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "seconds": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "load": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "index": {"type": "integer", "examples": [3]}, "totalSteps": {"type": "integer", "examples": [3]}}, "required": ["kind", "groupIndex", "groupKind", "slug", "round", "totalRounds", "set", "setsPerRound", "setNumber", "totalSets", "reps", "seconds", "load", "index", "totalSteps"]}, {"type": "object", "properties": {"kind": {"enum": ["rest"], "type": "string"}, "groupIndex": {"type": "integer", "examples": [3]}, "groupKind": {"type": "string"}, "seconds": {"type": "integer", "examples": [3]}, "afterSlug": {"type": "string"}, "nextSlug": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "index": {"type": "integer", "examples": [3]}, "totalSteps": {"type": "integer", "examples": [3]}}, "required": ["kind", "groupIndex", "groupKind", "seconds", "afterSlug", "nextSlug", "index", "totalSteps"]}]}}, "exercises": {"type": "object", "additionalProperties": {"type": "object", "properties": {"name": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "image": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["name", "image"]}}, "missingSlugs": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "workout", "steps", "exercises", "missingSlugs"]}, "examples": {"sample": {"value": {"ok": true, "workout": {"id": "strength-day", "title": "Strength Day"}, "steps": [{"kind": "work", "groupIndex": 0, "groupKind": "sets", "slug": "back-squat", "round": 1, "totalRounds": 1, "set": 1, "setsPerRound": 1, "setNumber": 1, "totalSets": 1, "reps": 8, "seconds": null, "load": null, "index": 0, "totalSteps": 1}], "exercises": {"back-squat": {"name": "Back Squat", "image": null}}, "missingSlugs": []}}}}}}, "400": {"description": "400 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "reason": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "workoutId or workout is required", "reason": "missing_workout"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}, "404": {"description": "404 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "reason": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unknown workout \"strength-day\"", "reason": "unknown_workout"}}}}}}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "workouts unavailable"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "minLength": 1}, "example": "strength-day"}]
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]
   paths: &paths149
   - {"path": "/api/v1/fitness/workouts/:id/run", "id": "fitness.workouts.id.run"}
 - defaults:
+    documentation: {"resource": "workouts", "group": "Saved workouts", "title": "Check a workout run", "summary": "Get the status of preparing a saved workout without the steps. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route149
     http:
       <<: *http149
@@ -2475,6 +2610,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths149
 - defaults:
+    documentation: {"resource": "workouts", "group": "Saved workouts", "title": "Preview a draft workout run", "summary": "Expand an unsaved workout into the same ordered steps without storing it. Unknown slugs are listed, not refused. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the draft shapes the builder sends before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2483,7 +2622,7 @@ operationGroups:
     registeredDispatch: {"owner": "fitness", "kind": "command", "effectTarget": "fitness.write"}
     http:
       description: "Expand unsaved workout draft for the runner without persisting."
-      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "workout": {"type": "object", "properties": {"id": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "title": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id", "title"]}, "steps": {"type": "array", "items": {"anyOf": [{"type": "object", "properties": {"kind": {"enum": ["work"], "type": "string"}, "groupIndex": {"type": "integer", "examples": [3]}, "groupKind": {"type": "string"}, "slug": {"type": "string"}, "round": {"type": "integer", "examples": [3]}, "totalRounds": {"type": "integer", "examples": [3]}, "set": {"type": "integer", "examples": [3]}, "setsPerRound": {"type": "integer", "examples": [3]}, "setNumber": {"type": "integer", "examples": [3]}, "totalSets": {"type": "integer", "examples": [3]}, "reps": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "seconds": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "load": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "index": {"type": "integer", "examples": [3]}, "totalSteps": {"type": "integer", "examples": [3]}}, "required": ["kind", "groupIndex", "groupKind", "slug", "round", "totalRounds", "set", "setsPerRound", "setNumber", "totalSets", "reps", "seconds", "load", "index", "totalSteps"]}, {"type": "object", "properties": {"kind": {"enum": ["rest"], "type": "string"}, "groupIndex": {"type": "integer", "examples": [3]}, "groupKind": {"type": "string"}, "seconds": {"type": "integer", "examples": [3]}, "afterSlug": {"type": "string"}, "nextSlug": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "index": {"type": "integer", "examples": [3]}, "totalSteps": {"type": "integer", "examples": [3]}}, "required": ["kind", "groupIndex", "groupKind", "seconds", "afterSlug", "nextSlug", "index", "totalSteps"]}]}}, "exercises": {"type": "object", "additionalProperties": {"type": "object", "properties": {"name": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "image": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["name", "image"]}}, "missingSlugs": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "workout", "steps", "exercises", "missingSlugs"]}, "examples": {"sample": {"value": {"ok": true, "workout": {"id": null, "title": "Strength Day"}, "steps": [{"kind": "work", "groupIndex": 0, "groupKind": "sets", "slug": "back-squat", "round": 1, "totalRounds": 1, "set": 1, "setsPerRound": 1, "setNumber": 1, "totalSets": 1, "reps": 8, "seconds": null, "load": null, "index": 0, "totalSteps": 1}], "exercises": {"back-squat": {"name": "Back Squat", "image": null}}, "missingSlugs": []}}}}}}, "400": {"description": "400 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "workoutId or workout is required"}}}}}}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "workouts unavailable"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}}
+      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "workout": {"type": "object", "properties": {"id": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "title": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id", "title"]}, "steps": {"type": "array", "items": {"anyOf": [{"type": "object", "properties": {"kind": {"enum": ["work"], "type": "string"}, "groupIndex": {"type": "integer", "examples": [3]}, "groupKind": {"type": "string"}, "slug": {"type": "string"}, "round": {"type": "integer", "examples": [3]}, "totalRounds": {"type": "integer", "examples": [3]}, "set": {"type": "integer", "examples": [3]}, "setsPerRound": {"type": "integer", "examples": [3]}, "setNumber": {"type": "integer", "examples": [3]}, "totalSets": {"type": "integer", "examples": [3]}, "reps": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "seconds": {"anyOf": [{"type": "integer", "examples": [3]}, {"type": "null"}]}, "load": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "index": {"type": "integer", "examples": [3]}, "totalSteps": {"type": "integer", "examples": [3]}}, "required": ["kind", "groupIndex", "groupKind", "slug", "round", "totalRounds", "set", "setsPerRound", "setNumber", "totalSets", "reps", "seconds", "load", "index", "totalSteps"]}, {"type": "object", "properties": {"kind": {"enum": ["rest"], "type": "string"}, "groupIndex": {"type": "integer", "examples": [3]}, "groupKind": {"type": "string"}, "seconds": {"type": "integer", "examples": [3]}, "afterSlug": {"type": "string"}, "nextSlug": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "index": {"type": "integer", "examples": [3]}, "totalSteps": {"type": "integer", "examples": [3]}}, "required": ["kind", "groupIndex", "groupKind", "seconds", "afterSlug", "nextSlug", "index", "totalSteps"]}]}}, "exercises": {"type": "object", "additionalProperties": {"type": "object", "properties": {"name": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "image": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["name", "image"]}}, "missingSlugs": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "workout", "steps", "exercises", "missingSlugs"]}, "examples": {"sample": {"value": {"ok": true, "workout": {"id": null, "title": "Strength Day"}, "steps": [{"kind": "work", "groupIndex": 0, "groupKind": "sets", "slug": "back-squat", "round": 1, "totalRounds": 1, "set": 1, "setsPerRound": 1, "setNumber": 1, "totalSets": 1, "reps": 8, "seconds": null, "load": null, "index": 0, "totalSteps": 1}], "exercises": {"back-squat": {"name": "Back Squat", "image": null}}, "missingSlugs": []}}}}}}, "400": {"description": "400 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "reason": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "workoutId or workout is required", "reason": "missing_workout"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "workouts unavailable"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"id": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "title": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "author": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "groups": {"type": "array", "items": {"type": "object", "properties": {"rounds": {"anyOf": [{"type": "number"}, {"type": "string"}]}, "exercises": {"type": "array", "items": {"type": "object", "properties": {"slug": {"type": "string"}, "sets": {"anyOf": [{"type": "number"}, {"type": "string"}]}, "reps": {"anyOf": [{"anyOf": [{"type": "number"}, {"type": "string"}]}, {"type": "null"}]}, "seconds": {"anyOf": [{"anyOf": [{"type": "number"}, {"type": "string"}]}, {"type": "null"}]}, "load": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "restSeconds": {"anyOf": [{"type": "number"}, {"type": "string"}]}}, "required": ["slug"]}}}, "required": ["exercises"]}}}, "required": []}, {"type": "object", "properties": {"workout": {"type": "object", "properties": {"id": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "title": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "author": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "groups": {"type": "array", "items": {"type": "object", "properties": {"rounds": {"anyOf": [{"type": "number"}, {"type": "string"}]}, "exercises": {"type": "array", "items": {"type": "object", "properties": {"slug": {"type": "string"}, "sets": {"anyOf": [{"type": "number"}, {"type": "string"}]}, "reps": {"anyOf": [{"anyOf": [{"type": "number"}, {"type": "string"}]}, {"type": "null"}]}, "seconds": {"anyOf": [{"anyOf": [{"type": "number"}, {"type": "string"}]}, {"type": "null"}]}, "load": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "restSeconds": {"anyOf": [{"type": "number"}, {"type": "string"}]}}, "required": ["slug"]}}}, "required": ["exercises"]}}}, "required": []}}, "required": ["workout"]}]}, "examples": {"sample": {"value": {"title": "Strength Day", "groups": [{"rounds": 1, "exercises": [{"slug": "back-squat", "sets": 1, "reps": 8, "seconds": null, "load": null, "restSeconds": 0}]}]}}, "wrapped": {"value": {"workout": {"title": "Example plan", "groups": [{"rounds": 2, "exercises": [{"slug": "plank", "seconds": 30, "restSeconds": 10}]}]}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
@@ -2491,6 +2630,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/workouts/run", "id": "fitness.workouts.run"}
 - defaults:
+    documentation: {"resource": "zone-lights", "group": "Room lighting", "title": "Match lights to heart-rate zones", "summary": "Send the current zones, or sessionEnded, so the server can pick the configured light scene. Repeated, rate-limited, held or unconfigured requests report skipped; a handled Home Assistant failure returns 500. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify scene selection and failure replies with a disposable Home Assistant setup."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It changes real lights."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2499,13 +2642,17 @@ operationGroups:
     registeredDispatch: {"owner": "fitness", "kind": "command", "effectTarget": "fitness.write"}
     http:
       description: "Synchronize configured zone LED scene with current zones and session state."
-      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "skipped": {"type": "boolean"}, "reason": {"type": "string"}, "scene": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "error": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "failureCount": {"type": "integer", "examples": [3]}, "started": {"type": "boolean"}, "stopped": {"type": "boolean"}, "accented": {"type": "boolean"}, "plugsOnly": {"type": "boolean"}, "bpm": {"type": "number"}, "command": {"type": "string"}, "script": {"type": "string"}, "effect": {"type": "string"}, "lights": {"type": "array", "items": {"type": "string"}}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true, "scene": "scene.zone_off"}}}}}}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Zone LED controller not configured (Home Assistant required)"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}}
+      responses: {"200": {"description": "200 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "skipped": {"type": "boolean"}, "reason": {"type": "string"}, "scene": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "error": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "failureCount": {"type": "integer", "examples": [3]}, "started": {"type": "boolean"}, "stopped": {"type": "boolean"}, "accented": {"type": "boolean"}, "plugsOnly": {"type": "boolean"}, "bpm": {"type": "number"}, "command": {"type": "string"}, "script": {"type": "string"}, "effect": {"type": "string"}, "lights": {"type": "array", "items": {"type": "string"}}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true, "scene": "scene.zone_off"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant, subject, station or provider proof refused"}, "500": {"description": "Home Assistant did not apply the scene"}, "503": {"description": "503 response", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Zone LED controller not configured (Home Assistant required)"}}}}}}}
       requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"zones": {"type": "array", "items": {"type": "object", "properties": {"userId": {"type": "string"}, "zoneId": {"type": "string"}, "isActive": {"type": "boolean"}}, "required": ["zoneId"]}}, "sessionEnded": {"type": "boolean"}, "householdId": {"type": "string", "minLength": 1}}, "required": []}, "examples": {"sample": {"value": {"zones": [], "sessionEnded": true}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [POST]
   paths:
   - {"path": "/api/v1/fitness/zone_led", "id": "fitness.zone_led"}
 - defaults: &route153
+    documentation: {"resource": "zone-lights", "group": "Room lighting", "title": "Review zone light activity", "summary": "See how long the light controller has run and its counts of requests, activations, failures and skips since it started. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which metric fields are stable enough to document for self-hosters."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2520,6 +2667,10 @@ operationGroups:
   paths: &paths153
   - {"path": "/api/v1/fitness/zone_led/metrics", "id": "fitness.zone_led.metrics"}
 - defaults:
+    documentation: {"resource": "zone-lights", "group": "Room lighting", "title": "Check zone light metrics availability", "summary": "Check that controller metrics can be served, without receiving them. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route153
     http:
       <<: *http153
@@ -2527,6 +2678,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths153
 - defaults:
+    documentation: {"resource": "zone-lights", "group": "Room lighting", "title": "Reset zone light state", "summary": "Clear the light controller memory, failure back-off and pending timers, and return what it held before. No scene is sent. Requires the household fitness.write grant."}
+    publication: {"visibility": "withheld", "reason": "Review the returned caller address field before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "It changes the live controller state."}
     surfaceId: http.fitness
     channel: http
     variant: ""
@@ -2541,6 +2696,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/zone_led/reset", "id": "fitness.zone_led.reset"}
 - defaults: &route156
+    documentation: {"resource": "zone-lights", "group": "Room lighting", "title": "Check zone light settings", "summary": "See whether zone lighting is enabled, the configured scenes and timing, and the last scene, failures and grace period. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Compare enabled and disabled responses with a configured household before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
     channel: http
     variant: ""
