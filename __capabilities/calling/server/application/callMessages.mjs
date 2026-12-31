@@ -20,11 +20,16 @@ function readReport(body) {
 }
 
 /** Only the authenticated record supplies the sender. Direct replies bypass topic publication. */
-export function callMessages(lease, record, type, body, oversized) {
+export function callMessages(lease, record, type, body, oversized, moveId) {
   const { callId, attemptId, topic } = lease;
   const { role, peerId } = record;
   const end = role === 'phone' ? 'caller' : 'called';
-  const stageNow = () => ({ topic, callId, attemptId, type: 'stage.now', payload: lease.stage });
+  const echoMove = type === 'stage.change' && (body?.do === 'place' || oversized)
+    && text(moveId, 64) && /^[A-Za-z0-9_-]+$/.test(moveId);
+  const stageNow = () => ({
+    topic, callId, attemptId, type: 'stage.now', payload: lease.stage,
+    ...(echoMove && { moveId }),
+  });
   const relay = payload => ({ ok: true, message: { topic, callId, attemptId, role, peerId, type, payload } });
 
   if (oversized) {

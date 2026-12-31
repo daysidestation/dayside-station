@@ -345,7 +345,7 @@ export class CallLeaseService {
       || message.attemptId !== lease.attemptId) return reject('UNAUTHORIZED_SIGNAL');
     if (['stage.change', 'stage.read', 'report', 'level.set'].includes(message.type)) {
       const oversized = JSON.stringify(message).length > CALL_MESSAGE_MAX;
-      const result = callMessages(lease, record, message.type, oversized ? null : stripSecrets(message.payload), oversized);
+      const result = callMessages(lease, record, message.type, oversized ? null : stripSecrets(message.payload), oversized, message.moveId);
       if (!result.ok) reject(result.code);
       return result;
     }

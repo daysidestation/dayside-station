@@ -523,8 +523,8 @@ describe('call messages', () => {
     const { topic, callId, attemptId } = body;
     const send = (role, peerId, credential) => {
       service.authorize({ clientId: role, role, peerId, topic, credential });
-      return (type, payload, sequence, revision) => service.validateSignal(role, {
-        role, peerId, topic, callId, attemptId, type, payload, sequence, revision,
+      return (type, payload, sequence, revision, moveId) => service.validateSignal(role, {
+        role, peerId, topic, callId, attemptId, type, payload, sequence, revision, moveId,
       });
     };
     return {
@@ -575,6 +575,17 @@ describe('call messages', () => {
     const { stage } = join();
     expect(stage).toMatchObject({ number: 4, place: { page: 3 } });
     expect(resume().stage).toEqual(stage);
+  });
+
+  it('echoes bounded place IDs on acceptance and refusal without retaining them', async () => {
+    const { phone, screen, resume } = await connected();
+    phone('stage.change', open);
+    const move = { do: 'place', opening: 'one', place: { page: 2 } };
+    expect(phone('stage.change', move, 0, 0, 'first').message).toMatchObject({ moveId: 'first' });
+    expect(screen('stage.change', move, 0, 0, 'second').reply).toMatchObject({ moveId: 'second' });
+    expect(phone('stage.change', move, 0, 0, 'x'.repeat(65)).message).not.toHaveProperty('moveId');
+    expect(phone('stage.read', {}, 0, 0, 'other').reply).not.toHaveProperty('moveId');
+    expect(resume().stage).not.toHaveProperty('moveId');
   });
 
   it('answers reads and refusals directly and bars reuse after closing', async () => {

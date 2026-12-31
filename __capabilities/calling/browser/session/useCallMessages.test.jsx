@@ -33,8 +33,9 @@ beforeEach(() => {
 it('shows a leading move immediately and rolls back an equal refusal without accepting older copies', () => {
   const { result } = renderHook(() => useCallMessages({ session, end: 'caller' }));
   const move = { do: 'place', opening: 'one', place: { page: 3 } };
-  const answer = payload => act(() => receive({ ...session, type: 'stage.now', payload }));
+  const answer = payload => act(() => receive({ ...session, type: 'stage.now', payload, moveId }));
   act(() => result.current.change(move));
+  const { moveId } = bus.sendEphemeral.mock.calls[0][0];
   expect(result.current.stage.place).toEqual(move.place);
   expect(bus.sendEphemeral).toHaveBeenCalledWith(expect.objectContaining({
     role: 'phone', type: 'stage.change', payload: move,
@@ -82,4 +83,42 @@ it('continues report numbering after resume even for consecutive sends', () => {
   expect(bus.sendEphemeral).toHaveBeenLastCalledWith(expect.objectContaining({
     role: 'tv', type: 'report', payload: { app: null, number: 9 },
   }));
+});
+
+it('keeps the latest preview until its own reply or a change of authority', () => {
+  const { result } = renderHook(() => useCallMessages({ session, end: 'caller' }));
+  const move = page => act(() => result.current.change({ do: 'place', opening: 'one', place: { page } }));
+  const answer = (payload, moveId) => act(() => receive({ ...session, type: 'stage.now', payload, moveId }));
+  move(1);
+  move(2);
+  const [first, second] = bus.sendEphemeral.mock.calls.map(([message]) => message.moveId);
+  expect(first).toEqual(expect.any(String));
+  expect(second).not.toBe(first);
+  const accepted = { ...session.stage, number: 5, place: { page: 1 } };
+  answer(accepted, first);
+  answer({ ...accepted, number: 6, size: 'full' });
+  expect(result.current.stage.place).toEqual({ page: 2 });
+  const resized = { ...accepted, number: 6, size: 'full' };
+  answer(resized, second);
+  expect(result.current.stage).toEqual(resized);
+  move(3);
+  answer({ ...accepted, number: 7, lead: 'called' });
+  expect(result.current.stage.place).toEqual({ page: 1 });
+});
+
+it('retries a rejected reconnect read and settles the preview on the read reply', () => {
+  const { result } = renderHook(() => useCallMessages({ session, end: 'caller' }));
+  act(() => result.current.change({ do: 'place', opening: 'one', place: { page: 1 } }));
+  bus.sendEphemeral.mockReturnValueOnce(false);
+  act(() => {
+    status(false);
+    status(true);
+    const ack = { topic: session.topic, type: 'homeline-authorize-ack', ok: true };
+    receive(ack);
+    receive(ack);
+    receive(ack);
+  });
+  expect(bus.sendEphemeral).toHaveBeenCalledTimes(3);
+  act(() => receive({ ...session, type: 'stage.now', payload: session.stage }));
+  expect(result.current.stage).toBe(session.stage);
 });
