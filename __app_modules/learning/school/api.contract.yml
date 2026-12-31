@@ -295,6 +295,10 @@ operationGroups:
     action: "school.read"
     access: "protected"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"roster","group":"School learners","title":"List school learners","summary":"List the household learners that school screens can choose from. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The roster response needs verification with a disposable household."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on the household roster."}
     http: &route0Http
       description: "List household learners."
       parameters: []
@@ -305,6 +309,10 @@ operationGroups:
   - {"path": "/api/v1/school/roster", "id": "school.roster"}
 - defaults:
     <<: *route0
+    documentation: {"resource":"roster","group":"School learners","title":"Check learner list access","summary":"Run the learner list and receive its status and headers without a body. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The roster response needs verification with a disposable household."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route0Http
       responses: {"200": {"description": "List household learners.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -927,6 +935,10 @@ operationGroups:
   paths: *route57Paths
 - defaults: &route59
     <<: *route36
+    documentation: {"resource":"quiz-requests","group":"School requests","title":"Ask for a quiz on a unit","summary":"Record that a signed-in learner wants a quiz for a material unit. unitId and materialId are required, and asking again for the same unit reports a duplicate. Guests get 403. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The learner request and adult dismissal flow needs verification with a disposable roster."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a household roster and the saved request backlog."}
     http: &route59Http
       description: "Request quiz for material unit."
       parameters: []
@@ -938,6 +950,10 @@ operationGroups:
   - {"path": "/api/v1/school/quiz-requests", "id": "school.quiz-requests"}
 - defaults: &route60
     <<: *route2
+    documentation: {"resource":"quiz-requests","group":"School requests","title":"See the request backlog","summary":"List saved quiz requests and related learner asks, optionally for one material, noting which quiz requests a bank now fulfils. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The learner request and adult dismissal flow needs verification with a disposable roster."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a household roster and the saved request backlog."}
     http: &route60Http
       description: "List open quiz requests."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryMaterialId"}]
@@ -948,6 +964,10 @@ operationGroups:
   - {"path": "/api/v1/school/quiz-requests", "id": "school.quiz-requests"}
 - defaults:
     <<: *route60
+    documentation: {"resource":"quiz-requests","group":"School requests","title":"Check request backlog access","summary":"Run the request backlog read and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The learner request and adult dismissal flow needs verification with a disposable roster."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route60Http
       responses: {"200": {"description": "List open quiz requests.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -955,6 +975,10 @@ operationGroups:
   paths: *route60Paths
 - defaults: &route62
     <<: *route30
+    documentation: {"resource":"quiz-requests","group":"School requests","title":"Dismiss a learner’s request","summary":"As a named teacher, remove exactly one matching quiz, retake or flag request and tell the learner why. A reason is required. Returns dismissed false when nothing matches. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The learner request and adult dismissal flow needs verification with a disposable roster."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a household roster and the saved request backlog."}
     http: &route62Http
       description: "Dismiss learner quiz request."
       parameters: []
@@ -966,6 +990,10 @@ operationGroups:
   - {"path": "/api/v1/school/quiz-requests/dismiss", "id": "school.quiz-requests.dismiss"}
 - defaults: &route63
     <<: *route36
+    documentation: {"resource":"retakes","group":"School requests","title":"Ask to retake an assessment","summary":"Record a signed-in learner’s request for another attempt on a bank or unit. A repeat of the same request is reported as a duplicate. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The learner request flow needs verification with a disposable roster."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route63Http
       description: "Request assessment retake."
       parameters: []
@@ -1033,6 +1061,10 @@ operationGroups:
   - {"path": "/api/v1/school/print/:requestId/deny", "id": "school.print.requestId.deny"}
 - defaults: &route68
     <<: *route14
+    documentation: {"resource":"report-cards","group":"School records","title":"See program status across learners","summary":"Summarize each program for one learner, or for every learner with started work when userId is omitted. audience=learner orders the view for a child and leaves out the attention flags. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Report cards and PDF output need verification against a completed academic period."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route68Http
       description: "Read learner audience school report."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryUserIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryAudienceRequired"}]
@@ -1043,6 +1075,10 @@ operationGroups:
   - {"path": "/api/v1/school/report", "id": "school.report"}
 - defaults:
     <<: *route68
+    documentation: {"resource":"report-cards","group":"School records","title":"Check program status access","summary":"Run the program status read and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Report cards and PDF output need verification against a completed academic period."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route68Http
       responses: {"200": {"description": "Read learner audience school report.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1151,6 +1187,10 @@ operationGroups:
   - {"path": "/api/v1/school/learning-probes/interactions", "id": "school.learning-probes.interactions"}
 - defaults: &route78
     <<: *route14
+    documentation: {"resource":"remediation-help","group":"School help sessions","title":"See help sessions waiting for a learner","summary":"List the offered or active web help sessions for one learner. learnerId is required. The list is empty when the tutor is not configured. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The tutor flow needs verification with a configured tutor and a disposable failed quiz."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a configured tutor and an offered help session."}
     http: &route78Http
       description: "List learner remediation sessions."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryLearnerIdRequired"}]
@@ -1161,6 +1201,10 @@ operationGroups:
   - {"path": "/api/v1/school/remediation", "id": "school.remediation"}
 - defaults:
     <<: *route78
+    documentation: {"resource":"remediation-help","group":"School help sessions","title":"Check help session list access","summary":"Run the help session list and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The tutor flow needs verification with a configured tutor and a disposable failed quiz."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route78Http
       responses: {"200": {"description": "List learner remediation sessions.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1168,6 +1212,10 @@ operationGroups:
   paths: *route78Paths
 - defaults: &route80
     <<: *route14
+    documentation: {"resource":"remediation-help","group":"School help sessions","title":"Read a help session","summary":"Get one learner’s help session with the turns after a given sequence number, up to 50 at a time and 20 by default. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The tutor flow needs verification with a configured tutor and a disposable failed quiz."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a configured tutor and an offered help session."}
     http: &route80Http
       description: "Read learner remediation turns after sequence."
       parameters: [{"$ref": "#/components/parameters/SchoolPathSessionIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryAfter"}, {"$ref": "#/components/parameters/SchoolQueryLimit"}]
@@ -1178,6 +1226,10 @@ operationGroups:
   - {"path": "/api/v1/school/remediation/:sessionId", "id": "school.remediation.sessionId"}
 - defaults:
     <<: *route80
+    documentation: {"resource":"remediation-help","group":"School help sessions","title":"Check help session access","summary":"Run the help session read and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The tutor flow needs verification with a configured tutor and a disposable failed quiz."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route80Http
       responses: {"200": {"description": "Read learner remediation turns after sequence.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1185,6 +1237,10 @@ operationGroups:
   paths: *route80Paths
 - defaults: &route82
     <<: *route36
+    documentation: {"resource":"remediation-help","group":"School help sessions","title":"Act in a help session","summary":"Start, answer, skip, ask for an explanation or a challenge, or cancel a help session. Sequence numbers make a retry safe, and a reused or out of order number returns 409. Work still in progress returns 202. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The tutor flow needs verification with a configured tutor and a disposable failed quiz."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a configured tutor and an offered help session."}
     http: &route82Http
       description: "Submit action to learner remediation session."
       parameters: [{"$ref": "#/components/parameters/SchoolPathSessionIdRequired"}]
@@ -1280,6 +1336,10 @@ operationGroups:
   - {"path": "/api/v1/school/materials/:materialId/units/:unitId/progress", "id": "school.materials.materialId.units.unitId.progress"}
 - defaults: &route92
     <<: *route14
+    documentation: {"resource":"report-cards","group":"School records","title":"Read a current report card","summary":"Build one learner’s report card for a period from current records. Add format=pdf for a PDF. Returns null when report cards are not set up. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Report cards and PDF output need verification against a completed academic period."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on saved report card data for an academic period."}
     http: &route92Http
       description: "Read learner report card; format pdf returns printable document."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryFormat"}, {"$ref": "#/components/parameters/SchoolQueryLearnerName"}, {"$ref": "#/components/parameters/SchoolQueryPeriodIdRequired"}]
@@ -1290,6 +1350,10 @@ operationGroups:
   - {"path": "/api/v1/school/report-card", "id": "school.report-card"}
 - defaults:
     <<: *route92
+    documentation: {"resource":"report-cards","group":"School records","title":"Check report card access","summary":"Run the report card read and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Report cards and PDF output need verification against a completed academic period."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route92Http
       responses: {"200": {"description": "Read learner report card; format pdf returns printable document.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1297,6 +1361,10 @@ operationGroups:
   paths: *route92Paths
 - defaults: &route94
     <<: *route14
+    documentation: {"resource":"report-cards","group":"School records","title":"Open a frozen report card","summary":"Read one learner’s frozen report card for a period, or list all of them when periodId is omitted. format=pdf applies to a single period. A missing period record returns 404. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Report cards and PDF output need verification against a completed academic period."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on saved report card data for an academic period."}
     http: &route94Http
       description: "Read learner frozen report card."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryPeriodId"}, {"$ref": "#/components/parameters/SchoolQueryFormat"}, {"$ref": "#/components/parameters/SchoolQueryLearnerName"}]
@@ -1307,6 +1375,10 @@ operationGroups:
   - {"path": "/api/v1/school/report-card/frozen", "id": "school.report-card.frozen"}
 - defaults:
     <<: *route94
+    documentation: {"resource":"report-cards","group":"School records","title":"Check frozen report access","summary":"Run the frozen report card read and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Report cards and PDF output need verification against a completed academic period."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route94Http
       responses: {"200": {"description": "Read learner frozen report card.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1314,6 +1386,10 @@ operationGroups:
   paths: *route94Paths
 - defaults: &route96
     <<: *route30
+    documentation: {"resource":"report-cards","group":"School records","title":"Freeze a learner’s report card","summary":"As a named adult, save the period’s report card permanently. A period that is already closed returns 409 unless supersede is true, which archives the earlier version first. Returns 201. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Report cards and PDF output need verification against a completed academic period."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route96Http
       description: "Freeze learner report card for period."
       parameters: []
@@ -1325,6 +1401,10 @@ operationGroups:
   - {"path": "/api/v1/school/report-card/close", "id": "school.report-card.close"}
 - defaults: &route97
     <<: *route30
+    documentation: {"resource":"teacher-records","group":"School records","title":"Withdraw a teacher record","summary":"As a named teacher, retract an attestation, teacher note or enrichment entry while keeping it in history. Retracting an attestation puts the unit back on the learner’s list and leaves them a note. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Retraction needs a reviewed walkthrough of what reappears for the learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The change needs an existing teacher record."}
     http: &route97Http
       description: "Retract teacher record by kind and entry id."
       parameters: []
@@ -1515,6 +1595,10 @@ operationGroups:
   paths: *route114Paths
 - defaults: &route116
     <<: *route30
+    documentation: {"resource":"evidence-repair","group":"School records","title":"Move answered attempts between learners","summary":"As a named teacher, move one assessment’s attempts for one day from a learner to a different learner and record an audit entry. Returns 404 when no attempts match. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Moving evidence between learners needs a reviewed recovery walkthrough."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The change needs saved attempts or work sessions to move."}
     http: &route116Http
       description: "Move assessment evidence between learners."
       parameters: []
@@ -1526,6 +1610,10 @@ operationGroups:
   - {"path": "/api/v1/school/reassign", "id": "school.reassign"}
 - defaults: &route117
     <<: *route30
+    documentation: {"resource":"evidence-repair","group":"School records","title":"Credit a work session to another learner","summary":"As a named teacher, append a reassignment to one work session so it counts for the correct learner. The previous learner is read from the session itself. Both learners are told. A reason is recorded. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Moving evidence between learners needs a reviewed recovery walkthrough."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The change needs saved attempts or work sessions to move."}
     http: &route117Http
       description: "Re-credit session to correct learner."
       parameters: []
@@ -2285,6 +2373,10 @@ operationGroups:
   - {"path": "/api/v1/school/attempts/regrade", "id": "school.attempts.regrade"}
 - defaults: &route194
     <<: *route14
+    documentation: {"resource":"report-cards","group":"School records","title":"See replaced report card versions","summary":"List the archived versions of one learner’s frozen report card for a period. Both learnerId and periodId are required. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Report cards and PDF output need verification against a completed academic period."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route194Http
       description: "List frozen report card versions."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryPeriodIdRequired"}]
@@ -2295,6 +2387,10 @@ operationGroups:
   - {"path": "/api/v1/school/report-card/frozen/versions", "id": "school.report-card.frozen.versions"}
 - defaults:
     <<: *route194
+    documentation: {"resource":"report-cards","group":"School records","title":"Check report version access","summary":"Run the archived report card version list and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Report cards and PDF output need verification against a completed academic period."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route194Http
       responses: {"200": {"description": "List frozen report card versions.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -2336,6 +2432,10 @@ operationGroups:
   paths: *route198Paths
 - defaults: &route200
     <<: *route14
+    documentation: {"resource":"teacher-records","group":"School records","title":"See a learner’s feedback","summary":"List resolved review verdicts and teacher notes for one learner, newest first, up to 100 and 20 by default. Items still waiting for a grade are left out. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Retraction needs a reviewed walkthrough of what reappears for the learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The change needs an existing teacher record."}
     http: &route200Http
       description: "Read learner review queue."
       parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryLimit"}]
@@ -2346,6 +2446,10 @@ operationGroups:
   - {"path": "/api/v1/school/review/learner/:learnerId", "id": "school.review.learner.learnerId"}
 - defaults:
     <<: *route200
+    documentation: {"resource":"teacher-records","group":"School records","title":"Check learner feedback access","summary":"Run the learner feedback read and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Retraction needs a reviewed walkthrough of what reappears for the learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route200Http
       responses: {"200": {"description": "Read learner review queue.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -5326,9 +5430,13 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"story-time","group":"Story time","title":"See story time in a room","summary":"Get one room’s current session or null, with its revision and the server epoch. location is required. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Room behavior needs a walkthrough with a disposable reading session and screen."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a live story time session in a room."}
     http:
       description: "Show story time in one room."
-      responses: {"200": {"description": "The session, if one is open.", "content": {"application/json": {"schema": {"type": ["object", "null"]}, "examples": {"sample": {"value": null}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
+      responses: {"200": {"description": "The room state. session is null when none is open.", "content": {"application/json": {"schema": {"type": "object", "properties": {"location": {"type": "string"}, "session": {"type": ["object", "null"]}, "revision": {"type": "integer"}, "serverEpoch": {"type": "string"}}, "required": ["location", "session", "revision", "serverEpoch"]}, "examples": {"sample": {"value": {"location": "example-room", "session": null, "revision": 0, "serverEpoch": "epoch-1"}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       parameters: [{"name": "location", "in": "query", "required": true, "schema": {"type": "string"}, "example": "living-room"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: [GET]
@@ -5342,6 +5450,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"story-time","group":"Story time","title":"Check story time access","summary":"Run the room session read and receive its status and headers without a body. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Room behavior needs a walkthrough with a disposable reading session and screen."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       description: "Show story time in one room."
       responses: {"200": {"description": "The session, if one is open."}, "400": {"description": "A value is missing or not valid."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
@@ -5358,6 +5470,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "command", "effectTarget": "school.write"}
+    documentation: {"resource":"story-time","group":"Story time","title":"Confirm a story time screen","summary":"Let a room screen acknowledge the session it shows. A presentation aware screen must send the learner, revision and server epoch, and a stale one gets 409. Requires the household school.write grant."}
+    publication: {"visibility":"internal","reason":"Handshake between the room screen and the story time server."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a live story time session in a room."}
     http:
       description: "Confirm that the screen shows this story time."
       responses: {"200": {"description": "Accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}}
@@ -5374,6 +5490,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "command", "effectTarget": "school.write"}
+    documentation: {"resource":"story-time","group":"Story time","title":"Decline taking over a story","summary":"Let a room screen report that it cannot adopt the offered story, with one of the reasons not-playing, content-mismatch, no-owner or unverified. Requires the household school.write grant."}
+    publication: {"visibility":"internal","reason":"Handshake between the room screen and the story time server."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a live story time session in a room."}
     http:
       description: "Tell story time that a screen cannot take over."
       responses: {"200": {"description": "Recorded.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
@@ -5390,6 +5510,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "command", "effectTarget": "school.write"}
+    documentation: {"resource":"story-time","group":"Story time","title":"End story time in a room","summary":"Close the room’s session when the day is done and apply the reader’s end behavior, which can turn the TV off. The only reason accepted is day-done. Returns ok false when there is no session. Requires the household school.write grant."}
+    publication: {"visibility":"withheld","reason":"Room behavior needs a walkthrough with a disposable reading session and screen."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http:
       description: "End story time in one room."
       responses: {"200": {"description": "Whether one was open.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "location": {"type": "string"}, "reason": {"type": "string"}}, "required": ["ok", "location", "reason"]}, "examples": {"sample": {"value": {"ok": true, "location": "living-room", "reason": "day-done"}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
@@ -5406,9 +5530,13 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"story-time","group":"Story time","title":"Follow what happened in story time","summary":"Read one room’s session state together with its age, last screen acknowledgement, playback progress age, visible state and recent events. location is required. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Room behavior needs a walkthrough with a disposable reading session and screen."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http:
       description: "List what happened in story time."
-      responses: {"200": {"description": "The events.", "content": {"application/json": {"schema": {"type": ["object", "array"]}, "examples": {"sample": {"value": []}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
+      responses: {"200": {"description": "The room state and recent events.", "content": {"application/json": {"schema": {"type": "object", "properties": {"location": {"type": "string"}, "session": {"type": ["object", "null"]}, "revision": {"type": "integer"}, "serverEpoch": {"type": "string"}, "ageMs": {"type": ["number", "null"]}, "ackAgeMs": {"type": ["number", "null"]}, "progressAgeMs": {"type": ["number", "null"]}, "visibleState": {"type": "string"}, "displayedSince": {"type": ["string", "null"]}, "events": {"type": "array"}}, "required": ["location", "session", "visibleState", "events"]}, "examples": {"sample": {"value": {"location": "example-room", "session": null, "revision": 0, "serverEpoch": "epoch-1", "ageMs": null, "ackAgeMs": null, "progressAgeMs": null, "visibleState": "unknown", "displayedSince": null, "events": []}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       parameters: [{"name": "location", "in": "query", "required": true, "schema": {"type": "string"}, "example": "living-room"}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "string"}, "example": "20"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: [GET]
@@ -5422,6 +5550,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"story-time","group":"Story time","title":"Check story time event access","summary":"Run the story time event read for a room and receive its status and headers without a body. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Room behavior needs a walkthrough with a disposable reading session and screen."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       description: "List what happened in story time."
       responses: {"200": {"description": "The events."}, "400": {"description": "A value is missing or not valid."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
@@ -5438,6 +5570,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "command", "effectTarget": "school.write"}
+    documentation: {"resource":"story-time","group":"Story time","title":"Report story playback position","summary":"Let the room player save position, duration and pause state for the current pick. A session or pick that no longer matches returns 409. Requires the household school.write grant."}
+    publication: {"visibility":"internal","reason":"Progress report sent by the story time player."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a live story time session in a room."}
     http:
       description: "Save how far a story has played."
       responses: {"200": {"description": "The session now.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "session": {}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true, "session": {}}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}}
@@ -5454,6 +5590,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"story-time","group":"Story time","title":"Check whether a story was recorded","summary":"Find out whether the reading log already holds a learner’s read for a study day and pick. learnerId, studyDay and pickId are all required. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Room behavior needs a walkthrough with a disposable reading session and screen."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http:
       description: "Tell whether a learner finished a story."
       responses: {"200": {"description": "Whether it was read.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
@@ -5470,6 +5610,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"story-time","group":"Story time","title":"Check read status access","summary":"Run the recorded story lookup and receive its status and headers without a body. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Room behavior needs a walkthrough with a disposable reading session and screen."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       description: "Tell whether a learner finished a story."
       responses: {"200": {"description": "Whether it was read."}, "400": {"description": "A value is missing or not valid."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
@@ -5486,6 +5630,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "command", "effectTarget": "school.write"}
+    documentation: {"resource":"story-time","group":"Story time","title":"Report that a story started","summary":"Let the room player mark the session as reading the picked story. A different pick returns 409, and a missing session returns ok false. Requires the household school.write grant."}
+    publication: {"visibility":"internal","reason":"Status report sent by the story time player."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a live story time session in a room."}
     http:
       description: "Tell story time what is playing."
       responses: {"200": {"description": "The session now.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "reason": {"type": "string"}, "state": {}, "learnerId": {"type": ["string", "null"]}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true, "state": "playing", "learnerId": "sample-learner"}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}}
@@ -5502,6 +5650,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "command", "effectTarget": "school.write"}
+    documentation: {"resource":"story-time","group":"Story time","title":"Record a finished story","summary":"Credit a finished story to the picking learner and move the room on to the next queued story or back to the reader. An expired session or a different pick returns 409 and records nothing. Requires the household school.write grant."}
+    publication: {"visibility":"withheld","reason":"Room behavior needs a walkthrough with a disposable reading session and screen."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a live story time session in a room."}
     http:
       description: "Record a finished story."
       responses: {"200": {"description": "The record and what is next.", "content": {"application/json": {"schema": {"type": "object", "properties": {"recorded": {"type": "boolean"}, "read": {}, "presentation": {}, "next": {}}, "required": ["recorded"]}, "examples": {"sample": {"value": {"recorded": true, "read": {}, "presentation": null, "next": null}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}}
@@ -5518,6 +5670,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"story-time","group":"Story time","title":"See a learner’s reading record","summary":"Get a learner’s reading target and progress today, yesterday’s titles, recent books and a 28 day streak. learnerId is required. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Room behavior needs a walkthrough with a disposable reading session and screen."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a live story time session in a room."}
     http:
       description: "Show what a learner has read."
       responses: {"200": {"description": "The reading so far.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
@@ -5534,6 +5690,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"story-time","group":"Story time","title":"Check reading record access","summary":"Run the reading record read and receive its status and headers without a body. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Room behavior needs a walkthrough with a disposable reading session and screen."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       description: "Show what a learner has read."
       responses: {"200": {"description": "The reading so far."}, "400": {"description": "A value is missing or not valid."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
