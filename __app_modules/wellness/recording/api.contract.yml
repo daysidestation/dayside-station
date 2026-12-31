@@ -103,7 +103,7 @@ operations:
   operation: "POST /api/v1/admin/recording/takes"
   variant: ""
   operationId: recording.takes.post
-  documentation: {"resource": "takes", "group": "Recording", "title": "Reserve equipment for a take", "summary": "Reserve the chosen person, room, sensors, controller and screen for one reviewed program. Nothing is filmed yet. Requires a signed-in household administrator with the admin.recording.write grant. The reservation lapses after two minutes unless it is renewed."}
+  documentation: {"resource": "takes", "group": "Recording", "title": "Reserve equipment for a take", "summary": "Reserve the chosen person, room, sensors, controller and screen for one reviewed program. Nothing is filmed yet. Requires a signed-in household administrator with the admin.recording.write grant. A take not renewed within two minutes is interrupted, and its equipment stays held until handed back."}
   publication: {"visibility": "withheld", "reason": "Filming is limited to simulated equipment; verify the full take lifecycle before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
@@ -151,7 +151,7 @@ operations:
     description: "Issue the one-use code for the screen and the token for the controller. Earlier ones stop working."
     security: [{"session": []}, {"sessionCookie": []}]
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"generation": {"type": "string"}, "takeId": {"type": "string"}, "screenId": {"type": "string"}, "controllerId": {"type": "string"}}, "required": ["generation", "takeId", "screenId", "controllerId"]}, "examples": {"sample": {"value": {"generation": "generation-1", "takeId": "take-1", "screenId": "studio-screen", "controllerId": "controller-1"}}}}}}
-    responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"displayToken": {"type": "string"}, "controllerToken": {"type": "string"}}, "required": ["displayToken", "controllerToken"]}, "examples": {"sample": {"value": {"displayToken": "sample", "controllerToken": "sample"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}}
+    responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"displayToken": {"type": "string"}, "controllerToken": {"type": "string"}}, "required": ["displayToken", "controllerToken"]}, "examples": {"sample": {"value": {"displayToken": "0A1B2C3D", "controllerToken": "0000000000000000000000000000000000000000000000000000000000000000"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}}
 - surfaceId: http.recording
   channel: http
   operation: "POST /api/v1/admin/recording/start"
@@ -175,7 +175,7 @@ operations:
   operation: "POST /api/v1/admin/recording/renew"
   variant: ""
   operationId: recording.renew.post
-  documentation: {"resource": "takes", "group": "Recording", "title": "Keep a take alive", "summary": "Extend the lease of the current take before it expires. With borrowed sensors and a screen, both must still answer. Requires a signed-in household administrator with the admin.recording.write grant."}
+  documentation: {"resource": "takes", "group": "Recording", "title": "Keep a take alive", "summary": "Extend the current take’s lease to two minutes from now. Once sensors are borrowed, they and any attached screen must still answer. Requires a signed-in household administrator with the admin.recording.write grant."}
   publication: {"visibility": "withheld", "reason": "Filming is limited to simulated equipment; verify the full take lifecycle before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
@@ -211,7 +211,7 @@ operations:
   operation: "POST /api/v1/admin/recording/handback"
   variant: ""
   operationId: recording.handback.post
-  documentation: {"resource": "takes", "group": "Recording", "title": "Return sensors to the home", "summary": "After an ended take, confirm and return every held receiver to normal use. Check the restored field: a 200 reply can report that nothing was restored. Requires a signed-in household administrator with the admin.recording.write grant."}
+  documentation: {"resource": "takes", "group": "Recording", "title": "Return sensors to the home", "summary": "After a take ends or is interrupted, confirm and return every held receiver to normal use. Check the restored field: a 200 reply can report that nothing was restored. Requires a signed-in household administrator with the admin.recording.write grant."}
   publication: {"visibility": "withheld", "reason": "Filming is limited to simulated equipment; verify the full take lifecycle before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
@@ -220,7 +220,7 @@ operations:
   installed: when-configured
   registeredDispatch: {"owner": "recording", "kind": "command", "effectTarget": "admin.recording.write"}
   http:
-    description: "Return every sensor of an ended take to home."
+    description: "Return every sensor of an ended or interrupted take to home."
     security: [{"session": []}, {"sessionCookie": []}]
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"generation": {"type": "string"}, "grantId": {"type": "string"}, "receivers": {"type": "array", "items": {"type": "string"}}, "operatorConfirmed": {"const": true}}, "required": ["generation", "grantId", "receivers", "operatorConfirmed"]}, "examples": {"sample": {"value": {"generation": "generation-1", "grantId": "grant-1", "receivers": ["receiver-1"], "operatorConfirmed": true}}}}}}
     responses: {"200": {"description": "Done.", "content": {"application/json": {"schema": {"type": "object", "properties": {"restored": {"type": "boolean"}, "discardedEvents": {"type": "integer"}, "homeSessionFresh": {"type": "boolean"}, "quietReceivers": {"type": "array", "items": {"type": "string"}}, "homeSessionId": {"type": "string"}, "verificationRequired": {"type": "boolean"}, "acquisitionUnavailableReceivers": {"type": "array", "items": {"type": "string"}}}, "required": ["restored", "discardedEvents", "homeSessionFresh", "quietReceivers"]}, "examples": {"sample": {"value": {"restored": true, "discardedEvents": 0, "homeSessionFresh": true, "quietReceivers": ["receiver-1"]}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}}

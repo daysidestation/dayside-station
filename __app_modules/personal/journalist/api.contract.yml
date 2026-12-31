@@ -234,7 +234,7 @@ operations:
   sandbox: {"support":"example-only","reason":"The refusal body is synthetic; a browser sends the request on its own."}
   http:
     description: "Refuse a browser preflight, so a page on another site cannot send an entry."
-    responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This can only be sent from the household site."}}}}}}}
+    responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This route does not take requests from other web origins"}}}}}}}
 - surfaceId: http.platform
   channel: http
   operation: "OPTIONS /api/v1/journalist/text"
@@ -249,7 +249,7 @@ operations:
   sandbox: {"support":"example-only","reason":"The refusal body is synthetic; a browser sends the request on its own."}
   http:
     description: "Refuse a browser preflight, so a page on another site cannot send an entry."
-    responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This can only be sent from the household site."}}}}}}}
+    responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This route does not take requests from other web origins"}}}}}}}
 - surfaceId: http.platform
   channel: http
   operation: "OPTIONS /api/v1/journalist/voice"
@@ -264,4 +264,4 @@ operations:
   sandbox: {"support":"example-only","reason":"The refusal body is synthetic; a browser sends the request on its own."}
   http:
     description: "Refuse a browser preflight, so a page on another site cannot send an entry."
-    responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This can only be sent from the household site."}}}}}}}
+    responses: {"403": {"description": "Always refused.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error", "message"], "properties": {"ok": {"const": false}, "error": {"const": "cross_origin"}, "message": {"type": "string"}}}, "examples": {"sample": {"value": {"ok": false, "error": "cross_origin", "message": "This route does not take requests from other web origins"}}}}}}}
