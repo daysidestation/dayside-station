@@ -33,6 +33,18 @@ const make = (dev = device(), logger = { info() {}, warn() {} }) => {
 };
 
 describe('CallLeaseService', () => {
+  it('does not let a stale ring join or decline the replacement call', async () => {
+    const { service } = make();
+    const reserve = attemptId => service.reserve({ deviceId: 'tv', attemptId, phonePeerId: 'p1', callerId: 'u1' });
+    const first = await reserve('first');
+    await service.end(first.body.callId, 'u1', 'closed');
+    const next = await reserve('next');
+    const asked = { deviceId: 'tv', declaredDeviceId: 'tv', isLocal: true, kind: 'call', callId: first.body.callId };
+    expect(await service.decline(asked)).toEqual({ kind: 'empty' });
+    expect(service.joinActive(asked)).toEqual({ kind: 'empty' });
+    expect(service.joinActive({ ...asked, callId: next.body.callId }).body.callId).toBe(next.body.callId);
+  });
+
   it('atomically reserves one call per device without waking on conflict', async () => {
     const { service, wake } = make();
     const [first, second] = await Promise.all([

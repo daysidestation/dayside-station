@@ -190,10 +190,11 @@ export class CallLeaseService {
    * `kind`: an open page joins only the kind it answers; without one, a page that a call opened joins it.
    * `rejoin`: only a call this device already answered, for a page that was reloaded.
    */
-  joinActive({ deviceId, declaredDeviceId, isLocal, kind = null, rejoin = false }) {
+  joinActive({ deviceId, declaredDeviceId, isLocal, kind = null, rejoin = false, callId }) {
     const device = this.#deviceOf(deviceId);
     if (!isLocal || !declaredDeviceId || this.#deviceOf(declaredDeviceId) !== device) return { kind: 'forbidden' };
     const lease = this.#activeForDevice(device);
+    if (callId !== undefined && lease?.callId !== callId) return { kind: 'empty' };
     if (!lease || lease.preparing || (kind ? lease.kind !== kind : this.#kinds[lease.kind].ring) || (rejoin && !lease.tvPeerId)) return { kind: 'empty' };
     const tvPeerId = this.#identityIssuer.newTvPeerId();
     this.#revokeRole(lease, 'tv');
@@ -207,10 +208,11 @@ export class CallLeaseService {
   }
 
   /** The called device says no. */
-  async decline({ deviceId, declaredDeviceId, isLocal, kind }) {
+  async decline({ deviceId, declaredDeviceId, isLocal, kind, callId }) {
     const device = this.#deviceOf(deviceId);
     if (!isLocal || !declaredDeviceId || this.#deviceOf(declaredDeviceId) !== device) return { kind: 'forbidden' };
     const lease = this.#activeForDevice(device);
+    if (callId !== undefined && lease?.callId !== callId) return { kind: 'empty' };
     if (!lease || lease.preparing || lease.kind !== kind || lease.tvPeerId) return { kind: 'empty' };
     lease.declined = true;
     return this.end(lease.callId, null, 'declined');

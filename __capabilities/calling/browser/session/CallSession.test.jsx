@@ -149,3 +149,60 @@ it('does not start screen capture or send a track before answering', () => {
   expect(line.options.video).toBe(camera);
   expect(view.container.querySelector('audio')).not.toBeNull();
 });
+
+it('keeps a supplied lease through Strict Mode setup and hangs up once on actual unmount', () => {
+  const view = render(<React.StrictMode><CallSession lease={lease}><Reader /></CallSession></React.StrictMode>);
+  expect(line.hangUp).not.toHaveBeenCalled();
+  expect(call.session.callId).toBe('one');
+  view.unmount();
+  expect(line.hangUp).toHaveBeenCalledOnce();
+});
+
+async function ringLesson() {
+  const renderCall = vi.fn(() => null);
+  let shown;
+  await act(async () => {
+    render(<OpenPageCalls kind="lesson" deviceId="room" renderCall={renderCall}
+      renderRing={props => { shown = props; return null; }} />);
+  });
+  const receive = bus.subscribe.mock.calls[0][1];
+  act(() => receive({ type: 'lesson-call', callId: 'one', answer: 'ring' }));
+  return { shown, renderCall };
+}
+
+it('answers only the displayed ring, even if a different lease is returned', async () => {
+  DaysideAPI.mockResolvedValueOnce(null).mockResolvedValueOnce({ ...lease, callId: 'two' });
+  const { shown, renderCall } = await ringLesson();
+  await act(async () => shown.answer());
+  expect(DaysideAPI.mock.calls[1][1]).toEqual({ kind: 'lesson', callId: 'one' });
+  expect(renderCall).not.toHaveBeenCalled();
+});
+
+it('declines only the displayed ring', async () => {
+  DaysideAPI.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+  const { shown } = await ringLesson();
+  await act(async () => shown.refuse());
+  expect(DaysideAPI.mock.calls[1][1]).toEqual({ kind: 'lesson', callId: 'one', decline: true });
+});
+
+it('honors a single answer while the initial rejoin is still pending', async () => {
+  let finish;
+  DaysideAPI.mockReturnValueOnce(new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce(lease);
+  const { shown, renderCall } = await ringLesson();
+  act(() => { shown.answer(); });
+  expect(DaysideAPI).toHaveBeenCalledOnce();
+  await act(async () => finish(null));
+  expect(DaysideAPI.mock.calls[1]?.[1]).toEqual({ kind: 'lesson', callId: 'one' });
+  expect(renderCall).toHaveBeenCalledOnce();
+});
+
+it.each(['visit', 'lesson'])('does not rotate %s credentials twice during Strict Mode setup', async kind => {
+  DaysideAPI.mockResolvedValue(lease);
+  await act(async () => {
+    render(<React.StrictMode>
+      {kind === 'visit' ? <CallSession deviceId="screen"><Reader /></CallSession>
+        : <OpenPageCalls kind="lesson" deviceId="room" renderCall={() => null} />}
+    </React.StrictMode>);
+  });
+  expect(DaysideAPI).toHaveBeenCalledOnce();
+});

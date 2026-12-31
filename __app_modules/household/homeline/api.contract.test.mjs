@@ -78,6 +78,9 @@ it('places and controls video calls only for a caller holding the household gran
   await answer(fixture, { ...enter, status: 204 });
   await answer(fixture, { ...enter, set: { 'X-Dayside-Device': 'fleet:hall-tv' }, status: 403 });
   const { callId } = (await answer(fixture, place)).body;
+  await answer(fixture, { ...enter, body: { kind: 'call', callId: 'earlier', decline: true }, status: 204 });
+  await answer(fixture, { ...enter, body: { kind: 'call', callId: 'earlier' }, status: 204 });
+  await answer(fixture, { ...enter, body: { kind: 'call', callId } });
   // Another household member with the grant still cannot touch someone else's call.
   fixture.grant('homeline.write', 'other');
   for (const verb of ['wake', 'resume', 'recover', 'end']) await answer(fixture, at(callId, verb, { body: { level: 'soft' }, status: 404 }), 'other');

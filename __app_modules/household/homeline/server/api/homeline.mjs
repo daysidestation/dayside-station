@@ -97,12 +97,13 @@ export function createHomelineRouter({ leaseService, canCall = () => true, logge
 
   router.post('/devices/:deviceId/join-active', asyncHandler(async (req, res) => {
     const declared = req.get('X-Dayside-Device');
-    const { kind = null, rejoin, decline } = req.body || {};
+    const { kind = null, rejoin, decline, callId } = req.body || {};
     const asked = {
       deviceId: req.params.deviceId,
       declaredDeviceId: declaredFleetDevice(declared),
       isLocal: req.isLocal === true,
       ...(required(kind) && { kind }),
+      ...(callId !== undefined && { callId }),
     };
     const result = decline === true ? await leaseService.decline(asked) : leaseService.joinActive({ ...asked, ...(rejoin === true && { rejoin }) });
     if (result.kind === 'forbidden') {

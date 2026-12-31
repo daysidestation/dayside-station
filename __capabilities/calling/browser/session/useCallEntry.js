@@ -22,6 +22,7 @@ export function useCallEntry({ deviceId, kind = 'visit', lease: given, onDone })
   const [lease, setLease] = useState(given);
   const [accepted, setAccepted] = useState(false);
   const [ended, setEnded] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const over = useRef(false);
   const latest = useRef({});
   latest.current.onDone = onDone;
@@ -44,12 +45,17 @@ export function useCallEntry({ deviceId, kind = 'visit', lease: given, onDone })
     setAccepted(true);
   }, [session]);
 
-  // Install before the signaling subscription, so a route change can still send hangup.
-  useEffect(() => () => {
-    if (!over.current) latest.current.hangUp?.('closed');
-  }, []);
+  // Arm only after the first commit. Strict Mode replays setup and cleanup before that update.
+  // Register before signaling so a real departure can still send the hangup.
+  useEffect(() => { setMounted(true); }, []);
   useEffect(() => {
-    if (given || !deviceId || ended) return;
+    if (!mounted) return;
+    return () => {
+      if (!over.current) latest.current.hangUp?.('closed');
+    };
+  }, [mounted]);
+  useEffect(() => {
+    if (!mounted || given || !deviceId || ended) return;
     let gone = false, timer;
     const until = Date.now() + 45_000;
     async function attempt() {
@@ -62,7 +68,7 @@ export function useCallEntry({ deviceId, kind = 'visit', lease: given, onDone })
     }
     void attempt();
     return () => { gone = true; clearTimeout(timer); };
-  }, [deviceId, ended, finish, given, kind]);
+  }, [deviceId, ended, finish, given, kind, mounted]);
 
   return { session, answered: Boolean(session) && (accepted || wasAnswered(session, kind)), answer, refuse, leave,
     onEnd: finish, bindHangUp: hangUp => { latest.current.hangUp = session && hangUp; } };
@@ -78,12 +84,19 @@ export function useOpenPageEntry({ deviceId, kind }) {
     setRing(null);
     if (!deviceId) return;
     const page = current.current = {};
-    const open = async (rejoin = false) => {
+    const open = async callId => {
+      const rejoin = callId === undefined;
+      if (!rejoin) {
+        // A tap during the initial lookup still belongs to the ring that was on screen.
+        await page.rejoining;
+        if (page.over === callId) return;
+      }
       if (page.busy || page.lease || current.current !== page) return;
       page.busy = true;
       try {
-        const lease = await join(deviceId, kind, rejoin ? { rejoin } : {});
+        const lease = await join(deviceId, kind, rejoin ? { rejoin } : { callId });
         if (!lease?.callId || current.current !== page || lease.callId === page.over) return;
+        if (!rejoin && lease.callId !== callId) return;
         page.lease = lease;
         setRing(null);
         setJoined({ lease, rejoin, clear() {
@@ -94,15 +107,18 @@ export function useOpenPageEntry({ deviceId, kind }) {
         } });
       } catch { /* the caller repeats its ring */ } finally { page.busy = false; }
     };
-    void open(true);
+    // Let Strict Mode discard a provisional mount before asking the station for a fresh credential.
+    page.rejoining = Promise.resolve().then(() => open());
     const type = kind === 'lesson' ? 'lesson-call' : 'visit-call';
     const stop = bus.subscribe([HOMELINE_TOPIC(deviceId)], message => {
-      if (message.type !== type || page.lease || message.callId === page.over) return;
-      if (kind !== 'lesson' || message.answer === 'drop-in') return void open();
-      setRing({ ...message, answer: () => open(), refuse() {
-        page.over = message.callId;
+      const { callId } = message;
+      if (message.type !== type || !callId || page.lease || callId === page.over) return;
+      if (kind !== 'lesson' || message.answer === 'drop-in') return void open(callId);
+      setRing({ ...message, answer: () => open(callId), refuse() {
+        if (current.current !== page || page.lease || page.over === callId) return;
+        page.over = callId;
         setRing(null);
-        join(deviceId, kind, { decline: true }).catch(() => {});
+        join(deviceId, kind, { callId, decline: true }).catch(() => {});
       } });
     });
     return () => { current.current = null; stop?.(); };
