@@ -51,6 +51,12 @@ export function hold(win, released, lost = null) {
   win.on('leave-full-screen', back)
 }
 
+/**
+ * Whether the app itself has to come back when something else is in front of it. An X11 desktop can put its panel, its
+ * menu or another program there. Sway keeps a full-screen window in front, and two windows are placed by their terminal.
+ */
+export const keepsFront = (env, place) => !place && env.XDG_SESSION_TYPE !== 'wayland'
+
 /** Calls recover when the page has not been healthy for `timeout`. */
 export function watchdog(timeout, recover, now = Date.now()) {
   let deadline = now + timeout

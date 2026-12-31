@@ -282,7 +282,7 @@ export function createContentRouter(options = {}) {
       });
     } catch (error) {
       logger.error?.('content.query.search.error', { length });
-      sendInternalError(res, { error: 'Search failed', message: error.message });
+      sendInternalError(res, { error: 'Search failed', message: 'Search failed' });
     }
   }));
 
@@ -372,7 +372,7 @@ export function createContentRouter(options = {}) {
       }
     } catch (error) {
       if (!closed) {
-        res.write(`data: ${JSON.stringify({ event: 'error', message: error.message })}\n\n`);
+        res.write(`data: ${JSON.stringify({ event: 'error', message: 'Search failed' })}\n\n`);
         logger.error?.('content.query.search.stream.error', { length: query.text.length });
       }
     } finally {
@@ -431,7 +431,7 @@ export function createContentRouter(options = {}) {
       });
     } catch (error) {
       logger.error?.('content.query.list.error', { query, error: error.message });
-      sendInternalError(res, { error: 'List failed', message: error.message });
+      sendInternalError(res, { error: 'List failed', message: 'List failed' });
     }
   }));
 

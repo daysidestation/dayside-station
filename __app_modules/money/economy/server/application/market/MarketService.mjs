@@ -24,9 +24,10 @@ const ENT = 'entitlements';
 const GRANTS = 'grants';
 
 export class MarketService {
-  #ledger; #facts; #calendar; #quotes; #events; #logger; #newId;
+  #ledger; #facts; #calendar; #quotes; #events; #logger; #newId; #people;
 
-  constructor({ ledger, facts, calendar, quotes = null, events = null, logger = null, newId = null }) {
+  constructor({ ledger, facts, calendar, quotes = null, events = null, logger = null, newId = null, people = null }) {
+    this.#people = people;
     this.#ledger = ledger; this.#facts = facts; this.#calendar = calendar; this.#quotes = quotes;
     this.#events = events; this.#logger = logger;
     this.#newId = newId || ((p) => `${p}_${Math.random().toString(36).slice(2, 10)}`);
@@ -583,6 +584,11 @@ export class MarketService {
   /** Free entitlement granted by an admin (no coins move; recorded as an override). */
   async grantFree({ person, product, units, authorizedBy, note }) {
     this.#ledger.assertWritable(); // time granted while the market is off would sit unused
+    if (typeof person !== 'string' || !person || (this.#people?.isKnown && !this.#people.isKnown(person))) {
+      throw new MarketError('UNKNOWN_PERSON', 'Choose a member of the household.');
+    }
+    if (!Object.hasOwn(this.#cfg().products, product)) throw new MarketError('NOT_SOLD', 'unknown product');
+    if (!Number.isFinite(units) || units <= 0) throw new MarketError('BAD_AMOUNT', 'units must be positive');
     const id = this.#newId('ent');
     const e = { id, owner: person, product, offer: null, kind: this.#cfg().products[product]?.kind, units, remaining: units, escrowLeft: 0, price: { currency: null, amount: 0 }, state: 'active', createdAt: new Date(this.#now()).toISOString(), expiresAt: null, free: true, grantedBy: authorizedBy, note };
     await this.#store().updateState(ENT, (s) => ({ ...s, [id]: e }));

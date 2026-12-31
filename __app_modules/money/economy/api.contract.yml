@@ -2254,8 +2254,9 @@ operations:
       "403": *response2
       "500": *response3
       "503": *response8
-      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_REQUEST": {"value": {"error": "person and product are required", "code": "BAD_REQUEST"}}, "BAD_AMOUNT-1": {"value": {"error": "units must be positive", "code": "BAD_AMOUNT"}}}}}}
-      "409": &response40 {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"MARKET_OFF": {"value": {"error": "the market is off", "code": "MARKET_OFF"}}}}}}
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_REQUEST": {"value": {"error": "person and product are required", "code": "BAD_REQUEST"}}, "BAD_AMOUNT": {"value": {"error": "units must be positive", "code": "BAD_AMOUNT"}}}}}}
+      "404": &freeGrantUnknown {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"UNKNOWN_PERSON": {"value": {"error": "Choose a member of the household.", "code": "UNKNOWN_PERSON"}}}}}}
+      "409": &freeGrantRefused {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"MARKET_OFF": {"value": {"error": "the market is off", "code": "MARKET_OFF"}}, "NOT_SOLD": {"value": {"error": "unknown product", "code": "NOT_SOLD"}}}}}}
       "422": *response29
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"person": {"type": "string"}, "product": {"type": "string"}, "units": {"anyOf": [{"type": "number"}, {"type": "string"}]}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["person", "product", "units"]}, "examples": {"sample": {"value": {"person": "kid", "product": "game-time", "units": 10}}}}}}
 - surfaceId: "http.economy"
@@ -2353,7 +2354,7 @@ operations:
       "500": *response3
       "503": &response43 {"description": "Access surface or dependency unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"code": {"const": "access_surface_unavailable"}}, "required": ["code"]}, {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}, "errors": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "message": {"type": "string"}}, "required": ["path", "message"]}}}, "required": ["error", "code"], "allOf": [{"if": {"properties": {"code": {"const": "CONFIG_INVALID"}}, "required": ["code"]}, "then": {"required": ["errors"]}}]}]}, "examples": {"surface": {"value": {"code": "access_surface_unavailable"}}, "CONFIG_INVALID": {"value": {"error": "the market config is invalid; the economy is read-only", "code": "CONFIG_INVALID", "errors": [{"path": "offers.block.price.silver.source", "message": "unknown price source gt"}]}}}}}}
       "404": &response44 {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"NO_GRANT": {"value": {"error": "no grant grant_fixture", "code": "NO_GRANT"}}}}}}
-      "409": *response40
+      "409": &response40 {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"MARKET_OFF": {"value": {"error": "the market is off", "code": "MARKET_OFF"}}}}}}
     parameters:
     - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "grant_fixture"}
     requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"reason": {"type": "string"}, "observedPlayingMs": {"type": "number"}, "stopFailed": {"type": "boolean"}}, "required": []}, "examples": {"sample": {"value": {"reason": "finished", "observedPlayingMs": 60000}}}}}}
@@ -2484,7 +2485,9 @@ operations:
       "403": *response18
       "500": *response3
       "503": *response43
-      "409": *response40
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_AMOUNT": {"value": {"error": "units must be positive", "code": "BAD_AMOUNT"}}}}}}
+      "404": *freeGrantUnknown
+      "409": *freeGrantRefused
     parameters:
     - {"name": "parentIntentId", "in": "query", "schema": {"type": "string"}, "example": "intent_parent", "required": false}
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"person": {"type": "string"}, "product": {"type": "string"}, "units": {"anyOf": [{"type": "number"}, {"type": "string"}]}, "note": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "parentIntentId": {"type": "string"}}, "required": ["person", "product", "units"]}, "examples": {"sample": {"value": {"person": "kid", "product": "game-time", "units": 10, "parentIntentId": "intent_parent"}}}}}}
@@ -2626,7 +2629,7 @@ operations:
   action: "economy.market.parent.switches.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.market.parent.switches.write"}
-  documentation: {"resource": "bank-switches", "group": "Parent bank", "title": "Change bank switches", "summary": "Store switch values such as spending_paused, which stops spending. Requires the household economy.market.parent.switches.write grant. It also needs a parent's confirmed identify request, passed as parentIntentId, under ten minutes old."}
+  documentation: {"resource": "bank-switches", "group": "Parent bank", "title": "Change bank switches", "summary": "Store household switches, each true or false: spending_paused (which stops spending), travel, illness and any a market rule names. No switch, another name or another kind of value returns 400. Requires the household economy.market.parent.switches.write grant. It also needs a parent's confirmed identify request, passed as parentIntentId, under ten minutes old."}
   publication: {"visibility": "withheld", "reason": "Review the accepted switch keys before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Running it changes a household ledger or bank state; the committed example uses invented records."}
@@ -2635,13 +2638,14 @@ operations:
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"spending_paused": {"type": "boolean"}, "_by": {"type": "string"}, "_at": {"type": "string"}}, "required": ["_by", "_at"]}, "examples": {"sample": {"value": {"spending_paused": true, "_by": "parent", "_at": "2026-11-25T20:00:00.000Z"}}}}}}
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_REQUEST": {"value": {"error": "Switches are spending_paused, travel, illness, each true or false.", "code": "BAD_REQUEST"}}}}}}
       "401": *response5
       "403": *response18
       "500": *response3
       "503": *response6
     parameters:
     - {"name": "parentIntentId", "in": "query", "schema": {"type": "string"}, "example": "intent_parent", "required": false}
-    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"spending_paused": {"type": "boolean"}, "parentIntentId": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"spending_paused": true, "parentIntentId": "intent_parent"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"spending_paused": {"type": "boolean"}, "travel": {"type": "boolean"}, "illness": {"type": "boolean"}, "parentIntentId": {"type": "string"}}, "required": [], "additionalProperties": {"type": "boolean"}, "description": "At least one switch: spending_paused, travel, illness, or another switch that a market rule names."}, "examples": {"sample": {"value": {"spending_paused": true, "parentIntentId": "intent_parent"}}}}}}
 - surfaceId: "http.economy"
   channel: http
   operation: "POST /api/v1/economy/market/people/:id/chores/:choreId/done"

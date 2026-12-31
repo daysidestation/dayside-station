@@ -80,7 +80,7 @@ export function createDisplayRouter(config) {
 
     if (outcome.kind === 'failed') {
       logger.error?.('display.getThumbnail.error', { compoundId, error: outcome.error.message });
-      return sendInternalError(res, { error: outcome.error.message });
+      return sendInternalError(res, { error: 'Thumbnail unavailable' });
     }
     const { thumbnailUrl, title: itemTitle } = outcome;
 

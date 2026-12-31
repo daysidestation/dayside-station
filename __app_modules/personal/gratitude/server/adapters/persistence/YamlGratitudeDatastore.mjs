@@ -26,6 +26,9 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { GratitudeItem } from '../../domain/entities/GratitudeItem.mjs';
 import { Selection } from '../../domain/entities/Selection.mjs';
 
+const SNAPSHOT_STAMP = /^\d{8}_\d{6}_/;
+const BEFORE_RESTORE = 'before-restore';
+
 export class YamlGratitudeDatastore extends IGratitudeDatastore {
   #dataService;
   #logger;
@@ -397,14 +400,12 @@ export class YamlGratitudeDatastore extends IGratitudeDatastore {
     const baseNames = listYamlFiles(snapshotDir);
     if (baseNames.length === 0) return null;
 
-    let baseName = null;
-    if (snapshotId) {
-      baseName = baseNames.find(b => b.includes(snapshotId));
-    }
-    // Default to latest (sorted by filename timestamp desc)
-    if (!baseName) {
-      baseName = baseNames.sort().reverse()[0];
-    }
+    // A named snapshot is that one (by file name or id) or nothing. Without a
+    // name, the latest one somebody saved: not a copy a restore set aside.
+    const baseName = snapshotId
+      ? baseNames.find(b => b === snapshotId || b.replace(SNAPSHOT_STAMP, '') === snapshotId)
+      : baseNames.filter(b => !b.replace(SNAPSHOT_STAMP, '').startsWith(BEFORE_RESTORE)).sort().reverse()[0];
+    if (!baseName) return null;
 
     try {
       const snapshot = loadYamlSafe(path.join(snapshotDir, baseName));
@@ -424,6 +425,19 @@ export class YamlGratitudeDatastore extends IGratitudeDatastore {
    * @returns {Promise<void>}
    */
   async restoreSnapshot(householdId, snapshot) {
+    // Keep what is about to be replaced, so a restore can itself be undone.
+    const board = (section) => ({
+      gratitude: this.#readArray(householdId, `${section}.gratitude`),
+      hopes: this.#readArray(householdId, `${section}.hopes`),
+    });
+    await this.saveSnapshot(householdId, {
+      id: `${BEFORE_RESTORE}-${moment().format('SSS')}`,
+      createdAt: moment().toISOString(),
+      options: board('options'),
+      selections: board('selections'),
+      discarded: board('discarded'),
+    });
+
     // Restore options
     if (snapshot.options?.gratitude) {
       this.#writeArray(householdId, 'options.gratitude', snapshot.options.gratitude);

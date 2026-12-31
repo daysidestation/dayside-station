@@ -53,4 +53,13 @@ assert not f.passes(ev('ESC', 1), True)
 assert f.passes(ev('LEFTALT', 1), False) and f.passes(ev('LEFTALT', 0), True)
 pad = Filter({codes['KEY_1']: ('app', 'reload')})
 assert not pad.passes(ev('1', 1), True) and not pad.passes(ev('1', 0), True) and pad.passes(ev('B', 1), True)
+# A pad's keys without a binding are guarded too.
+assert not pad.passes(ev('LEFTMETA', 1), True) and not pad.passes(ev('F4', 1), True)
+`))
+
+it('knows which shortcuts are for the desktop, so the app is put away first', () => python(`
+for spec in ('ctrl+esc', 'super+r', 'alt+f2', 'super'):
+  assert leaves_app(*parse_chord(spec)), spec
+for spec in ('ctrl+shift+r', 'esc', 'a', 'ctrl+a'):
+  assert not leaves_app(*parse_chord(spec)), spec
 `))
