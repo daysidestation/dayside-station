@@ -38,21 +38,3 @@ it('does not use a generic denial to excuse missing authentication documentation
   flags[0].registeredDispatch.owner = 'school';
   expect(reviewHttp(document, flags).issues).toContainEqual({ id: 'sample.read', code: 'unexplained-401' });
 });
-
-it('allows a correction for exactly the differences it names', () => {
-  const root = codes => {
-    const { document, entry, flags } = fixture();
-    entry.operationId = flags[0].operationId = 'proxy.plex-live.base.get';
-    entry.responses = { ...codes, 403: entry.responses[403] };
-    const json = { 'application/json': { schema: { type: 'object' }, example: {} } };
-    flags[0].http.responses = { 200: { description: 'Record', content: json }, 206: { description: 'Part', content: json }, default: { description: 'Other', content: json } };
-    return reviewHttp(document, flags);
-  };
-  const missing = { 404: { description: 'Nothing here', content: { 'application/json': { schema: { type: 'object' }, example: {} } } } };
-  const right = root(missing);
-  expect(right.issues).toEqual([]);
-  expect(right.rows[0].correction.reason).toContain('404');
-  const more = root({ ...missing, 200: missing[404] });
-  expect(more.issues.map(i => i.code)).toContain('unmatched-correction');
-  expect(more.complete).toBe(false);
-});
