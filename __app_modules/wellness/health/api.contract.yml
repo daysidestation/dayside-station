@@ -207,6 +207,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route4Paths
 - defaults: &route6
+    documentation: {"resource": "daily-metrics", "group": "Health", "title": "Read metrics for a date range", "summary": "Read stored daily metrics from start to end inclusive. Both dates are required. Nutrition appears only with the nutrition.history grant. Requires the health.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Document the weight and workout fields from a complete fixture."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.health"
     channel: "http"
     variant: ""
@@ -216,12 +220,16 @@ operationGroups:
     http: &route6Http
       description: "Read health metrics for an inclusive date range with separately authorized nutrition."
       parameters: [{"name": "personId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "p"}, {"name": "start", "in": "query", "required": true, "schema": {"type": "string", "format": "date"}, "example": "2026-01-01"}, {"name": "end", "in": "query", "required": true, "schema": {"type": "string", "format": "date"}, "example": "2026-01-01"}]
-      responses: {"200": {"description": "Read health metrics for an inclusive date range with separately authorized nutrition.", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}, "data": {"type": "object", "additionalProperties": {"type": "object", "properties": {"date": {"type": "string", "format": "date"}, "weight": {"type": ["object", "null"]}, "nutrition": {"type": ["object", "null"]}, "steps": {"type": ["number", "null"]}, "workouts": {"type": "array", "items": {"type": "object"}}, "summary": {"type": "object", "properties": {"total_workout_calories": {"type": "number"}, "total_workout_duration": {"type": "number"}}}, "coaching": {"type": ["object", "null"]}}, "required": ["date", "workouts", "summary"]}}, "range": {"type": "object", "properties": {"start": {"type": "string", "format": "date"}, "end": {"type": "string", "format": "date"}}}}, "required": ["message", "data", "range"]}, "examples": {"sample": {"value": {"message": "Health data retrieved successfully", "data": {}, "range": {}}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}}
+      responses: {"200": {"description": "Read health metrics for an inclusive date range with separately authorized nutrition.", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}, "data": {"type": "object", "additionalProperties": {"type": "object", "properties": {"date": {"type": "string", "format": "date"}, "weight": {"type": ["object", "null"]}, "nutrition": {"type": ["object", "null"]}, "steps": {"type": ["number", "null"]}, "workouts": {"type": "array", "items": {"type": "object"}}, "summary": {"type": "object", "properties": {"total_workout_calories": {"type": "number"}, "total_workout_duration": {"type": "number"}}}, "coaching": {"type": ["object", "null"]}}, "required": ["date", "workouts", "summary"]}}, "range": {"type": "object", "properties": {"start": {"type": "string", "format": "date"}, "end": {"type": "string", "format": "date"}}}}, "required": ["message", "data", "range"]}, "examples": {"sample": {"value": {"message": "Health data retrieved successfully", "data": {}, "range": {"start": "2026-01-01", "end": "2026-01-01"}}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]
   paths: &route6Paths
   - {"path": "/api/v1/health/range", "id": "health.range"}
 - defaults:
+    documentation: {"resource": "daily-metrics", "group": "Health", "title": "Check a metrics range", "summary": "Check the status of a range query without receiving metrics. Requires the health.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route6
     http:
       <<: *route6Http
@@ -259,6 +267,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route8Paths
 - defaults: &route10
+    documentation: {"resource": "weight", "group": "Health", "title": "Read weight history", "summary": "Read processed weight keyed by date, a compressed timeline with view=timeline, or one measurement per day with view=history. Requires the health.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Document the three response shapes from a weight fixture."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.health"
     channel: "http"
     variant: ""
@@ -274,6 +286,10 @@ operationGroups:
   paths: &route10Paths
   - {"path": "/api/v1/health/weight", "id": "health.weight"}
 - defaults:
+    documentation: {"resource": "weight", "group": "Health", "title": "Check the weight read", "summary": "Check the status of a weight query without receiving readings. Requires the health.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route10
     http:
       <<: *route10Http
@@ -281,6 +297,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route10Paths
 - defaults: &route12
+    documentation: {"resource": "workouts", "group": "Health", "title": "Read workouts", "summary": "Read stored workouts, or with view=timeline a chosen exercise measure by period (default minutes). Requires the health.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Document both response shapes from an activity fixture."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.health"
     channel: "http"
     variant: ""
@@ -296,6 +316,10 @@ operationGroups:
   paths: &route12Paths
   - {"path": "/api/v1/health/workouts", "id": "health.workouts"}
 - defaults:
+    documentation: {"resource": "workouts", "group": "Health", "title": "Check the workout read", "summary": "Check the status of a workout query without receiving activities. Requires the health.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route12
     http:
       <<: *route12Http
@@ -443,6 +467,10 @@ operationGroups:
   paths: &route22Paths
   - {"path": "/api/v1/health/coaching/:date", "id": "health.coaching.date"}
 - defaults: &route23
+    documentation: {"resource": "service-status", "group": "Health", "title": "Check the health API", "summary": "Read a fixed message, the current time and a short list of endpoints. It does not test stored data. Requires the health.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Update or remove the endpoint list, which is incomplete, before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.health"
     channel: "http"
     variant: ""
@@ -452,12 +480,16 @@ operationGroups:
     http: &route23Http
       description: "Read health router status and endpoint descriptions."
       parameters: [{"name": "personId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "p"}]
-      responses: {"200": {"description": "Read health router status and endpoint descriptions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}, "timestamp": {"type": "string"}, "endpoints": {"type": "array", "items": {"type": "string"}}}, "required": ["message", "timestamp", "endpoints"]}, "examples": {"sample": {"value": {"message": "Health router is operational", "timestamp": "example", "endpoints": []}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}}
+      responses: {"200": {"description": "Read health router status and endpoint descriptions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}, "timestamp": {"type": "string"}, "endpoints": {"type": "array", "items": {"type": "string"}}}, "required": ["message", "timestamp", "endpoints"]}, "examples": {"sample": {"value": {"message": "Health router is operational", "timestamp": "2026-01-01 12:00:00", "endpoints": []}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]
   paths: &route23Paths
   - {"path": "/api/v1/health/status", "id": "health.status"}
 - defaults:
+    documentation: {"resource": "service-status", "group": "Health", "title": "Check the status request", "summary": "Check that the health API answers without receiving the endpoint list. Requires the health.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route23
     http:
       <<: *route23Http
@@ -1173,6 +1205,10 @@ operationGroups:
   paths: &route68Paths
   - {"path": "/api/v1/health/nutrilist/:uuid", "id": "health.nutrilist.uuid"}
 - defaults: &route69
+    documentation: {"resource": "intake-estimates", "group": "Nutrition", "title": "Backfill untracked intake", "summary": "Add one estimated calorie entry for each past day given, skipping closed or already filled days. dryRun previews the result. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify preview and write against a disposable ledger."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1189,6 +1225,10 @@ operationGroups:
   paths: &route69Paths
   - {"path": "/api/v1/health/nutrition/reconstruction", "id": "health.nutrition.reconstruction"}
 - defaults: &route70
+    documentation: {"resource": "intake-estimates", "group": "Nutrition", "title": "Remove estimated intake", "summary": "Delete all of the estimated entries that were backfilled for untracked days. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify that only estimated entries are removed."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1224,6 +1264,10 @@ operationGroups:
   paths: &route71Paths
   - {"path": "/api/v1/health/nutrition/copy", "id": "health.nutrition.copy"}
 - defaults: &route72
+    documentation: {"resource": "food-entries", "group": "Nutrition", "title": "Restore deleted food", "summary": "Bring back deleted food entries by ID. An entry that is no longer recoverable returns 409. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify delete then restore against a disposable ledger."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1639,6 +1683,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route94Paths
 - defaults: &route96
+    documentation: {"resource": "saved-meals", "group": "Nutrition", "title": "Save a meal", "summary": "Save a named list of foods to log again later. A missing name or empty list returns 400. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Document the saved food snapshot fields from a fixture."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1655,6 +1703,10 @@ operationGroups:
   paths: &route96Paths
   - {"path": "/api/v1/health/nutrition/meals", "id": "health.nutrition.meals"}
 - defaults: &route97
+    documentation: {"resource": "saved-meals", "group": "Nutrition", "title": "Log a saved meal", "summary": "Add every food of a saved meal to a date and meal; both default to now. An unknown meal returns 404. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify the logged entries against a disposable ledger."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1671,6 +1723,10 @@ operationGroups:
   paths: &route97Paths
   - {"path": "/api/v1/health/nutrition/meals/:id/log", "id": "health.nutrition.meals.id.log"}
 - defaults: &route98
+    documentation: {"resource": "saved-meals", "group": "Nutrition", "title": "Delete a saved meal", "summary": "Remove a saved meal from your list. Food already logged from it stays. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify the result for an unknown ID against a disposable record."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1686,6 +1742,10 @@ operationGroups:
   paths: &route98Paths
   - {"path": "/api/v1/health/nutrition/meals/:id", "id": "health.nutrition.meals.id"}
 - defaults: &route99
+    documentation: {"resource": "meal-templates", "group": "Nutrition", "title": "List meal templates", "summary": "List your meal templates, adding proposed ones when includeProposed is 1 or true. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Document the template and component fields from a fixture."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1701,6 +1761,10 @@ operationGroups:
   paths: &route99Paths
   - {"path": "/api/v1/health/nutrition/templates", "id": "health.nutrition.templates"}
 - defaults:
+    documentation: {"resource": "meal-templates", "group": "Nutrition", "title": "Check the template list", "summary": "Check the status of the template list without receiving templates. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route99
     http:
       <<: *route99Http
@@ -1708,6 +1772,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route99Paths
 - defaults: &route101
+    documentation: {"resource": "meal-templates", "group": "Nutrition", "title": "Create a meal template", "summary": "Create a template from a name, optional icon and named components. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Publish the component fields with the request schema."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1724,6 +1792,10 @@ operationGroups:
   paths: &route101Paths
   - {"path": "/api/v1/health/nutrition/templates", "id": "health.nutrition.templates"}
 - defaults: &route102
+    documentation: {"resource": "meal-templates", "group": "Nutrition", "title": "Change a meal template", "summary": "Replace a template’s name and components. Both are required. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Publish the component fields with the request schema."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1735,11 +1807,15 @@ operationGroups:
       parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "example"}]
       responses: {"200": {"description": "Update the template name or components.", "content": {"application/json": {"schema": {"type": "object", "properties": {"template": {"type": "object"}}, "required": ["template"]}, "examples": {"sample": {"value": {"template": {}}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "icon": {"type": ["string", "null"]}, "components": {"type": "array", "items": {"type": "object"}}}}, "examples": {"sample": {"value": {"name": "Example meal"}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "components": {"type": "array", "minItems": 1, "items": {"type": "object"}}}, "required": ["name", "components"]}, "examples": {"sample": {"value": {"name": "Example meal", "components": [{"name": "Example food", "grams": 100}]}}}}}}
   methods: [PUT]
   paths: &route102Paths
   - {"path": "/api/v1/health/nutrition/templates/:id", "id": "health.nutrition.templates.id"}
 - defaults: &route103
+    documentation: {"resource": "meal-templates", "group": "Nutrition", "title": "Log a meal template", "summary": "Log a template’s core foods and chosen variants as a dish on a date and meal. A proposal not yet approved returns 409. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify the logged dish and a repeated operation ID against a disposable ledger."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1756,6 +1832,10 @@ operationGroups:
   paths: &route103Paths
   - {"path": "/api/v1/health/nutrition/templates/:id/instantiate", "id": "health.nutrition.templates.id.instantiate"}
 - defaults: &route104
+    documentation: {"resource": "meal-templates", "group": "Nutrition", "title": "Approve a proposed template", "summary": "Turn a proposed template into an active one, optionally renaming it. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify approval of a mined proposal against a fixture."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1772,6 +1852,10 @@ operationGroups:
   paths: &route104Paths
   - {"path": "/api/v1/health/nutrition/templates/:id/approve", "id": "health.nutrition.templates.id.approve"}
 - defaults: &route105
+    documentation: {"resource": "meal-templates", "group": "Nutrition", "title": "Dismiss a proposed template", "summary": "Delete a template and remember a proposal’s key so it is not suggested again. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm whether an active template should be dismissible this way."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1787,6 +1871,10 @@ operationGroups:
   paths: &route105Paths
   - {"path": "/api/v1/health/nutrition/templates/:id/dismiss", "id": "health.nutrition.templates.id.dismiss"}
 - defaults: &route106
+    documentation: {"resource": "meal-templates", "group": "Nutrition", "title": "Delete a meal template", "summary": "Remove a meal template. The response is ok even when no template has that ID. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Decide whether an unknown ID should be reported before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -1796,7 +1884,7 @@ operationGroups:
     http: &route106Http
       description: "Delete a saved meal template."
       parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "example"}]
-      responses: {"200": {"description": "Delete a saved meal template.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "example"}}}}}}}
+      responses: {"200": {"description": "Delete a saved meal template.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [DELETE]
   paths: &route106Paths
@@ -1992,6 +2080,10 @@ operationGroups:
   paths: &route116Paths
   - {"path": "/api/v1/health/nutrition/callback", "id": "health.nutrition.callback"}
 - defaults: &route117
+    documentation: {"resource": "food-capture", "group": "Nutrition", "title": "List food waiting for review", "summary": "List the captures of one date that still need your decision, with the version needed to review them. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Document the pending capture fields from a fixture."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -2007,6 +2099,10 @@ operationGroups:
   paths: &route117Paths
   - {"path": "/api/v1/health/nutrition/pending", "id": "health.nutrition.pending"}
 - defaults:
+    documentation: {"resource": "food-capture", "group": "Nutrition", "title": "Check food waiting for review", "summary": "Check the status of the review list without receiving captures. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route117
     http:
       <<: *route117Http
@@ -2014,6 +2110,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route117Paths
 - defaults: &route119
+    documentation: {"resource": "food-capture", "group": "Nutrition", "title": "Review a captured food", "summary": "Save, confirm or discard a waiting capture at the version you saw. Confirming adds it to the food log. Repeat the same operation ID to retry. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify each review action and a stale version against a disposable ledger."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -2030,6 +2130,10 @@ operationGroups:
   paths: &route119Paths
   - {"path": "/api/v1/health/nutrition/pending/:id/review", "id": "health.nutrition.pending.id.review"}
 - defaults: &route120
+    documentation: {"resource": "scale-readings", "group": "Nutrition", "title": "List kitchen scale readings", "summary": "See one date’s scale readings, whether open, matched to food or dismissed. The date defaults to today. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify the readings against a disposable scale ledger."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -2045,6 +2149,10 @@ operationGroups:
   paths: &route120Paths
   - {"path": "/api/v1/health/nutrition/observations", "id": "health.nutrition.observations"}
 - defaults:
+    documentation: {"resource": "scale-readings", "group": "Nutrition", "title": "Check scale readings", "summary": "Check the status of a date’s scale readings without receiving them. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route120
     http:
       <<: *route120Http
@@ -2052,6 +2160,10 @@ operationGroups:
   methods: [HEAD]
   paths: *route120Paths
 - defaults: &route122
+    documentation: {"resource": "scale-readings", "group": "Nutrition", "title": "Match a scale reading to food", "summary": "Attach a reading to a food entry and recalculate that entry from the measurement. Conflicting matches return 409 and change nothing. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify recalculation and each conflict against a disposable ledger."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -2068,6 +2180,10 @@ operationGroups:
   paths: &route122Paths
   - {"path": "/api/v1/health/nutrition/observations/:id/pair", "id": "health.nutrition.observations.id.pair"}
 - defaults: &route123
+    documentation: {"resource": "scale-readings", "group": "Nutrition", "title": "Dismiss a scale reading", "summary": "Mark a scale reading as something you are not logging. An unknown reading returns 404. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify dismissal against a disposable scale ledger."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -2083,6 +2199,10 @@ operationGroups:
   paths: &route123Paths
   - {"path": "/api/v1/health/nutrition/observations/:id/dismiss", "id": "health.nutrition.observations.id.dismiss"}
 - defaults: &route124
+    documentation: {"resource": "food-photos", "group": "Nutrition", "title": "View a food photo", "summary": "Download a stored capture photo as JPEG, or its thumbnail with size=thumb. A missing photo returns 404. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Verify that one person cannot open another’s photo reference."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The response is a stored photo."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
@@ -2098,6 +2218,10 @@ operationGroups:
   paths: &route124Paths
   - {"path": "/api/v1/health/nutrition/photos/:photoRef", "id": "health.nutrition.photos.photoRef"}
 - defaults:
+    documentation: {"resource": "food-photos", "group": "Nutrition", "title": "Check a food photo", "summary": "Check whether a stored photo exists and read its headers without the picture. Requires the nutrition.history grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A header-only check has no response body to replay."}
     <<: *route124
     http:
       <<: *route124Http
@@ -2494,6 +2618,10 @@ operationGroups:
   paths: &route149Paths
   - {"path": "/api/v1/health/nutrition/capture-recovery", "id": "health.nutrition.capture-recovery"}
 - defaults: &route150
+    documentation: {"resource": "capture-receipts", "group": "Nutrition", "title": "Refresh food receipts", "summary": "Preview the chat receipts for up to 20 captures, or with dryRun false update the sent messages to match the food log. Requires the nutrition.write grant for that person."}
+    publication: {"visibility": "withheld", "reason": "Review editing external chat messages and verify with a fake messaging service."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
     channel: "http"
     variant: ""
