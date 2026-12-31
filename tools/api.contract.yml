@@ -1036,6 +1036,31 @@ operations:
     projectionId: cli.concierge.satellites.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/concierge.mjs
+  documentation:
+    resource: command.concierge.satellites
+    group: 'dscli: concierge'
+    title: List voice satellites
+    summary: Prints each configured concierge satellite with its area, media player, allowed skills and
+      scopes. On a scoped installation the local operator key must authorize this named command, which has
+      no default grant; other installations check no grant here.
+    cli:
+      arguments: []
+      exits:
+      - code: 0
+        meaning: List printed.
+      - code: 1
+        meaning: Failure, including refusal by the scoped-access check.
+      - code: 3
+        meaning: Concierge configuration could not be loaded.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run on a test installation with and without the grant; this entry was written
+      from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.concierge.transcript
   surfaceId: local-operator-cli
   channel: cli
@@ -1049,6 +1074,36 @@ operations:
     projectionId: cli.concierge.transcript.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/concierge.mjs
+  documentation:
+    resource: command.concierge.transcript
+    group: 'dscli: concierge'
+    title: Print one concierge transcript
+    summary: Searches up to 365 day folders and prints the newest transcript file with the given request
+      ID. Transcripts hold what people said. On a scoped installation the local operator key must authorize
+      this named command, which has no default grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      exits:
+      - code: 0
+        meaning: Transcript printed.
+      - code: 1
+        meaning: Not found, unreadable or malformed, or refused.
+      - code: 2
+        meaning: No ID given.
+      - code: 3
+        meaning: The transcript folder setting could not be loaded.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.concierge.transcripts
   surfaceId: local-operator-cli
   channel: cli
@@ -1062,6 +1117,43 @@ operations:
     projectionId: cli.concierge.transcripts.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/concierge.mjs
+  documentation:
+    resource: command.concierge.transcripts
+    group: 'dscli: concierge'
+    title: List recent concierge transcripts
+    summary: Lists transcript IDs, satellite, day and file time, newest first, from the last 7 day folders
+      unless --days is given. An absent transcript folder gives an empty list. The only sub-action is list,
+      which may be omitted. On a scoped installation the local operator key must authorize this named command,
+      which has no default grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: list
+        type: string
+        required: false
+      - name: --days
+        type: integer
+        required: false
+      - name: --satellite
+        type: string
+        required: false
+      exits:
+      - code: 0
+        meaning: List printed.
+      - code: 1
+        meaning: Failure, including refusal by the scoped-access check.
+      - code: 2
+        meaning: Unknown sub-action.
+      - code: 3
+        meaning: The transcript folder setting could not be loaded.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.connections.connect
   surfaceId: local-operator-cli
   channel: cli
@@ -1075,6 +1167,45 @@ operations:
     effectTarget: cli.connections.connect
     workloadAuthority: delegated-cli
     source: tools/cli/commands/connections.mjs
+  documentation:
+    resource: command.connections.connect
+    group: 'dscli: connections'
+    title: Connect Plex or Immich
+    summary: Saves the household connection using the address and a token or key read from standard input;
+      requires --allow-write and records an audit entry without the key. It calls the running station over
+      HTTP without a sign-in of its own; a scoped installation refuses a DSCLI_BACKEND_URL override. On
+      a scoped installation the local operator key must authorize this named command, which has no default
+      grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: service
+        type: string
+        required: true
+      - name: --url
+        type: string
+        required: true
+      - name: --allow-write
+        type: boolean
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: The station refused or failed the request, the connection is unavailable or needs action,
+          or the scoped-access check refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a disposable installation and its change and audit record are
+      confirmed; this entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.connections.disconnect
   surfaceId: local-operator-cli
   channel: cli
@@ -1088,6 +1219,41 @@ operations:
     effectTarget: cli.connections.disconnect
     workloadAuthority: delegated-cli
     source: tools/cli/commands/connections.mjs
+  documentation:
+    resource: command.connections.disconnect
+    group: 'dscli: connections'
+    title: Disconnect Plex or Immich
+    summary: Removes the household connection for the named service; requires --allow-write and records
+      an audit entry. It calls the running station over HTTP without a sign-in of its own; a scoped installation
+      refuses a DSCLI_BACKEND_URL override. On a scoped installation the local operator key must authorize
+      this named command, which has no default grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: service
+        type: string
+        required: true
+      - name: --allow-write
+        type: boolean
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: The station refused or failed the request, the connection is unavailable or needs action,
+          or the scoped-access check refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a disposable installation and its change and audit record are
+      confirmed; this entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.connections.status
   surfaceId: local-operator-cli
   channel: cli
@@ -1101,6 +1267,38 @@ operations:
     projectionId: cli.connections.status.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/connections.mjs
+  documentation:
+    resource: command.connections.status
+    group: 'dscli: connections'
+    title: Check a Plex or Immich connection
+    summary: Asks the station for the stored connection status of plex or immich. It calls the running station
+      over HTTP without a sign-in of its own; a scoped installation refuses a DSCLI_BACKEND_URL override.
+      On a scoped installation the local operator key must authorize this named command, which has no default
+      grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: service
+        type: string
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: The station refused or failed the request, the connection is unavailable or needs action,
+          or the scoped-access check refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test integrations, with and without the grant;
+      this entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.connections.test
   surfaceId: local-operator-cli
   channel: cli
@@ -1114,6 +1312,42 @@ operations:
     projectionId: cli.connections.test.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/connections.mjs
+  documentation:
+    resource: command.connections.test
+    group: 'dscli: connections'
+    title: Test an address and key without saving
+    summary: Sends the address and a token or API key read from standard input (or a hidden prompt) to be
+      tested; the key is never an argument or printed. It calls the running station over HTTP without a
+      sign-in of its own; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped installation
+      the local operator key must authorize this named command, which has no default grant; other installations
+      check no grant here.
+    cli:
+      arguments:
+      - name: service
+        type: string
+        required: true
+      - name: --url
+        type: string
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: The station refused or failed the request, the connection is unavailable or needs action,
+          or the scoped-access check refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against disposable integration credentials; this entry was written
+      from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.content.list-libraries
   surfaceId: local-operator-cli
   channel: cli
@@ -1127,6 +1361,31 @@ operations:
     projectionId: cli.content.list-libraries.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/content.mjs
+  documentation:
+    resource: command.content.list-libraries
+    group: 'dscli: content'
+    title: List content categories
+    summary: Prints the categories the configured content sources provide. On a scoped installation the
+      local operator key must authorize this named command, which has no default grant; other installations
+      check no grant here.
+    cli:
+      arguments: []
+      exits:
+      - code: 0
+        meaning: Categories printed.
+      - code: 1
+        meaning: The source registry is unavailable, or refused.
+      - code: 3
+        meaning: Content sources could not be configured.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run on a test installation with and without the grant; this entry was written
+      from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.content.play
   surfaceId: local-operator-cli
   channel: cli
@@ -1140,6 +1399,57 @@ operations:
     effectTarget: cli.content.play
     workloadAuthority: delegated-cli
     source: tools/cli/commands/content.mjs
+  documentation:
+    resource: command.content.play
+    group: 'dscli: content'
+    title: Play content on a device
+    summary: Asks the running station to load one item on a device, clearing what was queued after it; requires
+      --allow-write and records an audit entry. Each play sets the device volume again, and --volume 0 keeps
+      it muted. Exit 0 means the station answered with a success status, so read ok in the output. It calls
+      the running station over HTTP without a sign-in of its own; a scoped installation refuses a DSCLI_BACKEND_URL
+      override. On a scoped installation the local operator key must authorize this named command, which
+      has no default grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: source:id
+        type: string
+        required: true
+      - name: --to
+        type: string
+        required: true
+      - name: --allow-write
+        type: boolean
+        required: true
+      - name: --shader
+        type: string
+        required: false
+      - name: --shuffle
+        type: boolean
+        required: false
+      - name: --enqueue
+        type: string
+        required: false
+      - name: --volume
+        type: integer
+        required: false
+      exits:
+      - code: 0
+        meaning: The station accepted the request.
+      - code: 1
+        meaning: Failure, including refusal by the scoped-access check.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable or answered with an error status.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.content.resolve
   surfaceId: local-operator-cli
   channel: cli
@@ -1153,6 +1463,36 @@ operations:
     projectionId: cli.content.resolve.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/content.mjs
+  documentation:
+    resource: command.content.resolve
+    group: 'dscli: content'
+    title: Look up one content item
+    summary: Prints the metadata for one item given as source:id. On a scoped installation the local operator
+      key must authorize this named command, which has no default grant; other installations check no grant
+      here.
+    cli:
+      arguments:
+      - name: source:id
+        type: string
+        required: true
+      exits:
+      - code: 0
+        meaning: Item printed.
+      - code: 1
+        meaning: Not found, lookup error or refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 3
+        meaning: Content sources could not be configured.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run on a test installation with and without the grant; this entry was written
+      from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.content.search
   surfaceId: local-operator-cli
   channel: cli
@@ -1166,6 +1506,39 @@ operations:
     projectionId: cli.content.search.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/content.mjs
+  documentation:
+    resource: command.content.search
+    group: 'dscli: content'
+    title: Search household media
+    summary: Searches the configured content sources directly, without the station, and prints matches;
+      --take limits how many. On a scoped installation the local operator key must authorize this named
+      command, which has no default grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: query
+        type: string
+        required: true
+      - name: --take
+        type: integer
+        required: false
+      exits:
+      - code: 0
+        meaning: Results printed, possibly none.
+      - code: 1
+        meaning: Failure, including refusal by the scoped-access check. Also a search or lookup error.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 3
+        meaning: Content sources could not be configured.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run on a test installation with and without the grant; this entry was written
+      from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.audit
   surfaceId: local-operator-cli
   channel: cli
@@ -1179,6 +1552,42 @@ operations:
     projectionId: cli.device.audit.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.audit
+    group: 'dscli: device'
+    title: Audit whether devices are trusted
+    summary: Compares devices with paired screens, phone keys and what warning mode saw them present in
+      the last --hours (24 by default). Exit 0 does not mean every device passed; read the report. It works
+      through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped installation
+      the local operator key must authorize this named command, which has no default grant; other installations
+      check no grant here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: false
+      - name: --hours
+        type: integer
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.keys
   surfaceId: local-operator-cli
   channel: cli
@@ -1192,6 +1601,39 @@ operations:
     projectionId: cli.device.keys.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.keys
+    group: 'dscli: device'
+    title: See paired screens and phone keys
+    summary: Runs the server’s screen-key and device-keys list tools, locally or through DSCLI_SERVER. A
+      source that cannot be read is named in unread while the command still succeeds. It works through the
+      station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped installation the
+      local operator key must authorize this named command, which has no default grant; other installations
+      check no grant here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.list
   surfaceId: local-operator-cli
   channel: cli
@@ -1205,6 +1647,38 @@ operations:
     projectionId: cli.device.list.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.list
+    group: 'dscli: device'
+    title: List household devices
+    summary: Lists every device with role, abilities, connection and build; --role filters. It works through
+      the station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped installation
+      the local operator key must authorize this named command, which has no default grant; other installations
+      check no grant here.
+    cli:
+      arguments:
+      - name: --role
+        type: string
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.logs
   surfaceId: local-operator-cli
   channel: cli
@@ -1218,6 +1692,48 @@ operations:
     projectionId: cli.device.logs.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.logs
+    group: 'dscli: device'
+    title: Read a device’s recent logs
+    summary: Prints a device’s newest log events, or a terminal’s own service log, filtered by --q and bounded
+      by --hours or --lines (1 to 500). Logs can hold personal data. It works through the station; a scoped
+      installation refuses a DSCLI_BACKEND_URL override. On a scoped installation the local operator key
+      must authorize this named command, which has no default grant; other installations check no grant
+      here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: --q
+        type: string
+        required: false
+      - name: --hours
+        type: integer
+        required: false
+      - name: --lines
+        type: integer
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.peripherals
   surfaceId: local-operator-cli
   channel: cli
@@ -1231,6 +1747,35 @@ operations:
     projectionId: cli.device.peripherals.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.peripherals
+    group: 'dscli: device'
+    title: List attached peripherals
+    summary: Lists what the station knows to be attached to relays, hubs and terminals, and what is not
+      recorded. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override.
+      On a scoped installation the local operator key must authorize this named command, which has no default
+      grant; other installations check no grant here.
+    cli:
+      arguments: []
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.show
   surfaceId: local-operator-cli
   channel: cli
@@ -1244,6 +1789,37 @@ operations:
     projectionId: cli.device.show.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.show
+    group: 'dscli: device'
+    title: Show everything known about a device
+    summary: Prints the station’s whole record for one device. It works through the station; a scoped installation
+      refuses a DSCLI_BACKEND_URL override. On a scoped installation the local operator key must authorize
+      this named command, which has no default grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.controls
   surfaceId: local-operator-cli
   channel: cli
@@ -1257,6 +1833,38 @@ operations:
     projectionId: cli.device.controls.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.controls
+    group: 'dscli: device'
+    title: List what a device can do now
+    summary: Asks the app on the device which controls are available at this moment. It works through the
+      station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped installation the
+      local operator key must authorize this named command, which has no default grant; other installations
+      check no grant here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.equipment
   surfaceId: local-operator-cli
   channel: cli
@@ -1270,6 +1878,38 @@ operations:
     projectionId: cli.device.equipment.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.equipment
+    group: 'dscli: device'
+    title: List a station’s attached equipment
+    summary: Asks a station what is attached to it, by the names given in Admin. It works through the station;
+      a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped installation the local operator
+      key must authorize this named command, which has no default grant; other installations check no grant
+      here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.hardware
   surfaceId: local-operator-cli
   channel: cli
@@ -1283,6 +1923,38 @@ operations:
     projectionId: cli.device.hardware.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.hardware
+    group: 'dscli: device'
+    title: See the hardware devices report
+    summary: Shows USB, display, Bluetooth and network hardware each device reports, marking old lists as
+      not current. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override.
+      On a scoped installation the local operator key must authorize this named command, which has no default
+      grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.do
   surfaceId: local-operator-cli
   channel: cli
@@ -1296,6 +1968,47 @@ operations:
     effectTarget: cli.device.do
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.do
+    group: 'dscli: device'
+    title: Use one of a device’s controls
+    summary: Performs one control listed by device controls; one that ends something also needs --confirm.
+      Requires --allow-write. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL
+      override. On a scoped installation the local operator key must authorize this named command, which
+      has no default grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: control
+        type: string
+        required: true
+      - name: --confirm
+        type: boolean
+        required: false
+      - name: --allow-write
+        type: boolean
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.off
   surfaceId: local-operator-cli
   channel: cli
@@ -1309,6 +2022,41 @@ operations:
     effectTarget: cli.device.off
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.off
+    group: 'dscli: device'
+    title: Turn a device off
+    summary: Asks the station to switch the device off, which ends what it is showing. Requires --allow-write.
+      It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped
+      installation the local operator key must authorize this named command, which has no default grant;
+      other installations check no grant here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: --allow-write
+        type: boolean
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.on
   surfaceId: local-operator-cli
   channel: cli
@@ -1322,6 +2070,41 @@ operations:
     effectTarget: cli.device.on
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.on
+    group: 'dscli: device'
+    title: Turn a device on
+    summary: Asks the station to switch the device on. Requires --allow-write. It works through the station;
+      a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped installation the local operator
+      key must authorize this named command, which has no default grant; other installations check no grant
+      here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: --allow-write
+        type: boolean
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.reload
   surfaceId: local-operator-cli
   channel: cli
@@ -1335,6 +2118,45 @@ operations:
     effectTarget: cli.device.reload
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.reload
+    group: 'dscli: device'
+    title: Reload a screen’s page
+    summary: Reloads the page on the device. It is refused while the screen is in use unless --interrupt
+      is given; a no_answer result may or may not have happened and is not resent. Requires --allow-write.
+      It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped
+      installation the local operator key must authorize this named command, which has no default grant;
+      other installations check no grant here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: --interrupt
+        type: boolean
+        required: false
+      - name: --allow-write
+        type: boolean
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.restart
   surfaceId: local-operator-cli
   channel: cli
@@ -1348,6 +2170,44 @@ operations:
     effectTarget: cli.device.restart
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.restart
+    group: 'dscli: device'
+    title: Restart a screen’s app
+    summary: Restarts the app on the device, refused while in use unless --interrupt is given; an unanswered
+      request is not resent. Requires --allow-write. It works through the station; a scoped installation
+      refuses a DSCLI_BACKEND_URL override. On a scoped installation the local operator key must authorize
+      this named command, which has no default grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: --interrupt
+        type: boolean
+        required: false
+      - name: --allow-write
+        type: boolean
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.screenshot
   surfaceId: local-operator-cli
   channel: cli
@@ -1361,6 +2221,41 @@ operations:
     projectionId: cli.device.screenshot.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.screenshot
+    group: 'dscli: device'
+    title: Capture what a screen shows
+    summary: Asks the device for a picture and writes it to --out; an existing file is never overwritten.
+      The picture can show personal content. It works through the station; a scoped installation refuses
+      a DSCLI_BACKEND_URL override. On a scoped installation the local operator key must authorize this
+      named command, which has no default grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: --out
+        type: string
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.show-page
   surfaceId: local-operator-cli
   channel: cli
@@ -1374,6 +2269,41 @@ operations:
     effectTarget: cli.device.show-page
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.show-page
+    group: 'dscli: device'
+    title: Bring a screen’s page to the front
+    summary: Asks the device to show its page again or reopen it. Requires --allow-write. It works through
+      the station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped installation
+      the local operator key must authorize this named command, which has no default grant; other installations
+      check no grant here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: --allow-write
+        type: boolean
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.sound
   surfaceId: local-operator-cli
   channel: cli
@@ -1387,6 +2317,38 @@ operations:
     projectionId: cli.device.sound.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.sound
+    group: 'dscli: device'
+    title: Check that a device still plays sound
+    summary: Asks the device to report whether its sound path still works, without playing audible noise.
+      It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped
+      installation the local operator key must authorize this named command, which has no default grant;
+      other installations check no grant here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.status
   surfaceId: local-operator-cli
   channel: cli
@@ -1400,6 +2362,38 @@ operations:
     projectionId: cli.device.status.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.status
+    group: 'dscli: device'
+    title: Check how devices are
+    summary: Shows connection, build, current activity and problems for all devices, or more health detail
+      for one. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override.
+      On a scoped installation the local operator key must authorize this named command, which has no default
+      grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.device.volume
   surfaceId: local-operator-cli
   channel: cli
@@ -1413,6 +2407,44 @@ operations:
     effectTarget: cli.device.volume
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.volume
+    group: 'dscli: device'
+    title: Set a device’s volume
+    summary: Sets the device volume to a level from 0 to 100. Requires --allow-write. It works through the
+      station; a scoped installation refuses a DSCLI_BACKEND_URL override. On a scoped installation the
+      local operator key must authorize this named command, which has no default grant; other installations
+      check no grant here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: level
+        type: integer
+        required: true
+      - name: --allow-write
+        type: boolean
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.finance.accounts
   surfaceId: local-operator-cli
   channel: cli
@@ -1426,6 +2458,35 @@ operations:
     projectionId: cli.finance.accounts.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/finance.mjs
+  documentation:
+    resource: command.finance.accounts
+    group: 'dscli: finance'
+    title: List financial accounts and balances
+    summary: Reads accounts from the household finance provider with a total. --direct calls the provider
+      without the app server and is refused on a scoped installation. On a scoped installation the local
+      operator key must authorize this named command, which has no default grant; other installations check
+      no grant here.
+    cli:
+      arguments:
+      - name: --direct
+        type: boolean
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Failure, including refusal by the scoped-access check. Also a finance provider error.
+      - code: 3
+        meaning: Finance access could not be configured.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.finance.balance
   surfaceId: local-operator-cli
   channel: cli
@@ -1439,6 +2500,40 @@ operations:
     projectionId: cli.finance.balance.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/finance.mjs
+  documentation:
+    resource: command.finance.balance
+    group: 'dscli: finance'
+    title: Look up one account balance
+    summary: Prints the first account whose name equals, or else contains, the given text. --direct calls
+      the provider without the app server and is refused on a scoped installation. On a scoped installation
+      the local operator key must authorize this named command, which has no default grant; other installations
+      check no grant here.
+    cli:
+      arguments:
+      - name: name
+        type: string
+        required: true
+      - name: --direct
+        type: boolean
+        required: false
+      exits:
+      - code: 0
+        meaning: Account printed.
+      - code: 1
+        meaning: No match, provider error or refused.
+      - code: 2
+        meaning: No name given.
+      - code: 3
+        meaning: Finance access could not be configured.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.finance.refresh
   surfaceId: local-operator-cli
   channel: cli
@@ -1452,6 +2547,37 @@ operations:
     effectTarget: cli.finance.refresh
     workloadAuthority: delegated-cli
     source: tools/cli/commands/finance.mjs
+  documentation:
+    resource: command.finance.refresh
+    group: 'dscli: finance'
+    title: Refresh financial data
+    summary: Asks the running station to refresh from the finance provider; requires --allow-write and records
+      an audit entry. It calls the running station over HTTP without a sign-in of its own; a scoped installation
+      refuses a DSCLI_BACKEND_URL override. On a scoped installation the local operator key must authorize
+      this named command, which has no default grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: --allow-write
+        type: boolean
+        required: true
+      exits:
+      - code: 0
+        meaning: The station accepted the refresh.
+      - code: 1
+        meaning: Failure, including refusal by the scoped-access check.
+      - code: 2
+        meaning: Missing --allow-write.
+      - code: 4
+        meaning: Station unreachable or answered with an error status.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a disposable installation and its change and audit record are
+      confirmed; this entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.finance.transactions
   surfaceId: local-operator-cli
   channel: cli
@@ -1465,6 +2591,47 @@ operations:
     projectionId: cli.finance.transactions.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/finance.mjs
+  documentation:
+    resource: command.finance.transactions
+    group: 'dscli: finance'
+    title: List financial transactions
+    summary: Lists provider transactions, optionally limited by date, account or tag. --direct calls the
+      provider without the app server and is refused on a scoped installation. On a scoped installation
+      the local operator key must authorize this named command, which has no default grant; other installations
+      check no grant here.
+    cli:
+      arguments:
+      - name: --from
+        type: string
+        required: false
+      - name: --to
+        type: string
+        required: false
+      - name: --account
+        type: string
+        required: false
+      - name: --tag
+        type: string
+        required: false
+      - name: --direct
+        type: boolean
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Failure, including refusal by the scoped-access check. Also a finance provider error.
+      - code: 3
+        meaning: Finance access could not be configured.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.ha.call-service
   surfaceId: local-operator-cli
   channel: cli
@@ -1478,6 +2645,51 @@ operations:
     effectTarget: cli.ha.call-service
     workloadAuthority: delegated-cli
     source: tools/cli/commands/ha.mjs
+  documentation:
+    resource: command.ha.call-service
+    group: 'dscli: ha'
+    title: Call any Home Assistant service
+    summary: Calls the domain and service given, with optional entity ID and JSON data; it can change anything
+      Home Assistant controls, requires --allow-write and records an audit entry with the data. Exit 0 does
+      not prove success; a failed call is reported as ok false in the output. On a scoped installation the
+      local operator key must authorize this named command, which has no default grant; other installations
+      check no grant here.
+    cli:
+      arguments:
+      - name: domain
+        type: string
+        required: true
+      - name: service
+        type: string
+        required: true
+      - name: entity_id
+        type: string
+        required: false
+      - name: --data
+        type: json
+        required: false
+      - name: --allow-write
+        type: boolean
+        required: true
+      exits:
+      - code: 0
+        meaning: The call was attempted; check ok in the output.
+      - code: 1
+        meaning: Refused or unexpected failure.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 3
+        meaning: Home Assistant is not configured.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a test Home Assistant and the breadth of the grant and the
+      failed-call exit status are reviewed; this entry was written from the command source, without running
+      it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.ha.list-areas
   surfaceId: local-operator-cli
   channel: cli
@@ -1491,6 +2703,32 @@ operations:
     projectionId: cli.ha.list-areas.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/ha.mjs
+  documentation:
+    resource: command.ha.list-areas
+    group: 'dscli: ha'
+    title: Count entities by area
+    summary: Lists the areas named on entity attributes with how many entities each has. When Home Assistant
+      cannot be read, the result looks empty or not found instead of reporting the outage. On a scoped installation
+      the local operator key must authorize this named command, which has no default grant; other installations
+      check no grant here.
+    cli:
+      arguments: []
+      exits:
+      - code: 0
+        meaning: List printed, possibly empty.
+      - code: 1
+        meaning: Failure, including refusal by the scoped-access check.
+      - code: 3
+        meaning: Home Assistant is not configured.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run on a test installation with and without the grant; this entry was written
+      from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.ha.list-devices
   surfaceId: local-operator-cli
   channel: cli
@@ -1504,6 +2742,38 @@ operations:
     projectionId: cli.ha.list-devices.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/ha.mjs
+  documentation:
+    resource: command.ha.list-devices
+    group: 'dscli: ha'
+    title: List Home Assistant entities
+    summary: Lists entities, optionally filtered by domain or area. When Home Assistant cannot be read,
+      the result looks empty or not found instead of reporting the outage. On a scoped installation the
+      local operator key must authorize this named command, which has no default grant; other installations
+      check no grant here.
+    cli:
+      arguments:
+      - name: --domain
+        type: string
+        required: false
+      - name: --area
+        type: string
+        required: false
+      exits:
+      - code: 0
+        meaning: List printed, possibly empty.
+      - code: 1
+        meaning: Failure, including refusal by the scoped-access check.
+      - code: 3
+        meaning: Home Assistant is not configured.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.ha.resolve
   surfaceId: local-operator-cli
   channel: cli
@@ -1517,6 +2787,37 @@ operations:
     projectionId: cli.ha.resolve.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/ha.mjs
+  documentation:
+    resource: command.ha.resolve
+    group: 'dscli: ha'
+    title: Find an entity by friendly name
+    summary: Returns the first entity whose friendly name equals, or else contains, the query. When Home
+      Assistant cannot be read, the result looks empty or not found instead of reporting the outage. On
+      a scoped installation the local operator key must authorize this named command, which has no default
+      grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: query
+        type: string
+        required: true
+      exits:
+      - code: 0
+        meaning: Entity printed.
+      - code: 1
+        meaning: No match or refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 3
+        meaning: Home Assistant is not configured.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run on a test installation with and without the grant; this entry was written
+      from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.ha.state
   surfaceId: local-operator-cli
   channel: cli
@@ -1530,6 +2831,37 @@ operations:
     projectionId: cli.ha.state.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/ha.mjs
+  documentation:
+    resource: command.ha.state
+    group: 'dscli: ha'
+    title: Read one Home Assistant entity
+    summary: Prints the state and attributes of an entity. When Home Assistant cannot be read, the result
+      looks empty or not found instead of reporting the outage. On a scoped installation the local operator
+      key must authorize this named command, which has no default grant; other installations check no grant
+      here.
+    cli:
+      arguments:
+      - name: entity_id
+        type: string
+        required: true
+      exits:
+      - code: 0
+        meaning: State printed.
+      - code: 1
+        meaning: Not found, unreadable or refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 3
+        meaning: Home Assistant is not configured.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.ha.toggle
   surfaceId: local-operator-cli
   channel: cli
@@ -1543,6 +2875,43 @@ operations:
     effectTarget: cli.ha.toggle
     workloadAuthority: delegated-cli
     source: tools/cli/commands/ha.mjs
+  documentation:
+    resource: command.ha.toggle
+    group: 'dscli: ha'
+    title: Turn a Home Assistant entity on or off
+    summary: Resolves a name or entity ID and calls turn_on or turn_off; it changes physical devices, requires
+      --allow-write and records an audit entry. Exit 0 does not prove success; a failed call is reported
+      as ok false in the output. On a scoped installation the local operator key must authorize this named
+      command, which has no default grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: name|entity_id
+        type: string
+        required: true
+      - name: on|off
+        type: string
+        required: true
+      - name: --allow-write
+        type: boolean
+        required: true
+      exits:
+      - code: 0
+        meaning: The call was attempted; check ok in the output.
+      - code: 1
+        meaning: Name not found or refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 3
+        meaning: Home Assistant is not configured.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a test Home Assistant and the failed-call exit status is reviewed;
+      this entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: cli.health.aggregate
   surfaceId: local-operator-cli
   channel: cli
