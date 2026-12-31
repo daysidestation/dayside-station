@@ -25,6 +25,14 @@ export function shelfOfSection(overview, section) {
   return made.length === 1 ? made[0] : null;
 }
 
+/** The one shelf that holds everything the shelves take from a source, from more than one of its folders ("All Games" for its consoles); else null. */
+export function shelfOfSource(overview, source) {
+  const shelves = shelvesOf(overview);
+  const own = (id) => id.startsWith(`${source}:`);
+  const ids = shelves.flatMap(({ from }) => from.filter(own));
+  return shelves.find(({ from }) => from.length > 1 && from.every(own) && ids.every((id) => from.includes(id))) ?? null;
+}
+
 const SECTION = /^plex:(\d+)$/;
 
 /** Whether a shelf is likely to have panels: only library sections do. */

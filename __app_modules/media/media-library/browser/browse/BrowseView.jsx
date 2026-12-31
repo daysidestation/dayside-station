@@ -81,7 +81,7 @@ import { findScrollHost, firstThat } from "./scrollRows.js";
 import { letterIndexPathOf, letterOfRows, letterPageOf, letterPathOf, letterStarts, lettersOf, USUAL_LETTERS } from "./letterIndex.js";
 import { prefetchBrowse, prefetchShelf } from "./prefetchBrowse.js";
 import { TabRow, TabRowShape } from "./DisplayTabs.jsx";
-import { OVERVIEW_URL, mayHavePanels, playIdOf, sectionPathOf, shelfByKey, shelfOfSection } from "../catalog/overview.js";
+import { OVERVIEW_URL, mayHavePanels, playIdOf, sectionPathOf, shelfByKey, shelfOfSection, shelfOfSource } from "../catalog/overview.js";
 import { ancestorsOf, contentIdFromPath, episodeSubtitle, headerSummary, isEpisodePage, onlyChildIsSelf, pathFor, sectionsFor, soleSeasonOf, unwatchedCount, watchState, watchedSubtitle } from "./browseHeaderModel.js";
 import { useUnwatchedCount, unwatchedLine } from "./unwatchedCounts.js";
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
@@ -218,16 +218,18 @@ export function naturalBrowseOrder(items) {
 export function BrowseView(props) {
   const reader = useShelvesReader();
   const section = props.shelf ? null : sectionOfPath(props.path);
-  const Page = section ? SectionPage : BrowsePage;
-  return <Page key={`${reader} ${section ?? props.shelf ?? ''}`} section={section} {...props} />;
+  const [first, ...under] = splitPath(props.path);
+  const source = !props.shelf && !section && !under.length && first !== OTHER_SOURCES_PATH ? first : null;
+  const Page = section || source ? SectionPage : BrowsePage;
+  return <Page key={`${reader} ${section ?? source ?? props.shelf ?? ''}`} section={section} source={source} {...props} />;
 }
 
-/** A library by its section number: the shelf made of it alone, else the folder it is. */
-function SectionPage({ section, ...props }) {
+/** A library by its section number, or a whole source by its name: the shelf made of it alone, else the folder it is. */
+function SectionPage({ section, source, ...props }) {
   const overview = useShelfRows(OVERVIEW_URL);
   const wide = useMediaQuery('(min-width: 1200px) and (hover: hover)', false, { getInitialValueInEffect: false }) === true;
   const { push } = useNav();
-  const shelf = shelfOfSection(overview.data, section);
+  const shelf = section ? shelfOfSection(overview.data, section) : shelfOfSource(overview.data, source);
   // Decided once: shelves that come late do not take away a folder already open.
   const [folder, setFolder] = useState(false);
   const isFolder = folder || (overview.settled && !shelf);
@@ -236,7 +238,7 @@ function SectionPage({ section, ...props }) {
   useEffect(() => {
     if (!shelfKey) return;
     const { path, label, containerItem, take, modifiers, ...kept } = props;
-    mediaLog.browseSectionShelf({ section, shelf: shelfKey });
+    mediaLog.browseSectionShelf({ section: section ?? source, shelf: shelfKey });
     // Its rows were the whole library: a way back to one of them needs the panel that has it.
     push('catalog', { ...kept, shelf: shelfKey, label: shelf.title, panel: kept.focusedId ? 'all' : null }, { replaceEntry: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
