@@ -21,6 +21,7 @@ do things together in. Any place takes any of them.
 - A screen set to `drop-in` opens at once with its camera and microphone on. One set to `ask` rings with both off until
   someone presses **Answer** or **Not now**, and gives up after a minute ([settings](#offer-a-screen)).
 - With nothing open, both ends show the two faces. **Stop camera** and **Mute** work at any time.
+- With nothing open, the screen shows the faces **Side by side** or **One large**.
 - Either end can change the layout of the other screen: **Faces**, the material and faces, or the material only. With the material only,
   its buttons go away after five seconds and come back with any press.
 - Television remote: the arrows move between the buttons, or go to material that uses them, such as a book. Back goes to **Leave**, and

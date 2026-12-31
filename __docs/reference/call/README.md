@@ -124,6 +124,22 @@ keeps the open item, place, leader and layout. It sends both ends a numbered cop
 Each end uses the [provider](../../../__capabilities/calling/portable/providers.mjs) to check and draw the item
 and its place, such as a page, a count or the moment a timer ends.
 
+### The shell
+
+[`CallShell`](../../../__capabilities/calling/browser/shell/CallShell.jsx) draws a call that has a screen to itself.
+Composition gives it the providers. It has three controls: mute, leave and one choice of layout.
+
+| Shown | Choice | What it looks like |
+| --- | --- | --- |
+| Nothing open, or only the faces | **Side by side**, **One large** | Two equal pictures, or the whole of theirs with yours small in a corner |
+| Something open | **Faces**, the material and faces, the material only | The faces beside the material (under it on an upright screen), or none. With the material alone the buttons go after five seconds and come back at a touch or a key |
+
+The choice shows what the station accepted, never the press. The voice plays outside the layout, so none can stop it.
+A person without a camera has their portrait, and a ring marks who is speaking. On a remote, OK answers, the arrows go
+round the buttons, and Back pressed twice leaves. While this end leads material that turns with the arrows, left and
+right go to the material and up and down reach the buttons. **Connecting** and **Reconnecting** show at the top, and the
+material still moves during both.
+
 ### Levels at the other end
 
 The called page reports a level for the caller's voice and one for each thing that sounds there, by the name a person
@@ -143,8 +159,8 @@ ends. The share's id is also its item's opening. One that never reached the stag
 |---|---|
 | `visit.activity-opened` | What was opened during a visit |
 | `visit.ended` | Things opened, moves made in them, both sound levels and whether anyone answered |
-| `visit-screen.joined`, `visit-screen.answered`, `visit-screen.ended` | The screen's end, with the reason it ended |
-| `visit-screen.media-failed`, `visit-screen.voice-blocked` | The camera did not open, or the browser refused to play the voice |
+| `call-shell.joined`, `call-shell.answered`, `call-shell.ended` | The screen's end, with the reason it ended |
+| `call-shell.media-failed`, `call-shell.voice-blocked` | The camera did not open, or the browser refused to play the voice |
 
 ## Calls from the Mac app
 

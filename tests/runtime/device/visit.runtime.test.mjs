@@ -25,7 +25,7 @@ test.beforeAll(async () => {
       import { MantineProvider } from '@mantine/core'
       import { MemoryRouter } from 'react-router-dom'
       import InstructApp from '../__app_modules/learning/instruct/browser/InstructApp.jsx'
-      import VisitPlace from './src/composition/visitScreen.jsx'
+      import CallScreen from './src/composition/callScreen.jsx'
       import { stageProviders } from './src/composition/stageProviders.js'
       import { VisitDoor } from '../__app_modules/learning/instruct/browser/visit-door.mjs'
       import bus from './src/services/WebSocketService.js'
@@ -64,7 +64,7 @@ test.beforeAll(async () => {
       const screen = location.pathname === '/den-tv'
       if (screen) window.__DAYSIDE_DEVICE_ID = 'den-tv'
       const gym = location.pathname === '/gym'
-      function Screen() { const [open, setOpen] = useState(true); return open ? <VisitPlace device="den-tv" clear={() => setOpen(false)} /> : <p>Den TV menu</p> }
+      function Screen() { const [open, setOpen] = useState(true); return open ? <CallScreen device="den-tv" clear={() => setOpen(false)} /> : <p>Den TV menu</p> }
       if (location.pathname !== '/session') createRoot(document.getElementById('app')).render(<MantineProvider>{gym ? <main style={{ minHeight: '100vh', background: '#234', color: '#fff' }}><h1>Gym page</h1><VisitDoor activities={stageProviders} deviceId="gym" /></main> : screen ? <React.StrictMode><Screen /></React.StrictMode>
         : <MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls, stageProviders }} /></MemoryRouter>}</MantineProvider>)
     ` },
@@ -140,6 +140,10 @@ test.beforeEach(async () => {
     const media = navigator.mediaDevices, open = media.getUserMedia.bind(media)
     window.opened = 0
     window.cameras = 0
+    window.peers = []
+    window.RTCPeerConnection = class extends RTCPeerConnection {
+      constructor(options) { super(options); window.peers.push(this) }
+    }
     media.getUserMedia = wanted => {
       window.opened += 1
       if (wanted.video) window.cameras += 1
@@ -229,7 +233,7 @@ test('it rings with the camera off, then both see each other, and read a book to
   const reader = await tv.locator('.visit-book').elementHandle()
   const pageBeforeHiding = await at(teacher)
   await teacher.getByRole('button', { name: 'Faces', exact: true }).click()
-  await expect(tv.locator('.visit-screen')).toHaveAttribute('data-layout', 'faces')
+  await expect(tv.locator('.call-shell')).toHaveAttribute('data-view', 'side-by-side')
   expect(await reader.evaluate(node => node.isConnected && Boolean(node.closest('[inert]')))).toBe(true)
   await tv.keyboard.press('PageDown')
   await tv.keyboard.press('ArrowRight')
@@ -242,12 +246,12 @@ test('it rings with the camera off, then both see each other, and read a book to
 
   // Either end changes how the screen is laid out.
   await teacher.getByRole('button', { name: 'Book only' }).click()
-  await expect(tv.locator('.visit-screen__faces')).toBeHidden()
+  await expect(tv.locator('.call-shell__faces')).toBeHidden()
   await tv.screenshot({ path: info.outputPath('full.png') })
   await tv.getByRole('button', { name: 'Book and faces' }).click()
   await expect(teacher.getByRole('button', { name: 'Book and faces' })).toHaveAttribute('aria-pressed', 'true')
   await teacher.getByLabel('Your voice there').fill('50')
-  await expect(tv.getByLabel('Jordan’s voice')).toHaveValue('50')
+  await expect.poll(() => tv.locator('audio').evaluate(audio => audio.volume)).toBe(0.25)
 
   for (const page of [teacher, tv]) expect(await page.evaluate(() => window.directMessages)).toBe(0)
 
@@ -360,7 +364,7 @@ test('a coach counts a workout on a page that stays open', async ({}, info) => {
   await gym.getByRole('button', { name: 'Count one' }).click()
   await expect(reps(coach)).toHaveAttribute('aria-label', '1 of 12 repetitions')
   await coach.getByRole('button', { name: 'End', exact: true }).click()
-  await expect(gym.locator('.visit-screen')).toHaveCount(0, { timeout: 20000 })
+  await expect(gym.locator('.call-shell')).toHaveCount(0, { timeout: 20000 })
   await expect(coach.getByText('Done: Goblet squat 3, 2')).toBeVisible()
 })
 
@@ -392,12 +396,6 @@ test('a page turn outlives a 30 second media outage and both cameras recover', a
   const { body } = await lease.reserve({ deviceId: 'den-tv', attemptId: 'attempt', phonePeerId: 'phone', kind: 'visit', callerId: 'teacher' })
   const { tvCredential, tvPeerId } = lease.joinActive({ deviceId: 'den-tv', declaredDeviceId: 'den-tv', isLocal: true }).body
   const { callId, topic, attemptId } = body
-  await context.addInitScript(() => {
-    window.peers = []
-    window.RTCPeerConnection = class extends RTCPeerConnection {
-      constructor(options) { super(options); window.peers.push(this) }
-    }
-  })
   const start = async (end, credential, peerId) => {
     const page = await context.newPage()
     await page.goto(origin + '/session')
@@ -704,4 +702,62 @@ test('ending the call ends the share, and so does a reload of the caller', async
   await teacher.getByRole('button', { name: 'End', exact: true }).click()
   await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 20000 })
   await expect.poll(() => filming(teacher)).toBe(false)
+})
+
+test('the whole-screen call fits a television, a wall screen and a phone in every view', async ({}, info) => {
+  const teacher = await visit()
+  await expect(tv.getByRole('button', { name: 'Answer' })).toBeVisible({ timeout: 20000 })
+  const sizes = { wall: [1280, 800], tv: [1920, 1080], phone: [390, 844] }
+  const look = async view => {
+    for (const [name, [width, height]] of Object.entries(sizes)) {
+      await tv.setViewportSize({ width, height })
+      await tv.waitForTimeout(400)
+      await tv.screenshot({ path: info.outputPath(`${view}-${name}.png`) })
+      // Nothing is cut off, nothing scrolls, and everything can be pressed with a finger.
+      const wrong = await tv.evaluate(() => {
+        const inside = box => box.left >= 0 && box.top >= 0 && box.right <= innerWidth + 0.5 && box.bottom <= innerHeight + 0.5
+        const seen = [...document.querySelectorAll('.call-shell button, .call-shell--ring h1, .call-shell__faces figure')].filter(node => node.checkVisibility())
+        const boxes = seen.filter(node => node.tagName === 'BUTTON' && !node.closest('.call-shell__stage')).map(node => node.getBoundingClientRect())
+        return [
+          ...seen.filter(node => !inside(node.getBoundingClientRect())).map(node => 'outside: ' + node.textContent),
+          ...boxes.filter(box => box.width < 44 || box.height < 44).map(() => 'small'),
+          ...(document.documentElement.scrollWidth > innerWidth ? ['scrolls'] : []),
+        ]
+      })
+      expect(wrong, `${view} on ${name}`).toEqual([])
+    }
+  }
+  await look('ring')
+  await tv.getByRole('button', { name: 'Answer' }).click()
+  await expect.poll(() => moving(tv, 'Jordan'), { timeout: 20000 }).toBe(true)
+  await look('side-by-side')
+  await tv.getByRole('button', { name: 'One large' }).click()
+  await expect(tv.locator('.call-shell')).toHaveAttribute('data-view', 'focus')
+  await look('focus')
+  await teacher.getByRole('button', { name: 'Stop camera' }).click()
+  await expect(tv.getByLabel('Jordan', { exact: true })).toBeHidden()
+  await look('portrait')
+  await teacher.getByRole('button', { name: 'Read', exact: true }).click()
+  await expect(shown(tv).first()).toBeVisible({ timeout: 20000 })
+  await teacher.getByRole('button', { name: 'Let them turn pages' }).click()
+  await expect(tv.getByText('You turn the pages')).toBeVisible()
+  await look('beside')
+  await tv.getByRole('button', { name: 'Book only' }).click()
+  await expect(tv.locator('.call-shell')).toHaveAttribute('data-view', 'full')
+  await look('full')
+  await expect(tv.getByRole('button', { name: 'Leave' })).not.toBeInViewport({ timeout: 10000 })
+  await tv.keyboard.press('ArrowDown')
+  await expect(tv.locator('footer button:focus')).toBeInViewport()
+
+  // Without a line the stage still turns, and both ends say what happens.
+  blockIce = true
+  await tv.evaluate(() => window.peers.at(-1).close())
+  await expect(tv.getByText('Reconnecting')).toBeVisible({ timeout: 20000 })
+  await tv.getByRole('button', { name: 'Book and faces' }).click()
+  await look('reconnecting')
+  const page = await shown(tv).first().getAttribute('alt')
+  await tv.keyboard.press('PageDown')
+  await expect(shown(tv).first()).not.toHaveAttribute('alt', page)
+  const turned = await shown(tv).first().getAttribute('alt')
+  await expect.poll(async () => (await shown(teacher).evaluateAll(all => all.map(img => img.alt))).includes(turned)).toBe(true)
 })

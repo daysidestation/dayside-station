@@ -3,8 +3,7 @@ import { IconArrowsExchange, IconMaximize, IconMicrophone, IconMicrophoneOff, Ic
 import { Button } from '@/lib/ui';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { CallVideo, Level, Lineup, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
-import { CallMediaElements, CallSession, CallStage, useCall, useCallReport } from '../../../../../__capabilities/calling/browser/session.mjs';
-import { layoutNames, useVisitStage } from './useVisitStage.js';
+import { CallMediaElements, CallSession, CallStage, sizeNames, useCall, useCallReport, useStageControls } from '../../../../../__capabilities/calling/browser/session.mjs';
 import './visit.scss';
 
 /** A television can be some time opening its page. */
@@ -66,14 +65,14 @@ function VisitRoom({ place, activities, lineup, logger, count }) {
     return () => clearTimeout(timer);
   }, [finish, live, there.answered]);
 
-  const { activity, at, opening, lead, layout, show, handOver, close, open: start } = useVisitStage(activities);
+  const { item: activity, place: at, provider: offered, opening, lead, size, show, handOver, close, open: start } = useStageControls(activities);
   const open = item => {
     if (!start(item)) return false;
     count.current.opened += 1;
     logger.info('visit.activity-opened', { callId: caller.callId, kind: item.provider, contentId: item.id });
     return true;
   };
-  const offered = activity && activities.get(activity.provider), words = offered?.words;
+  const words = offered?.words;
   const voiceThere = there.levels?.find(source => source.id === 'voice')?.value ?? null;
   Object.assign(count.current, { callId: caller.callId, hear, voiceThere, answered: Boolean(there.answered) });
 
@@ -95,8 +94,8 @@ function VisitRoom({ place, activities, lineup, logger, count }) {
         <CallStage className="visit-stage" />
         <div className="visit__controls">
           <strong>{activity?.title ?? 'Activity'}</strong>
-          <span role="group" aria-label="On their screen"><small>Their screen</small>{Object.entries(layoutNames(offered)).map(([key, label]) =>
-            <Button key={key} density="compact" variant="secondary" aria-pressed={layout === key} onClick={() => show(key)}>{label}</Button>)}</span>
+          <span role="group" aria-label="On their screen"><small>Their screen</small>{Object.entries(sizeNames(offered)).map(([key, label]) =>
+            <Button key={key} density="compact" variant="secondary" aria-pressed={size === key} onClick={() => show({ size: key })}>{label}</Button>)}</span>
           {words?.give && words.take && <Button density="compact" variant="secondary" aria-pressed={lead === 'called'} onClick={handOver}>
             <IconArrowsExchange aria-hidden="true" size={18} /> {lead === 'caller' ? words.give : words.take}</Button>}
           <Button density="compact" variant="secondary" aria-label="Full screen" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : stage.current.requestFullscreen()).catch(() => {})}>

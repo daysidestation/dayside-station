@@ -36,10 +36,10 @@ experiences:
         name: device
       appContainer: true
       entry:
-        file: "@shell/composition/visitScreen.jsx"
+        file: "@shell/composition/callScreen.jsx"
         exported: default
       placeholder:
-        file: ./browser/visit-shape.mjs
+        file: "@shell/call-shape"
         exported: default
       modes:
         - standalone
