@@ -34,11 +34,21 @@ export class SourceFeeder {
 
   get currentFile() { return this.#currentFile; }
 
-  playFile(filePath) {
-    filePath = this.#resolveMediaAsset(filePath);
+  playFile(requested) {
+    const filePath = this.#resolveMediaAsset(requested);
     this.#stopSilence();
     this.#killDecoder();
     this.#stopped = false;
+    if (!filePath) {
+      this.#logger.warn?.('livestream.asset.refused', { file: requested });
+      // Move on as after a missing file, off this call stack.
+      setImmediate(() => {
+        if (this.#stopped || this.#activeDecoder) return;
+        this.#onTrackEnd();
+        this.#onNeedTrack();
+      });
+      return;
+    }
     this.#currentFile = filePath;
 
     const args = ['-i', filePath, '-f', 's16le', '-ar', '44100', '-ac', '2', 'pipe:1'];
@@ -73,8 +83,13 @@ export class SourceFeeder {
     this.#logger.info?.('livestream.decoder.started', { file: filePath, pid: this.#activeDecoder.pid });
   }
 
-  playAmbientLoop(filePath) {
-    filePath = this.#resolveMediaAsset(filePath);
+  playAmbientLoop(requested) {
+    const filePath = this.#resolveMediaAsset(requested);
+    if (!filePath) {
+      this.#logger.warn?.('livestream.asset.refused', { file: requested });
+      this.playSilence();
+      return;
+    }
     this.#stopSilence();
     this.#killDecoder();
 

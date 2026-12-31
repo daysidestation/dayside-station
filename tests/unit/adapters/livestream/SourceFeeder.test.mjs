@@ -44,6 +44,25 @@ describe('SourceFeeder', () => {
     vi.clearAllMocks();
   });
 
+  describe('a file the resolver refuses', () => {
+    const refusing = () => new SourceFeeder({ encoderStdin, onTrackEnd, onNeedTrack, logger: mockLogger, resolveMediaAsset: () => null });
+
+    it('is skipped without starting a decoder', async () => {
+      feeder = refusing();
+      feeder.playFile('../secret');
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(mockSpawn).not.toHaveBeenCalled();
+      expect(onTrackEnd).toHaveBeenCalledTimes(1);
+      expect(onNeedTrack).toHaveBeenCalledTimes(1);
+    });
+
+    it('plays silence in place of a refused ambient loop', () => {
+      feeder = refusing();
+      feeder.playAmbientLoop('../secret');
+      expect(mockSpawn).not.toHaveBeenCalled();
+    });
+  });
+
   describe('playFile', () => {
     it('spawns ffmpeg decoder for the given file', () => {
       feeder.playFile('/audio/track.mp3');
