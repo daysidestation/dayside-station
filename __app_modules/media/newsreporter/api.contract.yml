@@ -191,7 +191,7 @@ operations:
   action: newsreporter.write
   access: protected
   registeredDispatch: {"owner":"newsreporter","kind":"command","effectTarget":"newsreporter.write"}
-  documentation: {"resource":"editions","group":"News reporter","title":"Print an edition","summary":"Print a day’s paper, writing it first if needed. An already printed or expired paper is skipped unless forced, and print failures return 200. Requires the household newsreporter.write grant."}
+  documentation: {"resource":"editions","group":"News reporter","title":"Print an edition","summary":"Print a day’s paper, writing it first if needed. An expired paper is skipped unless forced, as is an already printed one when the paper is set to print once a day (the default), and print failures return 200. Requires the household newsreporter.write grant."}
   publication: {"visibility":"withheld","reason":"Verify outcomes and refusals with a disposable reporter, a spending limit and a test printer."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use an invented paper and the operation needs a configured reporter, a language model and a printer or stored editions."}
