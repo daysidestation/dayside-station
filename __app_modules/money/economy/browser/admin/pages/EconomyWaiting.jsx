@@ -13,6 +13,10 @@ import { Amount, PersonBadge, formatDay, formatUsd, journalNotLive, formatWhen, 
 
 /** What a grown-up is asked to say yes to. */
 function ApprovalWhat({ a, names }) {
+  if (a.kind === 'result') return <>
+    <Text size="sm">{a.title} · {a.score} {a.unit}</Text>
+    {a.state === 'disputed' && <Text size="sm" c="orange">Disputed by {names[a.reviewer] || a.reviewer}</Text>}
+  </>;
   if (a.kind === 'transfer') return <Text size="sm">Gift of <Amount currency={a.currency} n={a.amount} /> to {names[a.to] || a.to}{a.note ? ` · ${a.note}` : ''}</Text>;
   if (a.kind !== 'chore') return <Text size="sm">Cash out {formatUsd(a.usd)}</Text>;
   return (
@@ -28,6 +32,18 @@ function ApprovalWhat({ a, names }) {
 function ApprovalRow({ a, names, onDecided, logger }) {
   const [busy, setBusy] = useState(null);
   const [note, setNote] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const affected = a.kind === 'result' && a.state === 'disputed' && a.participants?.length === 2
+    ? a.participants.map(id => names[id] || id).join(' and ') : null;
+  const deadlock = async () => {
+    setBusy('deadlock');
+    const r = await economyAdminApi.waiting.deadlock(a.id, a.participants, note.trim() || null);
+    setBusy(null);
+    setConfirming(false);
+    if (r.ok) notifyOk('Deadlock confirmed');
+    else notifyFail('Deadlock not confirmed', r);
+    onDecided();
+  };
   const chore = a.kind === 'chore';
   const decide = async (approve) => {
     setBusy(approve ? 'approve' : 'decline');
@@ -37,7 +53,7 @@ function ApprovalRow({ a, names, onDecided, logger }) {
     if (!r.ok) {
       notifyFail(approve ? 'Not approved' : `Not ${chore ? 'sent back' : 'declined'}`, r);
       // Somebody else decided it first: show what is waiting now.
-      if (r.code === 'NO_APPROVAL' || r.code === 'ALREADY_PAID') onDecided();
+      if (r.code === 'NO_APPROVAL' || r.code === 'ALREADY_PAID' || r.code === 'STALE_PREVIEW') onDecided();
       return;
     }
     notifyOk(approve ? 'Approved' : chore ? 'Sent back' : 'Declined');
@@ -48,7 +64,7 @@ function ApprovalRow({ a, names, onDecided, logger }) {
     <Grid align="center" gutter="xs" role="listitem">
       <Grid.Col span={{ base: 12, sm: 2 }}><PersonBadge id={who} name={names[who]} size={22} /></Grid.Col>
       <Grid.Col span={{ base: 12, sm: 3 }}><ApprovalWhat a={a} names={names} /></Grid.Col>
-      <Grid.Col span={{ base: 12, sm: 2 }}><Text size="xs" c="dimmed">Asked {formatWhen(a.createdAt)}</Text></Grid.Col>
+      <Grid.Col span={{ base: 12, sm: 2 }}><Text size="xs" c="dimmed">{a.kind === 'result' ? 'Week of ' + formatDay(a.week) : 'Asked ' + formatWhen(a.createdAt)}</Text></Grid.Col>
       <Grid.Col span={{ base: 12, sm: 5 }}>
         <Group gap="xs" justify="flex-end">
           <TextInput size="xs" flex="1 1 140px" placeholder="Note (optional)" aria-label={`Note for ${names[who] || who}`} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
@@ -56,7 +72,19 @@ function ApprovalRow({ a, names, onDecided, logger }) {
             <Button size="xs" loading={busy === 'approve'} disabled={!!busy} onClick={() => decide(true)}>Approve</Button>
             <Button size="xs" variant="default" loading={busy === 'decline'} disabled={!!busy} onClick={() => decide(false)}>{chore ? 'Send back' : 'Decline'}</Button>
           </Group>
+          {affected && <Button size="xs" variant="light" color="red" disabled={!!busy}
+            onClick={() => setConfirming(true)}>Declare deadlock</Button>}
         </Group>
+        {affected && confirming && <Modal opened title="Declare deadlock?" onClose={() => { if (!busy) setConfirming(false); }}>
+          <Stack>
+            <Text>Disqualify {affected} from {a.title} for the week of {formatDay(a.week)}?
+              This includes any replacement scores.</Text>
+            <Group>
+              <Button color="red" loading={busy === 'deadlock'} onClick={deadlock}>Disqualify both</Button>
+              <Button variant="default" disabled={!!busy} onClick={() => setConfirming(false)}>Cancel</Button>
+            </Group>
+          </Stack>
+        </Modal>}
       </Grid.Col>
     </Grid>
   );

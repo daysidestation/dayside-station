@@ -177,7 +177,7 @@ it('a row opens its info view; its ⋯ holds Play Now and the edits from the one
   fireEvent.click(screen.getByTestId('queue-open-q1'));
   expect(push).toHaveBeenCalledWith('item', { contentId: 'c1' });
   fireEvent.click(screen.getByTestId('queue-menu-q1'));
-  expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Play Now', 'Move up', 'Move down', 'Remove from queue', 'Open detail']);
+  expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Play Now', 'Move up', 'Move down', 'Remove from queue', 'Open in a new window', 'Open detail']);
   fireEvent.click(screen.getByTestId('queue-jump-q1'));
   expect(jump).toHaveBeenCalledWith('q1');
 });

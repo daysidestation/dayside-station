@@ -21,7 +21,7 @@ GET /api/v1/trigger/<location>/<type>/<value>
 | Param | Required | Effect |
 |-------|----------|--------|
 | `token` | Only if the source sets `guards.authenticate.secret` | Must match exactly; otherwise 401 |
-| `scan_id` | No | One physical tap's id, up to 200 characters. A second request with the same id gets the first answer with `duplicate: true` and fires nothing |
+| `scan_id` | No | One physical tap's id, up to 200 characters. A second request with the same id gets the first answer with `duplicate: true` and fires nothing. An id ending in `-<epoch ms>` also says when the reader saw the tag (used when it is at most 10 minutes old); otherwise the arrival time is used |
 | `dryRun=1` (or `true`) | No | Resolves the intent and emits the event but skips the action handler; returns `dryRun: true` |
 
 ## Status Codes

@@ -179,8 +179,9 @@ household, or be `guest`. Program assignments, game settings, the school calenda
 cards, teacher tools, and the wallet still need a person to sign in.
 
 A school screen can open the chosen child's end-of-day debrief. It reads
-approved Silver through `GET /earnings/rewards`. The bank and the old
-`GET /school/status-board/coins` Gold read are closed to shared screens.
+approved Silver through `GET /earnings/rewards`. Under enforcement the bank and the old
+`GET /school/status-board/coins` Gold read are closed to shared screens. Before it, a screen at home
+reads the bank [like any other page there](api-contracts.md#weekly-rewards).
 The wall board uses `GET /school/status-board/day` for lesson completion
 without scores or teacher notes.
 

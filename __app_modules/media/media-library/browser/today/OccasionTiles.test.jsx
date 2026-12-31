@@ -6,7 +6,7 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core';
 
 const apiMock = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args), normalizeImageUrl: (url) => url }));
 vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
   return { default: stub, mediaLog: stub };
@@ -114,6 +114,40 @@ describe('OccasionTiles', () => {
     const run = renderTiles([EVENING]);
     fireEvent.click(await screen.findByRole('button', { name: 'Pick from Family Evening' }));
     expect(run).toHaveBeenCalledWith('open', expect.objectContaining({ id: 'agenda:evening' }), { via: 'occasion' });
+  });
+
+  describe('the cover of a list to pick from', () => {
+    const pictures = (items) => {
+      apiMock.mockImplementation(async () => ({ items }));
+      renderTiles([FILMS]);
+      return screen.findByTestId('home-occasion-menu:films');
+    };
+    const shown = (tile) => [...tile.querySelectorAll('img')].map((img) => img.getAttribute('src'));
+    const link = (n) => ({ id: `plex:${n}`, art: { url: null, shape: 'square' } });
+    const at = (n) => `/api/v1/display/plex:${n}?w=240&h=240`;
+
+    it('is four of what is in it, in one frame; its sign stays until all four are there', async () => {
+      const tile = await pictures([{ id: 'plex:9', thumbnail: '/own.jpg' }, link(1), { id: 'app:webcam' }, link(2), link(3), link(4)]);
+      expect(shown(tile)).toEqual(['/own.jpg', at(1), at(2), at(3)]);
+      const mosaic = tile.querySelector('.art-mosaic');
+      tile.querySelectorAll('img').forEach((img) => { expect(mosaic).not.toHaveAttribute('data-loaded'); fireEvent.load(img); });
+      expect(mosaic).toHaveAttribute('data-loaded');
+    });
+
+    it('that does not load gives its place to the next, and under four the first stands alone, whole', async () => {
+      const tile = await pictures([1, 2, 3, 4, 5].map(link));
+      fireEvent.error(tile.querySelectorAll('img')[1]);
+      expect(shown(tile)).toEqual([1, 3, 4, 5].map(at));
+      fireEvent.error(tile.querySelectorAll('img')[0]);
+      expect(shown(tile)).toEqual([at(3)]);
+      expect(tile.querySelector('.art-frame__picture')).not.toBeNull();
+    });
+
+    it('is the sign of a list when nothing in it has one, never a document', async () => {
+      const tile = await pictures([{ id: 'app:webcam' }]);
+      expect(shown(tile)).toEqual([]);
+      expect(tile.querySelector('.art-frame__sign .tabler-icon-list')).not.toBeNull();
+    });
   });
 
   it('shows no tile for a list that does not resolve or holds nothing', async () => {

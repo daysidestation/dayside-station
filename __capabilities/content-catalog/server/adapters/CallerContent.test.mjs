@@ -13,9 +13,10 @@ function setup({ deadline, looksUp } = {}) {
   const registry = new ContentSourceRegistry({ currentAccess: currentContentAccess });
   registry.register(source('films'), { category: 'media' });
   registry.register(source('byid', { limitFactsById: true, contentFactsFor: looksUp ?? (async (items) => new Map(items.map((item) => [item, { rating: item.id === 'byid:1' ? 'G' : 'R', labels: [] }]))) }), { category: 'media' });
-  const caller = createCallerContent({ registry, current: currentContentAccess, run: runWithContentAccess, deadline, logger: { warn: vi.fn() } });
+  const logger = { warn: vi.fn() };
+  const caller = createCallerContent({ registry, current: currentContentAccess, run: runWithContentAccess, deadline, logger });
   const ask = async (access, rows, how) => (await runWithContentAccess(access, () => caller.permitted(rows, how))).map(({ id }) => id);
-  return { caller, ask };
+  return { caller, ask, logged: () => logger.warn.mock.calls.map(([, data]) => data) };
 }
 const film = (id, contentRating, labels) => ({ id, facts: { contentRating, ...(labels ? { labels } : {}) } });
 
@@ -42,6 +43,20 @@ describe('caller content', () => {
     expect(await setup({ looksUp: async () => { throw new Error('down'); } }).ask(pg, rows)).toEqual(['films:g']);
     const deadline = (work) => Promise.race([work, new Promise((_, reject) => { setTimeout(() => reject(new Error('late')), 20); })]);
     expect(await setup({ looksUp: () => new Promise(() => {}), deadline }).ask(pg, rows)).toEqual(['films:g']);
+  });
+
+  it('logs which source gave no answer and whether time ran out, and names no title', async () => {
+    const down = new Error('no answer for films:1');
+    const failing = setup({ looksUp: async () => { throw down; } });
+    await failing.ask(pg, [{ id: 'byid:1' }]);
+    expect(failing.logged()).toEqual([{ source: 'byid', reason: 'failed' }]);
+    const deadline = (work) => Promise.race([work, new Promise((_, reject) => { setTimeout(() => reject(new Error('late')), 20); })]);
+    const hanging = setup({ looksUp: () => new Promise(() => {}), deadline });
+    await hanging.ask(pg, [{ id: 'byid:1' }]);
+    expect(hanging.logged()).toEqual([{ source: 'byid', reason: 'timeout' }]);
+    const facts = setup();
+    await facts.ask(noScary, [{ id: 'films:1' }], { factsFor: async () => { throw down; } });
+    expect(facts.logged()).toEqual([{ source: 'films', reason: 'failed' }]);
   });
 
   it('runs a shared read without the caller\'s limits, and puts them back after', async () => {

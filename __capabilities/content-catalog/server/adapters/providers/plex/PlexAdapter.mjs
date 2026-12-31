@@ -225,10 +225,16 @@ const PLEX_TRANSCODE_SESSION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}
  * 404s are recovered back to the composite by `PlexProxyAdapter.getFallbackPath`
  * at serve time, which is the only layer that learns an asset is missing.
  *
+ * A collection's `thumb` can be its composite. Plex fills its four places by
+ * repeating when it holds fewer; one of one to three asks for a poster of its
+ * own instead, and with none the same fallback answers with its first cover.
+ *
  * @param {Object} item - Raw Plex metadata entry
  * @returns {string|null} Plex-relative art path, or null when the item has none
  */
 export function plexArtPath(item) {
+  const composite = /^\/library\/collections\/(\d+)\/composite\/(\d+)/.exec(item?.thumb ?? '');
+  if (composite && item.childCount > 0 && item.childCount < 4) return `/library/metadata/${composite[1]}/thumb/${composite[2]}`;
   return item?.thumb || item?.composite || null;
 }
 

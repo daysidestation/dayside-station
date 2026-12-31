@@ -42,7 +42,7 @@ function setup({ monthData, shortTermBuckets = {}, periodRule = rule, updateTran
 }
 
 describe('DayToDayRebalanceService', () => {
-  it('retags fungible buys in Buxfer, mirrors the stored period, and recompiles', async () => {
+  it.each(['harvest', 'standalone'])('retags, mirrors the stored period and recompiles during %s rebalance', async mode => {
     // Day 10: target 2000, balance 1700 → $300 over pace; Amazon 120 + 180 cover it.
     const monthData = november({ 2: 1300 }, [
       txn(1, '2026-11-02', 120, 'Amazon', ['Shopping']),
@@ -51,7 +51,11 @@ describe('DayToDayRebalanceService', () => {
     ]);
     const { service, financeStore, transactionGateway, compilationService } = setup({ monthData });
 
-    const result = await service.rebalance('default');
+    const snapshot = mode === 'harvest' ? financeStore.getCompiledFinances() : undefined;
+    financeStore.getCompiledFinances.mockClear();
+    const result = await service.rebalance('default', snapshot);
+    expect(financeStore.getCompiledFinances).toHaveBeenCalledTimes(mode === 'harvest' ? 0 : 1);
+    if (mode === 'standalone') expect(financeStore.getCompiledFinances).toHaveBeenCalledWith('default');
 
     expect(transactionGateway.updateTransaction).toHaveBeenCalledWith(1, { tags: ['Housewares'] });
     expect(transactionGateway.updateTransaction).toHaveBeenCalledWith(2, { tags: ['Housewares'] });

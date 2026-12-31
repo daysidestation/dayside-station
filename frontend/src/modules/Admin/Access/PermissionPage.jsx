@@ -36,6 +36,7 @@ export function PermissionView({ data, model }) {
           </>} />} />
     </Section>}
     <Section title={HEADING.rolesGive} count={data.roles.length}>
+      {Array.isArray(data.defaultRoles) && <p>{PERMISSION_PAGE.defaults(data.defaultRoles)}</p>}
       <PagedRows rows={data.roles} label={PERMISSION_PAGE.roles} none={PERMISSION_PAGE.noRole}
         textOf={row => row.id}
         renderRow={row => <li key={row.id}>

@@ -9,7 +9,7 @@ const icons = Object.fromEntries([16, 32, 48, 128].map(size => [size, `icon-${si
 // The brand fonts, copied from frontend/public/fonts/ui. They may not be installed on the computer.
 const assets = [...Object.values(icons), 'gabarito.woff2', 'roboto-condensed.woff2']
 // The build adds these: Dispatch's own screens and the part that works without one (tools/device/dispatchApp.mjs).
-const built = ['app.js', 'app.css', 'background.js', 'pairing.js', 'pair.json']
+const built = ['app.js', 'app.css', 'background.js', 'pairing.js', 'pair.json', 'station.json']
 const reserved = new Set([...shellFiles, ...assets, ...built, 'features.js', 'manifest.json'])
 
 // The shell owns the extension's identity and every surface. A feature may add
@@ -36,10 +36,17 @@ const shell = () => ({
 const sharedName = path => 'shared-' + path.match(/([\w-]+)\.mjs$/)[1].replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()) + '.js'
 const additions = new Set(['permissions', 'optional_permissions', 'content_scripts'])
 
-export function chromiumPackage(registration, read) {
+/** `station`: the address of the one station a private build is for. A public build has none, and asks for it. */
+export function chromiumPackage(registration, read, station) {
   if (registration.schema !== 1 || registration.target.platform !== 'chromium')
     throw new Error('Invalid Chromium registration')
   const manifest = shell()
+  if (station !== undefined) {
+    const host = /^https:\/\/([a-z0-9.-]+)(?::\d+)?$/.exec(station)?.[1]
+    if (!host) throw new Error('Invalid station address')
+    // Loading the build is the consent, so Chrome does not ask for this address.
+    manifest.host_permissions = [`https://${host}/*`]
+  }
   const result = new Map([...shellFiles, ...assets].map(path => [path, read(home + path)]))
   const features = []
   const entries = new Map()
@@ -95,6 +102,7 @@ export function chromiumPackage(registration, read) {
       return 'from ' + quote + './' + sharedName(path) + quote
     })))
   }
+  if (station !== undefined) result.set('station.json', Buffer.from(JSON.stringify({ station }) + '\n'))
   result.set('features.js', featureList(features.map(f => f.path)))
   result.set('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2) + '\n'))
   return result

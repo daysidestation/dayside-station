@@ -11,8 +11,8 @@ import { fakeJoplinApi } from '../../../adapters/joplin/fixtures/fakeJoplinApi.m
 const ticking = () => { let now = 1_000; return () => (now += 1_000); };
 
 function files() {
-  let document = { notebooks: [], notes: [] };
-  const user = { readStrict: () => document, writeAtomic: (_path, value) => { document = structuredClone(value); return true; } };
+  const kept = new Map([['notes/notebooks', { notebooks: [], notes: [] }]]);
+  const user = { readStrict: (path) => kept.get(path) ?? null, writeAtomic: (path, value) => { kept.set(path, structuredClone(value)); return true; } };
   return new YamlNoteRepository({ dataService: { user }, username: 'sam', clock: ticking() });
 }
 

@@ -1,4 +1,5 @@
-import { Button, Select, SubmitButton, UiIcon } from '@/lib/ui';
+import { accessDenied } from '../../lib/accessDenied.js';
+import { Button, DataSlot, dataOutcome, Select, SubmitButton, UiIcon, useRetryRegion } from '@/lib/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { DaysideAPI } from '@/lib/api.mjs';
@@ -6,10 +7,12 @@ import { ASSET, CONTAINER, dateOf, media, resourcePath, video } from './photoRes
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { formatDate } from '../../lib/format.js';
+import { PhotoGridShape } from './LogShapes.jsx';
 import './Log.scss';
 
 const MODES = ['Recent', 'Favorites', 'Videos', 'Albums', 'People', 'Tags'];
 const PLAYLIST_LIMIT = 1000;
+
 function Viewer({ assets, initial, selected, toggle, close }) {
   const dialog = useRef(null);
   const [index, setIndex] = useState(initial);
@@ -119,13 +122,21 @@ export function PhotoLibrary() {
   const [picks, setPicks] = useState([]);
   const [view, setView] = useState(null);
   const path = resourcePath(mode, container, terms, date);
-  const { data, loading, error, reload } = useApiResource(path, { label: 'photos', dedupe: false });
+  const { data, hasResult = data != null, loading, error, reload } = useApiResource(path, {
+    label: 'photos', dedupe: false, clearDataOnError: accessDenied,
+  });
   const items = mode === 'Selection' ? picks : (data?.items ?? [])
     .filter(item => (ASSET.test(item.id) || CONTAINER.test(item.id)) && !item.metadata?.isHidden);
   const selected = new Set(picks.map(item => item.id));
   const toggle = item => setPicks(current => current.some(p => p.id === item.id)
     ? current.filter(p => p.id !== item.id) : [...current, item]);
   const hasSearch = !container && ['Recent', 'Favorites', 'Videos'].includes(mode);
+  const unavailable = path && data?.warnings?.length && !items.length;
+  const outcome = dataOutcome({
+    data: !path || (hasResult && !unavailable) ? items : null,
+    loading, error: error || unavailable,
+  });
+  const { regionProps, retry } = useRetryRegion(reload, false);
 
   function change(nextMode) {
     setMode(nextMode);
@@ -136,7 +147,7 @@ export function PhotoLibrary() {
   }
 
   return (
-    <section className="life-log">
+    <section className="life-log" {...regionProps}>
       <div className="life-log-tools">
         <h2>Photos</h2>
         <Select density="compact" aria-label="Photo collection" value={mode} onChange={event => change(event.target.value)}>
@@ -163,14 +174,14 @@ export function PhotoLibrary() {
       {picks.length === PLAYLIST_LIMIT && <p role="status">Selection full. Remove a photo to select another.</p>}
       {mode === 'Selection' && picks.length > 0 && <p className="life-muted">Picks stay here until you leave Photos. Save them in the order you selected them.</p>}
       {mode === 'Selection' && picks.length > 0 && <SaveSelection key={picks.map(p => p.id).join()} items={picks} />}
-      {path && loading ? <p role="status">Loading photos…</p>
-        : path && (error || data?.warnings?.length) && !items.length ? <p role="alert">Could not open Immich. <Button variant="plain" density="compact" onClick={reload}>Retry</Button></p>
-        : !items.length ? <p role="status">{mode === 'Selection' ? 'No photos selected.' : 'No photos found.'}{' '}
+      <DataSlot name="Immich photos" outcome={outcome} placeholder={PhotoGridShape} count={limit}
+        refreshFailed={Boolean(path && error)} onRetry={reload}
+        empty={<p role="status">{mode === 'Selection' ? 'No photos selected.' : 'No photos found.'}{' '}
           {mode === 'Recent' && !terms && !date && !container
-            ? <>Check the Immich connection or browse albums. <Button variant="plain" density="compact" onClick={reload}>Retry</Button></>
+            ? <>Check the Immich connection or browse albums. {!error && <Button variant="plain" density="compact" onClick={retry}>Retry</Button>}</>
             : <Button variant="plain" density="compact" onClick={() => change('Recent')}>Browse recent photos</Button>}
-        </p>
-        : <div className="life-photo-grid">
+        </p>}>
+        <div className="life-photo-grid">
           {items.slice(0, limit).map(item => {
             const group = CONTAINER.test(item.id);
             const name = item.title || formatDate(dateOf(item)) || 'Untitled';
@@ -193,8 +204,9 @@ export function PhotoLibrary() {
               </div>
             );
           })}
-        </div>}
-      {items.length > limit && <Button variant="plain" density="compact" onClick={() => setLimit(limit + 48)}>Show more</Button>}
+        </div>
+        {items.length > limit && <Button variant="plain" density="compact" onClick={() => setLimit(limit + 48)}>Show more</Button>}
+      </DataSlot>
       {view && <Viewer {...view} selected={selected} toggle={toggle} close={() => setView(null)} />}
     </section>
   );

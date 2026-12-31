@@ -142,11 +142,12 @@ export const getHotData = (username, service) => {
  * Only reads the hot file and extracts the first/most recent entry
  * @param {string} username - The username
  * @param {string} service - Service name
+ * @param {Function} [load] - Read the hot data, optionally shared with the caller's fallback.
  * @returns {Object|null} { timestamp: number, date: string } or null
  */
-export const getMostRecentTimestamp = (username, service) => {
+export const getMostRecentTimestamp = (username, service, load = getHotData) => {
   const config = getConfig(service);
-  const data = getHotData(username, service);
+  const data = load(username, service);
 
   if (!data) return null;
 

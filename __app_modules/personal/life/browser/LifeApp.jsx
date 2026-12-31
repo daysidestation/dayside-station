@@ -5,19 +5,22 @@ import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 import "./LifeApp.scss";
 import { PACKS } from '@/lib/theme/packs.mjs';
-import { AppThemeProvider, AppChrome, DismissStackProvider, LoadingState, createAppLogger, useFocusRegion, useViewScroll } from '@/lib/ui';
+import { AppThemeProvider, AppChrome, DismissStackProvider, DataSlot, createAppLogger, useFocusRegion, useViewScroll } from '@/lib/ui';
 import { configure } from "../../../../frontend/src/lib/logging/Logger.js";
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import { ChromeRegion } from '@/lib/ui/chrome/ChromeRegion.jsx';
+import { LifeRouteShape } from './components/LifeRouteShape.jsx';
 import { LifePageScrollRef } from './components/LifePage.jsx';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { getUser } from '@/lib/auth.js';
 import { JournalDraftProvider, useJournalDraft } from './hooks/useJournalDraft.jsx';
-import { LifeFeatures, useLifePreferences, lifeSections, moduleForPath } from './hooks/useLifeFeatures.js';
-import { SectionLinks, ModuleIcon, LifeTools, HeaderControls } from './components/LifeNavigation.jsx';
+import { LifeFeatures, useLifePreferences, lifeSections, moduleForPath, landingPages, landingNavigation } from './hooks/useLifeFeatures.js';
+import { SectionLinks, ModuleIcon } from './components/SectionLinks.jsx';
+import { LifeTools, HeaderControls } from './components/LifeNavigation.jsx';
 import { StoryProvider, StoryView, AtlasView, useStoryDirty } from './views/story/StoryView.jsx';
 import { DirectionProvider, DirectionView, useDirectionDirty } from './views/direction/DirectionView.jsx';
 import { Dashboard } from './views/now/Dashboard.jsx';
+import { Now } from './views/now/Now.jsx';
 import { Lately } from './views/now/Lately.jsx';
 import { LogBrowser, readLogVisit } from "./views/log/LogBrowser.jsx";
 import { LogDayDetail } from "./views/log/LogDayDetail.jsx";
@@ -80,12 +83,13 @@ function LifeAppShell({ identity, features }) {
   const current = moduleForPath(location.pathname);
   const hiddenCategory = /^\/life\/log\/category\/journal\/?$/i.test(location.pathname) && !features.enabled('journal');
   const active = !hiddenCategory && modules.find(item => item.id === current);
-  const activeTab = active?.group;
+  const activeTab = active?.id === 'triage' && features.enabled('now') ? 'now' : active?.group;
   const section = lifeSections.find(group => group.id === activeTab);
   const personal = accountPages.has(current);
-  const siblings = modules.filter(item => item.group === activeTab && item.href);
+  const landing = landingNavigation(activeTab, location, features.enabled, identity.user?.username, getUser()?.sub);
+  const siblings = landing?.items ?? modules.filter(item => item.group === activeTab && item.href);
   const showRail = activeTab !== 'tools' && siblings.length > 1;
-  useDocumentTitle(active ? active.label + ' · Life' : 'Life');
+  useDocumentTitle(active ? (landing?.current?.label ?? active.label) + ' · Life' : 'Life');
   const navigate = useNavigate();
   const { user: lifeUser, users: lifeUsers, setUsername, error: identityError, phase: identityPhase, retry: retryIdentity,
     rosterError, rosterLoading, rosterRetrying, retryRoster } = identity;
@@ -112,22 +116,28 @@ function LifeAppShell({ identity, features }) {
 
   const mainRef = useRef(null);
   const owner = lifeUser?.username;
+  // A single-member roster can arrive before the profile. Reserve the avatar
+  // instead of briefly offering to switch to the member already being loaded.
+  const waitingForMember = !personal && identityPhase === 'loading' && lifeUsers.length < 2 && !rosterError;
   const pathname = location.pathname;
   const logVisit = /^\/life\/log\/?$/.test(pathname) ? readLogVisit(location, owner) : null;
   const logTabState = logVisit && !location.search && !location.hash ? location.state : null;
+  const pageState = page => page.id === 'lately' ? landing?.current?.state :
+    page.href === pathname ? logTabState : undefined;
   const tabs = lifeSections.flatMap(group => {
     const pages = modules.filter(item => item.group === group.id && item.href);
     if (group.id === 'tools' || !pages.length) return [];
     const primary = pages[0];
-    return [{ id: group.id, label: pages.length === 1 ? primary.label : group.label,
-      href: primary.href, icon: <ModuleIcon id={primary.id}/>,
-      state: primary.href === pathname ? logTabState : undefined }];
+    const tab = pages.length === 1 ? primary : group;
+    return [{ id: group.id, label: tab.label,
+      href: primary.href, icon: <ModuleIcon id={tab.id} fallback={primary.id}/>,
+      state: pageState(primary) }];
   });
   // Even when a private tool is the only destination, its settings stay accessible.
   const commands = modules.filter(m => m.href).map(m => ({
     id: m.id, label: m.id === 'timeline' ? 'Log' : m.label, kind: 'page',
     enabled: accountPages.has(m.id) || Boolean(lifeUser),
-    run: () => navigate(m.href, { state: m.href === pathname ? logTabState : undefined }),
+    run: () => navigate(m.href, { state: pageState(m) }),
   }));
   commands.push({ id: 'settings', label: 'Customize Life', kind: 'page', enabled: true, run: () => setPanel('settings') });
   const viewKey = logVisit ? `${pathname}:${logVisit.visitKey}:${logVisit.scope}` : pathname;
@@ -137,7 +147,8 @@ function LifeAppShell({ identity, features }) {
     setReadyScope(current => node ? scrollScope : current === scrollScope ? null : current);
   }, [scrollScope]);
   // Restore scroll only after the dated rows or plan content can fill the viewport.
-  const managedPage = (current === 'lately' && features.enabled('timeline')) ||
+  const managedPage = (current === 'lately' && features.enabled('timeline') &&
+    ['overview', 'days'].includes(landing?.current?.id)) ||
     ['timeline', 'goals', 'beliefs', 'purpose', 'qualities', 'values', 'ceremonies'].includes(current);
   useViewScroll({ mainRef, owner, viewKey, ready: managedPage ? readyScope === scrollScope : Boolean(active) });
 
@@ -160,11 +171,16 @@ function LifeAppShell({ identity, features }) {
     retrying: rosterLoading || rosterRetrying,
   };
 
+  const overviewActions = { onCapture: () => setPanel('capture'), onCustomize: () => setPanel('settings') };
   const routes = (
-    <Suspense fallback={<LoadingState label={active?.label || 'Life'} />}>
+    <Suspense fallback={<DataSlot name={active?.label ?? 'Life'} outcome="loading" placeholder={LifeRouteShape} />}>
       <Routes>
-        <Route path="now" element={<Lately onCapture={() => setPanel('capture')} onCustomize={() => setPanel('settings')} />} />
-        <Route path="now/triage" element={<TriageSessionView />} />
+        {landingPages.now.map(page =>
+          <Route key={page.href} path={page.href.slice('/life/'.length)} element={page.id === 'triage'
+            ? <TriageSessionView /> : <Now section={page.id} {...overviewActions} />} />)}
+        {landingPages.lately.map(page =>
+          <Route key={page.href} path={page.href.slice('/life/'.length)}
+            element={<Lately section={page.id} {...overviewActions} />} />)}
         <Route path="log" element={<LogBrowser />} />
         <Route path="log/:date" element={<LogDayRoute />} />
         <Route path="log/category/:category" element={<LogCategoryRoute />} />
@@ -196,8 +212,8 @@ function LifeAppShell({ identity, features }) {
   return (
     <AppChrome app="Life" navigation="tabs" appearance={Boolean(PACKS.life.light)}
       mainRef={mainRef} tabs={tabs} commands={commands} activeTab={activeTab}
-      headerActions={<HeaderControls setPanel={setPanel} />}
-      account={personal ? undefined : account}
+      headerActions={<HeaderControls setPanel={setPanel} waitingForMember={waitingForMember} />}
+      account={personal || waitingForMember ? undefined : account}
       notices={<Notifications withinPortal={false} position="top-right" autoClose={8000}
         styles={{ root: { position: 'static', width: '100%', zIndex: 'auto' } }} />}
     >
@@ -205,12 +221,13 @@ function LifeAppShell({ identity, features }) {
       <LifePageScrollRef.Provider value={managedPage ? registerPage : null}>
         <div id="life-page-content" className="life-app-root" role="region" aria-label="Life page content" {...pageFocusRegion}>
           {!active ? <Navigate to={home} replace /> :
-            <div className="life-workspace" data-page={current} data-rail={showRail || undefined}>
-              {showRail && <SectionLinks items={siblings} current={current} label={section.label}/>}
+            landing && !landing.current ? <Navigate to={landing.items[0].href} replace /> :
+            <div className={showRail ? 'life-workspace life-section-layout' : 'life-workspace'} data-page={current}>
+              {showRail && <SectionLinks items={siblings} current={landing?.current?.id ?? current} label={section.label}/>}
               <div className="life-content">
                 {personal ? routes :
                   <ChromeRegion owner={owner ?? null} resourceKey={activeTab} phase={identityPhase}
-                    minBlockSize={240} retry={retryIdentity} error={identityError ? { message: identityError } : undefined}>
+                    placeholder={LifeRouteShape} retry={retryIdentity} error={identityError ? { message: identityError } : undefined}>
                     {lifeUser && routes}
                   </ChromeRegion>}
               </div>

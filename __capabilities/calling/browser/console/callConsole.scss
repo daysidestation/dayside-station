@@ -1,0 +1,37 @@
+.call-console {
+  display: grid; gap: var(--ds-space-lg); min-width: 0;
+  h3, h4, p, figure { margin: 0; }
+  h4 { font-size: var(--ds-type-detail); font-weight: 600; color: var(--ds-text-mid); }
+  [role='alert'] { color: var(--ds-danger); }
+  > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-sm) var(--ds-space-md); margin-block: 0; padding-block: var(--ds-space-sm);
+    // The way out and the state of the line stay in reach however far down the lineup goes.
+    position: sticky; inset-block-start: var(--call-console-top, 0); z-index: 5; background: var(--ds-background);
+    button { min-height: 44px; }
+    > [role='status'] { margin-inline-end: auto; color: var(--ds-text-mid); &[data-reconnecting] { color: inherit; font-weight: 600; } } }
+
+  // Faces are the room until something is open. Then that is, with the faces beside it.
+  &__room { display: grid; gap: var(--ds-space-lg); grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem); align-items: start;
+    > aside { display: grid; gap: var(--ds-space-lg); grid-column: 2; grid-row: 1 / span 2; } }
+  &__main { display: flex; flex-direction: column; min-width: 0;
+    &:fullscreen { background: #000; color: #fff; .call-console__stage { height: auto; flex: 1; min-height: 0; } .call-console__item { padding: var(--ds-space-md); } } }
+  &__stage { height: clamp(18rem, 62vh, 60rem); background: #111; }
+  &__item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-sm); padding-block: var(--ds-space-sm); strong { margin-inline-end: auto; } }
+  &__offers { min-width: 0; }
+
+  &__faces { display: grid; gap: var(--ds-space-md); grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); align-items: end; aside & { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); } }
+  figcaption { font-size: var(--ds-type-detail); margin-block-start: var(--ds-space-xs); }
+  .call-video { display: grid; place-items: center; position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #1b1c21; color: #8d8e96; border-radius: var(--ds-space-sm); }
+
+  &__screen, &__sound { display: grid; gap: var(--ds-space-sm); }
+  // Joined, since they are one choice. The picture above the word keeps three of them on one line.
+  &__choices { display: flex;
+    button { flex: 1; display: grid; justify-items: center; align-content: center; gap: .2rem; min-height: 60px; padding: .4rem; font: inherit; font-size: var(--ds-type-detail); line-height: 1.15;
+      color: var(--ds-text-mid); background: none; border: 1px solid var(--ds-border, currentColor); border-inline-start-width: 0; cursor: pointer; &:disabled { cursor: default; opacity: .55; } }
+    button:first-child { border-inline-start-width: 1px; border-radius: var(--ds-space-sm) 0 0 var(--ds-space-sm); }
+    button:last-child { border-radius: 0 var(--ds-space-sm) var(--ds-space-sm) 0; }
+    [aria-pressed='true'] { background: var(--ds-surface-alt); color: inherit; font-weight: 700; box-shadow: inset 0 -3px 0 currentColor; } }
+  .call-level { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); align-items: center; gap: var(--ds-space-sm); font-size: var(--ds-type-detail); input { width: 100%; min-width: 0; min-height: 32px; } }
+
+  @media (max-width: 40rem) { > header { button { flex: 1; padding-inline: var(--ds-space-xs); } h3, [role='status'] { flex: none; } [role='status'] { max-width: 60%; } &::before { content: ''; order: 1; flex-basis: 100%; } button { order: 2; } } }
+  @media (max-width: 60rem) { &__room { grid-template-columns: minmax(0, 1fr); > aside { grid-column: 1; grid-row: auto; } } &__stage { height: 60vh; } }
+}

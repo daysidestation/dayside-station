@@ -63,3 +63,20 @@ it('recovers a throwing panel after an asynchronous retry supplies fresh data', 
   await act(async () => finishRead());
   expect(screen.getByText('Fresh data')).toBeVisible();
 });
+
+it('holds the supplied shape while resolving a member, including a retry', () => {
+  const retry = vi.fn();
+  const placeholder = () => <div aria-hidden="true" data-testid="profile-shape" />;
+  const region = phase => <ChromeRegion owner={null} phase={phase} retry={retry} placeholder={placeholder}>
+    <Draft />
+  </ChromeRegion>;
+  const { rerender, container } = render(region('loading'));
+  expect(screen.getByTestId('profile-shape')).toBeInTheDocument();
+  expect(container.querySelector('.ds-slot__fallback')).toBeNull();
+  rerender(region('failed'));
+  expect(screen.getByTestId('profile-shape').closest('.ds-slot__held')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(retry).toHaveBeenCalledOnce();
+  rerender(region('loading'));
+  expect(screen.queryByText('A only')).toBeNull();
+});

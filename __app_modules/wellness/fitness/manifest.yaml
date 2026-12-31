@@ -13,7 +13,7 @@ experiences:
     routes:
       - path: /fitness/*
     entry:
-      file: ./browser/kiosk.mjs
+      file: "@shell/composition/fitnessStation.jsx"
       exported: default
     provides:
       - workout

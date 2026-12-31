@@ -2,7 +2,7 @@
 // Nothing here touches a page: `pageProbes.mjs` collects the numbers and
 // `library.capture.mjs` passes them in.
 
-/** A picture may lose or gain this share of either dimension before it counts as cropped or stretched. */
+/** A picture may leave this share of its box empty, or be stretched by it, before that counts. */
 export const ART_TOLERANCE = 0.08;
 /** A page's layout shift must stay under this. */
 export const LAYOUT_SHIFT_LIMIT = 0.1;
@@ -26,20 +26,18 @@ export function sameShape(a, b) {
 }
 
 /**
- * How much of a picture its box hides or deforms, each as a share of the worse dimension.
+ * How much of its box a picture leaves empty and how far it is deformed, each as a share of the worse dimension.
+ * What a box cuts off is no fault: covers fill their frames.
  * @param {{naturalWidth: number, naturalHeight: number, boxWidth: number, boxHeight: number, fit?: string}} image
  */
 export function distortion({ naturalWidth, naturalHeight, boxWidth, boxHeight, fit = 'fill' }) {
   const across = boxWidth / naturalWidth;
   const down = boxHeight / naturalHeight;
   const clean = (share) => (share < 1e-9 ? 0 : share);
-  if (fit === 'contain' || fit === 'scale-down') return { cropped: 0, stretched: 0 };
-  if (fit === 'cover') {
-    const scale = Math.max(across, down);
-    return { cropped: clean(Math.max(1 - across / scale, 1 - down / scale)), stretched: 0 };
-  }
-  if (fit === 'none') return { cropped: clean(Math.max(0, 1 - across, 1 - down)), stretched: 0 };
-  return { cropped: 0, stretched: clean(Math.max(across, down) / Math.min(across, down) - 1) };
+  if (fit === 'cover') return { empty: 0, stretched: 0 };
+  if (fit === 'fill') return { empty: 0, stretched: clean(Math.max(across, down) / Math.min(across, down) - 1) };
+  const scale = fit === 'none' ? 1 : Math.min(across, down, ...(fit === 'scale-down' ? [1] : []));
+  return { empty: clean(Math.max(1 - scale / across, 1 - scale / down)), stretched: 0 };
 }
 
 function countShapes(boxes) {
@@ -50,43 +48,29 @@ function countShapes(boxes) {
 
 /**
  * One collection of cover pictures: a container and the pictures drawn in it.
- * A picture that did not load fails, and has no shape to judge further. A
- * picture marked as a backdrop (`data-art-backdrop`: the filled copy behind a
- * framed picture) is counted and otherwise left out; it is the only exemption,
- * and only with a `partner`: the picture in front of it in the same tile.
- * A shape is said by what an item is, not measured, so a picture of another
- * shape standing whole in its box is right, `uniform` or not. Declaring `mixed`
- * excuses differing boxes. Nothing excuses a crop or a stretch: every picture
- * in front is judged.
+ * A picture that did not load fails, and has no shape to judge further.
+ * Every picture fills its box, whatever its own shape, and no declaration
+ * excuses one that leaves bands or is stretched. Declaring `mixed` excuses
+ * differing boxes and nothing else.
  * @param {{mix?: string|null, images: Array<object>}} collection
  */
 export function judgeCollection({ mix: declared, images }) {
   const mix = artMix(declared);
   const indexed = images.map((image, index) => ({ ...image, index }));
-  const backdrops = indexed.filter((image) => image.backdrop === true).length;
-  const front = indexed.filter((image) => image.backdrop !== true);
-  const loaded = front.filter((image) => image.naturalWidth > 0 && image.naturalHeight > 0 && image.boxWidth > 0 && image.boxHeight > 0);
+  const loaded = indexed.filter((image) => image.naturalWidth > 0 && image.naturalHeight > 0 && image.boxWidth > 0 && image.boxHeight > 0);
   const naturalShapes = countShapes(loaded.map((image) => ({ width: image.naturalWidth, height: image.naturalHeight })));
   const boxShapes = countShapes(loaded.map((image) => ({ width: image.boxWidth, height: image.boxHeight })));
-  const failures = [];
-  // A backdrop is excused only as the copy behind a picture. Behind nothing, it is a picture hidden from the rules.
-  for (const image of indexed) {
-    if (image.backdrop === true && !Number.isInteger(image.partner)) failures.push({ code: 'backdrop-without-picture', image: image.index });
-  }
   // A cover that did not load is a broken cover. An item with no art has no picture to begin with.
-  for (const image of front) {
-    if (!loaded.some((other) => other.index === image.index)) failures.push({ code: 'picture-not-loaded', image: image.index });
-  }
+  const failures = indexed.filter((image) => !loaded.includes(image)).map(({ index }) => ({ code: 'picture-not-loaded', image: index }));
   if (loaded.length >= 2) {
     if (boxShapes > 1 && mix !== 'mixed') failures.push({ code: 'boxes-differ-undeclared', boxShapes });
     for (const image of loaded) {
-      const { cropped, stretched } = distortion(image);
-      if (cropped > ART_TOLERANCE || stretched > ART_TOLERANCE) {
-        failures.push({ code: 'distorted-undeclared', image: image.index, cropped, stretched });
-      }
+      const { empty, stretched } = distortion(image);
+      if (empty > ART_TOLERANCE) failures.push({ code: 'box-not-filled', image: image.index, empty });
+      if (stretched > ART_TOLERANCE) failures.push({ code: 'stretched', image: image.index, stretched });
     }
   }
-  return { ok: failures.length === 0, mix, judged: loaded.length, unloaded: front.length - loaded.length, backdrops, naturalShapes, boxShapes, failures };
+  return { ok: failures.length === 0, mix, judged: loaded.length, unloaded: indexed.length - loaded.length, naturalShapes, boxShapes, failures };
 }
 
 /**

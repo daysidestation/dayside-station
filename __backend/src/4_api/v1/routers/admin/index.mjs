@@ -1,3 +1,4 @@
+import { createDemoResetRouter } from './director.mjs';
 import { createAdminNfcRouter } from './nfc.mjs';
 import { createAdminSetupRouter } from './setup.mjs';
 import { createAdminFeaturesRouter } from './features.mjs';
@@ -98,6 +99,7 @@ export function createAdminRouter(config) {
   if (agendaRouter) router.use('/content/agendas', agendaRouter);
   if (starterLibraryRouter) router.use('/starter-library', starterLibraryRouter);
   if (config.recordingRouter) router.use('/recording', config.recordingRouter);
+  if (config.demoReset) router.use('/director', createDemoResetRouter(config));
   if (config.directorRouter) router.use('/director', config.directorRouter);
   if (config.virtualDevicesRouter) router.use('/virtual-devices', config.virtualDevicesRouter);
   if (lessonsRouter) router.use('/content/lessons', lessonsRouter);
@@ -140,7 +142,7 @@ export function createAdminRouter(config) {
 
   if (config.features) router.use('/features', createAdminFeaturesRouter({ features: config.features, permissionsOf: config.featurePermissions }));
 
-  if (config.appSetup) router.use('/setup', createAdminSetupRouter({ appSetup: config.appSetup, logger: logger.child?.({ submodule: 'setup' }) || logger }));
+  if (config.appSetup) router.use('/setup', createAdminSetupRouter({ demoReset: config.demoReset, appSetup: config.appSetup, logger: logger.child?.({ submodule: 'setup' }) || logger }));
 
   // Mount household router (persistence + rules live in the injected HouseholdAdminService)
   const householdRouter = createAdminHouseholdRouter({

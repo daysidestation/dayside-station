@@ -27,7 +27,7 @@ vi.mock("../controller/useSessionController.js", () => ({
   useSessionController: () => ({ queue: { playNow: queuePlayNow, playNext: vi.fn(), addUpNext: vi.fn(), add: vi.fn() } }),
 }));
 let readOn;
-vi.mock("../habits/useReadDestination.js", () => ({ useReadDestination: ({ verb = 'Read' } = {}) => ({ ...readOn, label: readOn.label.replace(/^Read/, verb) }) }));
+vi.mock("../habits/useReadDestination.js", () => ({ useReadDestination: ({ verb = 'Read' } = {}) => ({ screens: [], ...readOn, label: readOn.label.replace(/^Read/, verb) }) }));
 vi.mock("../cast/CastButton.jsx", () => ({ CastButton: () => null }));
 vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ view: 'item', params: { contentId: 'plex:404' }, pop, push: navPush, backDestination, nameEntry }) }));
 vi.mock("../logging/mediaLog.js", () => {
@@ -801,7 +801,7 @@ describe('DetailView: row 1 and More ⋯', () => {
     openMore();
     expect(menuGroups()).toEqual([
       ['Play Next on Office Screen', 'Play First on Office Screen', 'Add to Queue on Office Screen', 'Add on…'],
-      ['Show briefly on…'],
+      ['Open in a new window', 'Show briefly on…'],
       ['Quality…'],
       ['Add to favourites', 'Mark watched', 'Mark unwatched'],
     ]);
@@ -818,7 +818,7 @@ describe('DetailView: row 1 and More ⋯', () => {
     openMore();
     expect(menuGroups()).toEqual([
       ['Play Next on Office Screen', 'Play First on Office Screen', 'Add to Queue on Office Screen', 'Add on…'],
-      ['Show briefly on…'],
+      ['Open in a new window', 'Show briefly on…'],
       ['Add to favourites', 'Mark watched', 'Mark unwatched'],
     ]);
   });
@@ -834,7 +834,7 @@ describe('DetailView: row 1 and More ⋯', () => {
     openMore();
     expect(menuGroups()).toEqual([
       ['Shuffle', 'Play Next', 'Play First', 'Add to Queue', 'Add on…'],
-      ['Show briefly on…'],
+      ['Open in a new window', 'Show briefly on…'],
       ['Add to favourites'],
     ]);
   });
@@ -949,6 +949,15 @@ describe('DetailView of something to read', () => {
     expect(readOn.choseHere).toHaveBeenCalled();
     expect(navPush).toHaveBeenCalledWith('read', expect.objectContaining({ contentId: 'komga:b' }));
   });
+  it('names each other screen under its arrow, and sends it there in one press', () => {
+    readOn = { elsewhere: false, label: 'Read', send: vi.fn(), choseHere: vi.fn(), screens: [{ id: 'den-tv', name: 'Den TV', note: 'Playing · will be replaced' }] };
+    contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged' };
+    show('komga:b');
+    fireEvent.click(screen.getByRole('button', { name: 'Other ways to read' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Read on Den TV/ }));
+    expect(readOn.send).toHaveBeenCalledWith({ contentId: 'komga:b' }, 'December 1985', ['den-tv']);
+    expect(navPush).not.toHaveBeenCalled();
+  });
   it('Read asks where while the chosen device is not known, and Read here is under its arrow', () => {
     readOn = { elsewhere: false, asks: true, label: 'Read on…', send: vi.fn(), choseHere: vi.fn() };
     contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged' };
@@ -970,6 +979,37 @@ describe('DetailView of something to read', () => {
     expect(screen.getByTestId('picker-open')).toHaveAttribute('data-kind', 'playOn');
     fireEvent.click(screen.getByTestId('detail-read'));
     expect(navPush).toHaveBeenCalledWith('read', expect.objectContaining({ contentId: 'komga:b' }));
+  });
+  it('lists the issues beside it, each a way to its own page, and the way to the whole series', async () => {
+    contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged', terms: { unit: 'issue', units: 'issues', parent: 'series', ordinal: 'Issue 7', roles: {} },
+      relations: { credits: [], tree: [{ role: 'parent', kind: 'series', id: 'komga:series:s', title: 'Sample Geographic' }] }, metadata: { type: 'issue' } };
+    apiMock.mockImplementation((url) => Promise.resolve(url === 'api/v1/siblings/komga/b'
+      ? { items: ['a', 'b', 'c'].map((id) => ({ id: `komga:${id}`, title: `Issue ${id}`, type: 'issue' })), pagination: { total: 40 } } : { items: [] }));
+    show('komga:b');
+    const others = await screen.findByRole('region', { name: 'Other issues of Sample Geographic' });
+    expect(screen.getByTestId('detail-place')).toHaveTextContent('Sample Geographic · Issue 7');
+    expect(screen.queryByTestId('detail-facts')).toBeNull();
+    expect(within(others).getAllByRole('listitem').map((row) => row.textContent)).toEqual(['Issue a', 'Issue c']);
+    fireEvent.click(screen.getByTestId('detail-contents-row-komga:c'));
+    expect(navPush).toHaveBeenCalledWith('item', { contentId: 'komga:c' });
+    fireEvent.click(within(others).getByRole('button', { name: 'See all 40' }));
+    expect(navPush).toHaveBeenCalledWith('catalog', expect.objectContaining({ label: 'Sample Geographic' }));
+  });
+  it('says that the issues beside it could not be read, and reads them again when asked', async () => {
+    contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged', terms: { unit: 'issue', units: 'issues', parent: 'series', ordinal: 'Issue 7', roles: {} },
+      relations: { credits: [], tree: [{ role: 'parent', kind: 'series', id: 'komga:series:s', title: 'Sample Geographic' }] }, metadata: { type: 'issue' } };
+    let down = true;
+    apiMock.mockImplementation((url) => {
+      if (url !== 'api/v1/siblings/komga/failed') return Promise.resolve({ items: [] });
+      return down ? Promise.reject(Object.assign(new Error('HTTP 502'), { status: 502 })) : Promise.resolve({ items: [{ id: 'komga:a', title: 'Issue a', type: 'issue' }], pagination: { total: 2 } });
+    });
+    show('komga:failed');
+    const slot = await screen.findByTestId('detail-others-slot');
+    const again = await within(slot).findByRole('button', { name: /Retry|Try again/ });
+    expect(screen.queryByRole('region', { name: /^Other issues/ })).toBeNull();
+    down = false;
+    fireEvent.click(again);
+    expect(await screen.findByRole('region', { name: 'Other issues of Sample Geographic' })).toBeInTheDocument();
   });
   it('says which page a magazine was left at', async () => {
     contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged' };

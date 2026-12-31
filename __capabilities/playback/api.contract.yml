@@ -30,11 +30,15 @@ operations:
   action: play.read
   access: protected
   registeredDispatch: {"owner":"play","kind":"data","projectionId":"play.read.response"}
+  documentation: {"resource": "playable-item", "group": "Playback", "title": "Get what to play", "summary": "Turn a content id into a stream address, details and a resume position. A show or folder picks one item from it. For sources whose progress a media server keeps, this can reconcile the saved place and keep a bookmark, so the read can change data. Requires the household play.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify resume, container and shuffle choices against test sources, including what is saved."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample item is invented."}
   http:
     description: "Work out what to play for one content id and note that playback is starting."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"source","in":"path","required":true,"schema":{"type":"string"},"example":"example:garden-tour","description":"A content source, or a whole content id"},{"name":"maxResolution","in":"query","required":false,"schema":{"type":"string"},"example":"720","description":"Largest picture height to use"},{"name":"maxVideoBitrate","in":"query","required":false,"schema":{"type":"string"},"example":"4000","description":"Largest video rate in kilobits per second"},{"name":"transcode","in":"query","required":false,"schema":{"type":"string"},"description":"Whether conversion is wanted"},{"name":"adaptive","in":"query","required":false,"schema":{"type":"string"},"description":"Whether the quality may change while playing"},{"name":"resume","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"false","description":"false starts from the beginning"},{"name":"bookmark","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"true","description":"true starts from the saved bookmark"},{"name":"unplayable","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"true","description":"true says the file given last time would not play, so another choice is given when the source has one"},{"name":"session","in":"query","required":false,"schema":{"type":"string","description":"The caller’s own name for this playback"},"example":"playback-1"},{"name":"display","in":"query","required":false,"schema":{"type":"string"},"example":"den","description":"The screen that will play it"},{"name":"client","in":"query","required":false,"schema":{"type":"string"},"example":"example-player","description":"The program that will play it"}]
-    responses: {"200":{"description":"What to play and where to start","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayItem"},"examples":{"sample":{"value":{"id":"example:garden-tour","assetId":"example:garden-tour","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":null,"title":"Garden tour","duration":90,"resumable":true,"thumbnail":null,"metadata":{}}}}}}},"400":{"description":"A quality setting is not usable","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":false},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]},"examples":{"sample":{"value":{"ok":false,"error":{"type":"TypeError","message":"maxResolution: expected a known resolution"},"traceId":"trace-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Nothing to play","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"source":{"value":{"error":"Unknown source: example"}},"item":{"value":{"error":"Item not found","source":"example","localId":"garden-tour"}},"nothing":{"value":{"error":"No playable items in container","reason":"plays-nothing"}}}}}},"503":{"description":"What to play could not be read just now. Asking again later may work","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayUnreachable"},"examples":{"sample":{"value":{"error":"Source could not be reached","code":"source_unreachable","source":"example"}}}}}}}
+    responses: {"200":{"description":"What to play and where to start","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayItem"},"examples":{"sample":{"value":{"id":"example:garden-tour","assetId":"example:garden-tour","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":null,"title":"Garden tour","duration":90,"resumable":true,"thumbnail":null,"metadata":{}}}}}}},"400":{"description":"A quality setting is not usable","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":false},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]},"examples":{"sample":{"value":{"ok":false,"error":{"type":"TypeError","message":"maxResolution: expected a known resolution"},"traceId":"trace-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Nothing to play","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"source":{"value":{"error":"Unknown source: example"}},"item":{"value":{"error":"Item not found","source":"example","localId":"garden-tour"}},"noPlayables":{"value":{"error":"No playable items found","reason":"plays-nothing"}},"emptyContainer":{"value":{"error":"No playable items in container","reason":"plays-nothing"}}}}}},"503":{"description":"What to play could not be read just now. Asking again later may work","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayUnreachable"},"examples":{"sample":{"value":{"error":"Source could not be reached","code":"source_unreachable","source":"example"}}}}}}}
 - surfaceId: http.play
   channel: http
   operation: "HEAD /api/v1/play/:source"
@@ -43,6 +47,10 @@ operations:
   action: play.read
   access: protected
   registeredDispatch: {"owner":"play","kind":"data","projectionId":"play.read.response"}
+  documentation: {"resource": "playable-item", "group": "Playback", "title": "Run a play lookup without details", "summary": "Check whether a content id would resolve to something playable. HEAD runs the same work as GET, including any saved progress changes, and returns no body. Requires the household play.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Work out what to play for one content id and note that playback is starting."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -56,11 +64,15 @@ operations:
   action: play.read
   access: protected
   registeredDispatch: {"owner":"play","kind":"data","projectionId":"play.read.response"}
+  documentation: {"resource": "playable-item", "group": "Playback", "title": "Get what to play for a nested id", "summary": "The same as the play lookup for ids that contain slashes; a trailing word such as shuffle changes how the item is picked. It can also reconcile saved progress. Requires the household play.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify nested ids and the trailing shuffle word against test sources."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample item is invented."}
   http:
     description: "Work out what to play for a content id that contains slashes, and note that playback is starting."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"source","in":"path","required":true,"schema":{"type":"string"},"example":"example"},{"name":"splat","in":"path","required":true,"schema":{"type":"string"},"example":"shuffle","description":"The rest of the item’s id, or a word such as shuffle"},{"name":"maxResolution","in":"query","required":false,"schema":{"type":"string"},"example":"720","description":"Largest picture height to use"},{"name":"maxVideoBitrate","in":"query","required":false,"schema":{"type":"string"},"example":"4000","description":"Largest video rate in kilobits per second"},{"name":"transcode","in":"query","required":false,"schema":{"type":"string"},"description":"Whether conversion is wanted"},{"name":"adaptive","in":"query","required":false,"schema":{"type":"string"},"description":"Whether the quality may change while playing"},{"name":"resume","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"false","description":"false starts from the beginning"},{"name":"bookmark","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"true","description":"true starts from the saved bookmark"},{"name":"unplayable","in":"query","required":false,"schema":{"enum":["true","false"]},"example":"true","description":"true says the file given last time would not play, so another choice is given when the source has one"},{"name":"session","in":"query","required":false,"schema":{"type":"string","description":"The caller’s own name for this playback"},"example":"playback-1"},{"name":"display","in":"query","required":false,"schema":{"type":"string"},"example":"den","description":"The screen that will play it"},{"name":"client","in":"query","required":false,"schema":{"type":"string"},"example":"example-player","description":"The program that will play it"}]
-    responses: {"200":{"description":"What to play and where to start","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayItem"},"examples":{"sample":{"value":{"id":"example:garden-tour","assetId":"example:garden-tour","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":null,"title":"Garden tour","duration":90,"resumable":true,"thumbnail":null,"metadata":{}}}}}}},"400":{"description":"A quality setting is not usable","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":false},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]},"examples":{"sample":{"value":{"ok":false,"error":{"type":"TypeError","message":"maxResolution: expected a known resolution"},"traceId":"trace-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Nothing to play","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"source":{"value":{"error":"Unknown source: example"}},"item":{"value":{"error":"Item not found","source":"example","localId":"garden-tour"}},"nothing":{"value":{"error":"No playable items in container","reason":"plays-nothing"}}}}}},"503":{"description":"What to play could not be read just now. Asking again later may work","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayUnreachable"},"examples":{"sample":{"value":{"error":"Source could not be reached","code":"source_unreachable","source":"example"}}}}}}}
+    responses: {"200":{"description":"What to play and where to start","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayItem"},"examples":{"sample":{"value":{"id":"example:garden-tour","assetId":"example:garden-tour","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":null,"title":"Garden tour","duration":90,"resumable":true,"thumbnail":null,"metadata":{}}}}}}},"400":{"description":"A quality setting is not usable","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"const":false},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]},"examples":{"sample":{"value":{"ok":false,"error":{"type":"TypeError","message":"maxResolution: expected a known resolution"},"traceId":"trace-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Nothing to play","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"source":{"value":{"error":"Unknown source: example"}},"item":{"value":{"error":"Item not found","source":"example","localId":"garden-tour"}},"noPlayables":{"value":{"error":"No playable items found","reason":"plays-nothing"}},"emptyContainer":{"value":{"error":"No playable items in container","reason":"plays-nothing"}}}}}},"503":{"description":"What to play could not be read just now. Asking again later may work","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayUnreachable"},"examples":{"sample":{"value":{"error":"Source could not be reached","code":"source_unreachable","source":"example"}}}}}}}
 - surfaceId: http.play
   channel: http
   operation: "HEAD /api/v1/play/:source/*splat"
@@ -69,6 +81,10 @@ operations:
   action: play.read
   access: protected
   registeredDispatch: {"owner":"play","kind":"data","projectionId":"play.read.response"}
+  documentation: {"resource": "playable-item", "group": "Playback", "title": "Check a nested play lookup", "summary": "Check whether a nested id would resolve. HEAD runs the same work as GET, including any saved progress changes, and returns no body. Requires the household play.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Work out what to play for a content id that contains slashes, and note that playback is starting."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -82,6 +98,10 @@ operations:
   action: play.read
   access: protected
   registeredDispatch: {"owner":"play","kind":"data","projectionId":"play.read.response"}
+  documentation: {"resource": "stream-description", "group": "Playback", "title": "Redirect to a stream description", "summary": "Redirect to the DASH description of one Plex item through this server. 404 means no stream, 501 that the media server gives none and 503 that none is set up. Requires the household play.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the redirect and each refusal with a configured media server."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The answer is a redirect to a live media server."}
   http:
     description: "Send the player to the stream description of one media server item."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -95,6 +115,10 @@ operations:
   action: play.read
   access: protected
   registeredDispatch: {"owner":"play","kind":"data","projectionId":"play.read.response"}
+  documentation: {"resource": "stream-description", "group": "Playback", "title": "Check a stream redirect", "summary": "Run the stream lookup and receive its status and redirect headers without a body. Requires the household play.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Send the player to the stream description of one media server item."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -108,11 +132,15 @@ operations:
   action: play.write
   access: protected
   registeredDispatch: {"owner":"play","kind":"command","effectTarget":"play.write"}
+  documentation: {"resource": "play-progress", "group": "Playback", "title": "Record playback progress", "summary": "Save how far an item has played, so it can resume later. It can also update this screen’s own place and play history, report to the media server, complete a piano lesson and pay coins for it, and tell other screens. A report under 10 seconds is refused unless at least 90 percent played. Send seconds with every report. Requires the household play.write grant."}
+  publication: {"visibility": "withheld", "reason": "Review the progress request rules before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample item and progress are invented."}
   http:
     description: "Record how far something has played. This can also complete a lesson, pay a member coins for it and tell other screens."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
-    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"type":{"type":"string"},"assetId":{"type":"string"},"percent":{"anyOf":[{"type":"number"},{"type":"string"}]},"seconds":{"anyOf":[{"type":"number"},{"type":"string"}]},"title":{"anyOf":[{"type":"string"},{"type":"null"}]},"watched_duration":{"type":"number"},"listId":{"anyOf":[{"type":"string"},{"type":"null"}]},"userId":{"anyOf":[{"type":"string"},{"type":"null"}],"description":"The member whose lesson progress this is. Any household member is accepted."},"engaged":{"type":"boolean"},"practice":{"anyOf":[{"type":"object","properties":{},"required":[]},{"type":"null"}]},"deviceId":{"anyOf":[{"type":"string"},{"type":"null"}]},"naturalEnd":{"type":"boolean"},"status":{"anyOf":[{"type":"string"},{"type":"null"}]},"context":{"anyOf":[{"type":"object","properties":{},"required":[]},{"type":"null"}]},"observedAt":{"anyOf":[{"type":"number"},{"type":"string"},{"type":"null"}]},"sessionId":{"anyOf":[{"type":"string"},{"type":"null"}]},"rate":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["type","assetId","percent"]},"examples":{"sample":{"value":{"type":"example","assetId":"example:garden-tour","percent":50,"seconds":45}}}}}}
-    responses: {"200":{"description":"The progress now stored","content":{"application/json":{"schema":{"type":"object","properties":{"response":{"$ref":"#/components/schemas/PlayProgress"}},"required":["response"]},"examples":{"sample":{"value":{"response":{"type":"example","library":"example","title":"Garden tour","contentId":"example:garden-tour","playhead":45,"duration":90,"percent":50,"playCount":1,"lastPlayed":"2026-01-02 09:00:00","watchTime":45,"listenedSec":0}}}}}}},"400":{"description":"A field is missing, or too little was played","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Missing required field: type"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"type":{"type":"string"},"assetId":{"type":"string"},"percent":{"anyOf":[{"type":"number"},{"type":"string"}]},"seconds":{"anyOf":[{"type":"number"},{"type":"string"}],"description":"Where playback is, in seconds. Send it on every report."},"title":{"anyOf":[{"type":"string"},{"type":"null"}]},"watched_duration":{"type":"number"},"listId":{"anyOf":[{"type":"string"},{"type":"null"}]},"userId":{"anyOf":[{"type":"string"},{"type":"null"}],"description":"The member whose lesson progress this is. Any household member is accepted."},"engaged":{"type":"boolean"},"practice":{"anyOf":[{"type":"object","properties":{},"required":[]},{"type":"null"}]},"deviceId":{"anyOf":[{"type":"string"},{"type":"null"}]},"naturalEnd":{"type":"boolean"},"status":{"anyOf":[{"type":"string"},{"type":"null"}]},"context":{"anyOf":[{"type":"object","properties":{},"required":[]},{"type":"null"}]},"observedAt":{"anyOf":[{"type":"number"},{"type":"string"},{"type":"null"}]},"sessionId":{"anyOf":[{"type":"string"},{"type":"null"}]},"rate":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["type","assetId","percent"]},"examples":{"sample":{"value":{"type":"example","assetId":"example:garden-tour","percent":50,"seconds":45}}}}}}
+    responses: {"200":{"description":"The progress now stored","content":{"application/json":{"schema":{"type":"object","properties":{"response":{"$ref":"#/components/schemas/PlayProgress"}},"required":["response"]},"examples":{"sample":{"value":{"response":{"type":"example","library":"example","title":"Garden tour","contentId":"example:garden-tour","playhead":45,"duration":90,"percent":50,"playCount":1,"lastPlayed":"2026-01-02 09:00:00","watchTime":45,"listenedSec":0}}}}}}},"400":{"description":"A field is missing, or too little was played","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Missing required field: type"}},"tooShort":{"value":{"error":"Invalid request: seconds < 10"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
 - surfaceId: http.queue
   channel: http
   operation: "GET /api/v1/queue/catalog/audio-browse"
@@ -121,6 +149,10 @@ operations:
   action: queue.read
   access: protected
   registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  documentation: {"resource": "audio-catalog", "group": "Playback", "title": "List audio starting points", "summary": "Get the configured places to start browsing sound; entries that do not resolve are left out. Requires the household queue.read grant; profile must be audio-only."}
+  publication: {"visibility": "withheld", "reason": "Compare the list with a configured household."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample entry is invented."}
   http:
     description: "List the starting points for browsing sound."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -134,6 +166,10 @@ operations:
   action: queue.read
   access: protected
   registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  documentation: {"resource": "audio-catalog", "group": "Playback", "title": "Check the audio starting points", "summary": "Check the status of the starting points request. HEAD runs the same lookup as GET and returns no body. Requires the household queue.read grant; profile must be audio-only."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "List the starting points for browsing sound."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -147,6 +183,10 @@ operations:
   action: queue.read
   access: protected
   registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  documentation: {"resource": "audio-catalog", "group": "Playback", "title": "List playlist sources", "summary": "Get the sources whose playlists can play as sound, with one optionally marked as the default. Requires the household queue.read grant; profile must be audio-only."}
+  publication: {"visibility": "withheld", "reason": "Compare the list with the installed sources."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample source is invented."}
   http:
     description: "List where playlists can come from."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -160,6 +200,10 @@ operations:
   action: queue.read
   access: protected
   registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  documentation: {"resource": "audio-catalog", "group": "Playback", "title": "Check the playlist sources", "summary": "Check the status of the playlist sources request. HEAD runs the same lookup as GET and returns no body. Requires the household queue.read grant; profile must be audio-only."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "List where playlists can come from."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -173,6 +217,10 @@ operations:
   action: queue.read
   access: protected
   registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  documentation: {"resource": "audio-catalog", "group": "Playback", "title": "List sound libraries", "summary": "Get the sound libraries with the kind each holds, such as music, books or talks, and any installed starter albums. Requires the household queue.read grant; profile must be audio-only."}
+  publication: {"visibility": "withheld", "reason": "Compare libraries and kinds with a configured media server."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample library is invented."}
   http:
     description: "List the sound libraries and what each holds."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -186,6 +234,10 @@ operations:
   action: queue.read
   access: protected
   registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  documentation: {"resource": "audio-catalog", "group": "Playback", "title": "Check the sound libraries", "summary": "Check the status of the library list request. HEAD runs the same lookup as GET and returns no body. Requires the household queue.read grant; profile must be audio-only."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "List the sound libraries and what each holds."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -199,6 +251,10 @@ operations:
   action: queue.read
   access: protected
   registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  documentation: {"resource": "audio-catalog", "group": "Playback", "title": "List read-along collections", "summary": "Get the text collections that have something in them, with a count for each. Empty or failing collections are left out. Requires the household queue.read grant; profile must be audio-only."}
+  publication: {"visibility": "withheld", "reason": "Compare counts with installed texts."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample collection is invented."}
   http:
     description: "List the texts that can be read along with and how many each holds."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -212,6 +268,10 @@ operations:
   action: queue.read
   access: protected
   registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  documentation: {"resource": "audio-catalog", "group": "Playback", "title": "Check the read-along collections", "summary": "Check the status of the collection list request. HEAD runs the same lookup as GET and returns no body. Requires the household queue.read grant; profile must be audio-only."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "List the texts that can be read along with and how many each holds."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -225,11 +285,15 @@ operations:
   action: queue.read
   access: protected
   registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  documentation: {"resource": "audio-catalog", "group": "Playback", "title": "List playlists of a source", "summary": "Page through one source’s playlists that have sound, 4 at a time by default and 50 at most. nextCursor gives the next skip value. Items without sound are dropped, so a page can be short. Requires the household queue.read grant; profile must be audio-only."}
+  publication: {"visibility": "withheld", "reason": "Verify paging and filtering with a real library."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample playlist is invented."}
   http:
     description: "List the playlists of one source that can play as sound."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"profile","in":"query","required":true,"schema":{"const":"audio-only"},"example":"audio-only"},{"name":"source","in":"query","required":true,"schema":{"type":"string"},"example":"menu:","description":"One of the listed sources"},{"name":"skip","in":"query","required":false,"schema":{"type":"string"},"example":"0","description":"How many to pass over"},{"name":"take","in":"query","required":false,"schema":{"type":"string"},"example":"4","description":"How many to return, 50 at most"}]
-    responses: {"200":{"description":"One page of playlists","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id"]}},"nextCursor":{"type":"integer"}},"required":["items"]},"examples":{"sample":{"value":{"items":[{"id":"menu:music","title":"Music"}]}}}}}},"400":{"description":"Unknown profile or source","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Unknown playback profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+    responses: {"200":{"description":"One page of playlists","content":{"application/json":{"schema":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id"]}},"nextCursor":{"type":"integer"}},"required":["items"]},"examples":{"sample":{"value":{"items":[{"id":"menu:music","title":"Music"}]}}}}}},"400":{"description":"The request or the source is not usable","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Invalid audio list catalog request"}},"source":{"value":{"error":"Unknown audio list source"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
 - surfaceId: http.queue
   channel: http
   operation: "HEAD /api/v1/queue/catalog/audio-lists"
@@ -238,11 +302,15 @@ operations:
   action: queue.read
   access: protected
   registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  documentation: {"resource": "audio-catalog", "group": "Playback", "title": "Check a playlist page", "summary": "Check the status of a playlist page request. HEAD runs the same lookup as GET and returns no body. Requires the household queue.read grant; profile must be audio-only."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "List the playlists of one source that can play as sound."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"profile","in":"query","required":true,"schema":{"const":"audio-only"},"example":"audio-only"},{"name":"source","in":"query","required":true,"schema":{"type":"string"},"example":"menu:","description":"One of the listed sources"},{"name":"skip","in":"query","required":false,"schema":{"type":"string"},"example":"0","description":"How many to pass over"},{"name":"take","in":"query","required":false,"schema":{"type":"string"},"example":"4","description":"How many to return, 50 at most"}]
-    responses: {"200":{"description":"One page of playlists"},"400":{"description":"Unknown profile or source"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+    responses: {"200":{"description":"One page of playlists"},"400":{"description":"The request or the source is not usable"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
 - surfaceId: http.queue
   channel: http
   operation: "GET /api/v1/queue/:source"
@@ -251,11 +319,15 @@ operations:
   action: queue.read
   access: protected
   registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  documentation: {"resource": "play-queue", "group": "Playback", "title": "List what would play", "summary": "Get the items a content id would play, in order, with where to start for books and series. Options shuffle, limit, start and an audio-only form. It saves no progress. Requires the household queue.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify ordering, start and audio-only results against test sources."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample queue is invented."}
   http:
     description: "List what would play for one content id."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"source","in":"path","required":true,"schema":{"type":"string"},"example":"example:garden-tour","description":"A content source, or a whole content id"},{"name":"shuffle","in":"query","required":false,"schema":{"type":"string"},"example":"1","description":"true or 1 mixes the order"},{"name":"limit","in":"query","required":false,"schema":{"type":"string"},"example":"10","description":"At most this many items"},{"name":"start","in":"query","required":false,"schema":{"type":"string"},"example":"example:garden-tour","description":"Begin at this item"},{"name":"profile","in":"query","required":false,"schema":{"enum":["audio-only"]},"example":"audio-only","description":"Give every item as sound"},{"name":"opens","in":"query","required":false,"schema":{"enum":["titles"]},"example":"titles","description":"The caller can open a title itself, with /play, when its turn comes: a query’s titles are then listed unopened, apart from what it starts with"},{"name":"X-Clip-Details","in":"header","required":false,"schema":{"enum":["progressive"]},"example":"progressive","description":"Repeat the details of a long list of clips only once"}]
-    responses: {"200":{"description":"The items in playing order","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayQueue"},"examples":{"sample":{"value":{"source":"example","id":"example:garden","count":1,"totalDuration":90,"thumbnail":null,"items":[{"id":"example:garden-tour","contentId":"example:garden-tour","title":"Garden tour","source":"example","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":"audio","duration":90,"shuffle":false,"continuous":false,"active":true,"listId":null,"metadata":{}}]}},"titles":{"value":{"source":"query","id":"query:garden","count":2,"totalDuration":90,"thumbnail":null,"items":[{"id":"example:garden-tour","contentId":"example:garden-tour","openedFrom":"example:garden","title":"Garden tour","source":"example","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":"audio","duration":90,"shuffle":false,"continuous":false,"active":true,"listId":null,"metadata":{}},{"id":"example:orchard","contentId":"example:orchard","unopened":true,"title":"The orchard","source":"example","mediaUrl":null,"mediaType":null,"format":null,"duration":null,"thumbnail":"/orchard.jpg","shuffle":false,"continuous":false,"active":false,"listId":null,"metadata":{}}]}},"partly":{"value":{"source":"query","id":"query:garden","count":1,"totalDuration":90,"thumbnail":null,"incomplete":{"late":1,"failed":2},"items":[{"id":"example:garden-tour","contentId":"example:garden-tour","title":"Garden tour","source":"example","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":"audio","duration":90,"shuffle":false,"continuous":false,"active":true,"listId":null,"metadata":{}}]}}}}}},"400":{"description":"Unknown profile, or this source has no items to play","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"sample":{"value":{"error":"Unknown playback profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Unknown source","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"sample":{"value":{"error":"Unknown source: example"}}}}}},"503":{"description":"A query without items, of which something could not be read. Asking again later may work","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayUnreachable"},"examples":{"sample":{"value":{"error":"Source could not be reached","code":"source_unreachable","source":"query","incomplete":{"failed":2}}}}}}}}
+    responses: {"200":{"description":"The items in playing order","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayQueue"},"examples":{"sample":{"value":{"source":"example","id":"example:garden","count":1,"totalDuration":90,"thumbnail":null,"items":[{"id":"example:garden-tour","contentId":"example:garden-tour","title":"Garden tour","source":"example","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":"audio","duration":90,"shuffle":false,"continuous":false,"active":true,"listId":null,"metadata":{}}]}},"titles":{"value":{"source":"query","id":"query:garden","count":2,"totalDuration":90,"thumbnail":null,"items":[{"id":"example:garden-tour","contentId":"example:garden-tour","openedFrom":"example:garden","title":"Garden tour","source":"example","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":"audio","duration":90,"shuffle":false,"continuous":false,"active":true,"listId":null,"metadata":{}},{"id":"example:orchard","contentId":"example:orchard","unopened":true,"title":"The orchard","source":"example","mediaUrl":null,"mediaType":null,"format":null,"duration":null,"thumbnail":"/orchard.jpg","shuffle":false,"continuous":false,"active":false,"listId":null,"metadata":{}}]}},"partly":{"value":{"source":"query","id":"query:garden","count":1,"totalDuration":90,"thumbnail":null,"incomplete":{"late":1,"failed":2},"items":[{"id":"example:garden-tour","contentId":"example:garden-tour","title":"Garden tour","source":"example","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":"audio","duration":90,"shuffle":false,"continuous":false,"active":true,"listId":null,"metadata":{}}]}}}}}},"400":{"description":"Unknown profile, or this source has no items to play","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"sample":{"value":{"error":"Unknown playback profile"}},"unsupported":{"value":{"error":"Source does not support queue resolution","source":"example"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Unknown source","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"sample":{"value":{"error":"Unknown source: example"}}}}}},"503":{"description":"A query without items, of which something could not be read. Asking again later may work","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayUnreachable"},"examples":{"sample":{"value":{"error":"Source could not be reached","code":"source_unreachable","source":"query","incomplete":{"failed":2}}}}}}}}
 - surfaceId: http.queue
   channel: http
   operation: "HEAD /api/v1/queue/:source"
@@ -264,6 +336,10 @@ operations:
   action: queue.read
   access: protected
   registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  documentation: {"resource": "play-queue", "group": "Playback", "title": "Check a queue lookup", "summary": "Check whether a content id would give a queue. HEAD runs the same lookup as GET and returns no body. Requires the household queue.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "List what would play for one content id."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -277,11 +353,15 @@ operations:
   action: queue.read
   access: protected
   registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  documentation: {"resource": "play-queue", "group": "Playback", "title": "List what would play for a nested id", "summary": "The same as the queue lookup for ids that contain slashes; a trailing word such as shuffle changes the order. Requires the household queue.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify nested ids and the trailing shuffle word against test sources."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample queue is invented."}
   http:
     description: "List what would play for a content id that contains slashes."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"source","in":"path","required":true,"schema":{"type":"string"},"example":"example"},{"name":"splat","in":"path","required":true,"schema":{"type":"string"},"example":"shuffle","description":"The rest of the item’s id, or a word such as shuffle"},{"name":"shuffle","in":"query","required":false,"schema":{"type":"string"},"example":"1","description":"true or 1 mixes the order"},{"name":"limit","in":"query","required":false,"schema":{"type":"string"},"example":"10","description":"At most this many items"},{"name":"start","in":"query","required":false,"schema":{"type":"string"},"example":"example:garden-tour","description":"Begin at this item"},{"name":"profile","in":"query","required":false,"schema":{"enum":["audio-only"]},"example":"audio-only","description":"Give every item as sound"},{"name":"opens","in":"query","required":false,"schema":{"enum":["titles"]},"example":"titles","description":"The caller can open a title itself, with /play, when its turn comes: a query’s titles are then listed unopened, apart from what it starts with"},{"name":"X-Clip-Details","in":"header","required":false,"schema":{"enum":["progressive"]},"example":"progressive","description":"Repeat the details of a long list of clips only once"}]
-    responses: {"200":{"description":"The items in playing order","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayQueue"},"examples":{"sample":{"value":{"source":"example","id":"example:garden","count":1,"totalDuration":90,"thumbnail":null,"items":[{"id":"example:garden-tour","contentId":"example:garden-tour","title":"Garden tour","source":"example","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":"audio","duration":90,"shuffle":false,"continuous":false,"active":true,"listId":null,"metadata":{}}]}},"titles":{"value":{"source":"query","id":"query:garden","count":2,"totalDuration":90,"thumbnail":null,"items":[{"id":"example:garden-tour","contentId":"example:garden-tour","openedFrom":"example:garden","title":"Garden tour","source":"example","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":"audio","duration":90,"shuffle":false,"continuous":false,"active":true,"listId":null,"metadata":{}},{"id":"example:orchard","contentId":"example:orchard","unopened":true,"title":"The orchard","source":"example","mediaUrl":null,"mediaType":null,"format":null,"duration":null,"thumbnail":"/orchard.jpg","shuffle":false,"continuous":false,"active":false,"listId":null,"metadata":{}}]}},"partly":{"value":{"source":"query","id":"query:garden","count":1,"totalDuration":90,"thumbnail":null,"incomplete":{"late":1,"failed":2},"items":[{"id":"example:garden-tour","contentId":"example:garden-tour","title":"Garden tour","source":"example","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":"audio","duration":90,"shuffle":false,"continuous":false,"active":true,"listId":null,"metadata":{}}]}}}}}},"400":{"description":"Unknown profile, or this source has no items to play","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"sample":{"value":{"error":"Unknown playback profile"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Unknown source","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"sample":{"value":{"error":"Unknown source: example"}}}}}},"503":{"description":"A query without items, of which something could not be read. Asking again later may work","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayUnreachable"},"examples":{"sample":{"value":{"error":"Source could not be reached","code":"source_unreachable","source":"query","incomplete":{"failed":2}}}}}}}}
+    responses: {"200":{"description":"The items in playing order","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayQueue"},"examples":{"sample":{"value":{"source":"example","id":"example:garden","count":1,"totalDuration":90,"thumbnail":null,"items":[{"id":"example:garden-tour","contentId":"example:garden-tour","title":"Garden tour","source":"example","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":"audio","duration":90,"shuffle":false,"continuous":false,"active":true,"listId":null,"metadata":{}}]}},"titles":{"value":{"source":"query","id":"query:garden","count":2,"totalDuration":90,"thumbnail":null,"items":[{"id":"example:garden-tour","contentId":"example:garden-tour","openedFrom":"example:garden","title":"Garden tour","source":"example","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":"audio","duration":90,"shuffle":false,"continuous":false,"active":true,"listId":null,"metadata":{}},{"id":"example:orchard","contentId":"example:orchard","unopened":true,"title":"The orchard","source":"example","mediaUrl":null,"mediaType":null,"format":null,"duration":null,"thumbnail":"/orchard.jpg","shuffle":false,"continuous":false,"active":false,"listId":null,"metadata":{}}]}},"partly":{"value":{"source":"query","id":"query:garden","count":1,"totalDuration":90,"thumbnail":null,"incomplete":{"late":1,"failed":2},"items":[{"id":"example:garden-tour","contentId":"example:garden-tour","title":"Garden tour","source":"example","mediaUrl":"/api/v1/stream/example:garden-tour","mediaType":"audio","format":"audio","duration":90,"shuffle":false,"continuous":false,"active":true,"listId":null,"metadata":{}}]}}}}}},"400":{"description":"Unknown profile, or this source has no items to play","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"sample":{"value":{"error":"Unknown playback profile"}},"unsupported":{"value":{"error":"Source does not support queue resolution","source":"example"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Unknown source","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayMissing"},"examples":{"sample":{"value":{"error":"Unknown source: example"}}}}}},"503":{"description":"A query without items, of which something could not be read. Asking again later may work","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlayUnreachable"},"examples":{"sample":{"value":{"error":"Source could not be reached","code":"source_unreachable","source":"query","incomplete":{"failed":2}}}}}}}}
 - surfaceId: http.queue
   channel: http
   operation: "HEAD /api/v1/queue/:source/*splat"
@@ -290,6 +370,10 @@ operations:
   action: queue.read
   access: protected
   registeredDispatch: {"owner":"queue","kind":"data","projectionId":"queue.read.response"}
+  documentation: {"resource": "play-queue", "group": "Playback", "title": "Check a nested queue lookup", "summary": "Check whether a nested id would give a queue. HEAD runs the same lookup as GET and returns no body. Requires the household queue.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "List what would play for a content id that contains slashes."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -303,6 +387,10 @@ operations:
   action: playback.write
   access: protected
   registeredDispatch: {"owner":"playback","kind":"command","effectTarget":"playback.write"}
+  documentation: {"resource": "quality-outcome", "group": "Playback", "title": "Report how a quality level played", "summary": "Tell the station that a quality level held or stalled, so a later start on the same screen or browser can begin at one that works. Repeating an incidentId changes nothing. Nothing is stored while the quality policy is off or for one-time shared videos. Requires the household playback.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the learning rules and who may report for a named screen."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample incident is invented."}
   http:
     description: "Report how well a quality level played, so the next start on that screen can use a better one."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -316,8 +404,12 @@ operations:
   action: playback-settings.history
   access: protected
   registeredDispatch: {"owner":"playback-settings","kind":"data","projectionId":"playback-settings.history.response"}
+  documentation: {"resource": "playback-settings", "group": "Playback", "title": "Read the settings for one item", "summary": "Work out the speed, quality and auto-adjust that apply to an item, and where each value comes from, using remembered choices when a member can be identified. The member is the signed-in person, or the owner of a device named by a request from the house network. Requires the household playback-settings.history grant."}
+  publication: {"visibility": "withheld", "reason": "Verify which member is chosen for signed-in, device-only and remote callers."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample settings are invented."}
   http:
-    description: "Work out the speed and quality the signed-in member would get for one item."
+    description: "Work out the speed and quality that apply to one item for the member identified from the sign-in or the named home-network device, or from the item alone when none is."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"contentId","in":"query","required":true,"schema":{"type":"string"},"example":"example:garden-tour"},{"name":"intent","in":"query","required":false,"schema":{"type":"string"},"example":"default","description":"Why it is played"},{"name":"network","in":"query","required":false,"schema":{"type":"string"},"description":"The network it is played over"},{"name":"listId","in":"query","required":false,"schema":{"type":"string"},"description":"The list it is played from"}]
     responses: {"200":{"description":"The settings and where each came from","content":{"application/json":{"schema":{"type":"object","properties":{"context":{"$ref":"#/components/schemas/PlaybackContext"},"settings":{"type":"object","properties":{"playbackRate":{"$ref":"#/components/schemas/PlaybackSetting"},"quality":{"$ref":"#/components/schemas/PlaybackSetting"},"autoAdjust":{"$ref":"#/components/schemas/PlaybackSetting"}},"required":["playbackRate","quality","autoAdjust"]},"options":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}}},"required":["context","settings"]},"examples":{"sample":{"value":{"context":{"collectionKey":"example:garden","contentClass":"screen","intent":"default","libraryId":null,"resolved":true,"intentKnown":true},"settings":{"playbackRate":{"value":1,"source":"class"},"quality":{"value":"auto","source":"class","requested":"auto","capped":false},"autoAdjust":{"value":"down","source":"class"}}}}}}}},"400":{"description":"A field is missing or not usable","content":{"application/json":{"schema":{"anyOf":[{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},{"type":"object","properties":{"ok":{"const":false},"error":{"type":"object","properties":{"type":{"type":"string"},"message":{"type":"string"},"code":{"type":"string"}},"required":["type","message"]},"traceId":{"type":"string"}},"required":["ok","error","traceId"]}]},"examples":{"route":{"value":{"error":"contentId is required"}},"server":{"value":{"ok":false,"error":{"type":"ValidationError","message":"contentId must be source:id"},"traceId":"trace-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or another person was named"}}
@@ -329,6 +421,10 @@ operations:
   action: playback-settings.history
   access: protected
   registeredDispatch: {"owner":"playback-settings","kind":"data","projectionId":"playback-settings.history.response"}
+  documentation: {"resource": "playback-settings", "group": "Playback", "title": "Check the settings lookup", "summary": "Check the status of a settings lookup without receiving values. Requires the household playback-settings.history grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Work out the speed and quality the signed-in member would get for one item."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -342,6 +438,10 @@ operations:
   action: playback-settings.write
   access: protected
   registeredDispatch: {"owner":"playback-settings","kind":"command","effectTarget":"playback-settings.write"}
+  documentation: {"resource": "playback-settings", "group": "Playback", "title": "Remember a playback choice", "summary": "Save the chosen speed, quality or auto-adjust for a collection or a whole content class, for the identified member. A 200 with saved false means nothing was stored, and gives the reason. Requires the household playback-settings.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify which member’s settings change for each kind of caller."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample choice is invented."}
   http:
     description: "Remember the speed or quality the signed-in member chose."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -355,6 +455,10 @@ operations:
   action: playback-settings.write
   access: protected
   registeredDispatch: {"owner":"playback-settings","kind":"command","effectTarget":"playback-settings.write"}
+  documentation: {"resource": "quality-step", "group": "Playback", "title": "Ask for a quality step", "summary": "Send recent stalls and buffer samples and get back either hold or the quality to move to for this play only. No preference is read or saved. Requires the household playback-settings.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify step and hold decisions against recorded playback evidence."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample decision is invented."}
   http:
     description: "Decide from recent stalls whether playback should change quality. Nothing is stored."
     security: [{"session":[]},{"sessionCookie":[]}]

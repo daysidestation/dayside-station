@@ -16,16 +16,13 @@ import { supportsQualityOverrides } from "../quality/PlaybackQualityButtons.jsx"
 // (Play, Queue, This item, Household), each under its small label: in
 // the sheet as rows like the first four, in the dropdown as plain words two
 // to a line (each form is the one the judge scored better there).
-import React, { useRef, useState } from 'react';
+import React, { useContext, useRef, useState } from 'react';
 import { ActionIcon, Menu } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
+import { ContextMenu } from '@/lib/ui/ContextMenu.jsx';
 import { Sheet } from '@/lib/ui/Sheet.jsx';
-import {
-  IconAdjustments, IconArrowsShuffle, IconCarouselHorizontal, IconCast, IconChevronDown, IconDeviceMobile, IconDeviceRemote, IconDeviceLaptop, IconDotsVertical,
-  IconEye, IconEyeOff, IconHeart, IconHeartFilled, IconInfoCircle, IconPlayerPlay, IconPlayerTrackNext, IconPlaylist,
-  IconPlaylistAdd, IconPlaylistX, IconRowInsertTop,
-} from '@tabler/icons-react';
+import { IconChevronDown, IconDotsVertical } from '@tabler/icons-react';
 import { Button } from '@/lib/ui/Button.jsx';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { isCollection } from "./useItemVerbs.jsx";
@@ -35,23 +32,33 @@ import { usePressHoldOffer } from "../../../../../frontend/src/lib/ui/usePressHo
 import mediaLog from "../logging/mediaLog.js";
 import { ITEM_VERBS, itemLabels, verbsOf } from "../shared/itemVerbs.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
+import { useReadWhere } from '../habits/useReadWhere.js';
+import { stillPlays } from '../cast/castCopy.js';
+import { FleetContext } from '../fleet/FleetProvider.jsx';
+import { entryIn, statusIn } from '../fleet/fleetStatus.js';
+import { titleProps } from './titleAt.js';
+import { entryIcon } from './entryIcon.js';
 import { itemMenuEntries, menuItemKind, MENU_LABELS, splitItemMenu } from "../actions/itemMenuTable.js";
 import { holdsGames, isGame } from "../cast/gameTargets.js";
 import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { TopMoreMenu } from '@/lib/ui/TopMore.jsx';
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
+import { useOpenWindow } from '../cast/useOpenWindow.js';
 import { usePutOnDisplay } from '../browse/PutOnDisplay.jsx';
 import "./ItemMenu.scss";
 
-// The mark beside each verb. A Keep on Phone entry carries its target in the kind.
-const ENTRY_ICON = {
-  continue: IconPlayerPlay, playNow: IconPlayerPlay, playHere: IconDeviceLaptop, openScreen: IconDeviceRemote, shuffle: IconArrowsShuffle,
-  playNext: IconPlayerTrackNext, playFirst: IconRowInsertTop, playNextFront: IconRowInsertTop, add: IconPlaylistAdd, playOn: IconCast, addOn: IconPlaylist,
-  quality: IconAdjustments, details: IconInfoCircle, favourite: IconHeart, unfavourite: IconHeartFilled, putOnDisplay: IconCarouselHorizontal,
-  watched: IconEye, unwatched: IconEyeOff, hide: IconPlaylistX,
-};
+/** What is known of the first of these devices that does not report, in a word or two; null when all do. */
+function useReportNote(devices) {
+  const fleet = useContext(FleetContext);
+  for (const device of devices) {
+    const status = statusIn(fleet, device, entryIn(fleet?.entries, fleet?.store?.getAll?.(), device));
+    if (stillPlays(status)) return status.doing;
+  }
+  return null;
+}
+const EntryWords = ({ entry }) => <span>{entry.label}{entry.note && <span className="item-menu__note">{entry.note}</span>}</span>;
 function EntryIcon({ kind }) {
-  const Icon = ENTRY_ICON[kind] ?? (keepTestKind(kind) ? IconDeviceMobile : null);
+  const Icon = entryIcon(kind);
   return Icon ? <Icon size={18} aria-hidden /> : <span className="item-menu__no-icon" aria-hidden />;
 }
 
@@ -72,7 +79,7 @@ function PlayNextItems({ testId, fire, label }) {
 // In the dropdown, words too long for half a line take the whole of it.
 const wideWord = (label) => String(label ?? '').length > 20;
 const MORE_GROUPS = [
-  { key: 'play', label: null, kinds: ['continue', 'playNow', 'playHere', 'openScreen', 'shuffle', 'playOn'] },
+  { key: 'play', label: null, kinds: ['continue', 'playNow', 'playHere', 'openScreen', 'shuffle', 'playOn', 'openWindow'] },
   { key: 'queue', label: 'Queue', kinds: ['playNext', 'playFirst', 'add', 'addOn'] },
   { key: 'item', label: 'This item', kinds: null },
   { key: 'household', label: 'Household', kinds: ['favourite', 'unfavourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'] },
@@ -108,6 +115,8 @@ const TEST_ID_KIND = { unfavourite: 'favourite' };
  * @param {string|null} [props.continueLabel] "Continue <part>" entry, when there is a next part
  * @param {{ name: string }|null} [props.playingOn] the screen it is on right now:
  *   offers "Open <screen>" (onVerb('openScreen'), addendum item 5)
+ * @param {{x: number, y: number}|null} [props.at] open at this place of the window, with no ⋯ (TitleMenu.jsx);
+ *   `onClose` ends it, and the focus goes back to `returnFocusRef`
  */
 /** Keep on Phone entries carry their target in the kind; the test id names only the verb. */
 function keepTestKind(kind) {
@@ -141,26 +150,34 @@ function PlayNextRows({ testId, fire, label, close }) {
 export function ItemMenu({
   item, onVerb, favourite = false, watched = null, removable = false, testId,
   editions = null, onEdition = null, continueLabel = null, playingOn = null,
+  at = null, onClose = null, returnFocusRef = null,
 }) {
   const quality = usePlaybackQuality();
   const triggerRef = useRef(null);
   const collection = isCollection(item);
   const phoneKeeps = usePhoneKeeps();
   const putOnDisplay = usePutOnDisplay();
+  const { offered: windows } = useOpenWindow();
   // A phone has no room beside the row: the menu is a sheet from the bottom.
   const phone = useMediaQuery('(max-width: 767px)', false, { getInitialValueInEffect: false });
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetMore, setSheetMore] = useState(false);
-  const closeSheet = () => { setSheetOpen(false); setSheetMore(false); };
+  const closeSheet = () => { setSheetOpen(false); setSheetMore(false); onClose?.(); };
   const [grown, setGrown] = useState(0);
   // The menu's plays and queue verbs go where the tile's ▶ goes; say so.
   const { destinationFor } = usePlayDestination();
   const destination = destinationFor(item);
   const elsewhere = destination.targetIds.length > 0;
   const named = itemLabels(item, destination);
-  const fire = (kind) => (event) => { event?.stopPropagation?.(); onVerb(kind); };
+  const reading = readingOf(item);
+  const read = useReadWhere();
+  const note = useReportNote(reading ? read.devices : destination.devices);
+  const surface = at ? 'title' : 'tile';
+  // Opened at a title, it closes before what was picked runs: what that opens takes the focus last.
+  const fire = (kind) => (event) => { event?.stopPropagation?.(); if (at && !phone) onClose?.(); onVerb(kind); };
   const openQuality = event => {
     event.stopPropagation();
+    if (at && !phone) onClose?.();
     triggerRef.current?.focus({ preventScroll: true });
     quality.openForItem(item);
   };
@@ -168,16 +185,17 @@ export function ItemMenu({
   // Smart long lists: Play / Continue, Play on…, Play Next, Add to Queue,
   // then the rest behind this menu's More.
   const entries = splitItemMenu(itemMenuEntries({
-    surface: 'tile',
-    kind: menuItemKind({ collection, show: isShowItem(item), reading: readingOf(item), game: isGame(item), games: holdsGames(item) }),
+    surface,
+    kind: menuItemKind({ collection, show: isShowItem(item), reading, game: isGame(item), games: holdsGames(item) }),
     shuffle: offersShuffle(item),
     verbs: verbsOf(item),
-    where: { elsewhere, short: named.short, sentence: named.sentence },
+    where: { elsewhere, short: named.short, sentence: named.sentence, ask: destination.source === 'ask', note, read },
     playingOn, continueLabel, favourite, watched, removable,
     quality: !!quality && supportsQualityOverrides(item),
     keep: phoneKeeps.forItem(item).entries,
     displayable: putOnDisplay.offers(item),
-  }));
+    windows,
+  }), surface);
   const topEntries = entries.filter((entry) => !entry.more);
   const moreEntries = entries.filter((entry) => entry.more)
     .map((entry, index) => (entry.divider ? { ...entry, key: `more-divider-${index}` } : entry));
@@ -190,7 +208,10 @@ export function ItemMenu({
   const verbTestId = (kind) => `${testId}-verb-${TEST_ID_KIND[kind] ?? keepTestKind(kind) ?? kind}`;
   const trigger = (
     <ActionIcon
-      ref={triggerRef}
+      {...titleProps(item, {
+        menu: { item, onVerb, favourite, watched, removable, editions, onEdition, continueLabel, playingOn },
+        ref: (element) => { triggerRef.current = element; },
+      })}
       size={44}
       variant="subtle"
       color="gray"
@@ -206,10 +227,10 @@ export function ItemMenu({
     const hidden = hiddenCount;
     return (
       <>
-        {trigger}
+        {!at && trigger}
         {/* The sheet is drawn inside the row it belongs to: a tap in it is not a tap on the row. */}
         <span className="item-menu-sheet" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-          <Sheet open={sheetOpen} onClose={closeSheet} title={item?.title ?? 'This item'} returnFocusRef={triggerRef}>
+          <Sheet open={!!at || sheetOpen} onClose={closeSheet} title={item?.title ?? 'This item'} returnFocusRef={returnFocusRef ?? triggerRef}>
             <ul className="item-menu" role="menu" aria-label={`Actions for ${item?.title ?? 'this item'}`} data-testid={`${testId}-menu`}>
               {topEntries.map((entry, index) => renderRow(entry, index))}
               {hidden > 0 && !sheetMore && (
@@ -235,16 +256,9 @@ export function ItemMenu({
       </>
     );
   }
-  return (
-    <ActionMenu
-      withinPortal
-      position="bottom-end"
-      shadow="sm"
-      // Opened whole, the menu is placed again so its last rows stay inside the window.
-      positionDependencies={[grown]}
-      dropdownProps={{ 'data-testid': `${testId}-menu`, className: 'item-menu-dropdown' }}
-      trigger={trigger}
-    >
+  const dropdownProps = { 'data-testid': `${testId}-menu`, className: 'item-menu-dropdown' };
+  const inside = (
+    <>
       <Menu.Label className="item-menu-dropdown__title" data-testid={`${testId}-menu-title`}>{item?.title ?? 'This item'}</Menu.Label>
       {topEntries.map((entry, index) => renderEntry(entry, index))}
       {moreGroups.length > 0 && (
@@ -258,6 +272,20 @@ export function ItemMenu({
           renderItem={renderGroup}
         />
       )}
+    </>
+  );
+  if (at) return <ContextMenu at={at} onClose={onClose} label={`Actions for ${item?.title ?? 'this item'}`} positionDependencies={[grown, at.x, at.y]} dropdownProps={dropdownProps}>{inside}</ContextMenu>;
+  return (
+    <ActionMenu
+      withinPortal
+      position="bottom-end"
+      shadow="sm"
+      // Opened whole, the menu is placed again so its last rows stay inside the window.
+      positionDependencies={[grown]}
+      dropdownProps={dropdownProps}
+      trigger={trigger}
+    >
+      {inside}
     </ActionMenu>
   );
   // One of the four first verbs as a menu item (Play Next with its hold offer).
@@ -269,7 +297,7 @@ export function ItemMenu({
       <Menu.Item key={entry.kind} data-testid={verbTestId(entry.kind)} leftSection={<EntryIcon kind={entry.kind} />}
         className={index === 0 ? 'item-menu-dropdown__lead' : undefined}
         onClick={entry.kind === 'quality' ? openQuality : fire(entry.kind)}>
-        {entry.label}
+        <EntryWords entry={entry} />
       </Menu.Item>
     );
   }
@@ -315,13 +343,13 @@ export function ItemMenu({
     const row = index === 0 ? (
       <li key={entry.kind} role="none" className="item-menu__lead">
         <Button variant="primary" density="compact" role="menuitem" data-testid={verbTestId(entry.kind)} onClick={pick}>
-          <span className="item-menu__lead-label"><EntryIcon kind={entry.kind} />{entry.label}</span>
+          <span className="item-menu__lead-label"><EntryIcon kind={entry.kind} /><EntryWords entry={entry} /></span>
         </Button>
       </li>
     ) : (
       <li key={entry.kind} role="none">
         <PlainButton role="menuitem" className="item-menu__row" data-testid={verbTestId(entry.kind)} onClick={pick}>
-          <EntryIcon kind={entry.kind} /><span>{entry.label}</span>
+          <EntryIcon kind={entry.kind} /><EntryWords entry={entry} />
         </PlainButton>
       </li>
     );

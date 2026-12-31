@@ -2,9 +2,9 @@
 // magnifier (DeviceRow). Pressing the name opens the device's own page, or Now Playing for what plays in this page.
 // Pause / Resume and Stop are the device's intents (peek/intent.js), the same its handle and its page show: the asked state
 // at once, then the device's answer, with plain words when it did not happen.
-import React, { useContext } from 'react';
+import React, { useContext, useState } from 'react';
 import { useMediaQuery } from '@mantine/hooks';
-import { IconCircleDashed, IconPlayerPauseFilled, IconPlayerPlayFilled, IconVolume } from '@tabler/icons-react';
+import { IconArrowsMaximize, IconArrowsMinimize, IconChevronLeft, IconChevronRight, IconCircleDashed, IconPlayerPauseFilled, IconPlayerPlayFilled, IconVolume } from '@tabler/icons-react';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { reportedVolume } from '../../../../../shared/contracts/media/shapes.mjs';
 import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
@@ -27,6 +27,8 @@ import { ArtFrame } from '../shared/ArtFrame.jsx';
 import { PlainButton } from '../shared/PlainButton.jsx';
 import { useNav } from '../shell/NavProvider.jsx';
 import { useSlideshowStopGuard } from '../shell/PlayerFeatureControls.jsx';
+import PageRemote from '../shell/PageRemote.jsx';
+import { ReadingControls } from '../shell/ReadingControls.jsx';
 import { VolumeControl } from '../shell/TransportBar.jsx';
 import { formatTime } from '../shell/formatTime.js';
 import { useLineRole } from '../shell/spokenFor.js';
@@ -45,12 +47,12 @@ import { useDevice } from './useDevice.js';
 
 const MOVE_HERE_UNAVAILABLE = 'What is playing there can’t be moved.';
 const ACTIVE = new Set(['playing', 'paused', 'buffering', 'stalled']);
-// What steps through the thing that is on: its own command, the words on the button, and how it is sent.
+// What steps through the thing that is on: its own command, the words on the button, how it is sent, and its mark in place of the words.
 const STEP_BUTTONS = [
   ['player', 'skipPrev', 'Previous', (controller) => controller.transport?.skipPrev?.()],
   ['player', 'skipNext', 'Next', (controller) => controller.transport?.skipNext?.()],
-  ['document', 'turn', 'Previous page', (controller) => controller.reading?.turn?.('prev')],
-  ['document', 'turn', 'Next page', (controller) => controller.reading?.turn?.('next')],
+  ['document', 'turn', 'Previous page', (controller) => controller.reading?.turn?.('prev'), IconChevronLeft],
+  ['document', 'turn', 'Next page', (controller) => controller.reading?.turn?.('next'), IconChevronRight],
 ];
 
 /** What a device is called in the list. This page's own browser with no name of its own is "This browser". */
@@ -202,6 +204,10 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
   const pauses = !document && !isGame(item) && (!offered.player || offered.player.includes('play') || offered.player.includes('pause'));
   const moves = !device.isLocal && ((offered.document ?? offered.player)?.includes('move') ?? true);
   const canMove = !!moveIdentity(snap);
+  // What is read has more controls than a card has room for: the page itself, to zoom and move around in. They open in place.
+  const [opened, setOpened] = useState(false);
+  const zooms = active && !!offered.document?.some((word) => word === 'view' || word === 'zoom');
+  const expanded = opened && zooms;
   const [guardStop, stopGuardDialog] = useSlideshowStopGuard({ deviceId: sourceId }, snap ?? null, { available: active });
   // A failure is the intent's to say (its words below); the rejection is logged here, never swallowed.
   const send = async (action, command) => {
@@ -247,10 +253,18 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
                 {paused ? 'Resume' : 'Pause'}
               </PlainButton>
             )}
-            {STEP_BUTTONS.filter(([of, word]) => offered[of]?.includes(word)).map(([, , label, command]) => (
-              <PlainButton key={label} className="fleet-act" onClick={() => send(label, command)}>{label}</PlainButton>
+            {!expanded && STEP_BUTTONS.filter(([of, word]) => offered[of]?.includes(word)).map(([, , label, command, Icon]) => (
+              <PlainButton key={label} className={`fleet-act${Icon ? ' fleet-act--icon' : ''}`} aria-label={Icon ? label : undefined} title={Icon ? label : undefined} onClick={() => send(label, command)}>
+                {Icon ? <Icon size={22} aria-hidden /> : label}
+              </PlainButton>
             ))}
-            {!ownEnd && <ScreenStopControl device={device} name={name} label={document ? 'Close' : 'Stop'}
+            {zooms && (
+              <PlainButton className="fleet-act fleet-act--second" data-testid={`fleet-expand-${deviceId}`} aria-expanded={expanded} onClick={() => setOpened(!expanded)}>
+                {expanded ? <IconArrowsMinimize size={18} aria-hidden /> : <IconArrowsMaximize size={18} aria-hidden />}
+                {expanded ? 'Fewer controls' : 'Zoom and pages'}
+              </PlainButton>
+            )}
+            {!ownEnd && !expanded && <ScreenStopControl device={device} name={name} label={document ? 'Close' : 'Stop'}
               onStop={(event) => guardStop((opts) => send('stop', (controller) => controller.transport?.stop?.(opts)), event.currentTarget)} />}
             {stopGuardDialog}
             {moves && (
@@ -265,6 +279,11 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
           </>
         )}
       </div>
+      {expanded && (
+        <div className="fleet-card-remote">
+          <PageRemote deviceId={sourceId} name={name} title={picture?.title ?? item?.title} stale={!!entry?.offline || !!entry?.isStale} otherwise={<ReadingControls deviceId={sourceId} />} />
+        </div>
+      )}
     </li>
   );
 }

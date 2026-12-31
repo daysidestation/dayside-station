@@ -9,6 +9,7 @@
 
 import moment from 'moment';
 import { ILifelogExtractor, ExtractorCategory } from "../../application/ports/ILifelogExtractor.mjs";
+import { rowsOfDay } from './rowsOfDay.mjs';
 
 /**
  * Parse a stored message timestamp into the process's local time.
@@ -50,9 +51,7 @@ export class JournalistExtractor extends ILifelogExtractor {
     const messages = data?.messages || [];
 
     // Filter messages for the target local date (see localTime for both shapes)
-    const dayMessages = messages.filter(
-      (msg) => localTime(msg.timestamp)?.format('YYYY-MM-DD') === date
-    );
+    const dayMessages = rowsOfDay(messages, date, (msg) => localTime(msg.timestamp)?.format('YYYY-MM-DD'));
 
     if (dayMessages.length === 0) return null;
 

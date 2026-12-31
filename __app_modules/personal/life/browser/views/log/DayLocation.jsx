@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
 import { TILE_SIZE, tileUrl, MAP_ATTRIBUTION, MAP_ATTRIBUTION_URL } from '@/lib/mapTiles.js';
-import { Button } from '@/lib/ui/Button.jsx';
-import './DayLocation.scss';
+import { Button, DataSlot, dataOutcome, useRetryRegion } from '@/lib/ui';
+import { MAP_WIDTH as WIDTH, MAP_HEIGHT as HEIGHT } from './shared/logLayout.js';
+import { MapShape } from './LogShapes.jsx';
 
-const WIDTH = 720;
-const HEIGHT = 320;
+const privateLocation = error => [401, 403, 404].includes(error?.status);
+
+function MovementShape() {
+  return <MapShape standalone={false} />;
+}
 
 function project({ latitude, longitude }, origin) {
   const degrees = ((longitude - origin.longitude + 540) % 360) - 180;
@@ -127,26 +131,35 @@ function formatDuration(seconds) {
 
 export function DayLocation({ date, username, standalone = false }) {
   const path = username && `/api/v1/life/log/${encodeURIComponent(username)}/${encodeURIComponent(date)}/location`;
-  const { data, loading, error, reload } = useApiResource(path, {
-    label: 'location history', dedupe: false, retryTransient: false,
+  const { data, hasResult = data != null, loading, error, reload } = useApiResource(path, {
+    label: 'location history', dedupe: false, retryTransient: false, clearDataOnError: privateLocation,
   });
-  if (!path || [401, 403, 404].includes(error?.status)) {
+  if (!path || privateLocation(error)) {
     return standalone ? <p role="status" className="life-muted">Location history is private. Choose your own profile with location history enabled.</p> : null;
   }
-  if (loading) return <p role="status">Loading location history…</p>;
-  if (error) return <p>Location history unavailable. <Button variant="plain" density="compact" onClick={reload}>Retry</Button></p>;
-  if (!data) return standalone ? <p role="status">No map available for this date.</p> : null;
-
-  const { routes = [], waypoints = [], mapUnavailable, timezone } = data;
+  const { routes = [], waypoints = [], mapUnavailable } = data ?? {};
   const hasMap = !mapUnavailable && (routes.some(segment => segment.length) || waypoints.length > 0);
-  if (!standalone && !mapUnavailable && !hasMap) return null;
+  const outcome = dataOutcome({ data: hasResult ? data ?? {} : null, loading, error, isEmpty: () => !mapUnavailable && !hasMap });
+  const empty = data
+    ? <p className="life-muted">No movement recorded. Choose a different date to see places and routes.</p>
+    : <p role="status">No map available for this date.</p>;
+  return (
+    <DataSlot name="location history" outcome={outcome} placeholder={standalone ? MapShape : MovementShape}
+      empty={standalone ? empty : null} onRetry={reload} refreshFailed={Boolean(error && !mapUnavailable)}>
+      <LocationHistory data={data} standalone={standalone} loading={loading} reload={reload} />
+    </DataSlot>
+  );
+}
+
+function LocationHistory({ data, standalone, loading, reload }) {
+  const { routes = [], waypoints = [], mapUnavailable, timezone } = data;
+  const { regionProps, retry } = useRetryRegion(reload, loading);
   const arrival = new Intl.DateTimeFormat(undefined, { timeStyle: 'short', timeZone: timezone });
   return (
-    <section className="life-day-location" aria-label="Location history">
+    <section className="life-day-location" aria-label="Location history" {...regionProps}>
       {!standalone && <h3>Movement</h3>}
-      {hasMap && <MovementMap routes={routes} waypoints={waypoints} />}
-      {mapUnavailable && <p>Movement map unavailable <Button variant="plain" density="compact" onClick={reload}>Retry</Button></p>}
-      {!mapUnavailable && !hasMap && <p className="life-muted">No movement recorded.{standalone && ' Choose a different date to see places and routes.'}</p>}
+      {mapUnavailable ? <p>Movement map unavailable <Button variant="plain" density="compact" onClick={retry}>Retry</Button></p>
+        : <MovementMap routes={routes} waypoints={waypoints} />}
       {waypoints.length > 0 && (
         <>
           <h3>Places visited</h3>

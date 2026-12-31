@@ -148,9 +148,9 @@ export function rewardContexts(activity, group) {
   if (['glider-score', 'invaders-score', 'reflex-streak', 'glider-act', 'glider-bells'].includes(activity)) {
     return ['fitness', 'arcade', 'school'];
   }
-  if (['tetris-score', 'space-invaders-score', 'hero-score', 'side-scroller-score'].includes(activity)) return ['arcade', 'school'];
   if (group === 'games' || ['board-game-level', 'game-variety', 'chess-level', 'connect-four-level',
-    'checkers-level', 'tiles-2048-score'].includes(activity)) return ['piano', 'arcade', 'school'];
+    'checkers-level', 'tiles-2048-score', 'tetris-score', 'space-invaders-score', 'hero-score',
+    'side-scroller-score'].includes(activity)) return ['piano', 'arcade', 'school'];
   if (group === 'music' || activity?.startsWith('piano-') || activity?.startsWith('medallions-')) return ['piano', 'school'];
   if (['fitness', 'move'].includes(group) || ['rings', 'race', 'ring-improved', 'race-pb', 'rings-lifetime'].includes(activity)) return ['fitness'];
   return ['school'];
@@ -172,7 +172,7 @@ export function rewardDetails(board, roster, ruleset, terms) {
       const rule = rules.get(line.ruleId);
       const { ruleId, progress, target, unit, awardedAmount } = goalFromLine(line, rule);
       const activity = line.match?.activity ?? (line.kind === 'ring-days' ? 'rings' : line.kind);
-      personal.push({ ruleId, activity, contexts: rewardContexts(activity, rule?.award?.group),
+      personal.push({ ruleId, activity, ...(line.review && { review: line.review.state }), contexts: rewardContexts(activity, rule?.award?.group),
         label: rule?.award?.label || line.label || ruleId, state: line.status, progress, target, unit, awardedAmount,
         offeredAmount: line.priced.reward.pearls, stone: 'Pearl', color: '#ffffff', value: line.pearlGold ?? null,
         // Every day with rings, the ones short of the minimum too: `met` says which counted.

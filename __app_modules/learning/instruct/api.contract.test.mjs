@@ -3,6 +3,7 @@ import request from 'supertest';
 import { AccessService } from '#apps/auth/AccessService.mjs';
 import { foundationGrants } from '#apps/auth/ActionCatalog.mjs';
 import { watchRoutes } from '#composition/access/accessWarningMode.mjs';
+import { observeOutcome } from '../../../tests/_lib/api-contract/observeOutcome.mjs';
 import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mjs';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { createInstructRouter } from '#composition/instruct.mjs';
@@ -19,7 +20,7 @@ it('registers GET and HEAD, enforces current administrator access and projects o
   const listLearners = vi.fn(() => [{ id: 'sample', name: 'Sam', birthyear: 2015 }]);
   const execute = vi.fn(async ({ learnerId }) => ({ learnerId, studyDate: '1969-12-31', state: 'incomplete', sections: [{ subject: 'Math', state: 'obligated', private: true }] }));
   const { grant, revoke, as, valid, state } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 46,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 48,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', schoolLearnerDirectory: { listLearners },
         completion: { execute }, clock: () => 1 }));
@@ -78,7 +79,7 @@ it('requires a separate People grant, validates the target and returns only that
     attestations: [{ at: '2026-12-28T12:00Z', attestedBy: 'adult', reason: 'Finished on paper' }],
   }));
   const { grant, revoke, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 46,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 48,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth,
         householdId: 'home', schoolLearnerDirectory: { listLearners }, clock: () => 1,
@@ -197,7 +198,7 @@ it('requires distinct current grants and same-origin writes, pins School materia
   const base = '/api/v1/instruct/library';
   const materials = vi.fn(async () => [{ unitId: 'u1', revision: 'first', title: 'Drawing', answers: 'private' }]);
   const { grant, revoke, as, valid, state } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 46,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 48,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({
         scopedAuth, householdId: 'home', clock: () => 1,
@@ -289,7 +290,7 @@ it('gates the installed enrollment commands and projects one released assignment
   const work = '/api/v1/instruct/assignments';
   const listLearners = () => [{ id: 'sam', name: 'Sam', note: 'private' }, { id: 'alex', name: 'Alex' }];
   const { grant, as, valid, revoke } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 46,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 48,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({
         scopedAuth, householdId: 'home', clock: () => 1, schoolLearnerDirectory: { listLearners },
@@ -510,7 +511,7 @@ it('gates lesson preparation, rejects forged participants and projects only unfi
   onTestFinished(() => deleteDir(dir));
   const base = '/api/v1/instruct/sessions';
   const { grant, as, valid, revoke } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 46,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 48,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home',
         clock: () => 1, sessionPath: dir + '/sessions.json' }));
@@ -545,7 +546,7 @@ it('registers separate score permissions and projects no Admin learner or storag
   const upload = vi.fn(async () => row);
   const read = vi.fn(async () => ({ xml, contentSha256: 'a'.repeat(64), internal: 'private' }));
   const { as, grant, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 46,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 48,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', clock: () => 1,
         pianoScoreReader: { read }, sheetMusicAdminService: { scoreFiles: library, uploadFolders: () => ['studies'], upload } }));
@@ -705,7 +706,7 @@ it('scopes clip lookup, saves only exact revisions and hides private notes in ev
     contentCatalog, contentQueryService, schoolReads: { materials: async () => [] }, schoolLearnerDirectory: {},
     programPath: dir + '/library.json' });
   const { grant, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 46,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 48,
     mount(app) { app.use('/api/v1/instruct', install()); },
   });
   grant('instruct.library.read', 'admin');
@@ -939,7 +940,7 @@ it('shows a completed School regrade once, keeps the original date and drops ret
   const { adjustmentId } = await new AdjustSessionGrade(deps).execute({ sessionId, reason: 'private', percent: 50, adjustedBy: 'teacher', apply: true });
   const base = '/api/v1/instruct/reviews';
   const { as, valid, grant } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 46,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 48,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', clock: () => 1,
         schoolLearnerDirectory: { listLearners: () => [{ id: 'sam', name: 'Sam' }] }, runPath: dir + '/runs.json',
@@ -955,4 +956,38 @@ it('shows a completed School regrade once, keeps the original date and drops ret
   expect((await sessions.readEvents(sessionId)).slice(0, before.length)).toEqual(before);
   await new RetractSessionGradeAdjustment(deps).execute({ sessionId, adjustmentId, reason: 'private', retractedBy: 'teacher', apply: true });
   expect((await read()).corrections).toEqual([]);
+});
+
+it('protects caller resume and leaving, returning only the caller session', async () => {
+  const line = {
+    resume: vi.fn(id => id === 'c' ? { kind: 'ok', body: { callId: 'c', attemptId: 'a', deviceId: 'tv', topic: 't',
+      phonePeerId: 'p', phoneCredential: 'new', peerRevision: 2, wasActive: true, tvCredential: 'private', stage: { number: 3 }, report: null } } : { kind: 'not_found' }),
+    leaving: vi.fn(() => ({ kind: 'ok' })),
+  };
+  const { grant, as, valid } = await routerFixture({
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 48,
+    mount(app) {
+      app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', clock: () => 1, lessonCalls: { line: () => line } }));
+    },
+  });
+  const path = '/api/v1/instruct/calls/';
+  const post = (method, data, who = 'admin') => as(who).post(path + method).set('Sec-Fetch-Site', 'same-origin').send(data);
+  const observe = (method, scenario, response) => observeOutcome(`instruct.calls.${method}.post`, scenario, response);
+  for (const [who, scenario, status] of [[null, 'invalid-context', 401], ['admin', 'denied', 403]]) {
+    observe('resume', scenario, await post('resume', { callId: 'c' }, who).expect(status));
+    observe('leaving', scenario, await post('leaving', { callId: 'c', credential: 'new' }, who).expect(status));
+  }
+  expect(line.resume).not.toHaveBeenCalled();
+  expect(line.leaving).not.toHaveBeenCalled();
+  grant('instruct.calls.write', 'admin');
+  await post('resume', { callId: 'foreign' }).expect(422);
+  await post('resume', { callId: 'c', callerId: 'other' }).expect(400);
+  await post('leaving', { callId: 'c' }).expect(400);
+  const resumed = await post('resume', { callId: 'c' }).expect(200);
+  observe('resume', 'positive', resumed);
+  expect(valid('post', path + 'resume', resumed)).toEqual({ callId: 'c', attemptId: 'a', deviceId: 'tv', topic: 't',
+    peerId: 'p', credential: 'new', peerRevision: 2, wasActive: true, stage: { number: 3 }, report: null });
+  const leaving = await post('leaving', { callId: 'c', credential: 'new' }).expect(200);
+  observe('leaving', 'positive', leaving);
+  expect(valid('post', path + 'leaving', leaving)).toEqual({ leaving: true });
 });

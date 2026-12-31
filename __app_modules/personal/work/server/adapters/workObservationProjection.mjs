@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { setImmediate as yieldToLoop } from 'node:timers/promises';
 import moment from 'moment-timezone';
 import { keyOf, validateWorkRef, validateWorkItem, WORK_OPERATIONS } from '../domain/workModel.mjs';
 const canonical = value => JSON.stringify(value, (_key, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v);
@@ -224,6 +225,9 @@ export async function readWorkSnapshot({
   });
   try {
     if (!Number.isFinite(asOf)) return empty('invalid_as_of');
+    // A successful ClickUp import triggers a refresh immediately. Keep its large
+    // snapshot write and the following read out of the same event loop turn.
+    if (provider === 'clickup') await yieldToLoop();
     const {
       policy,
       domains,

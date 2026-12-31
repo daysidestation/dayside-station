@@ -3,10 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { Stack, Group, Textarea } from '@mantine/core';
 import { Button, Callout, SubmitButton, useSheetSubmission } from '@/lib/ui';
 import { useLifePlan } from "../../hooks/useLifePlan.js";
-import { LifePage, LoadingState, ErrorState } from "../../components/index.js";
+import { LifePage } from "../../components/index.js";
 import { formatDate, humanize } from "../../lib/format.js";
 
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
+import { PlanReadSlot } from './PlanReadSlot.jsx';
+import { PurposeShape } from './PlanShapes.jsx';
 import './Plan.scss';
 
 export function PurposeView({ username }) {
@@ -30,10 +32,6 @@ export function PurposeView({ username }) {
     const button = editButton.current;
     if (button && button.ownerDocument.activeElement === button.ownerDocument.body) button.focus();
   }, [editVisit, loading]);
-
-  // Keep the focused editor mounted while a committed save refreshes the plan.
-  if (loading && !editVisit) return <LoadingState />;
-  if (error) return <LifePage title="Purpose" scrollReady={false}><ErrorState label="Purpose" error={error} onRetry={refetch} /></LifePage>;
 
   const purpose = plan?.purpose;
 
@@ -63,7 +61,7 @@ export function PurposeView({ username }) {
     });
   };
 
-  const actions = !editVisit && (
+  const actions = !editVisit && plan && (
     <Button ref={editButton} density="compact" variant={purpose?.statement ? 'plain' : 'primary'}
       aria-label="Edit purpose" data-testid="edit" onClick={startEdit}>
       {purpose?.statement ? 'Edit purpose' : 'Write a statement'}
@@ -74,56 +72,58 @@ export function PurposeView({ username }) {
     ...(enabled('values') ? purpose?.grounded_in?.values ?? [] : []),
   ];
   return (
-    <LifePage title="Purpose" actions={actions}>
-      <div className="life-plan">
-        {editVisit ? (
-          <Stack ref={editor} gap="sm">
-            {saveError && (
-              <Callout tone="danger"><strong>Couldn't save your purpose</strong> {saveError.message}</Callout>
-            )}
-            <Textarea
-              aria-label="Purpose statement"
-              required
-              autoFocus
-              readOnly={pendingHere}
-              value={draft}
-              onChange={(e) => setDraft(e.currentTarget.value)}
-              autosize
-              minRows={4}
-              label="What do you want to devote your time to?"
-            />
-            <Group>
-              <SubmitButton
-                type="button"
-                density="compact"
-                disabled={!validDraft}
-                pending={pendingHere}
-                blocked={saving && !pendingHere}
-                onClick={saveEdit}
-              >
-                Save
-              </SubmitButton>
-              <Button variant="plain" density="compact" onClick={cancelEdit}>
-                Cancel
-              </Button>
-            </Group>
-          </Stack>
-        ) : purpose?.statement ? (
-          <p className="life-plan__statement">{purpose.statement}</p>
-        ) : (
-          <>
-            <p className="life-muted">What do you want to devote your time to, and who would that help?</p>
-            {enabled('coach') && <Button variant="plain" density="compact" onClick={() => navigate('/life/coach')}>Talk to your coach</Button>}
-          </>
-        )}
-        {roots.length > 0 && <section className="life-plan__section">
-          <h3>Grounded in</h3>
-          <p>{roots.map(humanize).join(' · ')}</p>
-        </section>}
-        {purpose?.last_reviewed && (
-          <p className="life-plan__note">Last reviewed {formatDate(purpose.last_reviewed)}</p>
-        )}
-      </div>
+    <LifePage title="Purpose" actions={actions} scrollReady={Boolean(plan)}>
+      <PlanReadSlot label="Purpose" data={plan} loading={loading} error={error} refetch={refetch} placeholder={PurposeShape}>
+        <div className="life-plan">
+          {editVisit ? (
+            <Stack ref={editor} gap="sm">
+              {saveError && (
+                <Callout tone="danger"><strong>Couldn't save your purpose</strong> {saveError.message}</Callout>
+              )}
+              <Textarea
+                aria-label="Purpose statement"
+                required
+                autoFocus
+                readOnly={pendingHere}
+                value={draft}
+                onChange={(e) => setDraft(e.currentTarget.value)}
+                autosize
+                minRows={4}
+                label="What do you want to devote your time to?"
+              />
+              <Group>
+                <SubmitButton
+                  type="button"
+                  density="compact"
+                  disabled={!validDraft}
+                  pending={pendingHere}
+                  blocked={saving && !pendingHere}
+                  onClick={saveEdit}
+                >
+                  Save
+                </SubmitButton>
+                <Button variant="plain" density="compact" onClick={cancelEdit}>
+                  Cancel
+                </Button>
+              </Group>
+            </Stack>
+          ) : purpose?.statement ? (
+            <p className="life-plan__statement">{purpose.statement}</p>
+          ) : (
+            <>
+              <p className="life-muted">What do you want to devote your time to, and who would that help?</p>
+              {enabled('coach') && <Button variant="plain" density="compact" onClick={() => navigate('/life/coach')}>Talk to your coach</Button>}
+            </>
+          )}
+          {roots.length > 0 && <section className="life-plan__section">
+            <h3>Grounded in</h3>
+            <p>{roots.map(humanize).join(' · ')}</p>
+          </section>}
+          {purpose?.last_reviewed && (
+            <p className="life-plan__note">Last reviewed {formatDate(purpose.last_reviewed)}</p>
+          )}
+        </div>
+      </PlanReadSlot>
     </LifePage>
   );
 }

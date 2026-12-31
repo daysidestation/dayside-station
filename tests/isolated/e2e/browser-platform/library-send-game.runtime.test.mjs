@@ -74,6 +74,8 @@ const filmPlays = async (page) => {
   await expect.poll(at).toBeGreaterThan(0);
   const before = await at();
   await expect.poll(at).toBeGreaterThan(before);
+  // The clip is 22 seconds long. It starts over, so that a slow machine does not find it ended.
+  await page.locator('video').evaluate((video) => { video.loop = true; });
 };
 const savedSteps = async () => stepsIn((await house.save()).snapshot);
 

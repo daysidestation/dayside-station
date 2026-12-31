@@ -2,7 +2,7 @@ import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { sha256Bytes } from '#system/utils/sha256.mjs';
 import { encodeCanonicalJson } from '../../../__capabilities/starter-library/server/adapters/CatalogSignature.mjs';
-import { indexStarterCatalog } from '../../../__capabilities/starter-library/server/domain/StarterCatalog.mjs';
+import { artifactKey, indexStarterCatalog } from '../../../__capabilities/starter-library/server/domain/StarterCatalog.mjs';
 import { deny, indexReview, reviewAsset } from '../../../__capabilities/starter-library/server/domain/reviewAsset.mjs';
 import { buildRelease, checkPublication, readLocalOriginFile, releaseError, verifyReviewBundle, versionPath } from './build-release.mjs';
 
@@ -70,7 +70,7 @@ export async function buildStagingSet({ proposals, records, reviewedAt, trustRoo
   const build = version => {
     const catalog = catalogOf(proposals, version, 1);
     const files = new Map(catalog.packs.flatMap((pack, index) => pack.items.flatMap(item => item.assets.map(asset =>
-      ['artifacts/' + [pack.id, pack.version, asset.path].join('/'), proposals[index].files.get(asset.path)]))));
+      ['artifacts/' + artifactKey(pack, asset), proposals[index].files.get(asset.path)]))));
     return buildRelease({ catalog, files, reviewBundle, trustRoot, signCatalog, readExistingFile: async () => null });
   };
   const release = await build(candidateVersion);

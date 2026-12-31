@@ -388,6 +388,9 @@ export class ListAdapter {
    * @returns {Object|null}
    */
   _loadList(listType, name) {
+    // The name is the caller's content id. It may name a subfolder of the type
+    // directory, never a way out of it.
+    if (/\\|\0|(^|\/)\.\.(\/|$)/.test(name)) return null;
     const cacheKey = `${listType}:${name}`;
     const filePath = this._getListPath(listType, name);
     if (!filePath || !fileExists(filePath)) {

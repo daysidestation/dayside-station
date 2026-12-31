@@ -38,4 +38,11 @@ describe('AdminImageService', () => {
       limit: 5 * 1024 * 1024,
     });
   });
+
+  it('rejects a source that stopped reading at the cap as too large', async () => {
+    const { service: images, source, store } = service();
+    source.download.mockResolvedValue({ ok: true, status: 200, contentType: 'image/png', buffer: null, tooLarge: true });
+    await expect(images.uploadFromUrl('https://example.test/huge')).rejects.toMatchObject({ name: 'PayloadTooLargeError' });
+    expect(store.save).not.toHaveBeenCalled();
+  });
 });

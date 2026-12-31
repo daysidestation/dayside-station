@@ -113,6 +113,11 @@ describe('source inventory for the three IAM pages', () => {
       .toThrow('Missing browser declaration for ' + operation);
   });
 });
+function register(write, owners) {
+  write('__contracts/api.manifest.yml', { version: 1,
+    contracts: owners.map(owner => ({ owner, source: owner + '/api.contract.yml' })) });
+}
+
 function checkout(onTestFinished) {
   const cwd = mkdtempSync(join(tmpdir(), 'contract-push-'));
   onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
@@ -174,6 +179,7 @@ function checkout(onTestFinished) {
       operations: entries.filter(entry => entry.action === row.id).map(identity) })));
   };
   write(owner + '/api.contract.yml', { owner, version: 1, permissions: [{ ...permission, label: 'Open Admin' }], operations: [] });
+  register(write, [owner, 'frontend']);
   frontend(['history']);
   review(['history']);
   return { cwd, push, commit, frontend, review, write, raw, base: commit() };
@@ -190,6 +196,7 @@ function registrationCheckout(onTestFinished) {
     operations: backend.operations.filter(row => row.action === 'access.sessions.self'),
     permissions: backend.permissions.filter(row => row.id === 'access.sessions.self'),
   };
+  register(write, ['__backend', '__capabilities/iam', 'frontend']);
   write('__backend/api.contract.yml', { owner: backend.owner, version: 1, ...backendSet });
   const records = discover(root);
   for (const { path } of records) inputs.add(path);
@@ -452,6 +459,7 @@ describe('pushed caller eligibility', () => {
 
   function grant({ write, commit }, callerKinds) {
     const owner = '__capabilities/fixture';
+    register(write, ['__capabilities/iam', 'frontend', owner]);
     const permission = { id: 'fixture.read', label: 'Read fixture', serviceId: 'fixture', resourceType: 'fixture',
       scope: 'household', defaultRoles: [], effects: ['read'], sensitive: true, resolver: 'fixture' };
     write(owner + '/api.contract.yml', { owner, version: 1, operations: [], permissions: [{ ...permission, callerKinds,
@@ -579,7 +587,7 @@ it('refuses to infer a committed permission from a different authority catalog',
   expect(rejected.stderr).toContain('contract inputs');
 }, 120_000);
 
-it.for([catalog, '__backend/src/5_composition/access/contractCatalog.mjs', 'scripts/access/check-api-contracts.mjs', 'scripts/access/contract-tree.mjs'])
+it.for([catalog, '__backend/src/0_system/config/apiRegistry.mjs', '__backend/src/5_composition/access/contractCatalog.mjs', 'scripts/access/check-api-contracts.mjs', 'scripts/access/contract-tree.mjs'])
 ('compares a clean pushed checkout with the shared hook input %s', (path, { onTestFinished }) => {
   const { base, raw, commit, push } = checkout(onTestFinished);
   raw(path, "export const action = { id: 'admin.enter', authority: 'owner' };");

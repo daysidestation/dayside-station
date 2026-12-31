@@ -252,7 +252,7 @@ describe('useSchoolGameAccess and the early pass', () => {
       // The server's refund window rides along for the session's settle.
       pass: expect.objectContaining({ passId: PASS_ID, state: 'active', refundWithinMs: 120000 }),
     });
-    expect(bankCalls()[0][0]).toBe('api/v1/economy/users/kid-one/bank');
+    expect(bankCalls()[0][0]).toBe('api/v1/economy/users/kid-one/bank?pass=piano.games');
     expect(h.log.info).toHaveBeenCalledWith(
       'piano.school-access.pass-active', expect.objectContaining({ learnerId: 'kid-one', passId: PASS_ID }),
     );

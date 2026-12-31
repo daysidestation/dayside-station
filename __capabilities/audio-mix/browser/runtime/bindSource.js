@@ -72,7 +72,7 @@ export function controlledContent(channel) {
   let found = null;
   for (const entry of sources.values()) {
     if (entry.transient || !entry.trimSelector) continue;
-    const asset = resolveBoundAsset(entry.assetId);
+    const asset = resolveBoundAsset(entry.assetId, entry.channel);
     if (asset.kind !== 'channel' || asset.channel !== channel) continue;
     found = entry; // Map order: the last one is the newest
   }
@@ -86,17 +86,20 @@ export function controlledContent(channel) {
   return value;
 }
 
-/** The channels with a source sounding now (bound and, for a media element, playing). */
-export function soundingChannels() {
-  const out = new Set();
-  for (const { assetId, target, transient } of sources.values()) {
+/** What sounds now (bound and, for a media element, playing), oldest first: `{ assetId, channel, label }`. */
+export function soundingSources() {
+  const out = [];
+  for (const { assetId, channel, target, transient, label } of sources.values()) {
     if (transient) continue;
     if (isMediaElement(target) && (target.paused || target.ended)) continue;
-    const asset = resolveBoundAsset(assetId);
-    if (asset.kind === 'channel' && asset.channel) out.add(asset.channel);
+    const asset = resolveBoundAsset(assetId, channel);
+    if (asset.kind === 'channel' && asset.channel) out.push({ assetId, channel: asset.channel, label });
   }
   return out;
 }
+
+/** The channels with a source sounding now. */
+export const soundingChannels = () => new Set(soundingSources().map((source) => source.channel));
 
 export function __resetBindingsForTests() {
   sources = new Map();
@@ -117,9 +120,10 @@ function sinkFor(target, sink) {
   throw new TypeError('bindSource: target must be a media element or a GainNode, or a sink must be given');
 }
 
-/** The asset an id resolves to under the current declaration. */
-export function resolveBoundAsset(assetId) {
-  return resolveAsset(getMixStore().getDeclaration() ?? EMPTY_DECLARATION, assetId);
+/** The asset an id resolves to under the current declaration. `channel` places one that the declaration does not name. */
+export function resolveBoundAsset(assetId, channel = null) {
+  const asset = resolveAsset(getMixStore().getDeclaration() ?? EMPTY_DECLARATION, assetId);
+  return channel && asset.key == null ? { ...asset, channel } : asset;
 }
 
 /** Whether the mounted declaration names this asset (not the default-channel fallback). */
@@ -137,11 +141,13 @@ export function isAssetDeclared(assetId) {
  *   asset and content trims; it follows the dials like any trim
  *   trimSelector: the content trim the channel's volume control moves while this source is
  *   bound (controlledContent); without one the control moves the channel
+ *   channel: where a sound any screen may carry sits (what a call shares), unless the screen's
+ *   declaration names the asset itself
  *   label: what a person calls this content (a show's title, a playlist's name), for the
  *   controls that show its saved level
  * @returns {() => void} unbind
  */
-export function bindSource(target, assetId, { contentSelectors = [], sourceTrimDb = 0, sink, transient = false, trimSelector = null, label = null } = {}) {
+export function bindSource(target, assetId, { contentSelectors = [], sourceTrimDb = 0, sink, transient = false, trimSelector = null, label = null, channel = null } = {}) {
   const ownTrimDb = Number.isFinite(Number(sourceTrimDb)) ? Number(sourceTrimDb) : 0;
   const store = getMixStore();
   const ducks = getDuckManager();
@@ -153,12 +159,12 @@ export function bindSource(target, assetId, { contentSelectors = [], sourceTrimD
 
   const apply = () => {
     if (!live) return;
-    const asset = resolveBoundAsset(assetId);
-    if (asset.key == null && !unknownLogged.has(assetId)) {
+    const asset = resolveBoundAsset(assetId, channel);
+    if (asset.key == null && !channel && !unknownLogged.has(assetId)) {
       unknownLogged.add(assetId);
       getMixLogger().info('audio-mix.unknown-asset', { assetId, channel: asset.channel, declared: Boolean(store.getDeclaration()) });
     }
-    const view = store.getView();
+    const view = store.getGainView();
     // A channel the screen's mix does not report has no dial: it plays at
     // unity for that channel (gainResolver), and is logged once per channel.
     if (asset.kind === 'channel' && asset.channel !== 'master' && view?.channels
@@ -177,7 +183,7 @@ export function bindSource(target, assetId, { contentSelectors = [], sourceTrimD
 
   const offs = [store.subscribe(apply), ducks.subscribe(apply), sourceDucks.subscribe(apply)];
   offs.push(addSource({
-    assetId, target, transient: Boolean(transient),
+    assetId, channel, target, transient: Boolean(transient),
     contentSelectors: Array.isArray(contentSelectors) ? contentSelectors : [],
     trimSelector: typeof trimSelector === 'string' && trimSelector ? trimSelector : null,
     sourceTrimDb: ownTrimDb,
@@ -209,7 +215,7 @@ export function bindSource(target, assetId, { contentSelectors = [], sourceTrimD
 export function assetGain(assetId, { contentSelectors = [] } = {}) {
   const store = getMixStore();
   const asset = resolveBoundAsset(assetId);
-  const view = store.getView();
+  const view = store.getGainView();
   let resolved = asset;
   let duck = 1;
   if (asset.kind === 'channel') {

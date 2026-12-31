@@ -6,7 +6,7 @@ import {
   encodeCanonicalJson, resolveSigningKey, verifySignedCatalog, verifySignedJson,
 } from '../../../__capabilities/starter-library/server/adapters/CatalogSignature.mjs';
 import { decodeSignedReviewBundle } from '../../../__capabilities/starter-library/server/application/ReviewUpdates.mjs';
-import { indexStarterCatalog, isAssetPath, isSha256 } from '../../../__capabilities/starter-library/server/domain/StarterCatalog.mjs';
+import { artifactKey, indexStarterCatalog, isAssetPath, isSha256 } from '../../../__capabilities/starter-library/server/domain/StarterCatalog.mjs';
 import { indexReview, reviewAsset } from '../../../__capabilities/starter-library/server/domain/reviewAsset.mjs';
 import { guidedAssetDenials } from '../../../__capabilities/starter-library/server/domain/guidedEligibility.mjs';
 
@@ -96,7 +96,7 @@ export function releaseLayout(catalog) {
     pins.set('pack-manifests/' + pack.id + '/' + pack.version + '.json', encodeCanonicalJson(pack));
     for (const item of pack.items) {
       for (const asset of item.assets) {
-        const key = 'artifacts/' + [pack.id, pack.version, asset.path].join('/');
+        const key = 'artifacts/' + artifactKey(pack, asset);
         assets.set(key, { key, bytes: asset.bytes, sha256: asset.sha256 });
         pins.set('asset-identities/' + asset.id + '.json', encodeCanonicalJson({
           editionId: asset.editionId, sha256: asset.sha256,

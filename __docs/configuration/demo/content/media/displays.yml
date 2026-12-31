@@ -1,0 +1,177 @@
+# Demo household only. Each shelf becomes a normal saved query.
+tabs:
+  - { id: discover, name: Discover, displays: [sampler, strength, piano, films, nursery, albums, childhood, gallery, backing] }
+  - { id: watch, name: Watch, displays: [films, seasons, gallery] }
+  - { id: move, name: Move, displays: [clips, strength, cardio, cycling, dance, easy, drills] }
+  - { id: piano, name: Piano, displays: [lessons, piano, backing, first, recital, albums] }
+  - { id: listen, name: Listen, displays: [albums, favorites, originals, bedtime, sounds] }
+  - { id: words, name: Sing and read, displays: [nursery, childhood, classics, hymns, carols] }
+  - { id: lists, name: Household, displays: [programs, queues, menus] }
+displays:
+  sampler:
+    name: Start here
+    rows: 2
+    note: Watch a film, sing along, hear a piano piece or read a poem
+    items:
+      - type: titles
+        ids:
+          - files:video/slow-films/Moonrise.mp4
+          - singalong:nursery/1
+          - files:audio/piano-albums/written-at-home/03-washing-line.mp3
+          - readalong:poetry/childhood/rain
+  films:
+    name: Quiet films
+    note: Three quiet scenes to watch
+    items:
+      - { type: list, id: 'files:video/slow-films' }
+  seasons:
+    name: Slow Seasons
+    note: Watch the landscape change from spring to autumn
+    items:
+      - { type: list, id: 'files:video/slow-seasons' }
+  gallery:
+    name: Explore the gallery
+    note: Eight illustrations from Art Mode
+    items:
+      - { type: list, id: 'files:img/art/classic/demo-a-very-tall-tree' }
+      - { type: list, id: 'files:img/art/classic/demo-harbor-before-breakfast' }
+      - { type: list, id: 'files:img/art/classic/demo-honey-still-life' }
+      - { type: list, id: 'files:img/art/classic/demo-moon-over-the-boat-shed' }
+      - { type: list, id: 'files:img/art/classic/demo-portrait-of-a-lighthouse' }
+      - { type: list, id: 'files:img/art/classic/demo-rain-on-the-skylight' }
+      - { type: list, id: 'files:img/art/classic/demo-the-long-green-field' }
+      - { type: list, id: 'files:img/art/classic/demo-twelve-hills-and-a-kite' }
+  clips:
+    name: Try a workout clip
+    note: Army and NASA clips plus a cycling sample
+    items:
+      - type: titles
+        ids:
+          - files:video/workouts/strength/army-fitness-drills/01-maximum-deadlift.mp4
+          - files:video/workouts/strength/astronaut-workout/02-workout-in-space-1.mp4
+          - files:video/workouts/cycling/pelotonne/01-warm-up.mp4
+          - files:video/workouts/strength/army-fitness-drills/04-sprint-drag-carry.mp4
+          - files:video/workouts/strength/astronaut-workout/08-how-do-astronauts-exercise-in-space.mp4
+  strength:
+    name: Explore workout series
+    note: Army drills, astronaut training and demo programs
+    items:
+      - { type: list, id: 'files:video/workouts/strength' }
+      - { type: list, id: 'files:video/workouts/conditioning' }
+  cardio:
+    name: Cardio and martial arts
+    items:
+      - { type: list, id: 'files:video/workouts/cardio' }
+      - { type: list, id: 'files:video/workouts/mma' }
+  cycling:
+    name: Indoor cycling
+    items:
+      - { type: list, id: 'files:video/workouts/cycling' }
+  dance:
+    name: Dance and kids’ workouts
+    items:
+      - { type: list, id: 'files:video/workouts/dance' }
+      - { type: list, id: 'files:video/workouts/kids' }
+  easy:
+    name: Short sessions and gentle stretches
+    items:
+      - { type: list, id: 'files:video/workouts/short' }
+      - { type: list, id: 'files:video/workouts/easy' }
+      - { type: list, id: 'files:video/workouts/stretch' }
+  drills:
+    name: Exercise illustrations
+    note: A visual guide to the movement library
+    items:
+      - { type: list, id: 'files:library/exercise/assets' }
+  lessons:
+    name: First lesson from each course
+    items:
+      - type: titles
+        ids:
+          - files:video/piano-courses/first-tunes/01-five-notes.mp4
+          - files:video/piano-courses/left-hand-patterns/01-broken-chords.mp4
+          - files:video/piano-courses/old-songs-two-hands/01-mary.mp4
+          - files:video/piano-courses/scales-and-chords/01-c-major.mp4
+  piano:
+    name: Learn piano
+    note: Choose a course to see the lessons
+    items:
+      - { type: list, id: 'files:video/piano-courses' }
+  backing:
+    name: Play along on the piano
+    note: Backing videos for six pieces
+    items:
+      - type: titles
+        ids:
+          - files:video/piano-backing-tracks/play-along/01-ode-to-joy.mp4
+          - files:video/piano-backing-tracks/play-along/02-twinkle-twinkle.mp4
+          - files:video/piano-backing-tracks/play-along/03-greensleeves.mp4
+          - files:video/piano-backing-tracks/play-along/04-rainy-window-waltz.mp4
+          - files:video/piano-backing-tracks/play-along/05-canon-in-d.mp4
+          - files:video/piano-backing-tracks/play-along/06-new-world-largo.mp4
+  first:
+    name: First pieces on sheet music
+    items:
+      - { type: list, id: 'files:docs/sheet-music/first-pieces' }
+  recital:
+    name: Recital scores
+    items:
+      - { type: list, id: 'files:docs/sheet-music/recital-pieces' }
+  albums:
+    name: Piano albums
+    note: Four collections of piano recordings
+    items:
+      - { type: list, id: 'files:audio/piano-albums' }
+  favorites:
+    name: Familiar melodies
+    items:
+      - { type: list, id: 'files:audio/piano-albums/old-songs' }
+      - { type: list, id: 'files:audio/piano-albums/pieces-we-play' }
+  originals:
+    name: Written at home
+    items:
+      - { type: list, id: 'files:audio/piano-albums/written-at-home' }
+  bedtime:
+    name: Bedtime piano and music box
+    items:
+      - { type: list, id: 'files:audio/piano-albums/nearly-asleep' }
+      - { type: list, id: 'files:audio/music-box' }
+  sounds:
+    name: Nature sounds and chimes
+    items:
+      - { type: list, id: 'files:audio/calm' }
+      - { type: list, id: 'files:audio/chimes' }
+  nursery:
+    name: Sing with the kids
+    note: Follow the words as the tune plays
+    items:
+      - { type: list, id: 'singalong:nursery' }
+  childhood:
+    name: Poems for children
+    note: Read along at your own pace
+    items:
+      - { type: list, id: 'readalong:poetry/childhood' }
+  classics:
+    name: Classic poetry
+    items:
+      - { type: list, id: 'readalong:poetry/classics' }
+  hymns:
+    name: Sing hymns
+    items:
+      - { type: list, id: 'singalong:hymn' }
+  carols:
+    name: Christmas carols
+    items:
+      - { type: list, id: 'singalong:carols' }
+  programs:
+    name: Daily programs
+    items:
+      - { type: titles, ids: ['program:good-morning', 'program:cooking-music', 'program:music-box', 'program:slow-seasons', 'program:evening-wind-down'] }
+  queues:
+    name: Watchlists
+    items:
+      - { type: titles, ids: ['watchlist:film-night', 'watchlist:poems-for-children', 'watchlist:classic-poems', 'watchlist:poems-to-hear', 'watchlist:calm-sounds'] }
+  menus:
+    name: Room menus
+    items:
+      - { type: titles, ids: ['menu:tv', 'menu:kitchen', 'menu:office', 'menu:bedtime', 'menu:sing-together'] }

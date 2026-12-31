@@ -64,3 +64,10 @@ describe('a magazine in Browse', () => {
     expect(watchState({ ...issue, watchSeconds: undefined, watchProgress: undefined })).toBeNull();
   });
 });
+
+it('a cover that says only its type is read when the type is', () => {
+  expect(['issue', 'comic', 'magazine', 'document', 'ebook'].map((type) => readingOf({ id: 'x:1', type }))).toEqual(Array(5).fill('pages'));
+  expect(['movie', 'audiobook', 'book', 'series', 'album', null].map((type) => readingOf({ id: 'x:1', type }))).toEqual(Array(6).fill(null));
+  expect(readingOf({ id: 'komga:series:s', type: 'series' })).toBe('series');
+  expect(readingOf({ id: 'komga:b' })).toBe('pages');
+});

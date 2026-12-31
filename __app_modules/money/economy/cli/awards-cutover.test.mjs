@@ -10,11 +10,11 @@ const doc = awardCutover({ rules: [
   { id: 'ride', label: 'Ride', kind: 'ring-contest', reward: { silver: 5, gems: 1 } },
   { id: 'best', label: 'Best', kind: 'milestone', match: { activity: 'race-pb' }, reward: { gems: 1 } },
 ] }, start);
-it('ends old awards before 13 contest prizes, 10 goals and evidence-only trophies', () => {
+it('ends old awards before 14 contest prizes, 10 goals and evidence-only trophies', () => {
   expect(doc.rules[0].effective.to).toBe('2026-12-27');
   expect(doc.rules.filter(r => r.reward.pearls)).toHaveLength(10);
   expect(doc.rules.find(r => r.id === 'trophy-best').reward.gems).toBe(0);
-  expect(gemRegistry(doc, start).filter(row => row.enabled)).toHaveLength(13);
+  expect(gemRegistry(doc, start).filter(row => row.enabled)).toHaveLength(14);
   expect(() => awardCutover(doc, start)).toThrow();
 });
 it('leaves silver and history intact when changing the next week twice', () => {

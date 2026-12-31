@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 import { IconCheck } from '@tabler/icons-react';
-import { Button, FieldRow, Select } from '@/lib/ui';
+import { Button, DataSlot, dataOutcome, FieldRow, Select } from '@/lib/ui';
 import { getUser, subscribeToken } from '@/lib/auth.js';
 import { addCalendarDays, localDateKey } from '@/lib/calendarDay.js';
 import { useLifeUsername } from '../../hooks/useLifeUser.js';
@@ -13,6 +13,7 @@ import { formatFor, visibleFormats, storyPeriod } from './storyFormats.js';
 import { PhotoSources, JournalSources } from './StoryMedia.jsx';
 import { StoryDistiller } from './StoryDistiller.jsx';
 import { ReviewSources } from './ReviewSources.jsx';
+import { LogSourcesShape } from './StoryShapes.jsx';
 import { VoiceMemo } from './VoiceMemo.jsx';
 
 const account = () => getUser()?.sub ?? null;
@@ -20,9 +21,9 @@ const validDay = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && formatDate(value)
 
 function LogSources({ date, weekly, renderItems, openDate }) {
   const start = addCalendarDays(date, -6);
-  const { loading, error, refetch, days } = useLogActivity({ start, end: date });
-  if (error) return <p role="alert">Couldn’t load Lifelog. <Button variant="plain" density="compact" onClick={refetch}>Retry</Button></p>;
-  if (loading) return <p role="status">Gathering records…</p>;
+  const { loading, error, refetch, days, hasResult } = useLogActivity({ start, end: date });
+  const known = hasResult ?? (!loading && !error);
+  const outcome = dataOutcome({ data: known ? days : null, error, loading });
   const range = Object.keys(days).filter(day => day >= start && day <= date).sort().reverse();
   const items = (weekly ? range : [date]).flatMap(day =>
     (days[day]?.summaries ?? []).flatMap(({ source, text }, index) => typeof text === 'string' && text.trim()
@@ -34,7 +35,9 @@ function LogSources({ date, weekly, renderItems, openDate }) {
     const journal = sources.includes('journalist');
     return journal || sources.length > 1 ? [{ day, journal, sources }] : [];
   }).sort((a, b) => Number(b.journal) - Number(a.journal) || b.sources.length - a.sources.length).slice(0, 3);
-  return <>
+  return <DataSlot name="Lifelog" outcome={outcome}
+    placeholder={() => <LogSourcesShape weekly={weekly} />} onRetry={refetch}
+    refreshFailed={known && !!error}>
     {items.length ? renderItems(items) : <p className="life-muted">No summaries for {weekly ? 'this week' : 'this day'}. Try another date or source.</p>}
     <Link className="life-action" state={{ fromLife: 'My Story' }} to={'/life/log/' + date}>Open {formatDate(date)} in Lifelog</Link>
     {nearby.length > 0 && <section className="life-story__nearby">
@@ -44,7 +47,7 @@ function LogSources({ date, weekly, renderItems, openDate }) {
         <span>{sources.map(sourceLabel).join(', ')}</span>
       </Button>)}
     </section>}
-  </>;
+  </DataSlot>;
 }
 
 export function archiveSource(story) {

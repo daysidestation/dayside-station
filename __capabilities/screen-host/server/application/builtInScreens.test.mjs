@@ -17,6 +17,12 @@ describe('built-in screens', () => {
     expect(result.screen.layout.children.map((c) => c.widget)).toEqual(['clock', 'screen-identity']);
   });
 
+  it('serves the window of one title, which is no device and takes no commands', async () => {
+    const { screen } = await new ScreensQueryService({ screensRepository: repo({}), logger }).getScreen('window');
+    expect(screen.layout).toEqual({ widget: 'title-window' });
+    expect(screen.websocket).toEqual({ commands: false, publishState: false });
+  });
+
   it('lets a household file replace it', async () => {
     const own = { screen: 'adhoc', websocket: { guardrails: { device: '$browser' } }, layout: { widget: 'clock' } };
     const result = await new ScreensQueryService({ screensRepository: repo({ adhoc: own }), logger }).getScreen('adhoc');

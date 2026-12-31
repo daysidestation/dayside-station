@@ -3,6 +3,7 @@
 // changed (`onEvidenceChanged`), and the piano achievement provider reads the
 // same week whether it shares the piano module's stores or builds its own.
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { setImmediate } from 'node:timers';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -97,6 +98,46 @@ describe('piano earnings evidence writers', () => {
 });
 
 describe('the piano achievement provider, shared stores vs its own', () => {
+  const week = {
+    learnerIds: ['kid1', 'kid2'], week: { from: '2026-11-02', to: '2026-11-08' }, today: '2026-11-06',
+    schoolMs: { fromMs: Date.parse('2026-11-02T12:00:00Z'), toMs: Date.parse('2026-11-09T12:00:00Z') },
+    studyDay: (ms) => studyDayForInstant(ms, { timezone: 'America/Los_Angeles', boundaryHour: 4 }),
+  };
+
+  it('gives the server a turn between learners when reading attempts', async () => {
+    const order = [];
+    const attemptStore = { listCreatedBetween(id) {
+      order.push(id);
+      if (id === 'kid1') setImmediate(() => order.push('turn'));
+      return [];
+    } };
+    await createPianoAchievementEvidence({ ...tree(), attemptStore }).week(week);
+    expect(order).toEqual(['kid1', 'turn', 'kid2']);
+  });
+
+  it('reads each piece log once per call and keeps the completeness check specific to level awards', async () => {
+    const { configService, dataService, write, userPath } = tree();
+    const pieceLog = createPianoPieceLog({ configService });
+    const list = vi.spyOn(pieceLog, 'list');
+    const provider = createPianoAchievementEvidence({ configService, dataService, pieceLog });
+    const file = userPath('apps/piano/piece-log', 'kid1');
+    const entry = { at: '2026-11-04T19:00:00Z', scoreId: 'files:a/minuet.mxl' };
+    write(file, { entries: [{ ...entry, level: 'polish-gem' }] });
+    pieceLog.hold('kid1');
+    const first = await provider.week(week);
+    expect(first.learners.kid1.unavailable).toEqual(['piano-piece', 'piano-whole-piece']);
+    expect(first.learners.kid1.milestones['piano-polish-gem']).toHaveLength(1);
+    expect(first.learners.kid2.milestones['piano-polish-gem']).toEqual([]);
+    expect(list).toHaveBeenCalledTimes(2);
+
+    pieceLog.release('kid1');
+    write(file, { entries: [{ ...entry, level: 'gold' }] });
+    const next = await provider.week(week);
+    expect(next.learners.kid1.milestones['piano-piece']).toHaveLength(1);
+    expect(next.learners.kid1.milestones['piano-polish-gem']).toEqual([]);
+    expect(list).toHaveBeenCalledTimes(4);
+  });
+
   it('reads the same week either way', async () => {
     const { dataService, configService, write, userPath } = tree();
     const at = (iso) => iso;

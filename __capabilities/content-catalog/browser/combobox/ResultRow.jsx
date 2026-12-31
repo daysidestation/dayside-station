@@ -236,6 +236,7 @@ export function ResultRowActions({
         },
         onClick: (e) => e.stopPropagation(),
         'data-content-combobox-more-boundary': true,
+        className: 'result-menu',
         'data-testid': `result-more-menu-${idPart}`,
       }}
     >
@@ -246,17 +247,19 @@ export function ResultRowActions({
           const renderEntry = (entry, index) => {
           if (entry.divider) return <Menu.Divider key={entry.key ?? `divider-${index}`} />;
           const idKind = ({ playFirst: 'upNext', details: 'detail' })[entry.kind] ?? entry.kind;
+          const leftSection = entry.Icon ? <entry.Icon size={18} aria-hidden /> : null;
+          const words = entry.note ? <>{entry.label}<span className="result-menu__note">{entry.note}</span></> : entry.label;
           if (entry.hold) {
             return (
               <React.Fragment key={entry.kind}>
-                <Menu.Item data-testid={`result-action-${idKind}-${idPart}`} closeMenuOnClick={!hold.offered} {...hold.bind} onClick={hold.guardClick(fire(entry.kind))}>{entry.label}</Menu.Item>
+                <Menu.Item data-testid={`result-action-${idKind}-${idPart}`} leftSection={leftSection} closeMenuOnClick={!hold.offered} {...hold.bind} onClick={hold.guardClick(fire(entry.kind))}>{words}</Menu.Item>
                 {hold.offered && (
                   <Menu.Item data-testid={`result-action-playNextFront-${idPart}`} onClick={fire(entry.hold)}>At the very front</Menu.Item>
                 )}
               </React.Fragment>
             );
           }
-          return <Menu.Item key={entry.kind} data-testid={`result-action-${idKind}-${idPart}`} onClick={fire(entry.kind)}>{entry.label}</Menu.Item>;
+          return <Menu.Item key={entry.kind} data-testid={`result-action-${idKind}-${idPart}`} leftSection={leftSection} onClick={fire(entry.kind)}>{words}</Menu.Item>;
           };
           const top = menuEntries.filter((entry) => !entry.more);
           const more = menuEntries.filter((entry) => entry.more)
@@ -326,6 +329,7 @@ export function ResultRowActions({
  * @param {() => void} [props.onDetails] - leaf-only: an explicit inline Detail verb
  * @param {(action: string) => void} [props.onMore] - leaf-only: the ⋯ verb
  * @param {string} [props.testId] - testid for the tap button (defaults to `result-row-${item.id}`)
+ * A menu entry (`rowLabels.menu`) may carry an `Icon` and a `note`, a second line in smaller words.
  * @param {React.ComponentType} [props.MoreMenu] - renders the shared trigger and items and owns dismissal and focus
  * @param {React.RefObject} [props.moreTriggerRef] - persistent More button for focus return from a follow-up surface
  * @param {(item: object) => Array<{kind: string, label: string}>} [props.extraActions] - additive

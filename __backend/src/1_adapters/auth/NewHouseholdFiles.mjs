@@ -52,6 +52,12 @@ export class NewHouseholdFiles {
     }
     ensureDir(at('system'));
     renameFile(at(path.join(build, 'system-config')), at(path.join('system', 'config')), { durable: true });
+    // Only after the claim commits. Neither record may make a damaged
+    // installation eligible for a new claim or change an existing station.
+    saveYamlToPathAtomic(at('system/auth/iam-rollout.yml'), { enabled: false, warn: true }, { durable: true });
+    saveYamlToPathAtomic(at('system/setup/apps.yml'), {
+      version: 1, apps: {}, onboarding: { step: 'services', interests: [] },
+    }, { durable: true });
     this.onStep?.('config');
     // Keep the work folder only when it holds files set aside from an earlier run.
     const keep = readDirectory(at(SETUP_WORK_DIR)).some(name => name.startsWith('set-aside-'));

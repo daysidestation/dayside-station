@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import { DS_TOKENS } from '../../../frontend/src/lib/theme/tokens.mjs'
 import { menuItems, menusOf } from './menus.js'
-import { stationAccess, stationContext, stationOrigin } from './station.js'
+import { savedStation, stationAccess, stationContext, stationOrigin } from './station.js'
 import notes from '../../../__app_modules/personal/notes/chromium/capture/index.js'
 import share, { openShare } from '../../../__app_modules/household/share/chromium/share/index.js'
 import youtube from '../../../__app_modules/household/share/chromium/youtube/youtube-worker.js'
@@ -38,11 +38,27 @@ it('shares selection, link or page through the fragment, and only web addresses'
   expect(context.opened).toEqual(['/share#text=Text&source=https%3A%2F%2Fexample.org', '/share#url=https%3A%2F%2Fexample.org%2Fa'])
 })
 
+it('takes the picture that was pointed at with it, from the frame it is in', async () => {
+  const opened = [], item = { picture: 'blob:https://chat.example/1', title: 'Messages', url: 'https://chat.example/c/9', tab: 5, frame: 3, window: 1 }
+  const executeScript = vi.fn(async () => [{ result: { data: 'data:image/png;base64,AA', words: 'An invitation', box: null, width: 900 } }])
+  const context = { open: async (path, options) => { opened.push([path, options]) }, browser: { scripting: { executeScript } } }
+  const { run } = notes.menus.find(menu => menu.id === 'picture')
+  await run(item, context)
+  expect(executeScript.mock.calls[0][0]).toMatchObject({ target: { tabId: 5, frameIds: [3] }, args: [item.picture] })
+  // One it could not get says so in the popout. Nothing is photographed inside a frame, whose place in the window is not known.
+  executeScript.mockResolvedValue([{ result: { data: null, words: '', box: { x: 0, y: 0, width: 9, height: 9 }, width: 900 } }])
+  await run(item, context)
+  executeScript.mockRejectedValue(new Error('Cannot access'))
+  await run(item, context)
+  const path = '/share#picture=1&source=https%3A%2F%2Fchat.example%2Fc%2F9&title=Messages'
+  expect(opened).toEqual([[path, { panel: true, carry: { data: 'data:image/png;base64,AA', words: 'An invitation' } }], [path, { panel: true, carry: null }], [path, { panel: true, carry: null }]])
+})
+
 it('shows one menu item in each place until the person chooses', () => {
   const menus = menusOf([share, notes])
   const shown = saved => Object.fromEntries(menuItems(menus, saved).map(item => [item.id, item.contexts]))
-  expect(shown()).toEqual({ 'share/send': ['link'], 'notes/page': ['page'], 'notes/text': ['selection'] })
-  expect(shown({ page: ['share/send'], selection: [], link: ['share/send', 'gone/item', 'notes/page'] }))
+  expect(shown()).toEqual({ 'share/send': ['link'], 'notes/page': ['page'], 'notes/text': ['selection'], 'notes/picture': ['image'] })
+  expect(shown({ page: ['share/send'], selection: [], link: ['share/send', 'gone/item', 'notes/page'], image: [] }))
     .toEqual({ 'share/send': ['page', 'link'] })
 })
 
@@ -55,17 +71,18 @@ it('opens the share view for the page when the button is pressed, even with noth
 })
 
 it('shares the words selected in the page with the page as their source, when the button is pressed', async () => {
-  const context = recorder()
-  let words = ['', 'Bees  dance']
+  const context = { opened: [], open: async (path, options) => { context.opened.push([path, options]) } }
+  // One answer for each frame of the page. The part of the page goes along, as an address cannot hold it.
+  let words = [null, { text: 'Bees  dance', html: '<p>Bees  <b>dance</b></p>' }]
   context.browser = { scripting: { executeScript: vi.fn(async () => words.map(result => ({ result }))) }, storage: { local: { get: async () => ({}) } } }
   await share.button({ id: 5, title: 'Bees', url: 'https://example.org/bees' }, context)
   expect(context.browser.scripting.executeScript.mock.calls[0][0].target).toEqual({ tabId: 5, allFrames: true })
-  words = ['x'.repeat(16385)]
+  words = [{ text: 'x'.repeat(16385), html: '' }]
   await share.button({ id: 5, title: 'Bees', url: 'https://example.org/bees' }, context)
   context.browser.scripting.executeScript.mockRejectedValue(new Error('Cannot access a chrome:// URL'))
   await share.button({ id: 5, title: 'Bees', url: 'https://example.org/bees' }, context)
-  const page = '/share#url=https%3A%2F%2Fexample.org%2Fbees&title=Bees'
-  expect(context.opened).toEqual(['/share#text=Bees++dance&source=https%3A%2F%2Fexample.org%2Fbees', page, page])
+  const page = ['/share#url=https%3A%2F%2Fexample.org%2Fbees&title=Bees', { panel: true }]
+  expect(context.opened).toEqual([['/share#text=Bees++dance&source=https%3A%2F%2Fexample.org%2Fbees', { panel: true, carry: { html: '<p>Bees  <b>dance</b></p>' } }], page, page])
 })
 
 it('hands over the page in a tab as HTML, or nothing where it may not read it', async () => {
@@ -89,6 +106,9 @@ it('opens the popout under the button, and a window where there is nothing to ha
   await stationContext(browser).open('/share', { panel: true })
   expect(browser.windows.create).toHaveBeenCalledWith(expect.objectContaining({ url: 'chrome-extension://us/popup.html#window' }))
   expect(session.popout).toBe('https://station.test/share')
+  expect(session.carry).toBeNull()
+  await stationContext(browser).open('/share', { panel: true, carry: { data: 'x' } })
+  expect(session.carry).toEqual({ data: 'x' })
   expect(stationAccess('https://station.test:8443')).toEqual({ origins: ['https://station.test/*'] })
 })
 
@@ -121,6 +141,26 @@ it('opens only station paths, and asks for a station when there is none', async 
   expect(browser.tabs.create).toHaveBeenCalledWith({ url: 'https://station.test/notes' })
   await expect(context.open('//evil.test/x')).rejects.toThrow(/leaves/)
   expect(['http://a.test', 'https://u:p@a.test', 'https://a.test/x', 'nope'].map(stationOrigin)).toEqual([null, null, null, null])
+})
+
+it('knows its station from the build until another one is saved', async () => {
+  const kept = {}
+  const browser = { storage: { local: { get: async () => ({ ...kept }), set: async more => { Object.assign(kept, more) } } }, runtime: { getURL: path => 'chrome-extension://us/' + path } }
+  const built = vi.fn(async () => Response.json({ station: 'https://station.test' }))
+  vi.stubGlobal('fetch', built)
+  try {
+    expect(await savedStation(browser)).toBe('https://station.test')
+    expect(kept).toEqual({ station: 'https://station.test' })
+    kept.station = 'https://other.test'
+    expect(await savedStation(browser)).toBe('https://other.test')
+    expect(built).toHaveBeenCalledOnce()
+    delete kept.station
+    for (const none of [async () => { throw new Error('No such file') }, async () => Response.json({ station: 'http://plain.test' })]) {
+      built.mockImplementation(none)
+      expect(await savedStation(browser)).toBeNull()
+    }
+    expect(kept).toEqual({})
+  } finally { vi.unstubAllGlobals() }
 })
 
 it('wears the house colours', () => {

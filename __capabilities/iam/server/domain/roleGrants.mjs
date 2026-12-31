@@ -22,7 +22,8 @@ const ordinary = p => household(p) && p.sensitive === false;
 const accessActions = ['grants.change', 'household.assign', 'installation.assign', 'access.invite.manage', 'access.sessions.manage', 'explorer.assume'];
 const authority = p => p.authority || p.id.startsWith('admin.') || accessActions.includes(p.id);
 // An administrator may place a sensitive household permission in a role by
-// naming it. Defaults and future selections never include one.
+// naming it. Reviewed defaults and legacy selectors exclude sensitive actions.
+// Membership and wide patterns can include them, including later additions.
 export const isDelegableRolePermission = p => household(p) && !authority(p) && !p.id.startsWith('harness.');
 
 // What `*` never reaches, even for the owner: the harness's own powers, and acting as
@@ -63,6 +64,23 @@ const accessAdministration = p => (p.serviceId === 'iam' && administratorLevel(p
  */
 export const isPatternReachable = p => household(p) && accountCallable(p) && !neverByPattern(p)
   && p.authority !== 'owner' && !accessAdministration(p) && !p.id.startsWith('admin.');
+
+// Explain the boundaries separately. A role may carry an action through a
+// pattern even when it cannot take that action in its direct list.
+export function roleSelectionLimits(p) {
+  const scope = p.scope !== 'household' ? p.scope + '-scope' : null;
+  const effects = scope || (!household(p) ? 'restricted-effect' : null);
+  const member = scope || (!accountCallable(p) ? 'no-account-caller'
+    : neverByPattern(p) ? 'reserved' : null);
+  return {
+    defaults: effects || (p.sensitive ? 'sensitive' : !accountCallable(p) ? 'no-account-caller'
+      : !p.defaultRoles?.length ? 'none-declared' : null),
+    membership: member,
+    direct: effects || (authority(p) ? 'reserved-authority' : p.id.startsWith('harness.') ? 'harness' : null),
+    pattern: effects || member || (p.authority === 'owner' ? 'owner-only'
+      : accessAdministration(p) ? 'access-administration' : p.id.startsWith('admin.') ? 'admin-console' : null),
+  };
+}
 
 /**
  * What one pattern of a custom role covers today. A pattern is for people: what only

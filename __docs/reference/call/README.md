@@ -82,9 +82,22 @@ What the learner has open travels as data ([`view.mjs`](../../../__app_modules/l
 the MusicXML once, in parts, then the bars, hands and cursor each time they change. The teacher's page engraves them with
 the learner's own components.
 
+A video travels the same way: which one, whether it plays, where it is and how fast, at every change and every five
+seconds. The teacher's page plays its own copy of the file, always muted (the learner's room has the sound), and jumps
+when it is more than 0.75 seconds apart. It asks the station for the video's `info`, never `play`, so looking does not
+count as watching. The teacher's play, pause and seek go to the learner's player, and the copy follows. A call that
+starts while a video plays pauses it, and it stays paused after the call until somebody plays it.
+
 The tablet's microphone is opened without echo cancellation, noise suppression or gain control. Asking for them puts
 Android in phone-call sound, which moves the page's sound from the Bluetooth speaker to the tablet's own. Instead the
 microphone is turned down while the teacher's voice is heard (`roomMicrophone.js`).
+
+The teacher's own piano is in the room with the teacher's microphone, and the learner's piano already plays those keys, so
+each note would be heard twice. The teacher's page knows when a key of a MIDI keyboard goes down and holds its microphone
+back while those keys sound (`teacherMicrophone.js`). A sound louder than the keys explain is taken for talking and opens it
+([`voiceOverKeys.mjs`](../../../__app_modules/learning/piano/portable/lesson-call/voiceOverKeys.mjs)). Talking at about the
+level of the playing, or under it, is not told apart and is held back with it. With **Only lights their keys** the microphone stays open,
+because then it is how the learner hears the playing. `piano-tutor.ended` counts both: `keysHeldBack`, `voiceOverKeys`.
 
 #### What a lesson call records
 
@@ -92,6 +105,9 @@ microphone is turned down while the teacher's voice is heard (`roomMicrophone.js
 |---|---|
 | `lesson-call.speaker` | Whether the sound leaves by the Bluetooth speaker, Android's sound mode and the volume. A warning when it does not |
 | `lesson-call.summary` | The learner's and the teacher's notes, how many came back, how many late and the slowest, the voice level |
+| `lesson-call.video-paused` | The call began and paused this video, and where |
+| `lesson-call.video` | What the teacher asked of the video, and whether it was still open (`done`) |
+| `piano-tutor.video-unavailable` | The teacher's page could not show its copy. The controls still work |
 | `lesson-call.score-sent` | The piece sent to the teacher and its size |
 | `lesson-call.voice-blocked`, `piano-tutor.voice-blocked` | The browser refused to play the other end's voice |
 | `piano-tutor.ended` | Notes sent and heard, views received, all three levels |
@@ -103,18 +119,87 @@ microphone is turned down while the teacher's voice is heard (`roomMicrophone.js
 ### An instructor's visit to a screen
 
 Only Instruct can place this kind. The screen joins at once but sends nothing until someone answers there: its camera
-and microphone are not opened before that. What is open is shared as a few facts
-([`visit.mjs`](../../../__app_modules/learning/instruct/portable/visit.mjs)): the material, the place in it, who leads
-and the layout. The place is a page of a book, or the exercise and counts of a set list
-([`workout.mjs`](../../../__app_modules/learning/instruct/portable/workout.mjs)). The instructor's page holds the true copy and sends all of it after every change. The screen asks for a
-page or a layout. Each end draws its own copy of the book from the library, so no picture of a page is sent.
+and microphone are not opened before that. The [station ledger](../../../__capabilities/calling/portable/stageLedger.mjs)
+keeps the open item, place, leader and layout. It sends both ends a numbered copy after each accepted change.
+Each end uses the [provider](../../../__capabilities/calling/portable/providers.mjs) to check and draw the item
+and its place, such as a page, a count or the moment a timer ends.
+
+### The shell
+
+[`CallShell`](../../../__capabilities/calling/browser/shell/CallShell.jsx) draws a call that has a screen to itself.
+Composition gives it the providers. It has three controls: mute, leave and one choice of layout.
+
+| Shown | Choice | What it looks like |
+| --- | --- | --- |
+| Nothing open, or only the faces | **Side by side**, **One large** | Two equal pictures, or the whole of theirs with yours small in a corner |
+| Something open | **Faces**, the material and faces, the material only | The faces beside the material (under it on an upright screen), or none. With the material alone the buttons go after five seconds and come back at a touch or a key |
+
+The choice shows what the station accepted, never the press. The voice plays outside the layout, so none can stop it.
+A person without a camera has their portrait, and a ring marks who is speaking. On a remote, OK answers, the arrows go
+round the buttons, and Back pressed twice leaves. While this end leads material that turns with the arrows, left and
+right go to the material and up and down reach the buttons. **Connecting** and **Reconnecting** show at the top, and the
+material still moves during both.
+
+With the material alone on the screen, the key that brings the buttons back presses none of them, and turning a page
+leaves them away. Muting is kept for the call across a reload. A camera or microphone that did not open is named on the
+screen. When the call ends from the other end, or the line is lost, the page says so for four seconds first.
+
+A ring over a page that someone is using takes the keys only after a pause, and never from someone who is typing.
+
+### An app that takes the call into its own page
+
+A page that stays open is wrapped in [`OpenPageCalls`](../../../__capabilities/calling/browser/host/OpenPageCalls.jsx).
+The app inside says what it can do, and draws the call itself:
+
+- `useCallHost({ app, places: { main, compact }, canShell })`: `compact` is room for the caller, and for a small item such
+  as a timer. `main` is room for any other item. `canShell: false` forbids the full call, as an emergency does.
+- `<InCall>{call => …}</InCall>` draws only while the app shows a call, from the ring on. Inside it `useCall`,
+  `useCallReport`, `useSpeaking` and `CallStage` are those of the call.
+
+The app and the call never mount each other again. The caller asks for the app or the full call. The page does what it
+has room for and reports it: without an app, or without a place for what is open, it is the full call. The voice, the
+microphone and the camera belong to neither, so nothing stops when the call moves. What plays on the page dips while the
+caller speaks ([`useDuckWhile`](../../../__capabilities/audio-mix/browser/runtime/useDuckWhile.js)).
+
+#### Fitness
+
+[`FitnessCall.jsx`](../../../__app_modules/wellness/fitness/browser/call/FitnessCall.jsx) joins Fitness to a call. The
+caller is a card among the riders: above the heart rates beside a video, under the menu on every other page, and in a
+corner while the video fills the screen. Only the best place on the page draws it. A tap on the picture shows **Mute**
+and **Leave the call** for five seconds.
+
+What the caller opens takes the video's area, beside the sidebar. The video pauses under it and goes on from the same
+second, unless someone had paused it before. A timer is small beside the caller's picture until the caller chooses the
+timer only. Heart rates, locks and the emergency stop work as without a call. During an emergency `canShell` is false.
+
+### The caller's page
+
+[`CallConsole`](../../../__capabilities/calling/browser/console/CallConsole.jsx) is the caller's end. It gets the
+providers and, as children, whatever offers things to open (`open(item)`), such as Instruct's lineup. **Their screen**
+holds the layout, the size of what is open and, while the screen can do both, **In Fitness** or **Full call**. Each shows
+what the station or that screen answered.
+
+### Levels at the other end
+
+The called page reports a level for the caller's voice and one for each thing that sounds there, by the name a person
+knows, such as a shared screen. The caller may ask for another level. It is an adjustment that the page holds in memory
+([`callAdjustments.js`](../../../__capabilities/audio-mix/browser/runtime/callAdjustments.js)): it is never saved, a
+change made on the device itself ends it, and it is gone when the source stops or the call ends.
+
+### A shared screen
+
+A shared computer screen is one of the providers. It is a second connection with its own topic and credentials
+([`AttachedShares.mjs`](../../../__capabilities/calling/server/application/AttachedShares.mjs)), one for each call, opened
+with `POST /calls/:callId/share` and the call's own credential. It holds no device: it cannot wake, load, restore or
+release a screen. It ends when it is stopped, when another item takes the stage, when either page leaves and when the call
+ends. The share's id is also its item's opening. One that never reached the stage gives way to the next.
 
 | Event | Says |
 |---|---|
 | `visit.activity-opened` | What was opened during a visit |
-| `visit.ended` | Things opened, pages turned or repetitions counted, both sound levels and whether anyone answered |
-| `visit-screen.joined`, `visit-screen.answered`, `visit-screen.ended` | The screen's end, with the reason it ended |
-| `visit-screen.media-failed`, `visit-screen.voice-blocked` | The camera did not open, or the browser refused to play the voice |
+| `visit.ended` | Things opened, moves made in them, both sound levels and whether anyone answered |
+| `call-shell.joined`, `call-shell.answered`, `call-shell.ended` | The screen's end, with the reason it ended |
+| `call-shell.media-failed`, `call-shell.voice-blocked` | The camera did not open, or the browser refused to play the voice |
 
 ## Calls from the Mac app
 
@@ -259,7 +344,8 @@ cannot continue into preparation or content loading.
 The server holds the TV's volume around a call
 (`server/application/CallVolumeHold.mjs`, wired into `CallLeaseService`). The
 TV page does no volume work, so a page that dies mid-call cannot leave the TV
-ducked.
+ducked. Only kinds with `holdsVolume` do this: a visit from Instruct
+plays at the screen's everyday volume.
 
 - **Hold.** When the lease goes `active` (both sides `media-verified`) the
   server reads the TV's level through the device fleet volume service (the one
@@ -271,7 +357,7 @@ ducked.
 - **Restore.** On lease end (hang-up, `participant_stale`) or when the TV has
   sent no heartbeat for 60 s (`tv_heartbeat_lost`), it writes the pre-call level
   back (50 only when the pre-call read failed) and reads again to confirm within
-  2. Logged as `homeline.volume.restored` `{ from, to, readLevel, confirmed,
+  2, or within one step on a device with fewer steps. Logged as `homeline.volume.restored` `{ from, to, readLevel, confirmed,
   reason }`; a write or confirming read that fails logs
   `homeline.volume.restore_failed` `{ to, readLevel, reason, error }`. A
   pre-call level above the everyday cap (a boost that lapsed mid-call) comes

@@ -83,7 +83,8 @@ The loader protects against a bad payload:
   payload baked into the APK.
 - If the process starts 3 times within 10 minutes on the same payload, the next
   start rolls back before loading it. With nothing left to roll back to, it loads
-  nothing, waits out the ten minutes and tries again by itself.
+  nothing, waits out the ten minutes and tries again by itself. Restarting the device
+  itself starts the count afresh, so power cuts are never taken for crashes.
 - With no stored payload, the loader uses the one baked into the APK.
 - A payload whose control port cannot be bound fails its start, so the loader rolls
   back instead of leaving a device with no control API.
@@ -717,6 +718,7 @@ none.
 | `debug-tools` | `debug.evalTimeoutMs` | INTEGER | 5000 | 100 to 60000 |
 | `debug-tools` | `debug.soundOrigins` | STRING | empty |  |
 | `midi-bridge` | `midi.enabled` | BOOLEAN | true |  |
+| `midi-bridge` | `midi.fastLink` | BOOLEAN | true |  |
 | `midi-bridge` | `midi.serviceUuid` | STRING | the BLE-MIDI service UUID |  |
 | `midi-bridge` | `midi.targetMac` | STRING | empty |  |
 | `midi-bridge` | `midi.targetName` | STRING | empty |  |
@@ -1316,7 +1318,7 @@ the capabilities that subscribed (the synth first) and then to the WebSocket.
 
 Settings: `midi.targetMac`, `midi.targetName`, `midi.blocklistMacs`
 (comma-separated), `midi.scanTimeoutMs` (15000), `midi.reconnectDelayMs` (3000),
-`midi.enabled` (true), `midi.serviceUuid`. Changing any of them except the name
+`midi.enabled` (true), `midi.fastLink` (true), `midi.serviceUuid`. Changing any of them except the name
 rebuilds the link. It offers the `midi` role to `bluetooth-controls`.
 `doctor.jamcorderUrl` (empty) is the piano's MIDI router, for the doctor's first two
 layers; empty skips them. `doctor.autoFix` (true): off, the doctor still checks and

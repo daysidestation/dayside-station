@@ -67,3 +67,9 @@ Packs are installed and turned off in Admin > Household > Starter Library. Every
 `__capabilities/starter-library/packs/` holds the pack proposals. A proposal whose rights review is pending cannot be released. The proposals are left out of `git archive` output and the server image.
 
 Release tools live in `tools/scripts/starter-library/`. They build a signed release, check it from an empty station and publish it only to a destination someone has approved. Nothing is published by default. See [verify a release](../../runbooks/starter-library-publication.md).
+
+## Portable references
+
+A content reference identifies an item in the signed catalog. The catalog maps that item to its assets. The release builder and installer use the same logical key for each asset, for example `fitness-foundations/1/workout/easy-ride.json`. Keys use forward slashes on every operating system. Drive letters, backslashes, parent segments, reserved device names and trailing dots are invalid.
+
+No symbolic links need to be created to resolve these references. The HTTPS origin and the simulated origin receive the same keys. Only the local storage adapter converts a validated key to a host path and checks the file inside the configured root. An unexpected link in the artifact tree is rejected.

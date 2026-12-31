@@ -1,8 +1,9 @@
+import { pageSelection } from '../../../../../shared/contracts/pageSelection.mjs';
 import { bookmarkletSettings } from './bookmarklet.js';
 import { hasScreens } from './known-sites.js';
 import { mapped } from './site-mapping.js';
 import { pagePosition, pausePage } from './page-media.js';
-import { pageHtml, pageSelection } from './page-text.js';
+import { pageHtml } from './page-text.js';
 import { siteSettings } from './site-settings.js';
 
 // The fragment never reaches a server log. The web app removes it before startup.
@@ -21,16 +22,18 @@ export function sharePath({ url, text, title, play = [], missed = [], ...found }
 const withMapping = async ({ tab = null, ...input }, { browser }) =>
   input.text || !input.url || !browser ? input : { ...input, ...await mapped(browser, input.url, tab) };
 
-/** The words selected in this tab, in whichever frame of it, or ''. Chrome's own pages answer nothing. */
+/** What is selected in this tab, in whichever frame of it: `{ text, html }`, or null. Chrome's own pages answer nothing. */
 async function selected(tabId, browser) {
-  if (!tabId || !browser?.scripting) return '';
+  if (!tabId || !browser?.scripting) return null;
   const answers = await browser.scripting.executeScript({ target: { tabId, allFrames: true }, func: pageSelection }).catch(() => []);
-  return answers.map(({ result }) => result).find(Boolean) ?? '';
+  return answers.map(({ result }) => result).find(Boolean) ?? null;
 }
+/** What an address cannot hold: the part of the page the words stand in. */
+const along = found => (found?.html ? { html: found.html } : null);
 
-export async function openShare(input, context) {
+export async function openShare(input, context, carry = null) {
   const path = sharePath(await withMapping(input, context));
-  return path ? context.open(path, { panel: true }) : false;
+  return path ? context.open(path, { panel: true, carry }) : false;
 }
 
 export default {
@@ -38,10 +41,11 @@ export default {
   // A page with no web address, such as a new tab, still gets the share view to paste into.
   // Words selected in the page are what is shared; with none, the page itself is.
   async button({ id, url, title }, context) {
-    const text = await selected(id, context.browser);
+    const found = await selected(id, context.browser);
     // Too many words to send are not cut short: the page is shared, with all of them in it.
-    const path = (text && sharePath({ text, url })) || sharePath(await withMapping({ url, title, tab: id }, context));
-    return context.open(path ?? '/share', { panel: true });
+    const words = found && sharePath({ text: found.text, url });
+    if (words) return context.open(words, { panel: true, carry: along(found) });
+    return context.open(sharePath(await withMapping({ url, title, tab: id }, context)) ?? '/share', { panel: true });
   },
   /** Whether the station's page for this address will have a Screen tab. */
   hasScreens,
@@ -71,7 +75,10 @@ export default {
   },
   menus: [{
     id: 'send', label: 'Share to Dayside', contexts: ['link', 'page', 'selection'],
-    run: ({ selection, link, url, title, tab }, context) =>
-      openShare({ text: selection, url: link || url, title: link ? '' : title, tab: link ? null : tab }, context),
+    // Chrome's menu hands selected words over as one line; the page still has their line breaks.
+    run: async ({ selection, link, url, title, tab }, context) => {
+      const found = selection ? await selected(tab, context.browser) : null;
+      return openShare({ text: selection && (found?.text || selection), url: link || url, title: link ? '' : title, tab: link ? null : tab }, context, along(found));
+    },
   }],
 };

@@ -14,6 +14,8 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
  * Supports both ebooks (ReadableItem) and audiobooks (PlayableItem).
  */
 // How long the server's library list is reused by search.
+/** The cover on an item's own page, which is drawn far larger than one on a shelf. */
+const PAGE_COVER_WIDTHS = Object.freeze([800, 1200]);
 const LIBRARIES_TTL_MS = 10 * 60 * 1000;
 
 // Search matches a local index of each library (every item's title, subtitle,
@@ -95,6 +97,25 @@ export class AudiobookshelfAdapter {
    */
   #coverUrl(itemId) {
     return `${this.#proxyPath}/items/${itemId}/cover`;
+  }
+
+  /** The cover on an item's own page. With no width asked for, Audiobookshelf answers 400 px. */
+  #coverSizes(itemId) {
+    return PAGE_COVER_WIDTHS.map((width) => ({ width, url: `${this.#coverUrl(itemId)}?width=${width}` }));
+  }
+
+  /** What an item's own page says of the book: its cover, what it is about, who published it and when. */
+  #pageFacts(item) {
+    const { description, descriptionPlain, publisher, publishedDate, publishedYear } = item.media?.metadata || {};
+    const summary = String(descriptionPlain || description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').replace(/ ([.,;:!?])/g, '$1').trim();
+    // The date is typed by hand, in any words: one that is no date gives way to the year.
+    const releaseDate = /^\d{4}(-\d{2}){0,2}$/.test(publishedDate ?? '') ? publishedDate : publishedYear;
+    return {
+      artSizes: this.#coverSizes(item.id),
+      ...(summary ? { summary } : {}),
+      ...(publisher ? { publisher } : {}),
+      ...(releaseDate ? { releaseDate: String(releaseDate) } : {}),
+    };
   }
 
   /**
@@ -676,6 +697,7 @@ export class AudiobookshelfAdapter {
       thumbnail: this.#coverUrl(item.id),
       description: metadata.description || null,
       metadata: {
+        ...this.#pageFacts(item),
         category: ContentCategory.WORK,
         type: 'ebook',
         // The format the play and info answers name: without it an ebook was taken for a video.
@@ -716,6 +738,7 @@ export class AudiobookshelfAdapter {
       thumbnail: this.#coverUrl(item.id),
       description: metadata.description || null,
       metadata: {
+        ...this.#pageFacts(item),
         category: ContentCategory.WORK,
         libraryId: item.libraryId,
         author,

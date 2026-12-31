@@ -1,4 +1,4 @@
-// Covers shown together share one frame, and no cover is cropped: measured on
+// Covers shown together share one frame, and every picture fills it: measured on
 // the page, at the narrowest phone and on a desk.
 import { expect, test } from '@playwright/test';
 import { CASES, SQUARE_AMONG_POSTERS, serveHousehold } from './library-capture/worstCaseHousehold.fixture.mjs';
@@ -7,9 +7,9 @@ test.use({ serviceWorkers: 'block' });
 
 const QUIET = { signedIn: true, firstUseCard: false, playing: false };
 
-async function open(page, baseURL, width, url) {
+async function open(page, baseURL, width, url, more = {}) {
   await page.setViewportSize({ width, height: 860 });
-  await serveHousehold(page, new URL(baseURL).origin, QUIET);
+  await serveHousehold(page, new URL(baseURL).origin, { ...QUIET, ...more });
   const asked = [];
   page.on('request', (request) => { if (request.url().includes('/fixture-art/')) asked.push(request.url()); });
   await page.goto(url);
@@ -44,7 +44,7 @@ for (const width of [360, 1440]) {
     await expect(list).toHaveAttribute('data-art-mix', 'mixed');
     for (const key of ['width', 'height', 'left', 'text']) expect(distinct(rows, key), key).toHaveLength(1);
     expect(rows[0].width).toBe(rows[0].height);
-    expect(distinct(rows, 'fit')).toEqual(['contain']);
+    expect(distinct(rows, 'fit')).toEqual(['cover']);
     // The box had its final size before its picture came.
     expect(before.map(({ width: w, height: h }) => [w, h])).toEqual(rows.map(({ width: w, height: h }) => [w, h]));
   });
@@ -60,12 +60,13 @@ for (const width of [360, 1440]) {
     // The lead stands apart, in its own shape.
     const lead = await page.locator('.home-grid-lead .art-frame').boundingBox();
     expect(lead.width / lead.height).toBeCloseTo(2 / 3, 1);
-    if (width === 1440) await expect(rows.locator('canvas[data-art-backdrop]').first()).toBeAttached();
+    expect(distinct(measured.filter((row) => row.fit), 'fit')).toEqual(['cover']);
+    await expect(rows.locator('canvas')).toHaveCount(0);
     expect(asked.filter((url, at) => asked.indexOf(url) !== at)).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 
-  test(`a paused video's own poster stands whole behind it at ${width}px`, async ({ page, baseURL }) => {
+  test(`a paused video's own poster fills the place behind it at ${width}px`, async ({ page, baseURL }) => {
     const [film] = CASES;
     await page.addInitScript((item) => localStorage.setItem('media-app.session', JSON.stringify({
       schemaVersion: 1, sessionId: 's1', updatedAt: new Date().toISOString(), wasPlayingOnUnload: false,
@@ -79,7 +80,28 @@ for (const width of [360, 1440]) {
     await open(page, baseURL, width, '/library/devices/here');
     const host = page.getByTestId('now-playing-host');
     await expect(host).toHaveCSS('background-image', /fixture-art/);
-    await expect(host).toHaveCSS('background-size', 'contain');
+    await expect(host).toHaveCSS('background-size', 'cover');
     await expect(host).toHaveCSS('background-repeat', 'no-repeat');
+  });
+
+  test(`in every kind of list the covers have one box and their pictures fill it at ${width}px`, async ({ page, baseURL }) => {
+    test.setTimeout(120_000);
+    const SETS = '[data-art-mix], .cover-row', PICTURES = '.art-frame:not([data-art-alone]) > img, .cover__frame > img';
+    for (const url of ['/library', '/library/today/up-next', '/library/devices/den-tv', '/library/history', '/library/catalog/movies', '/library/on-display', '/library/on-display/documentaries', '/library/on-display/shelf/comics']) {
+      await open(page, baseURL, width, url, { onDisplay: true });
+      await expect(page.locator(SETS).locator(PICTURES).first(), url).toBeAttached();
+      const sets = await page.evaluate(([set, picture]) => [...document.querySelectorAll(set)].map((element) => [...element.querySelectorAll(picture)]
+        .filter((img) => img.closest(set) === element).map((img) => {
+          const [box, frame] = [img, img.parentElement].map((each) => each.getBoundingClientRect());
+          return { fit: getComputedStyle(img).objectFit, off: Math.max(...['left', 'top', 'right', 'bottom'].map((side) => Math.abs(box[side] - frame[side]))), size: `${Math.round(frame.width)}x${Math.round(frame.height)}` };
+        })).filter((covers) => covers.length), [SETS, PICTURES]);
+      expect(sets.length, url).toBeGreaterThan(0);
+      for (const covers of sets) {
+        expect(distinct(covers, 'fit'), url).toEqual(['cover']);
+        expect(distinct(covers, 'size'), url).toHaveLength(1);
+        expect(Math.max(...covers.map(({ off }) => off)), url).toBeLessThan(1);
+      }
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
   });
 }

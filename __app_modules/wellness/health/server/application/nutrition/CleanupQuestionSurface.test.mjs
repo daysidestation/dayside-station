@@ -8,7 +8,7 @@ import { NutribotInputRouter } from "../../../../nutribot/server/application/ser
 
 function fixture() {
   let state = { version: 0, settings: { telegram: true }, questions: {} };
-  const store = { load: () => structuredClone(state), update: (_user, fn) => { const copy = structuredClone(state); const result = fn(copy); state = copy; state.version++; return structuredClone(result); } };
+  const store = { load: () => structuredClone(state), read: (_user, select) => structuredClone(select(state)), update: (_user, fn) => { const copy = structuredClone(state); const result = fn(copy); state = copy; state.version++; return structuredClone(result); } };
   const onAnswer = vi.fn(async () => ({ status: 'resolved' }));
   const interactions = new AgentInteractions({ store, onAnswer, clock: { now: () => Date.parse('2026-09-04T19:00:00Z') } });
   const q = interactions.ask('alice', { issueKey: 'fish', question: 'Was it cod?', entryVersions: [], entryNames: { fish: 'White Fish' }, choices: [{ id: '0', label: 'Cod', repair: { updates: [{ id: 'fish', changes: { name: 'Cod' } }], createGroups: [] } }] });

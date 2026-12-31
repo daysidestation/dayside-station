@@ -118,12 +118,8 @@ const YAML_PARSE_CACHE_MAX = 256;
  */
 function loadYamlCachedResolved(resolvedPath) {
   const signature = fileSignature(resolvedPath);
-  const cached = yamlParseCache.get(resolvedPath);
-  if (signature && cached?.signature === signature) {
-    yamlParseCache.delete(resolvedPath);
-    yamlParseCache.set(resolvedPath, cached);
-    return structuredClone(cached.value);
-  }
+  const cached = keptParse(resolvedPath, signature);
+  if (cached) return structuredClone(cached.value);
   const value = yaml.load(fs.readFileSync(resolvedPath, 'utf8'));
   if (signature) {
     yamlParseCache.delete(resolvedPath);
@@ -136,6 +132,42 @@ function loadYamlCachedResolved(resolvedPath) {
 export function loadYamlCached(basePath) {
   const resolvedPath = resolveYamlPath(basePath);
   return resolvedPath ? loadYamlCachedResolved(resolvedPath) : null;
+}
+
+function keptParse(resolvedPath, signature) {
+  const cached = yamlParseCache.get(resolvedPath);
+  if (!signature || cached?.signature !== signature) return null;
+  yamlParseCache.delete(resolvedPath);
+  yamlParseCache.set(resolvedPath, cached);
+  return cached;
+}
+
+function deepFreeze(value) {
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+  Object.freeze(value);
+  for (const child of Object.values(value)) deepFreeze(child);
+  return value;
+}
+
+/**
+ * For a reader that needs a few rows of a large file: `select` is handed the
+ * kept document itself, frozen, and only what it returns is copied. Copying all
+ * of it to look at one part held the server for seconds (2026-12-30).
+ * Strict, like loadYamlCachedEntry. `select` is not called for a missing file.
+ * @param {string} basePath - Path without extension
+ * @param {(value: any) => any} select - must not keep what it is given
+ * @returns {{ found: boolean, value: any }}
+ */
+export function selectFromYamlCached(basePath, select) {
+  const resolvedPath = resolveYamlPathStrict(basePath);
+  if (!resolvedPath) return { found: false, value: null };
+  const signature = fileSignature(resolvedPath);
+  let kept = keptParse(resolvedPath, signature);
+  if (!kept) {
+    const fresh = loadYamlCachedResolved(resolvedPath);
+    kept = keptParse(resolvedPath, signature) ?? { value: fresh };
+  }
+  return { found: true, value: structuredClone(select(deepFreeze(kept.value))) };
 }
 
 /** Cached strict YAML read with absence distinguished from read/parse failure. */
@@ -1037,6 +1069,59 @@ export function writeBinary(filePath, buffer) {
     logPermissionError(filePath, err);
     throw err;
   }
+}
+
+/**
+ * Write the next version of a text file beside it without holding the event
+ * loop. Nothing changes until `commit()`, a single synchronous rename, so a
+ * caller can prepare several files and then replace them all in one step.
+ * After a durable commit the directory still needs `syncDirectoryAsync`.
+ * @param {string} filePath - Full file path
+ * @param {Iterable<string>} pieces - the content, in order
+ * @returns {Promise<{ commit: () => void, discard: () => Promise<void> }>}
+ */
+export async function stageFileAsync(filePath, pieces, { durable = false, preserveMode = false } = {}) {
+  await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+  const stagingPath = atomicStagingPath(filePath);
+  const discard = () => fs.promises.rm(stagingPath, { force: true });
+  let handle;
+  try {
+    let mode;
+    if (preserveMode) {
+      try { mode = (await fs.promises.stat(filePath)).mode & 0o777; }
+      catch (err) { if (err.code !== 'ENOENT') throw err; }
+    }
+    handle = await fs.promises.open(stagingPath, 'wx', mode);
+    let waiting = [];
+    let size = 0;
+    const flush = async () => {
+      await handle.writeFile(waiting.join(''), 'utf8');
+      waiting = [];
+      size = 0;
+    };
+    for (const piece of pieces) {
+      waiting.push(piece);
+      size += piece.length;
+      if (size >= STAGED_WRITE_CHARS) await flush();
+    }
+    await flush();
+    if (mode !== undefined && ((await handle.stat()).mode & 0o777) !== mode) await handle.chmod(mode);
+    if (durable) await handle.sync();
+    await handle.close();
+  } catch (err) {
+    await handle?.close().catch(() => {});
+    await discard().catch(() => {});
+    logPermissionError(filePath, err);
+    throw err;
+  }
+  return { commit: () => fs.renameSync(stagingPath, filePath), discard };
+}
+const STAGED_WRITE_CHARS = 256 * 1024;
+
+/** `syncDirectory` without holding the event loop. */
+export async function syncDirectoryAsync(directory) {
+  const handle = await fs.promises.open(directory, 'r');
+  try { await handle.sync(); } finally { await handle.close(); }
 }
 
 /** Atomically replace a binary file using a same-directory staging file. */

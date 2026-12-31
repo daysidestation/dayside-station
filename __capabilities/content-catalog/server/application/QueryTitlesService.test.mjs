@@ -193,6 +193,15 @@ describe('QueryTitlesService: what could not be read', () => {
       { type: 'films', id: null, source: 'films', reason: 'unreachable' },
     ]);
     expect(logger.warn).toHaveBeenCalledWith('content.query_titles.incomplete', expect.objectContaining({ query: 'sample', titles: 1 }));
+    expect(logger.debug).toHaveBeenCalledWith('content.query_titles.read_failed', { source: 'comics', reason: 'unreachable' });
+  });
+
+  it('logs the display it was read for when that is said, and no title', async () => {
+    const { service, logger } = setup({ items: [{ type: 'list', id: 'comics:a' }], lists: { 'comics:a': new Error('down: comics:a') } });
+    const lines = [{ type: 'list', id: 'comics:a' }];
+    for (const read of [() => service.titlesOf('sample', { display: 'plain' }), () => service.titlesIn(lines, { display: 'plain' }), () => service.titlesIn(lines)]) await read();
+    const said = logger.debug.mock.calls.filter(([event]) => event.endsWith('read_failed')).map(([, data]) => data);
+    expect(said).toEqual([...Array(2).fill({ source: 'comics', reason: 'unreachable', display: 'plain' }), { source: 'comics', reason: 'unreachable' }]);
   });
 
   it('an empty list is no failure, and a list that is gone is missing', async () => {

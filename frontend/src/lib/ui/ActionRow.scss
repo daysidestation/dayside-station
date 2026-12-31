@@ -1,5 +1,7 @@
 .ds-action-row {
   display: flex;
+  // The main action keeps its words: what has no room beside it goes under it.
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
 
@@ -7,15 +9,28 @@
   > .ds-touch--plain:first-child { margin-left: -0.75rem; }
 
   .ds-touch--plain { flex: none; gap: 0.4rem; }
+
+  svg { flex: none; }
+
+  // Phone: the main action has the line, and the first word under it lines up with it.
+  @media (max-width: 767px) {
+    > .ds-main-action { flex: 1 0 100%; }
+    > .ds-main-action + .ds-touch--plain { margin-left: -0.75rem; }
+  }
 }
 
 .ds-main-action {
   display: inline-flex;
   min-width: 0;
-  margin-right: 0.25rem;
+  max-width: 100%;
 
   > .ds-touch { gap: 0.5rem; min-width: 0; padding-inline: 1rem; text-decoration: none; }
-  &__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  // The words shown and the words there is room for, in one cell: those shown stand in the middle of it, whole.
+  &__faces { display: grid; grid-template-columns: minmax(0, auto); justify-content: center; min-width: 0; }
+  &__face { grid-area: 1 / 1; display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 0; }
+  &__room { visibility: hidden; overflow: hidden; white-space: nowrap; }
+  // Only a device's name at the end of the words is ever cut, and only when the button has the whole line.
+  &__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   // Two halves of one button: they move as one shape, so neither shrinks away from the other when pressed.
   &[data-split] > .ds-touch {
@@ -35,9 +50,10 @@
     > .ds-touch:hover { background: color-mix(in srgb, var(--ds-accent) 88%, var(--ds-text-high)); }
   }
 
-  // Phone: the main action takes what the others leave.
   @media (max-width: 767px) {
-    flex: 1 1 auto;
     > .ds-touch:first-child { flex: 1 1 auto; }
   }
 }
+
+// In a menu, so outside the row.
+.ds-action-note { display: block; color: var(--ds-text-mid, inherit); font-size: 0.8125rem; }

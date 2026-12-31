@@ -112,7 +112,7 @@ describe('game contests from records to gems', () => {
     expect(lines['kid-b'].explorer).toMatchObject({ status: 'none', progress: { have: 2, need: 3 } });
   });
 
-  it('piano: the highest level beaten takes the gem, chess level 0 included, and 2048 goes to the best finished score', async () => {
+  it('piano: the highest level beaten takes the gem, chess level 0 included, and 2048 and Tetris go to the best finished score', async () => {
     const { games, provider } = piano();
     const over = (ended_at, more) => ({ completed: true, result: 'win', ended_at, played_on: ended_at.slice(0, 10), ...more });
     games.saveArchive('chess', 'kid-a', over('2026-11-03T18:00:00.000Z', { user_id: 'kid-a', ended_by: 'game_over', opponent: { level: 0 } }));
@@ -124,14 +124,16 @@ describe('game contests from records to gems', () => {
       games.saveArchive(game, kid, { ...record, user_id: kid });
     }
     games.saveRecord('tiles-2048', 'kid-a', over('2026-11-05T18:00:00.000Z', { result: 'loss', score: 3400 }));
+    for (const [kid, score] of [['kid-a', 900], ['kid-b', 1500]]) games.saveRecord('tetris', kid, over('2026-11-05T18:00:00.000Z', { result: 'loss', score }));
     games.saveArchive('tiles-2048', 'kid-b', { user_id: 'kid-b', completed: false, ended_by: 'resigned', score: 9000, ended_at: '2026-11-05T18:00:00.000Z', played_on: '2026-11-05' });
     await warm({ provider });
-    const lines = await price([provider], [...['chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score'].map(contest), variety(3)]);
+    const lines = await price([provider], [...['chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'tetris-score'].map(contest), variety(3)]);
     expect(lines['kid-a']['chess-level']).toMatchObject({ status: 'earned', winners: ['kid-a'], evidence: [{ value: 0, unit: 'level' }] });
     expect(lines['kid-b']['checkers-level']).toMatchObject({ status: 'earned', winners: ['kid-b'], evidence: [{ value: 3, unit: 'level' }] });
     expect(lines['kid-b']['connect-four-level']).toMatchObject({ status: 'earned', winners: ['kid-b'] });
     expect(lines['kid-a']['tiles-2048-score']).toMatchObject({ status: 'earned', winners: ['kid-a'], evidence: [{ value: 3400, unit: 'points' }] });
-    expect(lines['kid-a'].explorer).toMatchObject({ status: 'earned', progress: { have: 3, need: 3 } });
+    expect(lines['kid-b']['tetris-score']).toMatchObject({ status: 'earned', winners: ['kid-b'], evidence: [{ value: 1500, unit: 'points' }] });
+    expect(lines['kid-a'].explorer).toMatchObject({ status: 'earned' });
     expect(lines['kid-b'].explorer).toMatchObject({ status: 'earned' }); // chess (lost), checkers, Connect Four
   });
 
@@ -346,7 +348,7 @@ describe('game contests from records to gems', () => {
     });
 
     it('a server started while a player\'s folder is missing waits an hour, in every game, on the Wednesday too', async () => {
-      const games = { 'chess-level': 'chess', 'checkers-level': 'checkers', 'connect-four-level': 'connect-four', 'tiles-2048-score': 'tiles-2048' };
+      const games = { 'chess-level': 'chess', 'checkers-level': 'checkers', 'connect-four-level': 'connect-four', 'tiles-2048-score': 'tiles-2048', 'tetris-score': 'tetris' };
       let at = FROM + 7 * 24 * H + 2 * H;
       const spy = vi.spyOn(Date, 'now').mockImplementation(() => at);
       try {

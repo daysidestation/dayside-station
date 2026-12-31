@@ -49,10 +49,20 @@ describe('unwindToRoot', () => {
 
 describe('pollForChange', () => {
   it('resolves true once the signature changes, false after the timeout', async () => {
-    let sig = 'a';
-    const wait = pollForChange(() => ({ signature: sig }), { timeoutMs: 60, intervalMs: 5, graceMs: 1 });
-    setTimeout(() => { sig = 'b'; }, 10);
-    expect(await wait('a')).toBe(true);
-    expect(await wait('b')).toBe(false);
+    // A test clock: on a busy machine 10 ms and 60 ms of real time can end in either order.
+    vi.useFakeTimers();
+    try {
+      let sig = 'a';
+      const wait = pollForChange(() => ({ signature: sig }), { timeoutMs: 60, intervalMs: 5, graceMs: 1 });
+      setTimeout(() => { sig = 'b'; }, 10);
+      const changed = wait('a');
+      await vi.advanceTimersByTimeAsync(60);
+      expect(await changed).toBe(true);
+      const unchanged = wait('b');
+      await vi.advanceTimersByTimeAsync(70);
+      expect(await unchanged).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

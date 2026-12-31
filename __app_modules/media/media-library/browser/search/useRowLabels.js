@@ -27,8 +27,13 @@ import { usePlayingOn, wordsOn } from "../fleet/usePlayingOn.js";
 import { useFavourites } from "../household/useHousehold.js";
 import { itemMenuEntries, menuItemKind, splitItemMenu } from "../actions/itemMenuTable.js";
 import { usePutOnDisplay } from '../browse/PutOnDisplay.jsx';
+import { useOpenWindow } from '../cast/useOpenWindow.js';
 import mediaLog from "../logging/mediaLog.js";
+import { useReadWhere } from '../habits/useReadWhere.js';
+import { entryIcon } from '../household/entryIcon.js';
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
+
+const withIcons = (entries) => entries.map((entry) => (entry.divider ? entry : { ...entry, Icon: entryIcon(entry.kind) }));
 
 const logRowMenuMore = (counts) => mediaLog.listMoreExpanded({ surface: 'row-menu', ...counts });
 
@@ -44,6 +49,8 @@ export function useRowExtras() {
   const favourites = useFavourites();
   const phoneKeeps = usePhoneKeeps();
   const putOnDisplay = usePutOnDisplay();
+  const read = useReadWhere();
+  const { offered: windows } = useOpenWindow();
   const rowExtrasFor = useCallback((item) => {
     if (!item?.id) return { menu: null, playingOn: null, playBusy: false };
     const where = destinationFor(item);
@@ -65,20 +72,21 @@ export function useRowExtras() {
     } : null;
     // Item 7: the ⋯ entries and their words, from the one table.
     // Smart long lists: four verbs first, the rest behind the menu's More.
-    const menu = splitItemMenu(itemMenuEntries({
+    const menu = withIcons(splitItemMenu(itemMenuEntries({
       surface: 'row',
       kind: menuItemKind({ collection: isContainer(item), show: isShowItem(item), reading: readingOf(item), game: isGame(item), games: holdsGames(item) }),
       shuffle: offersShuffle(item),
       verbs: verbsOf(item),
-      where: { elsewhere, short, sentence: where.source === 'ask' ? null : sentence },
+      where: { elsewhere, short, sentence: where.source === 'ask' ? null : sentence, read },
       playingOn: on,
       favourite: favourites.has(item.id),
       keep: phoneKeeps.forItem(item).entries,
       displayable: putOnDisplay.offers(item),
-    }));
+      windows,
+    })));
     // Item 6: this row's ▶ alone spins while its start is in flight.
     return { menu, onMenuMore: logRowMenuMore, playingOn, playBusy: isStarting(item.id) };
-  }, [isStarting, destinationFor, playingOnFor, press, favourites, phoneKeeps, putOnDisplay]);
+  }, [isStarting, destinationFor, playingOnFor, press, favourites, phoneKeeps, putOnDisplay, read, windows]);
   const screenFor = useCallback((item) => playingOnFor(item?.id)?.deviceId ?? null, [playingOnFor]);
   return { rowExtrasFor, screenFor };
 }

@@ -13,15 +13,23 @@
 import path from 'path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import yaml from 'js-yaml';
 import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
 import {
   ensureDir,
   dirExists,
+  fileSignature,
   listYamlFiles,
   loadYamlCachedEntry,
+  selectFromYamlCached,
   resolveYamlPathStrict,
-  saveYamlToPathAtomic
+  saveYamlToPathAtomic,
+  stageFileAsync,
+  syncDirectoryAsync,
 } from '#system/utils/FileIO.mjs';
+import { takeTurns } from '#system/utils/takeTurns.mjs';
+import { openYamlRecords } from '#system/utils/yamlRecords.mjs';
 import { foodGrams, scaleFoodPortion } from '../../../../portable/contracts/health/foodQuantity.mjs';
 import { isISODate } from '../../../../portable/contracts/health/isoDate.mjs';
 import { isCountedRow } from '../../../../portable/contracts/nutrition/countedRows.mjs';
@@ -65,6 +73,33 @@ const recoveredCapture = operation => (operation?.items?.length
     entryIds: operation.items.map(row => row.uuid || row.id), date: operation.items[0].date, mealTime: operation.items[0].mealTime }
   : null);
 const inFlightOperations = new Map();
+
+/** The last queued save of each ledger: saves wait for one another, whichever store instance they use. */
+const saveQueues = new Map();
+/** Ledgers whose journal is this process's own save in progress, not a crash to recover from. */
+const savesInProgress = new Set();
+const SAVE_ATTEMPTS = 3;
+const TURN_MS = 10;
+/** A file was edited from outside between being read and being replaced. */
+class ChangedOutside extends Error {
+  constructor() {
+    super('The food log changed while it was being saved. Reload it before saving.');
+    Object.assign(this, { code: 'VERSION_CONFLICT', status: 409 });
+  }
+}
+/** Records to set in, and remove from, a file of records; the rest of the file stays as it is. */
+class RecordChanges {
+  constructor(set, remove = []) { this.set = set; this.remove = remove; }
+}
+const nested = (text, pad) => pad + text.replace(/\n(?=[^\n])/g, `\n${pad}`);
+/** The journal's YAML, built from the files' own text. */
+function* journalPieces(files) {
+  yield 'pending: true\nwrites:\n';
+  for (const { base, pieces } of files) {
+    yield `  - - ${JSON.stringify(base)}\n    -\n`;
+    for (const piece of pieces) yield nested(piece, '      ');
+  }
+}
 
 function dehydrateNutriListItem(log, item) {
   return {
@@ -172,13 +207,30 @@ export class YamlNutriListDatastore extends INutriListDatastore {
 
   async getCleanupAudit(userId, id) {
     this.#recover(userId);
-    return this.#readMapping(this.#cleanupAuditPath(userId))[id] || null;
+    return (await this.#records(this.#cleanupAuditPath(userId))).get(id) || null;
+  }
+
+  // History merges the entire ledger with pending repairs before taking a page.
+  async cleanupAuditRecords(userId) {
+    return (await this.#cleanupAudits(userId)).records;
   }
 
   async listCleanupAudit(userId, { offset = 0, limit = 50 } = {}) {
+    return this.#cleanupAudits(userId, offset, offset + Math.min(limit, 100));
+  }
+
+  /** Newest first. */
+  async #cleanupAudits(userId, from, to) {
     this.#recover(userId);
-    const records = Object.values(this.#readMapping(this.#cleanupAuditPath(userId))).reverse();
-    return { records: records.slice(offset, offset + Math.min(limit, 100)), total: records.length };
+    const audits = await this.#records(this.#cleanupAuditPath(userId));
+    const ids = audits.keys().reverse();
+    const turn = takeTurns(TURN_MS);
+    const records = [];
+    for (const id of ids.slice(from, to)) {
+      records.push(audits.get(id));
+      await turn();
+    }
+    return { records, total: ids.length };
   }
 
   getRevision(userId) {
@@ -192,12 +244,12 @@ export class YamlNutriListDatastore extends INutriListDatastore {
   }
 
   /** Read a durable committed reply before retrying interpretation of changed context. */
-  readOperationResult(userId, operationId) {
+  async readOperationResult(userId, operationId) {
     if (typeof operationId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(operationId)) {
       throw Object.assign(new Error('Invalid operation ID'), { status: 400 });
     }
     this.#recover(userId);
-    const operation = this.#readMapping(this.#operationsPath(userId))[operationId];
+    const operation = (await this.#records(this.#operationsPath(userId))).get(operationId);
     return operation?.result || operation?.mutationResult || recoveredCapture(operation);
   }
 
@@ -205,50 +257,83 @@ export class YamlNutriListDatastore extends INutriListDatastore {
    * Free the ID of an operation that failed before committing anything, so a
    * retry with fresh input is not refused as a reused ID. Anything that reached
    * the ledger keeps its record, because that record is what a retry recovers.
-   * @returns {boolean} whether a record was removed
+   * @returns {Promise<boolean>} whether a record was removed
    */
-  clearFailedOperation(userId, operationId) {
+  async clearFailedOperation(userId, operationId) {
     if (typeof operationId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(operationId)) {
       throw Object.assign(new Error('Invalid operation ID'), { status: 400 });
     }
-    this.#recover(userId);
-    if (inFlightOperations.has(`${this.#operationsPath(userId)}:${operationId}`)) return false;
-    const operations = this.#readMapping(this.#operationsPath(userId));
-    const operation = operations[operationId];
-    if (!operation?.pending || operation.result || operation.mutationResult || operation.items?.length) return false;
-    delete operations[operationId];
-    this.#writeFile(this.#operationsPath(userId), operations);
-    return true;
+    return this.#exclusive(userId, async () => {
+      if (inFlightOperations.has(`${this.#operationsPath(userId)}:${operationId}`)) return false;
+      const operation = (await this.#records(this.#operationsPath(userId))).get(operationId);
+      if (!operation?.pending || operation.result || operation.mutationResult || operation.items?.length) return false;
+      await this.#saveRecords(this.#operationsPath(userId), new RecordChanges({}, [operationId]));
+      return true;
+    });
   }
 
   async runOperation(userId, id, payload, action) {
     if (!id) return action(); // compatibility for older transports
     if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw Object.assign(new Error('Invalid operation ID'), { status: 400 });
-    this.#recover(userId);
     const key = `${this.#operationsPath(userId)}:${id}`;
     const fingerprint = createHash('sha256').update(JSON.stringify(payload)).digest('hex');
-    const operations = this.#readMapping(this.#operationsPath(userId));
-    const prior = operations[id];
-    if (prior && prior.fingerprint !== fingerprint) throw Object.assign(new Error('Operation ID was already used for another request'), { code: 'IDEMPOTENCY_CONFLICT', status: 409 });
-    if (inFlightOperations.has(key)) return inFlightOperations.get(key);
-    if (prior?.result) return prior.result;
-    if (prior?.mutationResult) return prior.mutationResult;
-    // Recover the committed outcome rather than calling the parser a second time.
-    if (recoveredCapture(prior)) return recoveredCapture(prior);
-    operations[id] = { fingerprint, pending: true };
-    this.#writeFile(this.#operationsPath(userId), operations);
-    const promise = operationContext.run({ userId, id, fingerprint, operation: payload.operation }, async () => {
-      const result = await action();
-      const latest = this.#readMapping(this.#operationsPath(userId));
-      latest[id] = { ...latest[id], fingerprint, pending: false, result };
-      this.#writeFile(this.#operationsPath(userId), latest);
-      return result;
-    });
-    inFlightOperations.set(key, promise);
+    // Claimed before the first await, so a repeat of the same request joins this one.
+    const running = inFlightOperations.get(key);
+    if (running && running.fingerprint !== fingerprint) throw this.#reusedOperation();
+    if (running) return running.promise;
+    const promise = this.#runOnce(userId, id, fingerprint, payload, action);
+    inFlightOperations.set(key, { fingerprint, promise });
     try { return await promise; } finally { inFlightOperations.delete(key); }
   }
 
+  #reusedOperation() {
+    return Object.assign(new Error('Operation ID was already used for another request'), { code: 'IDEMPOTENCY_CONFLICT', status: 409 });
+  }
+
+  async #runOnce(userId, id, fingerprint, payload, action) {
+    const base = this.#operationsPath(userId);
+    const settled = await this.#exclusive(userId, async () => {
+      const prior = (await this.#records(base)).get(id);
+      if (prior && prior.fingerprint !== fingerprint) throw this.#reusedOperation();
+      // Recover the committed outcome rather than calling the parser a second time.
+      const outcome = prior?.result || prior?.mutationResult || recoveredCapture(prior);
+      if (!outcome) await this.#saveRecords(base, new RecordChanges({ [id]: { fingerprint, pending: true } }));
+      return outcome;
+    });
+    if (settled) return settled;
+    const result = await operationContext.run({ userId, id, fingerprint, operation: payload.operation }, async () => action());
+    await this.#exclusive(userId, async () => {
+      const latest = (await this.#records(base)).get(id);
+      await this.#saveRecords(base, new RecordChanges({ [id]: { ...latest, fingerprint, pending: false, result } }));
+    });
+    return result;
+  }
+
+  /**
+   * Run one save at a time per ledger. Saving waits for the disk, so a second
+   * save must not read the files until the first has replaced them. A file edited
+   * from outside meanwhile starts the save again from what is there now.
+   * `work` must not call a method that saves: it would wait for itself.
+   */
+  async #exclusive(userId, work) {
+    const key = this.#journalPath(userId);
+    const run = (saveQueues.get(key) ?? Promise.resolve()).then(async () => {
+      for (let attempt = 1; ; attempt++) {
+        this.#recover(userId);
+        try { return await work(new Map()); } catch (error) {
+          if (!(error instanceof ChangedOutside) || attempt === SAVE_ATTEMPTS) throw error;
+          this.#logger.warn?.('health.ledger.changed_outside', { userId, attempt });
+        }
+      }
+    });
+    const settled = run.catch(() => {});
+    saveQueues.set(key, settled);
+    try { return await run; } finally { if (saveQueues.get(key) === settled) saveQueues.delete(key); }
+  }
+
   #recover(userId) {
+    // A save in progress replaces its files in one step: until then they are the previous version.
+    if (savesInProgress.has(this.#journalPath(userId))) return;
     const journal = this.#readMapping(this.#journalPath(userId));
     if (!journal?.pending) return;
     const root = path.dirname(this.#getPath(userId)) + path.sep;
@@ -260,67 +345,172 @@ export class YamlNutriListDatastore extends INutriListDatastore {
     this.#logger.info?.('health.ledger.recovered', { userId, files: journal.writes.length });
   }
 
-  #documents(userId) {
-    this.#recover(userId);
-    const documents = new Map([[this.#getPath(userId), this.#readFile(this.#getPath(userId))]]);
+  /** Rows to change, noting in `seen` which version of the file they came from. */
+  #rowsToChange(basePath, seen) {
+    seen.set(basePath, this.#signature(basePath));
+    return this.#readFile(basePath);
+  }
+
+  /** Every row file of the ledger, the active one first. */
+  async #documents(userId, seen) {
+    const turn = takeTurns(TURN_MS);
+    const documents = new Map([[this.#getPath(userId), this.#rowsToChange(this.#getPath(userId), seen)]]);
     const archiveDir = this.#getArchiveDir(userId);
     if (dirExists(archiveDir)) {
       for (const month of listYamlFiles(archiveDir, { stripExtension: true })) {
-        documents.set(this.#getArchivePath(userId, month), this.#loadArchive(userId, month));
+        await turn();
+        documents.set(this.#getArchivePath(userId, month), this.#rowsToChange(this.#getArchivePath(userId, month), seen));
       }
+      await turn();
     }
     return documents;
   }
 
-  #commit(userId, writes) {
-    // No await between reading, validation, journaling and replacement: within
-    // the application process a second request cannot observe half a command.
-    // A restart completes a prepared transaction before subsequent reads.
-    writes.set(this.#revisionPath(userId), { revision: (this.#readMapping(this.#revisionPath(userId)).revision || 0) + 1 });
-    this.#writeFile(this.#journalPath(userId), { pending: true, writes: [...writes] });
-    for (const [target, data] of writes) this.#writeFile(target, data);
-    this.#writeFile(this.#journalPath(userId), { pending: false });
+  /** Every dated row once; the active copy wins over an archived one. */
+  #currentRows(documents) {
+    const found = new Set();
+    return [...documents.values()].flat().filter(row => {
+      const key = row.uuid || row.id;
+      if (!(row.date || row.createdAt) || found.has(key)) return false;
+      found.add(key);
+      return true;
+    });
   }
 
-  #commitRows(userId, writes, dates, extraWrites = new Map()) {
-    const documents = this.#documents(userId);
+  /** The files these changes really alter, each with its new text. */
+  async #prepare(writes, seen) {
+    const files = [];
+    const turn = takeTurns(TURN_MS);
+    for (const [base, data] of writes) {
+      const file = this.#fileOf(base);
+      if (data instanceof RecordChanges) {
+        const records = await this.#records(base);
+        const next = records.with(data);
+        if (next !== records) files.push({ base, file, signature: records.signature, pieces: next.pieces(), records: next });
+      } else {
+        const { found, value: same } = selectFromYamlCached(base, rows => isDeepStrictEqual(rows, data));
+        if (found && same) continue;
+        const pieces = data.length ? [] : ['[]\n'];
+        for (const row of data) {
+          pieces.push(yaml.dump([row], { lineWidth: -1 }));
+          await turn();
+        }
+        files.push({ base, file, signature: seen.get(base), pieces });
+      }
+      await turn();
+    }
+    return files;
+  }
+
+  /** Replace every file in one step with no await, so no reader sees some new and some old. */
+  #swap(files, staged) {
+    if (files.some(({ file, signature }) => fileSignature(file) !== signature)) throw new ChangedOutside();
+    files.forEach(({ file, records }, index) => {
+      staged[index].commit();
+      records?.keepFor(file);
+    });
+  }
+
+  async #stage(files) {
+    const staged = [];
+    try {
+      for (const { file, pieces } of files) staged.push(await stageFileAsync(file, pieces, { durable: true, preserveMode: true }));
+      return staged;
+    } catch (error) {
+      await this.#discard(staged);
+      throw error;
+    }
+  }
+
+  #discard(staged) { return Promise.all(staged.map(each => each.discard().catch(() => {}))); }
+
+  /** One file of records, which is its own transaction. */
+  async #saveRecords(base, changes) {
+    const files = await this.#prepare(new Map([[base, changes]]), new Map());
+    if (!files.length) return;
+    const staged = await this.#stage(files);
+    try { this.#swap(files, staged); } catch (error) { await this.#discard(staged); throw error; }
+    await syncDirectoryAsync(path.dirname(files[0].file));
+  }
+
+  async #writeJournal(userId, pieces) {
+    const file = this.#fileOf(this.#journalPath(userId));
+    const staged = await stageFileAsync(file, pieces, { durable: true, preserveMode: true });
+    try { staged.commit(); } catch (error) { await this.#discard([staged]); throw error; }
+    await syncDirectoryAsync(path.dirname(file));
+  }
+
+  /**
+   * Save changes across files, all or nothing. The new files are prepared beside
+   * the old ones and the journal lists them; then they replace the old ones in one
+   * step. Readers see the previous version until then. A restart completes a
+   * journaled transaction before subsequent reads. Call inside `#exclusive`.
+   */
+  async #commit(userId, seen, writes) {
+    const files = await this.#prepare(writes, seen);
+    if (!files.length) return;
+    const revision = { revision: (this.#readMapping(this.#revisionPath(userId)).revision || 0) + 1 };
+    files.push(...await this.#prepare(new Map([[this.#revisionPath(userId), new RecordChanges(revision)]]), seen));
+    const staged = await this.#stage(files);
+    const key = this.#journalPath(userId);
+    savesInProgress.add(key);
+    try {
+      await this.#writeJournal(userId, journalPieces(files));
+      try { this.#swap(files, staged); } catch (error) {
+        // Nothing was replaced, so this transaction must not be completed later.
+        if (error instanceof ChangedOutside) await this.#writeJournal(userId, ['pending: false\n']);
+        throw error;
+      }
+      for (const directory of new Set(files.map(({ file }) => path.dirname(file)))) await syncDirectoryAsync(directory);
+      await this.#writeJournal(userId, ['pending: false\n']);
+    } catch (error) {
+      await this.#discard(staged);
+      throw error;
+    } finally { savesInProgress.delete(key); }
+  }
+
+  async #commitRows(userId, seen, documents, writes, dates, extraWrites = new Map()) {
     const rows = [...documents].flatMap(([file, existing]) => writes.get(file) || existing);
-    for (const [file, added] of writes) if (!documents.has(file)) rows.push(...added);
-    const summaries = this.#readNutriday(userId);
+    const summaries = {};
     for (const date of new Set(dates.filter(Boolean))) {
-      const seen = new Set();
+      const counted = new Set();
       summaries[date] = this.#calculateDailySummary(rows.filter(row => {
         const key = row.uuid || row.id;
-        if ((row.date || row.createdAt?.slice(0, 10)) !== date || seen.has(key)) return false;
-        seen.add(key); return true;
+        if ((row.date || row.createdAt?.slice(0, 10)) !== date || counted.has(key)) return false;
+        counted.add(key); return true;
       }));
     }
-    writes.set(this.#getNutridayPath(userId), summaries);
+    writes.set(this.#getNutridayPath(userId), new RecordChanges(summaries));
     for (const [file, data] of extraWrites) writes.set(file, data);
     const operation = operationContext.getStore();
     if (operation?.userId === userId) {
-      const operations = this.#readMapping(this.#operationsPath(userId));
+      const recorded = (await this.#records(this.#operationsPath(userId))).get(operation.id);
       const previousIds = new Set([...documents.values()].flat().map(row => row.uuid || row.id));
       const created = rows.filter(row => !previousIds.has(row.uuid || row.id));
-      operations[operation.id] = { ...operations[operation.id], fingerprint: operation.fingerprint,
-        items: [...(operations[operation.id]?.items || []), ...created] };
-      writes.set(this.#operationsPath(userId), operations);
+      writes.set(this.#operationsPath(userId), new RecordChanges({ [operation.id]: { ...recorded, fingerprint: operation.fingerprint,
+        items: [...(recorded?.items || []), ...created] } }));
     }
-    this.#commit(userId, writes);
+    await this.#commit(userId, seen, writes);
   }
 
   /** One validated mutation across active/archive rows and their summaries. */
-  async mutateEntries(userId, { updates = [], deleteIds = [], creates = [], audit = null, validate = null, dryRun = false, restoreAudit = null, allowFoodCreates = false, resultMeta = null, auditCreated = false } = {}) {
-    const documents = this.#documents(userId);
+  async mutateEntries(userId, command) {
+    return this.#exclusive(userId, seen => this.#mutate(userId, seen, command));
+  }
+
+  async #mutate(userId, seen, { updates = [], deleteIds = [], creates = [], audit = null, validate = null, dryRun = false, restoreAudit = null, allowFoodCreates = false, resultMeta = null, auditCreated = false } = {}) {
+    // The caller's command may be run again, so what Undo adds goes on copies.
+    [updates, deleteIds, creates] = [[...updates], [...deleteIds], [...creates]];
+    const documents = await this.#documents(userId, seen);
     const all = [...documents.values()].flat();
-    const auditRecords = audit ? this.#readMapping(this.#cleanupAuditPath(userId)) : null;
-    if (audit && auditRecords[audit.id]) {
-      if (auditRecords[audit.id].fingerprint !== audit.fingerprint) throw Object.assign(new Error('Repair operation was reused'), { status: 409 });
-      return auditRecords[audit.id].result;
+    const priorAudit = audit ? (await this.#records(this.#cleanupAuditPath(userId))).get(audit.id) : null;
+    if (priorAudit) {
+      if (priorAudit.fingerprint !== audit.fingerprint) throw Object.assign(new Error('Repair operation was reused'), { status: 409 });
+      return priorAudit.result;
     }
     const replacements = new Map();
     if (restoreAudit) {
-      const record = this.#readMapping(this.#cleanupAuditPath(userId))[restoreAudit];
+      const record = (await this.#records(this.#cleanupAuditPath(userId))).get(restoreAudit);
       if (!record || record.type !== 'meal-command') throw Object.assign(new Error('Undo not found'), { status: 404 });
       const key = row => row.uuid || row.id;
       const previous = new Map(record.before.map(row => [key(row), row]));
@@ -389,13 +579,13 @@ export class YamlNutriListDatastore extends INutriListDatastore {
         if (file !== destination && updated.date !== row.date) { relocated.push(updated); return []; }
         return [updated];
       });
-      if (JSON.stringify(next) !== JSON.stringify(rows)) writes.set(file, next);
+      if (next.length !== rows.length || next.some((row, index) => row !== rows[index])) writes.set(file, next);
     }
     if (relocated.length) writes.set(destination, [...(writes.get(destination) || documents.get(destination)), ...relocated]);
     const finalRows = [...documents].flatMap(([file, rows]) => writes.get(file) || rows);
     validate?.({ before: all, after: finalRows });
     if (dryRun || (!affectedIds.size && !audit && !resultMeta)) return { items: [], affectedIds: [], affectedDates: [], dryRun };
-    const summaries = this.#readNutriday(userId);
+    const summaries = {};
     for (const date of affectedDates) {
       if (!date) continue;
       const seen = new Set();
@@ -406,43 +596,36 @@ export class YamlNutriListDatastore extends INutriListDatastore {
       });
       summaries[date] = this.#calculateDailySummary(rows);
     }
-    writes.set(this.#getNutridayPath(userId), summaries);
+    writes.set(this.#getNutridayPath(userId), new RecordChanges(summaries));
     if (removed.size) {
-      const deleted = this.#readMapping(this.#tombstonePath(userId));
-      for (const key of removed) deleted[key] = all.find(row => (row.uuid || row.id) === key);
-      writes.set(this.#tombstonePath(userId), deleted);
+      writes.set(this.#tombstonePath(userId), new RecordChanges(Object.fromEntries(
+        [...removed].map(key => [key, all.find(row => (row.uuid || row.id) === key)]))));
     }
     const result = { ...resultMeta, items: [...changed.values(), ...relocated.filter(row => creates.some(created => (created.uuid || created.id) === (row.uuid || row.id)))].map(row => this.#normalizeItem(row)),
       affectedIds: [...affectedIds], affectedDates: [...affectedDates].filter(Boolean) };
     if (resultMeta) result.entryIds = result.affectedIds;
     const operation = operationContext.getStore();
-    if (operation?.userId === userId && resultMeta) {
-      const operations = this.#readMapping(this.#operationsPath(userId));
-      operations[operation.id] = { ...operations[operation.id], fingerprint: operation.fingerprint, mutationResult: result };
-      writes.set(this.#operationsPath(userId), operations);
-    }
+    const recordOutcome = async mutationResult => writes.set(this.#operationsPath(userId), new RecordChanges({ [operation.id]: {
+      ...(await this.#records(this.#operationsPath(userId))).get(operation.id), fingerprint: operation.fingerprint, mutationResult } }));
+    if (operation?.userId === userId && resultMeta) await recordOutcome(result);
     if (operation?.userId === userId && operation.operation === 'entry-update' && updates.length) {
       const root = all.find(row => matches(row, updates[0].id));
       const rootId = root.uuid || root.id;
-      const operations = this.#readMapping(this.#operationsPath(userId));
-      operations[operation.id] = { ...operations[operation.id], fingerprint: operation.fingerprint,
-        mutationResult: { item: result.items.find(row => (row.uuid || row.id) === rootId) || this.#normalizeItem(root),
+      await recordOutcome({ item: result.items.find(row => (row.uuid || row.id) === rootId) || this.#normalizeItem(root),
           versions: Object.fromEntries(updates.map(({ id }) => {
             const row = finalRows.find(row => matches(row, id));
             return [row.uuid || row.id, row.version ?? 1];
           })),
           changedFields: Object.keys(updates[0].changes), cascadedIds: result.affectedIds.filter(id => id !== rootId),
-          affectedDates: result.affectedDates } };
-      writes.set(this.#operationsPath(userId), operations);
+          affectedDates: result.affectedDates });
     }
     if (audit) {
-      auditRecords[audit.id] = { ...audit, userId,
+      writes.set(this.#cleanupAuditPath(userId), new RecordChanges({ [audit.id]: { ...audit, userId,
         before: auditCreated ? [] : all.filter(row => affectedIds.has(row.uuid || row.id)),
         after: finalRows.filter(row => affectedIds.has(row.uuid || row.id)),
-        result };
-      writes.set(this.#cleanupAuditPath(userId), auditRecords);
+        result } }));
     }
-    this.#commit(userId, writes);
+    await this.#commit(userId, seen, writes);
     return result;
   }
 
@@ -452,24 +635,26 @@ export class YamlNutriListDatastore extends INutriListDatastore {
       || !Array.isArray(entryIds) || !entryIds.length || entryIds.some(id => typeof id !== 'string')) {
       throw Object.assign(new Error('Capture operation and entry IDs are required'), { status: 400 });
     }
-    const documents = this.#documents(userId);
-    const undoToken = `meal-${uuidv5(`${userId}:${operationId}:capture`, uuidv5.URL)}`;
-    const audits = this.#readMapping(this.#cleanupAuditPath(userId));
-    const fingerprint = createHash('sha256').update(JSON.stringify(entryIds)).digest('hex');
-    if (audits[undoToken]) {
-      if (audits[undoToken].fingerprint !== fingerprint) throw Object.assign(new Error('Capture Undo operation was reused'), { status: 409 });
+    return this.#exclusive(userId, async seen => {
+      const documents = await this.#documents(userId, seen);
+      const undoToken = `meal-${uuidv5(`${userId}:${operationId}:capture`, uuidv5.URL)}`;
+      const prior = (await this.#records(this.#cleanupAuditPath(userId))).get(undoToken);
+      const fingerprint = createHash('sha256').update(JSON.stringify(entryIds)).digest('hex');
+      if (prior) {
+        if (prior.fingerprint !== fingerprint) throw Object.assign(new Error('Capture Undo operation was reused'), { status: 409 });
+        return { undoToken };
+      }
+      const after = [...documents.values()].flat().filter(row => entryIds.includes(row.uuid || row.id));
+      if (new Set(after.map(row => row.uuid || row.id)).size !== new Set(entryIds).size
+        || after.some(row => (row.version ?? 1) !== 1)) {
+        throw Object.assign(new Error('Capture changed before Undo could be recorded'), { status: 409 });
+      }
+      const result = { committed: true, undoToken, affectedIds: entryIds, entryIds, affectedDates: [...new Set(after.map(row => row.date))] };
+      const audit = { id: undoToken, type: 'meal-command', userId, date: after[0].date || date,
+        bucket: after[0].mealTime || bucket, fingerprint, before: [], after, result };
+      await this.#commit(userId, seen, new Map([[this.#cleanupAuditPath(userId), new RecordChanges({ [undoToken]: audit })]]));
       return { undoToken };
-    }
-    const after = [...documents.values()].flat().filter(row => entryIds.includes(row.uuid || row.id));
-    if (new Set(after.map(row => row.uuid || row.id)).size !== new Set(entryIds).size
-      || after.some(row => (row.version ?? 1) !== 1)) {
-      throw Object.assign(new Error('Capture changed before Undo could be recorded'), { status: 409 });
-    }
-    const result = { committed: true, undoToken, affectedIds: entryIds, entryIds, affectedDates: [...new Set(after.map(row => row.date))] };
-    audits[undoToken] = { id: undoToken, type: 'meal-command', userId, date: after[0].date || date,
-      bucket: after[0].mealTime || bucket, fingerprint, before: [], after, result };
-    this.#commit(userId, new Map([[this.#cleanupAuditPath(userId), audits]]));
-    return { undoToken };
+    });
   }
 
   /** Restore exactly the deleted snapshots; never reconstruct nutrition. */
@@ -478,32 +663,41 @@ export class YamlNutriListDatastore extends INutriListDatastore {
    * @returns {Promise<{committed: boolean, items: Object[], affectedIds: string[], affectedDates: string[]}>}
    */
   async restoreByLogId(userId, logId) {
-    const deleted = this.#readMapping(this.#tombstonePath(userId));
-    const ids = Object.entries(deleted)
-      // Group headers made by web grouping carry only `logUuid`.
-      .filter(([, row]) => row && (row.logId === logId || row.log_uuid === logId || row.logUuid === logId))
-      .map(([id]) => id);
-    if (!ids.length) return { committed: false, items: [], affectedIds: [], affectedDates: [] };
-    return this.restoreEntries(userId, ids);
+    return this.#exclusive(userId, async seen => {
+      const deleted = await this.#records(this.#tombstonePath(userId));
+      const ids = deleted.keys().filter(id => {
+        const row = deleted.get(id);
+        // Group headers made by web grouping carry only `logUuid`.
+        return row && (row.logId === logId || row.log_uuid === logId || row.logUuid === logId);
+      });
+      if (!ids.length) return { committed: false, items: [], affectedIds: [], affectedDates: [] };
+      return this.#restore(userId, seen, ids);
+    });
   }
 
   async restoreEntries(userId, entryIds) {
     if (!Array.isArray(entryIds) || !entryIds.length || entryIds.some(id => typeof id !== 'string')) {
       throw Object.assign(new Error('Entry IDs are required'), { status: 400 });
     }
-    const documents = this.#documents(userId);
+    return this.#exclusive(userId, seen => this.#restore(userId, seen, entryIds));
+  }
+
+  async #restore(userId, seen, entryIds) {
+    const documents = await this.#documents(userId, seen);
     const existing = new Set([...documents.values()].flat().map(row => row.uuid || row.id));
-    const deleted = this.#readMapping(this.#tombstonePath(userId));
+    const deleted = await this.#records(this.#tombstonePath(userId));
     const restored = [];
+    const restoredIds = [];
     for (const id of new Set(entryIds)) {
       if (existing.has(id)) continue; // a repeated Undo is harmless
-      if (!deleted[id]) throw Object.assign(new Error('Deleted entry is no longer available'), { status: 409 });
-      restored.push({ ...deleted[id], version: (deleted[id].version ?? 1) + 1 });
-      delete deleted[id];
+      const row = deleted.get(id);
+      if (!row) throw Object.assign(new Error('Deleted entry is no longer available'), { status: 409 });
+      restored.push({ ...row, version: (row.version ?? 1) + 1 });
+      restoredIds.push(id);
     }
-    if (restored.length) this.#commitRows(userId,
+    if (restored.length) await this.#commitRows(userId, seen, documents,
       new Map([[this.#getPath(userId), [...documents.get(this.#getPath(userId)), ...restored]]]),
-      restored.map(row => row.date), new Map([[this.#tombstonePath(userId), deleted]]));
+      restored.map(row => row.date), new Map([[this.#tombstonePath(userId), new RecordChanges({}, restoredIds)]]));
     return { committed: true, items: restored.map(row => this.#normalizeItem(row)), affectedIds: entryIds,
       affectedDates: [...new Set(restored.map(row => row.date))] };
   }
@@ -511,14 +705,19 @@ export class YamlNutriListDatastore extends INutriListDatastore {
   // ==================== File I/O ====================
 
   #readFile(basePath) {
+    return this.#readRows(basePath, rows => rows);
+  }
+
+  /** The rows `pick` chooses, as the caller's own copies. A missing file has none. */
+  #readRows(basePath, pick) {
     try {
-      // Cached parse (clone per call), with absence distinct from a failed lookup.
-      const { found, value: data } = loadYamlCachedEntry(basePath);
-      if (!found) return [];
-      // Handle both array and legacy object format
-      if (Array.isArray(data)) return data;
-      if (isPlainMapping(data)) return Object.values(data);
-      throw new Error('Expected a nutrition list');
+      const { found, value } = selectFromYamlCached(basePath, data => {
+        // Handle both array and legacy object format
+        if (Array.isArray(data)) return pick(data);
+        if (isPlainMapping(data)) return pick(Object.values(data));
+        throw new Error('Expected a nutrition list');
+      });
+      return found ? value : [];
     } catch (e) {
       this.#logger.warn?.('YamlNutriListDatastore.readFile.error', { basePath, error: e.message });
       throw e;
@@ -528,27 +727,34 @@ export class YamlNutriListDatastore extends INutriListDatastore {
   #readMapping(basePath) {
     const { found, value } = loadYamlCachedEntry(basePath);
     if (!found) return {};
-    if (!isPlainMapping(value)) {
-      throw new InfrastructureError(`Invalid nutrition mapping: ${basePath}`, {
-        code: 'INVALID_NUTRITION_MAPPING', basePath,
-      });
-    }
+    if (!isPlainMapping(value)) throw this.#invalidMapping(basePath);
     return value;
   }
 
+  /** A file of records, such as receipts, of which a save changes only a few. */
+  async #records(basePath) {
+    try { return await openYamlRecords(basePath); } catch (error) {
+      if (error.code !== 'YAML_NOT_A_MAPPING') throw error;
+      throw this.#invalidMapping(basePath);
+    }
+  }
+
+  #invalidMapping(basePath) {
+    return new InfrastructureError(`Invalid nutrition mapping: ${basePath}`, { code: 'INVALID_NUTRITION_MAPPING', basePath });
+  }
+
+  #fileOf(basePath) { return resolveYamlPathStrict(basePath) || `${basePath}.yml`; }
+
+  #signature(basePath) { return fileSignature(this.#fileOf(basePath)); }
+
+  /** Only for crash recovery, which must finish before the read that found it. */
   #writeFile(basePath, data) {
     ensureDir(path.dirname(basePath));
-    saveYamlToPathAtomic(resolveYamlPathStrict(basePath) || `${basePath}.yml`, data, { durable: true, preserveMode: true });
+    saveYamlToPathAtomic(this.#fileOf(basePath), data, { durable: true, preserveMode: true });
   }
 
-  #readNutriday(userId) {
-    const basePath = this.#getNutridayPath(userId);
-    return this.#readMapping(basePath);
-  }
-
-  #loadArchive(userId, yearMonth) {
-    const basePath = this.#getArchivePath(userId, yearMonth);
-    return this.#readFile(basePath);
+  #loadArchive(userId, yearMonth, pick = rows => rows) {
+    return this.#readRows(this.#getArchivePath(userId, yearMonth), pick);
   }
 
   // ==================== Item Normalization ====================
@@ -573,20 +779,24 @@ export class YamlNutriListDatastore extends INutriListDatastore {
    * @param {NutriLog} nutriLog
    * @returns {Promise<void>}
    */
-  async syncFromLog(nutriLog, { revision = false, expectedVersions = null } = {}) {
-    this.#recover(nutriLog.userId);
+  async syncFromLog(nutriLog, options) {
+    return this.#exclusive(nutriLog.userId, seen => this.#syncFromLog(seen, nutriLog, options));
+  }
+
+  async #syncFromLog(seen, nutriLog, { revision = false, expectedVersions = null } = {}) {
+    const documents = await this.#documents(nutriLog.userId, seen);
     const filePath = this.#getPath(nutriLog.userId);
     const logId = nutriLog.id;
     const logUuid = nutriLog.uuid || nutriLog.id;
 
-    // Load existing items
-    let items = this.#readFile(filePath);
+    const items = [...documents.get(filePath)];
 
     // Capture replay may import previously unseen items, never replace the
     // consumed ledger. Explicit user revisions use a separate merge mode.
-    const existing = this.#itemsInDayWindow(nutriLog.userId, '0001-01-01', '9999-12-31');
+    const existing = this.#currentRows(documents);
     const existingIds = new Set(existing.map(item => item.uuid || item.id));
-    const deleted = this.#readMapping(this.#tombstonePath(nutriLog.userId));
+    const deleted = await this.#records(this.#tombstonePath(nutriLog.userId));
+    const deletedIds = new Set(deleted.keys());
 
     // Add new items if log is accepted
     if (nutriLog.isAccepted) {
@@ -605,16 +815,15 @@ export class YamlNutriListDatastore extends INutriListDatastore {
         const versions = list => list.map(row => [row.uuid || row.id, row.version ?? 1]).sort(([a], [b]) => a.localeCompare(b));
         const conflict = expectedVersions
           ? JSON.stringify(versions(originalRows)) !== JSON.stringify(versions(expectedVersions))
-          : originalRows.some(row => (row.version ?? 1) > 1) || Object.values(deleted).some(belongs);
+          : originalRows.some(row => (row.version ?? 1) > 1) || deleted.keys().some(id => belongs(deleted.get(id)));
         if (conflict) {
           throw Object.assign(new Error('This capture has been corrected in the food log. Edit its entries there.'), { status: 409, code: 'VERSION_CONFLICT' });
         }
-        const documents = this.#documents(nutriLog.userId);
         const writes = new Map([...documents].map(([file, rows]) => [file, rows.filter(row => !belongs(row))]));
         const replacements = newItems.map((item, index) => {
           const original = originalRows.find(row => row.uuid === item.uuid || row.id === item.id);
           const proposed = nutriLog.items[index];
-          if (!original && (existingIds.has(item.uuid || item.id) || deleted[item.uuid || item.id])) {
+          if (!original && (existingIds.has(item.uuid || item.id) || deletedIds.has(item.uuid || item.id))) {
             throw Object.assign(new Error('Revision cannot reuse another or deleted entry'), { status: 409, code: 'VERSION_CONFLICT' });
           }
           return { ...item, date: proposed.date || item.date,
@@ -622,20 +831,20 @@ export class YamlNutriListDatastore extends INutriListDatastore {
             version: original ? (original.version ?? 1) + 1 : 1 };
         });
         const replacementIds = new Set(replacements.map(item => item.uuid || item.id));
-        for (const row of originalRows) if (!replacementIds.has(row.uuid || row.id)) deleted[row.uuid || row.id] = row;
+        const omitted = originalRows.filter(row => !replacementIds.has(row.uuid || row.id)).map(row => [row.uuid || row.id, row]);
         writes.set(filePath, [...writes.get(filePath), ...replacements]);
-        this.#commitRows(nutriLog.userId, writes, [...originalRows.map(row => row.date), ...replacements.map(row => row.date), nutriLog.meal?.date],
-          new Map([[this.#tombstonePath(nutriLog.userId), deleted]]));
+        await this.#commitRows(nutriLog.userId, seen, documents, writes, [...originalRows.map(row => row.date), ...replacements.map(row => row.date), nutriLog.meal?.date],
+          new Map([[this.#tombstonePath(nutriLog.userId), new RecordChanges(Object.fromEntries(omitted))]]));
         return;
       }
-      items.push(...newItems.filter(item => !existingIds.has(item.uuid || item.id) && !deleted[item.uuid || item.id]));
+      items.push(...newItems.filter(item => !existingIds.has(item.uuid || item.id) && !deletedIds.has(item.uuid || item.id)));
     }
 
     // Sort by date descending
     items.sort(byDayDescending);
 
     // Save back
-    this.#commitRows(nutriLog.userId, new Map([[filePath, items]]), [nutriLog.meal?.date]);
+    await this.#commitRows(nutriLog.userId, seen, documents, new Map([[filePath, items]]), [nutriLog.meal?.date]);
   }
 
   /**
@@ -667,12 +876,6 @@ export class YamlNutriListDatastore extends INutriListDatastore {
         hint: 'userId must not contain ":" or "/" characters'
       });
     }
-
-    const filePath = this.#getPath(userId);
-    this.#recover(userId);
-
-    // Load existing items
-    let items = this.#readFile(filePath);
 
     // One save is one act, so its rows share one time.
     const savedAt = nowTs24();
@@ -726,15 +929,20 @@ export class YamlNutriListDatastore extends INutriListDatastore {
       };
     });
 
-    const existingIds = new Set(this.#itemsInDayWindow(userId, '0001-01-01', '9999-12-31').map(item => item.uuid || item.id));
-    const deleted = this.#readMapping(this.#tombstonePath(userId));
-    items.push(...transformedItems.filter(item => !existingIds.has(item.uuid) && !deleted[item.uuid]));
+    await this.#exclusive(userId, async seen => {
+      const filePath = this.#getPath(userId);
+      const documents = await this.#documents(userId, seen);
+      const existingIds = new Set(this.#currentRows(documents).map(item => item.uuid || item.id));
+      const deletedIds = new Set((await this.#records(this.#tombstonePath(userId))).keys());
+      const items = [...documents.get(filePath),
+        ...transformedItems.filter(item => !existingIds.has(item.uuid) && !deletedIds.has(item.uuid))];
 
-    // Sort by date descending
-    items.sort(byDayDescending);
+      // Sort by date descending
+      items.sort(byDayDescending);
 
-    const affectedDates = [...new Set(transformedItems.map(i => i.date).filter(Boolean))];
-    this.#commitRows(userId, new Map([[filePath, items]]), affectedDates);
+      const affectedDates = [...new Set(transformedItems.map(i => i.date).filter(Boolean))];
+      await this.#commitRows(userId, seen, documents, new Map([[filePath, items]]), affectedDates);
+    });
   }
 
   /**
@@ -779,8 +987,12 @@ export class YamlNutriListDatastore extends INutriListDatastore {
    * @returns {Promise<Object|null>}
    */
   async findByUuid(userId, uuid) {
-    const items = this.#itemsInDayWindow(userId, '0001-01-01', '9999-12-31').map(item => this.#normalizeItem(item));
-    return items.find(item => item.uuid === uuid || item.id === uuid) || null;
+    // Only the match is copied out of the kept files, never the whole history.
+    const [found] = this.#itemsInDayWindow(userId, '0001-01-01', '9999-12-31', item => {
+      const row = this.#normalizeItem(item);
+      return row.uuid === uuid || row.id === uuid;
+    });
+    return found ? this.#normalizeItem(found) : null;
   }
 
   /**
@@ -811,25 +1023,26 @@ export class YamlNutriListDatastore extends INutriListDatastore {
    *
    * Archives are touched only when the window actually reaches past the
    * retention cutoff, so a lookup for today costs exactly what it always did.
+   *
+   * `keep` narrows the answer further. It is asked after an entry's one valid
+   * copy is settled, so an outdated archived copy never stands in for it.
    * @private
    */
-  #itemsInDayWindow(userId, startDate, endDate) {
+  #itemsInDayWindow(userId, startDate, endDate, keep = () => true) {
     this.#recover(userId);
     // Visit each month once. Keep hot rows first when an archive still
     // contains the same entry and avoid copying prior months on every pass.
     const items = [];
     const seen = new Set();
-    const collect = rows => {
-      for (const item of rows) {
-        const date = item?.date || item?.createdAt?.substring(0, 10);
-        if (!(date && date >= startDate && date <= endDate)) continue;
-        const key = item.uuid || item.id;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        items.push(item);
-      }
-    };
-    collect(this.#readFile(this.#getPath(userId)));
+    const inWindow = rows => rows.filter(item => {
+      const date = item?.date || item?.createdAt?.substring(0, 10);
+      if (!(date && date >= startDate && date <= endDate)) return false;
+      const key = item.uuid || item.id;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return keep(item);
+    });
+    items.push(...this.#readRows(this.#getPath(userId), inWindow));
 
     const now = new Date();
     const cutoffDate = new Date(now.setDate(now.getDate() - ARCHIVE_RETENTION_DAYS))
@@ -846,7 +1059,7 @@ export class YamlNutriListDatastore extends INutriListDatastore {
           .filter(ym => ym >= startMonth && ym <= endMonth);
 
         for (const yearMonth of archiveFiles) {
-          collect(this.#loadArchive(userId, yearMonth));
+          items.push(...this.#loadArchive(userId, yearMonth, inWindow));
         }
       }
     }
@@ -879,8 +1092,15 @@ export class YamlNutriListDatastore extends INutriListDatastore {
    * @returns {Promise<Object[]>}
    */
   async findByDateRange(userId, startDate, endDate) {
-    const items = this.#itemsInDayWindow(userId, startDate, endDate);
+    return this.#newestFirst(this.#itemsInDayWindow(userId, startDate, endDate));
+  }
 
+  /** Every entry of any day that carries a review, newest day first. */
+  async findUnderReview(userId) {
+    return this.#newestFirst(this.#itemsInDayWindow(userId, '0001-01-01', '9999-12-31', item => Boolean(item.review)));
+  }
+
+  #newestFirst(items) {
     // Sort by date descending
     items.sort((a, b) =>
       (b.date || b.createdAt || '').localeCompare(a.date || a.createdAt || '')
@@ -896,11 +1116,13 @@ export class YamlNutriListDatastore extends INutriListDatastore {
    * @returns {Promise<number>}
    */
   async removeByLogId(userId, logId) {
-    const rows = [...this.#documents(userId).values()].flat()
-      .filter(item => item.logId === logId || item.log_uuid === logId);
-    const deleteIds = [...new Set(rows.map(row => row.uuid || row.id))];
-    if (deleteIds.length) await this.mutateEntries(userId, { deleteIds });
-    return deleteIds.length;
+    return this.#exclusive(userId, async seen => {
+      const rows = [...(await this.#documents(userId, seen)).values()].flat()
+        .filter(item => item.logId === logId || item.log_uuid === logId);
+      const deleteIds = [...new Set(rows.map(row => row.uuid || row.id))];
+      if (deleteIds.length) await this.#mutate(userId, seen, { deleteIds });
+      return deleteIds.length;
+    });
   }
 
   /**
@@ -911,10 +1133,12 @@ export class YamlNutriListDatastore extends INutriListDatastore {
    * @returns {Promise<boolean>}
    */
   async updatePortion(userId, uuid, factor) {
-    const item = await this.findByUuid(userId, uuid);
-    if (!item) return false;
-    await this.update(userId, uuid, { ...scaleFoodPortion(item, factor), expectedVersion: item.version ?? 1 });
-    return true;
+    return this.#exclusive(userId, async seen => {
+      const item = await this.findByUuid(userId, uuid);
+      if (!item) return false;
+      await this.#mutate(userId, seen, { updates: [{ id: uuid, changes: scaleFoodPortion(item, factor), expectedVersion: item.version ?? 1 }] });
+      return true;
+    });
   }
 
   /**
@@ -924,12 +1148,14 @@ export class YamlNutriListDatastore extends INutriListDatastore {
    * @returns {Promise<boolean>}
    */
   async deleteById(userId, uuid) {
-    const row = await this.findByUuid(userId, uuid);
-    if (!row) return false;
-    const children = row.kind === 'group' ? (await this.findByDate(userId, row.date))
-      .filter(child => child.parentId != null && (child.parentId === row.uuid || child.parentId === row.id)) : [];
-    await this.mutateEntries(userId, { deleteIds: [uuid, ...children.map(child => child.uuid || child.id)] });
-    return true;
+    return this.#exclusive(userId, async seen => {
+      const row = await this.findByUuid(userId, uuid);
+      if (!row) return false;
+      const children = row.kind === 'group' ? (await this.findByDate(userId, row.date))
+        .filter(child => child.parentId != null && (child.parentId === row.uuid || child.parentId === row.id)) : [];
+      await this.#mutate(userId, seen, { deleteIds: [uuid, ...children.map(child => child.uuid || child.id)] });
+      return true;
+    });
   }
 
   /**
@@ -938,8 +1164,10 @@ export class YamlNutriListDatastore extends INutriListDatastore {
    * @returns {Promise<void>}
    */
   async clear(userId) {
-    const deleteIds = [...new Set([...this.#documents(userId).values()].flat().map(row => row.uuid || row.id))];
-    if (deleteIds.length) await this.mutateEntries(userId, { deleteIds });
+    await this.#exclusive(userId, async seen => {
+      const deleteIds = [...new Set([...(await this.#documents(userId, seen)).values()].flat().map(row => row.uuid || row.id))];
+      if (deleteIds.length) await this.#mutate(userId, seen, { deleteIds });
+    });
   }
 
   /**
@@ -985,7 +1213,11 @@ export class YamlNutriListDatastore extends INutriListDatastore {
    * @returns {Promise<void>}
    */
   async syncNutriday(userId, datesToSync = null) {
-    const items = this.#itemsInDayWindow(userId, '0001-01-01', '9999-12-31').map(item => this.#normalizeItem(item));
+    return this.#exclusive(userId, seen => this.#syncNutriday(userId, seen, datesToSync));
+  }
+
+  async #syncNutriday(userId, seen, datesToSync) {
+    const items = this.#currentRows(await this.#documents(userId, seen)).map(item => this.#normalizeItem(item));
 
     // Group items by date
     const itemsByDate = {};
@@ -1000,19 +1232,16 @@ export class YamlNutriListDatastore extends INutriListDatastore {
       itemsByDate[date].push(item);
     }
 
-    // Load existing nutriday data
-    const nutriday = this.#readNutriday(userId);
-
     // Empty source dates must replace their previous totals too.
-    for (const date of datesToSync || Object.keys(nutriday)) itemsByDate[date] ??= [];
+    for (const date of datesToSync || (await this.#records(this.#getNutridayPath(userId))).keys()) itemsByDate[date] ??= [];
 
     // Calculate daily summaries
+    const summaries = {};
     for (const [date, dateItems] of Object.entries(itemsByDate)) {
-      nutriday[date] = this.#calculateDailySummary(dateItems);
+      summaries[date] = this.#calculateDailySummary(dateItems);
     }
 
-    // Save nutriday
-    this.#writeFile(this.#getNutridayPath(userId), nutriday);
+    await this.#saveRecords(this.#getNutridayPath(userId), new RecordChanges(summaries));
   }
 
   #calculateDailySummary(items) {
@@ -1073,9 +1302,12 @@ export class YamlNutriListDatastore extends INutriListDatastore {
    * @returns {Promise<Object>}
    */
   async archiveOldItems(userId, retentionDays = ARCHIVE_RETENTION_DAYS) {
-    this.#recover(userId);
+    return this.#exclusive(userId, seen => this.#archiveOldItems(userId, seen, retentionDays));
+  }
+
+  async #archiveOldItems(userId, seen, retentionDays) {
     const filePath = this.#getPath(userId);
-    const items = this.#readFile(filePath);
+    const items = this.#rowsToChange(filePath, seen);
 
     const now = new Date();
     const cutoffDate = new Date(now.setDate(now.getDate() - retentionDays))
@@ -1117,7 +1349,7 @@ export class YamlNutriListDatastore extends INutriListDatastore {
       const archivePath = this.#getArchivePath(userId, yearMonth);
 
       // Merge with existing archive (dedupe by uuid)
-      const existing = this.#loadArchive(userId, yearMonth);
+      const existing = this.#rowsToChange(archivePath, seen);
       const existingUuids = new Set(existing.map(i => i.uuid || i.id));
       const newItems = monthItems.filter(i => !existingUuids.has(i.uuid) && !existingUuids.has(i.id));
       const merged = [...existing, ...newItems];
@@ -1135,7 +1367,7 @@ export class YamlNutriListDatastore extends INutriListDatastore {
       (b.date || b.createdAt || '').localeCompare(a.date || a.createdAt || '')
     );
     writes.set(filePath, hotItems);
-    this.#commit(userId, writes);
+    await this.#commit(userId, seen, writes);
 
     return { archived, kept, months: monthsUpdated };
   }

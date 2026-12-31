@@ -31,7 +31,6 @@
 }
 
 .art-frame__picture,
-.art-frame__backdrop,
 .art-frame__sign {
   position: absolute;
   inset: 0;
@@ -39,13 +38,34 @@
   height: 100%;
 }
 
-.art-frame__picture { display: block; object-fit: contain; }
-
-// Dim enough that the picture and the words beside it stay in front.
-.art-frame__backdrop { opacity: 0.38; }
+.art-frame__picture { display: block; object-fit: cover; }
 
 .art-frame__sign {
   display: grid;
   place-items: center;
   color: var(--ds-text-low, var(--media-muted));
+}
+
+// An item's own page (OwnCover.jsx): its room is filled until the picture is there, then the picture stands alone in it.
+.own-cover[data-loaded] { background: none; border-radius: 0; }
+.own-cover__picture {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  border-radius: var(--mantine-radius-md);
+  object-fit: cover;
+  &:not([data-ready]) { visibility: hidden; }
+  &[data-narrow] { width: auto; height: 100%; }
+}
+
+// Four covers in one frame (ArtMosaic.jsx), each filling its quarter. The sign stays until all four are there.
+.art-mosaic {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  background: var(--media-surface);
+  visibility: hidden;
+  &[data-loaded] { visibility: visible; }
+  img { display: block; width: 100%; height: 100%; object-fit: cover; }
 }

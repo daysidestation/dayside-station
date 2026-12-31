@@ -32,7 +32,7 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { Button } from '@mantine/core';
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { OwnCover } from "../shared/OwnCover.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconMovie, IconPlayerStop, IconVolume, IconVolumeOff } from '@tabler/icons-react';
 import { itemKind } from "../habits/mediaHabits.js";
@@ -108,7 +108,7 @@ export const InfoPreview = forwardRef(function InfoPreview({ item, onStart, onSt
   }, [playing]);
 
   if (!src) {
-    return <ArtFrame alone item={item} iconSize={48} className="detail-poster" />;
+    return <OwnCover item={item} className="detail-poster" />;
   }
 
   const start = () => {
@@ -148,7 +148,7 @@ export const InfoPreview = forwardRef(function InfoPreview({ item, onStart, onSt
             </PlainButton>
           </>
         ) : (
-          <ArtFrame alone item={item} iconSize={48} className="detail-poster" />
+          <OwnCover item={item} className="detail-poster" />
         )}
       </div>
       <Button

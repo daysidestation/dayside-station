@@ -274,13 +274,13 @@ export function ScreenOverlayProvider({ children, inputType = null, widgetHost }
   const showOverlay = useCallback((Component, props = {}, options = {}) => {
     const {
       mode = 'fullscreen', position = 'top-right', priority, timeout = 3000,
-      chrome = 'back', ownsNavStack = false, suspendsNavStack = false,
+      chrome = 'back', ownsNavStack = false, suspendsNavStack = false, call = false,
     } = options;
 
     if (mode === 'fullscreen') {
       const previous = current.current;
       if (previous && priority !== 'high') return;
-      const next = { Component, props, priority, chrome, ownsNavStack, suspendsNavStack, widget:options.widget, menuId: options.menuId };
+      const next = { Component, props, priority, chrome, ownsNavStack, suspendsNavStack, call, widget:options.widget, menuId: options.menuId };
       const owner = previous?.props?.appHost ?? previous?.placement ??
         appOwner?.current;
       if (replacing.current) return Promise.resolve('busy');
@@ -359,6 +359,8 @@ export function ScreenOverlayProvider({ children, inputType = null, widgetHost }
   // True only while the mounted fullscreen overlay is the nav stack's renderer.
   // Read by the screen's menu widget, which yields the stack for the duration.
   const overlayOwnsNavStack = fullscreen?.ownsNavStack === true;
+  // A live call is up. A widget underneath that clears the screen for its own card leaves this one alone.
+  const callShowing = fullscreen?.call === true;
   // Content on the navigation stack is drawn in the screen's own layout, so a
   // backdrop steps aside for it and is there again once the stack is empty.
   const navContent = navigation?.currentContent ?? null;
@@ -413,7 +415,7 @@ export function ScreenOverlayProvider({ children, inputType = null, widgetHost }
   );
 
   return (
-    <ScreenOverlayContext.Provider value={{ showOverlay, dismissOverlay, hasOverlay, showBackdrop, clearBackdrop, hasBackdrop, backdrop: backdrops[backdrops.length - 1] ?? null, fullscreenComponent: fullscreen?.Component ?? null, fullscreenIdentity: fullscreen, overlayOwnsNavStack, overlaySuspendsNavStack, registerEscapeInterceptor, unregisterEscapeInterceptor, escapeInterceptorRef }}>
+    <ScreenOverlayContext.Provider value={{ showOverlay, dismissOverlay, hasOverlay, callShowing, showBackdrop, clearBackdrop, hasBackdrop, backdrop: backdrops[backdrops.length - 1] ?? null, fullscreenComponent: fullscreen?.Component ?? null, fullscreenIdentity: fullscreen, overlayOwnsNavStack, overlaySuspendsNavStack, registerEscapeInterceptor, unregisterEscapeInterceptor, escapeInterceptorRef }}>
       {inputType === 'touch' ? (
         // Touch screens get the shell wrapping EVERYTHING, not just a fullscreen
         // overlay: MenuStack pushes the Player straight onto the nav stack (no
@@ -447,7 +449,7 @@ export function ScreenOverlayProvider({ children, inputType = null, widgetHost }
 export function useScreenOverlay() {
   const ctx = useContext(ScreenOverlayContext);
   if (!ctx) {
-    return { showOverlay: () => {}, dismissOverlay: () => {}, hasOverlay: false, showBackdrop: () => {}, clearBackdrop: () => {}, hasBackdrop: false, backdrop: null, overlayOwnsNavStack: false, overlaySuspendsNavStack: false };
+    return { showOverlay: () => {}, dismissOverlay: () => {}, hasOverlay: false, callShowing: false, showBackdrop: () => {}, clearBackdrop: () => {}, hasBackdrop: false, backdrop: null, overlayOwnsNavStack: false, overlaySuspendsNavStack: false };
   }
   return ctx;
 }

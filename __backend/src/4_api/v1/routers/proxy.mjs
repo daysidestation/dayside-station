@@ -99,7 +99,14 @@ export function createProxyRouter(config = {}) {
 
   router.get('/media/stream/*splat', asyncHandler(async (req, res) => {
     const stream = req.query.stream === 'audio' ? 'audio' : undefined;
-    const result = await proxyMediaService.getContentMedia(splatPath(req), stream ? { stream } : undefined);
+    const ref = splatPath(req);
+    const page = !stream && /\.cbz$/i.test(ref) && typeof req.query.page === 'string' && /^[1-9]\d*$/.test(req.query.page)
+      ? { page: Number(req.query.page), thumbnail: req.query.thumbnail === '1' } : undefined;
+    const result = await proxyMediaService.getContentMedia(ref, stream ? { stream } : page);
+    if (result.kind === 'page') {
+      res.set({ 'Content-Type': result.mimeType, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+      return res.send(result.body);
+    }
     if (stream) return sendAudio(req, res, result);
     if (result.kind === 'unconfigured') {
       return res.status(404).json({ error: 'Media adapter not configured' });
@@ -166,7 +173,9 @@ export function createProxyRouter(config = {}) {
       return res.status(404).json({ error: 'Media file not found', type, path: relativePath });
     }
     if (result.kind === 'disk_missing') {
-      return res.status(404).json({ error: 'Media file not found on disk', path: result.path });
+      // The server's own path stays in the log; the caller gets back what it asked for.
+      logger.warn?.('proxy.local-content.disk-missing', { type, file: result.path });
+      return res.status(404).json({ error: 'Media file not found on disk', type, path: relativePath });
     }
     return streamMediaResourceWithRanges(req, res, result.resource, {
       'Cache-Control': req.authorizePlayback ? 'private, no-store' : LONG_CACHE,
@@ -436,6 +445,11 @@ export function createProxyRouter(config = {}) {
     if (result.contentRange) res.set('Content-Range', result.contentRange);
     if (result.contentLength) res.set('Content-Length', result.contentLength);
     if (!result.body) return res.end();
+    if (req.method === 'HEAD') {
+      // Headers are the whole answer; let the upstream connection go.
+      result.body.cancel?.().catch(error => logger.debug?.('proxy.stream.cancelFailed', { host: result.host, error: error.message }));
+      return res.end();
+    }
     try {
       const reader = result.body.getReader();
       const pump = async () => {

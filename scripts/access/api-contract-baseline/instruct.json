@@ -103,6 +103,8 @@
     "operations": [
       {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/calls","variant":"","operationId":"instruct.calls.post"},
       {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/calls/end","variant":"","operationId":"instruct.calls.end.post"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/calls/leaving","variant":"","operationId":"instruct.calls.leaving.post"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/calls/resume","variant":"","operationId":"instruct.calls.resume.post"},
       {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/calls/ring","variant":"","operationId":"instruct.calls.ring.post"}
     ],
     "sensitive": true,

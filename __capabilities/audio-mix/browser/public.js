@@ -5,6 +5,8 @@
 export { MixProvider, useMix } from './runtime/MixProvider.jsx';
 export { useAudioChannel } from './runtime/useAudioChannel.js';
 export { bindSource, duckSource, duckChannel, isAssetDeclared, assetGain } from './runtime/bindSource.js';
+export { useCallLevels } from './runtime/callAdjustments.js';
+export { useDuckWhile } from './runtime/useDuckWhile.js';
 export { playCue } from './runtime/playCue.js';
 export { getChannelGain, getMixStore } from './runtime/mixStore.js';
 export { handleMixConfig } from './runtime/mixCommandHandler.js';

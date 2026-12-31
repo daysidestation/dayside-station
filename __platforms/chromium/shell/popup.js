@@ -2,7 +2,7 @@
 // right-click menu left in `popout`. Everything it draws is in this package. Only data comes from the station.
 import { startApp } from './app.js';
 import { features } from './features.js';
-import { openWindow, stationAccess, stationOrigin } from './station.js';
+import { openWindow, savedStation, stationAccess } from './station.js';
 
 const inWindow = location.hash === '#window';
 document.body.classList.toggle('window', inWindow);
@@ -39,13 +39,15 @@ async function currentTab() {
 const page = address => { try { const url = new URL(address); url.hash = ''; return url.href; } catch { return null; } };
 
 /** What the features can say or do about the page that is shared, for as long as the tab still shows it. */
-function pageOf(from) {
+function pageOf(from, carried) {
   const withPage = async (name, about) => {
     const now = from && await chrome.tabs.get(from.id).catch(() => null);
     if (!now || !page(about) || page(from.url) !== page(about) || (now.url && page(now.url) !== page(about))) return null;
     return await features.find(feature => feature[name])?.[name](from.id, { browser: chrome }) ?? null;
   };
   return {
+    /** What the entry could not hold itself. */
+    carried,
     position: about => withPage('position', about), html: about => withPage('html', about), playing: about => withPage('playing', about),
     /** Settings, saying which address it is about. */
     async settings(about) {
@@ -55,11 +57,11 @@ function pageOf(from) {
   };
 }
 
-/** What the page's feature would open for this tab. */
+/** What the page's feature would open for this tab: `{ entry, carry }`. */
 async function fromTab(tab, station) {
-  let path = null;
-  await features.find(f => f.button)?.button({ id: tab?.id, title: tab?.title, url: tab?.url }, { browser: chrome, open: async asked => { path = asked; } });
-  return path && new URL(path, station).href;
+  let path = null, carry = null;
+  await features.find(f => f.button)?.button({ id: tab?.id, title: tab?.title, url: tab?.url }, { browser: chrome, open: async (asked, given) => { path = asked; carry = given?.carry ?? null; } });
+  return { entry: path && new URL(path, station).href, carry };
 }
 
 const broken = error => { console.error(error); only('#broken'); };
@@ -68,19 +70,19 @@ const settings = async () => { await chrome.runtime.openOptionsPage(); window.cl
 async function start() {
   // Nothing waits for this: on a busy computer reading that one file can take seconds.
   reloading().catch(() => {});
-  const { station: saved, surface } = await chrome.storage.local.get(['station', 'surface']);
-  const { popout } = await chrome.storage.session.get('popout');
-  await chrome.storage.session.remove('popout');
-  const station = stationOrigin(saved);
+  const station = await savedStation(chrome);
+  const { surface } = await chrome.storage.local.get('surface');
+  const { popout, carry: left = null } = await chrome.storage.session.get(['popout', 'carry']);
+  await chrome.storage.session.remove(['popout', 'carry']);
   if (!station) return settings();
   const from = await currentTab();
-  const entry = popout ?? await fromTab(from, station);
+  const { entry, carry } = popout ? { entry: popout, carry: left } : await fromTab(from, station);
   if (!entry || new URL(entry).origin !== station) return settings();
-  if (surface === 'window' && !inWindow) { await openWindow(chrome, entry); return window.close(); }
+  if (surface === 'window' && !inWindow) { await openWindow(chrome, entry, carry); return window.close(); }
   const allowed = () => chrome.permissions.contains(stationAccess(station));
   const show = () => {
     only('#none');
-    return startApp(document.querySelector('#app'), { station, entry, page: pageOf(from), mark: 'icon-128.png', onBroken: broken,
+    return startApp(document.querySelector('#app'), { station, entry, page: pageOf(from, carry), mark: 'icon-128.png', onBroken: broken,
       memory: chrome.storage.session, kept: chrome.storage.local, begin: () => chrome.runtime.sendMessage({ dispatch: 'begin' }), deliver: () => chrome.runtime.sendMessage({ dispatch: 'deliver' }) });
   };
   if (await allowed()) return show();

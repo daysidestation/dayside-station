@@ -616,3 +616,22 @@ A new service needs an adapter:
    when its address or key is missing, so other households are not affected.
 3. Give it a format a renderer draws already, or add a renderer to the Player's registry
    (`__capabilities/playback/browser/player/lib/registry.js`).
+
+## Local comic and magazine archives
+
+Place one CBZ per issue under the station media root, for example `comics/Stories/Issue 02.cbz`. Browse `files:comics/Stories` or open `files:comics/Stories/Issue 02.cbz`. No Komga account or AI service is required. Use naturally sortable issue and page names. Use JPEG, PNG or WebP pages in a ZIP archive. RAR/CBR and encrypted archives are unsupported. Keep each file at or below 1 GiB, each page below 24 MiB and 32 megapixels, and the archive at or below 4,096 entries. Use ordinary files without links.
+
+The file provider returns a paged readable item. Its manifest supplies one-based page addresses under the existing media stream endpoint (`?page=1`, with optional `&thumbnail=1`). The reader requests individual images. Archive members are never extracted to disk.
+
+Optional table-of-contents extraction can send page images to the configured AI provider. To opt a series in, add the following to `content/lists/queries/cbz.yml` under the data root and restart the station. Only add documents you are authorized to process this way.
+
+```yaml
+params:
+  series:
+    - id: "files:comics/Stories"
+      label: Stories
+```
+
+The agent scans direct children in descending natural filename order. Its local issue cache lives under `content/files/toc/`. Komga retains its original query and cache locations. Removing the series from the CBZ configuration prevents subsequent scans.
+
+Local reading does not grant redistribution rights. Before including an issue in the [public library](../../runbooks/starter-library-publication.md), document the exact publication, country, contributors, issue and renewal records, separately owned stories and illustrations, and any later scans, edits or translations. A US-only public-domain finding is insufficient for a worldwide release.

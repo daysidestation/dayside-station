@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { setImmediate as yieldToLoop } from 'node:timers/promises';
 import { YamlPianoAttemptStore } from "../adapters/persistence/YamlPianoAttemptStore.mjs";
 import { DataServicePianoGameRepository } from "../adapters/game-platform/DataServicePianoGameRepository.mjs";
 import { createPianoAchievementProvider } from "../application/PianoAchievementProvider.mjs";
@@ -25,6 +26,7 @@ export function createPianoAchievementEvidence({
 }) {
   const logger = rootLogger?.child?.({ module: 'piano-achievements' }) ?? rootLogger;
   return createPianoAchievementProvider({
+    yieldToLoop,
     gameHistory: gameHistory ?? new DataServicePianoGameRepository({ dataService, configService }),
     practiceRules: { chess: createChessPracticeRule({ configService, dataService }), checkers: tooManyHints, 'connect-four': tooManyHints },
     attemptStore: attemptStore ?? new YamlPianoAttemptStore({ usersDir: join(configService.getDataDir(), 'users') }),

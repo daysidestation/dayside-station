@@ -13,12 +13,17 @@
  * @module adapters/persistence/yaml/YamlHeadlineCacheStore
  */
 
+import { takeTurns } from '#system/utils/takeTurns.mjs';
 import path from 'path';
 import { IHeadlineStore } from "../../../../../__app_modules/media/feed/server/application/ports/IHeadlineStore.mjs";
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { listFiles } from '#system/utils/FileIO.mjs';
 
 const CACHE_BASE = 'current/feed';
+
+// A source id reaches this store from the request path: it names one file in
+// the cache folder, never a way out of it.
+const isSourceFile = (sourceId) => typeof sourceId === 'string' && /^(?!\.)[^/\\\0]+$/.test(sourceId);
 
 export class YamlHeadlineCacheStore extends IHeadlineStore {
   #dataService;
@@ -49,6 +54,7 @@ export class YamlHeadlineCacheStore extends IHeadlineStore {
    * @returns {Promise<Object|null>} Headline cache data or null if not found
    */
   async loadSource(sourceId, username) {
+    if (!isSourceFile(sourceId)) return null;
     const data = this.#dataService.user.read(`${CACHE_BASE}/${sourceId}`, username);
     if (!data) return null;
     return {
@@ -68,6 +74,10 @@ export class YamlHeadlineCacheStore extends IHeadlineStore {
    * @returns {Promise<boolean>} true on success
    */
   async saveSource(sourceId, data, username) {
+    if (!isSourceFile(sourceId)) {
+      this.#logger.warn?.('headline.cache.invalid-source', { sourceId });
+      return false;
+    }
     this.#logger.debug?.('headline.cache.save', { sourceId, username, itemCount: data.items?.length });
     return this.#dataService.user.write(`${CACHE_BASE}/${sourceId}`, {
       source: data.source || sourceId,
@@ -93,7 +103,9 @@ export class YamlHeadlineCacheStore extends IHeadlineStore {
 
     const cacheDir = path.dirname(dummyPath);
     const files = listFiles(cacheDir).filter(f => f.endsWith('.yml'));
+    const breathe = takeTurns();
     for (const file of files) {
+      await breathe();
       const sourceId = file.replace('.yml', '');
       const data = await this.loadSource(sourceId, username);
       if (data) {

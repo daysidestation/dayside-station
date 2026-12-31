@@ -15,6 +15,18 @@ A household role can hold **patterns**. A pattern is `*`, a prefix followed by `
 
 The two read selections use the same effect check. For example, an eligible `school.roster` with only the `read` effect qualifies. A permission named `school.sync.read` with both `read` and `write` stays out. Both selections include future eligible reads. Only `* (read)` also reaches a new read in another service.
 
+## Rebuild the selection matrix
+
+Run `node scripts/access/permission-matrix.mjs` in a clean checkout. Save stdout outside the checkout. The JSON lists the declared assembly with default Admin paths, across all channels, including conditional registrations. Each protected variant appears once under `operations`. Join `primary` and each `secondary[].id` to `permissions[].id`. A null condition means the secondary check is required. A separate Admin entry check takes precedence over a conditional reference.
+
+Each permission records its declaring owner, path, resource type, effects, sensitivity and resolved action rules. `provenance` distinguishes manifest, foundation catalog, agreement between both and implicit action defaults. A conflict leaves an issue and no selection for the disputed permission. Missing references, unused permissions and differences with Admin’s permission tree also require review.
+
+- `defaultRoles` lists reviewed defaults. `defaultLimit` explains an empty list. `none-declared` means the contract opts into no defaults and gives no further rationale.
+- `selected` records independent decisions. Owner, admin and member are verified built-ins. `inherit-*` tests each as a parent. `direct` measures eligibility for a custom role’s direct list. `wildcard`, `read` and `write` use a root pattern with all, read-only and write-only effects respectively. `ordinary` applies the older reviewed-default filter. Each false cell has a reason under `excluded`.
+- These are permission selections. To determine access, also check secondary requirements, caller, target, policy and evidence. No person, workload or household policy is loaded.
+
+Pass a Git revision as the sole argument to compare its declarations under today’s compiler and role rules. For example, `node scripts/access/permission-matrix.mjs ea7b0546fe` emits per-ID before and after records in `deltas` and lists every selection added or removed in `changedSelections`. Without a comparison both fields are null. Dirty worktrees, issues and any delta return nonzero. An owner must review each delta separately. This comparison cannot certify historical runtime behavior or grant approval.
+
 ## What a pattern is matched against
 
 A pattern is matched against a permission's **path**, segment by segment, never against a route or an HTTP verb. The path is the permission's id when the id starts with the service that declares it. About a third of the declared ids do not (`admin.<service>.…`, `installation.<service>.…`, `cli.…`, `operator.…`). Those keep their ids, which are stored in policies, contracts and tests, and their path leads with the service instead:

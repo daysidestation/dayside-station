@@ -191,15 +191,14 @@ export class FinanceHarvestService {
 
     // Compile budget (optional)
     if (!skipCompilation && this.#compilationService) {
-      await this.#compilationService.compile(householdId);
+      const compiled = await this.#compilationService.compile(householdId);
       results.compilation = 'success';
       this.#log('info', 'harvest.compilation.complete');
 
-      // Keep day-to-day on its burn-down by retagging fungible buys; it reads
-      // the compilation above and recompiles when it moves anything.
+      // Reuse the snapshot just saved. Rebalancing recompiles if it moves anything.
       if (!skipRebalance && this.#rebalanceService) {
         try {
-          results.rebalance = await this.#rebalanceService.rebalance(householdId);
+          results.rebalance = await this.#rebalanceService.rebalance(householdId, compiled);
         } catch (error) {
           results.rebalance = { error: error.message };
           this.#log('warn', 'harvest.rebalance.failed', { error: error.message });

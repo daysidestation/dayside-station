@@ -13,42 +13,49 @@ shell, including bookmarked records, study days, return links and fragments.
 ## Visit a place in the house
 
 **Lessons** opens with every place that takes a call: pianos, and household screens with a camera. Press **Call**
-beside one. A piano opens [its own lesson](#call-a-piano). A screen opens a visit, which is a video call that you can
-open things in: a book, or a set list. Any place takes either.
+beside one. Before you call, each place shows what is open on its screen, how far in it is and who is using it. The
+first two are the place's [DeviceSnapshot](../devices/device-snapshot.md). Who is there is added for instructors only,
+from the person chosen on that screen; a guest is not named. A piano opens [its own lesson](#call-a-piano). A screen opens a visit, which is a video call that you can
+do things together in. Any place takes any of them.
 
-- The screen rings, with its camera and microphone off, until someone presses **Answer** or **Not now**. It gives up
-  after a minute.
+- A screen set to `drop-in` opens at once with its camera and microphone on. One set to `ask` rings with both off until
+  someone presses **Answer** or **Not now**, and gives up after a minute ([settings](#offer-a-screen)).
 - With nothing open, both ends show the two faces. **Stop camera** and **Mute** work at any time.
-- Either end can change the layout of the other screen: **Faces**, **Book and faces** or **Book only**. In **Book only**
+- With nothing open, the screen shows the faces **Side by side** or **One large**.
+- Either end can change the layout of the other screen: **Faces**, the material and faces, or the material only. With the material only,
   its buttons go away after five seconds and come back with any press.
-- Television remote: the arrows move between the buttons, or turn pages for whoever leads. Back goes to **Leave**, and
+- Television remote: the arrows move between the buttons, or go to material that uses them, such as a book. Back goes to **Leave**, and
   back again leaves.
-- A reload at the screen returns to the visit and the same page. The end of a visit puts back what the screen had open.
+- A reload at the screen returns to the visit and the same place in the material. The end of a visit puts back what the screen had open.
 - Both ends must be on the home network.
 
-### Read a book together
+### Do something together
 
-1. Search under **Lineup**, before the call or during it. A series has **Look inside**. **Add** keeps a book in the
-   lineup of this browser, so it is ready for the next visit too.
-2. Once they answer, press **Read** beside a book. It opens on both screens at page 1.
-3. Turn the pages with the arrow keys or by pressing a side of the page. The other screen follows.
-4. **Let them turn pages** hands the pages over, and yours follow. **Take back the pages** returns them to you.
-5. **Close book** goes back to the faces. The visit goes on.
+**Lineup** offers everything there is to do. Choose one, pick or make an item, and it joins the lineup, which this browser
+keeps for the next visit. This works before a call, while a screen rings and during the visit. Press the item's button to
+open it on both screens. Whoever leads moves it and the other end follows; one button hands that over and takes it back.
+Another item can be opened at any time in the same visit.
 
-Books come from the Komga library. A shared book is not counted in anyone's reading history.
+| Activity | Pick | Whoever leads |
+| --- | --- | --- |
+| **Read together** | A comic or picture book from the Library. **Look inside** opens a series | Turns pages with the arrow keys or by pressing a side |
+| **Coach sets** | One exercise on each line, such as `Squat 3x10` | Counts with the green button, the space bar or `+`; `-` takes one off. **Set done** or Enter closes the set and starts the rest clock. Press an exercise to change the order |
+| **Count down** | A number of minutes | Starts, pauses and resets the timer |
+| **Share my screen** | A tab, a window or the whole screen, asked for by the browser | Nobody. **Stop sharing** closes it, and so does the browser's own button. Offered only during a visit, and not kept in the lineup |
 
-### Coach a workout
+A shared book is not counted in anyone's reading history. The counts of a set list stay under it in this browser and are
+not added to a Fitness session.
 
-1. Under **Lineup**, open **Write a set list** and write one exercise on each line, such as `Squat 3x10`.
-2. Once they answer, press **Start**. The exercise, the set and a large count show on both screens.
-3. Count each repetition with the green button, the space bar or `+`. `-` takes one off. **Set done**, or Enter, writes the
-   set down, starts the rest clock and brings up what is next. Press an exercise to change the order.
-4. **Let them count** hands the buttons to the other screen, and **Take back the count** returns them.
-
-What was counted stays under the set list in this browser. It is not added to a Fitness session.
-
-The gym's screen keeps Fitness open. The call rings at the bottom of the page, and **Smaller** puts the visit in a corner
+The gym's screen keeps Fitness open. A ring shows at the bottom of the page, and **Smaller** puts the visit in a corner
 so a ride or a video stays in view. An emergency lockdown covers the visit.
+
+### Add an activity
+
+Instruct and the visit pages know no activity by name. Each one is an object written in the app that owns its material:
+how it is offered, how an item is picked, how each end draws it and what a valid place in it is.
+[`providers.mjs`](../../../__capabilities/calling/portable/providers.mjs) describes the shape. Add it to the list in
+[`stageProviders.js`](../../../frontend/src/composition/stageProviders.js); both ends load that list, and a test checks
+every entry in it.
 
 ### Offer a screen
 
@@ -61,6 +68,10 @@ already has open:
 | `ask` (default for a screen with `video_call: true`) | Rings until someone answers |
 | `drop-in` | Opens by itself, with the camera and microphone on |
 | `off` | The screen is not offered |
+
+The screen opens at its everyday volume (`default_volume`, where the device has one). A television that
+was just turned on takes it a few seconds later. An item from the lineup can be opened
+before anyone answers; it is there when they do. The instructor's own sliders set how loud each voice is on top of that.
 
 ## Call a piano
 

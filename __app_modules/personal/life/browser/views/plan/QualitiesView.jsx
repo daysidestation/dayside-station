@@ -1,9 +1,11 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { Button, useRetryRegion } from '@/lib/ui';
+import { Button } from '@/lib/ui';
 import { useLifePlan } from '../../hooks/useLifePlan.js';
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
-import { LifePage, LoadingState, ErrorState } from '../../components/index.js';
+import { LifePage } from '../../components/index.js';
 import { humanize } from '../../lib/format.js';
+import { PlanReadSlot } from './PlanReadSlot.jsx';
+import { QualitiesShape } from './PlanShapes.jsx';
 import './Plan.scss';
 
 function Quality({ quality, expanded }) {
@@ -44,24 +46,22 @@ export function QualitiesView({ username }) {
   const navigate = useNavigate();
   const { enabled } = useLifeFeatures();
   const { plan, loading, revalidating, error, refetch } = useLifePlan(username);
-  const { regionProps, retry } = useRetryRegion(refetch, loading || revalidating);
   const qualities = plan?.qualities || [];
-  let content;
-  if (loading && !plan) content = <LoadingState />;
-  else if (error) content = <ErrorState label="Qualities" error={error} onRetry={retry} />;
-  else if (!qualities.length) content = (
+  const empty = (
     <>
       <p className="life-muted">No qualities in your plan yet. How do you want to act when things get difficult?</p>
       {enabled('coach') && <Button variant="plain" density="compact" onClick={() => navigate('/life/coach')}>Talk to your coach</Button>}
       {!enabled('coach') && enabled('portrait') && <Link className="life-action" to="/life/self">Write a portrait</Link>}
     </>
   );
-  else content = qualities.map((q, index) => <Quality key={q.id} quality={q} expanded={index === 0} />);
   return (
-    <LifePage title="Qualities" scrollReady={!loading && !error}>
-      <section {...regionProps} className="life-plan" aria-label="Qualities results">
-        {content}
-      </section>
+    <LifePage title="Qualities" scrollReady={Boolean(plan)}>
+      <PlanReadSlot label="Qualities" data={plan ? qualities : null} loading={loading || revalidating}
+        error={error} refetch={refetch} placeholder={QualitiesShape} empty={empty}>
+        <div className="life-plan">
+          {qualities.map((q, index) => <Quality key={q.id} quality={q} expanded={index === 0} />)}
+        </div>
+      </PlanReadSlot>
     </LifePage>
   );
 }

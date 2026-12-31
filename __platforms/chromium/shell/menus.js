@@ -3,6 +3,7 @@ export const places = [
   { id: 'page', label: 'On a page' },
   { id: 'selection', label: 'On selected text' },
   { id: 'link', label: 'On a link' },
+  { id: 'image', label: 'On a picture' },
 ];
 
 export const menusOf = features => new Map(features.flatMap(f => (f.menus ?? []).map(menu => [f.id + '/' + menu.id, menu])));

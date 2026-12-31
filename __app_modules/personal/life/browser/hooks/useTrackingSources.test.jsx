@@ -174,3 +174,19 @@ it('discards late responses across dates and keeps raw request failures private'
   expect(result.current.exercise.minutes).toBeNull();
   expect(result.current.exercise.error).toBe('Exercise unavailable');
 });
+
+it('keeps the same reading on transient refresh failures, retries it and clears it on loss of access', async () => {
+  DaysideAPI.mockResolvedValueOnce({ username, items: [row] })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ username, items: [{ ...row, value: 2 }] })
+    .mockRejectedValueOnce(Object.assign(new Error(), { status: 403 }));
+  const { result } = mount({ entropy: true, today });
+  await waitFor(() => expect(result.current.entropy.items).toHaveLength(1));
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(result.current.entropy).toMatchObject({ refreshFailed: true, loading: false, error: null, items: [{ value: 0 }] });
+  await act(() => result.current.entropy.retry());
+  expect(result.current.entropy.items[0].value).toBe(2);
+  expect(result.current.entropy.refreshFailed).toBeFalsy();
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(result.current.entropy).toMatchObject({ items: [], error: 'Reminders unavailable' });
+});

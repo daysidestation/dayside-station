@@ -6,7 +6,7 @@ export class CleanupQuestionSurface {
     if (this.#busy.has(userId)) return;
     this.#busy.add(userId);
     try {
-      const state = this.cleanup.store.load(userId);
+      const state = this.cleanup.store.read(userId, ({ settings, questions }) => ({ settings, questions }));
       const destination = this.destinationFor(userId);
       if (!state.settings.telegram || !destination || this.gateway.available === false) return;
       for (const q of Object.values(state.questions)) {

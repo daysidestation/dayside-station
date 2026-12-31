@@ -66,7 +66,8 @@
       {"surfaceId":"http.economy","channel":"http","operation":"POST /api/v1/admin/economy/waiting/redeem","variant":"","operationId":"admin.economy.waiting.redeem.post"},
       {"surfaceId":"http.economy","channel":"http","operation":"POST /api/v1/admin/economy/waiting/switches","variant":"","operationId":"admin.economy.waiting.switches.post"},
       {"surfaceId":"http.economy","channel":"http","operation":"PUT /api/v1/admin/economy/earn-rules","variant":"","operationId":"admin.economy.earn-rules.put"},
-      {"surfaceId":"http.economy","channel":"http","operation":"PUT /api/v1/admin/economy/settings/weekly-rate","variant":"","operationId":"admin.economy.settings.weekly-rate.put"}
+      {"surfaceId":"http.economy","channel":"http","operation":"PUT /api/v1/admin/economy/settings/weekly-rate","variant":"","operationId":"admin.economy.settings.weekly-rate.put"},
+      {"surfaceId":"http.economy","channel":"http","operation":"POST /api/v1/admin/economy/waiting/results/:id/deadlock","variant":"","operationId":"admin.economy.waiting.results.by-id.deadlock.post"}
     ],
     "sensitive": true,
     "effects": ["read","write","execute"],
@@ -326,6 +327,33 @@
     ],
     "sensitive": false,
     "effects": ["read"],
+    "serviceId": "economy",
+    "authority": null
+  },
+  {
+    "id": "economy.reviews.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.economy","channel":"http","operation":"GET /api/v1/economy/reviews","variant":"","operationId":"economy.reviews.get"},
+      {"surfaceId":"http.economy","channel":"http","operation":"HEAD /api/v1/economy/reviews","variant":"","operationId":"economy.reviews.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "economy",
+    "authority": null
+  },
+  {
+    "id": "economy.reviews.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.economy","channel":"http","operation":"POST /api/v1/economy/reviews/:id","variant":"","operationId":"economy.reviews.by-id.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
     "serviceId": "economy",
     "authority": null
   },

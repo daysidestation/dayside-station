@@ -16,6 +16,8 @@ experiences:
     routes:
       - path: /notes
         activityId: notes
+      - path: /notes/:note
+        activityId: notes
 features:
   - id: notes
     title: Notes

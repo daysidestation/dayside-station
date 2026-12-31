@@ -36,3 +36,10 @@ describe('games among what was played', () => {
     expect(verbs.dispatchLeafVerb).not.toHaveBeenCalled();
   });
 });
+
+it('Read goes the one way every verb goes, and asks where when that does', () => {
+  const magazine = { id: 'komga:1', title: 'Sample Issue', type: 'magazine', itemType: 'leaf' };
+  act(() => { run('read', magazine); });
+  expect(verbs.dispatchLeafVerb).toHaveBeenCalledWith('read', 'komga:1', magazine, {});
+  expect(opened.at(-1)).toMatchObject({ kind: 'playOn', item: magazine });
+});

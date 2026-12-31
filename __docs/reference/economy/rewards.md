@@ -50,18 +50,18 @@ previous document. Market settings use the Admin draft and publish workflow.
 ## Competitions and settlement
 
 The initial roster includes most rings, most improved rings, cycle race, Skyline Glider,
-Skyline Invaders, Reflex Ball, Chess, Checkers, Connect Four, 2048 and three
+Skyline Invaders, Reflex Ball, Chess, Checkers, Connect Four, 2048, Tetris and three
 Medallion contests, one for each tier. The number of available Gems follows
 the enabled contests. Winners use the contest's own scoring and tie breakers.
 
-| Stone | Color | Default Gold | Count with 13 contests |
+| Stone | Color | Default Gold | Count with 14 contests |
 | --- | --- | ---: | ---: |
 | Diamond | Cyan | 6 | 1 |
 | Ruby | Red | 5 | 1 |
 | Sapphire | Blue | 4 | 2 |
 | Emerald | Green | 3 | 2 |
 | Amethyst | Purple | 2 | 3 |
-| Amber | Yellow | 1 | 4 |
+| Amber | Yellow | 1 | 5 |
 
 The most recent `gemLimits` entry effective on the study Monday controls that week.
 This example gives Chess three times the Diamond weight of a normal contest.
@@ -87,8 +87,8 @@ For a nonempty field, draw one Diamond first, then repeat the configured
 cycle until each contest has one stone. Pick without replacement from sorted
 contest identities. The Monday seed makes the outcome repeatable. Disabling
 rotation fixes the seed. A weight affects which contest receives a stone.
-It cannot change a player's score. With 13 contests and the example weights,
-Chess has 3 chances in 15 for Diamond. Each other contest has 1 in 15.
+It cannot change a player's score. With 14 contests and the example weights,
+Chess has 3 chances in 16 for Diamond. Each other contest has 1 in 16.
 
 The default one-week cooldown skips the previous week's winners of the same
 contest. Zero disables it. The optional cap counts each joint holder once.
@@ -154,7 +154,7 @@ redemption token. The parent checks it before paying cash. See
 
 ## Shipped settings and previews
 
-The built-in defaults have 13 contests, 10 goals, a one-week
+The built-in defaults have 14 contests, 10 goals, a one-week
 cooldown, unlimited wins and no second-competitor requirement. Nine active
 contests, a cap of two, a Pearl for five certifications and freezing terms on
 Monday are optional and off until the household sets them.
@@ -195,10 +195,60 @@ projection as an estimate. There is no nested `rewards` response. See
 [access checks](../iam/api-contracts.md#weekly-rewards) and
 [server cache behavior](economy.md#rewards-board).
 
-Nobody signs in to see rewards while the access mode is
-[Off or Warn](../iam/access-mode.md). The board, a learner's own rewards and
-the bank's Sunday deposit then open for the whole household. A slow or failed
-sign-in check leaves the board in place. Fitness shows it between workouts too.
+In [Off or Warn](../iam/access-mode.md), a paired display can show roster
+Silver, standings and the selected learner's goal progress in the areas
+granted to that screen. The station cookie is verified on each read.
+A device name alone cannot prove pairing. The trusted home network keeps
+its ordinary household access. A display with a valid key is at home
+whichever way it came in, so an area it was not granted, and the Bank,
+are answered as for any other page at home. Outside that network a page
+with no key, or one that is no longer valid, is refused. Enforce
+continues to use the registered projections.
+
+### Result sign-off
+
+In **Admin → Economy → Earning**, turn on **Require sign-off** for a Gem
+contest or Pearl goal. The rule field is `requiresApproval: true`.
+New default rules enable it for Reflex Ball. Existing household rules and
+frozen weeks keep their saved settings. When retiring the award, clear the
+setting too.
+
+A device can keep counting Reflex Ball hits or jump rope rotations while
+sign-off is on. The count still appears as progress. Sign-off determines
+whether that exact score can earn a reward. A changed score needs a new
+decision.
+
+Children use **Bank → Check scores**. A fingerprint opens the list for the
+selected child. A second scan confirms the specific result and decision.
+The Bank accepts one choice from that list, on the same terminal, before
+the original prompt expires. A competing prompt invalidates the list.
+Choosing an avatar alone cannot sign a result. The child can vouch on
+trust, even if they didn't see the attempt.
+
+In this week's rewards, a signed-in adult household member can choose
+**Vouch** or **Ask a parent** beside the learner, activity and score.
+Shared rewards displays offer neither action. Asking a parent marks the result as disputed and
+closes peer review. In Enforce mode, reviewers need explicit grants for
+`economy.reviews.read` and `economy.reviews.write` to see and act on results.
+
+**Admin → Economy → Waiting** shows the learner, activity, score, week and
+who raised a dispute. A signed-in household parent with Admin access can
+approve or decline someone else's result. For a disputed Gem, **Declare
+deadlock** asks the parent to confirm both names. Confirmation excludes
+both people from that contest for that week, including replacement scores.
+Other awards and weeks remain unaffected.
+
+At Sunday close, pending, disputed and declined results take no place in
+the standings and consume no Gem slot. The challenger remains eligible
+unless a parent confirmed a deadlock. Rank the remaining verified scores
+under the existing caps and cooldowns. A verified tie can share one Gem.
+An unresolved Pearl earns nothing. The selected learner's `review` can be
+`pending`, `approved`, `disputed`, `declined`, `disqualified` or `expired`.
+
+The market stores disputes and final decisions in `state/reward-reviews.yml` with the
+week, evidence key, learner, reviewer, account subject, time and optional
+note. The decision changes eligibility. Only regular settlement issues
+currency.
 
 A ring goal lists `days`: each day with rings, the count, and `met` when the
 day counted toward the goal.
@@ -215,6 +265,11 @@ In School, open your chest and choose **Bank log** to see the Sunday deposit.
 The bank verifies `economy.history` separately for the signed-in learner.
 `GET /api/v1/economy/users/:userId/bank` includes the same current-week
 settlement estimate when available. Shared displays read Silver through the rewards endpoint. They cannot open the bank.
+Piano requests `GET /api/v1/economy/users/:userId/bank?pass=piano.games`
+for its early game lock. In Off or Warn this needs Piano access and a roster
+learner on a paired screen. The response contains only that privilege's
+pass and offers. It excludes the statement, balances and other privileges.
+
 Filtered standings keep the original tie when a holder is visible. If the
 whole result is hidden, the badge reads **Unavailable**.
 

@@ -7,6 +7,13 @@ describe('browse source rows', () => {
     expect(sourceIconComponent({ id: 'youtube:' })).not.toBe(sourceIconComponent({ id: 'files:' }));
     expect(sourceIconComponent({ id: 'plex:1', itemType: 'container' })).toBe(sourceIconComponent({ id: 'files:' }));
   });
+  it('a household list has the sign of a list, never a document', () => {
+    const document = sourceIconComponent({ id: 'other:1' });
+    for (const id of ['menu:kids', 'program:mornings', 'watchlist:courses', 'agenda:evening', 'query:shorts']) {
+      expect(sourceIconComponent({ id }), id).not.toBe(document);
+      expect(sourceIconComponent({ id: 'x', type: id.split(':')[0] }), id).toBe(sourceIconComponent({ id }));
+    }
+  });
   it('keeps one of two roots that read the same, and never touches ordinary rows', () => {
     const rows = [
       { id: 'art:', title: 'art' }, { id: 'canvas-filesystem:', title: 'canvas-filesystem' },

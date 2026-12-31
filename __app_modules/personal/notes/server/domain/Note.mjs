@@ -26,6 +26,30 @@ export class PageUnreadable extends Error {
   constructor() { super('That page could not be opened'); this.name = 'PageUnreadable'; this.code = 'page_unreadable'; }
 }
 
+export class InvalidPicture extends Error {
+  constructor() { super('This is not a picture that Notes can keep'); this.name = 'InvalidPicture'; this.code = 'invalid_picture'; }
+}
+
+export class PictureNotFound extends Error {
+  constructor() { super('Picture not found'); this.name = 'PictureNotFound'; this.code = 'picture_not_found'; }
+}
+
+export const MAX_PICTURE_BYTES = 12 * 1024 * 1024;
+
+const starts = (data, text, at = 0) => data.subarray(at, at + text.length).toString('latin1') === text;
+
+/**
+ * What kind of picture these bytes are, or null. Only these four are kept: every browser shows them and none can carry
+ * a script. A note shows one as `![words](:/<id>)`.
+ */
+export function pictureType(data) {
+  if (!Buffer.isBuffer(data)) return null;
+  if (starts(data, '\x89PNG\r\n\x1a\n')) return 'image/png';
+  if (starts(data, '\xff\xd8\xff')) return 'image/jpeg';
+  if (starts(data, 'GIF87a') || starts(data, 'GIF89a')) return 'image/gif';
+  return starts(data, 'RIFF') && starts(data, 'WEBP', 8) ? 'image/webp' : null;
+}
+
 /** The web address a note came from, or null when it is not one. */
 export function webAddress(value) {
   if (typeof value !== 'string' || value.length > 2048 || !URL.canParse(value)) return null;

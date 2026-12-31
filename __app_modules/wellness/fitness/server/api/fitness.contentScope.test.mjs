@@ -5,7 +5,7 @@ import request from 'supertest';
 import { createFitnessRouter } from './fitness.mjs';
 import { MediaDescriber } from '../../../../../__capabilities/content-catalog/server/media-describer.mjs';
 import { FitnessConfigService } from '../application/FitnessConfigService.mjs';
-import * as contentScope from "../application/contentScope.mjs";
+import * as contentScope from "../../portable/contentScope.mjs";
 
 const show = (lib) => ({ title: 'Show', thumbnail: '/t', metadata: { librarySectionID: lib } });
 

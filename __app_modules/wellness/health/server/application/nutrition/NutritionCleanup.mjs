@@ -21,11 +21,17 @@ const changedOutcome = outcome => outcome?.status === 'applied' || outcome?.stat
 const notPermitted = (proposal, permissions) => { if (blockedKinds(proposal, permissions).length) fail('Not permitted by auditor settings'); };
 // Finished runs beyond the newest RUN_HISTORY_LIMIT are dropped, except one an
 // unresolved question still points at: its answer is judged by that run's settings.
-const pruneRuns = state => {
+const prune = state => {
   const referenced = new Set(Object.values(state.questions || {}).filter(q => ['open', 'answering'].includes(q.status)).map(q => q.runId));
   const finished = Object.values(state.runs).filter(run => terminal.has(run.status))
     .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   for (const run of finished.slice(RUN_HISTORY_LIMIT)) if (!referenced.has(run.id)) delete state.runs[run.id];
+  // A question keeps its evidence only until it is closed. The run store has the
+  // audit in full; copies here made every small change rewrite 1.6 MB.
+  for (const question of Object.values(state.questions || {})) {
+    delete question.snapshot;
+    if (!['open', 'answering'].includes(question.status)) { delete question.evidence; delete question.prepared; }
+  }
 };
 const questionExpired = (question, now, dates) => question.entryVersions.some(row => row.stabilizesAt
   ? !Number.isFinite(Date.parse(row.stabilizesAt)) || Date.parse(row.stabilizesAt) <= now : !dates.includes(row.date));
@@ -137,12 +143,11 @@ export class NutritionCleanup {
       runs: Object.values(state.runs).reverse().slice(0, 20).map(({ snapshot, result, ...run }) => run) };
   }
   async history(userId, { offset = 0, limit = 30 } = {}) {
-    const ledger = await this.items.listCleanupAudit(userId, { offset: 0, limit: 100 });
-    for (let page = 100; page < ledger.total; page += 100) ledger.records.push(...(await this.items.listCleanupAudit(userId, { offset: page, limit: 100 })).records);
+    const ledger = await this.items.cleanupAuditRecords(userId);
     const logs = await this.foodLogs.findAll(userId, { includeArchives: true });
     const pending = logs.flatMap(log => Object.values(log.metadata?.cleanupAudit || {}).map(record => ({ ...record, logUuid: log.id })));
-    const records = [...ledger.records, ...pending].sort((a, b) => b.at.localeCompare(a.at));
-    return { records: records.slice(offset, offset + limit), total: ledger.total + pending.length };
+    const records = [...ledger, ...pending].sort((a, b) => b.at.localeCompare(a.at));
+    return { records: records.slice(offset, offset + limit), total: records.length };
   }
   /**
    * Change auditor settings. `expectedSettingsVersion` is the settings revision
@@ -438,7 +443,7 @@ export class NutritionCleanup {
         run.retryAt = this.clock.now() + 30000 * Math.pow(2, run.attempt);
         if (run.status !== 'failed') return null;
         state.checkedFingerprint = run.snapshot.fingerprint; state.checkedDigest = this.#digest(run.snapshot);
-        pruneRuns(state);
+        prune(state);
         return { runId: id, at: run.createdAt || iso(this.clock.now()), status: 'failed', error: run.error, attempt: run.attempt,
           trigger: run.trigger ?? null, model: run.model ?? null };
       });
@@ -453,10 +458,10 @@ export class NutritionCleanup {
     return { model: run?.model || current.model, permissions: run?.permissions || current.permissions };
   }
   async #execute(userId, id) {
-    let run = this.store.load(userId).runs[id];
+    let run = this.store.read(userId, state => state.runs[id]);
     if (!run || terminal.has(run.status)) return;
     this.store.update(userId, state => { state.runs[id].status = 'running'; state.runs[id].attempt++; });
-    const fence = () => this.store.load(userId).runs[id]?.status === 'running';
+    const fence = () => this.store.read(userId, state => state.runs[id]?.status) === 'running';
     if (!run.result) {
       // A run queued before model/permissions were recorded resumes with its original input.
       const input = { snapshot: run.snapshot, ...(run.model ? { model: run.model, permissions: run.permissions } : {}) };
@@ -518,7 +523,6 @@ export class NutritionCleanup {
           ...(row.review ? { stabilizesAt: row.review.stabilizesAt } : {}) })),
         choices: q.choices.map((choice, i) => ({ ...choice, id: String(i) })), evidence: result.evidence,
         entryNames: Object.fromEntries(entries.flatMap(row => [row.id, row.uuid].filter(Boolean).map(key => [key, row.name || row.label || row.item || key]))),
-        snapshot: run.snapshot,
       });
     }
     // run.model stays the plain name in every state; the runtime reports {provider,name}.
@@ -550,7 +554,7 @@ export class NutritionCleanup {
       // every completed report back through this dispatch file on each poll.
       delete state.runs[id].snapshot; delete state.runs[id].result;
       const done = state.runs[id];
-      pruneRuns(state);
+      prune(state);
       return done;
     });
     // One journal row per run, filed under its start time (the journal months and dedupes by it).
@@ -601,7 +605,7 @@ export class NutritionCleanup {
   }
   async tick(userId) {
     await this.stabilization?.run(userId);
-    if (this.store.load(userId).policyVersion !== 2) this.store.update(userId, state => {
+    if (this.store.read(userId, state => state.policyVersion) !== 2) this.store.update(userId, state => {
       state.policyVersion = 2; state.settings.telegram = false;
     });
     await this.interactions.recover(userId);

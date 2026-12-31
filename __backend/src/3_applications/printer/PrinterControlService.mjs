@@ -14,8 +14,15 @@ function tier(outcome, location) {
     ...routing(outcome, location) };
 }
 export class PrinterControlService {
-  #fleet; #readOutcome;
-  constructor({ fleet, readPrintOutcome }) { this.#fleet = fleet; this.#readOutcome = readPrintOutcome; }
+  #fleet; #readOutcome; #isAllowedImagePath;
+  // Callers outside the server name picture files; without a rule, none is allowed.
+  constructor({ fleet, readPrintOutcome, isAllowedImagePath = () => false }) {
+    this.#fleet = fleet; this.#readOutcome = readPrintOutcome; this.#isAllowedImagePath = isAllowedImagePath;
+  }
+  #refusedImage(paths) {
+    return paths.every(path => this.#isAllowedImagePath(path)) ? null
+      : { kind: 'invalid', error: 'Image path is not in an allowed image folder' };
+  }
   list() { return this.#fleet.list(); }
   locationError(location) { try { this.#fleet.resolve(location); return null; } catch (error) { return { kind: 'not_found', error: error.message }; } }
   #with(location, operation) {
@@ -32,10 +39,17 @@ export class PrinterControlService {
     });
   }
   text(location, text, options) { return this.#print(location, a => a.createTextPrint(text, options), 'Text printed successfully', 'Print failed'); }
-  image(location, imagePath, options) { return this.#print(location, a => a.createImagePrint(imagePath, options), 'Image printed successfully', 'Print failed'); }
+  async image(location, imagePath, options) {
+    return this.#refusedImage([imagePath])
+      ?? this.#print(location, a => a.createImagePrint(imagePath, options), 'Image printed successfully', 'Print failed');
+  }
   receipt(location, data) { return this.#print(location, a => a.createReceiptPrint(data), 'Receipt printed successfully', 'Print failed'); }
   table(location, data) { return this.#print(location, a => a.createTablePrint(data), 'Table printed successfully', 'Print failed'); }
-  print(location, job) { return this.#print(location, () => job, 'Print job completed successfully', 'Print failed'); }
+  async print(location, job) {
+    const images = [job.items].flat().filter(item => item?.type === 'image').map(item => item.path);
+    return this.#refusedImage(images)
+      ?? this.#print(location, () => job, 'Print job completed successfully', 'Print failed');
+  }
   async feedStatus(location) { const status = await this.status(location); return status?.kind === 'not_found' ? status : { success: status.success, feedButtonEnabled: status.feedButtonEnabled, note: 'Feed button status cannot be queried directly from most ESC/POS printers' }; }
   feedButton(location, enabled) { return this.#print(location, a => a.setFeedButton(enabled), enabled ? 'Feed button enabled successfully' : 'Feed button disabled successfully', enabled ? 'Feed button enable failed' : 'Feed button disable failed', { enabled }, false); }
 }

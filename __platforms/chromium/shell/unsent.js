@@ -1,6 +1,6 @@
 // Opened when typed text went nowhere: there is no station yet, or the text is too long. It keeps the text.
 import { features } from './features.js';
-import { stationContext, stationOrigin } from './station.js';
+import { savedStation, stationContext } from './station.js';
 
 const context = stationContext(chrome);
 const typed = features.find(f => f.typed)?.typed;
@@ -12,7 +12,7 @@ const send = document.querySelector('#send');
 const settings = document.querySelector('#settings');
 /** Without a station there is one thing to do. The text waits here, and can be sent as soon as there is one. */
 async function draw() {
-  const ready = Boolean(stationOrigin((await chrome.storage.local.get('station')).station));
+  const ready = Boolean(await savedStation(chrome));
   form.hidden = !typed;
   send.hidden = !ready;
   settings.hidden = ready;

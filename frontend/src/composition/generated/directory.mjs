@@ -239,6 +239,10 @@ export const webApps = [
       {
         "path": "/notes",
         "activityId": "notes"
+      },
+      {
+        "path": "/notes/:note",
+        "activityId": "notes"
       }
     ],
     "icon": {

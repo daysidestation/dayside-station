@@ -24,10 +24,13 @@ export const MENU_LABELS = Object.freeze({
   playFirst: (on = '', verb = PLAY) => `${verb} First${on}`,
   add: (on = '') => `Add to Queue${on}`,
   playOn: (verb = PLAY) => `${verb} on…`,
-  read: ITEM_VERBS.reading.verb,
+  readHere: `${ITEM_VERBS.reading.verb} here`,
+  readOn: (name) => `${ITEM_VERBS.reading.verb} on ${name}`,
+  anotherScreen: 'Another screen…',
   showBrieflyOn: 'Show briefly on…',
   more: 'More',
   addOn: 'Add on…',
+  openWindow: 'Open in a new window',
   quality: 'Quality…',
   details: 'Open detail',
   openScreen: (name) => `Open ${name}`,
@@ -80,29 +83,32 @@ export function menuItemKind({ collection = false, show = false, reading = null,
 // condition fails are dropped (below), so one row serves every kind.
 const SURFACES = Object.freeze({
   // A search or Browse result row's ⋯ (the row itself only ever opens).
-  row: ['continue', 'openScreen', 'playNow', 'playHere', 'shuffle', 'playNext', 'playFirst', 'add', 'playOn', 'addOn', '|', 'details', 'quality', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'],
+  row: ['continue', 'openScreen', 'playNow', 'playHere', 'shuffle', 'playNext', 'playFirst', 'add', 'playOn', 'addOn', 'openWindow', '|', 'details', 'quality', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'],
   // A tile, Played earlier row or Now-on card (household/ItemMenu.jsx).
-  tile: ['continue', 'openScreen', 'playNow', 'playHere', 'shuffle', 'playNext', 'playFirst', 'add', 'playOn', 'addOn', 'quality', 'details', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'],
+  tile: ['continue', 'openScreen', 'playNow', 'playHere', 'shuffle', 'playNext', 'playFirst', 'add', 'playOn', 'addOn', 'openWindow', 'quality', 'details', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'],
+  // Any title where it is drawn: a right-click, a press and hold, the menu key (household/TitleMenu.jsx).
+  title: ['continue', 'openScreen', 'playNow', 'playHere', 'shuffle', 'playNext', 'playFirst', 'add', 'playOn', 'addOn', 'openWindow', 'quality', 'details', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'],
   // The info view's More ⋯ (owner ruling 2026-11-26): row 1 there is PLAY,
   // Play here and Play on…, so More holds everything else — the queue verbs
   // (named for the screen they go to; this replaces the old caption line),
   // Show briefly on…, Quality…, then the household verbs.
-  detail: ['fromStart', 'fromEarlier', 'shuffleOn', 'playNext', 'playFirst', 'add', 'addOn', '|', 'showBriefly', '|', 'quality', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched'],
+  detail: ['fromStart', 'fromEarlier', 'shuffleOn', 'playNext', 'playFirst', 'add', 'addOn', '|', 'openWindow', 'showBriefly', '|', 'quality', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched'],
   // A queue row's ⋯ on Now Playing / a Remote (ruling 2026-11-27): the row
   // itself opens the info view, so the queue edits live here.
-  queue: ['jump', 'moveUp', 'moveDown', 'remove', '|', 'details'],
+  queue: ['jump', 'moveUp', 'moveDown', 'remove', '|', 'openWindow', 'details'],
 });
 
-// Something to read, and a game, is never played here or queued, on any surface.
-const ONLY_OPENED = Object.freeze(['openScreen', 'playOn', 'details', '|', 'favourite', 'putOnDisplay', 'hide']);
+// Something to read, and a game, is never played here or queued, on any surface. A game has the one way its page has.
+const ONLY_OPENED = Object.freeze(['read', 'readOn', 'readHere', 'game', 'openScreen', 'playOn', 'openWindow', 'details', '|', 'favourite', 'putOnDisplay', 'hide']);
 
 /**
  * The entries of one item menu.
  * @param {object} p
- * @param {'row'|'tile'|'detail'|'queue'} p.surface
+ * @param {'row'|'tile'|'title'|'detail'|'queue'} p.surface
  * @param {'leaf'|'collection'|'show'|'pages'|'unplayable'|'game'} p.kind
- * @param {{ elsewhere?: boolean, short?: string|null, sentence?: string|null, ask?: boolean }} [p.where]
- *   where ▶ goes: `sentence` is the Play Now words when it goes to a screen
+ * @param {{ elsewhere?: boolean, short?: string|null, sentence?: string|null, ask?: boolean, note?: string|null, read?: object }} [p.where]
+ *   where ▶ goes: `sentence` is the Play Now words when it goes to a screen; `ask`: nowhere is chosen yet; `note`: what
+ *   to say of a screen that does not report; `read`: where Read goes (habits/useReadWhere.js)
  * @param {{ name: string }|null} [p.playingOn] the screen this item is on right now (item 5)
  * @param {string|null} [p.continueLabel] "Continue S2E7", when there is a next part
  * @param {boolean} [p.favourite]
@@ -111,6 +117,7 @@ const ONLY_OPENED = Object.freeze(['openScreen', 'playOn', 'details', '|', 'favo
  * @param {boolean} [p.quality] the item takes quality overrides
  * @param {boolean} [p.displayable] this person may put it on display (browse/PutOnDisplay.jsx)
  * @param {{ verb: string, onScreen: string }} [p.verbs] the item's own (shared/itemVerbs.js)
+ * @param {boolean} [p.windows] this device has windows (cast/useOpenWindow.js)
  * @param {boolean} [p.household] offer the household verbs at all (favourite, watched, hide)
  * @param {boolean} [p.shuffle] false for a collection that plays in its own order (kind-labels offersShuffle)
  * @param {boolean} [p.resumable] PLAY resumes a saved spot: More offers From the start
@@ -118,12 +125,12 @@ const ONLY_OPENED = Object.freeze(['openScreen', 'playOn', 'details', '|', 'favo
  * @param {{ current?: boolean, first?: boolean, last?: boolean }|null} [p.queue] a queue row's place (surface 'queue')
  * @param {Array<{kind:string,label:string}>} [p.keep] Keep on Phone entries for this item
  *   (cast/phoneKeeps.js keepEntries: keep / cancel / remove, one per phone install)
- * @returns {Array<{ kind: string, label: string, hold?: string }|{ divider: true }>}
+ * @returns {Array<{ kind: string, label: string, hold?: string, note?: string }|{ divider: true }>}
  */
 export function itemMenuEntries({
   surface, kind = 'leaf', where = {}, playingOn = null, continueLabel = null,
   favourite = false, watched = null, removable = false, quality = false, household = true, keep = [], resumable = false,
-  queue = null, shuffle = true, displayable = false, earlier = null, verbs = ITEM_VERBS.unknown,
+  queue = null, shuffle = true, displayable = false, windows = false, earlier = null, verbs = ITEM_VERBS.unknown,
 }) {
   const onlyOpened = ['pages', 'unplayable', 'game'].includes(kind);
   const order = onlyOpened ? ONLY_OPENED : SURFACES[surface];
@@ -131,24 +138,33 @@ export function itemMenuEntries({
   const elsewhere = !!where.elsewhere && !!where.short;
   const on = elsewhere ? ` on ${where.short}` : '';
   const collection = kind === 'collection';
+  const atTitle = surface === 'title';
+  const note = where.note ? { note: where.note } : null;
   // A queue plays, whatever is in it; photos are shown in it.
   // What is listened to is still played next; photos are shown next.
   const queueVerb = verbs.onScreen === verbs.verb ? PLAY : verbs.onScreen;
   const entry = {
-    continue: continueLabel ? { kind: 'continue', label: continueLabel } : null,
+    continue: continueLabel ? { kind: 'continue', label: `${continueLabel}${atTitle ? on : ''}`, ...note } : null,
     fromStart: resumable ? { kind: 'fromStart', label: MENU_LABELS.fromStart } : null,
     fromEarlier: earlier ? { kind: 'fromEarlier', label: MENU_LABELS.fromEarlier(earlier) } : null,
     openScreen: playingOn?.name ? { kind: 'openScreen', label: MENU_LABELS.openScreen(playingOn.name) } : null,
-    playNow: { kind: 'playNow', label: elsewhere && where.sentence ? where.sentence : MENU_LABELS.playNow(verbs.verb) },
-    playHere: elsewhere ? { kind: 'playHere', label: MENU_LABELS.playHere(verbs.verb) } : null,
+    // At a title "Play on…" stands first when nowhere is chosen: that is what Play Now would do.
+    playNow: atTitle && where.ask ? null : { kind: 'playNow', label: elsewhere && where.sentence ? where.sentence : MENU_LABELS.playNow(verbs.verb), ...note },
+    game: kind === 'game' ? { kind: 'playNow', label: elsewhere && where.sentence ? where.sentence : MENU_LABELS.playOn(verbs.onScreen), ...note } : null,
+    read: kind === 'pages' && where.read && !where.read.asks ? { kind: 'read', label: where.read.label, ...note } : null,
+    // Each screen by its name: sending it there is one press.
+    readOn: kind === 'pages' ? (where.read?.screens ?? []).map(({ id, name, note: now }) => ({ kind: `readOn:${id}`, label: MENU_LABELS.readOn(name), ...(now ? { note: now } : {}) })) : null,
+    readHere: kind === 'pages' && (where.read?.elsewhere || where.read?.asks) ? { kind: 'readHere', label: MENU_LABELS.readHere } : null,
+    playHere: elsewhere || (atTitle && where.ask) ? { kind: 'playHere', label: MENU_LABELS.playHere(verbs.verb) } : null,
     shuffle: collection && shuffle ? { kind: 'shuffle', label: MENU_LABELS.shuffle } : null,
     // The info view names its Shuffle's destination like its queue verbs.
     shuffleOn: collection && shuffle ? { kind: 'shuffle', label: `${MENU_LABELS.shuffle}${on}` } : null,
     playNext: { kind: 'playNext', label: MENU_LABELS.playNext(on, queueVerb), hold: 'playFirst' },
     playFirst: { kind: 'playFirst', label: MENU_LABELS.playFirst(on, queueVerb) },
     add: { kind: 'add', label: MENU_LABELS.add(on) },
-    playOn: { kind: 'playOn', label: MENU_LABELS.playOn((kind === 'show' ? ITEM_VERBS.photos : kind === 'pages' ? ITEM_VERBS.reading : verbs).onScreen) },
+    playOn: { kind: 'playOn', label: kind === 'pages' && where.read?.screens?.length ? MENU_LABELS.anotherScreen : MENU_LABELS.playOn((kind === 'show' ? ITEM_VERBS.photos : kind === 'pages' ? ITEM_VERBS.reading : verbs).onScreen) },
     addOn: { kind: 'addOn', label: MENU_LABELS.addOn },
+    openWindow: windows ? { kind: 'openWindow', label: MENU_LABELS.openWindow } : null,
     showBriefly: { kind: 'showBrieflyOn', label: MENU_LABELS.showBrieflyOn },
     quality: quality ? { kind: 'quality', label: MENU_LABELS.quality } : null,
     details: { kind: 'details', label: MENU_LABELS.details },
@@ -162,7 +178,7 @@ export function itemMenuEntries({
     moveDown: queue && !queue.last ? { kind: 'moveDown', label: MENU_LABELS.moveDown } : null,
     remove: queue ? { kind: 'remove', label: MENU_LABELS.removeFromQueue } : null,
   };
-  if (kind === 'unplayable') entry.playOn = null;
+  if (kind === 'unplayable' || kind === 'game') entry.playOn = null;
   const out = [];
   for (const key of order) {
     if (key === '|') {
@@ -170,15 +186,17 @@ export function itemMenuEntries({
       continue;
     }
     if (key === 'keep') { for (const k of Array.isArray(keep) ? keep : []) if (k?.kind && k?.label) out.push(k); continue; }
-    if (entry[key]) out.push(entry[key]);
+    if (entry[key]) out.push(...[entry[key]].flat());
   }
   while (out.length && out[out.length - 1].divider) out.pop();
   return out;
 }
 
 // Smart long lists (spec addendum 2026-11-26 (b)): a row or tile ⋯ shows four
-// verbs, always these, in this order; everything else is behind its More.
+// verbs, always these, in this order; everything else is behind its More. At a title "here" is one of them: there is
+// no ▶ beside it.
 const MENU_TOP = Object.freeze([['continue', 'playNow'], ['playOn'], ['playNext'], ['add']]);
+const TITLE_TOP = Object.freeze([['continue', 'playNow', 'playOn'], ['playHere'], ...MENU_TOP.slice(1)]);
 
 /**
  * A row/tile menu as shown: Play (or Continue, when there is a next part),
@@ -186,13 +204,13 @@ const MENU_TOP = Object.freeze([['continue', 'playNow'], ['playOn'], ['playNext'
  * flagged `more: true` (with its dividers, none leading, trailing or doubled).
  * The surface renders the flagged ones behind one "More (k)".
  */
-export function splitItemMenu(entries = []) {
+export function splitItemMenu(entries = [], surface = 'row') {
   // Something to read, or a game, has few verbs: nothing to fold away.
-  if (!entries.some(({ kind }) => kind === 'playNow' || kind === 'continue')) return entries;
+  if (!entries.some(({ kind }) => kind === 'playNext')) return entries;
   const top = [];
-  for (const choices of MENU_TOP) {
+  for (const choices of surface === 'title' ? TITLE_TOP : MENU_TOP) {
     const found = choices.map((kind) => entries.find((entry) => entry.kind === kind)).find(Boolean);
-    if (found) top.push(found);
+    if (found && !top.includes(found)) top.push(found);
   }
   const more = [];
   for (const entry of entries) {

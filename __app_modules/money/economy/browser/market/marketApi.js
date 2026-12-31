@@ -17,7 +17,7 @@ async function call(path, data, method = 'GET') {
   } catch (err) {
     const body = err?.body || {};
     const out = { ok: false, status: err?.status ?? null, code: body.code || (err?.transient ? 'OFFLINE' : 'ERROR'), message: body.error || err?.message || 'Something went wrong.', details: body };
-    logger().warn('market.api.refused', { path, method, status: out.status, code: out.code });
+    logger().warn('market.api.refused', { path: path.startsWith('intents/review_') ? 'intents/:id' : path, method, status: out.status, code: out.code });
     return out;
   }
 }
@@ -62,6 +62,7 @@ export async function waitForIntent(id, { onUpdate = null, everyMs = 700, signal
   for (;;) {
     if (signal?.aborted) return { state: 'cancelled', intent: last };
     const r = await marketApi.intent(id);
+    if (id.startsWith('review_') && [401, 403, 404].includes(r.status)) return { state: 'expired', intent: null };
     if (r.ok) {
       const i = r.value;
       if (!last || i.state !== last.state || (i.confirmed?.length ?? 0) !== (last.confirmed?.length ?? 0)) onUpdate?.(i);

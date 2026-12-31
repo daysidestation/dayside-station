@@ -130,6 +130,12 @@ and questions live in `users/{user}/agents/nutrition-cleanup.yml`. Committed rep
 receipts live alongside the nutrition ledger in `cleanup-audit.yml`; they commit in
 the same recoverable ledger journal as the food and daily summary. Pending receipts
 live in the capture's `metadata.cleanupAudit`, in the same atomic capture write.
+`cleanup-audit.yml` only grows, so a save parses and writes one receipt, not the
+file: `yamlRecords.mjs` keeps each record's text and copies the others as they are.
+Saves to one ledger wait for each other. The new files are prepared beside the old
+ones without holding the server, then replaced together in one step; until then
+every reader gets the previous version. If a file was edited from outside in the
+meantime, the save starts again from the edited file (`health.ledger.changed_outside`).
 The tick reads that state file several times a pass, and it was 1.9 MB with 448
 runs as of 2026-09-25. `YamlAgentStateStore.load` and the nutrition list/archive
 reads therefore go through `FileIO.loadYamlCached`, which re-parses only when a

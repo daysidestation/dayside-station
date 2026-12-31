@@ -799,6 +799,18 @@ describe('historyModel', () => {
     expect(at(0)).toBeNull();
     expect(placeWords(null)).toBeNull();
   });
+  it('what ran beside a workout, or was one chapter of a longer video, was not stopped before an end', () => {
+    const place = { playhead: 2400, duration: 9000, finished: false };
+    const beside = { contentId: 'plex:1', title: 'Racing', type: 'episode', parentIndex: 2, itemIndex: 13, place };
+    const workout = { deviceId: 'fleet:tv', kind: 'app', surface: 'fitness', label: 'Workout', count: 1, items: [beside] };
+    expect(sittingWhereLine(workout, () => 'Test TV')).toBe('Test TV · S2 E13 · Racing');
+    expect(sittingWhereLine({ ...workout, items: [{ ...beside, now: 'playing' }] }, () => 'Test TV')).toBe('Test TV · S2 E13 · Racing · Playing now');
+    // A lesson is watched for itself.
+    expect(sittingWhereLine({ ...workout, surface: 'piano', label: 'Piano lesson' }, () => 'Test TV')).toContain('Stopped 1 h 50 min before the end');
+    expect(placeWords({ contentId: 'plex:778418#20', place })).toBeNull();
+    expect(placeWords({ contentId: 'plex:778418#20', place: { ...place, finished: true } })).toBeNull();
+    expect(placeWords({ contentId: 'plex:778418#20', now: 'paused', place })).toBe('Paused now');
+  });
   it('the devices of a list: each name once, in the alphabet, a browser nobody named last', () => {
     const nameFor = (id) => ({ 'fleet:tv': 'Test TV', 'fleet:tv-old': 'Test TV', 'browser:me': 'this device', 'fleet:den': 'Den TV' }[id] ?? 'a browser');
     const named = playedOn(nameFor, 'This browser');

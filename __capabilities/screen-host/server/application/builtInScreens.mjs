@@ -7,6 +7,9 @@
  * full-bleed: the whole browser window, no design resolution, margin or scrolling. Its device is `$browser`: the page puts its own
  * `browser:<token>` identity there, so remote commands reach that page alone, and it
  * announces itself (with its name) to the household's screen list while open.
+ *
+ * `window`: one title in a window of its own on this computer (`/screen/window?item=<id>`, the Library's Open in a
+ * new window). It has no device: it takes no commands, announces nothing and is not in the household's screen list.
  */
 export const BUILT_IN_SCREENS = Object.freeze({
   adhoc: Object.freeze({
@@ -33,6 +36,15 @@ export const BUILT_IN_SCREENS = Object.freeze({
         { widget: 'screen-identity', grow: 1 },
       ],
     },
+  }),
+  window: Object.freeze({
+    screen: 'window',
+    name: 'Window',
+    route: '/screen/window',
+    fullbleed: true,
+    websocket: { commands: false, publishState: false },
+    theme: { 'screen-bg': '#000000', 'panel-padding': '0', 'font-family': 'Roboto Condensed, sans-serif', 'font-color': '#e6e9ef' },
+    layout: { widget: 'title-window' },
   }),
 });
 

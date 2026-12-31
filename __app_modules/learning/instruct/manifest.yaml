@@ -30,15 +30,16 @@ experiences:
     launch:
       data: self
       key: visit
+      call: true
       order: 1
       param:
         name: device
       appContainer: true
       entry:
-        file: ./browser/visit-screen.mjs
+        file: "@shell/composition/callScreen.jsx"
         exported: default
       placeholder:
-        file: ./browser/visit-shape.mjs
+        file: "@shell/call-shape"
         exported: default
       modes:
         - standalone

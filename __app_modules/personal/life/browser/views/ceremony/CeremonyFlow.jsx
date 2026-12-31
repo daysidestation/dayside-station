@@ -1,6 +1,6 @@
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { useMemo, useEffect, useRef } from 'react';
-import { Stack, Paper, Title, Text, Group, Button, Alert, Anchor } from '@mantine/core';
+import { Stack, Paper, Title, Text, Button, Alert, Anchor } from '@mantine/core';
 import { Link } from 'react-router-dom';
 import { IconCheck, IconArrowRight, IconArrowLeft, IconAlertCircle } from '@tabler/icons-react';
 import { useCeremony } from "../../hooks/useCeremony.js";
@@ -8,20 +8,11 @@ import { UnitIntention } from "./UnitIntention.jsx";
 import { UnitCapture } from "./UnitCapture.jsx";
 import { CycleRetro } from "./CycleRetro.jsx";
 import { EraVision, SeasonAlignment } from './LongReview.jsx';
-import './CeremonyFlow.scss';
 import { PhaseReview } from "./PhaseReview.jsx";
-import { ErrorState, useRetryRegion } from '@/lib/ui';
-import { LoadingState } from "../../components/index.js";
+import { PlanReadSlot } from '../plan/PlanReadSlot.jsx';
+import { CeremonyFrame, CEREMONY_STEPS } from './CeremonyFrame.jsx';
+import { CeremonyStepShape } from './CeremonyFlowShape.jsx';
 import getLogger from "../../../../../../frontend/src/lib/logging/Logger.js";
-
-const CEREMONY_STEPS = {
-  unit_intention: ['Context', 'Intentions', 'Confirm'],
-  unit_capture: ['Review', 'Observations', 'Confirm'],
-  cycle_retro: ['Progress', 'Reflection', 'Next Cycle'],
-  phase_review: ['Overview', 'Deep Review', 'Adjustments'],
-  season_alignment: ['Values', 'Drift Analysis', 'Realignment'],
-  era_vision: ['Purpose', 'Direction', 'Vision'],
-};
 
 const CEREMONY_COMPONENTS = {
   unit_intention: UnitIntention,
@@ -37,13 +28,6 @@ export function CeremonyFlow({ type, username, onComplete }) {
   const logger = useMemo(() => getLogger().child({ component: 'ceremony-flow' }), []);
   const ceremony = useCeremony(type, username);
   const { content, loading, error, submitError, step, nextStep, prevStep, submit, submitting, completed } = ceremony;
-  const { regionProps, retry } = useRetryRegion(ceremony.reload, loading);
-  const region = children => (
-    <section aria-label="Life ceremony" {...regionProps}>
-      {children}
-    </section>
-  );
-
   const steps = useMemo(() => CEREMONY_STEPS[type] || ['Step 1', 'Step 2', 'Confirm'], [type]);
   const implemented = Object.hasOwn(CEREMONY_COMPONENTS, type);
   const CeremonyComponent = implemented && CEREMONY_COMPONENTS[type];
@@ -70,29 +54,27 @@ export function CeremonyFlow({ type, username, onComplete }) {
     }
   }, [completed, type, content, logger]);
 
-  if (loading) return region(<LoadingState label="ceremony" />);
-  if (error) {
-    logger.warn('life.ceremony.error', { type, status: error.status, code: error.code, message: error.message });
-    if (error.code === 'NO_PLAN') {
-      return region(
-        <Paper p="xl" withBorder>
-          <Stack align="center" gap="md">
-            <Title order={4}>You don&apos;t have a life plan yet</Title>
-            <Text c="dimmed">Create a life plan to start your first check-in.</Text>
-            {enabled('coach') && <Button component={Link} to="/life/coach">Talk to your coach</Button>}
-            {enabled('purpose') && <Anchor component={Link} to="/life/plan" size="sm" c="dimmed">
-              See the plan page
-            </Anchor>}
-          </Stack>
-        </Paper>,
-      );
-    }
-    return region(<ErrorState title="Ceremony unavailable" error={error} onRetry={retry} />);
-  }
+  useEffect(() => {
+    if (error) logger.warn('life.ceremony.error', { type, status: error.status, code: error.code, message: error.message });
+  }, [error, logger, type]);
+
+  const noPlan = error?.code === 'NO_PLAN';
+  const onboarding = (
+    <Paper p="xl" withBorder>
+      <Stack align="center" gap="md">
+        <Title order={4}>You don&apos;t have a life plan yet</Title>
+        <Text c="dimmed">Create a life plan to start your first check-in.</Text>
+        {enabled('coach') && <Button component={Link} to="/life/coach">Talk to your coach</Button>}
+        {enabled('purpose') && <Anchor component={Link} to="/life/plan" size="sm" c="dimmed">
+          See the plan page
+        </Anchor>}
+      </Stack>
+    </Paper>
+  );
 
   if (completed) {
-    return region(
-      <Paper p="xl" withBorder>
+    return (
+      <Paper component="section" aria-label="Life ceremony" p="xl" withBorder>
         <Stack align="center" gap="md">
           <IconCheck size={48} color="var(--ds-success)" />
           <Title order={4}>Ceremony Complete</Title>
@@ -103,77 +85,72 @@ export function CeremonyFlow({ type, username, onComplete }) {
             <Button onClick={onComplete}>Done</Button>
           )}
         </Stack>
-      </Paper>,
+      </Paper>
     );
   }
 
   const isLastStep = step >= steps.length - 1;
 
-  return region(
-    <div className="life-ceremony">
-      <div className="life-row">
-        <h2>{type.split('_').map(part => part[0]?.toUpperCase() + part.slice(1)).join(' ')}</h2>
-        {content?.periodId && <span className="life-muted">{content.periodId}</span>}
-      </div>
-      {implemented && (
-        <ol className="life-ceremony__steps life-rule" aria-label="Check-in steps" aria-live="polite">
-          {steps.map((label, i) => (
-            <li key={label} aria-current={i === step ? 'step' : undefined}>{i + 1}. {label}</li>
-          ))}
-        </ol>
-      )}
+  return (
+    <CeremonyFrame type={type} step={step} steps={implemented && !noPlan ? steps : null} periodId={content?.periodId}>
+      <PlanReadSlot label="Ceremony" regionLabel="Life ceremony" failureTitle="Ceremony unavailable"
+        data={noPlan ? [] : content} loading={loading} error={noPlan ? null : error}
+        refetch={ceremony.reload} empty={onboarding}
+        placeholder={() => <CeremonyStepShape type={type} goals={enabled('goals')} />}>
+        <div className="life-ceremony__body">
+          <fieldset disabled={submitting} aria-label={steps[step]}>
+            {CeremonyComponent ? (
+              <CeremonyComponent
+                step={step}
+                content={content}
+                responses={ceremony.responses}
+                setResponse={ceremony.setResponse}
+              />
+            ) : (
+              <Text c="dimmed">This check-in is unavailable.</Text>
+            )}
+          </fieldset>
 
-      <fieldset disabled={submitting} aria-label={steps[step]}>
-        {CeremonyComponent ? (
-          <CeremonyComponent
-            step={step}
-            content={content}
-            responses={ceremony.responses}
-            setResponse={ceremony.setResponse}
-          />
-        ) : (
-          <Text c="dimmed">This check-in is unavailable.</Text>
-        )}
-      </fieldset>
-
-      {/* Submit failures stay inline so the form (and the user's typed
-          responses) remain mounted and Complete can simply be retried. */}
-      {implemented && submitError && (
-        <Alert color="var(--ds-danger)" title="Couldn't save your responses — try again." icon={<IconAlertCircle size={16} />}>
-          {submitError.message}
-        </Alert>
-      )}
-
-      {implemented && (
-        <Group justify="space-between">
-          <Button
-            variant="subtle"
-            leftSection={<IconArrowLeft size={16} />}
-            onClick={prevStep}
-            disabled={step === 0 || submitting}
-          >
-            Back
-          </Button>
-
-          {isLastStep ? (
-            <Button
-              leftSection={<IconCheck size={16} />}
-              onClick={submit}
-              loading={submitting}
-            >
-              Complete
-            </Button>
-          ) : (
-            <Button
-              rightSection={<IconArrowRight size={16} />}
-              onClick={nextStep}
-              disabled={submitting}
-            >
-              Next
-            </Button>
+          {/* Submit failures stay inline so the form (and the user's typed
+              responses) remain mounted and Complete can simply be retried. */}
+          {implemented && submitError && (
+            <Alert color="var(--ds-danger)" title="Couldn't save your responses — try again." icon={<IconAlertCircle size={16} />}>
+              {submitError.message}
+            </Alert>
           )}
-        </Group>
-      )}
-    </div>,
+
+          {implemented && (
+            <div className="life-ceremony__controls">
+              <Button
+                variant="subtle"
+                leftSection={<IconArrowLeft size={16} />}
+                onClick={prevStep}
+                disabled={step === 0 || submitting}
+              >
+                Back
+              </Button>
+
+              {isLastStep ? (
+                <Button
+                  leftSection={<IconCheck size={16} />}
+                  onClick={submit}
+                  loading={submitting}
+                >
+                  Complete
+                </Button>
+              ) : (
+                <Button
+                  rightSection={<IconArrowRight size={16} />}
+                  onClick={nextStep}
+                  disabled={submitting}
+                >
+                  Next
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      </PlanReadSlot>
+    </CeremonyFrame>
   );
 }

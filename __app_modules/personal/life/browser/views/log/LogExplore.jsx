@@ -7,6 +7,8 @@ import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { useLifelog } from '../../hooks/useLifelog.js';
 import { formatDate, formatDateRange, humanize } from '../../lib/format.js';
 import { DayLocation } from './DayLocation.jsx';
+import { exploreShapes } from './LogShapes.jsx';
+import { TREND_HEIGHT } from './shared/logLayout.js';
 import { LogReadRegion } from './shared/LogReadRegion.jsx';
 import { periodEnding, metrics, sourceCatalog } from './shared/logModels.js';
 import './Log.scss';
@@ -28,7 +30,7 @@ export function LogMap() {
   );
 }
 
-function Period({ title, children }) {
+function Period({ page, children }) {
   const [scope, setScope] = useState('month');
   const [end, setEnd] = useState(localDateKey);
   const { enabled } = useLifeFeatures();
@@ -38,7 +40,7 @@ function Period({ title, children }) {
   return (
     <section className="life-log">
       <div className="life-log-tools">
-        <h2>{title}</h2>
+        <h2>{humanize(page)}</h2>
         <Select density="compact" aria-label="Period" value={scope} onChange={e => setScope(e.target.value)}>
           <option value="week">7 days</option>
           <option value="month">30 days</option>
@@ -47,9 +49,9 @@ function Period({ title, children }) {
         </Select>
         <label>Ending <input className="ds-input" type="date" value={end} onChange={e => e.target.value && setEnd(e.target.value)} /></label>
       </div>
-      <LogReadRegion read={read}>
-        {!catalog.length ? <p className="life-muted">No records for this period. Try a different end date.</p>
-          : children({ catalog, days, timeline: enabled('timeline') })}
+      <LogReadRegion read={read} placeholder={exploreShapes[page]}
+        empty={!catalog.length && <p className="life-muted">No records for this period. Try a different end date.</p>}>
+        {children({ catalog, days, timeline: enabled('timeline') })}
       </LogReadRegion>
     </section>
   );
@@ -92,11 +94,11 @@ function Records({ catalog, timeline, byArchive }) {
 }
 
 export function LogActivity() {
-  return <Period title="Activity">{props => <Records {...props} />}</Period>;
+  return <Period page="activity">{props => <Records {...props} />}</Period>;
 }
 
 export function LogArchive() {
-  return <Period title="Archive">{props => <Records {...props} byArchive />}</Period>;
+  return <Period page="archive">{props => <Records {...props} byArchive />}</Period>;
 }
 
 function TrendPlot({ days, catalog, timeline }) {
@@ -133,7 +135,7 @@ function TrendPlot({ days, catalog, timeline }) {
       <figure>
         <div className="life-trend-scale" aria-hidden="true"><span>{format(max)}</span><span>{format(max / 2)}</span><span>0</span></div>
         <svg role="img" aria-label={metric.title + ', ' + formatDateRange(calendarStart, calendarEnd)}
-          viewBox={'0 0 ' + span * 10 + ' 110'} width="100%" height="150" preserveAspectRatio="none">
+          viewBox={'0 0 ' + span * 10 + ' 110'} width="100%" height={TREND_HEIGHT} preserveAspectRatio="none">
           {[5, 55, 105].map(y => <line key={y} x1="0" x2={span * 10} y1={y} y2={y}
             stroke="var(--ds-border)" vectorEffect="non-scaling-stroke" />)}
           {Array.from({ length: span }, (_, index) => {
@@ -161,5 +163,5 @@ function TrendPlot({ days, catalog, timeline }) {
 }
 
 export function LogTrends() {
-  return <Period title="Trends">{props => <TrendPlot {...props} />}</Period>;
+  return <Period page="trends">{props => <TrendPlot {...props} />}</Period>;
 }

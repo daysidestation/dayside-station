@@ -21,6 +21,10 @@ operations:
   action: newsreporter.read
   access: protected
   registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  documentation: {"resource":"reporters","group":"News reporter","title":"List news reporters","summary":"Find the configured reporters, their kind and whether each is turned on. Requires the household newsreporter.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with a disposable reporter and stored editions before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented paper and the operation needs a configured reporter, a language model and a printer or stored editions."}
   http:
     description: "List the news reporters and whether each is on."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -33,6 +37,10 @@ operations:
   action: newsreporter.read
   access: protected
   registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  documentation: {"resource":"reporters","group":"News reporter","title":"Check the reporter list","summary":"Check the status of the reporter list without receiving it. Requires the household newsreporter.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "List the news reporters and whether each is on."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -45,12 +53,16 @@ operations:
   action: newsreporter.write
   access: protected
   registeredDispatch: {"owner":"newsreporter","kind":"command","effectTarget":"newsreporter.write"}
+  documentation: {"resource":"reporters","group":"News reporter","title":"Run a reporter now","summary":"Run a report and print it, or write a paper without printing. A dry run prints nothing but can still use the language model. A failed run returns 200 with an error status. Requires the household newsreporter.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify outcomes and refusals with a disposable reporter, a spending limit and a test printer."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented paper and the operation needs a configured reporter, a language model and a printer or stored editions."}
   http:
     description: "Run a reporter now: gather, write, and print its report. A paper is composed but not printed."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"sample-paper"}]
     requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"date":{"type":"string"},"printer":{"type":"string"},"dryRun":{"type":"boolean"},"force":{"type":"boolean"}},"required":[]},"examples":{"sample":{"value":{"dryRun":true}}}}}}
-    responses: {"200":{"description":"How the run went, a failed run included","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NewsreporterRun"},"examples":{"sample":{"value":{"status":"ok","sourceCounts":{"wire":4},"sinkResults":[{"status":"ok"}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such reporter, or it is turned off or of another kind","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["error"]},"error":{"type":"string"}},"required":["status","error"]},"examples":{"sample":{"value":{"status":"error","error":"newsreporter sample-paper not found"}}}}}}}
+    responses: {"200":{"description":"How the run went, a failed run included","content":{"application/json":{"schema":{"$ref":"#/components/schemas/NewsreporterRun"},"examples":{"sample":{"value":{"status":"ok","sourceCounts":{"wire":4},"sinkResults":[{"status":"ok"}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such reporter, or it is turned off","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"enum":["error"]},"error":{"type":"string"}},"required":["status","error"]},"examples":{"sample":{"value":{"status":"error","error":"newsreporter sample-paper not found"}}}}}}}
 - surfaceId: http.newsreporter
   channel: http
   operation: "GET /api/v1/newsreporter/:id/editions"
@@ -59,6 +71,10 @@ operations:
   action: newsreporter.read
   access: protected
   registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  documentation: {"resource":"editions","group":"News reporter","title":"List past editions","summary":"Get up to 365 edition summaries for a paper, newest first, 30 by default. Requires the household newsreporter.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with a disposable reporter and stored editions before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented paper and the operation needs a configured reporter, a language model and a printer or stored editions."}
   http:
     description: "List a paper's past editions, newest first."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -72,6 +88,10 @@ operations:
   action: newsreporter.read
   access: protected
   registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  documentation: {"resource":"editions","group":"News reporter","title":"Check a paper’s edition list","summary":"Check the status of a paper’s edition list without receiving it. Requires the household newsreporter.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "List a paper's past editions, newest first."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -85,6 +105,10 @@ operations:
   action: newsreporter.read
   access: protected
   registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  documentation: {"resource":"editions","group":"News reporter","title":"Read one edition","summary":"Get one day’s stored paper, its stories and deliveries. A day with no edition returns 404. Requires the household newsreporter.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with a disposable reporter and stored editions before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented paper and the operation needs a configured reporter, a language model and a printer or stored editions."}
   http:
     description: "Show one day's edition of a paper in full."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -98,6 +122,10 @@ operations:
   action: newsreporter.read
   access: protected
   registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  documentation: {"resource":"editions","group":"News reporter","title":"Check that an edition exists","summary":"Check whether a day’s edition is stored without receiving it. Requires the household newsreporter.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Show one day's edition of a paper in full."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -111,6 +139,10 @@ operations:
   action: newsreporter.read
   access: protected
   registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  documentation: {"resource":"editions","group":"News reporter","title":"Download an edition picture","summary":"Get the stored PNG of one day’s paper. A day with no picture returns 404. Requires the household newsreporter.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify the picture download against a disposable stored edition."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The download needs a stored picture file."}
   http:
     description: "Send the printed picture of one day's edition."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -124,6 +156,10 @@ operations:
   action: newsreporter.read
   access: protected
   registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  documentation: {"resource":"editions","group":"News reporter","title":"Check an edition picture","summary":"Check whether a day’s picture is stored without downloading it. Requires the household newsreporter.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Send the printed picture of one day's edition."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -137,6 +173,10 @@ operations:
   action: newsreporter.write
   access: protected
   registeredDispatch: {"owner":"newsreporter","kind":"command","effectTarget":"newsreporter.write"}
+  documentation: {"resource":"editions","group":"News reporter","title":"Write an edition","summary":"Write a day’s paper with the language model and store it without printing. A dry run returns the picture and stores nothing. Writing failures return 200 with a failed status. Requires the household newsreporter.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify outcomes and refusals with a disposable reporter, a spending limit and a test printer."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented paper and the operation needs a configured reporter, a language model and a printer or stored editions."}
   http:
     description: "Write an edition of a paper with the language model and keep it. A dry run keeps nothing."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -151,6 +191,10 @@ operations:
   action: newsreporter.write
   access: protected
   registeredDispatch: {"owner":"newsreporter","kind":"command","effectTarget":"newsreporter.write"}
+  documentation: {"resource":"editions","group":"News reporter","title":"Print an edition","summary":"Print a day’s paper, writing it first if needed. An expired paper is skipped unless forced, as is an already printed one when the paper is set to print once a day (the default), and print failures return 200. Requires the household newsreporter.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify outcomes and refusals with a disposable reporter, a spending limit and a test printer."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented paper and the operation needs a configured reporter, a language model and a printer or stored editions."}
   http:
     description: "Print an edition of a paper, writing it first when there is none."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -165,6 +209,10 @@ operations:
   action: newsreporter.read
   access: protected
   registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  documentation: {"resource":"printers","group":"News reporter","title":"List printers for a paper","summary":"Find the printer names that can be chosen when printing a paper. Requires the household newsreporter.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with a disposable reporter and stored editions before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use an invented paper and the operation needs a configured reporter, a language model and a printer or stored editions."}
   http:
     description: "List the printers a paper can be printed on."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -178,6 +226,10 @@ operations:
   action: newsreporter.read
   access: protected
   registeredDispatch: {"owner":"newsreporter","kind":"data","projectionId":"newsreporter.read.response"}
+  documentation: {"resource":"printers","group":"News reporter","title":"Check the printer list","summary":"Check the status of the printer list without receiving the names. Requires the household newsreporter.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "List the printers a paper can be printed on."
     security: [{"session":[]},{"sessionCookie":[]}]

@@ -9,11 +9,13 @@ import { ChapterList, useChapters } from '../../../../../__capabilities/playback
 // stays. "Play here" and "Play on…" are rows of that list, not buttons.
 import React, { useEffect, useRef, useState } from 'react';
 import { Text, Button, Group, Loader, Menu, Switch } from '@mantine/core';
-import { IconCarouselHorizontal, IconChevronDown, IconPlayerSkipBack, IconPlayerPlayFilled, IconPlayerTrackNext, IconRowInsertTop, IconPlaylistAdd, IconCast, IconRotate, IconDots, IconArrowsShuffle, IconPlaylist, IconPhoto, IconAdjustments, IconHeart, IconHeartFilled, IconEye, IconEyeOff } from '@tabler/icons-react';
+import { IconChevronDown, IconPlayerPlayFilled, IconRowInsertTop, IconCast, IconRotate, IconDots } from '@tabler/icons-react';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { askKind, useContentDispatch } from "../search/useContentDispatch.js";
 import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
+import { entryIcon } from "../household/entryIcon.js";
+import { useOpenWindow } from '../cast/useOpenWindow.js';
 import { usePutOnDisplay } from './PutOnDisplay.jsx';
 import { useFavourites } from "../household/useHousehold.js";
 import { itemLabels, verbsOf, whereHeading } from "../shared/itemVerbs.js";
@@ -43,13 +45,8 @@ import { offersShuffle } from "../../../../../__capabilities/content-catalog/bro
 // 2026-11-26 ruling moved them here.
 const MORE_TEST_ID = {
   fromStart: 'detail-from-start', fromEarlier: 'detail-from-earlier', shuffle: 'detail-shuffle', playNext: 'detail-play-next', playFirst: 'detail-up-next', add: 'detail-add',
-  addOn: 'detail-add-on', showBrieflyOn: 'detail-show-briefly', quality: 'detail-quality',
+  addOn: 'detail-add-on', openWindow: 'detail-open-window', showBrieflyOn: 'detail-show-briefly', quality: 'detail-quality',
   favourite: 'detail-favourite', unfavourite: 'detail-favourite', putOnDisplay: 'detail-put-on-display', watched: 'detail-watched', unwatched: 'detail-unwatched',
-};
-const MORE_ICON = {
-  fromStart: IconPlayerSkipBack, fromEarlier: IconPlayerPlayFilled, shuffle: IconArrowsShuffle, playNext: IconPlayerTrackNext, playFirst: IconRowInsertTop, add: IconPlaylistAdd,
-  addOn: IconPlaylist, showBrieflyOn: IconPhoto, quality: IconAdjustments,
-  favourite: IconHeart, unfavourite: IconHeartFilled, putOnDisplay: IconCarouselHorizontal, watched: IconEye, unwatched: IconEyeOff,
 };
 
 // "720p" / "Custom" beside Quality… when this item has an override.
@@ -83,7 +80,7 @@ function DetailMoreMenu({ contentId, entries, qualitySummary: summary, playNextH
     >
       {entries.map((entry, index) => {
         if (entry.divider) return <Menu.Divider key={`divider-${index}`} />;
-        const Icon = MORE_ICON[entry.kind];
+        const Icon = entryIcon(entry.kind);
         const leftSection = Icon ? <Icon size={16} /> : null;
         if (entry.kind === 'playNext') {
           return (
@@ -171,6 +168,7 @@ function PlayActionRow({
   };
   const { run, overlays, nameFor } = useItemVerbs();
   const putOnDisplay = usePutOnDisplay();
+  const { offered: windows } = useOpenWindow();
   const phoneKeeps = usePhoneKeeps();
   const { destinationFor } = usePlayDestination();
   const favourites = useFavourites();
@@ -355,6 +353,7 @@ function PlayActionRow({
             resumable,
             earlier: earlier && spotLine(earlier, nameFor, formatTime),
             displayable: putOnDisplay.offers(item),
+            windows,
           })}
           qualitySummary={qualitySummary(quality, item)}
           playNextHold={playNextHold}
@@ -363,6 +362,7 @@ function PlayActionRow({
             if (phoneKeeps.run(kind, item)) return;
             if (kind === 'favourite' || kind === 'unfavourite' || kind === 'watched' || kind === 'unwatched' || kind === 'putOnDisplay') { run(kind, item); return; }
             stopPreview();
+            if (kind === 'openWindow') { run(kind, { ...item, id: contentId }); return; }
             if (kind === 'addOn' || kind === 'showBrieflyOn') { setOneShot({ kind, item, ...from }); return; }
             if (kind === 'fromEarlier') {
               mediaLog.spotChosen({ contentId, startAt: earlier.playhead, deviceId: earlier.deviceId });

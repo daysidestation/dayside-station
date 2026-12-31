@@ -2,10 +2,7 @@ import { useMemo } from 'react';
 import { ScrollArea } from '@mantine/core';
 import { startOfCalendarWeek } from '@/lib/calendarDay.js';
 import { getHeatColor, getHeatOpacity } from './heatColor.js';
-
-const CELL_SIZE = 12;
-const GAP = 2;
-const DAYS_IN_WEEK = 7;
+import { CELL_SIZE, GAP, DAYS_IN_WEEK, heatmapSize } from './logLayout.js';
 
 /**
  * GitHub-style contribution heatmap.
@@ -49,7 +46,7 @@ export function ActivityHeatmap({ days = {}, countFn, startDate, endDate, weekSt
       current.setUTCDate(current.getUTCDate() + 1);
     }
 
-    return { cells: result, maxCount: max, weeks: Math.ceil(result.length / 7) };
+    return { cells: result, maxCount: max, weeks: Math.ceil(result.length / DAYS_IN_WEEK) };
   }, [days, countFn, startDate, endDate, weekStartsOn]);
 
   if (cells.length === 0) {
@@ -59,8 +56,8 @@ export function ActivityHeatmap({ days = {}, countFn, startDate, endDate, weekSt
   return (
     <ScrollArea type="auto">
       <svg
-        width={weeks * (CELL_SIZE + GAP) + GAP}
-        height={DAYS_IN_WEEK * (CELL_SIZE + GAP) + GAP}
+        width={heatmapSize(weeks)}
+        height={heatmapSize(DAYS_IN_WEEK)}
       >
         {cells.map((cell, i) => {
           const week = Math.floor(i / DAYS_IN_WEEK);

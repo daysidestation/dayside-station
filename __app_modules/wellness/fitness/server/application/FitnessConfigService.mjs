@@ -12,7 +12,7 @@ const TIMELAPSE_DEFAULTS = Object.freeze({
   title_bar: true, stat_strip: true, archive_frames: false,
 });
 
-import { contentSettings, resolveShowLibraries, resolveMenuLibraries, isShowInScope, itemLibraryId } from './contentScope.mjs';
+import { contentSettings, resolveShowLibraries, resolveMenuLibraries, isShowInScope, itemLibraryId } from '../../portable/contentScope.mjs';
 
 export function normalizeFitnessConfig(raw, householdId) {
   if (!raw) return null;

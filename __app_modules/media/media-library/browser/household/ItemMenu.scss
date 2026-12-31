@@ -26,6 +26,8 @@
   > .ds-touch { width: 100%; min-height: 48px; font-size: 1rem; }
 }
 .item-menu__lead-label { display: inline-flex; align-items: center; gap: var(--mantine-spacing-xs); }
+// What is known of the device an entry names, when it does not report.
+.item-menu__note { display: block; opacity: 0.82; font-size: 0.8125rem; font-weight: 400; }
 .item-menu__divider { height: 1px; margin-block: 6px; background: var(--media-line); }
 .item-menu__label { display: block; padding-block: 6px 0; color: var(--media-muted); opacity: 0.82; font-size: 0.8125rem; }
 // Behind More: a group is its label over its entries, each a row like the
@@ -37,6 +39,10 @@
 // its edge crosses are not left half readable.
 .item-menu-sheet .ds-sheet__scrim { background: color-mix(in srgb, var(--media-ink) 92%, transparent); }
 .item-menu-sheet .ds-sheet__panel { padding-bottom: var(--mantine-spacing-lg); }
+
+// The ⋯ of a row or a cover (ResultRow.jsx): the same marks, dimmer than the words.
+.result-menu { max-width: 20rem; .mantine-Menu-itemSection { color: var(--media-muted); } }
+.result-menu__note { display: block; color: var(--media-muted); font-size: 0.8125rem; }
 
 // The dropdown is headed by the item it is for, on one line, and never taller
 // than the window. Its marks are dimmer than the words.

@@ -24,11 +24,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.art", "group": "Game art", "title": "List art pack pictures", "summary": "Read the approved pictures of an art pack with an image URL for each. An unknown pack returns 404. A paired party screen may also read this. Requires the household gaming.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the metadata returned for each approved picture."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game art fixture and a verified request and refusal for this route."}
   http:
     description: "List the approved pictures in one art pack."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"packId","in":"path","required":true,"schema":{"type":"string"},"example":"example-pack"}]
-    responses: {"200":{"description":"Pictures","content":{"application/json":{"schema":{"type":"object","properties":{"schema_version":{},"pack":{},"assets":{"type":"object","additionalProperties":{"type":"object","properties":{"image_url":{"type":"string"}},"required":["image_url"]}}},"required":["schema_version","pack","assets"]},"examples":{"sample":{"value":{"schema_version":1,"pack":{"id":"example-pack"},"assets":{"knight":{"status":"approved","image_url":"/api/v1/gaming/assets/example-pack/knight/image"}}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such art pack","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"asset_pack_not_found","message":"asset_pack_not_found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200":{"description":"Pictures","content":{"application/json":{"schema":{"type":"object","properties":{"schema_version":{},"pack":{},"assets":{"type":"object","additionalProperties":{"type":"object","properties":{"image_url":{"type":"string"}},"required":["image_url"]}}},"required":["schema_version","pack","assets"]},"examples":{"sample":{"value":{"schema_version":1,"pack":{"id":"example-pack"},"assets":{"knight":{"status":"approved","image_url":"/api/v1/gaming/assets/example-pack/knight/image"}}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such art pack","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"asset_pack_not_found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "HEAD /api/v1/gaming/assets/:packId"
@@ -37,6 +41,10 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.art", "group": "Game art", "title": "Check art pack headers", "summary": "Check status and headers without a response body. Read the approved pictures of an art pack with an image URL for each. An unknown pack returns 404. Requires the household gaming.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the metadata returned for each approved picture."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game art fixture and a verified header check for this route."}
   http:
     description: "List the approved pictures in one art pack."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -50,11 +58,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.art", "group": "Game art", "title": "Download an art pack picture", "summary": "Read an approved picture by pack and asset ID. A matching If-None-Match tag returns 304, a byte range returns 206 and a range outside the file returns 416. An unknown pack or asset returns 404. A paired party screen may also read this. Requires the household gaming.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify cache and range headers on the installed file service."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game art fixture and a verified request and refusal for this route."}
   http:
     description: "Show one picture from an art pack."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"packId","in":"path","required":true,"schema":{"type":"string"},"example":"example-pack"},{"name":"assetId","in":"path","required":true,"schema":{"type":"string"},"example":"knight"}]
-    responses: {"200":{"description":"The picture","content":{"image/png":{"schema":{"type":"string","format":"binary"}}}},"206":{"description":"Part of the picture","content":{"image/png":{"schema":{"type":"string","format":"binary"}}}},"304":{"description":"The caller already has this picture"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such picture","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"asset_not_found","message":"asset_not_found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200": {"description": "The picture", "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}}}, "206": {"description": "Part of the picture", "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}}}, "304": {"description": "The caller already has this picture"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused"}, "404": {"description": "No such picture", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "asset_not_found"}}}}}}, "416": {"description": "The byte range is outside the file"}, "500": {"description": "The request failed, including when the approved picture file is missing or has changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "internal_error", "message": "Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "HEAD /api/v1/gaming/assets/:packId/:assetId/image"
@@ -63,11 +75,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.art", "group": "Game art", "title": "Check picture headers", "summary": "Check status and headers without a response body. Read an approved picture by pack and asset ID. A matching If-None-Match tag returns 304, a byte range returns 206 and a range outside the file returns 416. An unknown pack or asset returns 404. Requires the household gaming.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify cache and range headers on the installed file service."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game art fixture and a verified header check for this route."}
   http:
     description: "Show one picture from an art pack."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"packId","in":"path","required":true,"schema":{"type":"string"},"example":"example-pack"},{"name":"assetId","in":"path","required":true,"schema":{"type":"string"},"example":"knight"}]
-    responses: {"200":{"description":"The picture"},"206":{"description":"Part of the picture"},"304":{"description":"The caller already has this picture"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such picture"},"500":{"description":"The request failed"}}
+    responses: {"200": {"description": "The picture"}, "206": {"description": "Part of the picture"}, "304": {"description": "The caller already has this picture"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused"}, "404": {"description": "No such picture"}, "416": {"description": "The byte range is outside the file"}, "500": {"description": "The request failed, including when the approved picture file is missing or has changed"}}
 - surfaceId: http.gaming
   channel: http
   operation: "GET /api/v1/gaming/catalog"
@@ -76,11 +92,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.catalog", "group": "Game catalog", "title": "Find games for a screen", "summary": "List the installed game manifests. Supply surface to keep only games that declare that screen. A manifest that fails validation is left out. Requires the household gaming.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the surface filter against a fixture with multiple screens."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game catalog fixture and a verified request and refusal for this route."}
   http:
     description: "List the kinds of game that can be played, or only those for one screen."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"surface","in":"query","required":false,"schema":{"type":"string"},"example":"party-games"}]
-    responses: {"200":{"description":"Kinds of game","content":{"application/json":{"schema":{"type":"object","properties":{"experiences":{"type":"array","items":{"$ref":"#/components/schemas/GamingExperience"}}},"required":["experiences"]},"examples":{"sample":{"value":{"experiences":[{"id":"dice","version":1,"title":"Example dice","surfaces":[{"id":"party-games","presenter":"dice"}]}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200":{"description":"Kinds of game","content":{"application/json":{"schema":{"type":"object","properties":{"experiences":{"type":"array","items":{"$ref":"#/components/schemas/GamingExperience"}}},"required":["experiences"]},"examples":{"sample":{"value":{"experiences":[{"id":"dice","version":1,"hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","title":"Example dice","surfaces":[{"id":"party-games","presenter":"dice","authority_modes":["remote","ephemeral"]}]},{"id":"jeopardy","version":1,"hash":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","title":"Example quiz","setup":{"kind":"teams"},"surfaces":[{"id":"party-games","presenter":"jeopardy","authority_modes":["remote","ephemeral"]}]}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "HEAD /api/v1/gaming/catalog"
@@ -89,6 +109,10 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.catalog", "group": "Game catalog", "title": "Check screen catalog headers", "summary": "Check status and headers without a response body. List the installed game manifests. Supply surface to keep only games that declare that screen. A manifest that fails validation is left out. Requires the household gaming.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the surface filter against a fixture with multiple screens."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game catalog fixture and a verified header check for this route."}
   http:
     description: "List the kinds of game that can be played, or only those for one screen."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -102,11 +126,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.definitions", "group": "Game definitions", "title": "Inspect a game definition", "summary": "Read a definition by ID as authored, including private answers. An unknown ID returns 404. Requires the household gaming.read grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Review which answer fields hosts may share."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game definitions fixture and a verified request and refusal for this route."}
   http:
     description: "Let a game host read one game with its questions and answers."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"definitionId","in":"path","required":true,"schema":{"type":"string"},"example":"dice:example"}]
-    responses: {"200":{"description":"The game","content":{"application/json":{"schema":{"type":"object","properties":{"definition":{"type":"object"},"hash":{"type":"string"},"artifacts":{"type":"object"}},"required":["definition","hash","artifacts"]},"examples":{"sample":{"value":{"definition":{"title":"Example dice"},"hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","artifacts":{}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"404":{"description":"No such game","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"definition_not_found","message":"Definition example was not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200":{"description":"The game","content":{"application/json":{"schema":{"type":"object","properties":{"definition":{"type":"object"},"hash":{"type":"string"},"artifacts":{"type":"object"}},"required":["definition","hash","artifacts"]},"examples":{"sample":{"value":{"definition":{"title":"Example dice","rule_module":{"id":"dice","version":1},"experience":{"id":"dice","version":1},"default_notation":"1d6"},"hash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","artifacts":{"rules_definition":{"id":"dice:example","hash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"404":{"description":"No such game","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"definition_not_found","message":"Definition example was not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "HEAD /api/v1/gaming/definitions/:definitionId"
@@ -115,6 +143,10 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.definitions", "group": "Game definitions", "title": "Check game definitions headers", "summary": "Check status and headers without a response body. Read a definition by ID as authored, including private answers. An unknown ID returns 404. Requires the household gaming.read grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Review which answer fields hosts may share."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game definitions fixture and a verified header check for this route."}
   http:
     description: "Let a game host read one game with its questions and answers."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -128,6 +160,10 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.practice", "group": "Practice sessions", "title": "List practice sessions", "summary": "List the practice sessions. Practice sessions live in server memory. They are dropped after four hours without a change or at a restart, and only the 32 most recently changed are kept. Requires the household gaming.read grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Verify the list fields on an installed server."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed practice sessions fixture and a verified request and refusal for this route."}
   http:
     description: "Let a game host list practice sessions kept in memory for testing."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -140,6 +176,10 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.practice", "group": "Practice sessions", "title": "Check practice session list headers", "summary": "Check status and headers without a response body. List the practice sessions. Practice sessions live in server memory. They are dropped after four hours without a change or at a restart, and only the 32 most recently changed are kept. Requires the household gaming.read grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Verify the list fields on an installed server."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed practice sessions fixture and a verified header check for this route."}
   http:
     description: "Let a game host list practice sessions kept in memory for testing."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -152,11 +192,15 @@ operations:
   action: gaming.write
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"command","effectTarget":"gaming.write"}
+  documentation: {"resource": "gaming.practice", "group": "Practice sessions", "title": "Start a practice session", "summary": "Create an in-memory practice session from a definition ID. Nothing is saved or printed. The screen defaults to party-games. Practice sessions live in server memory. They are dropped after four hours without a change or at a restart, and only the 32 most recently changed are kept. Requires the household gaming.write grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Verify the setup options for each supported practice game."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed practice sessions fixture and a verified request and refusal for this route."}
   http:
     description: "Let a game host start a practice session that is never saved."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
-    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"definition_id":{"type":"string"},"surface_id":{"type":"string"},"participants":{"type":"array","items":{"type":"object"}},"seats":{"type":"array","items":{"type":"object"}},"setup":{"type":"object"},"seed":{"type":"number"}},"required":["definition_id"]},"examples":{"sample":{"value":{"definition_id":"dice:example"}}}}}}
-    responses: {"201":{"description":"The new practice session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingSession"},"examples":{"sample":{"value":{"header":{"protocol_version":1,"session_id":"[redacted]","status":"active","ruleset":{"id":"dice","version":1},"artifacts":{},"revision":0,"seed":7,"participants":[{"id":"player-one"}],"seats":[]},"state":{"status":"active"}}}}}}},"400":{"description":"The game is not named, or fields kept for the server were sent","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"definition_id_required","message":"definition_id_required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"404":{"description":"No such game","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"definition_not_found","message":"Definition example was not found"}}}}}},"422":{"description":"The game or its setup is not usable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"invalid_session_setup","message":"This experience requires team seats"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"definition_id":{"type":"string"},"surface_id":{"type":"string"},"participants":{"type":"array","items":{"type":"object"}},"seats":{"type":"array","items":{"type":"object"}},"setup":{"type":"object"},"seed":{"type":"number"}},"required":["definition_id"]},"examples":{"sample":{"value":{"definition_id":"dice:example","seed":7,"participants":[{"id":"admin"}]}}}}}}
+    responses: {"201": {"description": "The new practice session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingSession"}, "examples": {"sample": {"value": {"header": {"protocol_version": 1, "session_id": "[redacted]", "status": "active", "ruleset": {"id": "dice", "version": 1, "definition_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}, "experience": {"id": "dice", "version": 1, "manifest_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}, "launch": {"surface_id": "party-games", "authority_mode": "ephemeral"}, "artifacts": {"rules_definition": {"id": "dice:example", "hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}, "revision": 0, "seed": 7, "participants": [{"id": "admin"}], "seats": []}, "state": {"status": "active", "roll_count": 0, "notation": "1d6", "outcome": null}}}}}}}, "400": {"description": "The game is not named, or the session is not well formed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "definition_id_required"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host"}, "404": {"description": "No such game", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "definition_not_found", "message": "Definition example was not found"}}}}}}, "422": {"description": "The game, its screen or its setup is not usable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "invalid_session_setup", "message": "This experience requires team seats"}}}}}}, "500": {"description": "The request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "internal_error", "message": "Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "DELETE /api/v1/gaming/diagnostics/sessions/:sessionId"
@@ -165,11 +209,15 @@ operations:
   action: gaming.write
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"command","effectTarget":"gaming.write"}
+  documentation: {"resource": "gaming.practice", "group": "Practice sessions", "title": "Delete a practice session", "summary": "Remove a practice session from memory. The response reports deleted: false if it was already gone. Requires the household gaming.write grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Review how deleted practice sessions affect open screens."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed practice sessions fixture and a verified request and refusal for this route."}
   http:
     description: "Let a game host remove a practice session."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
-    responses: {"200":{"description":"Whether there was one to remove","content":{"application/json":{"schema":{"type":"object","properties":{"deleted":{"type":"boolean"}},"required":["deleted"]},"examples":{"sample":{"value":{"deleted":true}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"404":{"description":"No such session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"session_not_found","message":"Session example was not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200":{"description":"Whether there was one to remove","content":{"application/json":{"schema":{"type":"object","properties":{"deleted":{"type":"boolean"}},"required":["deleted"]},"examples":{"sample":{"value":{"deleted":true}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "GET /api/v1/gaming/diagnostics/sessions/:sessionId"
@@ -178,11 +226,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.practice", "group": "Practice sessions", "title": "Inspect a practice session", "summary": "Read a practice session with its current state and history. Requires the household gaming.read grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Review the history fields before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed practice sessions fixture and a verified request and refusal for this route."}
   http:
     description: "Let a game host read one practice session with everything that happened in it."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
-    responses: {"200":{"description":"The practice session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingSession"},"examples":{"sample":{"value":{"header":{"protocol_version":1,"session_id":"[redacted]","status":"active","ruleset":{"id":"dice","version":1},"artifacts":{},"revision":0,"seed":7,"participants":[{"id":"player-one"}],"seats":[]},"state":{"status":"active"}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"404":{"description":"No such session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"session_not_found","message":"Session example was not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200":{"description":"The practice session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingSession"},"examples":{"sample":{"value":{"header":{"protocol_version":1,"session_id":"[redacted]","status":"active","ruleset":{"id":"dice","version":1,"definition_hash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"},"experience":{"id":"dice","version":1,"manifest_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"launch":{"surface_id":"party-games","authority_mode":"ephemeral"},"artifacts":{"rules_definition":{"id":"dice:example","hash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}},"revision":0,"seed":7,"participants":[{"id":"admin"}],"seats":[]},"state":{"status":"active","roll_count":0,"notation":"1d6","outcome":null}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"404":{"description":"No such session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"session_not_found","message":"Diagnostic session example was not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "HEAD /api/v1/gaming/diagnostics/sessions/:sessionId"
@@ -191,6 +243,10 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.practice", "group": "Practice sessions", "title": "Check practice session headers", "summary": "Check status and headers without a response body. Read a practice session with its current state and history. Requires the household gaming.read grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Review the history fields before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed practice sessions fixture and a verified header check for this route."}
   http:
     description: "Let a game host read one practice session with everything that happened in it."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -204,12 +260,16 @@ operations:
   action: gaming.write
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"command","effectTarget":"gaming.write"}
+  documentation: {"resource": "gaming.practice", "group": "Practice sessions", "title": "Advance a practice session", "summary": "Run one command against a practice session and receive the updated state. The actor defaults to host and must otherwise be the caller or someone in the session. Screens are told of the change. Requires the household gaming.write grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Verify the command examples against each supported ruleset."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed practice sessions fixture and a verified request and refusal for this route."}
   http:
     description: "Let a game host make one move in a practice session."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"command":{"type":"object","properties":{"type":{"type":"string"}},"required":["type"]},"actor_id":{"type":"string"}},"required":["command"]},"examples":{"sample":{"value":{"command":{"type":"dice.roll"}}}}}}}
-    responses: {"200":{"description":"The session after the move","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingSession"},"examples":{"sample":{"value":{"header":{"protocol_version":1,"session_id":"[redacted]","status":"active","ruleset":{"id":"dice","version":1},"artifacts":{},"revision":0,"seed":7,"participants":[{"id":"player-one"}],"seats":[]},"state":{"status":"active"}}}}}}},"400":{"description":"No move was sent","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"invalid_contract","message":"A diagnostic command type is required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"404":{"description":"No such session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"session_not_found","message":"Session example was not found"}}}}}},"409":{"description":"The session changed or has ended","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"revision_conflict","message":"Expected revision 1, current revision is 2"}}}}}},"422":{"description":"The rules refuse the move","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"illegal_command","message":"That cannot change a dice session"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200": {"description": "The session after the move", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingSession"}, "examples": {"sample": {"value": {"header": {"protocol_version": 1, "session_id": "[redacted]", "status": "active", "ruleset": {"id": "dice", "version": 1, "definition_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}, "experience": {"id": "dice", "version": 1, "manifest_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}, "launch": {"surface_id": "party-games", "authority_mode": "ephemeral"}, "artifacts": {"rules_definition": {"id": "dice:example", "hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}, "revision": 1, "seed": 7, "participants": [{"id": "admin"}], "seats": []}, "state": {"status": "active", "roll_count": 1, "notation": "1d6", "outcome": {"count": 1, "sides": 6, "modifier": 0, "notation": "1d6", "rolls": [4], "total": 4, "rng_state": 191034283}}}}}}}}, "400": {"description": "No move was sent", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "invalid_contract", "message": "A diagnostic command type is required"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, the caller is not a game host, or the actor is not in the session"}, "404": {"description": "No such session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "session_not_found", "message": "Diagnostic session example was not found"}}}}}}, "409": {"description": "The session has ended", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}}}}, "422": {"description": "The rules refuse the move", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "illegal_command", "message": "dice.none cannot change a dice session"}}}}}}, "500": {"description": "The request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "internal_error", "message": "Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "PATCH /api/v1/gaming/diagnostics/sessions/:sessionId/state"
@@ -218,12 +278,16 @@ operations:
   action: gaming.write
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"command","effectTarget":"gaming.write"}
+  documentation: {"resource": "gaming.practice", "group": "Practice sessions", "title": "Override practice state", "summary": "Merge a patch into the state of a practice session. Objects merge, arrays are replaced and null removes a field. The revision rises by one and screens are told of the change. Requires the household gaming.write grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Review which state fields a host can override."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed practice sessions fixture and a verified request and refusal for this route."}
   http:
     description: "Let a game host change the state of a practice session directly."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"patch":{"type":"object"}},"required":["patch"]},"examples":{"sample":{"value":{"patch":{"roll_count":3}}}}}}}
-    responses: {"200":{"description":"The changed session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingSession"},"examples":{"sample":{"value":{"header":{"protocol_version":1,"session_id":"[redacted]","status":"active","ruleset":{"id":"dice","version":1},"artifacts":{},"revision":0,"seed":7,"participants":[{"id":"player-one"}],"seats":[]},"state":{"status":"active"}}}}}}},"400":{"description":"The change is not an object","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"invalid_contract","message":"Diagnostic state override must be an object"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"404":{"description":"No such session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"session_not_found","message":"Session example was not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200":{"description":"The changed session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingSession"},"examples":{"sample":{"value":{"header":{"protocol_version":1,"session_id":"[redacted]","status":"active","ruleset":{"id":"dice","version":1,"definition_hash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"},"experience":{"id":"dice","version":1,"manifest_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"launch":{"surface_id":"party-games","authority_mode":"ephemeral"},"artifacts":{"rules_definition":{"id":"dice:example","hash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}},"revision":2,"seed":7,"participants":[{"id":"admin"}],"seats":[]},"state":{"status":"active","roll_count":3,"notation":"1d6","outcome":{"count":1,"sides":6,"modifier":0,"notation":"1d6","rolls":[4],"total":4,"rng_state":191034283}}}}}}}},"400":{"description":"The change is not an object","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"invalid_contract","message":"Diagnostic state override must be an object"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"404":{"description":"No such session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"session_not_found","message":"Diagnostic session example was not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "GET /api/v1/gaming/environments/party-games/catalog"
@@ -232,8 +296,12 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.room", "group": "Party room", "title": "Browse the party room catalog", "summary": "List the party room games. A game host, including a paired party screen that may host, receives every entry, including invalid ones with their error. A paired screen that may only look receives the titles and identifiers of valid entries. Requires the household gaming.read grant. A person also needs the game host role."}
+  publication: {"visibility": "withheld", "reason": "Review the identifiers returned by the paired screen catalog."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed party room fixture and a verified request and refusal for this route."}
   http:
-    description: "List the games ready to play in the party room. A paired party screen gets titles only."
+    description: "List the games of the party room. A view-only paired party screen receives only valid entries, with titles and identifiers."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]},{"stationCookie":[]}]
     responses: {"200":{"description":"Games","content":{"application/json":{"schema":{"type":"object","properties":{"entries":{"type":"array","items":{"$ref":"#/components/schemas/GamingEntry"}}},"required":["entries"]},"examples":{"sample":{"value":{"entries":[{"id":"dice:example","definition_id":"dice:example","content_id":"example","experience_id":"dice","title":"Example dice","valid":true}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
@@ -244,8 +312,12 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.room", "group": "Party room", "title": "Check party room catalog headers", "summary": "Check status and headers without a response body. A paired party screen receives 403 for HEAD. Requires the household gaming.read grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Review the identifiers returned by the paired screen catalog."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed party room fixture and a verified header check for this route."}
   http:
-    description: "List the games ready to play in the party room. A paired party screen gets titles only."
+    description: "List the games of the party room. Paired party screens can use GET only."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]},{"stationCookie":[]}]
     responses: {"200":{"description":"Games"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"500":{"description":"The request failed"}}
 - surfaceId: http.gaming
@@ -256,11 +328,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.room", "group": "Party room", "title": "Inspect party room setup", "summary": "Read the party room setup, or with view=screens the screens and any game running on each. A paired screen that may only look receives empty teams and members. A paired party screen that may host receives the setup, and an empty screen list. Requires the household gaming.read grant. A person also needs the game host role."}
+  publication: {"visibility": "withheld", "reason": "Review the household fields and the separate screen response."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed party room fixture and a verified request and refusal for this route."}
   http:
-    description: "Show a game host the party room setup with household members, guests, teams, buzzers and printer. With view=screens, return screen availability and active game links instead. A paired party screen gets empty lists."
+    description: "The party room setup with household members, guests, teams, buzzers and printer. With view=screens, screen availability and active game links instead."
     parameters: [{"name":"view","in":"query","required":false,"schema":{"type":"string","enum":["screens"]},"example":"screens"}]
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]},{"stationCookie":[]}]
-    responses: {"200":{"description":"The setup, or empty lists for a paired screen","content":{"application/json":{"schema":{"anyOf":[{"type":"object","required":["screens"],"properties":{"screens":{"type":"array","items":{"type":"object","required":["id","name","online","game"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"online":{"type":"boolean"},"game":{"anyOf":[{"type":"null"},{"type":"object","properties":{"sessionId":{"type":"string"},"title":{"type":"string"}},"required":["sessionId","title"]}]}}}}}},{"type":"object","properties":{"teams":{"type":"array","maxItems":0},"members":{"type":"array","maxItems":0}},"required":["teams","members"]},{"type":"object","properties":{"buzzers":{"type":"array","items":{}},"household_members":{"type":"array","items":{"$ref":"#/components/schemas/GamingMember"}},"named_guests":{"type":"array","items":{"$ref":"#/components/schemas/GamingMember"}},"team_presets":{"type":"array","items":{"type":"object"}},"defaults":{"type":"object","properties":{"timer_seconds":{"type":"number"},"mute":{"type":"boolean"}},"required":["timer_seconds","mute"]},"per_person":{"type":"object","additionalProperties":{"type":"object","additionalProperties":{"type":"string"}}},"sounds":{"type":"object"},"ai":{"type":"object"},"printing":{"type":"object","properties":{"host":{"anyOf":[{"type":"string"},{"type":"null"}]},"port":{"type":"number"},"auto_print_once_per_session":{"type":"boolean"}},"required":["host","port","auto_print_once_per_session"]}},"required":["buzzers","household_members","named_guests","team_presets","defaults","sounds","ai","printing"]}]},"examples":{"sample":{"value":{"teams":[],"members":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200": {"description": "The setup, the screen list, or empty lists for a view-only paired screen", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "required": ["screens"], "properties": {"screens": {"type": "array", "items": {"type": "object", "required": ["id", "name", "online", "game"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "online": {"type": "boolean"}, "game": {"anyOf": [{"type": "null"}, {"type": "object", "properties": {"sessionId": {"type": "string"}, "title": {"type": "string"}}, "required": ["sessionId", "title"]}]}}}}}}, {"type": "object", "properties": {"teams": {"type": "array", "maxItems": 0}, "members": {"type": "array", "maxItems": 0}}, "required": ["teams", "members"]}, {"type": "object", "properties": {"buzzers": {"type": "array", "items": {}}, "household_members": {"type": "array", "items": {"$ref": "#/components/schemas/GamingMember"}}, "named_guests": {"type": "array", "items": {"$ref": "#/components/schemas/GamingMember"}}, "team_presets": {"type": "array", "items": {"type": "object"}}, "defaults": {"type": "object", "properties": {"timer_seconds": {"type": "number"}, "mute": {"type": "boolean"}}, "required": ["timer_seconds", "mute"]}, "per_person": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": "string"}}}, "sounds": {"type": "object"}, "ai": {"type": "object"}, "printing": {"type": "object", "properties": {"host": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "port": {"type": "number"}, "auto_print_once_per_session": {"type": "boolean"}}, "required": ["host", "port", "auto_print_once_per_session"]}}, "required": ["buzzers", "household_members", "named_guests", "team_presets", "defaults", "sounds", "ai", "printing"]}]}, "examples": {"sample": {"value": {"teams": [], "members": []}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host"}, "500": {"description": "The request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "internal_error", "message": "Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "HEAD /api/v1/gaming/environments/party-games/profile"
@@ -269,11 +345,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.room", "group": "Party room", "title": "Check party room profile headers", "summary": "Check status and headers without a response body. A paired party screen receives 403 for HEAD. Requires the household gaming.read grant. A person also needs the game host role."}
+  publication: {"visibility": "withheld", "reason": "Review the household fields and the separate screen response."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed party room fixture and a verified header check for this route."}
   http:
-    description: "Show a game host the party room setup with household members, guests, teams, buzzers and printer. With view=screens, return screen availability and active game links instead. A paired party screen gets empty lists."
+    description: "Check the party room setup, or with view=screens the screen list."
     parameters: [{"name":"view","in":"query","required":false,"schema":{"type":"string","enum":["screens"]},"example":"screens"}]
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]},{"stationCookie":[]}]
-    responses: {"200":{"description":"The setup, or empty lists for a paired screen"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"500":{"description":"The request failed"}}
+    responses: {"200": {"description": "The setup is available"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host"}, "500": {"description": "The request failed"}}
 - surfaceId: http.gaming
   channel: http
   operation: "GET /api/v1/gaming/experiences"
@@ -282,10 +362,14 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.catalog", "group": "Game catalog", "title": "List installed game experiences", "summary": "Read every installed manifest to discover game types and their screens. A manifest that fails validation is left out. Requires the household gaming.read grant."}
+  publication: {"visibility": "withheld", "reason": "Review the manifest fields returned to players."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game catalog fixture and a verified request and refusal for this route."}
   http:
     description: "List every kind of game that is installed."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
-    responses: {"200":{"description":"Kinds of game","content":{"application/json":{"schema":{"type":"object","properties":{"experiences":{"type":"array","items":{"$ref":"#/components/schemas/GamingExperience"}}},"required":["experiences"]},"examples":{"sample":{"value":{"experiences":[{"id":"dice","version":1,"title":"Example dice","surfaces":[{"id":"party-games","presenter":"dice"}]}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200":{"description":"Kinds of game","content":{"application/json":{"schema":{"type":"object","properties":{"experiences":{"type":"array","items":{"$ref":"#/components/schemas/GamingExperience"}}},"required":["experiences"]},"examples":{"sample":{"value":{"experiences":[{"id":"dice","version":1,"hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","title":"Example dice","surfaces":[{"id":"party-games","presenter":"dice","authority_modes":["remote","ephemeral"]}]},{"id":"jeopardy","version":1,"hash":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","title":"Example quiz","setup":{"kind":"teams"},"surfaces":[{"id":"party-games","presenter":"jeopardy","authority_modes":["remote","ephemeral"]}]}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "HEAD /api/v1/gaming/experiences"
@@ -294,6 +378,10 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.catalog", "group": "Game catalog", "title": "Check experience list headers", "summary": "Check status and headers without a response body. Read every installed manifest to discover game types and their screens. A manifest that fails validation is left out. Requires the household gaming.read grant."}
+  publication: {"visibility": "withheld", "reason": "Review the manifest fields returned to players."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game catalog fixture and a verified header check for this route."}
   http:
     description: "List every kind of game that is installed."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -306,11 +394,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.content", "group": "Game content", "title": "List sets for a game type", "summary": "List the household content sets of one experience. Invalid sets are included with valid: false. An experience with no sets gives an empty list. Requires the household gaming.read grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Verify the set list fields against installed content."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game content fixture and a verified request and refusal for this route."}
   http:
     description: "Let a game host list the household's sets for one kind of game."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"experienceId","in":"path","required":true,"schema":{"type":"string"},"example":"dice"}]
-    responses: {"200":{"description":"Sets","content":{"application/json":{"schema":{"type":"object","properties":{"content":{"type":"array","items":{"$ref":"#/components/schemas/GamingEntry"}}},"required":["content"]},"examples":{"sample":{"value":{"content":[{"id":"dice:example","definition_id":"dice:example","content_id":"example","experience_id":"dice","title":"Example dice","valid":true}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200": {"description": "Sets", "content": {"application/json": {"schema": {"type": "object", "properties": {"content": {"type": "array", "items": {"$ref": "#/components/schemas/GamingEntry"}}}, "required": ["content"]}, "examples": {"sample": {"value": {"content": [{"id": "dice:example", "definition_id": "dice:example", "content_id": "example", "experience_id": "dice", "title": "Example dice", "valid": true, "notes": "host only"}]}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host"}, "500": {"description": "The request failed, including for an experience ID that is not made of lowercase letters, digits and hyphens", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "internal_error", "message": "Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "HEAD /api/v1/gaming/experiences/:experienceId/content"
@@ -319,11 +411,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.content", "group": "Game content", "title": "Check content set list headers", "summary": "Check status and headers without a response body. List the household content sets of one experience. Invalid sets are included with valid: false. An experience with no sets gives an empty list. Requires the household gaming.read grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Verify the set list fields against installed content."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game content fixture and a verified header check for this route."}
   http:
     description: "Let a game host list the household's sets for one kind of game."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"experienceId","in":"path","required":true,"schema":{"type":"string"},"example":"dice"}]
-    responses: {"200":{"description":"Sets"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"500":{"description":"The request failed"}}
+    responses: {"200": {"description": "Sets"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host"}, "500": {"description": "The request failed, including for an experience ID that is not made of lowercase letters, digits and hyphens"}}
 - surfaceId: http.gaming
   channel: http
   operation: "GET /api/v1/gaming/experiences/:experienceId/content/:contentId"
@@ -332,11 +428,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.content", "group": "Game content", "title": "Inspect a game content set", "summary": "Read a set with its answers. The set must be valid and belong to the requested experience. Requires the household gaming.read grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Review the set response fields before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game content fixture and a verified request and refusal for this route."}
   http:
     description: "Let a game host read one set with its questions and answers."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"experienceId","in":"path","required":true,"schema":{"type":"string"},"example":"dice"},{"name":"contentId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
-    responses: {"200":{"description":"The set","content":{"application/json":{"schema":{"type":"object"},"examples":{"sample":{"value":{"title":"Example dice"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200": {"description": "The set", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"title": "Example dice"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host"}, "500": {"description": "The request failed, including when the experience has no valid set with this ID", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "internal_error", "message": "Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "HEAD /api/v1/gaming/experiences/:experienceId/content/:contentId"
@@ -345,11 +445,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.content", "group": "Game content", "title": "Check content set headers", "summary": "Check status and headers without a response body. Read a set with its answers. The set must be valid and belong to the requested experience. Requires the household gaming.read grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Review the set response fields before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game content fixture and a verified header check for this route."}
   http:
     description: "Let a game host read one set with its questions and answers."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"experienceId","in":"path","required":true,"schema":{"type":"string"},"example":"dice"},{"name":"contentId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
-    responses: {"200":{"description":"The set"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"500":{"description":"The request failed"}}
+    responses: {"200": {"description": "The set"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host"}, "500": {"description": "The request failed, including when the experience has no valid set with this ID"}}
 - surfaceId: http.gaming
   channel: http
   operation: "GET /api/v1/gaming/experiences/:experienceId/manifest"
@@ -358,11 +462,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.catalog", "group": "Game catalog", "title": "Read a game manifest", "summary": "Read one installed manifest, with its setup options and supported screens. An unknown ID returns 404. Requires the household gaming.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify optional capability fields against installed manifests."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game catalog fixture and a verified request and refusal for this route."}
   http:
     description: "Show the setup, screens and options of one kind of game."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"experienceId","in":"path","required":true,"schema":{"type":"string"},"example":"dice"}]
-    responses: {"200":{"description":"The kind of game","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingExperience"},"examples":{"sample":{"value":{"id":"dice","version":1,"title":"Example dice","surfaces":[{"id":"party-games","presenter":"dice"}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such kind of game","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"experience_not_found","message":"Experience example was not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200":{"description":"The kind of game","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingExperience"},"examples":{"sample":{"value":{"id":"dice","version":1,"hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","title":"Example dice","surfaces":[{"id":"party-games","presenter":"dice","authority_modes":["remote","ephemeral"]}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such kind of game","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"experience_not_found","message":"Experience example was not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "HEAD /api/v1/gaming/experiences/:experienceId/manifest"
@@ -371,6 +479,10 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.catalog", "group": "Game catalog", "title": "Check manifest headers", "summary": "Check status and headers without a response body. Read one installed manifest, with its setup options and supported screens. An unknown ID returns 404. Requires the household gaming.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify optional capability fields against installed manifests."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game catalog fixture and a verified header check for this route."}
   http:
     description: "Show the setup, screens and options of one kind of game."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -384,11 +496,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.launch", "group": "Game launch", "title": "Check how to launch a game", "summary": "Read the launch settings of a definition. surface names the screen and is needed when the game supports several; authority chooses who keeps the state and defaults to remote where offered. An unsupported choice returns 422. Requires the household gaming.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify which authority choices each screen accepts."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game launch fixture and a verified request and refusal for this route."}
   http:
     description: "Show how one game starts on a chosen screen."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"definitionId","in":"path","required":true,"schema":{"type":"string"},"example":"dice:example"},{"name":"surface","in":"query","required":false,"schema":{"type":"string"},"example":"party-games"},{"name":"authority","in":"query","required":false,"schema":{"type":"string"},"example":"remote"}]
-    responses: {"200":{"description":"How to start the game","content":{"application/json":{"schema":{"type":"object","properties":{"definition_id":{"type":"string"},"definition_hash":{"type":"string"},"participantConsumer":{"type":"object"},"ruleset":{"type":"object"},"experience":{"type":"object"},"surface":{"type":"object"},"authority_mode":{"type":"string"},"presenter_id":{"type":"string"},"theme":{},"input_profile":{},"lifecycle_capabilities":{"type":"array","items":{}},"renderer_embeddings":{"type":"array","items":{}},"result_schema":{}},"required":["definition_id","definition_hash","ruleset","experience","surface","authority_mode","presenter_id","lifecycle_capabilities","renderer_embeddings"]},"examples":{"sample":{"value":{"definition_id":"dice:example","definition_hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ruleset":{"id":"dice","version":1},"experience":{"id":"dice","version":1},"surface":{"id":"party-games"},"authority_mode":"remote","presenter_id":"dice","theme":null,"input_profile":null,"lifecycle_capabilities":[],"renderer_embeddings":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such game","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"definition_not_found","message":"Definition example was not found"}}}}}},"422":{"description":"The game cannot start on that screen","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"surface_incompatible","message":"Experience dice does not support surface example"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200": {"description": "How to start the game", "content": {"application/json": {"schema": {"type": "object", "properties": {"definition_id": {"type": "string"}, "definition_hash": {"type": "string"}, "participantConsumer": {"type": "object"}, "ruleset": {"type": "object"}, "experience": {"type": "object"}, "surface": {"type": "object"}, "authority_mode": {"type": "string"}, "presenter_id": {"type": "string"}, "theme": {}, "input_profile": {}, "lifecycle_capabilities": {"type": "array", "items": {}}, "renderer_embeddings": {"type": "array", "items": {}}, "result_schema": {}}, "required": ["definition_id", "definition_hash", "ruleset", "experience", "surface", "authority_mode", "presenter_id", "lifecycle_capabilities", "renderer_embeddings"]}, "examples": {"sample": {"value": {"definition_id": "dice:example", "definition_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "ruleset": {"id": "dice", "version": 1}, "experience": {"id": "dice", "version": 1}, "surface": {"id": "party-games", "presenter": "dice", "authority_modes": ["remote", "ephemeral"]}, "authority_mode": "remote", "presenter_id": "dice", "theme": null, "input_profile": null, "lifecycle_capabilities": [], "renderer_embeddings": []}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused"}, "404": {"description": "No such game", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "definition_not_found", "message": "Definition example was not found"}}}}}}, "422": {"description": "The screen or authority is not supported, the screen must be named, or the game is not usable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "surface_incompatible", "message": "Experience dice does not support surface none"}}}}}}, "500": {"description": "The request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "internal_error", "message": "Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "HEAD /api/v1/gaming/launch/:definitionId"
@@ -397,11 +513,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.launch", "group": "Game launch", "title": "Check game launch headers", "summary": "Check status and headers without a response body. Read the launch settings of a definition. surface names the screen and is needed when the game supports several; authority chooses who keeps the state and defaults to remote where offered. An unsupported choice returns 422. Requires the household gaming.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify which authority choices each screen accepts."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game launch fixture and a verified header check for this route."}
   http:
     description: "Show how one game starts on a chosen screen."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"definitionId","in":"path","required":true,"schema":{"type":"string"},"example":"dice:example"},{"name":"surface","in":"query","required":false,"schema":{"type":"string"},"example":"party-games"},{"name":"authority","in":"query","required":false,"schema":{"type":"string"},"example":"remote"}]
-    responses: {"200":{"description":"How to start the game"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such game"},"422":{"description":"The game cannot start on that screen"},"500":{"description":"The request failed"}}
+    responses: {"200": {"description": "How to start the game"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused"}, "404": {"description": "No such game"}, "422": {"description": "The screen or authority is not supported, the screen must be named, or the game is not usable"}, "500": {"description": "The request failed"}}
 - surfaceId: http.gaming
   channel: http
   operation: "GET /api/v1/gaming/media/*splat"
@@ -410,11 +530,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.media", "group": "Game media", "title": "Stream a game media file", "summary": "Read a game picture, sound or video by its media path. A matching cache tag returns 304 and a byte range returns 206. A missing file or a range outside the file returns 404. A paired party screen may also read this. Requires the household gaming.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the supported audio formats and nested paths."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game media fixture and a verified request and refusal for this route."}
   http:
     description: "Read one picture or sound used in a game."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"splat","in":"path","required":true,"description":"The file path, which may contain slashes.","schema":{"type":"string"},"example":"example/picture.png"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-1023"}]
-    responses: {"200":{"description":"The file","content":{"image/*":{"schema":{"type":"string","format":"binary"}},"audio/*":{"schema":{"type":"string","format":"binary"}},"video/*":{"schema":{"type":"string","format":"binary"}}}},"206":{"description":"Part of the file","content":{"image/*":{"schema":{"type":"string","format":"binary"}},"audio/*":{"schema":{"type":"string","format":"binary"}},"video/*":{"schema":{"type":"string","format":"binary"}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"media_not_found","message":"media_not_found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200": {"description": "The file", "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}, "audio/*": {"schema": {"type": "string", "format": "binary"}}, "video/*": {"schema": {"type": "string", "format": "binary"}}}}, "206": {"description": "Part of the file", "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}, "audio/*": {"schema": {"type": "string", "format": "binary"}}, "video/*": {"schema": {"type": "string", "format": "binary"}}}}, "304": {"description": "The caller already has this file"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused"}, "404": {"description": "No such file, or the byte range is outside it", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "media_not_found"}}}}}}, "500": {"description": "The request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "internal_error", "message": "Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "HEAD /api/v1/gaming/media/*splat"
@@ -423,11 +547,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.media", "group": "Game media", "title": "Check game media headers", "summary": "Check status and headers without a response body. Read a game picture, sound or video by its media path. A matching cache tag returns 304 and a byte range returns 206. A missing file or a range outside the file returns 404. Requires the household gaming.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the supported audio formats and nested paths."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game media fixture and a verified header check for this route."}
   http:
     description: "Read one picture or sound used in a game."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"splat","in":"path","required":true,"description":"The file path, which may contain slashes.","schema":{"type":"string"},"example":"example/picture.png"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-1023"}]
-    responses: {"200":{"description":"The file"},"206":{"description":"Part of the file"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such file"},"500":{"description":"The request failed"}}
+    responses: {"200": {"description": "The file"}, "206": {"description": "Part of the file"}, "304": {"description": "The caller already has this file"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused"}, "404": {"description": "No such file, or the byte range is outside it"}, "500": {"description": "The request failed"}}
 - surfaceId: http.gaming
   channel: http
   operation: "POST /api/v1/gaming/sessions"
@@ -436,11 +564,15 @@ operations:
   action: gaming.write
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"command","effectTarget":"gaming.write"}
+  documentation: {"resource": "gaming.sessions", "group": "Game sessions", "title": "Start a game", "summary": "Create a session and use its ID for play. A game host may seat anyone. Others must list only themselves as participants and no seats. Where automatic printing is set up, starting on the party-games screen also prints the answer sheet. A paired party screen that may host may also use this. Requires the household gaming.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify setup requirements across game types."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game sessions fixture and a verified request and refusal for this route."}
   http:
     description: "Start a game. A game host may seat anyone; other members may start one only for themselves."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
-    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"definition_id":{"type":"string"},"surface_id":{"type":"string"},"participants":{"type":"array","items":{"type":"object"}},"seats":{"type":"array","items":{"type":"object"}},"setup":{"type":"object"},"seed":{"type":"number"}},"required":["definition_id"]},"examples":{"sample":{"value":{"definition_id":"dice:example","surface_id":"party-games","participants":[{"id":"player-one"}]}}}}}}
-    responses: {"201":{"description":"The new session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingSession"},"examples":{"sample":{"value":{"header":{"protocol_version":1,"session_id":"[redacted]","status":"active","ruleset":{"id":"dice","version":1},"artifacts":{},"revision":0,"seed":7,"participants":[{"id":"player-one"}],"seats":[]},"state":{"status":"active"}}}}}}},"400":{"description":"The game is not named, or fields kept for the server were sent","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"definition_id_required","message":"definition_id_required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host and named someone else"},"404":{"description":"No such game","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"definition_not_found","message":"Definition example was not found"}}}}}},"422":{"description":"The game or its setup is not usable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"invalid_session_setup","message":"This experience requires team seats"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"definition_id":{"type":"string"},"surface_id":{"type":"string"},"participants":{"type":"array","items":{"type":"object"}},"seats":{"type":"array","items":{"type":"object"}},"setup":{"type":"object"},"seed":{"type":"number"}},"required":["definition_id"]},"examples":{"sample":{"value":{"definition_id":"dice:example","surface_id":"party-games","participants":[{"id":"admin"}],"seed":7}}}}}}
+    responses: {"201": {"description": "The new session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingSession"}, "examples": {"sample": {"value": {"header": {"protocol_version": 1, "session_id": "[redacted]", "status": "active", "ruleset": {"id": "dice", "version": 1, "definition_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}, "experience": {"id": "dice", "version": 1, "manifest_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}, "launch": {"surface_id": "party-games", "authority_mode": "remote"}, "artifacts": {"rules_definition": {"id": "dice:example", "hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}, "revision": 0, "seed": 7, "participants": [{"id": "admin"}], "seats": []}, "state": {"status": "active", "roll_count": 0, "notation": "1d6", "outcome": null}}}}}}}, "400": {"description": "The game is not named, fields kept for the server were sent, or the session is not well formed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "definition_id_required"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host and named someone else"}, "404": {"description": "No such game", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "definition_not_found", "message": "Definition example was not found"}}}}}}, "422": {"description": "The game, its screen or its setup is not usable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "invalid_session_setup", "message": "This experience requires team seats"}}}}}}, "500": {"description": "The request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "internal_error", "message": "Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "GET /api/v1/gaming/sessions/:sessionId"
@@ -449,11 +581,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.sessions", "group": "Game sessions", "title": "Read the current game", "summary": "Read a session as a game host, a seated player or a paired party screen that may host. The server can refresh a stale stored copy, and includes replacementSessionId if the game was restarted. Requires the household gaming.read grant."}
+  publication: {"visibility":"withheld","reason":"Review the returned state for each player before publishing."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use a disposable game fixture. The sandbox has no game service or printer adapter."}
   http:
     description: "Show a game host or a seated player where a game stands. A stored copy that fell behind is brought up to date."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
-    responses: {"200":{"description":"The session as this caller may see it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingSession"},"examples":{"sample":{"value":{"header":{"protocol_version":1,"session_id":"[redacted]","status":"active","ruleset":{"id":"dice","version":1},"artifacts":{},"revision":0,"seed":7,"participants":[{"id":"player-one"}],"seats":[]},"state":{"status":"active"}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is neither a game host nor a player in this session"},"404":{"description":"No such session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"session_not_found","message":"Session example was not found"}}}}}},"409":{"description":"The session changed or has ended","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"revision_conflict","message":"Expected revision 1, current revision is 2"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200": {"description": "The session as this caller may see it", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingSession"}, "examples": {"sample": {"value": {"header": {"protocol_version": 1, "session_id": "[redacted]", "status": "active", "ruleset": {"id": "dice", "version": 1, "definition_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}, "experience": {"id": "dice", "version": 1, "manifest_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}, "launch": {"surface_id": "party-games", "authority_mode": "remote"}, "artifacts": {"rules_definition": {"id": "dice:example", "hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}, "revision": 0, "seed": 7, "participants": [{"id": "admin"}], "seats": []}, "state": {"status": "active", "roll_count": 0, "notation": "1d6", "outcome": null}, "definition": {"title": "Example dice", "rule_module": {"id": "dice", "version": 1}, "experience": {"id": "dice", "version": 1}, "default_notation": "1d6"}, "interaction": {"can_roll": true}}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is neither a game host nor a player in this session"}, "404": {"description": "No such session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "session_not_found", "message": "Session example was not found"}}}}}}, "409": {"description": "The stored session changed while it was being read", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}}}}, "500": {"description": "The request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "HEAD /api/v1/gaming/sessions/:sessionId"
@@ -462,11 +598,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.sessions", "group": "Game sessions", "title": "Check access to a game", "summary": "Check that a game host or seated player can read a session, without receiving it. The server can still refresh a stale stored copy. Requires the household gaming.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify snapshot recovery when a header check encounters a stale journal."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The header check needs a running game service and a host or player fixture."}
   http:
-    description: "Show a game host or a seated player where a game stands. A stored copy that fell behind is brought up to date."
+    description: "Check availability of a session without receiving the game state."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
-    responses: {"200":{"description":"The session as this caller may see it"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is neither a game host nor a player in this session"},"404":{"description":"No such session"},"409":{"description":"The session changed or has ended"},"500":{"description":"The request failed"}}
+    responses: {"200": {"description": "The session as this caller may see it"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is neither a game host nor a player in this session"}, "404": {"description": "No such session"}, "409": {"description": "The stored session changed while it was being read"}, "500": {"description": "The request failed"}}
 - surfaceId: http.gaming
   channel: http
   operation: "POST /api/v1/gaming/sessions/:sessionId/close"
@@ -475,12 +615,16 @@ operations:
   action: gaming.write
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"command","effectTarget":"gaming.write"}
+  documentation: {"resource": "gaming.sessions", "group": "Game sessions", "title": "Close a game", "summary": "End a session and receive its final state and result. The result counts as abandoned unless reason is experience_complete. A paired party screen that may host may also use this. Requires the household gaming.write grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Verify the result fields for scoreless games."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game sessions fixture and a verified request and refusal for this route."}
   http:
     description: "Let a game host end a game."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
     requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"reason":{"type":"string"}},"required":[]},"examples":{"sample":{"value":{"reason":"closed"}}}}}}
-    responses: {"200":{"description":"The ended session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingSession"},"examples":{"sample":{"value":{"header":{"protocol_version":1,"session_id":"[redacted]","status":"active","ruleset":{"id":"dice","version":1},"artifacts":{},"revision":0,"seed":7,"participants":[{"id":"player-one"}],"seats":[]},"state":{"status":"active"}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"404":{"description":"No such session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"session_not_found","message":"Session example was not found"}}}}}},"409":{"description":"The session changed or has ended","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"revision_conflict","message":"Expected revision 1, current revision is 2"}}}}}},"422":{"description":"The rules refuse to end it","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"illegal_command","message":"The session cannot be closed"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200": {"description": "The ended session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingSession"}, "examples": {"sample": {"value": {"header": {"protocol_version": 1, "session_id": "[redacted]", "status": "complete", "ruleset": {"id": "dice", "version": 1, "definition_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}, "experience": {"id": "dice", "version": 1, "manifest_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}, "launch": {"surface_id": "party-games", "authority_mode": "remote"}, "artifacts": {"rules_definition": {"id": "dice:example", "hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}, "revision": 2, "seed": 7, "participants": [{"id": "admin"}], "seats": []}, "state": {"status": "complete", "roll_count": 1, "notation": "1d6", "outcome": {"count": 1, "sides": 6, "modifier": 0, "notation": "1d6", "rolls": [4], "total": 4, "rng_state": 191034283}}}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host"}, "404": {"description": "No such session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "session_not_found", "message": "Session example was not found"}}}}}}, "409": {"description": "The session changed or has ended", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "session_terminal", "message": "Session [redacted] is complete"}}}}}}, "500": {"description": "The request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "internal_error", "message": "Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "POST /api/v1/gaming/sessions/:sessionId/commands"
@@ -489,12 +633,16 @@ operations:
   action: gaming.write
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"command","effectTarget":"gaming.write"}
+  documentation: {"resource": "gaming.sessions", "group": "Game sessions", "title": "Play a move", "summary": "Submit a move for the current revision, as a game host or your own player. Sending the same command_id with the same content again returns duplicate: true without a second move. A stale revision returns 409. Screens are told of the change. A paired party screen that may host may also use this. Requires the household gaming.write grant."}
+  publication: {"visibility": "withheld", "reason": "Review the command types and refusal codes for each game."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game sessions fixture and a verified request and refusal for this route."}
   http:
     description: "Make one move in a game, as a game host or as the caller's own player."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
-    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"command_id":{"type":"string"},"actor_id":{"type":"string"},"expected_revision":{"type":"integer"},"logical_time":{"type":"number"},"command":{"type":"object","properties":{"type":{"type":"string"}},"required":["type"]}},"required":["command_id","actor_id","expected_revision","logical_time","command"]},"examples":{"sample":{"value":{"command_id":"move-1","actor_id":"player-one","expected_revision":0,"logical_time":1,"command":{"type":"dice.roll"}}}}}}}
-    responses: {"200":{"description":"The session after the move","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingSession"},"examples":{"sample":{"value":{"header":{"protocol_version":1,"session_id":"[redacted]","status":"active","ruleset":{"id":"dice","version":1},"artifacts":{},"revision":0,"seed":7,"participants":[{"id":"player-one"}],"seats":[]},"state":{"status":"active"}}}}}}},"400":{"description":"The move is incomplete","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"command_envelope_required","message":"command_envelope_required"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is neither a game host nor a player in this session"},"404":{"description":"No such session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"session_not_found","message":"Session example was not found"}}}}}},"409":{"description":"The session changed or has ended","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"revision_conflict","message":"Expected revision 1, current revision is 2"}}}}}},"422":{"description":"The rules refuse the move","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"illegal_command","message":"That cannot change a dice session"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"command_id":{"type":"string"},"actor_id":{"type":"string"},"expected_revision":{"type":"integer"},"logical_time":{"type":"number"},"command":{"type":"object","properties":{"type":{"type":"string"}},"required":["type"]}},"required":["command_id","actor_id","expected_revision","logical_time","command"]},"examples":{"sample":{"value":{"command_id":"move-1","actor_id":"admin","expected_revision":0,"logical_time":1,"command":{"type":"dice.roll"}}}}}}}
+    responses: {"200": {"description": "The session after the move", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingSession"}, "examples": {"sample": {"value": {"header": {"protocol_version": 1, "session_id": "[redacted]", "status": "active", "ruleset": {"id": "dice", "version": 1, "definition_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}, "experience": {"id": "dice", "version": 1, "manifest_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}, "launch": {"surface_id": "party-games", "authority_mode": "remote"}, "artifacts": {"rules_definition": {"id": "dice:example", "hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}, "revision": 1, "seed": 7, "participants": [{"id": "admin"}], "seats": []}, "state": {"status": "active", "roll_count": 1, "notation": "1d6", "outcome": {"count": 1, "sides": 6, "modifier": 0, "notation": "1d6", "rolls": [4], "total": 4, "rng_state": 191034283}}}}}}}}, "400": {"description": "The move is incomplete or not well formed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "command_envelope_required"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is neither a game host nor a player in this session"}, "404": {"description": "No such session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "session_not_found", "message": "Session example was not found"}}}}}}, "409": {"description": "The revision is stale, the command ID was used for other content, or the session has ended", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "revision_conflict", "message": "Expected revision 0, current revision is 1", "details": {"actual": 1, "expected": 0}}}}}}}, "422": {"description": "The rules refuse the move", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "illegal_command", "message": "dice.none cannot change a dice session"}}}}}}, "500": {"description": "The request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "internal_error", "message": "Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "DELETE /api/v1/gaming/sessions/:sessionId/drawing-checkpoint"
@@ -503,11 +651,15 @@ operations:
   action: gaming.write
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"command","effectTarget":"gaming.write"}
+  documentation: {"resource": "gaming.drawing", "group": "Drawing checkpoints", "title": "Clear a drawing checkpoint", "summary": "Delete the saved strokes, as a game host or the player drawing in the current challenge. The response says whether there was a drawing. A turn finished or game ended by a move also removes the drawing. A paired party screen that may host may also use this. Requires the household gaming.write grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm deletion permissions at each challenge phase."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed drawing checkpoints fixture and a verified request and refusal for this route."}
   http:
     description: "Remove the drawing in progress, as a game host or the player who is drawing."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
-    responses: {"200":{"description":"Whether there was one to remove","content":{"application/json":{"schema":{"type":"object","properties":{"deleted":{"type":"boolean"}},"required":["deleted"]},"examples":{"sample":{"value":{"deleted":true}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is neither a game host nor a player in this session"},"404":{"description":"No such session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"session_not_found","message":"Session example was not found"}}}}}},"409":{"description":"The session changed or has ended","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"revision_conflict","message":"Expected revision 1, current revision is 2"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200": {"description": "Whether there was one to remove", "content": {"application/json": {"schema": {"type": "object", "properties": {"deleted": {"type": "boolean"}}, "required": ["deleted"]}, "examples": {"sample": {"value": {"deleted": true}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host or the player drawing in the current challenge"}, "404": {"description": "No such session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "session_not_found", "message": "Session example was not found"}}}}}}, "409": {"description": "The stored session changed while it was being read", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}}}}, "500": {"description": "The request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "internal_error", "message": "Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "GET /api/v1/gaming/sessions/:sessionId/drawing-checkpoint"
@@ -516,11 +668,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.drawing", "group": "Drawing checkpoints", "title": "Read saved drawing strokes", "summary": "Read the saved strokes, as a game host or the player drawing in the current challenge. No saved drawing gives an empty list. A paired party screen that may host may also use this. Requires the household gaming.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm read permissions at each challenge phase."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed drawing checkpoints fixture and a verified request and refusal for this route."}
   http:
     description: "Read the drawing in progress, as a game host or the player who is drawing."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
-    responses: {"200":{"description":"The drawing","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingDrawing"},"examples":{"sample":{"value":{"strokes":[{"ink":"#336699","width":4,"points":[{"x":10,"y":12,"pressure":0.5}]}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is neither a game host nor a player in this session"},"404":{"description":"No such session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"session_not_found","message":"Session example was not found"}}}}}},"409":{"description":"The session changed or has ended","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"revision_conflict","message":"Expected revision 1, current revision is 2"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200": {"description": "The drawing", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingDrawing"}, "examples": {"sample": {"value": {"strokes": [{"ink": "#336699", "width": 4, "points": [{"x": 10, "y": 12, "pressure": 0.5}]}]}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host or the player drawing in the current challenge"}, "404": {"description": "No such session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "session_not_found", "message": "Session example was not found"}}}}}}, "409": {"description": "The stored session changed while it was being read", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}}}}, "500": {"description": "The request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "internal_error", "message": "Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "HEAD /api/v1/gaming/sessions/:sessionId/drawing-checkpoint"
@@ -529,11 +685,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.drawing", "group": "Drawing checkpoints", "title": "Check drawing checkpoints headers", "summary": "Check status and headers without a response body. Read the saved strokes, as a game host or the player drawing in the current challenge. No saved drawing gives an empty list. Requires the household gaming.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm read permissions at each challenge phase."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed drawing checkpoints fixture and a verified header check for this route."}
   http:
     description: "Read the drawing in progress, as a game host or the player who is drawing."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
-    responses: {"200":{"description":"The drawing"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is neither a game host nor a player in this session"},"404":{"description":"No such session"},"409":{"description":"The session changed or has ended"},"500":{"description":"The request failed"}}
+    responses: {"200": {"description": "The drawing"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host or the player drawing in the current challenge"}, "404": {"description": "No such session"}, "409": {"description": "The stored session changed while it was being read"}, "500": {"description": "The request failed"}}
 - surfaceId: http.gaming
   channel: http
   operation: "PUT /api/v1/gaming/sessions/:sessionId/drawing-checkpoint"
@@ -542,12 +702,16 @@ operations:
   action: gaming.write
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"command","effectTarget":"gaming.write"}
+  documentation: {"resource": "gaming.drawing", "group": "Drawing checkpoints", "title": "Save drawing strokes", "summary": "Save the drawing, as a game host at any time or the player drawing during the performing phase. A stored drawing allows at most 500 strokes and 50,000 points, six-digit hex ink, width 1 to 100, x and y 0 to 4096 and pressure 0 to 1. A paired party screen that may host may also use this. Requires the household gaming.write grant."}
+  publication: {"visibility": "withheld", "reason": "Check point and stroke limits against the installed repository."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed drawing checkpoints fixture and a verified request and refusal for this route."}
   http:
     description: "Store the drawing in progress, as a game host or the player who is drawing."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingDrawing"},"examples":{"sample":{"value":{"strokes":[{"ink":"#336699","width":4,"points":[{"x":10,"y":12,"pressure":0.5}]}]}}}}}}
-    responses: {"200":{"description":"The stored drawing","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingDrawing"},"examples":{"sample":{"value":{"strokes":[{"ink":"#336699","width":4,"points":[{"x":10,"y":12,"pressure":0.5}]}]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is neither a game host nor a player in this session"},"404":{"description":"No such session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"session_not_found","message":"Session example was not found"}}}}}},"409":{"description":"The session changed or has ended","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"revision_conflict","message":"Expected revision 1, current revision is 2"}}}}}},"500":{"description":"The drawing is not valid or could not be stored","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200": {"description": "The stored drawing", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingDrawing"}, "examples": {"sample": {"value": {"strokes": [{"ink": "#336699", "width": 4, "points": [{"x": 10, "y": 12, "pressure": 0.5}]}]}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host or the player drawing in the current challenge"}, "404": {"description": "No such session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "session_not_found", "message": "Session example was not found"}}}}}}, "409": {"description": "The stored session changed while it was being read", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}}}}, "500": {"description": "The drawing is outside the limits or could not be stored", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "internal_error", "message": "Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "GET /api/v1/gaming/sessions/:sessionId/effects"
@@ -556,11 +720,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.effects", "group": "Game effects", "title": "List game effects", "summary": "Read the recorded AI comments and advice of a session. An unknown well-formed session ID gives an empty list, as does a practice session. Requires the household gaming.read grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Review the effect fields before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game effects fixture and a verified request and refusal for this route."}
   http:
-    description: "Let a game host list the comments and advice added to a game."
+    description: "A game host reads the comments and advice recorded for a session."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
-    responses: {"200":{"description":"Comments and advice","content":{"application/json":{"schema":{"type":"object","properties":{"effects":{"type":"array","items":{"type":"object"}}},"required":["effects"]},"examples":{"sample":{"value":{"effects":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"404":{"description":"No such session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"session_not_found","message":"Session example was not found"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200": {"description": "Comments and advice", "content": {"application/json": {"schema": {"type": "object", "properties": {"effects": {"type": "array", "items": {"type": "object", "properties": {"type": {"type": "string", "enum": ["ai.commentary", "ai.judgment-proposal"]}, "content": {"type": "string"}, "proposal": {"type": "object", "properties": {"advisory": {"const": true}, "recommendation": {"type": "string", "enum": ["confirm", "reject", "abstain"]}, "reason": {"type": "string"}}, "required": ["advisory", "recommendation", "reason"]}, "causation_id": {"type": "string"}, "revision": {"type": "integer"}}, "required": ["type", "causation_id", "revision"]}}}, "required": ["effects"]}, "examples": {"sample": {"value": {"effects": [{"type": "ai.commentary", "content": "Nice roll!", "causation_id": "evt:1:0:example", "revision": 1}]}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host"}, "500": {"description": "The request failed, including for a session ID that is not well formed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "internal_error", "message": "Gaming request failed"}}}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "HEAD /api/v1/gaming/sessions/:sessionId/effects"
@@ -569,11 +737,15 @@ operations:
   action: gaming.read
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
+  documentation: {"resource": "gaming.effects", "group": "Game effects", "title": "Check access to game effects", "summary": "Check status and headers without a response body. No comments or advice are returned. An unknown well-formed session ID also returns 200. Requires the household gaming.read grant and the game host role."}
+  publication: {"visibility": "withheld", "reason": "Review which hosts can check effects across household screens."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The header check needs a running game service and a host or player fixture."}
   http:
-    description: "Let a game host list the comments and advice added to a game."
+    description: "Check the response headers of the session effects."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
-    responses: {"200":{"description":"Comments and advice"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"404":{"description":"No such session"},"500":{"description":"The request failed"}}
+    responses: {"200": {"description": "Comments and advice"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host"}, "500": {"description": "The request failed, including for a session ID that is not well formed"}}
 - surfaceId: http.gaming
   channel: http
   operation: "POST /api/v1/gaming/sessions/:sessionId/host-packet/print"
@@ -582,11 +754,15 @@ operations:
   action: gaming.write
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"command","effectTarget":"gaming.write"}
+  documentation: {"resource": "gaming.sessions", "group": "Game sessions", "title": "Print the host answer sheet", "summary": "Print the answer sheet on the household printer. A printing failure still returns 200, so check status. A sheet already printed for the session is not printed again: the earlier receipt returns with duplicate: true. A practice session never prints. A paired party screen that may host may also use this. Requires the household gaming.write grant and the game host role."}
+  publication: {"visibility":"withheld","reason":"Review printer failure and repeat print behavior before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use a disposable game fixture. The sandbox has no game service or printer adapter."}
   http:
     description: "Let a game host print the answer sheet of a game on the household printer."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
-    responses: {"200":{"description":"What the printer did","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"type":"string"},"message":{"type":"string"},"key":{"type":"string"},"duplicate":{"type":"boolean"},"result":{}},"required":["status"]},"examples":{"sample":{"value":{"status":"printed"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"404":{"description":"No such session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"session_not_found","message":"Session example was not found"}}}}}},"409":{"description":"The session changed or has ended","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"revision_conflict","message":"Expected revision 1, current revision is 2"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"200": {"description": "What the printer did", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string", "enum": ["printed", "printer-unavailable", "printing-unavailable", "failed", "diagnostic-session-no-print"]}, "message": {"type": "string"}, "key": {"type": "string"}, "duplicate": {"type": "boolean"}, "result": {}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": "printed", "key": "gaming-host-packet:game:[redacted]", "result": {"ok": true}}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host"}, "404": {"description": "No such session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "session_not_found", "message": "Session example was not found"}}}}}}, "409": {"description": "The stored session changed while it was being read", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}}}}, "500": {"description": "The request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}}}}}
 - surfaceId: http.gaming
   channel: http
   operation: "POST /api/v1/gaming/sessions/:sessionId/restart"
@@ -595,8 +771,12 @@ operations:
   action: gaming.write
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"command","effectTarget":"gaming.write"}
+  documentation: {"resource": "gaming.sessions", "group": "Game sessions", "title": "Restart a game with the same teams", "summary": "Start a new quiz board (jeopardy) session with the same seats and participants, using the current definition. Other setup choices are not carried over. Asking again returns the same successor. Screens are told of the replacement. Other games return 422. A paired party screen that may host may also use this. Requires the household gaming.write grant and the game host role."}
+  publication: {"visibility":"withheld","reason":"Review which rulesets support restart and which setup options carry over."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use a disposable game fixture. The sandbox has no game service or printer adapter."}
   http:
-    description: "Let a game host start a finished or running game again with the same teams. Asking twice returns the same new game."
+    description: "Start a finished or running game again with the same teams. Asking twice returns the same new game."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"sessionId","in":"path","required":true,"schema":{"type":"string"},"example":"example"}]
-    responses: {"201":{"description":"The new session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingSession"},"examples":{"sample":{"value":{"header":{"protocol_version":1,"session_id":"[redacted]","status":"active","ruleset":{"id":"dice","version":1},"artifacts":{},"revision":0,"seed":7,"participants":[{"id":"player-one"}],"seats":[]},"state":{"status":"active"}}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the caller is not a game host"},"404":{"description":"No such session","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"session_not_found","message":"Session example was not found"}}}}}},"409":{"description":"The session changed or has ended","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"revision_conflict","message":"Expected revision 1, current revision is 2"}}}}}},"422":{"description":"This kind of game cannot be restarted","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"invalid_session_setup","message":"This game does not support restart"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GamingError"},"examples":{"sample":{"value":{"error":"internal_error","message":"Gaming request failed"}}}}}}}
+    responses: {"201": {"description": "The new session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingSession"}, "examples": {"sample": {"value": {"header": {"protocol_version": 1, "session_id": "[redacted]", "status": "active", "ruleset": {"id": "jeopardy", "version": 1, "definition_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}, "experience": {"id": "jeopardy", "version": 1, "manifest_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}, "launch": {"surface_id": "party-games", "authority_mode": "remote"}, "artifacts": {"rules_definition": {"id": "jeopardy:example", "hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}}, "revision": 0, "seed": 4189383145, "participants": [], "seats": [{"id": "red", "name": "Red", "members": []}, {"id": "blue", "name": "Blue", "members": []}]}, "state": {"set": {"title": "Example quiz", "rule_module": {"id": "jeopardy", "version": 1}, "experience": {"id": "jeopardy", "version": 1}, "rounds": [{"name": "Round", "mode": "turns", "categories": [{"name": "Topic", "clues": [{"value": 100, "clue": "Question", "answer": "Private answer"}]}], "multiplier": 1}], "final": {"category": "Last", "clue": "Question", "answer": "Private answer"}}, "teamIds": ["red", "blue"], "roundIndex": 0, "phase": "round-intro", "cursor": {"cat": 0, "row": 0}, "used": {}, "active": null, "isDailyDouble": false, "wager": null, "answeringTeamId": null, "attempted": [], "turnTeamId": "red", "revealed": false, "finalWagers": {}, "finalJudged": {}, "scores": {"red": 0, "blue": 0}, "team_actors": {"red": [], "blue": []}, "status": "active"}, "interaction": {"phase": "round-intro"}, "definition": {"title": "Example quiz", "rule_module": {"id": "jeopardy", "version": 1}, "experience": {"id": "jeopardy", "version": 1}, "rounds": [{"name": "Round", "mode": "turns", "categories": [{"name": "Topic", "clues": [{"value": 100, "clue": "Question", "answer": "Private answer"}]}]}], "final": {"category": "Last", "clue": "Question", "answer": "Private answer"}}}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current household grant refused, or the caller is not a game host"}, "404": {"description": "No such session, or its game definition is gone", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "session_not_found", "message": "Session example was not found"}}}}}}, "409": {"description": "The stored session changed while it was being read", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}}}}, "422": {"description": "This kind of game cannot be restarted", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}, "examples": {"sample": {"value": {"error": "invalid_session_setup", "message": "This game does not support restart"}}}}}}, "500": {"description": "The request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GamingError"}}}}}

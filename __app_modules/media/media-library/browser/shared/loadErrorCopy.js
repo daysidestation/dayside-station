@@ -6,6 +6,7 @@ import { cannotSee, refusalOf } from './refusal.js';
 const NOUNS = {
   section: 'this section',
   document: 'these pages',
+  picture: 'this picture',
   search: 'search results',
 };
 

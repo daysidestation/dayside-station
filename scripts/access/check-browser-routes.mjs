@@ -28,6 +28,7 @@ export const browserInputs = [
   // Action, scope and owner rules used by the local contract compiler.
   'shared/contracts/access.mjs',
   '__backend/src/0_system/config/apiContractLoader.mjs',
+  '__backend/src/0_system/config/apiRegistry.mjs',
   '__backend/src/2_domains/access/value-objects/Membership.mjs',
   '__backend/src/2_domains/access/value-objects/ResourceRef.mjs',
   '__capabilities/iam/server/domain/contentRules.mjs',

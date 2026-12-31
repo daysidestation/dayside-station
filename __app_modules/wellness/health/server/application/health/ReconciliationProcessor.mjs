@@ -39,12 +39,11 @@ export class ReconciliationProcessor {
     // Start and BMR are steps of one run; `complete` is the line per run.
     this.#logger.debug?.('reconciliation.process.start', { userId, windowDays });
 
-    const [weightData, nutritionData, observations, existingRecon] = await Promise.all([
-      this.#healthStore.loadWeightData(userId),
-      this.#healthStore.loadNutritionData(userId),
-      this.#healthStore.loadObservations(userId),
-      this.#healthStore.loadReconciliationData(userId),
-    ]);
+    // One after the other, as in AggregateHealthUseCase.
+    const weightData = await this.#healthStore.loadWeightData(userId);
+    const nutritionData = await this.#healthStore.loadNutritionData(userId);
+    const observations = await this.#healthStore.loadObservations(userId);
+    const existingRecon = await this.#healthStore.loadReconciliationData(userId);
 
     const unavailable = (observations || []).filter((row) => row.unavailable).map(({ source }) => source);
     if (unavailable.length) {

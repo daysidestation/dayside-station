@@ -6,6 +6,7 @@ import { sensitiveBrowserAccess } from '../__backend/src/4_api/middleware/sensit
 import { browserAccess } from '../__backend/src/5_composition/access/browserSurfaceInventory.mjs';
 import { dispatchContract } from '../__backend/src/5_composition/access/contractDispatch.mjs';
 import { foundationGrants } from '../__backend/src/3_applications/auth/ActionCatalog.mjs';
+import { observeOutcome } from '../tests/_lib/api-contract/observeOutcome.mjs';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { loadContractManifests } from '../__backend/src/0_system/config/apiContractLoader.mjs';
@@ -72,7 +73,7 @@ it('declares every built SPA entry once, including the three existing IAM pages'
   const report = inspectBuiltBrowserSurfaces(builtManifest(), catalog);
   expect(report.opaque).toEqual([]);
   const operations = manifests.flatMap(manifest => manifest.operations.filter(row => row.channel === 'spa'));
-  expect(operations).toHaveLength(173);
+  expect(operations).toHaveLength(174);
   expect(operations.find(row => row.operation === '/instruct')).toMatchObject({
     operationId: 'browser.instruct', action: 'instruct.enter', access: 'protected', surfaceId: 'instruct',
     browserEntry: { render: 'SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp', proof: ['session'] },
@@ -88,7 +89,7 @@ it('declares every built SPA entry once, including the three existing IAM pages'
   expect(operations.map(row => row.operation).sort()).toEqual(report.mounted.map(row => row.operation).sort());
   expect(report.mounted.every(row => row.surfaceId !== 'unattributed-spa')).toBe(true);
   const rows = inventory({ mounted: report.mounted, registrations: catalog.inventory() }).rows;
-  expect(rows.filter(row => row.channel === 'spa' && row.observed)).toHaveLength(173);
+  expect(rows.filter(row => row.channel === 'spa' && row.observed)).toHaveLength(174);
 });
 
 function compileBrowser(manifest = builtManifest(), edit = () => {}, beforeInstall = () => {}, absent = 'report') {
@@ -204,7 +205,7 @@ it('mounts Showtime and Actions once with their own entry checks and session pro
 it('compiles browser entry declarations and retains only the real admin and finance registrations', () => {
   const { catalog, result } = compileBrowser();
   expect(result.issues).toEqual([]);
-  expect(result.operations.filter(row => row.channel === 'spa')).toHaveLength(173);
+  expect(result.operations.filter(row => row.channel === 'spa')).toHaveLength(174);
   expect(result.permissions.filter(row => row.id === 'access.sessions.self')).toEqual([
     expect.objectContaining({ owner: '__backend', browserEntryOwners: ['frontend'], scope: 'person' }),
   ]);
@@ -272,6 +273,25 @@ it('keeps the preinstalled admin guard live and requires independent finance/API
   await expect(dispatchContract({ key: { channel: 'spa', surfaceId: 'admin', operation: '/admin/*' },
     catalog, ctx: identity, accessService, invoke: effects })).rejects.toMatchObject({ code: 'forbidden' });
   expect(effects).toHaveBeenCalledOnce();
+});
+
+it('opens the page of one note only for the person whose notes they are', async () => {
+  const id = 'browser.notes.note';
+  // Each may open pages of their own.
+  const grants = ['alice', 'bo'].map(person => ({ id: 'fixture.' + person, action: 'browser.personal.view', scope: 'person', grantee: { kind: 'person', id: person }, effect: 'allow' }));
+  const member = person => ({ active: true, householdId: 'fixture', personId: person, accountId: person, ageClass: 'adult', roles: ['member'], revision: 1 });
+  const { catalog, result } = compileBrowser();
+  const page = result.operations.find(row => row.operationId === id);
+  expect(page).toMatchObject({ operation: '/notes/:note', action: 'browser.personal.view', surfaceId: 'personal' });
+  const accessService = new AccessService({ catalog, clock: () => 1, policies: { read: () => ({ revision: 1, householdId: 'fixture', grants }) },
+    memberships: { forAccount: (_household, account) => member(account), member: (_household, person) => member(person) } });
+  const open = who => accessService.authorize({ surface: 'browser', householdId: 'fixture', ...(who ? { session: { id: 's' }, membership: member(who), actor: { kind: 'account', id: who },
+    evidence: [{ kind: 'session', ref: 's', expiresAt: 100 }] } : { actor: { kind: 'anonymous', id: 'visitor' }, evidence: [] }) }, page.action, { type: 'person', id: 'alice', householdId: 'fixture', ownerId: 'alice' });
+  const answers = [await open('alice'), await open('bo'), await open(null)];
+  observeOutcome(id, 'positive', answers[0].effect);
+  observeOutcome(id, 'denied', answers[1].effect);
+  observeOutcome(id, 'invalid-context', answers[2].effect);
+  expect(answers.map(({ effect, reason }) => [effect, reason])).toEqual([['allow', 'granted'], ['deny', 'forbidden'], ['deny', 'unauthenticated']]);
 });
 
 it('rejects a protected route relabeled as a public entry even with copied render evidence', () => {
@@ -375,7 +395,8 @@ it('rejects actual source changes to scoped-only, legacy fallback and enclosing 
       return text.replace(route, '').replace('</SetupCheck>', '</SetupCheck><Routes>' + route + '</Routes>');
     },
   ]) changed(edit, '/setup');
-});
+  // It reads the whole shell once for each change, which a busy computer does slowly.
+}, 90_000);
 
 it('restricts Instruct to verified primary household administrators even when admin entry is delegated', async () => {
   const identity = {

@@ -28,3 +28,10 @@ test('no arrow and no More with nothing under them; a link opens a new tab', () 
   expect(screen.queryByRole('button')).toBeNull();
   expect(screen.getByRole('link', { name: 'Open in browser' })).toHaveAttribute('target', '_blank');
 });
+
+test('room for other words widens the button and is never read out', () => {
+  show(<ActionRow main={<MainAction label="Read" icon="notebook" roomFor="Continue reading" />} />);
+  const button = screen.getByRole('button', { name: 'Read' });
+  expect(button.querySelector('[aria-hidden="true"].ds-main-action__room')).toHaveTextContent('Continue reading');
+  expect(button.querySelector('.ds-main-action__label')).toHaveTextContent(/^Read$/);
+});

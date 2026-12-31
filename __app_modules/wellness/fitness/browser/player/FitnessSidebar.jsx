@@ -2,6 +2,7 @@ import React, { useState, useRef, forwardRef, useImperativeHandle } from 'react'
 import { useFitnessContext } from "../context/FitnessContext.jsx";
 import getLogger from '@/lib/logging/Logger.js';
 import { useRenderProfiler } from "../hooks/fitness/useRenderProfiler.js";
+import CallParticipantCard from "./panels/CallParticipantCard.jsx";
 import FitnessTreasureBox from "./panels/FitnessTreasureBox.jsx";
 import FitnessUsersList from "./panels/FitnessUsers.jsx";
 import FitnessSidebarMenu from "./panels/FitnessSidebarMenu.jsx";
@@ -15,7 +16,7 @@ import { buildGuestCandidates } from "../lib/guestOptionsBuilder.js";
 import "./FitnessSidebar.scss";
 import "./panels/FitnessGovernance.scss";
 
-const FitnessSidebar = forwardRef(({ playerRef, mode = 'player', governanceDisabled = false, onToggleViewMode = null, miniCamContent = null, onToggleChart = null }, ref) => {
+const FitnessSidebar = forwardRef(({ playerRef, mode = 'player', governanceDisabled = false, onToggleViewMode = null, miniCamContent = null, onToggleChart = null, hidden = false }, ref) => {
   useRenderProfiler('FitnessSidebar');
   const fitnessContext = useFitnessContext();
   const isGovernedInitial = governanceDisabled ? false : Boolean(fitnessContext?.governanceState?.isGoverned);
@@ -168,6 +169,9 @@ const FitnessSidebar = forwardRef(({ playerRef, mode = 'player', governanceDisab
           <FitnessGovernance />
         </div>
       )}
+
+      {/* Whoever is calling. The list below measures the room it has left. */}
+      <CallParticipantCard kind="sidebar" active={!hidden} />
 
       {/* Users List (HR monitors, RPM, etc) - grows to fill space */}
       {visibility.users && (

@@ -12,7 +12,7 @@ const measures = {
   rings: 'Weekly ring total', 'ring-improved': 'Biggest percentage gain over last week',
   race: 'Best ride on the featured course', 'glider-score': 'Best completed flight',
   'invaders-score': 'Highest passing score', 'reflex-streak': 'Longest streak',
-  'tiles-2048-score': 'Highest score',
+  'tiles-2048-score': 'Highest score', 'tetris-score': 'Highest score in a finished game',
 };
 function Editor({ doc, nextMonday, reload }) {
   const [changes, edit] = useState({});

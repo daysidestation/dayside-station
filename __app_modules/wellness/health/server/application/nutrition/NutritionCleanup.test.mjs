@@ -45,6 +45,27 @@ async function fixture({ pending = false } = {}) {
   return { root, logger, dataService, foodLogs, items, store, clock, timezoneFor, review, log, repairs, auditor, proposal, apply };
 }
 describe('nutrition cleanup policy and journal', () => {
+  it('reads one audit snapshot for the whole history, merging pending repairs before paging', async () => {
+    const f = await fixture({ pending: true });
+    const file = path.join(f.root, 'alice/lifelog/nutrition/cleanup-audit.yml');
+    const entries = Array.from({ length: 220 }, (_, index) => ({
+      id: 'repair-' + index, at: new Date(1_700_000_000_000 + index * 1000).toISOString(),
+    }));
+    const write = rows => fs.writeFileSync(file, JSON.stringify(Object.fromEntries(rows.map(row => [row.id, row]))));
+    write(entries);
+    const pending = { id: 'pending', at: entries[119].at };
+    const logs = vi.spyOn(f.foodLogs, 'findAll').mockResolvedValue([{ id: 'log', metadata: { cleanupAudit: { pending } } }]);
+    const snapshots = vi.spyOn(f.items, 'cleanupAuditRecords');
+    const cleanup = new NutritionCleanup({ ...f, runs: { register: vi.fn() } });
+    const page = await cleanup.history('alice', { offset: 99, limit: 4 });
+    expect(page).toEqual({ total: 221, records: [entries[120], entries[119], { ...pending, logUuid: 'log' }, entries[118]] });
+    expect(snapshots).toHaveBeenCalledTimes(1);
+    expect(logs).toHaveBeenCalledWith('alice', expect.objectContaining({ includeArchives: true }));
+    expect((await f.items.listCleanupAudit('alice', { limit: 500 })).records).toHaveLength(100);
+    write(entries.slice(0, 1));
+    expect(await cleanup.history('alice')).toEqual({ total: 2, records: [{ ...pending, logUuid: 'log' }, entries[0]] });
+  });
+
   it('does not reopen settled legacy history or untouched legacy pending food', async () => {
     const f = await fixture({ pending: true });
     await f.items.saveMany([{ userId: 'alice', uuid: 'legacy', id: 'legacy', name: 'Old food', date: '2026-09-04', calories: 80 }]);
@@ -469,6 +490,24 @@ describe('auditor settings, permissions and history', () => {
         entryVersions: [{ id: entryKey(row), version: row.version ?? 1, date: '2026-09-04' }], choices, evidence: [{ id: 'source', kind: 'capture' }] };
     });
   };
+  it('lets go of the copies a closed question kept, and keeps what an open one needs', async () => {
+    const f = await fixture();
+    const question = (id, status) => ({ id, status, runId: 'old', issueKey: id, version: 1, question: 'How much fish?', choices: [],
+      entryVersions: [{ id: 'fish000001', version: 1, date: '2999-01-01' }], evidence: [{ id: 'source' }], snapshot: { rows: [] }, prepared: { proposal: {}, evidence: [] } });
+    f.store.update('alice', state => {
+      state.settings = { enabled: true, dryRun: true, telegram: false };
+      state.questions = { shut: question('shut', 'dismissed'), open: question('open', 'open') };
+    });
+    const result = { summary: 'No changes', repairs: [], questions: [], evidence: [] };
+    const cleanup = new NutritionCleanup({ ...f, runs: { register: vi.fn(), start: vi.fn(async () => ({ status: 'success', result })) } });
+    await cleanup.request('alice', { manual: true }); await cleanup.settled('alice');
+    const { shut, open } = f.store.load('alice').questions;
+    expect(shut).toMatchObject({ status: 'dismissed', issueKey: 'shut', question: 'How much fish?' });
+    for (const key of ['evidence', 'snapshot', 'prepared']) expect(shut).not.toHaveProperty(key);
+    expect(open.evidence).toEqual([{ id: 'source' }]);
+    expect(open.prepared).toBeDefined();
+    expect(open).not.toHaveProperty('snapshot');
+  });
   it('refuses a chosen answer whose repair the originating run did not permit', async () => {
     const f = await fixture();
     const row = await f.items.findByUuid('alice', 'fish000001');

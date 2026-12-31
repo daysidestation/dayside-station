@@ -138,6 +138,30 @@ describe('a shelf', () => {
   });
 });
 
+describe('the address of a whole source', () => {
+  const GAMES = { key: 'games', title: 'All Games', word: null, kind: null, from: ['arcade:one', 'arcade:two'] };
+  const folder = { items: [{ id: 'arcade:one', title: 'Console One', itemType: 'container' }], total: 1 };
+  const game = { id: 'arcade:one/kart', title: 'Kart', type: 'game', itemType: 'leaf' };
+
+  it('ends at the shelf that holds all of it, so games show and not their consoles', async () => {
+    answers['api/v1/library'] = overview(tile('games', 'All Games', GAMES.from), tile('one', 'Console One', ['arcade:one']));
+    answers['api/v1/library/shelf/games?take=50'] = { items: [game], total: 1, shelf: GAMES };
+    answers['api/v1/list/arcade?take=50'] = folder;
+    open('/library/catalog/source/arcade');
+    expect(await screen.findByText('Kart')).toBeInTheDocument();
+    expect(path()).toBe('/library/catalog/games');
+    expect(screen.queryByText('Console One')).toBeNull();
+  });
+
+  it('opens the source when no one shelf holds all of it', async () => {
+    answers['api/v1/library'] = overview(tile('games', 'Games', GAMES.from), tile('three', 'Console Three', ['arcade:three']));
+    answers['api/v1/list/arcade?take=50'] = folder;
+    open('/library/catalog/source/arcade');
+    expect(await screen.findByText('Console One')).toBeInTheDocument();
+    expect(path()).toBe('/library/catalog/source/arcade');
+  });
+});
+
 describe("an address with a library's section number", () => {
   it.each(['/library/catalog/plex/library/sections/6/all', '/library?view=browse&path=plex/library/sections/6/all'])('%s ends at the shelf made of that library alone', async (address) => {
     open(address);

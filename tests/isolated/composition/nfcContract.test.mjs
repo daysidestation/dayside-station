@@ -1,3 +1,4 @@
+import { observeOutcome } from '../../_lib/api-contract/observeOutcome.mjs';
 import { mountInspectableRouter } from '#system/http/inspectableRouterMount.mjs';
 import { TabletEscape } from '../../../__capabilities/state-gates/server/application/usecases/TabletEscape.mjs';
 import { createAdminNfcRouter } from '#api/v1/routers/admin/nfc.mjs';
@@ -22,7 +23,7 @@ import { createApiExplorerRouter } from '#api/v1/routers/apiExplorer.mjs';
 import { createPolicyAdministration } from '#composition/access/policyAdministration.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { createAccessFoundation, installedContracts, selectInstalledContracts } from '#composition/access/foundation.mjs';
-import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
+import { validateApiDocument, validateApiPayload } from '#composition/access/openApiValidation.mjs';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
 import { iamBrowserMounts } from './iamBrowserFixtures.mjs';
 import { checkSurfaceCoverage } from '#composition/access/surfaceCatalog.mjs';
@@ -128,7 +129,7 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
     const current = runtime.policies.read('home');
     runtime.policies.activate('home', current.revision, { ...current, grants });
   };
-  const captureRuntime = runtime => {
+  const captureRuntime = (runtime, manager = admin.manager) => {
     runtime.sessionStore = { resolve: ({ sid }) => {
       if (!sessionActive) return null;
       return [phoneOwnerSession, strangerSession].find(row => row.id === sid) ?? session;
@@ -158,7 +159,7 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
         roles:{admin:{apps:['admin']},owner:{apps:['admin']},member:{apps:['admin']}},appRoutes:{admin:['admin/*']}, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
       router.use('/api/v1/device', createDeviceRouter({ tabletEscape, phoneInbox, phoneNfcAdmin: admin, phoneNfcTaps: taps,
         phoneNfcTokenCheck, phoneOtpEnrollment: otp, otpRegistry: registry, otpTlsProxyIp: '127.0.0.1' }));
-      router.use('/api/v1/admin/household/nfc',createAdminNfcRouter({manager:admin.manager}));
+      router.use('/api/v1/admin/household/nfc',createAdminNfcRouter({ manager }));
       const accessRouter = express.Router();
       mountAdministration(accessRouter, administration, { path: '/access' });
       mountInspectableRouter(accessRouter, '/api-explorer', createApiExplorerRouter(administration.explorer));
@@ -471,6 +472,71 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
       members: snapshot.members.map(m => m.accountId === accountId ? {...m, roles, revision, ageClass} : m) });
   };
   const setBrowser = (roles, ageClass) => reviseMembership(browser.accountId, roles, ageClass);
+  // Rehearse both guides with their wire examples on a separate, single-tag seed.
+  const pilot = build({ files: { 'triggers/bindings/nfc/books': {}, 'triggers/bindings/nfc/stickers': {} } });
+  const { manager } = createPhoneNfcTagAdmin({ householdId: 'home', tags: pilot.repo,
+    deviceConfigOf: () => null, describeContent, deviceProofs, logger });
+  const pilotRuntime = createAccessFoundation({ configService, dataService, contractRegistry: choose(false) });
+  pilotRuntime.routes = runtime.routes;
+  pilotRuntime.eligibilityConflicts = runtime.eligibilityConflicts;
+  const mountedPilot = await captureRuntime(pilotRuntime, manager);
+  const pilotCatalog = pilotRuntime.installContracts(observedWithSpa(mountedPilot));
+  const station = express().use(mountedPilot.result);
+  const pilotPost = browserPost(station);
+  const route = '/api/v1/admin/household/nfc';
+  const contract = pilotCatalog.openApi.paths[route].post;
+  const examples = block => block.content['application/json'].examples;
+  const { read: list, detail: inspectTag, map, remove: clearTag } = examples(contract.requestBody);
+  const success = examples(contract.responses[200]);
+  const writes = contract.responses[200]['x-variant-responses'];
+  const requestSchema = contract.requestBody.content['application/json'].schema;
+  for (const { value } of [list, inspectTag, map, clearTag]) {
+    expect(validateApiPayload(requestSchema, value, {})).toEqual([]);
+  }
+  for (const response of Object.values(writes)) {
+    const { schema, examples } = response.content['application/json'];
+    for (const { value } of Object.values(examples)) expect(validateApiPayload(schema, value, {})).toEqual([]);
+  }
+  const empty = structuredClone(pilot.disk);
+  setBrowser(['member']);
+  for (const { value } of [list, inspectTag, map, clearTag]) {
+    await request(station).post(route).send(value).expect(401);
+    await pilotPost(value).expect(403);
+  }
+  setBrowser(['admin']);
+  expect((await pilotPost(list.value).expect(200)).body).toMatchObject(success.list.value);
+  const initial = (await pilotPost(inspectTag.value).expect(200)).body;
+  expect(initial).toMatchObject(success.detail.value);
+  const { contentId, ...noTarget } = map.value;
+  for (const invalid of [noTarget, { ...map.value, personId: 'other' }, { ...clearTag.value, contentId },
+    { ...inspectTag.value, revision: initial.admin.revision }]) {
+    expect(validateApiPayload(requestSchema, invalid, {})).not.toEqual([]);
+    await pilotPost(invalid).expect(400, contract.responses[400].content['text/plain'].examples.sample.value);
+  }
+  expect(pilot.disk).toEqual(empty);
+  expect(map.value).toMatchObject({ uid: initial.admin.uid, revision: initial.admin.revision });
+  // A second editor gets there first. The old revision must never overwrite it.
+  await pilotPost({ ...map.value, contentId: 'plex:222' }).expect(200);
+  const intervening = structuredClone(pilot.disk);
+  expect((await pilotPost(map.value).expect(409)).body).toEqual(examples(contract.responses[409]).sample.value);
+  const fresh = (await pilotPost(inspectTag.value).expect(200)).body.admin;
+  expect(fresh.mapping.contentId).toBe('plex:222');
+  expect(pilot.disk).toEqual(intervening);
+  const mappedResult = (await pilotPost({ ...map.value, revision: fresh.revision }).expect(200)).body;
+  expect(mappedResult).toMatchObject(examples(writes.map).mapped.value);
+  const saved = mappedResult.admin;
+  expect(saved).toMatchObject({ uid: inspectTag.value.uid, state: 'mapped', mapping: { contentId: map.value.contentId } });
+  const assignedDisk = structuredClone(pilot.disk);
+  expect((await pilotPost(inspectTag.value).expect(200)).body.admin).toEqual(saved);
+  expect(pilot.disk).toEqual(assignedDisk);
+  expect(clearTag.value).toMatchObject({ uid: saved.uid, revision: saved.revision });
+  const staleClear = await pilotPost({ ...clearTag.value, revision: initial.admin.revision }).expect(409);
+  expect(staleClear.body).toEqual(examples(contract.responses[409]).sample.value);
+  expect(pilot.disk).toEqual(assignedDisk);
+  const cleared = await pilotPost(clearTag.value).expect(200);
+  expect(cleared.body).toMatchObject(examples(writes.remove).cleared.value);
+  expect((await pilotPost(inspectTag.value).expect(200)).body.admin).toEqual(cleared.body.admin);
+  expect(pilot.observed).toEqual([]);
   const adminApi = suffix => request(app).get('/api/v1/admin/access' + suffix).set('Cookie', 'sid=x');
   const baselineDisk = structuredClone(h.disk);
   await web({op:'unknown'}).expect(400);
@@ -560,7 +626,11 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
     } else {
       const view = (await web({op:'read',uid:'04aa'}).expect(200)).body.admin;
       expect([view.canMap,view.canRemove]).toEqual([op !== 'map',op !== 'remove']);
+      const target = { op: 'read', uid: edit.uid };
+      const before = (await web(target).expect(200)).body.admin;
+      expect(before.revision).toBe(edit.revision);
       await web(op === 'map' ? edit : {op,uid:view.uid,revision:view.revision}).expect(403);
+      expect((await web(target).expect(200)).body.admin).toEqual(before);
     }
     expect(h.disk).toEqual(beforeDenial);
     grants = previous;
@@ -640,9 +710,9 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   installPolicy(runtime);
   await post('admin',readRequest).expect(403);
   await post('admin',{...edit,requestId:'new-edit1'}).expect(403);
-  await post('taps',{...sticker,edit:true,tapId:'edit-sticker'}).expect(403);
+  observeOutcome('nfc.taps', 'conditional', await post('taps',{...sticker,edit:true,tapId:'edit-sticker'}).expect(403));
   expect(handleEvent).toHaveBeenCalledOnce();
-  const noView = await post('taps', tap);
+  const noView = observeOutcome('nfc.taps', 'conditional', await post('taps', tap));
   expect(noView.status).toBe(200);
   expect(noView.body).not.toHaveProperty('admin');
   expect(noView.text).not.toContain('Synthetic book');
@@ -660,7 +730,7 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   expect(proved.status).toBe(200);
   expect(proved.text).not.toContain('Synthetic book');
   expect(handleEvent).toHaveBeenCalledTimes(3);
-  await post('taps', { ...proofTap, proof: tapProof }).expect(401);
+  observeOutcome('nfc.taps', 'invalid-context', await post('taps', { ...proofTap, proof: tapProof }).expect(401));
   await post('taps', proofTap).expect(400);
   expect(handleEvent).toHaveBeenCalledTimes(3);
   // Removing nfc_admin cannot declassify a cached receipt created while the
@@ -674,7 +744,7 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   expect(formerView.text).not.toContain('Synthetic book');
   expect(handleEvent).toHaveBeenCalledTimes(3);
   const ordinaryTap = { ...sticker, tapId: 'tap-ordinary-1' };
-  const ordinary = await post('taps', ordinaryTap);
+  const ordinary = observeOutcome('nfc.taps', 'positive', await post('taps', ordinaryTap));
   expect(ordinary.body).toMatchObject({ ok: true, status: 'triggered',
     label: 'Synthetic book', response: { title: 'Synthetic book' } });
   expect((await post('taps', ordinaryTap)).body).toEqual(ordinary.body);
@@ -697,7 +767,7 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   installPolicy(runtime);
   grants = grants.filter(g => !(g.action === 'nfc.taps.submit' && g.grantee.kind === 'person'));
   installPolicy(runtime);
-  await post('taps', { ...tap, tapId: 'tap-example2' }).expect(403);
+  observeOutcome('nfc.taps', 'denied', await post('taps', { ...tap, tapId: 'tap-example2' }).expect(403));
   // Read access alone cannot substitute for map or submit.
   await post('admin', body).expect(403);
   grants = grants.filter(g => g.action !== 'nfc.tags.read');

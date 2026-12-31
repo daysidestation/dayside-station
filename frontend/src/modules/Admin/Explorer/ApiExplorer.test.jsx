@@ -1,11 +1,12 @@
 import React from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter, Link, useNavigate, useLocation } from 'react-router-dom';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import { AccessSessionContext } from '../../Auth/useAccessSession.js';
 import ApiExplorer from './ApiExplorer.jsx';
+import { resolveDocsTarget } from './docsHandoff.mjs';
 
 const entry = {
   operationId: 'fixture.update', summary: 'Update fixture', tags: ['fixture'],
@@ -881,4 +882,73 @@ it('clears an expired credential while keeping the reduced catalog locked until 
   expect(fetcher).toHaveBeenCalledTimes(before);
   expect(auth).toBeEnabled();
   expect(send).not.toHaveBeenCalled();
+});
+
+test("never runs an operation on entry", async () => {
+  expect(resolveDocsTarget('nfc.household~map', [], 'v0', 'v0')).toBe('unavailable')
+  expect(resolveDocsTarget('nfc.household~map', ['nfc.household~read'], 'v0', 'v1')).toBe('unavailable');
+  const visible = ['nfc.household~map'];
+  expect(resolveDocsTarget('nfc.household~map', visible, 'v0', 'v0')).toBe('ready');
+  expect(resolveDocsTarget('nfc.household~map', visible, 'v0', 'v1')).toBe('mismatch');
+  expect(resolveDocsTarget('nfc.household~map', visible, '', '')).toBe('mismatch');
+
+  const { fetcher } = install(household());
+  navigate('nfc.household~map');
+  const loggedOut = render(ui({ ...identity, state: 'signed-out' }));
+  expect(screen.getByRole('alert')).toHaveTextContent(/sign in/i);
+  expect(fetcher).not.toHaveBeenCalled();
+  loggedOut.unmount();
+  for (let i = 0; i < 2; i++) {
+    const view = render(ui());
+    await screen.findByText(/cannot verify the documentation revision/i);
+    expect(body()).toEqual({ op: 'map' });
+    expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox'));
+    view.unmount();
+  }
+  expect(fetcher.mock.calls.map(([url, options]) => [url, options.method])).toEqual([
+    ['/api/v1/admin/api-explorer/catalog', 'GET'], ['/api/v1/admin/api-explorer/catalog', 'GET'],
+  ]);
+});
+
+it.each(['nfc.household', 'nfc.household~map', 'nfc.household~PRIVATE_CANARY', '',
+  'fixture.update&operation=removed', 'fixture.update&token=PRIVATE_CANARY', 'fixture.update&revision=v0'])(
+  'keeps missing, restricted or malformed links opaque for %s', async query => {
+    const { send } = install(catalog);
+    window.history.replaceState(null, '', '/?operation=' + query);
+    render(ui());
+    await screen.findByText('This operation is unavailable.');
+    expect(document.body.textContent).not.toMatch(/PRIVATE_CANARY|nfc.household|documentation revision/i);
+    expect(screen.queryByRole('button', { name: 'Send request' })).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+it.each(['unknown', 'stale', 'matching', 'unpublished'])('checks %s local documentation before linking back', async state => {
+  const model = household();
+  const id = 'nfc.household~read';
+  const revision = 'a'.repeat(40);
+  model.sourceSha = state === 'unknown' ? 'unknown' : revision;
+  model.docs = { sourceSha: state === 'stale' ? 'b'.repeat(40) : model.sourceSha,
+    publishedIds: state === 'unpublished' ? [] : [id] };
+  model.openApi.paths[householdPath].post['x-dayside-iam'].variants.read.effects = ['read'];
+  const { send } = install(model);
+  navigate(id);
+  render(ui());
+  const submit = await screen.findByRole('button', { name: 'Send request' });
+  expect(submit).toBeDisabled();
+  if (state === 'matching') {
+    const link = screen.getByRole('link', { name: /documentation/i });
+    expect(link).toHaveAttribute('href', 'https://daysidestation.dev/docs/http/nfc.household~read/');
+    expect(link).toHaveAttribute('referrerpolicy', 'no-referrer');
+  } else {
+    expect(screen.queryByRole('link')).toBeNull();
+    if (state === 'stale') expect(screen.getByText(/different software revision/i)).toHaveTextContent(revision);
+  }
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(submit);
+  await screen.findByText('Request ID: req-1');
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(send.mock.calls[0][1].body)).toEqual({ op: 'read' });
+  expect(submit).toBeDisabled();
 });

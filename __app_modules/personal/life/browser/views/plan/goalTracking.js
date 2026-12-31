@@ -46,7 +46,7 @@ export function manualStreak({ checkIns, days }, today) {
 }
 
 // Each measurement kind has the same presentation contract for Goals
-// and Lately. A missing measurement is never treated as zero or as success.
+// and Now. A missing measurement is never treated as zero or as success.
 const readings = {
   progress: ({ progress }) => ({
     label: 'Goal progress', detail: Number.isFinite(progress) ? Math.round(progress * 100) + '%' : 'No progress recorded',

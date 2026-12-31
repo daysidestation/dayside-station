@@ -14,7 +14,7 @@ The mode adds no switch. It reads the ones the installation already has:
 
 Two more switches are outside the mode, and setting the mode never writes them:
 
-- `enabled` in the switch record is the [live browser policy](browser-policy.md). Where it is true, Admin, Finance, the sessions list and invitation creation refuse anyone but an administrator, in every mode.
+- `enabled` in the switch record is the [live browser policy](browser-policy.md). Where it is true, Admin, Finance, Instruct, the sessions list and invitation creation refuse anyone but an administrator, in every mode.
 - `live` in the switch record decides whether [live connections](live-updates.md#a-switch-of-their-own) follow the access rules under `enforce`.
 
 `enforce` is entered and left only by the [activation procedure](../../runbooks/identity-access-rollout.md#controlled-activation-and-rollback): installed acceptance, a release pinned to the tested build, per-surface cutover, and the household's second-factor and NFC decisions. `mode enforce` and `POST /api/v1/admin/access/mode` set nothing; they report what activation still needs (`enforce.missing`). With a pinned release that is not verified for the running build, every request is answered 503.
@@ -23,7 +23,7 @@ Before activation, run in `warn` and read the [report](warning-mode.md#the-repor
 
 ## The installed rehearsal
 
-The [installed rehearsal](../../../scripts/access/rehearse-installed.mjs) builds a disposable two-household installation with a built frontend, captures every mounted operation and runs the scenarios below against it. A passing run reports zero unclassified operations, zero pending enforcement bindings and zero opaque surfaces, with no duplicate operations, missing owners, missing projections or missing command targets. [API contracts](api-contracts.md#verification-at-merge) holds the counts of a dated passing run, and each run's `api-contract-coverage` artifact holds its own.
+The [installed rehearsal](../../../scripts/access/rehearse-installed.mjs) builds a disposable two-household installation with a built frontend, captures every mounted operation and runs the scenarios below against it. A passing run reports zero unclassified operations, zero pending enforcement bindings and zero opaque surfaces, with no duplicate operations, missing owners, missing projections or missing command targets. Use the [verification reports](../api/README.md#inventory-and-verification) for that revision to check the counts and any missing scenario evidence.
 
 A binding identifies the control at dispatch. The scenarios below exercise representative paths. The inventory includes fixed refusals and deliberately public endpoints. Counts vary with installed integrations, jobs and frontend assets.
 

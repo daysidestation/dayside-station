@@ -291,4 +291,4 @@ On other architectures, build the image from a checkout under the same name firs
 
 ## Project links
 
-[Development setup](.github/CONTRIBUTING.md) · [Repository layout](__docs/reference/core/project-layout.md) · [Module reference](__app_modules/README.md) · [Releases](https://github.com/daysidestation/dayside-station/releases) · [Report an issue](https://github.com/daysidestation/dayside-station/issues) · [MIT license](LICENSE)
+[Development setup](.github/CONTRIBUTING.md) · [API contributor reference](__docs/reference/api/README.md) · [Repository layout](__docs/reference/core/project-layout.md) · [Module reference](__app_modules/README.md) · [Releases](https://github.com/daysidestation/dayside-station/releases) · [Report an issue](https://github.com/daysidestation/dayside-station/issues) · [MIT license](LICENSE)

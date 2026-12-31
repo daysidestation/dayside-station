@@ -42,6 +42,7 @@ export class EarningsPreviewService {
   #achievementCache = new Map(); // weekId → {at, promise}: polled surfaces share one read a minute
   #learners;
   #clock;
+  #reviewDecisions;
   #timezone;
   #boundaryHour;
   #logger;
@@ -58,7 +59,7 @@ export class EarningsPreviewService {
    * @param {string} deps.timezone
    * @param {number} [deps.boundaryHour=4]
    */
-  constructor({ rules, weekTerms = null, schoolEvidence, ringEvidence, achievementEvidence = null, contestResults = null, learners, clock, timezone, boundaryHour = 4, logger = console }) {
+  constructor({ rules, reviewDecisions = () => ({}), weekTerms = null, schoolEvidence, ringEvidence, achievementEvidence = null, contestResults = null, learners, clock, timezone, boundaryHour = 4, logger = console }) {
     if (!rules?.get) throw new Error('EarningsPreviewService requires rules');
     if (!schoolEvidence?.schoolWeek) throw new Error('EarningsPreviewService requires schoolEvidence');
     if (!ringEvidence?.standings) throw new Error('EarningsPreviewService requires ringEvidence');
@@ -72,6 +73,7 @@ export class EarningsPreviewService {
     this.#contestResults = contestResults;
     this.#learners = learners;
     this.#clock = clock;
+    this.#reviewDecisions = reviewDecisions;
     this.#timezone = timezone ?? null;
     this.#boundaryHour = boundaryHour;
     this.#logger = logger;
@@ -223,6 +225,8 @@ export class EarningsPreviewService {
       }
     }
     return {
+      reviews: ruleset.rules.some(rule => rule.requiresApproval) ? this.#reviewDecisions(w.school.from) : {},
+      reviewsClosed: this.#clock().getTime() >= this.#weekTerms?.closeMs?.(w.school.from),
       ruleset, draw, standings, contestClosed: w.contestClosed, graceOver: w.graceOver, today: w.today, achievements, awardWeek, decided, previousWins, contestResultsOk,
       windows: { school: w.school, rings: w.rings },
     };
@@ -240,7 +244,7 @@ export class EarningsPreviewService {
   /**
    * The week's achievement evidence, shared for a minute so polled surfaces
    * (fitness standings, the school board) cost one read a minute. `fresh`
-   * skips the shared copy and replaces it: a person just opened the Rewards Board,
+   * joins a pending read but replaces a completed copy: a person just opened the Rewards Board,
    * or a race just landed, and a minute-old read would miss it (2026-11-04: a
    * race-of-the-week lead did not show until the page was reloaded).
    */
@@ -248,12 +252,17 @@ export class EarningsPreviewService {
     const key = `${w.school.from}|${roster.map((l) => l.id).join(',')}`;
     const nowMs = this.#clock().getTime();
     const hit = this.#achievementCache.get(key);
-    if (!fresh && hit && nowMs - hit.at < ACHIEVEMENT_TTL_MS) return hit.promise;
+    if (hit && (hit.pending || (!fresh && nowMs - hit.at < ACHIEVEMENT_TTL_MS))) return hit.promise;
     const promise = this.#readAchievements(w, roster);
-    const entry = { at: nowMs, promise };
+    const entry = { at: nowMs, promise, pending: true };
     this.#achievementCache.set(key, entry);
-    promise.catch(() => { if (this.#achievementCache.get(key) === entry) this.#achievementCache.delete(key); });
-    for (const [k, v] of this.#achievementCache) if (nowMs - v.at >= ACHIEVEMENT_TTL_MS) this.#achievementCache.delete(k);
+    promise.then(
+      () => { entry.pending = false; },
+      () => { if (this.#achievementCache.get(key) === entry) this.#achievementCache.delete(key); },
+    );
+    for (const [k, v] of this.#achievementCache) {
+      if (!v.pending && nowMs - v.at >= ACHIEVEMENT_TTL_MS) this.#achievementCache.delete(k);
+    }
     return promise;
   }
 
@@ -310,7 +319,7 @@ export class EarningsPreviewService {
   #evaluate(learner, ctx, { schoolOk, outsideTerm, rings, ringSessions, ringDays }, school) {
     const achieved = ctx.achievements?.learners?.[learner.id] ?? { days: {}, milestones: {} };
     const result = evaluateEarnings({
-      ruleset: ctx.ruleset, draw: ctx.draw,
+      ruleset: ctx.ruleset, draw: ctx.draw, reviews: ctx.reviews, reviewsClosed: ctx.reviewsClosed,
       learnerId: learner.id,
       facts: {
         ...school, rings, ringSessions, ringDays,

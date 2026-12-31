@@ -1,5 +1,6 @@
-import { resolveRewardScope } from './rewardScope.mjs';
+import { readRewardScope } from './rewardScope.mjs';
 import express from 'express';
+import { requireSignedMember } from '#system/http/middleware/requireSignedMember.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 
 /**
@@ -53,14 +54,42 @@ const refusingRoute = (statuses) => (fn) => asyncHandler(async (req, res, next) 
 const passRoute = refusingRoute(PASS_STATUS);
 const adjustRoute = refusingRoute(ADJUST_STATUS);
 
-export function createEconomyRouter({ economyService, bankService = null, bankSettlement = null, rewardEvents = null, displayLearners = () => [], logger = console }) {
+export function createEconomyRouter({ economyService, reviews = null, bankService = null, bankSettlement = null, rewardEvents = null, displayLearners = () => [], logger = console }) {
   if (!economyService) throw new Error('createEconomyRouter requires economyService');
   const router = express.Router();
+
+  // Even in Warn mode a home address, selected learner or paired screen cannot sign a result.
+  const reviewRoute = asyncHandler(async (req, res) => {
+    const { actor, membership } = req.authIdentity;
+    const write = req.method === 'POST';
+    const { context, action } = (write ? req.body : req.query) ?? {};
+    if (!['earnings', 'fitness', 'school', 'piano', 'arcade'].includes(context)
+        || Object.keys(req.query).some(key => write || key !== 'context')
+        || Object.keys(req.body ?? {}).some(key => !write || !['context', 'action'].includes(key))) {
+      return res.sendStatus(400);
+    }
+    if (!reviews) return res.sendStatus(503);
+    const reviewer = { actor: actor.id, person: membership.storageKey, context };
+    try {
+      if (write) {
+        const { state } = await reviews.peer(req.params.id, { ...reviewer, action });
+        return res.json({ state });
+      }
+      const rows = await reviews.forPeer(reviewer);
+      res.json({ ...(req.canDecideResult === false && { readOnly: true }), reviews: rows.map(({ id, activity, learner, score, unit }) => ({ id, activity, learner, score, unit })) });
+    } catch (error) {
+      const status = { FORBIDDEN: 403, STALE_PREVIEW: 409, BAD_REQUEST: 400 }[error.code];
+      if (!status) throw error;
+      res.sendStatus(status);
+    }
+  });
+  router.get('/reviews', requireSignedMember, reviewRoute);
+  router.post('/reviews/:id', requireSignedMember, reviewRoute);
 
   router.get('/events', asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     try {
-      const scope = resolveRewardScope(req, { operation: '/economy/events',
+      const scope = await readRewardScope(req, { operation: '/economy/events',
         displayLearners: req.screen?.shared || req.accessEnforced === false ? await displayLearners() : [] });
       if (!rewardEvents) return res.sendStatus(503);
       res.json(await rewardEvents.read({ scope, after: req.query.after }));
@@ -114,16 +143,29 @@ export function createEconomyRouter({ economyService, bankService = null, bankSe
   if (bankService) {
     router.get('/users/:userId/bank', asyncHandler(async (req, res) => {
       if (req.screen?.shared) return res.sendStatus(403);
-      const bank = await bankService.bank(req.params.userId);
-      res.set('Cache-Control', 'no-store');
-      // Off and Warn have no projection: whoever today's checks let open the bank sees its deposit too.
       const open = req.accessEnforced === false && !req.accessData;
+      const passOnly = req.query.pass === 'piano.games';
+      let bankScope;
+      if (open) {
+        try {
+          const learners = await displayLearners();
+          bankScope = await readRewardScope(req, passOnly
+            ? { operation: '/earnings/rewards', context: 'piano', displayLearners: learners }
+            : { operation: '/economy/users/:userId/bank', action: 'economy.history', displayLearners: learners });
+        } catch (error) {
+          if ([401, 403].includes(error.status)) return res.sendStatus(error.status);
+          throw error;
+        }
+      }
+      res.set('Cache-Control', 'no-store');
+      if (passOnly) return res.json(await bankService.pianoPass(req.params.userId));
+      const bank = await bankService.bank(req.params.userId);
       if (!bankSettlement || bank.mode !== 'live' || (!open && req.accessData?.projectionId !== 'economy.history.response')) {
         return res.json(bank);
       }
       let settlement = null;
       try {
-        const scope = resolveRewardScope(req, { operation: '/economy/users/:userId/bank', action: 'economy.history',
+        const scope = bankScope ?? await readRewardScope(req, { operation: '/economy/users/:userId/bank', action: 'economy.history',
           displayLearners: open ? await displayLearners() : [] });
         settlement = await bankSettlement({ scope, learnerId: req.params.userId });
       } catch (error) {

@@ -15,7 +15,7 @@ it('composes a paused, preview-only cleanup service without Telegram or a backen
       configService: { getMediaDir: () => root, getDataDir: () => root, getHeadOfHousehold: () => 'alice' },
       nutribotServices: {
         nutribotContainer: { getFoodLogReview: () => ({ recover: async () => {}, runExclusive: async (_user, action) => action() }), getMessagingGateway: () => ({ available: false }) },
-        nutriListStore: { findByDateRange: async () => [] }, foodLogStore: {},
+        nutriListStore: { findByDateRange: async () => [], findUnderReview: async () => [] }, foodLogStore: {},
       },
       agentOrchestrator: { register }, logger,
     });
@@ -42,7 +42,7 @@ it('still composes when the nutribot container has no AI gateway configured', as
           getMessagingGateway: () => ({ available: false }),
           getAIGateway: () => { throw new Error('aiGateway not configured'); },
         },
-        nutriListStore: { findByDateRange: async () => [] }, foodLogStore: {},
+        nutriListStore: { findByDateRange: async () => [], findUnderReview: async () => [] }, foodLogStore: {},
       },
       agentOrchestrator: { register: vi.fn() }, logger,
     });

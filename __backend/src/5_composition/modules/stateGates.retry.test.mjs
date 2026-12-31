@@ -225,7 +225,8 @@ describe('State Gates lifecycle retries', () => {
     let loads = 0;
     const loadSpy = vi.spyOn(repositoryModule.YamlStateGatesProjectionRepository.prototype, 'load')
       .mockImplementation(function load(...args) {
-        if (armed && ++loads === 2) return Promise.reject(new Error('refresh unavailable'));
+        // The command reads through loadForCommit, so the refresh is the first load.
+        if (armed && ++loads === 1) return Promise.reject(new Error('refresh unavailable'));
         return originalLoad.apply(this, args);
       });
     try {
@@ -236,7 +237,7 @@ describe('State Gates lifecycle retries', () => {
         householdId: 'home', error: 'refresh unavailable', retryInMs: 1_000,
       }));
       await vi.advanceTimersByTimeAsync(1_000);
-      expect(loads).toBeGreaterThanOrEqual(3);
+      expect(loads).toBeGreaterThanOrEqual(2);
     } finally {
       loadSpy.mockRestore();
       module.dispose();

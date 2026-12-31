@@ -64,6 +64,15 @@ export function shellTarget(path, file, role) {
   if (path === '__app_modules/learning/instruct/manifest.yaml' && role === 'entry'
       && file === '@shell/composition/instruct.jsx')
     return 'frontend/src/composition/instruct.jsx';
+  if (path === '__app_modules/learning/instruct/manifest.yaml' && role === 'launch.entry'
+      && file === '@shell/composition/callScreen.jsx')
+    return 'frontend/src/composition/callScreen.jsx';
+  if (path === '__app_modules/learning/instruct/manifest.yaml' && role === 'launch.placeholder'
+      && file === '@shell/call-shape')
+    return '__capabilities/calling/browser/shell-shape.mjs';
+  if (path === '__app_modules/wellness/fitness/manifest.yaml' && role === 'entry'
+      && file === '@shell/composition/fitnessStation.jsx')
+    return 'frontend/src/composition/fitnessStation.jsx';
   if (path === '__app_modules/learning/school/manifest.yaml') {
     if (role === 'launch.entry' && file === '@shell/participants/LessonApp.jsx')
       return 'frontend/src/composition/participants/LessonApp.jsx';
@@ -81,7 +90,7 @@ export function shellTarget(path, file, role) {
   if (shellFiles[role]?.some(name => file === '@shell/' + name))
     return file.replace('@shell/', 'frontend/src/');
   if ((role === 'entry' && file === './screens/index.js') ||
-      (['widget.entry', 'widget.placeholder'].includes(role) && /^\.\/screens\/widgets\/(ArtMode|MenuWidget|ScreenIdentity)\.jsx$/.test(file)))
+      (['widget.entry', 'widget.placeholder'].includes(role) && /^\.\/screens\/widgets\/(ArtMode|MenuWidget|ScreenIdentity|TitleWindow|TitleWindowShape)\.jsx$/.test(file)))
     return posix.join(posix.dirname(path), file);
 }
 

@@ -1,3 +1,4 @@
+import { artifactKey } from '../domain/StarterCatalog.mjs';
 import { isPrivateHost } from '#system/utils/privateHost.mjs';
 
 const fail = code => Object.assign(new Error('Starter Library artifact unavailable'), { code });
@@ -16,7 +17,7 @@ export function createPackArtifactSource({ origin, fetch = globalThis.fetch } = 
   }
 
   return async (pack, asset) => {
-    const relative = [pack.id, pack.version, ...asset.path.split('/')].map(encodeURIComponent).join('/');
+    const relative = artifactKey(pack, asset);
     const url = new URL(relative, base);
     if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) throw fail('unsafe_path');
     let response;

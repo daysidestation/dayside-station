@@ -1,0 +1,6 @@
+.shared-screen {
+  position: relative; display: grid; place-items: center; height: 100%; min-height: 0; background: #000; color: #fff; overflow: hidden;
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  p { position: absolute; inset: auto 0 .75rem; margin: 0; text-align: center; font-size: clamp(1rem, 2vw, 1.5rem); text-shadow: 0 1px 4px #000; }
+  p:empty { display: none; }
+}

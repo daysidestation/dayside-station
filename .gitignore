@@ -11,6 +11,7 @@ __backend/node_modules
 /__capabilities/*/browser/node_modules
 *.yml
 # Service API declarations are source-controlled contracts.
+!/__contracts/api.manifest.yml
 !/__capabilities/**/api.contract.yml
 !/__capabilities/playback/ux.contract.yml
 !/__capabilities/playback/ux.surfaces.yml

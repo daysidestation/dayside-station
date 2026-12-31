@@ -6,7 +6,7 @@ import { DaysideAPI } from '@/lib/api.mjs';
 import { notifySessionChange } from '@/lib/auth.js';
 import NotesApp from './NotesApp.jsx';
 
-vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: vi.fn(), daysideApiResponse: vi.fn() }));
 vi.mock('@/modules/Auth/LoginScreen.jsx', () => ({ default: () => <div>Sign-in form</div> }));
 const logs = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }));
 vi.mock('@/lib/logging/Logger.js', () => ({ default: () => ({ child: () => logs }) }));
@@ -673,5 +673,79 @@ describe('a notes service with numbered IDs and no notebooks', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /trash/i }));
     await waitFor(async () => expect((await store.listNotes()).map(note => note.title)).toEqual(['Rope']));
+  });
+});
+
+describe('a note by its address', () => {
+  const id = '0123456789abcdef0123456789abcdef', at = '/notes/ASNFZ4mrze';
+  const list = [{ id, title: 'Eggs', notebookId: 'home' }, { id: 'other', title: 'Lemon', notebookId: 'home' }];
+  const Where = () => <output aria-label="Address">{useLocation().pathname}</output>;
+  const address = () => screen.getByLabelText('Address').textContent;
+  const open = start => render(<MemoryRouter initialEntries={[start]}><NotesApp /><Where /></MemoryRouter>);
+  beforeEach(() => {
+    DaysideAPI.mockReset();
+    DaysideAPI.mockImplementation(async (path, data, method) => {
+      if (path.endsWith('/notebooks')) return { notebooks: [{ id: 'home', title: 'Home' }] };
+      if (path.endsWith('/notes')) return method === 'POST' ? { id: 'f'.repeat(32), ...data } : { notes: list };
+      const found = list.find(item => path.endsWith('/' + item.id));
+      if (!found) throw httpError(404, { error: 'Note not found' });
+      return { ...found, body: `About ${found.title}` };
+    });
+  });
+
+  it('opens it, and choosing another changes the address', async () => {
+    open(at);
+    expect(await screen.findByText('About Eggs')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /^Lemon/ }));
+    expect(await screen.findByText('About Lemon')).toBeVisible();
+    expect(address()).toBe('/notes/other');
+    fireEvent.click(screen.getByRole('button', { name: 'New note' }));
+    expect(address()).toBe('/notes');
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'New' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(address()).toBe('/notes/__________'));
+    expect(screen.getByRole('heading', { name: 'New' })).toBeVisible();
+  });
+
+  it('says when there is no such note', async () => {
+    open('/notes/AAAAAAAAAA');
+    expect(await screen.findByRole('alert')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /^Eggs/ }));
+    expect(await screen.findByText('About Eggs')).toBeVisible();
+    expect(address()).toBe(at);
+  });
+
+  it('copies its link', async () => {
+    const writeText = vi.fn(async () => {});
+    vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue({ writeText });
+    open(at);
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy link' }));
+    expect(await screen.findByRole('button', { name: 'Link copied' })).toBeVisible();
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}${at}`);
+    vi.restoreAllMocks();
+  });
+
+  it('tidies what is being written and saves nothing by itself', async () => {
+    const { daysideApiResponse } = await import('@/lib/api.mjs');
+    const answers = {};
+    daysideApiResponse.mockImplementation((_path, { data }) => new Promise(done => { answers[data.only] = answer => done({ ok: true, json: async () => ({ title: null, body: null, ...answer }) }); }));
+    open(at);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const text = () => screen.getByLabelText('Markdown'), title = () => screen.getByLabelText('Title');
+    fireEvent.change(text(), { target: { value: '\u2022 two eggs\n\u2022 a lemon\nWhisk' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Tidy up' }));
+    // The rules' version is there before the station answers.
+    await waitFor(() => expect(text()).toHaveValue('- two eggs\n- a lemon\n\nWhisk'));
+    // What the person writes meanwhile stays, whatever the station answers.
+    fireEvent.change(text(), { target: { value: 'Mine' } });
+    await act(async () => { answers.layout({ body: '- two eggs' }); answers.title({ title: 'Two eggs' }); });
+    expect(text()).toHaveValue('Mine');
+    expect(title()).toHaveValue('Two eggs');
+    fireEvent.click(screen.getByRole('button', { name: 'Tidy up' }));
+    await waitFor(() => expect(answers.title).toBeTypeOf('function'));
+    fireEvent.change(title(), { target: { value: 'My eggs' } });
+    await act(async () => { answers.layout?.({ body: '## Mine' }); answers.title({ title: 'Other' }); });
+    expect(title()).toHaveValue('My eggs');
+    expect(DaysideAPI.mock.calls.filter(([, , method]) => method === 'PUT')).toEqual([]);
   });
 });

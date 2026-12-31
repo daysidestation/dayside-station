@@ -52,11 +52,20 @@ describe('itemMenuEntries', () => {
     expect(entries.some((e, i) => e.divider && entries[i + 1]?.divider)).toBe(false);
   });
 
+  it('a window of its own is offered on every surface and kind, where there are windows', () => {
+    for (const surface of ['row', 'tile', 'detail', 'queue']) {
+      for (const kind of ['leaf', 'collection', 'show', 'game', 'pages', 'unplayable']) {
+        expect(kinds(itemMenuEntries({ surface, kind, windows: true }))).toContain('openWindow');
+        expect(kinds(itemMenuEntries({ surface, kind }))).not.toContain('openWindow');
+      }
+    }
+  });
+
   it('a game is sent to a screen: nothing queues it or plays it here, on any surface', () => {
     for (const surface of ['row', 'tile']) {
       const entries = itemMenuEntries({ surface, kind: menuItemKind({ game: true }), where: { elsewhere: true, short: 'Den TV', sentence: 'Play on Den TV' }, playingOn: { name: 'Den TV' }, removable: true, quality: true });
-      expect(kinds(entries)).toEqual(['openScreen', 'playOn', 'details', 'favourite', 'hide']);
-      expect(entries.find((e) => e.kind === 'playOn').label).toBe('Play on…');
+      expect(kinds(entries)).toEqual(['playNow', 'openScreen', 'details', 'favourite', 'hide']);
+      expect(entries[0].label).toBe('Play on Den TV');
       expect(splitItemMenu(entries)).toEqual(entries);
     }
   });
@@ -128,7 +137,44 @@ describe('splitItemMenu (smart long lists)', () => {
   });
 });
 
+describe('the menu of a title at the pointer', () => {
+  const at = (where, more = {}) => splitItemMenu(itemMenuEntries({ surface: 'title', where, ...more }), 'title');
+  const top = (entries) => labels(entries.filter((e) => !e.more));
+  const away = { elsewhere: true, short: 'Den TV', sentence: 'Play on Den TV' };
+  it('its own verb at the destination, here, on another one, then as the ⋯ has it', () => {
+    expect(top(at(away))).toEqual(['Play on Den TV', 'Play here', 'Play on…', 'Play Next on Den TV', 'Add to Queue on Den TV']);
+    expect(top(at({}))).toEqual(['Play Now', 'Play on…', 'Play Next', 'Add to Queue']);
+    expect(top(at(away, { kind: 'collection', continueLabel: 'Continue S2E7' }))[0]).toBe('Continue S2E7 on Den TV');
+  });
+  it('with no destination chosen it asks once, and offers here', () => {
+    expect(top(at({ ask: true, sentence: 'Play on…' })).slice(0, 2)).toEqual(['Play on…', 'Play here']);
+    expect(kinds(at({ ask: true }))).not.toContain('playNow');
+  });
+  it('the first entry says what is known of a destination that does not report', () => {
+    expect(at({ ...away, note: 'Not reporting' })[0]).toMatchObject({ label: 'Play on Den TV', note: 'Not reporting' });
+    expect(at({ ...away, note: 'Not reporting' }, { kind: 'game' })[0]).toMatchObject({ label: 'Play on Den TV', note: 'Not reporting' });
+  });
+});
+
+describe('something to read, on every surface', () => {
+  const read = (where) => labels(itemMenuEntries({ surface: 'row', kind: 'pages', household: false, where: { read: where } }));
+  it('is read where Read goes, here, or on another screen', () => {
+    expect(read({ label: 'Read on Den TV', elsewhere: true })).toEqual(['Read on Den TV', 'Read here', 'Read on…', 'Open detail']);
+    expect(read({ label: 'Read' })).toEqual(['Read', 'Read on…', 'Open detail']);
+    expect(read({ label: 'Read on…', asks: true })).toEqual(['Read here', 'Read on…', 'Open detail']);
+  });
+});
+
 describe('resume names its point (jellyfin study rec 10, owner-approved 2026-11-27)', () => {
+  it('names each screen that shows pages, with what it would take the place of', () => {
+    const entries = itemMenuEntries({ surface: 'row', kind: 'pages', household: false, where: { read: { label: 'Read', screens: [{ id: 'den-tv', name: 'Den TV', note: 'Playing · will be replaced' }, { id: 'office', name: 'Office' }] } } });
+    expect(entries.slice(0, 4)).toEqual([
+      { kind: 'read', label: 'Read' },
+      { kind: 'readOn:den-tv', label: 'Read on Den TV', note: 'Playing · will be replaced' },
+      { kind: 'readOn:office', label: 'Read on Office' },
+      { kind: 'playOn', label: 'Another screen…' },
+    ]);
+  });
   it('PLAY reads Resume … · 42:10 and More offers From the start', () => {
     expect(resumeLabel('Resume on Office Screen', 2530)).toEqual({ words: 'Resume on Office Screen', time: '42:10' });
     expect(resumeLabel('Continue here', 3723)).toEqual({ words: 'Continue here', time: '1:02:03' });

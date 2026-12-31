@@ -44,12 +44,12 @@ for (const { label, scope, title, route: url, request } of logRetryCases) {
     const main = page.getByRole('main');
     const results = main.getByRole('region', { name: 'Log results', exact: true });
     const retry = main.getByRole('button', { name: 'Retry', exact: true });
-    const stayFocused = scope === 'Season' ? main.getByRole('checkbox', { name: 'Health', exact: true })
+    const stayFocused = scope === 'Season' ? main.getByRole('button', { name: 'Filters', exact: true })
       : label === 'direct category' ? page.getByRole('link', { name: 'Lifelog', exact: true }) : results;
 
     try {
       await page.goto(url);
-      if (scope && scope !== 'Week') await main.locator('label').filter({ hasText: new RegExp(`^${scope}$`) }).click();
+      if (scope && scope !== 'Week') await main.getByLabel('Log time range').selectOption(scope.toLowerCase());
       await retry.press('Enter');
       await expect.poll(() => reads).toEqual(['GET', 'GET']);
       await expect(retry).toHaveCount(0);
@@ -57,7 +57,7 @@ for (const { label, scope, title, route: url, request } of logRetryCases) {
       await expect(results).toBeFocused();
       await expect(results).toHaveAttribute('aria-busy', 'true');
       await expect(results.getByRole('heading', { name: title, exact: true })).toHaveCount(0);
-      if (scope) await expect(main.getByRole('radio', { name: scope, exact: true })).toBeEnabled();
+      if (scope) await expect(main.getByLabel('Log time range')).toBeEnabled();
       if (stayFocused !== results) await stayFocused.focus();
     } finally {
       pending.resolve();
@@ -105,25 +105,34 @@ test('Life Log applies selected categories across day and period views without r
 
   await page.goto('/life/log');
   const main = page.getByRole('main');
-  const activity = (day, sources) => main.locator('svg title').filter({ hasText: `${day}: ${sources} sources` });
+  const row = day => main.locator('a.life-day-link').filter({ has: page.locator(`time[datetime="${day}"]`) });
+  const activity = (day, sources) => row(day).getByText(`${sources} ${sources === 1 ? 'source' : 'sources'}`, { exact: true });
   const chip = label => main.locator('label').filter({ hasText: new RegExp(`^${label}$`) });
   await expect(activity(date, 2)).toHaveCount(1);
   await expect(activity(earlier, 1)).toHaveCount(1);
 
+  const badges = row(date).locator('.life-source-badge');
+  await expect(badges).toHaveText(['Weight', 'Calendar']);
+  await expect(badges.locator('svg[aria-hidden="true"]')).toHaveCount(2);
+  await expect(row(date)).toHaveCSS('text-decoration-line', 'none');
+  await expect(row(date)).not.toContainText(health.text);
+  await expect(row(date)).not.toContainText(calendar.text);
+  await main.getByRole('button', { name: 'Filters' }).click();
   await chip('Health').click();
+  await expect(badges).toHaveText(['Weight']);
   await expect(main.getByRole('checkbox', { name: 'Health' })).toBeChecked();
   await expect(activity(date, 1)).toHaveCount(1);
-  await expect(activity(earlier, 0)).toHaveCount(1);
+  await expect(row(earlier)).toHaveCount(0);
   expect(reads).toEqual([`${base}/scope/week`]);
 
   for (const scope of ['Month', 'Season', 'Year', 'Decade']) {
-    await chip(scope).click();
+    await main.getByLabel('Log time range').selectOption(scope.toLowerCase());
     await expect(main.getByRole('heading', { name: scope, exact: true })).toBeVisible();
-    await expect(main.getByText('1 source', { exact: true })).toBeVisible();
+    await expect(main.locator('summary').getByText('1 source', { exact: true })).toBeVisible();
   }
   expect(reads).toEqual(['week', 'month', 'season', 'year', 'decade'].map(scope => `${base}/scope/${scope}`));
 
-  await chip('Week').click();
+  await main.getByLabel('Log time range').selectOption('week');
   await expect(activity(date, 1)).toHaveCount(1);
   const beforeDay = [...reads];
   await chip('Calendar').click();
@@ -131,8 +140,8 @@ test('Life Log applies selected categories across day and period views without r
   await expect(activity(earlier, 1)).toHaveCount(1);
   await chip('Health').click();
 
-  await chip('Day').click();
-  await expect(main.getByRole('radio', { name: 'Day' })).toBeChecked();
+  await main.getByLabel('Log time range').selectOption('day');
+  await expect(main.getByLabel('Log time range')).toHaveValue('day');
   await expect(main.getByRole('checkbox', { name: 'Calendar' })).toBeChecked();
   await expect(main.getByText(calendar.text, { exact: true })).toBeVisible();
   await expect(main.getByText(health.text, { exact: true })).toHaveCount(0);
@@ -146,6 +155,18 @@ test('Life Log applies selected categories across day and period views without r
   await expect(main.getByText(health.text, { exact: true })).toBeVisible();
   await expect(main.getByText(calendar.text, { exact: true })).toBeVisible();
   expect(reads).toEqual([...beforeDay, `${base}/${date}`, `${base}/${date}`]);
+
+  await page.goto('/life/log');
+  await main.getByRole('button', { name: 'Filters' }).click();
+  await chip('Health').click();
+  await row(date).click();
+  await expect(main.getByText(health.text)).toBeVisible();
+  await expect(main.getByText(calendar.text)).toHaveCount(0);
+  await main.getByRole('button', { name: 'Show full day' }).click();
+  await expect(main.getByText(calendar.text)).toBeVisible();
+  await main.getByRole('button', { name: 'Back to timeline' }).click();
+  await expect(badges).toHaveText(['Weight']);
+  await expect(main.getByRole('checkbox', { name: 'Health' })).toBeChecked();
 });
 
 test('Life Log restores a history visit after its period loads and isolates the next member', async ({ page, baseURL }) => {
@@ -189,15 +210,15 @@ test('Life Log restores a history visit after its period loads and isolates the 
   await logTab.click();
   const main = page.getByRole('main');
   const scroll = () => main.evaluate(node => node.scrollTop);
-  const month = main.getByRole('radio', { name: 'Month' });
-  const week = main.getByRole('radio', { name: 'Week' });
+  const scope = main.getByLabel('Log time range');
   const health = main.getByRole('checkbox', { name: 'Health' });
   const monthHeading = main.getByRole('heading', { name: 'Month', exact: true });
   const lastWeek = main.getByText(/^Week of /).last();
-  await main.locator('label').filter({ hasText: /^Month$/ }).click();
+  await scope.selectOption('month');
+  await main.getByRole('button', { name: 'Filters' }).click();
   await main.locator('label').filter({ hasText: /^Health$/ }).click();
   await expect(monthHeading).toBeVisible();
-  await expect(month).toBeChecked();
+  await expect(scope).toHaveValue('month');
   await expect(health).toBeChecked();
   await lastWeek.scrollIntoViewIfNeeded();
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -205,7 +226,7 @@ test('Life Log restores a history visit after its period loads and isolates the 
   expect(savedPosition).toBeGreaterThan(100);
 
   await logTab.click();
-  await expect(month).toBeChecked();
+  await expect(scope).toHaveValue('month');
   await expect(health).toBeChecked();
   await expect.poll(scroll).toBe(savedPosition);
 
@@ -214,7 +235,7 @@ test('Life Log restores a history visit after its period loads and isolates the 
   await page.goBack();
   try {
     await expect(page).toHaveURL(/\/life\/log$/);
-    await expect(month).toBeChecked();
+    await expect(scope).toHaveValue('month');
     await expect(health).toBeChecked();
     await expect.poll(() => monthReads).toBe(2);
     await expect(monthHeading).toHaveCount(0);
@@ -230,13 +251,14 @@ test('Life Log restores a history visit after its period loads and isolates the 
   await page.goForward();
   await expect(page).toHaveURL(/\/life\/plan\/goals$/);
   await logTab.click();
-  await expect(week).toBeChecked();
+  await expect(scope).toHaveValue('week');
+  await main.getByRole('button', { name: 'Filters', exact: true }).click();
   await expect(health).not.toBeChecked();
   await expect.poll(scroll).toBe(0);
   await page.goBack();
   await expect(page).toHaveURL(/\/life\/plan\/goals$/);
   await page.goBack();
-  await expect(month).toBeChecked();
+  await expect(scope).toHaveValue('month');
   await expect(health).toBeChecked();
   await expect.poll(scroll).toBe(savedPosition);
 
@@ -244,7 +266,7 @@ test('Life Log restores a history visit after its period loads and isolates the 
   await expect(page).toHaveURL(/\/life\/plan\/goals$/);
   await page.goForward();
   await expect(page).toHaveURL(/\/life\/log$/);
-  await expect(month).toBeChecked();
+  await expect(scope).toHaveValue('month');
   await expect(health).toBeChecked();
   await expect.poll(scroll).toBe(savedPosition);
 
@@ -252,7 +274,8 @@ test('Life Log restores a history visit after its period loads and isolates the 
   await switcher.click();
   await page.getByRole('menuitem', { name: 'Bob' }).click();
   await expect(switcher).toContainText('Bob');
-  await expect(week).toBeChecked();
+  await expect(scope).toHaveValue('week');
+  await main.getByRole('button', { name: 'Filters', exact: true }).click();
   await expect(health).not.toBeChecked();
   await expect.poll(scroll).toBe(0);
 });

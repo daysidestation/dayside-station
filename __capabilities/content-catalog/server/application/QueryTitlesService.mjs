@@ -64,24 +64,25 @@ export class QueryTitlesService {
    *   failed: Array<{type: string, id: string|null, source: string|null, reason: 'timeout'|'unreachable'|'unsupported'}>,
    * }|null>} `lines`: what each line brought, before titles on two lines are counted once.
    *   `facts`: what a content limit may ask of the title (`factsOf`), for the server alone
+   *   `display`, here and below: the household's display it is read for, for the log. Not said for a person's own
    */
-  async titlesOf(name) {
+  async titlesOf(name, { display = null } = {}) {
     const query = this.#savedQueries.getQuery(name);
     if (!query) return null;
-    return { title: query.title, ...(await this.#build(query.items, name)) };
+    return { title: query.title, ...(await this.#build(query.items, name, display)) };
   }
 
   /**
    * The same answer for ids alone (a display's pins), without `title`.
    * @param {string[]} ids
    */
-  async describe(ids) {
-    return this.titlesIn([{ type: 'titles', ids }]);
+  async describe(ids, about) {
+    return this.titlesIn([{ type: 'titles', ids }], about);
   }
 
   /** The same for lines no query holds yet. */
-  async titlesIn(lines) {
-    return this.#build(lines, null);
+  async titlesIn(lines, { display = null } = {}) {
+    return this.#build(lines, null, display);
   }
 
   /** The libraries a `films` line can read. Throws when they cannot be read. */
@@ -97,7 +98,11 @@ export class QueryTitlesService {
   fillOf(name) {
     const query = this.#savedQueries.getQuery(name);
     if (!query) return null;
-    const lines = Array.isArray(query.items) ? query.items : [];
+    return this.fillOfLines(Array.isArray(query.items) ? query.items : []);
+  }
+
+  /** The same for lines that stand in no query. */
+  fillOfLines(lines) {
     return { lines, words: linesInWords(lines) };
   }
 
@@ -133,10 +138,11 @@ export class QueryTitlesService {
     return titleLineProblem(line);
   }
 
-  async #build(items, query) {
+  async #build(items, query, display) {
     const started = this.#clock();
     const lines = Array.isArray(items) ? items : [];
-    const parts = await this.#gatherer.readEntries(lines.map((line, index) => ({ id: String(index), kind: lineTypeOf(line), line })));
+    const entries = lines.map((line, index) => ({ id: String(index), kind: lineTypeOf(line), line }));
+    const parts = await this.#gatherer.readEntries(entries, { about: display ? { display } : {} });
     const titles = new Map();
     for (const title of parts.flatMap(({ nodes }) => nodes)) if (!titles.has(title.id)) titles.set(title.id, title);
     const answer = {
@@ -147,7 +153,8 @@ export class QueryTitlesService {
       failed: parts.flatMap((part) => part.failed),
     };
     const data = { query, titles: titles.size, missing: answer.missing.length, ms: this.#clock() - started };
-    if (answer.failed.length) this.#logger.warn?.('content.query_titles.incomplete', { ...data, failed: answer.failed });
+    // Which titles these are may be one person's own to know: no id is logged, here or below.
+    if (answer.failed.length) this.#logger.warn?.('content.query_titles.incomplete', { ...data, failed: answer.failed.map(({ type, source, reason }) => ({ type, source, reason })) });
     else this.#logger.debug?.('content.query_titles.built', data);
     return answer;
   }

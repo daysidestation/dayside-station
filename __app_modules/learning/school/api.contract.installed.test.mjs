@@ -1,3 +1,4 @@
+import { observeOutcome } from '../../../tests/_lib/api-contract/observeOutcome.mjs';
 // The School routes that only a configured installation mounts: lifecycle,
 // self-service, the device console, books, reading, debrief, gratitude and
 // the calculator relay. Every route is really mounted and really called.
@@ -55,9 +56,9 @@ async function installed() {
       authenticateIngress: (_req, res) => res.status(401).json({ error: 'relay token required' }) }));
   };
   const fixture = await routerFixture({ owner, partial: true, count: 188, mount, owned: row => areas.some(area => at(area)(row)) });
-  const routes = fixture.compiled.operations.map(({ operation, action }) => {
+  const routes = fixture.compiled.operations.map(({ operationId, variant, operation, action }) => {
     const [method, path] = operation.split(' ');
-    return { method: method.toLowerCase(), path: path.replace(/:(\w+)/g, (_all, name) => /day/i.test(name) ? '2026-01-05' : 'sample'), operation, action: action ?? 'open' };
+    return { id: operationId + (variant ? '~' + variant : ''), method: method.toLowerCase(), path: path.replace(/:(\w+)/g, (_all, name) => /day/i.test(name) ? '2026-01-05' : 'sample'), operation, action: action ?? 'open' };
   });
   calls.length = 0; // Building a router may ask a service what it can do.
   return { ...fixture, calls, gate, routes };
@@ -68,8 +69,8 @@ it('lets nobody in without a session or a grant, except the relay, which shows i
   const { as, routes, calls } = await installed();
   for (const route of routes) {
     const relay = route.path.startsWith(`${base}/calc/`);
-    expect(await status(as(null), route), route.operation).toBe(401);
-    expect(await status(as('member'), route), route.operation).toBe(relay ? 401 : 403);
+    expect(observeOutcome(route.id, 'invalid-context', await status(as(null), route)), route.operation).toBe(401);
+    expect(observeOutcome(route.id, 'denied', await status(as('member'), route)), route.operation).toBe(relay ? 401 : 403);
   }
   expect(calls).toEqual([]);
 }, 60_000);
@@ -111,4 +112,14 @@ it('keeps debrief, gratitude and books behind their launch as well as the permis
   expect(launched.length).toBeGreaterThan(10);
   for (const route of launched) expect([400, 403], route.operation).toContain(await status(as('member'), route));
   expect(calls).toEqual([]);
+}, 60_000);
+
+it('says a debrief cannot be clarified while the AI is out, to a learner who may ask', async () => {
+  const service = { clarify: async () => { throw Object.assign(new Error('The AI is still unavailable.'), { name: 'DebriefError', status: 503 }); } };
+  const { as, grant } = await routerFixture({ owner, partial: true, count: 17, owned: row => row.operation.includes(` ${base}/debrief`),
+    mount: app => app.use(base + '/debrief', createSchoolDebriefRouter({ service, grants: { verify: () => ({ ok: true }) },
+      teacherGate: { assert() {} }, audioStore: null, logger })) });
+  grant('school.write');
+  observeOutcome('school.debrief.learnerId.day.day.clarify.post', 'unavailable',
+    await as('member').post(base + '/debrief/reader/day/2026-01-05/clarify').send({ text: 'What was the second one?' }).expect(503));
 }, 60_000);

@@ -260,7 +260,7 @@ export async function openPublicUrl(url, { headers = {}, signal, maxRedirects = 
  * @param {number} [opts.maxBytes=10485760] - Max response body size in bytes.
  * @param {number} [opts.maxRedirects=3] - Max redirect hops to follow.
  * @param {'buffer'|'text'} [opts.responseType='buffer'] - Response decoding.
- * @returns {Promise<{ status: number, headers: Object, ok: boolean, data: Buffer|string }>}
+ * @returns {Promise<{ status: number, headers: Object, ok: boolean, url: string, data: Buffer|string }>} `url` is where it ended
  * @throws {Error} On blocked target, too many redirects, or oversize response.
  */
 export async function safeFetch(url, {
@@ -273,12 +273,13 @@ export async function safeFetch(url, {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const { response } = await openPublicUrl(url, { headers, signal: controller.signal, maxRedirects });
+    const { response, url: finalUrl } = await openPublicUrl(url, { headers, signal: controller.signal, maxRedirects });
     const buffer = await readCapped(response, maxBytes, controller);
     return {
       status: response.status,
       headers: Object.fromEntries(response.headers.entries()),
       ok: response.ok,
+      url: finalUrl,
       data: responseType === 'text' ? buffer.toString('utf-8') : buffer,
     };
   } finally {
@@ -295,7 +296,7 @@ export async function safeFetch(url, {
  * @returns {Promise<Buffer>}
  * @throws {Error} If the body exceeds maxBytes.
  */
-async function readCapped(response, maxBytes, controller) {
+export async function readCapped(response, maxBytes, controller) {
   if (!response.body) {
     const buf = Buffer.from(await response.arrayBuffer());
     if (buf.length > maxBytes) {

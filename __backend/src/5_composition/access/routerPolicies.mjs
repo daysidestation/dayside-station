@@ -179,7 +179,7 @@ export function policyForHttp(method, path) {
     return policy(family, kind, { action: 'instruct.' + group, authority: 'admin' });
   }
   if (method === 'POST' && ['/api/v1/instruct/sessions', '/api/v1/instruct/scores', '/api/v1/instruct/calls',
-    '/api/v1/instruct/calls/ring', '/api/v1/instruct/calls/end'].includes(path)) {
+    '/api/v1/instruct/calls/resume', '/api/v1/instruct/calls/leaving', '/api/v1/instruct/calls/ring', '/api/v1/instruct/calls/end'].includes(path)) {
     return policy(family, 'command', { action: 'instruct.' + group, authority: 'admin' });
   }
   if (method === 'POST' && path === '/api/v1/instruct/reviews/resolve') {
@@ -416,6 +416,10 @@ export function policyForHttp(method, path) {
       && ['adjust', 'deposit', 'earn'].includes(detail) && path.endsWith('/' + detail)) {
     return policy(family, kind, { action: 'economy.issuer.' + detail, authority: 'admin' });
   }
+  if ((read && path === '/api/v1/economy/reviews')
+      || (method === 'POST' && path === '/api/v1/economy/reviews/:id')) {
+    return policy(family, kind, { action: 'economy.reviews' });
+  }
   if (read && path === '/api/v1/economy/events') {
     return policy('earnings', kind, { id: 'earnings.roster.rewards.read', authority: 'admin' });
   }
@@ -573,6 +577,10 @@ export function policyForHttp(method, path) {
   }
   if (family === 'camera' && group === ':id' && route === 'event') {
     return policy(family, 'command', { action: 'camera.event', credential: service, delegated: true });
+  }
+  // A person's own displays in the Library, beside the household's.
+  if (family === 'media' && ['my-displays', 'my-display-tabs'].includes(group)) {
+    return policy(family, kind, { action: 'media.own', scope: 'person', delegated: true });
   }
   if (family === 'home-dashboard') return policy('home', kind, { id: read ? 'home.read' : 'home.control' });
   if (['camera', 'screens', 'piano'].includes(family)) {

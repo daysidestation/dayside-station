@@ -62,7 +62,7 @@ beforeEach(() => {
   });
   const app = express();
   app.use(express.json());
-  app.use((req, _res, next) => { req.user = { sub: 'grown-up', hid: 'default', roles: ['sysadmin'] }; next(); });
+  app.use((req, _res, next) => { req.user = { sub: 'grown-up', sid: 'session', hid: 'default', roles: ['sysadmin'] }; next(); });
   app.use('/a', rt.adminRouter);
   http = request(app);
   const bare = express(); bare.use(express.json()); bare.use('/a', rt.adminRouter);
@@ -326,10 +326,53 @@ describe('economy Admin that cannot be built', () => {
     expect(() => runtime.bindAdmin({ weekOwed: async () => ({ silver: 0 }) })).not.toThrow();
     expect(runtime.ledger).toBeTruthy();
     const app = express();
-    app.use((req, _res, next) => { req.user = { sub: 'grown-up', hid: 'default', roles: ['sysadmin'] }; next(); });
+    app.use((req, _res, next) => { req.user = { sub: 'grown-up', sid: 'session', hid: 'default', roles: ['sysadmin'] }; next(); });
     app.use('/a', runtime.adminRouter);
     const r = await request(app).get('/a/overview').expect(503);
     expect(r.body.code).toBe('ADMIN_UNAVAILABLE');
     runtime.stop();
   });
+});
+
+it('keeps result decisions separate from money approvals, including replay, self, stale evidence and close', async () => {
+  const week = '2026-11-23';
+  const cutoff = now + 3600000;
+  const review = { week, person: 'kid-one', title: 'Reflex Ball', score: 17, state: 'pending', key: 'original' };
+  rt.bind({ weekTerms: { currentWeek: () => week, closeMs: () => cutoff,
+    earningsFor: async () => ({ rules: { rules: [{ requiresApproval: true }] } }) } });
+  rt.bindAdmin({ earningsPreview: { roster: async () => ({ learners: [{ lines: [{ review }] }] }) } });
+  const read = async () => (await http.get('/a/overview').expect(200)).body.approvals.find(a => a.kind === 'result');
+  const pending = await read();
+  expect(pending).toMatchObject({ person: 'kid-one', score: 17 });
+  expect(pending).not.toHaveProperty('key');
+  const path = '/a/waiting/approvals/' + pending.id;
+  await anon.post(path).send({ approve: true }).expect(401);
+  await http.post(path).send({ approve: 'yes' }).expect(400);
+  review.key = 'new';
+  await http.post(path).send({ approve: true }).expect(409);
+  review.key = 'original';
+  review.person = 'grown-up';
+  await http.post(path).send({ approve: true }).expect(403);
+  review.person = 'kid-one';
+  await http.post(path).send({ approve: false, actor: 'kid-one' }).expect(200, { state: 'declined' });
+  expect(rt.store.readState('reward-reviews')[pending.id]).toMatchObject({ actor: 'grown-up', state: 'declined', score: 17 });
+  await http.post(path).send({ approve: true }).expect(409);
+  review.key = 'new';
+  const next = await read();
+  now = cutoff;
+  await http.post('/a/waiting/approvals/' + next.id).send({ approve: true }).expect(409);
+});
+
+it('requires a signed household parent to resolve a deadlock', async () => {
+  const path = '/a/waiting/results/result-missing/deadlock';
+  const body = { participants: ['kid-one', 'kid-two'], actor: 'grown-up', person: 'grown-up' };
+  await anon.post(path).send(body).expect(401);
+  const app = express();
+  app.use(express.json(), (req, res, next) => {
+    req.user = { sub: 'kid-one', sid: 'session', hid: 'default' };
+    next();
+  });
+  app.use('/a', rt.adminRouter);
+  await request(app).post(path).send(body).expect(403);
+  await http.post(path).send(body).expect(409);
 });

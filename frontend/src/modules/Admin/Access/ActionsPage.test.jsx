@@ -15,7 +15,7 @@ vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: read, daysideApiResponse: c
 const explorerCatalog = vi.hoisted(() => ({ openApi: { paths: { '/api/v1/tags/{id}': { post: {
   operationId: 'tags/one%2F', parameters: [{ name: 'id', in: 'path', required: true }],
   'x-dayside-iam': { variants: { wide: { action: 'nfc.tags.map', access: 'protected',
-    selector: { in: 'query', name: 'kind', value: 'wide' } } } },
+    selector: { in: 'body', name: 'op', value: 'wide' } } } },
 } } } }, permissions: [] }));
 vi.mock('../Explorer/useExplorerCatalog.js', () => ({ useExplorerCatalog: () => ({ catalog: explorerCatalog }) }));
 
@@ -396,6 +396,7 @@ it.each(['permission', 'operation'])('keeps unreadable people and screens unknow
 });
 
 it('opens the links, inherited pattern, alternatives, and page list from the permission', async () => {
+  fixture.tree.permissions.find(p => p.id === 'nfc.tags.map').defaultRoles = [];
   await open();
   expect(row('Map a tag').textContent).toContain('A role alone isn’t enough');
   expect(row('Map a tag').textContent).toContain('The phone’s owner or the phone itself');
@@ -403,6 +404,7 @@ it('opens the links, inherited pattern, alternatives, and page list from the per
   expect(row('Map a tag').textContent).toContain('Limited assignment');
   fireEvent.click(row('Map a tag'));
   expect(screen.queryByText('A role alone does not establish access for a person.')).toBeNull();
+  expect(screen.getByText(/No role is listed by default/)).toBeTruthy();
   expect(screen.getByText('nfc.*').closest('dd').textContent).toMatch(/reader.*nfc\.\*.*new/i);
   expect(screen.getByText(/phone proof or a valid session/i)).toBeTruthy();
   expect(screen.getByText(/also needs/i, { selector: 'h4' })).toBeTruthy();
@@ -621,7 +623,7 @@ it('retains reverse links when the additional permission matches by its display 
 });
 
 it('keeps a filtered-out operation separate from the visible API list', async () => {
-  fixture.entries.push({ ...fixture.entries[0], id: 'status.ping', operation: 'GET /api/v1/ping',
+  fixture.entries.push({ ...fixture.entries[0], id: 'status.ping', variant: '', selector: undefined, operation: 'GET /api/v1/ping',
     action: null, access: 'public', alsoNeeds: [] });
   fixture.model.counts.apis += 1;
   await open({ mode: 'apis', operation: 'tags.read', show: 'open' });
@@ -819,6 +821,22 @@ it('keeps a mandatory and a conditional use of the same permission distinct on v
   expect(screen.getByText('No role gives this action')).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Also needs' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Looking up a tag first also needs' })).toBeTruthy();
+});
+
+it('shows an unresolved lookup condition even when the primary tap is covered', async () => {
+  const id = addLookup();
+  read.mockImplementation(path => {
+    const body = fixture.read(path);
+    if (!path.includes('/coverage/')) return body;
+    const permissions = body.permissions.map(row => row.id === 'fixture.tap' ? { id: row.id, status: 'covered' } : row);
+    const operations = [...body.operations, { id, status: 'unknown', reason: 'condition_unverified' }];
+    return { ...body, permissions, operations };
+  });
+  await open({ who: 'person:lee', mode: 'apis', extra: true, scope: 'nfc.tags.read' });
+  const tap = screen.getByRole('link', { name: new RegExp(id) }).closest('.access-map__api');
+  await within(tap).findByText('The request determines whether another action is required.');
+  expect(tap.textContent).toContain('Unknown');
+  expect(tap.textContent).not.toContain('Covered by the policy');
 });
 
 it('keeps the server decision for a tap separate from a missing read and an unknown answer', async () => {
@@ -1050,7 +1068,7 @@ it.each(['permission', 'operation'])('retries a refused %s detail once per click
 });
 
 it('counts actions separately from standalone entries and preserves each distinct classification', async () => {
-  fixture.entries.push({ ...fixture.entries[0], id: 'status.ping', operation: 'GET /api/v1/ping', action: null, access: 'public', alsoNeeds: [] });
+  fixture.entries.push({ ...fixture.entries[0], id: 'status.ping', variant: '', selector: undefined, operation: 'GET /api/v1/ping', action: null, access: 'public', alsoNeeds: [] });
   fixture.model.counts.apis += 1;
   await open();
   const group = row('Shared services');
@@ -1168,7 +1186,7 @@ it.each(['POST', 'HEAD'])('shares one mandatory check across three methods with 
   const methods = ['POST', 'GET', 'HEAD'];
   const ids = ['tags.post', 'tags.get', 'tags.head'];
   for (const [index, entry] of [first, second, third].entries()) {
-    Object.assign(entry, { id: ids[index], operation: methods[index] + ' /api/v1/tags/:id',
+    Object.assign(entry, { id: ids[index], variant: '', selector: undefined, operation: methods[index] + ' /api/v1/tags/:id',
       action: 'nfc.tags.map', alsoNeeds: ['nfc.tags.read'] });
     if (methods[index] === conditional) entry.additionalActionConditions = { 'nfc.tags.read': 'tag_lookup' };
   }
@@ -1288,4 +1306,70 @@ it('distinguishes the narrow Show and Type of API selections while keeping the t
   expect(address().type).toBe('command');
   pick('Type of API', 'http');
   expect(address().type).toBe('http');
+});
+
+it('shows variant discrepancies with the declaring owner and withholds details after refusal', async () => {
+  const entry = fixture.entries[0];
+  entry.owner = '__capabilities/fixture';
+  fixture.model.unchecked = { routes: 1, withoutRule: 1, undeclared: 1,
+    withoutRuleRoutes: [{ id: entry.id, method: 'GET', path: '/sample' }],
+    undeclaredRoutes: [{ id: null, method: 'GET', path: '/unknown' }] };
+  await open();
+  fireEvent.click(button(/Review domains/));
+  fireEvent.click(button(/^Discrepancies/));
+  const panel = document.querySelector('.access-catalog-review');
+  expect(panel.textContent).toContain(entry.id);
+  expect(panel.textContent).toContain(entry.owner);
+  expect(panel.textContent).toContain('No warning rule');
+  expect(panel.textContent).toContain('Check the route binding');
+  expect(panel.textContent).toContain('Undeclared route');
+  expect(panel.textContent).toContain('GET /unknown');
+  read.mockRejectedValue(Object.assign(new Error('refused'), { status: 403 }));
+  fireEvent.click(button('Refresh summary'));
+  await waitFor(() => expect(document.querySelector('.access-catalog-review')).toBeNull());
+  expect(document.body.textContent).not.toContain(entry.owner);
+});
+
+it('keeps two unresolved selectors on one route distinct and flags the partial review', async () => {
+  for (const row of fixture.entries) row.owner = 'fixture';
+  const selectors = ['first', 'second'].map(variant => ({ surfaceId: 'http.fixture', owner: 'fixture', variant, id: null }));
+  const route = { id: null, method: 'POST', path: '/pick', selectorCount: 2, selectors };
+  fixture.model.unchecked = { routes: 1, withoutRule: 1, undeclared: 1, undeclaredRoutes: [route], withoutRuleRoutes: [route] };
+  await open();
+  fireEvent.click(button(/Review domains/));
+  fireEvent.click(button(/^Discrepancies/));
+  const panel = document.querySelector('.access-catalog-review');
+  expect(panel.textContent).toContain('Partial review');
+  for (const selector of selectors) {
+    const article = within(panel).getByText(new RegExp('~' + selector.variant)).closest('article');
+    expect(article.textContent).toContain('No warning rule');
+    expect(article.textContent).toContain('Undeclared route');
+  }
+  expect(within(panel).getAllByText('POST /pick')).toHaveLength(2);
+});
+
+it.each([['ws', 'live'], ['cli', 'command'], ['job', 'job']])(
+  'shows the %s dispatch reference under the permission', async (channel, type) => {
+    const entry = fixture.entries.find(row => row.channel === channel);
+    Object.assign(entry, { owner: 'fixture', surfaceId: 'sample', installed: 'when-configured',
+      dispatch: { authority: 'sample-auth', effectTarget: 'sample-target',
+        reference: { source: 'example.mjs', input: 'sample-input', output: 'sample-output', errors: 'sample-error' } } });
+    await open({ mode: 'apis', type, operation: entry.id });
+    const detail = within(screen.getByRole('article'));
+    expect(detail.getByText('sample-auth')).toBeVisible();
+    expect(detail.getByText('sample-target')).toBeVisible();
+    for (const field of Object.values(entry.dispatch.reference)) expect(detail.getByText(field)).toBeVisible();
+    expect(detail.getByText(/Only when configured/)).toBeVisible();
+    expect(detail.queryByRole('link', { name: /Explorer/ })).toBeNull();
+  });
+
+it('closes the review when an additional survey page refuses access', async () => {
+  fixture.model.unchecked = { discrepancyCount: 1, routes: 1, withoutRule: 0, undeclared: 1 };
+  read.mockImplementation(async path => {
+    if (path.includes('survey=1')) throw Object.assign(new Error('refused'), { status: 403 });
+    return fixture.read(path);
+  });
+  await open();
+  fireEvent.click(button(/Review domains/));
+  await waitFor(() => expect(document.querySelector('.access-catalog-review')).toBeNull());
 });

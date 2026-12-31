@@ -367,8 +367,8 @@ this order (`domain/media/mediaArt.mjs`):
 | `square` | music, artist, album, track, song, playlist, program, query, game, console, talks, poems, scripture, hymns, songs, author, person, unknown |
 
 An item the table does not name is `landscape` when it plays a video, else `square`.
-`vertical` (a clip held upright) comes only from a size or a stated shape. A picture that
-does not fit its shape exactly is shown whole in it, never cropped.
+`vertical` (a clip held upright) comes only from a size or a stated shape. The Library
+cuts a picture of another shape to fill its frame; the phone app has its own rules (`__docs/reference/android/phone.md`).
 
 Lists that say it on every row (`withArt`): `media/suggestions`, `media/picks`, `media/queue`,
 `media/occasions` (an occasion has no picture: its `url` is `null`),
@@ -734,6 +734,8 @@ Returns a visual representation of a content item (thumbnail, poster art, cover 
 3. **Placeholder SVG** — generated fallback when no image exists
 
 ### Placeholder SVG Fallback
+
+A Plex picture whose file is gone is answered with the next best one (`PlexProxyAdapter.getFallbackPath`): an episode's by its season's or show's, a playlist's by its composite, a collection's of four or more by its composite, and a smaller collection's by the first cover it holds.
 
 Non-displayable content (programs, playlists, config lists) typically has no thumbnail. Instead of returning a 404, the display endpoint generates a lightweight SVG with:
 

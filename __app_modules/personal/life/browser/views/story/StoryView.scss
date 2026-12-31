@@ -25,7 +25,7 @@
     cursor: pointer;
   }
 
-  &__workspace, &__layout, &__writer, &__gather {
+  &__layout, &__writer, &__gather {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
@@ -38,8 +38,6 @@
     padding-block-start: var(--ds-space-lg);
   }
 
-  &__rail { display: none; }
-  &__rail h4 { margin-block: var(--ds-space-xl) var(--ds-space-sm); }
   &__content { scroll-margin-block-start: var(--ds-space-lg); }
   &__intro { max-width: 52ch; }
   &__reader, &__writer { max-width: 72ch; }
@@ -101,6 +99,7 @@
     }
   }
 
+  &__status { position: absolute; clip-path: inset(50%); }
   &__nearby { padding-top: var(--ds-space-sm); }
   &__suggestions {
     max-height: min(34vh, 24rem);
@@ -108,7 +107,7 @@
     overscroll-behavior: contain;
     border-block-end: 1px solid var(--ds-border);
   }
-  label.life-story__choice {
+  .life-story__choice {
     display: flex;
     align-items: center;
     min-block-size: var(--ds-control-touch-target);
@@ -118,7 +117,11 @@
     cursor: pointer;
 
     small { margin-inline-start: var(--ds-space-sm); }
-    img { width: 4rem; height: 4rem; object-fit: cover; }
+    img, .life-story__thumbnail { width: 4rem; height: 4rem; object-fit: cover; }
+  }
+  [aria-hidden="true"] &__row {
+    min-height: var(--ds-control-compact-height);
+    @media (pointer: coarse) { min-height: var(--ds-control-touch-target); }
   }
   &__excerpt {
     display: block;
@@ -149,14 +152,5 @@
     }
     &__atlas { grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr); }
     &__atlas &__list { max-height: min(28rem, 50vh); }
-  }
-
-  @include bp.desktop-up {
-    &__workspace {
-      grid-template-columns: 11rem minmax(0, 1fr);
-      gap: var(--ds-space-xxl);
-    }
-    &__picker { display: none; }
-    &__rail { display: block; }
   }
 }

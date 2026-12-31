@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { setImmediate } from 'node:timers';
 import { ClickUpWorkProvider } from './ClickUpWorkProvider.mjs';
 import { resolveWorkPolicy } from './WorkConfig.mjs';
 import { AS_OF, clickTask } from '../../../../../tests/_lib/work/observations.mjs';
@@ -56,6 +57,20 @@ function setup(tasks) {
   });
 }
 describe('read-only scoped ClickUp work projection', () => {
+  it('lets waiting requests run between a harvest and reopening its snapshot', async () => {
+    const order = [];
+    const provider = new ClickUpWorkProvider({
+      accountId: 'delivery',
+      resolvePolicy: policy,
+      loadCurrent: async () => { order.push('read'); return null; },
+      loadHistory: async () => ({}),
+    });
+    setImmediate(() => order.push('turn'));
+    const result = await provider.readSnapshot({ username: 'sample', asOf: AS_OF });
+    expect(result.coverage.reason).toBe('snapshot_missing');
+    expect(order).toEqual(['turn', 'read']);
+  });
+
   it('keeps board status and typed hierarchy without activating an old in-progress item', async () => {
     const r = await setup([clickTask()]).readSnapshot({
       username: 'sample',

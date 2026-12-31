@@ -252,6 +252,7 @@ export const mediaLog = {
   displaysFailed:         warn('displays.load-failed'),
   displayOpened:          info('displays.shelf-opened'),
   displayTitleOpened:     info('displays.title-opened'),
+  titleMenuOpened:        info('title-menu.opened'),
   displayOrderChanged:    info('displays.order-changed'),
   arrangeOpened:          info('displays.arrange-opened'),
   arrangeSaved:           info('displays.arrange-saved'),
@@ -304,6 +305,7 @@ export const mediaLog = {
   listMoreExpanded:       info('list.more-expanded'),
   habitResultsRanked:     debug('habit.results-ranked'),
   itemOpened:             info('item.opened'),
+  windowOpened:           info('item.window-opened'),
   // Back from an info view the search opened: the search came back
   // (surface 'dock' = the box refocused, 'sheet' = the phone search reopened).
   searchReturned:         info('search.returned'),

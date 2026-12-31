@@ -1,12 +1,15 @@
 import express from 'express';
 import { splatPath } from '#api/utils/wildcard.mjs';
+import { keepPrivate } from '#system/proxy/cachePrivacy.mjs';
 
 const CACHE_CONTROL = 'public, max-age=86400';
 
 function sendImage(res, image) {
   res.setHeader('Content-Type', image.contentType);
   res.setHeader('Content-Length', image.size);
-  res.setHeader('Cache-Control', CACHE_CONTROL);
+  // An access check that marked this response private keeps it that way.
+  const cache = keepPrivate(res, { 'Cache-Control': CACHE_CONTROL });
+  for (const [name, value] of Object.entries(cache)) res.setHeader(name, value);
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.end(image.buffer);
 }

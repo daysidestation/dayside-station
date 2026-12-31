@@ -22,7 +22,7 @@ function compose(manifest, root) {
     const owner = id.slice(0, id.lastIndexOf('/')).replace(/^app\//, '__app_modules/').replace(/^capability\//, '__capabilities/')
     if (entry !== owner + '/chromium/' + module + '/index.js') throw new Error('Unexpected extension module')
   }
-  return chromiumPackage(registration, path => readFileSync(join(root, checkedEntry(root, path))))
+  return chromiumPackage(registration, path => readFileSync(join(root, checkedEntry(root, path))), manifest.station)
 }
 
 /**
@@ -50,7 +50,8 @@ export function extensionManifest(manifest) {
 function inspectArtifact(path) {
   const bytes = readFileSync(path)
   checkArtifact(bytes, true)
-  const extract = file => runToolSync('unzip', ['-p', path, file])
+  // Dispatch's own screens are one file of about 1 MB, which is where Node stops reading a tool's output by itself.
+  const extract = file => runToolSync('unzip', ['-p', path, file], { maxBuffer: 1e8 })
   const { target, modules, files } = JSON.parse(extract('selection.json'))
   const names = runToolSync('unzip', ['-Z1', path], { encoding: 'utf8' }).trim().split('\n')
   if (names.length !== Object.keys(files).length + 1 || new Set(names).size !== names.length

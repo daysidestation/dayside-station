@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Group, NativeSelect, Stack, Text, TextInput } from '@mantine/core';
-import { Button, Sheet, SubmitButton, useSheetSubmission } from '@/lib/ui';
+import { Button, DataSlot, Sheet, Skeleton, SkeletonText, SubmitButton, dataOutcome, useSheetSubmission } from '@/lib/ui';
 import { localDateKey } from '@/lib/calendarDay.js';
 import { useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { useTrackingSources } from '../../hooks/useTrackingSources.js';
@@ -24,8 +24,30 @@ export function useGoalReadings(goals, today) {
   return useTrackingSources({ ...requested, today });
 }
 
+function ReadingShape() {
+  return <div className="life-reading-shape" aria-hidden="true"><SkeletonText width="70%" /></div>;
+}
+
+function SourcePickerShape() {
+  return <div aria-hidden="true">
+    <strong><SkeletonText width="10ch" /></strong>
+    <small><SkeletonText width="85%" /></small>
+    <Skeleton height="var(--ds-control-touch-target)" />
+  </div>;
+}
+
+export function ReadingSlot({ feed, name = 'goal progress', placeholder = ReadingShape, children }) {
+  if (!feed) return children;
+  const { loading, error, retry, refreshFailed } = feed;
+  const outcome = dataOutcome({ data: loading || error ? null : feed, loading, error });
+  return <DataSlot name={name} outcome={outcome} placeholder={placeholder} onRetry={retry}
+    refreshFailed={refreshFailed} refused={error && !retry ? <span>{error}</span> : null}>
+    {children}
+  </DataSlot>;
+}
+
 const visibility = [
-  { value: 'off', label: 'Keep off Lately' },
+  { value: 'off', label: 'Keep off Now' },
   { value: 'always', label: 'Show on scheduled days' },
   { value: 'pending', label: 'Show until met on scheduled days' },
 ];
@@ -43,27 +65,29 @@ export function TrackingFields({ draft, setDraft, name }) {
     .map(([value, { label }]) => ({ value, label }));
   const suggestion = source === 'plan' && options.find(({ value }) => GOAL_SOURCES[value].suggest?.test(name));
   const choose = source => setDraft({ ...draft, source, sourceId: '', target: '' });
-  const showFocus = enabled('lately') && enabled('focus');
+  const showFocus = enabled('now') && enabled('focus');
   return <Stack gap="sm">
     <NativeSelect label="Track with" data={options} value={source}
       onChange={event => choose(event.currentTarget.value)} />
     {suggestion && <Group><Button variant="plain" density="compact" onClick={() => choose(suggestion.value)}>Use {suggestion.label}</Button></Group>}
-    {spec.kind === 'check-in' && <Text size="sm">Check in once a day in Goals or on Lately. Skipped weekdays won’t break a streak.</Text>}
+    {spec.kind === 'check-in' && <Text size="sm">Check in once a day in Goals or on Now. Skipped weekdays won’t break a streak.</Text>}
     {spec.kind === 'target' && <>
       <TextInput maw="10rem" label={'Daily target (' + spec.unit + ')'} type="number" min={1} max={spec.max} step={1} required
         value={draft.target ?? ''} onChange={event => update({ target: event.currentTarget.value })} />
-      {!feed.loading && !feed.error && <Text size="sm">{feed.value == null
-        ? 'No reading for today yet.' : 'Today · ' + feed.value + ' ' + spec.unit}</Text>}
+      <ReadingSlot feed={feed} name={spec.label}>
+        <Text size="sm">{feed.value == null
+          ? 'No reading for today yet.' : 'Today · ' + feed.value + ' ' + spec.unit}</Text>
+      </ReadingSlot>
     </>}
-    {spec.kind === 'reference' && !feed.error && !feed.loading && (
-      feed.items.length ? <NativeSelect label={spec.item} value={draft.sourceId ?? ''}
-        data={[{ value: '', label: 'Select ' + spec.item.toLowerCase() }, ...feed.items.map(item => ({ value: item.id, label: item.name + ' · ' + item.label }))]}
-        description={spec.hint}
-        onChange={event => update({ sourceId: event.currentTarget.value })} />
-        : <Text size="sm">No records available. Choose another tracking method.</Text>
+    {spec.kind === 'reference' && (
+      <ReadingSlot feed={feed} name={spec.label} placeholder={SourcePickerShape}>
+        {feed.items.length ? <NativeSelect label={spec.item} value={draft.sourceId ?? ''}
+          data={[{ value: '', label: 'Select ' + spec.item.toLowerCase() }, ...feed.items.map(item => ({ value: item.id, label: item.name + ' · ' + item.label }))]}
+          description={spec.hint}
+          onChange={event => update({ sourceId: event.currentTarget.value })} />
+          : <Text size="sm">No records available. Choose another tracking method.</Text>}
+      </ReadingSlot>
     )}
-    {feed?.loading && <Text size="sm" role="status">Checking source…</Text>}
-    {feed?.error && <Text size="sm" role="status">{feed.error}. No reading will be shown until the source is available.</Text>}
     {showFocus && <NativeSelect label="In focus" data={visibility} value={focus}
       onChange={event => update({ focus: event.currentTarget.value })} />}
     {((showFocus && focus !== 'off') || spec.kind === 'check-in' || !days.length) &&

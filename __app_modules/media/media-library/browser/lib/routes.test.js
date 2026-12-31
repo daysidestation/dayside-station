@@ -25,6 +25,7 @@ const PLACES = [
   ['/library/item/files/a/b%20c.mp3', 'item', { contentId: 'files:a/b c.mp3' }],
   ['/library/item/files/100%25/caf%C3%A9%3F.mp3', 'item', { contentId: 'files:100%/café?.mp3' }],
   ['/library/read/komga/book/7', 'read', { contentId: 'komga:book/7' }],
+  ['/library/picture/immich/abc', 'picture', { contentId: 'immich:abc' }],
   ['/library/item/abs/lib:7', 'item', { contentId: 'abs:lib:7' }],
   ['/library/devices', 'devices', {}],
   ['/library/devices/here', 'now-playing', {}],

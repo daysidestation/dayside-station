@@ -16,11 +16,15 @@ operations:
   action: eink.read
   access: protected
   registeredDispatch: {"owner":"eink","kind":"data","projectionId":"eink.read.response"}
+  documentation: {"resource":"panels","group":"Paper displays","title":"Poll a paper panel’s settings","summary":"Return rotation, button actions, next wake time, picture address and picture hash as text lines, plus an update window when one is set, so a panel knows whether to fetch a new picture. Any battery, signal, memory, uptime, reset or wake values in the query are saved as the panel’s latest reading. An unknown panel returns 404. Requires the household eink.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify panel sign-in under enforced access and the panel behaviour against hardware before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Needs a configured panel and its data sources."}
   http:
     description: "Give a paper panel its settings and tell it whether its picture changed. Battery and signal values sent along are stored."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"hall-panel"},{"name":"bat","in":"query","required":false,"schema":{"type":"string"},"example":"3900"},{"name":"rssi","in":"query","required":false,"schema":{"type":"string"},"example":"-60"},{"name":"up","in":"query","required":false,"schema":{"type":"string"},"example":"1200"},{"name":"heap","in":"query","required":false,"schema":{"type":"string"},"example":"180000"},{"name":"psram","in":"query","required":false,"schema":{"type":"string"},"example":"4000000"},{"name":"rst","in":"query","required":false,"schema":{"type":"string"},"example":"1"},{"name":"wake","in":"query","required":false,"schema":{"type":"string"},"example":"timer"}]
-    responses: {"200":{"description":"Settings as key=value lines","content":{"text/plain":{"schema":{"type":"string"},"examples":{"sample":{"value":"id=hall-panel\nrotation=0\nimage_hash=abc123\n"}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such panel","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"eink panel config not found: screens/hall-panel.yml"}}}}}}}
+    responses: {"200":{"description":"Settings as key=value lines","content":{"text/plain":{"schema":{"type":"string"},"examples":{"sample":{"value":"id=hall-panel\nrotation=0\nbtn_green=select\nbtn_right=next\nbtn_left=prev\nnext_wake=3600\nimage=/api/v1/eink/hall-panel/panel\nimage_hash=abc123\n"}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such panel","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"eink panel config not found: screens/hall-panel.yml"}}}}}}}
 - surfaceId: http.eink
   channel: http
   operation: "HEAD /api/v1/eink/:id/config"
@@ -29,6 +33,10 @@ operations:
   action: eink.read
   access: protected
   registeredDispatch: {"owner":"eink","kind":"data","projectionId":"eink.read.response"}
+  documentation: {"resource":"panels","group":"Paper displays","title":"Check a panel’s settings without a body","summary":"Return only status and headers for the settings poll. It still saves any battery or signal values sent in the query. Requires the household eink.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify panel sign-in under enforced access and the panel behaviour against hardware before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The request has no response body to replay."}
   http:
     description: "Give a paper panel its settings and tell it whether its picture changed. Battery and signal values sent along are stored."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -42,6 +50,10 @@ operations:
   action: eink.read
   access: protected
   registeredDispatch: {"owner":"eink","kind":"data","projectionId":"eink.read.response"}
+  documentation: {"resource":"panels","group":"Paper displays","title":"Draw a paper panel’s picture","summary":"Render the current view of a configured panel as a PNG image. An unknown panel returns 404. Requires the household eink.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify panel sign-in under enforced access and the panel behaviour against hardware before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The picture is rendered from live household data and is binary."}
   http:
     description: "Draw the current view of a paper panel."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -55,6 +67,10 @@ operations:
   action: eink.read
   access: protected
   registeredDispatch: {"owner":"eink","kind":"data","projectionId":"eink.read.response"}
+  documentation: {"resource":"panels","group":"Paper displays","title":"Check a panel picture without a body","summary":"Return only status and headers for the picture request, without sending the image. An unknown panel returns 404. Requires the household eink.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify panel sign-in under enforced access and the panel behaviour against hardware before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The request has no response body to replay."}
   http:
     description: "Draw the current view of a paper panel."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -68,11 +84,15 @@ operations:
   action: eink.read
   access: protected
   registeredDispatch: {"owner":"eink","kind":"data","projectionId":"eink.read.response"}
+  documentation: {"resource":"panels","group":"Paper displays","title":"Read a panel’s last reading","summary":"Show the latest saved battery, signal and memory values for a panel ID, with a battery percentage and low flag. An ID with no saved reading returns reported false. Requires the household eink.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify panel sign-in under enforced access and the panel behaviour against hardware before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Needs a configured panel and its data sources."}
   http:
     description: "Show the battery and signal values a paper panel last sent."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"hall-panel"}]
-    responses: {"200":{"description":"The last values, or that none were ever sent","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EinkStatus"},"examples":{"sample":{"value":{"id":"hall-panel","reported":false}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+    responses: {"200":{"description":"The last values, or that none were ever sent","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EinkStatus"},"examples":{"sample":{"value":{"id":"hall-panel","reported":false}},"reported":{"value":{"id":"hall-panel","reported":true,"at":"2026-12-24T18:00:00.000Z","bat":3900,"rssi":-60,"wake":"timer","batteryPercent":67,"low":false}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
 - surfaceId: http.eink
   channel: http
   operation: "HEAD /api/v1/eink/:id/status"
@@ -81,6 +101,10 @@ operations:
   action: eink.read
   access: protected
   registeredDispatch: {"owner":"eink","kind":"data","projectionId":"eink.read.response"}
+  documentation: {"resource":"panels","group":"Paper displays","title":"Check panel status without a body","summary":"Return only status and headers for the last-reading request. Requires the household eink.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify panel sign-in under enforced access and the panel behaviour against hardware before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The request has no response body to replay."}
   http:
     description: "Show the battery and signal values a paper panel last sent."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -94,10 +118,14 @@ operations:
   action: eink.read
   access: protected
   registeredDispatch: {"owner":"eink","kind":"data","projectionId":"eink.read.response"}
+  documentation: {"resource":"panels","group":"Paper displays","title":"Change what a panel shows","summary":"Step to the next view with next or the previous with prev, or with refresh make the current one be drawn again. Other actions leave the view as it is and still return 200. An unknown panel returns 404. The view is held in memory and resets on restart. Requires the household eink.read grant, which covers this change."}
+  publication: {"visibility":"withheld","reason":"Verify panel sign-in under enforced access and the panel behaviour against hardware before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Needs a configured panel and its data sources."}
   http:
     description: "Change what a paper panel shows, as its buttons do. A HEAD request changes it too."
     security: [{"session":[]},{"sessionCookie":[]}]
-    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"hall-panel"},{"name":"action","in":"path","required":true,"schema":{"type":"string"},"example":"next"}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"hall-panel"},{"name":"action","in":"path","required":true,"schema":{"type":"string"},"description":"next, prev or refresh; any other value leaves the view as it is.","example":"next"}]
     responses: {"200":{"description":"The view it now shows","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"action":{"type":"string"},"index":{"type":"integer"},"view":{"type":"string"},"viewCount":{"type":"integer"},"refreshNonce":{"type":"integer"}},"required":["ok","action","index","viewCount","refreshNonce"]},"examples":{"sample":{"value":{"ok":true,"action":"next","index":1,"view":"weather","viewCount":2,"refreshNonce":0}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such panel","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"eink panel config not found: screens/hall-panel.yml"}}}}}}}
 - surfaceId: http.eink
   channel: http
@@ -107,8 +135,12 @@ operations:
   action: eink.read
   access: protected
   registeredDispatch: {"owner":"eink","kind":"data","projectionId":"eink.read.response"}
+  documentation: {"resource":"panels","group":"Paper displays","title":"Change a panel view without a body","summary":"Apply a panel action and return only status and headers. Unlike most HEAD requests, it changes the view just as GET does. Requires the household eink.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify panel sign-in under enforced access and the panel behaviour against hardware before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The request has no response body to replay."}
   http:
     description: "Change what a paper panel shows, as its buttons do. A HEAD request changes it too."
     security: [{"session":[]},{"sessionCookie":[]}]
-    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"hall-panel"},{"name":"action","in":"path","required":true,"schema":{"type":"string"},"example":"next"}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"hall-panel"},{"name":"action","in":"path","required":true,"schema":{"type":"string"},"description":"next, prev or refresh; any other value leaves the view as it is.","example":"next"}]
     responses: {"200":{"description":"The view it now shows"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such panel"}}

@@ -315,6 +315,22 @@ describe('useReadingSession — playback', () => {
     expect(uncover).toHaveBeenCalledTimes(1);
   });
 
+  it('waits while it may not clear the cover, and asks once it may', async () => {
+    const uncover = vi.fn();
+    const { rerender } = renderHook(({ mayClear }) => useReadingSession({
+      location: 'livingroom', presentationObscured: true, onObscuredPresentation: mayClear ? uncover : null,
+    }), { initialProps: { mayClear: false } });
+    await act(async () => {
+      h.handler({
+        event: 'session-present', location: 'livingroom', learnerId: 'user_3',
+        sessionId: 'rs-1', presentationId: 'rp-return', revision: 4, serverEpoch: 'reading-1', reason: 'return',
+      });
+    });
+    expect(uncover).not.toHaveBeenCalled();
+    rerender({ mayClear: true }); // the call is over and something else covers the card
+    expect(uncover).toHaveBeenCalledTimes(1);
+  });
+
   it('never asks to clear the cover for an adoption', async () => {
     const uncover = vi.fn();
     renderHook(() => useReadingSession({
@@ -792,5 +808,91 @@ describe('useReadingSession — adoption races and notices (review I2, I3, M3)',
     await act(async () => { h.handler(ADOPT); });
     await act(async () => { await vi.advanceTimersByTimeAsync(10); });
     expect(result.current.notice).toMatchObject({ title: 'Tap your card again' });
+  });
+});
+
+// 2026-12-30: a refusal with three suggested covers was sent while the launch
+// card was still being painted. The card's own ACK echoed back as
+// `session-open` 0.15 s later and wiped it, so the child saw no answer at all.
+// The next two taps were debounced and changed nothing either.
+describe('useReadingSession — a tap always gets an answer', () => {
+  const FACE = {
+    location: 'reader-a', learnerId: 'user_5', sessionId: 'rs-1', presentationId: 'rp-1', serverEpoch: 'e-1',
+  };
+  const REFUSAL = {
+    event: 'book-refused', reason: 'read-recently', learnerId: 'user_5', location: 'reader-a', contentId: 'book:1',
+    lastReadOn: '2026-12-29', today: '2026-12-30', suggestions: [{ contentId: 'book:2', title: 'Two' }],
+  };
+  let cues;
+  const mount = async () => {
+    cues = [];
+    const hook = renderHook(() => useReadingSession({
+      location: 'reader-a', confirmMs: 6000, onPlay: () => {}, onCue: (tone) => cues.push(tone),
+    }));
+    await act(async () => { h.handler({ event: 'session-present', ...FACE, revision: 2, reason: 'initial' }); });
+    return hook;
+  };
+  const send = (payload) => act(async () => { h.handler(payload); });
+
+  beforeEach(() => {
+    h.handler = null;
+    stubFetch();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it('the commit of the card already on screen keeps the refusal up', async () => {
+    const { result } = await mount();
+    await send(REFUSAL);
+    await send({ event: 'session-open', ...FACE, revision: 2, idleTimeoutMs: 120000 });
+    expect(result.current.notice?.suggestions).toHaveLength(1);
+    expect(result.current.idleTimeoutMs).toBe(120000);
+  });
+
+  it('another face still clears it', async () => {
+    const { result } = await mount();
+    await send(REFUSAL);
+    await send({ event: 'session-open', ...FACE, learnerId: 'user_6', presentationId: 'rp-2', sessionId: 'rs-2', revision: 3 });
+    expect(result.current.notice).toBeNull();
+  });
+
+  it('the learner\'s own card again pulses the card, sounds, and restarts the light', async () => {
+    const { result } = await mount();
+    await send({ event: 'session-open', ...FACE, revision: 2, idleTimeoutMs: 120000 });
+    const { idleEpoch } = result.current;
+    expect(result.current.tapPulse).toBe(false);
+    expect(cues).toEqual([]);
+    await send({ event: 'session-open', ...FACE, revision: 2, idleTimeoutMs: 120000, tapped: true });
+    expect(result.current.tapPulse).toBe(true);
+    expect(result.current.idleEpoch).toBe(idleEpoch + 1);
+    expect(result.current.summary).not.toBeNull();
+    expect(cues).toEqual(['success']);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(result.current.tapPulse).toBe(false);
+  });
+
+  it('the refused book again keeps the covers up for a fresh while', async () => {
+    const { result } = await mount();
+    await send(REFUSAL);
+    await act(async () => { await vi.advanceTimersByTimeAsync(19_000); });
+    await send({ ...REFUSAL, tapped: true });
+    expect(result.current.tapPulse).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(result.current.notice?.suggestions).toHaveLength(1);
+  });
+
+  it('the picked book again pulses it and leaves the countdown alone', async () => {
+    const { result } = await mount();
+    const pick = { event: 'book-selected', learnerId: 'user_5', sessionId: 'rs-1', contentId: 'book:1', pickId: 'pk-1' };
+    await send(pick);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    await send({ ...pick, tapped: true });
+    expect(result.current.view).toBe('picking');
+    expect(result.current.tapPulse).toBe(true);
+    expect(result.current.confirmRemainingMs).toBeLessThan(3100);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
+    expect(result.current.view).toBe('playing');
+    await send({ ...pick, tapped: true });
+    expect(result.current.view).toBe('playing');
   });
 });

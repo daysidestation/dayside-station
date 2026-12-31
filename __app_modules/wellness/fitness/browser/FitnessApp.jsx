@@ -30,7 +30,6 @@ import { sortNavItems, filterNavItemsByDay, isNavItemActive, shouldPlayMenuMusic
 import useDayOfWeek from "../../../../frontend/src/hooks/useDayOfWeek.js";
 import useLocalDate from "../../../../frontend/src/hooks/useLocalDate.js";
 import { FitnessCastReceiver } from "./hooks/fitness/FitnessCastReceiver.jsx";
-import { VisitDoor } from '../../../learning/instruct/browser/visit-door.mjs';
 import { StationApp } from "../../../../__capabilities/screen-host/browser/station.mjs";
 import { getMixStore } from "../../../../__capabilities/audio-mix/browser/public.js";
 import { handoffItemFields } from "./audio/handoffLevel.js";
@@ -44,6 +43,7 @@ import { workoutBuilderPath } from './widgets/FitnessInstruction/workoutBuilderM
 import { WorkoutPublisher } from "./hooks/fitness/workoutActivity.js";
 import EmergencyLockdownOverlay from "./player/overlays/EmergencyLockdownOverlay.jsx";
 import { IdentityProvider } from "./identity/IdentityProvider.jsx";
+import { CallMainStage, FitnessCallHost } from "./call/FitnessCall.jsx";
 import { RemoteButtonsHost } from "./lib/remoteButtons/RemoteButtonsHost.jsx";
 import { useFitnessContext, useFitnessSelector } from "./context/FitnessContext.jsx";
 import { FitnessNotSetUp, isFitnessNotSetUp } from "./nav/FitnessNotSetUp.jsx";
@@ -1747,8 +1747,8 @@ const FitnessApp = () => {
               userId={primaryUserId}
             />
           )}
-          <VisitDoor deviceId={FLEET_DEVICE_ID || null} />
           <EmergencyLockdownOverlay sound={emergencySound} />
+          <FitnessCallHost />
           <MenuMusicController
             isActive={menuMusicActive}
             trackChangeKey={menuMusicTrackKey}
@@ -1901,6 +1901,7 @@ const FitnessApp = () => {
                   />
                 )}
               </div>
+              <CallMainStage active={fitnessPlayQueue.length === 0 && !activeModuleFullscreen} />
             </ImmersiveFrame>
 
             {/* Fullscreen module overlay (e.g. the Game Boy emulator) — fills the

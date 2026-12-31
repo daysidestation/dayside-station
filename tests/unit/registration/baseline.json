@@ -876,6 +876,13 @@
       "render": "SetupCheck>PhoneServiceAuth"
     },
     {
+      "operation": "/notes/:note",
+      "operationId": "browser.notes.note",
+      "surfaceId": "personal",
+      "action": "browser.personal.view",
+      "render": "SetupCheck>PhoneServiceAuth"
+    },
+    {
       "operation": "/office",
       "operationId": "browser.office",
       "surfaceId": "shared",
@@ -1227,6 +1234,7 @@
     "/auto": "auto",
     "/auto/*": "auto",
     "/notes": "notes",
+    "/notes/:note": "notes",
     "/study": "study",
     "/showrunner": "showrunner",
     "/showtime": "showrunner",
@@ -1252,7 +1260,6 @@
   "targets": {
     "StationEntry": "/admin",
     "/finance": "/finances",
-    "/admin/(index)": "content/lists/menus",
     "/admin/*": "content/lists/menus",
     "MediaRedirect": "/library?preview=demo",
     "OfficeRedirect": "/screen/office",
@@ -2359,6 +2366,7 @@
       "fitness:hardware-manager",
       "clock",
       "screen-identity",
+      "title-window",
       "weather",
       "weather-forecast",
       "calendar",

@@ -66,6 +66,7 @@ const WRITE = Object.freeze({
   catalog: catalogUrl,
   item: ({ contentId }) => itemUrl('item', contentId),
   read: ({ contentId }) => itemUrl('read', contentId),
+  picture: ({ contentId }) => itemUrl('picture', contentId),
   devices: () => join('devices'),
   'now-playing': () => join('devices', 'here'),
   device: ({ deviceId }) => (is(deviceId, 'here') ? null : join('devices', deviceId)),
@@ -124,6 +125,7 @@ const READ = Object.freeze({
   },
   item: readId('item'),
   read: readId('read'),
+  picture: readId('picture'),
   devices: ([deviceId, what, ...rest]) => {
     if (!deviceId) return page('devices');
     if (is(deviceId, 'here')) return what ? null : page('now-playing');

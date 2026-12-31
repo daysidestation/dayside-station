@@ -60,6 +60,8 @@ export function createPianoGamesModule({
       // Played alone: records and day counting only, no opponent or ladder.
       // Resumable: an unfinished game is kept on the server, as chess's is.
       'tiles-2048': { solo: true, resumable: true },
+      // Finished games only, for the weekly contest. Not a board game, so it counts toward no day.
+      tetris: { solo: true },
   };
   const rivalries = new GameRivalryMemoryService({
     readMemory: (gameId, userId) => repository.readRivalry(gameId, userId),

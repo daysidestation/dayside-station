@@ -15,6 +15,11 @@
 }
 
 .life-goal-item {
+  // A progress bar can leave less space for the reading on a wider screen.
+  .life-plan__note { container-type: inline-size; }
+  @container (max-width: 30ch) {
+    .life-reading-shape { min-height: 2lh; }
+  }
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -23,7 +28,10 @@
   padding-block: var(--ds-space-sm);
 
   .life-plan__goal {
+    position: relative;
     flex: 1 1 15rem;
+    .life-goal-link::after { content: ''; position: absolute; inset: 0; }
+    .ds-slot button { position: relative; z-index: 1; }
     @include bp.mobile-only { flex-basis: 100%; padding-block-end: 0; }
   }
 }

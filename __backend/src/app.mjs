@@ -315,6 +315,7 @@ import { CameraEvents, LessonPositionReporter } from "#apps/events/RealtimePubli
 
 import { createCameraRouter } from "../../__app_modules/household/camera/server/api/camera.mjs";
 import { createPrinterRouter } from "./4_api/v1/routers/printer.mjs";
+import { createPrintImagePolicy } from '#adapters/hardware/thermal-printer/printImagePolicy.mjs';
 
 // Homeline call state tracking
 import { setCallLeaseAuthority, hasActiveCall, forceEndCall } from "../../__capabilities/calling/server/public.mjs";
@@ -349,6 +350,7 @@ import { createMemberAccess } from '#composition/memberAccess.mjs';
 import { CONNECTABLE_SERVICES, createServiceConnections } from '#composition/serviceConnections.mjs';
 import { connectionBody } from '#api/v1/routers/admin/integrations.mjs';
 import { createRecordingStation } from '../../__app_modules/wellness/recording/server/composition-station.mjs';
+import { createDemoReset } from './5_composition/demoReset.mjs';
 import { createDemoDirectorRouter } from './5_composition/demoDirector.mjs';
 import { createVirtualHardware } from './5_composition/virtualHardware.mjs';
 import { createAdminRecheck, createStarterLibraryStation, installedStarterLibraryRouter, starterLibrarySettings } from '#composition/starterLibrary.mjs';
@@ -487,7 +489,7 @@ import { createHarvestRouter } from "./4_api/v1/routers/harvest.mjs";
 import { createApiRouter } from "./4_api/v1/routers/api.mjs";
 import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
-import { controlsOn, createDeviceRegistry, heldOn, nowOn } from '#composition/modules/deviceRegistry.mjs';
+import { controlsOn, createDeviceRegistry, heldOn, nowOn, peopleOn } from '#composition/modules/deviceRegistry.mjs';
 import { createDeviceCommands, createHardwareManifests, createHardwareNames, createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
@@ -877,6 +879,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     operatorAuthority = createInstalledOperator({
       options: {
         ...operatorEnrollment,
+        ...(operatorEnrollment.captureCatalogs && { inspectSurfaces: async () => ({
+          ...operatorEnrollment.inspectSurfaces(), ...await operatorEnrollment.captureCatalogs(),
+        }) }),
         checkCliDispatch: request => checkCliDispatch({
           dispatch: jobDispatch, catalog: scopedAuthRuntime.catalog, householdId: configService.getDefaultHouseholdId(),
           dataRoot: configService.getDataDir(), ready: () => rollout.available(),
@@ -914,6 +919,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // False in the off and warn access modes: a router with rules of its own must not
     // refuse what today's checks let in (__docs/reference/iam/warning-mode.md).
     req.accessEnforced = Boolean(rollout.required);
+    // Scoped sign-in has its own gate. Preserve the existing household
+    // projection until enforcement. Pair-ahead supplies its own reader below.
+    if (scopedAuthRuntime && !req.accessEnforced) req.rewardReader = () => ({ home: true });
     next();
   }));
 
@@ -2035,6 +2043,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const notesModule = createNotes({
     dataService,
     getHouseholdAuth: (s) => configService.getHouseholdAuth(s),
+    aiFor: feature => scopedGateway(sharedAiGateway, { app: 'notes', feature }),
+    decisionGateway: scopedGateway(decisionGateway, { app: 'notes', feature: 'text-layout' }),
     logger: rootLogger.child({ module: 'notes' }),
   });
   const lifeplanResult = bootstrapLifeplan({
@@ -2431,6 +2441,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const { householdMediaMemory, mediaHouse, occasions: mediaOccasions } = await createMediaApiRuntime({
     configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf: (id) => handlerCapabilities.of(id), leftAt: (id) => handlerCapabilities.leftAt(id), lastGameWordsOf: (id) => handlerCapabilities.lastGameWordsOf(id), playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService,
     mayArrange: mayUse({ runtime: scopedAuthRuntime, enforced: rollout.required }, { action: 'media.write', owner: 'media' }),
+    mayReadMine: mayUse({ runtime: scopedAuthRuntime, enforced: rollout.required }, { action: 'media.own.read' }),
+    mayArrangeMine: mayUse({ runtime: scopedAuthRuntime, enforced: rollout.required }, { action: 'media.own.write' }),
+    personOf: req => launch.senderOf(req),
     // Occasions (job 3): one typed decision per candidate, nightly only.
     decisionGateway: scopedGateway(decisionGateway, { app: 'media', feature: 'occasions' }),
     // A series as an occasion list, named by the agenda's own content id.
@@ -3255,6 +3268,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     printerService: new PrinterControlService({
       fleet: hardwareAdapters.printerRegistry,
       readPrintOutcome,
+      isAllowedImagePath: createPrintImagePolicy({ roots: [imgBasePath] }),
     }),
   });
 
@@ -3806,7 +3820,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   handlerCapabilities.leftAt = (id) => commandHandlerLivenessService.leftAt(id);
   handlerCapabilities.lastGameWordsOf = (id) => commandHandlerLivenessService.lastGameWordsOf(id);
 
-  const { wakeAndLoadService, hubSpeakerLoad } = createWakeAndLoadService({
+  const { wakeAndLoadService, hubSpeakerLoad, displayPowerCheck } = createWakeAndLoadService({
     deviceService: deviceServices.deviceService,
     haGateway: homeAutomationAdapters.haGateway,
     devicesConfig: devicesConfig.devices || {},
@@ -3865,7 +3879,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     wakeScreen: async deviceId => { const device = deviceServices.deviceService.get(deviceId); if (device?.getCapabilities().deviceControl) await device.powerOn(); },
     wait: ms => new NodeApplicationScheduler().wait(ms), logger: rootLogger.child({ module: 'instruct-visits' }),
   });
-  callLeaseService = createCallLease({ kinds: { ...homelineCallKinds, lesson: pianoLessonCalls.kind, visit: visitCallKind, 'page-visit': pageVisits }, deviceService: deviceServices.deviceService, wakeAndLoadService, volumeService: deviceFleetService, volumeHoldStore: createCallVolumeHoldStore({ configService }), deviceOf: id => deviceScreens.deviceOf(id), logger: rootLogger.child({ module: 'homeline-lease' }), clock: { now: () => Date.now() }, scheduler: new NodeApplicationScheduler() });
+  callLeaseService = createCallLease({ notify: broadcastEvent, kinds: { ...homelineCallKinds, lesson: pianoLessonCalls.kind, visit: visitCallKind, 'page-visit': pageVisits }, deviceService: deviceServices.deviceService, wakeAndLoadService, volumeService: deviceFleetService, volumeHoldStore: createCallVolumeHoldStore({ configService }), deviceOf: id => deviceScreens.deviceOf(id), logger: rootLogger.child({ module: 'homeline-lease' }), clock: { now: () => Date.now() }, scheduler: new NodeApplicationScheduler() });
   setCallLeaseAuthority(callLeaseService);
 
   // ==========================================================================
@@ -4047,7 +4061,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const instructRouter = wireInstructRouter(() => ({
     displayName: learnerDisplayName, fitness: fitnessInstruction,
     ancestorLabels: new RegistryMediaPolicyCatalog({ contentRegistry }).ancestorLabels,
-    lessonCalls: { places: () => [...pianoLessonCalls.pianos(), ...visitPlaces(deviceServices.deviceService.listDevices())], line: () => callLeaseService },
+    lessonCalls: { places: () => [...pianoLessonCalls.pianos(), ...visitPlaces(deviceServices.deviceService.listDevices())], line: () => callLeaseService,
+      peopleAt: deviceId => peopleOn(deviceLivenessService.activityService, deviceId) },
     presentation, screens: () => deviceServices.deviceService.listDevices(),
     authorizePlayback: householdInstruct?.authorizePlayback ?? (input => playbackPolicy().authorizePlayback(input)),
     contentQueryService: contentServices.contentQueryService, contentCatalog: contentServices.contentCatalog,
@@ -4334,7 +4349,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // is still the right answer for a household with no story-time launcher.
   ({ startReadingSession } = await registerSchoolReadingAction({ readingSessions, deviceServices, homeAutomationAdapters,
     sendPush: createPushSender({ notificationService: notificationStack.notificationService, category: 'school', source: 'story-time', recipient: (target) => recipientForNotifyService(target) }),
-    learnerDisplayName, screenContentTracker, wakeScreenForBroadcast, schoolLifecycle, eventBus, rootLogger, learnerActions, nfcLocationsForReachability }));
+    learnerDisplayName, screenContentTracker, wakeScreenForBroadcast, schoolLifecycle, eventBus, rootLogger, learnerActions, nfcLocationsForReachability, displayPowerCheck, NodeAsyncScheduler }));
 
   // Trigger dispatch (NFC modality source: apps/nfc/config.yml; barcode modality
   // shares this same dispatch core — see the barcode-relay wiring just below).
@@ -4391,6 +4406,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     // and it runs IN ADDITION to the observed-registry write and the phone
     // push that actually get the book enrolled.
     onUnknownTag: (info) => readingSessionInterceptor?.noteUnknownTag(info),
+    // A debounced tap at a reader with a session open is answered on screen.
+    onRepeatedTap: (info) => readingSessionInterceptor?.noteRepeatedTap(info),
     screenBroadcast: barcodeScreenBroadcast,
     commandResolver: resolveCommand,
     // Voice transcripts (POST /trigger/:location/voice) match free text to a
@@ -6197,6 +6214,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   v1Routers.admin = createAdminRouter({
     checkAuthority,
     recordingRouter: recordingStation?.operatorRouter,
+    demoReset: createDemoReset({ checkAuthority: signedInAdmin }),
     directorRouter: createDemoDirectorRouter({
       dataDir: configService.getDataDir(), mediaDir: configService.getMediaDir(), checkAuthority,
       nameOf: displayNameOf,

@@ -90,6 +90,7 @@ export const economyAdminApi = {
 
   /* what is waiting on a grown-up */
   waiting: {
+    deadlock: (id, participants, note = null) => call(`waiting/results/${enc(id)}/deadlock`, { participants, note }, 'POST'),
     decide: (id, approve, note = null) => call(`waiting/approvals/${enc(id)}`, { approve: approve === true, note }, 'POST'),
     redeem: (token) => call('waiting/redeem', { token }, 'POST'),
     cashIn: (person, usd) => call('waiting/cash-in', { person, usd }, 'POST'),

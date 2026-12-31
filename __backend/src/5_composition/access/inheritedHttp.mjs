@@ -258,6 +258,10 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       }
       if (policy.kind === 'data') {
         req.accessData = await runtime.accessService.resolveDataContext(ctx, action, resource, action + '.response', revalidate);
+        if (action === 'economy.reviews.read') {
+          // A read grant alone does not permit a decision. The POST still reauthorizes.
+          req.canDecideResult = (await runtime.accessService.authorize(ctx, 'economy.reviews.write', resource)).effect === 'allow';
+        }
         return invoke();
       }
       return await runtime.accessService.runAuthorized({ action, ctx, revalidate, resource }, invoke);

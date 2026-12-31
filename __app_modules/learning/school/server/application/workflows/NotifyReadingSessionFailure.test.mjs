@@ -62,6 +62,19 @@ describe('NotifyReadingSessionFailure', () => {
     expect(findPushTextDefects(payload.title)).toEqual([]);
   });
 
+  it.each([
+    ['late', { reason: 'late', elapsedMs: 57_400 }, "📖 Learner4's story time was slow to start", 'The Living Room TV took 57 seconds'],
+    ['very late', { reason: 'late', elapsedMs: 148_000 }, "📖 Learner4's story time was slow to start", 'The Living Room TV took 2 min'],
+    ['dark', { reason: 'dark' }, "📖 Learner4's story time can't be seen", 'The Living Room TV is off'],
+  ])('says what went wrong when the screen was %s', async (_name, over, title, message) => {
+    const { notifier, operation } = make();
+    await operation.execute({ target: 'livingroom-tv', location: 'livingroom', learnerId: 'user_4', ...over });
+    const [, , payload] = notifier.callService.mock.calls[0];
+    expect(payload).toMatchObject({ title, message, data: { tag: 'story-livingroom-tv' } });
+    expect(findPushTextDefects(payload.title)).toEqual([]);
+    expect(findPushTextDefects(payload.message)).toEqual([]);
+  });
+
   it('sends nothing without a gateway or a notify target', async () => {
     const noGateway = new NotifyReadingSessionFailure({ notificationTargetForDevice: () => 'mobile_app_parent', notifier: null });
     await expect(noGateway.execute({ target: 'livingroom-tv', location: 'livingroom', learnerId: 'user_4' })).resolves.toBeUndefined();

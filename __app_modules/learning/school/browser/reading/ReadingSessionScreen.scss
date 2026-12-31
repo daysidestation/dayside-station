@@ -612,6 +612,27 @@
 }
 .reading-session--idle .reading-session__notice-copy h2 { font-size: clamp(1rem, 3.6vmin, 1.6rem); }
 
+/* ── A tap that was heard ──────────────────────────────────────────────────
+   A repeated card or book changes nothing, so the thing it is about answers:
+   the refusal, the picked book, or the learner's face. It swells and wears a
+   ring while `data-tap` is set (TAP_PULSE_MS), then eases back. */
+.reading-session :is(.reading-session__notice, .reading-session__cover, .reading-session__prompt .piano-avatar) {
+  outline: 4px solid transparent;
+  outline-offset: 6px;
+  transition: transform var(--ds-motion-base) var(--ds-motion-easing), outline-color var(--ds-motion-base) var(--ds-motion-easing);
+}
+/* On the face's own edge: an outer ring would cross the name below it. */
+.reading-session .reading-session__prompt .piano-avatar { outline-offset: -4px; }
+.reading-session[data-tap] :is(.reading-session__notice, .reading-session__cover, .reading-session__prompt .piano-avatar) {
+  transform: scale(1.06);
+  outline-color: var(--ds-accent);
+}
+/* A refusal keeps its own colour: a green ring would tell a child "yes". */
+.reading-session[data-tap] .reading-session__notice.reading-session__notice--warn { outline-color: var(--ds-warning); }
+.reading-session[data-tap] .reading-session__notice.reading-session__notice--error { outline-color: var(--ds-danger); }
+/* With a notice up, only the notice answers. */
+.reading-session[data-tap][data-notice] .reading-session__cover { transform: none; outline-color: transparent; }
+
 /* ── The ceremony ──────────────────────────────────────────────────────────
    Both tiers, one layout. `book` is a beat and shows the cover that landed;
    `day` is the close and shows everything today, with the times. */

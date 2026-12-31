@@ -64,6 +64,9 @@ export function configureEverything(env) {
   write('household/triage/config', { triage: { enabled: true, users: { admin: { schedule: '0 3 1 1 *' } } } });
   // The Director is mounted in the demo household only. This file is what makes it one.
   writeFileSync(join(data, 'demo-seed.marker'), 'dayside-demo-seed-v1\n');
+  // Its reset is mounted only on a station armed for one. No capture asks for it.
+  env.DAYSIDE_DEMO_RESET = 'true';
+  env.DAYSIDE_RESET_ARMED = 'true';
   // Simulated recording only. Its directory stays outside the data tree.
   const recordingRoot = join(realpathSync(env.HOME), 'recording');
   mkdirSync(recordingRoot, { mode: 0o700 });

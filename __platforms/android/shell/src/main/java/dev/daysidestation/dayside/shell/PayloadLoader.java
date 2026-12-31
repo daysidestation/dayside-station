@@ -9,6 +9,8 @@ import dev.daysidestation.dayside.api.ShellServices;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
+import java.io.FileReader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -185,6 +187,7 @@ public final class PayloadLoader {
         long now = System.currentTimeMillis();
         try {
             store.enroll();
+            store.deviceStarted(deviceStart());
         } catch (IOException e) {
             lastError = e.getMessage();
             shell.note("PAYLOAD", "not started: " + lastError);
@@ -232,6 +235,14 @@ public final class PayloadLoader {
         } catch (Exception e) {
             lastError = "payload unavailable: " + e.getMessage();
             shell.note("PAYLOAD", lastError);
+        }
+    }
+
+    private static String deviceStart() {
+        try (BufferedReader reader = new BufferedReader(new FileReader("/proc/sys/kernel/random/boot_id"))) {
+            return reader.readLine();
+        } catch (IOException e) {
+            return null;
         }
     }
 

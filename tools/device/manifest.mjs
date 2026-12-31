@@ -108,10 +108,11 @@ export function manifest(device, profiles, chosen, chains, graph) {
   }))
   const result = { schema: 1, target, ...graph, modules: sorted(modules), profiles: selected,
     claims: sorted(claims), operations: unique(chosen.flatMap(p => p.operations)), settings }
-  const hardware = device.record?.hardware
+  const { hardware, station } = device.record ?? {}
   const build = { ...result, digests: { target: digest(target), graph: digest(graph),
     profiles: digest({ selected, contracts }), modules: digest(result.modules), settings: digest(settings),
-    claims: digest(result.claims), ...(hardware !== undefined && { hardware: digest(hardware) }) } }
+    claims: digest(result.claims), ...(hardware !== undefined && { hardware: digest(hardware) }), ...(station !== undefined && { station: digest(station) }) } }
   if (hardware !== undefined) Object.defineProperty(build, 'hardware', { value: hardware })
+  if (station !== undefined) Object.defineProperty(build, 'station', { value: station })
   return build
 }

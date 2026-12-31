@@ -15,12 +15,14 @@ import { useNav } from "../shell/NavProvider.jsx";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { isGame } from "../cast/gameTargets.js";
 import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
+import { isReadKind } from '../habits/useReading.js';
 import mediaLog from "../logging/mediaLog.js";
 import { HOUSEHOLD_PATHS } from "./householdApi.js";
 import { fixedStart, resolveHouseholdEntry, resumePlan } from "./householdModel.js";
 import { useHouseholdActions, useScreenNamer } from "./useHousehold.js";
 import { SpotChooser } from "./SpotChooser.jsx";
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
+import { useOpenWindow } from '../cast/useOpenWindow.js';
 import { usePutOnDisplay } from '../browse/PutOnDisplay.jsx';
 import { episodeContextOf } from '@shared-contracts/media/episodeContext.mjs';
 
@@ -41,6 +43,7 @@ export function useItemVerbs() {
   const nameFor = useScreenNamer();
   const phoneKeeps = usePhoneKeeps();
   const putOnDisplay = usePutOnDisplay();
+  const newWindow = useOpenWindow();
   const [oneShot, setOneShot] = useState(null);
   const [choice, setChoice] = useState(null);
 
@@ -85,7 +88,7 @@ export function useItemVerbs() {
     };
     const record = collection ? null : ctx.entry === undefined ? householdEntryFor(item.id) : ctx.entry;
     const start = fixedStart(record);
-    switch (kind) {
+    switch (isReadKind(kind) ? 'read' : kind) {
       // A tap is a look: a collection opens its list, an item opens its
       // detail page. Playing is the tile's ▶ (`playNow`), never the tap.
       case 'tap':
@@ -123,6 +126,7 @@ export function useItemVerbs() {
         if (route === 'ask') { setOneShot({ kind: 'playOn', item, ...from }); return 'picker'; }
         return route;
       }
+      case 'read':
       case 'add':
       case 'playNext':
       case 'playFirst': {
@@ -141,6 +145,9 @@ export function useItemVerbs() {
       case 'watched':
       case 'unwatched':
         return household.markWatched(item, kind === 'watched');
+      case 'openWindow':
+        newWindow.open(item);
+        return 'window';
       case 'putOnDisplay':
         putOnDisplay.open(item);
         return 'picker';
@@ -149,7 +156,7 @@ export function useItemVerbs() {
       default:
         return undefined;
     }
-  }, [dispatch, playLeaf, push, playContainerAsQueue, playItemsAsQueue, addContainerToQueue, dispatchLeafVerb, household, phoneKeeps, putOnDisplay]);
+  }, [dispatch, playLeaf, push, playContainerAsQueue, playItemsAsQueue, addContainerToQueue, dispatchLeafVerb, household, phoneKeeps, putOnDisplay, newWindow]);
 
   const choose = useCallback((startAt, spot) => {
     const current = choice;

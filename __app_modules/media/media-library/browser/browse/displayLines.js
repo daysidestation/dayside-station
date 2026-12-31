@@ -3,8 +3,8 @@
 import { isContainer } from '../../../../../__capabilities/content-catalog/browser/combobox-state.mjs';
 import { displayTitle } from '../search/resultPresentation.js';
 import { kindLabel } from '../../../../../__capabilities/content-catalog/browser/kind-labels.mjs';
-import { howMany } from './CoverShelf.jsx';
 
+export const howMany = (total) => `${total} title${total === 1 ? '' : 's'}`;
 const andList = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words.join(''));
 
 const YEAR = 365;

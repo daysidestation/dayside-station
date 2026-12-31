@@ -63,6 +63,7 @@ RUN npm ci --include=dev --legacy-peer-deps \
 
 # Layer 7: Copy application source (uses Dockerfile.dockerignore)
 COPY --chown=node:node shared/ ./shared/
+COPY --chown=node:node __contracts/api.manifest.yml ./__contracts/api.manifest.yml
 COPY --chown=node:node __backend/ ./__backend/
 COPY --chown=node:node frontend/ ./frontend/
 COPY --chown=node:node __app_modules/ ./__app_modules/

@@ -9,6 +9,7 @@ import { controls, modes, wholeClip } from '../portable/activity.mjs';
 import { Identity, Status } from './Progress.jsx';
 import { ReadingPosition, SchoolRead, Waiting } from './SchoolRead.jsx';
 import { AssignmentsShape, LessonShape, LiveShape } from './shapes.jsx';
+import { savedCallId } from '../../../../__capabilities/calling/browser/public.mjs';
 import { Places } from './visit/Places.jsx';
 import { instructLocation } from './teacherLocation.js';
 
@@ -72,14 +73,23 @@ export function Live({ api }) {
   const query = new URLSearchParams(location.search);
   const lesson = query.get('lesson');
   const assignmentId = query.get('liveAssignment');
-  const [visiting, setVisiting] = useState(false);
+  const [{ resumeId, visitPage }, setVisitPage] = useState(() => ({ resumeId: savedCallId(), visitPage: 0 }));
+  useEffect(() => {
+    // A cache restore keeps the old React tree, but pagehide released its media.
+    const restore = event => {
+      if (event.persisted) setVisitPage(previous => ({ resumeId: savedCallId(), visitPage: previous.visitPage + 1 }));
+    };
+    window.addEventListener('pageshow', restore);
+    return () => window.removeEventListener('pageshow', restore);
+  }, []);
+  const [visiting, setVisiting] = useState(Boolean(api.calls && resumeId && !lesson && !assignmentId));
   return <ReadingPosition>
     <header>
       <h2 tabIndex={-1}>Lessons</h2>
       {lesson || assignmentId ? <Link state={location.state} to={open(location)}>All lessons</Link>
         : <Link state={location.state} to={instructLocation(location, { view: 'schedule' })}>Choose a scheduled lesson</Link>}
     </header>
-    {api.calls && !lesson && !assignmentId && <Places calls={api.calls} books={api.books} onVisiting={setVisiting} />}
+    {api.calls && !lesson && !assignmentId && <Places key={visitPage} calls={api.calls} resumeId={resumeId} activities={api.stageProviders} onVisiting={setVisiting} />}
     <div className="visit-rest" hidden={visiting}>
     {lesson ? <Room key={lesson} api={api} sessionId={lesson} /> :
       <SchoolRead load={api.sessions} label="Live lessons" placeholder={LiveShape}>{({ sessions }, deny) =>

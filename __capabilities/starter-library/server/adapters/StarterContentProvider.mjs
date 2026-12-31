@@ -2,32 +2,54 @@ import { ListableItem, PlayableItem, ReadableItem, wholeMediaTimeline, wholeMedi
 import { imageAsset, primaryAsset, thumbnailAsset } from '../domain/StarterCatalog.mjs';
 
 const source = 'starter';
-const containers = new Set(['series', 'show', 'season', 'album']);
-const parentOf = item => item.metadata.seasonId ?? item.metadata.albumId ?? item.metadata.showId;
+const containers = new Set(['series', 'show', 'season', 'album', 'library']);
+const parentOf = item => item.libraryId ?? item.metadata.seasonId ?? item.metadata.albumId ?? item.metadata.showId;
 const orderByIndex = (left, right) =>
   (left.metadata.index ?? Number.MAX_SAFE_INTEGER) - (right.metadata.index ?? Number.MAX_SAFE_INTEGER)
   || left.id.localeCompare(right.id);
 
-// Only verified, currently available track metadata may stand in for a missing album.
+// Only verified, currently available member metadata may stand in for a missing album.
 // No data from the unavailable album (including its art or credits) is reused.
 function withAvailableAlbums(items) {
   const result = [...items];
   const groups = new Map();
   for (const item of items) {
-    if (item.kind !== 'track' || !item.metadata.albumId || !item.metadata.album
-      || !primaryAsset(item.assets)?.mime.startsWith('audio/')) continue;
+    if (!item.metadata.albumId || !item.metadata.album) continue;
+    const photo = item.kind === 'photo' && imageAsset(item.assets);
+    const track = item.kind === 'track' && primaryAsset(item.assets)?.mime.startsWith('audio/');
+    if (!photo && !track) continue;
     const group = groups.get(item.metadata.albumId) ?? [];
     group.push(item); groups.set(item.metadata.albumId, group);
   }
   for (const [id, tracks] of groups) {
     if (items.some(item => item.id === id)) continue;
     const first = tracks[0];
+    // A photo album has no separately licensed cover. Derive its identity
+    // only from the currently visible photos of one installed edition.
+    if (first.kind === 'photo') {
+      const itemId = id.slice('starter:'.length);
+      if (!/^starter:album-[a-z0-9_-]+$/.test(id) || items.some(row => row.itemId === itemId)) continue;
+      if (items.some(row => parentOf(row) === id && (row.kind !== 'photo'
+        || row.packId !== first.packId || row.version !== first.version
+        || row.metadata.album !== first.metadata.album))) continue;
+      const cover = tracks.slice().sort(orderByIndex)[0];
+      result.push({ id, itemId, kind: 'album', packId: first.packId, version: first.version,
+        libraryId: 'starter:photos', childCount: tracks.length,
+        metadata: { title: first.metadata.album, parentTitle: 'Photos', libraryKind: 'photos', childCount: tracks.length, leafCount: tracks.length },
+        assets: cover.assets, credits: cover.credits });
+      continue;
+    }
     if (!first.albumItemId || tracks.some(track => track.packId !== first.packId
       || track.version !== first.version || track.albumItemId !== first.albumItemId)) continue;
     // A live item already claiming either identifier makes this identity ambiguous.
     if (items.some(item => item.id === 'starter:' + first.albumItemId || item.itemId === first.albumItemId)) continue;
     result.push({ id, itemId: first.albumItemId, kind: 'album', packId: first.packId, version: first.version,
       metadata: { title: first.metadata.album, artist: first.metadata.artist }, assets: [], credits: [] });
+  }
+  const albums = result.filter(row => row.libraryId === 'starter:photos');
+  if (albums.length && !items.some(row => row.id === 'starter:photos' || row.itemId === 'photos')) {
+    result.push({ id: 'starter:photos', itemId: 'photos', kind: 'library', childCount: albums.length,
+      metadata: { title: 'Photos', libraryKind: 'photos' }, assets: [], credits: [] });
   }
   return result;
 }
@@ -52,11 +74,11 @@ function includeAlbumArt(item, all) {
 function asSourceItem(item) {
   if (!item) return null;
   const image = imageAsset(item.assets);
-  const playable = primaryAsset(item.assets);
+  const playable = item.kind === 'photo' ? image : primaryAsset(item.assets);
   const { title, description, duration, showId, showTitle, seasonTitle } = item.metadata;
   const metadata = {
     ...item.metadata, type: item.kind, ...(['episode', 'track'].includes(item.kind) && { itemIndex: item.metadata.index }), parentId: parentOf(item), grandparentId: showId,
-    parentTitle: seasonTitle, grandparentTitle: showTitle,
+    parentTitle: seasonTitle ?? item.metadata.parentTitle ?? item.metadata.album, grandparentTitle: showTitle,
     assets: item.assets, credits: item.credits, packId: item.packId, version: item.version,
   };
   const base = {
@@ -72,14 +94,14 @@ function asSourceItem(item) {
   if (playable && !containers.has(item.kind)) {
     const result = new PlayableItem({
       ...base, mediaUrl: playable.url, mediaType: playable.mime.split('/')[0], duration,
-      resumable: true, fileVersion: playable.sha256,
+      resumable: item.kind !== 'photo', fileVersion: playable.sha256,
     });
     const contentTimeline = wholeMediaContentTimeline(result);
     if (contentTimeline) result.contentTimeline = contentTimeline;
     return result;
   }
   return new ListableItem({
-    ...base, itemType: containers.has(item.kind) ? 'container' : 'leaf',
+    ...base, childCount: item.childCount, itemType: containers.has(item.kind) ? 'container' : 'leaf',
     imageUrl: image?.url, mediaType: image ? 'image' : null,
   });
 }
@@ -104,7 +126,9 @@ export class StarterContentProvider {
     return asSourceItem(item && includeAlbumArt(item, all));
   }
 
-  async getList(id = '') {
+  async getList(input = '') {
+    const id = typeof input === 'string' ? input : input?.from;
+    if (typeof id !== 'string') return [];
     const all = withAvailableAlbums(await this.installedLibrary.listInstalledItems());
     if (!id || id === 'starter:' || typeof id !== 'string') return all.map(item => asSourceItem(includeAlbumArt(item, all)));
     const qualified = id.startsWith('starter:') ? id : 'starter:' + id;

@@ -120,3 +120,21 @@ describe('app setup', () => {
     })).toBeNull();
   });
 });
+
+it('leaves existing households alone and saves guide choices independently of app settings', async () => {
+  const { onboarding: old } = await get();
+  expect(old.step).toBe('existing');
+  const choices = { step: 'library', interests: ['fitness'] };
+  expect((await save('onboarding', choices, old.revision)).status).toBe(200);
+  expect((await save('onboarding', choices, old.revision)).status).toBe(409);
+  const { onboarding } = await get();
+  expect((await save('onboarding', { step: 'other', interests: [] }, onboarding.revision)).status).toBe(400);
+  await save('school', school);
+  app = serve(start());
+  expect((await get()).onboarding).toMatchObject(choices);
+  for (const step of ['deferred', 'services', 'review', 'finished']) {
+    const { onboarding: current } = await get();
+    expect((await save('onboarding', { ...choices, step }, current.revision)).status).toBe(200);
+    expect((await get()).onboarding.step).toBe(step);
+  }
+});

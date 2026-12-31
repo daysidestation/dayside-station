@@ -252,6 +252,7 @@
     "return res.status(403).json({ error: 'Path traversal not allowed' });"
   ],
   "__app_modules/money/economy/server/api/economy.mjs": [
+    "const status = { FORBIDDEN: 403, STALE_PREVIEW: 409, BAD_REQUEST: 400 }[error.code];",
     "if (req.screen?.shared) return res.sendStatus(403);"
   ],
   "__app_modules/money/economy/server/api/economyAdmin.mjs": [

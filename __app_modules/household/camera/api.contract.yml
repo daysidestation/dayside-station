@@ -22,6 +22,10 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  documentation: {"resource":"cameras","group":"Cameras","title":"List cameras","summary":"See each household camera’s ID, home network host, maker, model, picture and live capabilities, stream names and linked Home Assistant entities. Sign-in details are left out. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Decide whether camera network hosts and Home Assistant entity IDs may appear in published material."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Review which device details may appear in published examples."}
   http:
     description: "List the household cameras with their address on the home network and what each can do."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -34,6 +38,10 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  documentation: {"resource":"cameras","group":"Cameras","title":"Check the camera list","summary":"Check the status of the camera list without receiving any camera details. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request has no response body to replay."}
   http:
     description: "List the household cameras with their address on the home network and what each can do."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -46,11 +54,15 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  documentation: {"resource":"recordings","group":"Cameras","title":"List a day of recordings","summary":"Find the recordings one camera made on a day given as YYYY-MM-DD, oldest first, from the saved detection records or else a camera search. A failed camera search returns an empty list, so an empty result does not prove nothing was recorded. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Verify the list against a recorder and decide how to tell a failed search from an empty day."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Review which device details may appear in published examples."}
   http:
     description: "List what one camera recorded on a day."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"day","in":"query","required":true,"schema":{"type":"string"},"example":"2030-01-05"}]
-    responses: {"200":{"description":"Recordings in order of time","content":{"application/json":{"schema":{"type":"object","properties":{"camera":{"type":"string"},"day":{"type":"string"},"clips":{"type":"array","items":{"$ref":"#/components/schemas/CameraClip"}}},"required":["camera","day","clips"]},"examples":{"sample":{"value":{"camera":"porch","day":"2030-01-05","clips":[{"start":"2030-01-05T08:00:00.000Z","end":"2030-01-05T08:00:20.000Z","name":"clip-1.mp4","labels":["person"]}]}}}}}},"400":{"description":"The day is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"InvalidInputError","message":"day must be YYYY-MM-DD","code":"INVALID_DAY"},"traceId":"trace-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Request failed"},"traceId":"trace-1"}}}}}},"503":{"description":"Recordings are not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera clips not configured","cameraId":"porch"}}}}}}}
+    responses: {"200":{"description":"Recordings in order of time","content":{"application/json":{"schema":{"type":"object","properties":{"camera":{"type":"string"},"day":{"type":"string"},"clips":{"type":"array","items":{"$ref":"#/components/schemas/CameraClip"}}},"required":["camera","day","clips"]},"examples":{"sample":{"value":{"camera":"porch","day":"2030-01-05","clips":[{"start":"2030-01-05T08:00:00.000Z","end":"2030-01-05T08:00:20.000Z","name":"Mp4Record/2030-01-05/clip-1.mp4","labels":["person"]}]}}}}}},"400":{"description":"The day is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"InvalidInputError","message":"day must be YYYY-MM-DD","code":"INVALID_DAY"},"traceId":"trace-1"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Request failed"},"traceId":"trace-1"}}}}}},"503":{"description":"Recordings are not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera clips not configured","cameraId":"porch"}}}}}}}
 - surfaceId: http.camera
   channel: http
   operation: "HEAD /api/v1/camera/:id/clips"
@@ -59,6 +71,10 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  documentation: {"resource":"recordings","group":"Cameras","title":"Check a day of recordings","summary":"Run the same lookup as the recording list, including any camera search, and receive only the status. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request has no response body to replay."}
   http:
     description: "List what one camera recorded on a day."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -72,11 +88,15 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  documentation: {"resource":"recordings","group":"Cameras","title":"Play a recording","summary":"Retrieve one recording as MP4, using a name from the recording list. The server copies it from the camera into a limited cache when it is not already there. Byte ranges are supported. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Verify ranges and conditional requests against a real recorder; a range past the end of the file currently answers 502."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Verify ranges and conditional requests against a real recorder."}
   http:
     description: "Play one recording, copying it from the camera when it is not kept here yet."
     security: [{"session":[]},{"sessionCookie":[]}]
-    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"name","in":"query","required":true,"schema":{"type":"string"},"example":"clip-1.mp4"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-1023"}]
-    responses: {"200":{"description":"The recording","content":{"video/mp4":{"schema":{"type":"string","format":"binary"}}}},"206":{"description":"Part of the recording","content":{"video/mp4":{"schema":{"type":"string","format":"binary"}}}},"304":{"description":"The caller already has this recording"},"400":{"description":"The recording name is missing or not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Missing clip name","cameraId":"porch"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"502":{"description":"The recording could not be fetched or sent","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Clip unavailable","cameraId":"porch"}}}}}},"503":{"description":"Recordings are not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera clips not configured","cameraId":"porch"}}}}}}}
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"name","in":"query","required":true,"schema":{"type":"string"},"example":"Mp4Record/2030-01-05/clip-1.mp4"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-1023"}]
+    responses: {"200":{"description":"The recording","content":{"video/mp4":{"schema":{"type":"string","format":"binary"}}}},"206":{"description":"Part of the recording","content":{"video/mp4":{"schema":{"type":"string","format":"binary"}}}},"304":{"description":"The caller already has this recording"},"400":{"description":"The recording name is missing or not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Missing clip name","cameraId":"porch"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"502":{"description":"The recording could not be fetched or sent, including a byte range past the end of the file","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Clip unavailable","cameraId":"porch"}}}}}},"503":{"description":"Recordings are not configured","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera clips not configured","cameraId":"porch"}}}}}}}
 - surfaceId: http.camera
   channel: http
   operation: "HEAD /api/v1/camera/:id/clips/file"
@@ -85,11 +105,15 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  documentation: {"resource":"recordings","group":"Cameras","title":"Check a recording","summary":"Check the status and headers of one recording without receiving the video. A recording that is not cached is still copied from the camera. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Verify headers against a real recorder before showing them."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request has no response body to replay."}
   http:
     description: "Play one recording, copying it from the camera when it is not kept here yet."
     security: [{"session":[]},{"sessionCookie":[]}]
-    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"name","in":"query","required":true,"schema":{"type":"string"},"example":"clip-1.mp4"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-1023"}]
-    responses: {"200":{"description":"The recording"},"206":{"description":"Part of the recording"},"304":{"description":"The caller already has this recording"},"400":{"description":"The recording name is missing or not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera"},"502":{"description":"The recording could not be fetched or sent"},"503":{"description":"Recordings are not configured"}}
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"name","in":"query","required":true,"schema":{"type":"string"},"example":"Mp4Record/2030-01-05/clip-1.mp4"},{"name":"Range","in":"header","required":false,"schema":{"type":"string"},"example":"bytes=0-1023"}]
+    responses: {"200":{"description":"The recording"},"206":{"description":"Part of the recording"},"304":{"description":"The caller already has this recording"},"400":{"description":"The recording name is missing or not valid"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera"},"502":{"description":"The recording could not be fetched or sent, including a byte range past the end of the file"},"503":{"description":"Recordings are not configured"}}
 - surfaceId: http.camera
   channel: http
   operation: "GET /api/v1/camera/:id/controls"
@@ -98,6 +122,10 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  documentation: {"resource":"controls","group":"Cameras","title":"List camera controls","summary":"See the lights and sirens linked to a camera through Home Assistant, with their current state. A state that cannot be read shows as unknown, and the list is empty when no control is configured. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Verify state reporting against a connected Home Assistant."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Review which device details may appear in published examples."}
   http:
     description: "List the lights, sirens and other controls of one camera."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -111,6 +139,10 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  documentation: {"resource":"controls","group":"Cameras","title":"Check camera controls","summary":"Read the camera’s control states and receive only the status. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request has no response body to replay."}
   http:
     description: "List the lights, sirens and other controls of one camera."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -124,12 +156,16 @@ operations:
   action: camera.control
   access: protected
   registeredDispatch: {"owner":"camera","kind":"command","effectTarget":"camera.control"}
+  documentation: {"resource":"controls","group":"Cameras","title":"Switch a camera light or siren","summary":"Turn a camera light or siren on or off, or trigger it, which switches it on. This changes a physical device. An unknown control or a Home Assistant failure answers 200 with ok set to false. Requires the household camera.control grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Verify each action on real hardware before publishing a journey that switches a light or siren."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Review which device details may appear in published examples."}
   http:
     description: "Switch a light, siren or other control of one camera."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"controlId","in":"path","required":true,"schema":{"type":"string"},"example":"floodlight"}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"action":{"enum":["on","off","trigger"]}},"required":["action"]},"examples":{"sample":{"value":{"action":"on"}}}}}}
-    responses: {"200":{"description":"Whether the control accepted the action. A refusal is also answered here.","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"error":{"type":"string"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":true}}}}}},"400":{"description":"The action is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Invalid action. Must be on, off, or trigger."}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Request failed"},"traceId":"trace-1"}}}}}}}
+    responses: {"200":{"description":"Whether the control accepted the action. A refusal is also answered here.","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"type":"boolean"},"error":{"type":"string"},"data":{"description":"What Home Assistant returned for an accepted action"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":true}}}}}},"400":{"description":"The action is not valid","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Invalid action. Must be on, off, or trigger."}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Request failed"},"traceId":"trace-1"}}}}}}}
 - surfaceId: http.camera
   channel: http
   operation: "POST /api/v1/camera/:id/event"
@@ -138,6 +174,10 @@ operations:
   action: camera.event.write
   access: protected
   registeredDispatch: {"owner":"camera","kind":"command","effectTarget":"camera.event.write"}
+  documentation: {"resource":"events","group":"Cameras","title":"Announce a camera event","summary":"Let a paired service announce an event, such as a doorbell press, to household screens on a topic that defaults to doorbell. Requires a service credential and a household camera.event.write grant naming this camera; people and screens are refused."}
+  publication: {"visibility":"withheld","reason":"Review the event topic rules before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Review which device details may appear in published examples."}
   http:
     description: "Let a paired service announce an event from one camera, such as a doorbell press, to household screens."
     security: [{"service":[]}]
@@ -152,8 +192,12 @@ operations:
   action: camera.control
   access: protected
   registeredDispatch: {"owner":"camera","kind":"command","effectTarget":"camera.control"}
+  documentation: {"resource":"live","group":"Cameras","title":"Stop a live picture","summary":"Stop the live picture from one camera for everyone watching. It also answers 200 when nothing is running or the ID is unknown, and a viewer who asks for the playlist again restarts it. Requires the household camera.control grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Verify the stop against a running stream and viewers."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Review which device details may appear in published examples."}
   http:
-    description: "Stop the live picture from one camera for everyone watching it."
+    description: "Stop the live picture from one camera for everyone watching it. An unknown or idle camera is answered the same way."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"}]
     responses: {"200":{"description":"The live picture is stopped","content":{"application/json":{"schema":{"type":"object","properties":{"stopped":{"const":true},"cameraId":{"type":"string"}},"required":["stopped","cameraId"]},"examples":{"sample":{"value":{"stopped":true,"cameraId":"porch"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
@@ -165,6 +209,10 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  documentation: {"resource":"live","group":"Cameras","title":"Read a piece of live video","summary":"Retrieve one MPEG-TS piece named in the live playlist. It answers 404 when the live picture is not running or the piece has gone, and each request keeps the stream alive. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Verify segment retrieval against a running stream."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Live video needs a running camera stream, which the sandbox does not start."}
   http:
     description: "Read one piece of a live picture that is already running."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -178,6 +226,10 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  documentation: {"resource":"live","group":"Cameras","title":"Check a piece of live video","summary":"Check whether a live piece is available without receiving the video. It also keeps the running stream alive. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Verify headers against a running stream before showing them."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request has no response body to replay."}
   http:
     description: "Read one piece of a live picture that is already running."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -191,11 +243,15 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  documentation: {"resource":"live","group":"Cameras","title":"Watch a camera live","summary":"Start or continue a camera’s live picture and return its HLS playlist. The stream stops after about 30 seconds without a playlist or piece request. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Verify playback and failure replies against a real camera."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A live picture needs a real camera and a video process, neither of which the sandbox starts."}
   http:
     description: "Start or continue the live picture from one camera and return its playlist."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"}]
-    responses: {"200":{"description":"The live playlist","content":{"application/vnd.apple.mpegurl":{"schema":{"type":"string"}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"502":{"description":"The live picture could not start","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Failed to start stream","cameraId":"porch","details":"The stream did not start in time"}}}}}}}
+    responses: {"200":{"description":"The live playlist","content":{"application/vnd.apple.mpegurl":{"schema":{"type":"string"}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"No such camera","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Camera not found","cameraId":"porch"}}}}}},"502":{"description":"The live picture could not start","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Failed to start stream","cameraId":"porch","details":"HLS playlist did not appear within 15000ms: /tmp/camera/porch/stream.m3u8"}}}}}}}
 - surfaceId: http.camera
   channel: http
   operation: "HEAD /api/v1/camera/:id/live/stream.m3u8"
@@ -204,6 +260,10 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  documentation: {"resource":"live","group":"Cameras","title":"Check a live picture","summary":"Ask for the live playlist’s status without receiving it. This still starts the stream or keeps it running. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Verify headers and the stream side effect against a real camera."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request has no response body to replay."}
   http:
     description: "Start or continue the live picture from one camera and return its playlist."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -217,6 +277,10 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  documentation: {"resource":"pictures","group":"Cameras","title":"Take a still picture","summary":"Ask a camera for a current JPEG, optionally naming a width and height that are passed to the camera. It answers 502 when the camera does not return a picture. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Verify size options against supported cameras."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A still picture needs a real camera, which the sandbox does not contact."}
   http:
     description: "Take a still picture from one camera now."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -230,6 +294,10 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  documentation: {"resource":"pictures","group":"Cameras","title":"Check a camera picture","summary":"Ask the camera for a current picture and receive only the status and headers. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Verify headers against a real camera before showing them."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request has no response body to replay."}
   http:
     description: "Take a still picture from one camera now."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -243,6 +311,10 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  documentation: {"resource":"detection","group":"Cameras","title":"See what a camera detects","summary":"Read whether a camera currently sees motion, a person, a vehicle or an animal, for the kinds it supports. A camera that cannot be read also reports no detections and no motion. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Decide how to tell an unreachable camera from a clear view before publishing."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Review which device details may appear in published examples."}
   http:
     description: "Show whether one camera sees movement, a person, a vehicle or an animal now."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -256,6 +328,10 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
+  documentation: {"resource":"detection","group":"Cameras","title":"Check camera detection","summary":"Query the camera’s detection state and receive only the status. A 200 does not show that the camera answered. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request has no response body to replay."}
   http:
     description: "Show whether one camera sees movement, a person, a vehicle or an animal now."
     security: [{"session":[]},{"sessionCookie":[]}]

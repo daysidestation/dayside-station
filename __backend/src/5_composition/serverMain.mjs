@@ -20,6 +20,7 @@ import { createRuntimeStartup } from './access/runtimeStartup.mjs';
 import { inventory } from './access/operationInventory.mjs';
 import { createWarningMode } from './access/accessWarningMode.mjs';
 import { captureExpressAssembly } from './access/httpSurfaceCapture.mjs';
+import { adminOperations, publishedHttp, publishedNonHttp } from './access/catalogEvidence.mjs';
 import { inspectRuntimeSurfaces } from './access/surfaceCatalog.mjs';
 import { allowsWorkloadDispatch } from './access/workloadPolicies.mjs';
 import { configureLocalOperator } from './access/localOperatorListener.mjs';
@@ -278,8 +279,16 @@ export async function main() {
   const runtimeStartup = createRuntimeStartup();
   const inspectSurfaces = () => inspectRuntimeSurfaces(installedHttpSurfaces, runtimeSurfaceReaders, (channel, code) =>
     logger.warn('access.surface.inventory_failed', { channel, code }), actionCatalog);
+  // Only the disposable rehearsal asks for the unfiltered catalogs. Keep
+  // inspectSurfaces synchronous for the cutover reader.
+  const captureIds = process.env.NODE_ENV === 'test' && process.env.DAYSIDE_TEST_CAPTURE_IDS === '1';
   const assemble = () => createApp({
     operatorEnrollment: localOperator && { ...localOperator.enrollment, inspectSurfaces,
+      ...(captureIds && { captureCatalogs: async () => ({
+        admin: adminOperations(await accessModelSources.model()),
+        published: publishedHttp(actionCatalog.openApi()),
+        publishedNonHttp: publishedNonHttp(actionCatalog),
+      }) }),
       listenerListening: () => operatorServer?.listening === true,
       inventoryOptions: { logStoreUrl: process.env.DAYSIDE_LOGSTORE, evidencePath: process.env.DAYSIDE_ACCESS_EVIDENCE },
     },

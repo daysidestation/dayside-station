@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { matchPath, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppChrome, useCompactViewport } from '@/lib/ui';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
@@ -10,6 +10,9 @@ import { subscribeToken } from '@/lib/auth.js';
 import { phoneNotSignedIn, phoneRefusedWords } from '@/lib/phoneSignIn.js';
 import NotebookRail, { NotebookSelect } from './NotebookRail.jsx';
 import NoteList from './NoteList.jsx';
+import { noteKey } from '../shared/noteKey.mjs';
+import { askLayout, askTitle } from './deliver.js';
+import { layOut } from './layOut.js';
 import NoteReader, { ReaderMessage } from './NoteReader.jsx';
 import './NotesApp.scss';
 
@@ -46,12 +49,15 @@ function captureDraft(body, notebooks, filed) {
 }
 
 export default function NotesApp() {
-  useDocumentTitle('Notes');
   const [notebooks, setNotebooks] = useState(null);
   // False when the notes service files nothing in notebooks: the rail, the picker and the notebook field go away.
   const [filed, setFiled] = useState(true);
   const [searchParams, setSearchParams] = useSearchParams();
-  const { key: locationKey } = useLocation();
+  const { key: locationKey, pathname, search: locationSearch } = useLocation();
+  const navigate = useNavigate();
+  // The note in the page's address, by its short key or its whole ID. The address decides which note is open.
+  const addressed = matchPath('/notes/:note', pathname)?.params.note ?? null;
+  const goTo = (id, options) => navigate({ pathname: id ? `/notes/${noteKey(id)}` : '/notes', search: locationSearch }, options);
   const handledCapture = useRef(null);
   const [notes, setNotes] = useState(null);
   // The whole list, kept apart from search results so the rail counts never shrink during a search.
@@ -64,12 +70,15 @@ export default function NotesApp() {
   const [folder, setFolder] = useState('');
   const [note, setNote] = useState(null);
   const [draft, setDraft] = useState(null);
+  const [tidying, setTidying] = useState(false);
+  const asking = useRef(null);
   const [loadIssue, setLoadIssue] = useState(null);
   const [detailError, setDetailError] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const [opening, setOpening] = useState(null);
+  useDocumentTitle(note?.title || 'Notes');
   const readRequest = useRef(null);
   const originalDraft = useRef(null);
   const searchRef = useRef(null);
@@ -154,6 +163,10 @@ export default function NotesApp() {
 
   useEffect(() => () => readRequest.current?.abort(), []);
 
+  // What was asked about a draft is of no use once it is saved or left.
+  const writing = Boolean(draft);
+  useEffect(() => () => { asking.current?.abort(); setTidying(false); }, [writing]);
+
   const dirty = draft && Object.keys(draft).some(key => draft[key] !== originalDraft.current?.[key]);
   useEffect(() => {
     if (!dirty) return;
@@ -193,10 +206,29 @@ export default function NotesApp() {
     setSearchParams(cleaned, { replace: true });
   }, [notebooks, filed, busy, dirty, locationKey, searchParams, setSearchParams]);
 
-  async function openNote(id) {
+  function openNote(id) {
     if (!leaveEditor()) return;
-    resetReader();
     setDraft(null);
+    if (addressed && [id, noteKey(id)].includes(addressed)) readNote(id);
+    else goTo(id);
+  }
+
+  // Once Notes is open to this person, so that a link works after signing in too.
+  const opened = notebooks !== null;
+  useEffect(() => {
+    if (!opened) return;
+    if (note && addressed && [note.id, noteKey(note.id)].includes(addressed)) return;
+    // Back or Forward, with something being written.
+    if (!addressed && !note && !opening && !detailError) return;
+    if (!leaveEditor()) { goTo(note?.id ?? null); return; }
+    setDraft(null);
+    if (addressed) { readNote((allNotes ?? notes)?.find(item => noteKey(item.id) === addressed)?.id ?? addressed); return; }
+    resetReader();
+    setNote(null);
+  }, [addressed, opened]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function readNote(id) {
+    resetReader();
     setNote(null);
     setOpening(id);
     const controller = new AbortController();
@@ -242,6 +274,7 @@ export default function NotesApp() {
     if (!leaveEditor()) return;
     resetReader();
     setNote(null);
+    if (addressed) goTo(null);
     editDraft({ title: '', body: '', notebookId: filed ? folder || notebooks?.[0]?.id || '' : null });
   }
 
@@ -254,6 +287,7 @@ export default function NotesApp() {
       const saved = await DaysideAPI(note ? notePath(note.id) : base, draft, note ? 'PUT' : 'POST');
       setNote(saved);
       setDraft(null);
+      if (!note) goTo(saved.id);
       allNotesStale.current = true;
       setRevision(value => value + 1);
     } catch (error) {
@@ -263,6 +297,30 @@ export default function NotesApp() {
     }
   }
 
+  /**
+   * The words being written, laid out at once, for the person to look at before they save. A title and the layout of lines that no
+   * rule can place follow from the station, each only while the person has not changed what it would replace.
+   */
+  async function tidy() {
+    if (busy || tidying) return;
+    const { title, body } = draft, about = originalDraft.current, controller = new AbortController();
+    const change = (field, was, value) => setDraft(current => (current && !controller.signal.aborted && originalDraft.current === about && current[field] === was ? { ...current, [field]: value } : current));
+    asking.current = controller;
+    setTidying(true);
+    setActionError(null);
+    const laid = await layOut(body, { written: true }).catch(() => ({ body, how: 'none', sure: false }));
+    change('body', body, laid.body);
+    const [named, placed] = await Promise.all([
+      askTitle(body, controller.signal).catch(() => null).then(found => { if (found) change('title', title, found); return found; }),
+      laid.sure ? null : askLayout(body, { markdown: true, signal: controller.signal }).catch(() => null).then(found => { if (found) change('body', laid.body, found); return found; }),
+    ]);
+    if (controller.signal.aborted) return;
+    setTidying(false);
+    const changed = (placed ?? laid.body) !== body;
+    logger().info('notes.tidied', { how: laid.how, asked: !laid.sure, placed: Boolean(placed), titled: Boolean(named), changed });
+    if (!named) setActionError({ message: changed ? 'The text is tidied, but no title was found for it.' : "This note couldn't be tidied. Nothing changed." });
+  }
+
   async function trash() {
     if (busy || !window.confirm(`Move “${note.title}” to the trash?`)) return;
     setBusy(true);
@@ -270,6 +328,7 @@ export default function NotesApp() {
     try {
       await DaysideAPI(notePath(note.id), {}, 'DELETE');
       setNote(null);
+      goTo(null, { replace: true });
       allNotesStale.current = true;
       setRevision(value => value + 1);
     } catch (error) {
@@ -335,6 +394,7 @@ export default function NotesApp() {
     }
     resetReader();
     setNote(null);
+    if (addressed) goTo(null);
     logger().debug('notes.pane.back', {});
   };
 
@@ -380,7 +440,7 @@ export default function NotesApp() {
       busy={busy}
       opening={opening}
       detailError={detailError}
-      onRetry={() => openNote(detailError.id)}
+      onRetry={() => readNote(detailError.id)}
       note={note}
       actionError={actionError}
       notebookOptions={notebookOptions}
@@ -394,6 +454,9 @@ export default function NotesApp() {
         setActionError(null);
         editDraft({ title: note.title ?? '', body: note.body ?? '', notebookId: filed ? note.notebookId ?? '' : null });
       }}
+      onTidy={tidy}
+      tidying={tidying}
+      address={note ? `${window.location.origin}/notes/${noteKey(note.id)}` : null}
       onTrash={trash}
       empty={empty} />}
   </section></AppChrome>;

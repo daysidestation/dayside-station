@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PlexAdapter } from "./PlexAdapter.mjs";
+import { PlexAdapter, plexArtPath } from "./PlexAdapter.mjs";
 
 /**
  * Playlist poster precedence.
@@ -118,5 +118,15 @@ describe('PlexAdapter playlist art precedence', () => {
     const info = await plex.getContainerInfo('12345');
 
     expect(info.image).toBe('/api/v1/proxy/plex/library/metadata/12345/thumb/1700000000');
+  });
+});
+
+describe('the composite of a collection', () => {
+  const thumb = '/library/collections/446897/composite/1722800453?width=400&height=400';
+  it('is its picture from four items on; a smaller one asks for a poster, whose fallback is its first cover', () => {
+    expect(plexArtPath({ type: 'collection', thumb, childCount: 4 })).toBe(thumb);
+    expect(plexArtPath({ type: 'collection', thumb })).toBe(thumb);
+    for (const childCount of [1, 2, 3]) expect(plexArtPath({ type: 'collection', thumb, childCount: String(childCount) })).toBe('/library/metadata/446897/thumb/1722800453');
+    expect(plexArtPath({ type: 'collection', thumb: '/library/metadata/1/thumb/2', childCount: 2 })).toBe('/library/metadata/1/thumb/2');
   });
 });

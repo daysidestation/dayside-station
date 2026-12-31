@@ -35,6 +35,8 @@
  *                                    more than `MAX_GEM_HINTS` hints.
  *   tiles-2048-score (contest)       the week's best score in a finished game
  *                                    (2048 reached, or no move left).
+ *   tetris-score (contest)           the week's best score in a finished game
+ *                                    (the stack reached the top).
  *   game-variety     (played)        every game above finished, win or lose,
  *                                    per study day. Unknown for a player while
  *                                    a file that may be theirs cannot be read,
@@ -67,7 +69,7 @@
  * it is written only when one saved take finishes the piece, so legacy credit
  * and re-derived certification are never milestones.
  */
-export const PIANO_ACHIEVEMENT_ACTIVITIES = Object.freeze(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'medallions-bronze', 'medallions-silver', 'medallions-gold', 'piano-certifications', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'game-variety']);
+export const PIANO_ACHIEVEMENT_ACTIVITIES = Object.freeze(['board-game-level', 'piano-practice', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'medallions-bronze', 'medallions-silver', 'medallions-gold', 'piano-certifications', 'chess-level', 'checkers-level', 'connect-four-level', 'tiles-2048-score', 'tetris-score', 'game-variety']);
 
 /** The medallion contests, by the metal each counts. */
 const MEDALLION_CONTESTS = Object.freeze({ bronze: 'medallions-bronze', silver: 'medallions-silver', gold: 'medallions-gold' });
@@ -88,6 +90,7 @@ const LEVEL_CONTESTS = Object.freeze({
 /** Contests for the best score of a finished game: a game is one line (and its activity above). */
 const SCORE_CONTESTS = Object.freeze({
   'tiles-2048': 'tiles-2048-score',
+  tetris: 'tetris-score',
 });
 
 /** The canonical ids of the games this provider reports as `played`. */
@@ -138,11 +141,12 @@ function attemptPurpose(attempt) {
  * @param {{readForWeek(userId, week): {entries: Array<{at, scoreId, unitId, metal, start, end}>, fresh: boolean, exists: boolean, created: string|null}}} [deps.medallionLog]  PianoMedallionLog
  * @param {object} [deps.logger]
  * @param {string[]} [deps.games]  board games to read
+ * @param {() => Promise<void>} [deps.yieldToLoop] Give other requests a turn between attempt histories.
  * @param {() => number} [deps.now]
  */
 export function createPianoAchievementProvider({
   gameHistory, practiceRules = {}, attemptStore, rungLog, pieceLog = null, medallionLog = null, logger = null, games = Object.keys(BOARD_GAME_LABELS),
-  now = () => Date.now(),
+  now = () => Date.now(), yieldToLoop,
 } = {}) {
   const badMedallions = new Set(); // each unusable medallion entry is reported once, not on every board read
 
@@ -282,9 +286,10 @@ export function createPianoAchievementProvider({
     return { played, partial };
   }
 
-  function practiceDays({ learnerIds, week, schoolMs, studyDay }) {
+  async function practiceDays({ learnerIds, week, schoolMs, studyDay }) {
     const out = {};
-    for (const id of learnerIds) {
+    for (const [index, id] of learnerIds.entries()) {
+      if (index > 0 && yieldToLoop) await yieldToLoop();
       const days = new Set();
       for (const attempt of attemptStore.listCreatedBetween(id, { ...schoolMs, shared: true })) {
         if (attemptPurpose(attempt) !== 'challenge' || attempt?.verdict?.passed !== true) continue;
@@ -322,20 +327,20 @@ export function createPianoAchievementProvider({
     return out;
   }
 
-  /** A player's piece log. Throws while a level they earned is not in it: the award is then unknown, never missed. */
-  const wholeLog = (id) => { pieceLog.checkComplete?.(id); return pieceLog.list(id); };
-
   /**
    * Each player's milestones from their own piece log. A log that cannot be read says nothing about the other players,
    * so it is unknown for its owner alone; no piece log at all is unknown for everybody.
    */
-  const fromPieceLogs = (read, milestonesOf) => (ctx) => {
+  const fromPieceLogs = (milestonesOf, { requireComplete = false } = {}) => (ctx) => {
     if (!pieceLog) throw new Error('piece log unavailable');
     const out = {};
     for (const id of ctx.learnerIds) {
-      let entries;
-      try { entries = read(id); } catch (error) { ctx.unknownFor(id, error); continue; }
-      out[id] = milestonesOf(entries, ctx);
+      try {
+        // An outstanding level holds up the piece awards, but Polish can still be read.
+        if (requireComplete) pieceLog.checkComplete?.(id);
+        if (!ctx.pieceLists.has(id)) ctx.pieceLists.set(id, pieceLog.list(id));
+      } catch (error) { ctx.unknownFor(id, error); continue; }
+      out[id] = milestonesOf(ctx.pieceLists.get(id), ctx);
     }
     return out;
   };
@@ -394,10 +399,10 @@ export function createPianoAchievementProvider({
     { activity: 'board-game-level', part: 'milestones', read: boardGameLevels },
     { activity: 'piano-practice', part: 'days', read: practiceDays },
     { activity: 'piano-rung', part: 'milestones', read: rungsReached },
-    { activity: 'piano-piece', part: 'milestones', read: fromPieceLogs(wholeLog, piecesFinished) },
-    { activity: 'piano-polish-gem', part: 'milestones', read: fromPieceLogs((id) => pieceLog.list(id), polishAwards('polish-gem', 'gem')) },
-    { activity: 'piano-polish-diamond', part: 'milestones', read: fromPieceLogs((id) => pieceLog.list(id), polishAwards('polish-diamond', 'diamond')) },
-    { activity: 'piano-whole-piece', part: 'milestones', read: fromPieceLogs(wholeLog, wholePieces) },
+    { activity: 'piano-piece', part: 'milestones', read: fromPieceLogs(piecesFinished, { requireComplete: true }) },
+    { activity: 'piano-polish-gem', part: 'milestones', read: fromPieceLogs(polishAwards('polish-gem', 'gem')) },
+    { activity: 'piano-polish-diamond', part: 'milestones', read: fromPieceLogs(polishAwards('polish-diamond', 'diamond')) },
+    { activity: 'piano-whole-piece', part: 'milestones', read: fromPieceLogs(wholePieces, { requireComplete: true }) },
     ...Object.entries(MEDALLION_CONTESTS).map(([metal, activity]) => ({ activity, part: 'contest', read: medallionsOf(metal) })),
     { activity: 'piano-certifications', part: 'milestones', read: certificates },
     ...Object.entries(LEVEL_CONTESTS).map(([game, { activity, lift }]) => ({
@@ -417,7 +422,8 @@ export function createPianoAchievementProvider({
       const learners = Object.fromEntries(learnerIds.map((id) => [id, { days: {}, milestones: {} }]));
       const contests = {};
       const unavailable = [];
-      const ctx = { ...args, learnerIds, readGame: gameReader({ ...args, learnerIds }), readMedallions: medallionReader({ ...args, learnerIds }) };
+      const ctx = { ...args, learnerIds, pieceLists: new Map(),
+        readGame: gameReader({ ...args, learnerIds }), readMedallions: medallionReader({ ...args, learnerIds }) };
       const warn = (activity, error, who = {}) => logger?.warn?.('piano.achievements.source-unavailable', {
         activity, ...who, week: args.week?.from ?? null, error: error?.message ?? String(error),
       });

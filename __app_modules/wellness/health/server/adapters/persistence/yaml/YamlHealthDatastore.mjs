@@ -23,6 +23,8 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { StravaLifelogSource } from '../../health/sources/StravaLifelogSource.mjs';
 import { FitnessLifelogSource } from '../../health/sources/FitnessLifelogSource.mjs';
 
+const letOthersRun = () => new Promise((resolve) => { setImmediate(resolve); });
+
 // A day_closed record as an object: a legacy bare `true` is a `done` closure.
 const recordOf = (record) => (record === true ? { status: 'done' } : (record && typeof record === 'object' ? { ...record } : {}));
 
@@ -174,6 +176,7 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
    * @returns {Promise<Object>} Weight data keyed by date
    */
   async loadWeightData(userId) {
+    await letOthersRun();
     this.#logger.debug?.('health.store.loadWeight', { userId });
     return this.#loadUserFile(userId, 'lifelog/weight');
   }
@@ -197,18 +200,23 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
 
   async #readObservations(userId, { measurements: includeMeasurements }) {
     this.#logger.debug?.('health.store.loadObservations', { userId, includeMeasurements });
-    return Promise.all(this.#observationSources.map(async (source) => {
-      try {
-        const [workouts, measurements] = await Promise.all([
-          source.workoutsByDate(userId),
-          includeMeasurements ? source.measurementsByDate(userId) : null,
-        ]);
-        return { source: source.id, workouts: workouts || {}, measurements: measurements || {} };
-      } catch (err) {
-        this.#logger.warn?.('health.store.observation_source_unreadable', { userId, source: source.id, error: err.message });
-        return { source: source.id, workouts: {}, measurements: {}, unavailable: true };
-      }
-    }));
+    return Promise.all(this.#observationSources.map((source, turn) => this.#readSource(userId, source, turn, includeMeasurements)));
+  }
+
+  // Side by side, because some wait on many small files, but each starts in a
+  // turn of its own: the stored ones parse or copy years of records in one go.
+  async #readSource(userId, source, turn, includeMeasurements) {
+    for (let waited = 0; waited <= turn; waited += 1) await letOthersRun();
+    try {
+      const [workouts, measurements] = await Promise.all([
+        source.workoutsByDate(userId),
+        includeMeasurements ? source.measurementsByDate(userId) : null,
+      ]);
+      return { source: source.id, workouts: workouts || {}, measurements: measurements || {} };
+    } catch (err) {
+      this.#logger.warn?.('health.store.observation_source_unreadable', { userId, source: source.id, error: err.message });
+      return { source: source.id, workouts: {}, measurements: {}, unavailable: true };
+    }
   }
 
   /**
@@ -237,6 +245,7 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
    * @returns {Promise<Object>} Nutrition data keyed by date
    */
   async loadNutritionData(userId) {
+    await letOthersRun();
     this.#logger.debug?.('health.store.loadNutrition', { userId });
     return this.#loadUserFile(userId, 'lifelog/nutrition/nutriday');
   }
@@ -247,6 +256,7 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
    * @returns {Promise<Object>} Health data keyed by date
    */
   async loadHealthData(userId) {
+    await letOthersRun();
     this.#logger.debug?.('health.store.loadHealth', { userId });
     return this.#loadUserFile(userId, 'lifelog/health');
   }
@@ -259,7 +269,10 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
    */
   async saveHealthData(userId, healthData) {
     this.#logger.debug?.('health.store.saveHealth', { userId, dates: Object.keys(healthData).length });
-    this.#saveUserFile(userId, 'lifelog/health', dehydrateHealthDataRecord(healthData));
+    const record = dehydrateHealthDataRecord(healthData);
+    // Every read of the daily summary ends here, and most change nothing.
+    if (JSON.stringify(record) === JSON.stringify(this.#loadUserFile(userId, 'lifelog/health'))) return;
+    this.#saveUserFile(userId, 'lifelog/health', record);
   }
 
   /**
@@ -268,6 +281,7 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
    * @returns {Promise<Object>} Coaching data keyed by date
    */
   async loadCoachingData(userId) {
+    await letOthersRun();
     this.#logger.debug?.('health.store.loadCoaching', { userId });
     return this.#loadUserFile(userId, 'health_coaching');
   }
@@ -289,6 +303,7 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
    * @returns {Promise<Object>} Reconciliation data keyed by date
    */
   async loadReconciliationData(userId) {
+    await letOthersRun();
     this.#logger.debug?.('health.store.loadReconciliation', { userId });
     return this.#loadUserFile(userId, 'lifelog/reconciliation');
   }
@@ -310,6 +325,7 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
    * @returns {Promise<Object>} Adjusted nutrition data keyed by date
    */
   async loadAdjustedNutritionData(userId) {
+    await letOthersRun();
     this.#logger.debug?.('health.store.loadAdjustedNutrition', { userId });
     return this.#loadUserFile(userId, 'lifelog/nutrition/nutriday_adjusted');
   }

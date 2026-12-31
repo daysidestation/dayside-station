@@ -14,7 +14,7 @@ it('schedules only the changed Gem and preserves the active week', async () => {
   api.earnRules.replace.mockResolvedValue({ ok: true });
   renderPage(<EconomyGems />);
   const chess = await screen.findByLabelText('Chess');
-  expect(screen.getAllByRole('checkbox')).toHaveLength(15);
+  expect(screen.getAllByRole('checkbox')).toHaveLength(16);
   fireEvent.click(screen.getByText('Gold values and weekly draw'));
   fireEvent.change(screen.getByLabelText('Pearl'), { target: { value: '2' } });
   fireEvent.change(screen.getByLabelText('Diamond'), { target: { value: '9' } });

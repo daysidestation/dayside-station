@@ -65,6 +65,8 @@ beforeEach(() => {
   vi.stubGlobal('EventSource', MockEventSource);
   vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ sources: [], categories: [], providers: [] }) })));
   localStorage.clear();
+  // Search opens with the last words: without this, a test's first stream can be for the words of the one before.
+  sessionStorage.clear();
   window.history.replaceState(null, '', '/');
   controller = createLocalSessionController({ clientId: 'search-mode-lifecycle', randomUuid: () => 'search-mode-session' });
 });

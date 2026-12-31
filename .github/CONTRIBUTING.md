@@ -1,5 +1,7 @@
 # Contributing to DaysideStation
 
+See the [API contributor reference](../__docs/reference/api/README.md) for permission design, tested examples and the exit checklist.
+
 ## Development Setup
 
 ### Prerequisites

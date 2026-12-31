@@ -178,6 +178,7 @@ describe('parseAutoplayParams', () => {
 
   describe('alias fallback hardening', () => {
     test('metadata/envelope params alone produce no action (not a bogus play)', () => {
+      expect(parseAutoplayParams('?item=plex%3A1', AUTOPLAY_ACTIONS)).toBeNull();
       // Without an action key, the old fallback turned scanned_at into
       // play contentId 'scanned_at:...' → queue.source.unknown 404.
       const result = parseAutoplayParams('?scanned_at=2026-05-10+11%3A51%3A19&note=Eyes+shuts&op=play-next', AUTOPLAY_ACTIONS);

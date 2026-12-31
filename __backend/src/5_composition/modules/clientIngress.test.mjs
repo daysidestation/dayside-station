@@ -195,6 +195,25 @@ describe('production client ingress composition', () => {
   });
 
   describe('authorizers', () => {
+    it('consumes direct stage replies and logs only rejected requests', () => {
+      const logger = { ...quiet, warn: vi.fn() };
+      const bus = new WebSocketEventBus({ logger });
+      const send = vi.spyOn(bus, 'sendToClient');
+      const topic = 'homeline-call:abc';
+      const reply = { topic, type: 'stage.now', payload: { number: 0 } };
+      const validateSignal = (_, message) => message.type === 'stage.read'
+        ? { ok: true, reply } : { ok: false, reply, code: 'NOT_YOURS' };
+      registerClientIngress({ eventBus: bus, getCallLeaseService: () => ({ validateSignal }), logger });
+      const handler = vi.fn();
+      bus.onClientMessage(handler);
+      bus.publishAsClient('c1', { topic, type: 'stage.read' });
+      expect(logger.warn).not.toHaveBeenCalled();
+      bus.publishAsClient('c1', { topic, type: 'stage.change', payload: { private: 'content' } });
+      expect(logger.warn).toHaveBeenCalledWith('eventbus.message_unauthorized', { clientId: 'c1', code: 'NOT_YOURS' });
+      expect(send.mock.calls).toEqual([['c1', reply], ['c1', reply]]);
+      expect(handler).not.toHaveBeenCalled();
+    });
+
     it('subscription authorizer allows everything except homeline-call topics, which need the lease service', () => {
       const bus = fakeBus();
       registerClientIngress({ eventBus: bus, logger: quiet });

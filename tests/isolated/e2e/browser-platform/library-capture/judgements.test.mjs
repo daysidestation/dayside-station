@@ -29,29 +29,26 @@ describe('sameShape', () => {
 });
 
 describe('distortion', () => {
-  it('is nothing for art drawn in its own shape', () => {
-    expect(distortion(drawn(poster, 100, 150))).toEqual({ cropped: 0, stretched: 0 });
-  });
-
-  it('measures what a cover crop hides, as a share of the hidden dimension', () => {
-    // A 16:9 picture covering a square box shows 9/16 of its width.
-    expect(distortion(drawn(wide, 90, 90)).cropped).toBeCloseTo(1 - 9 / 16, 5);
-    expect(distortion(drawn(wide, 90, 90)).stretched).toBe(0);
+  it('is nothing for art drawn in its own shape, and for art that fills a box of another shape', () => {
+    expect(distortion(drawn(poster, 100, 150))).toEqual({ empty: 0, stretched: 0 });
+    expect(distortion(drawn(wide, 90, 90))).toEqual({ empty: 0, stretched: 0 });
   });
 
   it('measures a stretch for a filled box', () => {
     const result = distortion(drawn(square, 150, 100, 'fill'));
-    expect(result.cropped).toBe(0);
+    expect(result.empty).toBe(0);
     expect(result.stretched).toBeCloseTo(0.5, 5);
   });
 
-  it('counts a contained picture as neither cropped nor stretched', () => {
-    expect(distortion(drawn(wide, 90, 90, 'contain'))).toEqual({ cropped: 0, stretched: 0 });
-    expect(distortion(drawn(wide, 90, 90, 'scale-down'))).toEqual({ cropped: 0, stretched: 0 });
+  it('measures what a picture shown whole leaves empty, as a share of the box', () => {
+    expect(distortion(drawn(wide, 90, 90, 'contain')).empty).toBeCloseTo(1 - 9 / 16, 5);
+    expect(distortion(drawn(wide, 90, 90, 'scale-down')).empty).toBeCloseTo(1 - 9 / 16, 5);
+    expect(distortion(drawn(poster, 100, 150, 'contain'))).toEqual({ empty: 0, stretched: 0 });
   });
 
-  it('measures what an unscaled picture loses to a smaller box', () => {
-    expect(distortion(drawn(square, 250, 500, 'none')).cropped).toBeCloseTo(0.5, 5);
+  it('measures what an unscaled picture leaves of a larger box', () => {
+    expect(distortion(drawn(square, 1000, 500, 'none')).empty).toBeCloseTo(0.5, 5);
+    expect(distortion(drawn(square, 250, 500, 'none')).empty).toBe(0);
   });
 });
 
@@ -68,73 +65,41 @@ describe('judgeCollection', () => {
     expect(codes(judgeCollection({ mix: 'mixed', images }))).not.toContain('boxes-differ-undeclared');
   });
 
-  it('fails a crop past the tolerance with no declared treatment, and names the image', () => {
-    const images = [drawn(square, 90, 90), drawn(wide, 90, 90)];
-    const verdict = judgeCollection({ mix: null, images });
-    expect(codes(verdict)).toEqual(['distorted-undeclared']);
-    expect(verdict.failures[0]).toMatchObject({ image: 1 });
-    expect(verdict.failures[0].cropped).toBeGreaterThan(ART_TOLERANCE);
+  it('passes pictures of any shape that fill equal boxes, whatever is declared', () => {
+    const images = [drawn(square, 90, 90), drawn(wide, 90, 90), drawn(poster, 90, 90)];
+    for (const mix of [null, 'uniform', 'mixed']) expect(judgeCollection({ mix, images })).toMatchObject({ ok: true, naturalShapes: 3, boxShapes: 1 });
   });
 
-  it('lets a crop inside the tolerance pass', () => {
-    const images = [drawn(poster, 100, 150), drawn({ naturalWidth: 400, naturalHeight: 630 }, 100, 150)];
+  it('fails a picture that leaves bands in its box, whatever is declared, and names it', () => {
+    const images = [drawn(square, 90, 90, 'contain'), drawn(wide, 90, 90, 'contain')];
+    for (const mix of [null, 'uniform', 'mixed']) {
+      const verdict = judgeCollection({ mix, images });
+      expect(codes(verdict)).toEqual(['box-not-filled']);
+      expect(verdict.failures[0]).toMatchObject({ image: 1 });
+      expect(verdict.failures[0].empty).toBeGreaterThan(ART_TOLERANCE);
+    }
+  });
+
+  it('lets a band inside the tolerance pass', () => {
+    const images = [drawn(poster, 100, 150, 'contain'), drawn({ naturalWidth: 400, naturalHeight: 630 }, 100, 150, 'contain')];
     expect(judgeCollection({ mix: null, images }).ok).toBe(true);
   });
 
-  it('still judges every foreground picture in a container that declares mixed', () => {
-    const images = [drawn(square, 90, 90), drawn(wide, 90, 90)];
-    const verdict = judgeCollection({ mix: 'mixed', images });
-    expect(codes(verdict)).toEqual(['distorted-undeclared']);
-    expect(verdict.failures[0]).toMatchObject({ image: 1 });
-    const stretched = judgeCollection({ mix: 'mixed', images: [drawn(square, 90, 90, 'fill'), drawn(wide, 90, 90, 'fill')] });
-    expect(codes(stretched)).toEqual(['distorted-undeclared']);
-  });
-
-  it('lets mixed excuse differing natural shapes and differing boxes, and nothing else', () => {
-    const letterboxed = [drawn(poster, 90, 90, 'contain'), drawn(wide, 90, 90, 'contain')];
-    expect(judgeCollection({ mix: 'mixed', images: letterboxed }).ok).toBe(true);
+  it('lets mixed excuse differing boxes, and nothing else', () => {
     const ownShapes = [drawn(poster, 100, 150), drawn(wide, 160, 90)];
     expect(judgeCollection({ mix: 'mixed', images: ownShapes }).ok).toBe(true);
-  });
-
-  it('exempts only a picture marked as a backdrop, under any declaration', () => {
-    const framed = [
-      { ...drawn(wide, 90, 90), backdrop: true, partner: 1 }, drawn(wide, 90, 90, 'contain'),
-      { ...drawn(poster, 90, 90), backdrop: true, partner: 3 }, drawn(poster, 90, 90, 'contain'),
-    ];
-    expect(judgeCollection({ mix: 'mixed', images: framed })).toMatchObject({ ok: true, judged: 2, backdrops: 2, naturalShapes: 2, boxShapes: 1 });
-    // The marker excuses the backdrop itself, never the picture in front of it.
-    const cropped = [{ ...drawn(wide, 90, 90), backdrop: true, partner: 1 }, drawn(wide, 90, 90), drawn(square, 90, 90)];
-    expect(codes(judgeCollection({ mix: 'mixed', images: cropped }))).toEqual(['distorted-undeclared']);
-    expect(judgeCollection({ mix: 'mixed', images: cropped }).failures[0]).toMatchObject({ image: 1 });
-  });
-
-  it('fails a backdrop with no picture in front of it in the same tile', () => {
-    const images = [{ ...drawn(wide, 90, 90), backdrop: true, partner: null }, drawn(wide, 90, 90, 'contain'), drawn(wide, 90, 90, 'contain')];
-    const verdict = judgeCollection({ mix: 'mixed', images });
-    expect(codes(verdict)).toEqual(['backdrop-without-picture']);
-    expect(verdict.failures[0]).toMatchObject({ image: 0 });
-    // Even alone: a marker on nothing must not be a way to hide a picture.
-    expect(codes(judgeCollection({ mix: null, images: [{ ...drawn(wide, 90, 90), backdrop: true }] }))).toEqual(['backdrop-without-picture']);
+    expect(codes(judgeCollection({ mix: 'mixed', images: [drawn(square, 90, 90, 'fill'), drawn(wide, 90, 90, 'fill')] }))).toEqual(['stretched']);
   });
 
   it('fails a stretch past the tolerance', () => {
     const images = [drawn(square, 90, 90, 'fill'), drawn(wide, 90, 90, 'fill')];
     const verdict = judgeCollection({ mix: null, images });
-    expect(codes(verdict)).toEqual(['distorted-undeclared']);
+    expect(codes(verdict)).toEqual(['stretched']);
     expect(verdict.failures[0].stretched).toBeGreaterThan(ART_TOLERANCE);
   });
 
-  it('passes a uniform container with one box, a picture of another shape whole in it', () => {
-    const images = [drawn(poster, 100, 150, 'contain'), drawn(wide, 100, 150, 'contain')];
-    expect(judgeCollection({ mix: 'uniform', images })).toMatchObject({ ok: true, naturalShapes: 2, boxShapes: 1, failures: [] });
-  });
-
-  it('still fails a uniform container that crops that picture, and one whose boxes differ', () => {
-    const cropped = judgeCollection({ mix: 'uniform', images: [drawn(poster, 100, 150, 'cover'), drawn(wide, 100, 150, 'cover')] });
-    expect(codes(cropped)).toEqual(['distorted-undeclared']);
-    expect(cropped.failures[0]).toMatchObject({ image: 1 });
-    const unequal = judgeCollection({ mix: 'uniform', images: [drawn(poster, 100, 150, 'contain'), drawn(wide, 160, 90, 'contain')] });
+  it('fails a uniform container whose boxes differ', () => {
+    const unequal = judgeCollection({ mix: 'uniform', images: [drawn(poster, 100, 150), drawn(wide, 160, 90)] });
     expect(codes(unequal)).toEqual(['boxes-differ-undeclared']);
   });
 

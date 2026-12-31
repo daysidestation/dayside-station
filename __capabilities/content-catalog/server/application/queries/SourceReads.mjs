@@ -42,8 +42,9 @@ export class SourceReads {
    * many inside, with a time of its own: `wholeMs`, else that of the build.
    * @param {{buildMs?: number, readMs?: number, wholeMs?: number}} [limits] - for this build, of whoever asks.
    *   `Infinity`: none
+   * @param {Object} [about] - what the log says it is read for. Never a title, nor anything one person's own
    */
-  begin(limits = {}) {
+  begin(limits = {}, about = {}) {
     const { buildMs, readMs, wholeMs = buildMs } = { ...this.#limits, ...limits };
     const from = this.#clock();
     const titles = { lanes: this.#lanes, until: from + buildMs, readMs };
@@ -53,7 +54,7 @@ export class SourceReads {
         return { value: await this.#read(source, work, whole ? wholes : titles) };
       } catch (error) {
         const reason = error?.message === LATE ? 'timeout' : 'unreachable';
-        this.#logger.debug?.('content.query_titles.read_failed', { source, reason });
+        this.#logger.debug?.('content.query_titles.read_failed', { source, reason, ...about });
         return { reason };
       }
     };

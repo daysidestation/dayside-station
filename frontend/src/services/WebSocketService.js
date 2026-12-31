@@ -381,6 +381,12 @@ class WebSocketService {
       }
     }
 
+    // The station drops a call topic asked for before its credential, without a word, and a synced topic is not
+    // asked for again. Such a listener waits here for subscribeAuthorized.
+    for (const topic of topics) {
+      if (topic.startsWith(HOMELINE_CALL_TOPIC_PREFIX) && !this.authorizedTopics.has(topic)) topics.delete(topic);
+    }
+
     if (needsWildcard) {
       topics.add('*');
     }

@@ -1,6 +1,3 @@
-/** The library of workout shows installed from the Starter Library, and the menu that lists only them. */
-export const STARTER_FITNESS_LIBRARY = 'starter:fitness';
-
 /**
  * Fitness-facing content capability.
  *

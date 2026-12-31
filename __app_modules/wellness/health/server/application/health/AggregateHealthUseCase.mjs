@@ -57,7 +57,7 @@ export class AggregateHealthUseCase {
   /**
    * Aggregate daily health data for a user.
    *
-   * Loads data from all sources in parallel, delegates pure aggregation
+   * Loads data from all sources, delegates pure aggregation
    * to HealthAggregator, then persists the merged result.
    *
    * @param {string} userId
@@ -70,16 +70,14 @@ export class AggregateHealthUseCase {
       throw new Error('today date required for AggregateHealthUseCase.execute');
     }
 
-    // Load all data sources in parallel (I/O)
-    const [weightData, observations, nutritionData, existingHealth, coachingData, adjustedNutritionData] =
-      await Promise.all([
-        this.#healthStore.loadWeightData(userId),
-        this.#healthStore.loadObservations(userId),
-        this.#healthStore.loadNutritionData(userId),
-        this.#healthStore.loadHealthData(userId),
-        this.#healthStore.loadCoachingData(userId),
-        this.#healthStore.loadAdjustedNutritionData(userId),
-      ]);
+    // One after the other: started together, the store's reads run as one block
+    // of seconds in which the server answers nobody.
+    const weightData = await this.#healthStore.loadWeightData(userId);
+    const observations = await this.#healthStore.loadObservations(userId);
+    const nutritionData = await this.#healthStore.loadNutritionData(userId);
+    const existingHealth = await this.#healthStore.loadHealthData(userId);
+    const coachingData = await this.#healthStore.loadCoachingData(userId);
+    const adjustedNutritionData = await this.#healthStore.loadAdjustedNutritionData(userId);
 
     // Generate date range (pure)
     const dates = HealthAggregator.generateDateRange(daysBack, today);

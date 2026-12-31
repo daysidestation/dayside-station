@@ -1110,7 +1110,7 @@ export async function createDeviceServices(config) {
  * @param {import('#apps/devices/services/GameLoads.mjs').GamePort} [config.games] - Sending games to screens
  * @param {Object} [config.playLedger] - Media play ledger (nowPlaying), a second source of truth before a playback timeout
  * @param {Object} [config.logger] - Logger instance
- * @returns {{ wakeAndLoadService: WakeAndLoadService, hubSpeakerLoad: HubSpeakerLoad }}
+ * @returns {{ wakeAndLoadService: WakeAndLoadService, hubSpeakerLoad: HubSpeakerLoad, displayPowerCheck: import("../../../__capabilities/home-control/server/application/ports/IDisplayPowerCheck.mjs").IDisplayPowerCheck }}
  */
 export function createWakeAndLoadService(config) {
   const {
@@ -1179,7 +1179,7 @@ export function createWakeAndLoadService(config) {
   });
 
   // hubSpeakerLoad also warms a picked speaker (POST /device/:id/prepare).
-  return { wakeAndLoadService, hubSpeakerLoad };
+  return { wakeAndLoadService, hubSpeakerLoad, displayPowerCheck: powerCheck };
 }
 
 /**

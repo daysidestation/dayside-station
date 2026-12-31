@@ -58,10 +58,10 @@ export class QueryGatherer {
   /** A query as `gather` takes it; null when there is none of this name. */
   queryNamed(query) { return typeof query === 'string' ? this.#saved(query) : query; }
 
-  /** The parts of entries that name a source, in their order, in one build. */
-  async readEntries(entries, moment = null) {
-    const read = this.#reads.begin();
-    return Promise.all(entries.map((entry) => this.#source(entry, { moment, read })));
+  /** The parts of entries that name a source, in their order, in one build. `about`: see SourceReads. */
+  async readEntries(entries, { about } = {}) {
+    const read = this.#reads.begin({}, about);
+    return Promise.all(entries.map((entry) => this.#source(entry, { moment: null, read })));
   }
 
   #saved(name) {

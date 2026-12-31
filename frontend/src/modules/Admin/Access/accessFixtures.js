@@ -864,8 +864,8 @@ export function actionFixture() {
     conditions: { callerKinds: ['account'], proof: ['session'] }, ...row }));
   const variant = 'tags/one%2F~wide';
   const entries = [
-    { id: variant, operation: 'POST /api/v1/tags/:id', action: 'nfc.tags.map', alsoNeeds: ['nfc.tags.read'] },
-    { id: 'tags~small', operation: 'POST /api/v1/tags/:id', action: 'nfc.tags.map', alsoNeeds: ['nfc.tags.read'] },
+    { id: variant, variant: 'wide', selector: { in: 'body', name: 'op', value: 'wide' }, operation: 'POST /api/v1/tags/:id', action: 'nfc.tags.map', alsoNeeds: ['nfc.tags.read'] },
+    { id: 'tags~small', variant: 'small', selector: { in: 'body', name: 'op', value: 'small' }, operation: 'POST /api/v1/tags/:id', action: 'nfc.tags.map', alsoNeeds: ['nfc.tags.read'] },
     { id: 'tags.read', operation: 'GET /api/v1/tags/:id', action: 'nfc.tags.read' },
     { id: 'tags.cli', operation: 'tags list', channel: 'cli', action: 'nfc.tags.read' },
     { id: 'tags.job', operation: 'tags.sync', channel: 'job', action: 'nfc.tags.read' },

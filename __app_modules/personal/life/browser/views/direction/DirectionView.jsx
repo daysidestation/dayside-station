@@ -1,12 +1,13 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { IconDownload, IconFolderOpen } from '@tabler/icons-react';
-import { Button, FieldRow, Select } from '@/lib/ui';
+import { Button, DataSlot, FieldRow, Select, dataOutcome } from '@/lib/ui';
 import { localDateKey } from '@/lib/calendarDay.js';
 import { lifeModules, useLifeFeatures } from '../../hooks/useLifeFeatures.js';
 import { useLifePlan } from '../../hooks/useLifePlan.js';
 import { formatDate } from '../../lib/format.js';
 import { books, blankEntry, exportBook, importBook } from './workbook.mjs';
+import { PlanContextShape } from './PlanContextShape.jsx';
 import './DirectionView.scss';
 
 const Direction = createContext(null);
@@ -60,8 +61,7 @@ export function useDirectionSearch(query = '') {
 // Avoid a plan read altogether when none of the related sources is enabled.
 function PlanContext({ sources, moduleId }) {
   const { plan, loading, error, refetch } = useLifePlan();
-  if (loading) return <p role="status">Reading your plan…</p>;
-  if (error) return <p role="alert">Your plan is unavailable. <Button variant="plain" density="compact" onClick={refetch}>Retry</Button></p>;
+  const outcome = dataOutcome({ data: plan, loading, error });
   const rules = (plan?.qualities ?? []).flatMap(item => item.rules || []);
   const groups = {
     purpose: ['Purpose', [plan?.purpose?.statement]],
@@ -74,13 +74,16 @@ function PlanContext({ sources, moduleId }) {
   };
   return <section>
     <h3>From your plan</h3>
-    {sources.map(id => {
-      const [name, lines] = groups[id];
-      return <div key={id}>
-        <Link to={href(id)} className="life-action">{name}</Link>
-        {lines.filter(Boolean).slice(0, 3).map((line, index) => <p key={index}>{line}</p>)}
-      </div>;
-    })}
+    <DataSlot name="your plan" outcome={outcome} placeholder={PlanContextShape} count={sources.length}
+      refreshFailed={Boolean(plan && error)} onRetry={refetch}>
+      {sources.map(id => {
+        const [name, lines] = groups[id];
+        return <div key={id}>
+          <Link to={href(id)} className="life-action">{name}</Link>
+          {lines.filter(Boolean).slice(0, 3).map((line, index) => <p key={index}>{line}</p>)}
+        </div>;
+      })}
+    </DataSlot>
   </section>;
 }
 
@@ -252,8 +255,8 @@ function Workbook({ moduleId, state, patch }) {
             {row.subject} <small className="life-muted">{row.stage || formatDate(row.date)}</small>
           </Button>)}
         </section>}
-        {sources.length > 0 && <PlanContext sources={sources} moduleId={moduleId} />}
         {enabled('review') && <Link className="life-action" to="/life/review">Start a reflection</Link>}
+        {sources.length > 0 && <PlanContext sources={sources} moduleId={moduleId} />}
       </aside>}
     </div>
   </div>;

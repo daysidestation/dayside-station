@@ -436,4 +436,17 @@ public class PayloadStoreTest {
                 .put("active", next.active().version()).put("removedModuleLoaded", opened));
         next.shutdown();
     }
+
+    @Test public void powerCutsAreNotCrashesEvenWhenTheClockStartsOverEachTime() throws Exception {
+        jar("p1.jar"); store.activate("p1.jar");
+        for (int i = 0; i < 5; i++) {
+            store.deviceStarted("run-" + i);
+            store.recordBoot("p1.jar", 1_000_000L);
+            assertEquals(1, store.recentBoots("p1.jar", 1_000_000L));
+        }
+        // Without a restart of the device they do count, and a device that cannot name its run clears nothing.
+        store.deviceStarted("run-4"); store.recordBoot("p1.jar", 1_000_001L);
+        store.deviceStarted(null); store.recordBoot("p1.jar", 1_000_002L);
+        assertTrue(store.shouldRollBack(1_000_002L));
+    }
 }

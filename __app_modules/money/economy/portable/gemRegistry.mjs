@@ -28,6 +28,7 @@ const contests = [
   ['checkers', 'Checkers', 'checkers-level', 'games'],
   ['connect-four', 'Connect Four', 'connect-four-level', 'games'],
   ['tiles-2048', '2048', 'tiles-2048-score', 'games'],
+  ['tetris', 'Tetris', 'tetris-score', 'games'],
   ...['bronze', 'silver', 'gold'].map(m => ['most-' + m, 'Most ' + m + ' medallions', 'medallions-' + m, 'music']),
 ];
 
@@ -37,6 +38,7 @@ export function defaultGemRules(from) {
     rules.push({
       id: 'gem-' + (category === 'tiles-2048' ? '2048' : category), label,
       kind: activity ? 'activity-contest' : 'ring-contest', match: activity ? { activity } : {},
+      ...(activity === 'reflex-streak' && { requiresApproval: true }),
       award: { category, label, group }, effective: { from },
       tie: { silver: 'all', gems: 'split' }, reward: { silver: activity ? 0 : 5, gems: 1 },
     });
@@ -46,7 +48,7 @@ export function defaultGemRules(from) {
 
 export const gemSection = key => {
   if (key.startsWith('medallions-')) return 'Sheet music';
-  if (key.endsWith('-level') || key === 'tiles-2048-score') return 'Piano games';
+  if (key.endsWith('-level') || ['tiles-2048-score', 'tetris-score'].includes(key)) return 'Piano games';
   return 'Fitness';
 };
 
@@ -85,6 +87,7 @@ export function scheduleGems(doc, date, changes, policy) {
       tie: { silver: typeof base.tie === 'string' ? base.tie : base.tie?.silver ?? 'all', gems: 'split' },
       reward: { ...base.reward, gems: changes[key] ? 1 : 0 },
     };
+    if (!changes[key]) delete next.requiresApproval;
     const index = rules.indexOf(rule);
     if (rule) {
       rules[index] = pending ? next : { ...rule, effective: { ...rule.effective, to } };

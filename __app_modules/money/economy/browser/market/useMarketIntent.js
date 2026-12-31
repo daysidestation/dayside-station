@@ -32,14 +32,15 @@ export function useMarketIntent({ cancelOnUnmount = false } = {}) {
     }
     if (cancelOnUnmount) ctl.signal.addEventListener('abort', retire, { once: true });
     setIntent(opened.value); setPhase('waiting');
-    logger.info('intent.opened', { id: opened.value.id, action: request.action });
+    const logId = opened.value.id.startsWith('review_') ? undefined : opened.value.id;
+    logger.info('intent.opened', { id: logId, action: request.action });
     const r = await waitForIntent(opened.value.id, { signal: ctl.signal, onUpdate: setIntent });
     ctl.signal.removeEventListener('abort', retire);
     if (ctl.signal.aborted) return { state: 'cancelled' };
     setIntent(r.intent);
     setPhase(r.state === 'done' ? 'done' : r.state);
     if (r.state === 'failed') setError({ code: r.intent?.error?.code, message: r.intent?.error?.message });
-    logger.info('intent.finished', { id: opened.value.id, state: r.state, code: r.intent?.error?.code || null });
+    logger.info('intent.finished', { id: logId, state: r.state, code: r.intent?.error?.code || null });
     return r;
   }, [logger, cancelOnUnmount]);
 

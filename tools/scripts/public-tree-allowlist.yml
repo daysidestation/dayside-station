@@ -85,20 +85,30 @@ keep:
 # hand-written source/docs that are simply large (found by scanning HEAD; adding
 # to this list needs a reason, a new generated or data blob does not qualify).
 largeText:
+  # API documentation regression policy. This versioned source fixes which
+  # owner paths, operation IDs and missing dimensions the gate may grandfather.
+  - scripts/access/docs/baseline.json
   # Authored API declarations: each owner's routes, access rules and response
   # shapes, reviewed by hand and compiled at boot. Source, not a data blob.
   - __app_modules/games/emulator/api.contract.yml
+  - __app_modules/games/party-games/api.contract.yml
   - __app_modules/household/home/api.contract.yml
+  - __app_modules/learning/instruct/api.contract.yml
   - __app_modules/learning/piano/api.contract.yml
   - __app_modules/learning/school/api.contract.yml
+  - __app_modules/media/feed/api.contract.yml
   - __app_modules/media/media-library/api.contract.yml
   - __app_modules/money/economy/api.contract.yml
+  - __app_modules/money/finance/api.contract.yml
   - __app_modules/personal/life/api.contract.yml
   - __app_modules/wellness/fitness/api.contract.yml
   - __app_modules/wellness/health/api.contract.yml
   - __backend/api.contract.yml
   - __capabilities/content-catalog/api.contract.yml
   - __capabilities/iam/api.contract.yml
+  - __capabilities/learning/api.contract.yml
+  - frontend/api.contract.yml
+  - tools/api.contract.yml
   # Hand-written browser checks for the Actions map, keyboard navigation and touch layouts.
   - frontend/src/modules/Admin/Access/AccessTouch.browser.test.jsx
   - package-lock.json

@@ -117,7 +117,7 @@ it('Limit awards without multiplying prizes', () => {
 it('handles zero slots, excluded activities and an exhausted pool without redrawing', () => {
   expect(weeklyDraw(sample({ slots: 0, guaranteed: [] }))).toEqual([]);
   const draw = weeklyDraw(sample({ slots: 18, activityWeights: { 'ring-contest': 0 } }));
-  expect(draw).toHaveLength(12);
+  expect(draw).toHaveLength(13);
   expect(draw.some(c => c.id === 'ring-contest')).toBe(false);
   for (const invalid of [{ slots: -1 }, { slots: 1.2 }, { slots: 0 }, { guaranteed: [chessId, chessId] },
     { activityWeights: { [chessId]: -1 } }]) expect(() => sample(invalid)).toThrow();

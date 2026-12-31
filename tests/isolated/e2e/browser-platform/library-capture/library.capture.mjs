@@ -29,10 +29,9 @@ const write = (folder, name, value) => {
 
 const detail = (failure, images) => {
   if (failure.code === 'picture-not-loaded') return `${images[failure.image].src}: did not load`;
-  if (failure.code === 'backdrop-without-picture') return `${images[failure.image].src}: marked as a backdrop with no picture in front of it`;
-  if (failure.code !== 'distorted-undeclared') return failure.code === 'boxes-differ-undeclared' ? `${failure.boxShapes} box shapes` : `${failure.naturalShapes} natural shapes`;
+  if (failure.code === 'boxes-differ-undeclared') return `${failure.boxShapes} box shapes`;
   const image = images[failure.image];
-  const share = failure.cropped > 0 ? `cropped ${Math.round(failure.cropped * 100)}%` : `stretched ${Math.round(failure.stretched * 100)}%`;
+  const share = failure.empty > 0 ? `leaves ${Math.round(failure.empty * 100)}% empty` : `stretched ${Math.round(failure.stretched * 100)}%`;
   return `${image.src} ${image.naturalWidth}x${image.naturalHeight} drawn ${image.boxWidth}x${image.boxHeight} (${image.fit}): ${share}`;
 };
 

@@ -1,5 +1,7 @@
+import { accessDenied } from '../../lib/accessDenied.js';
 import { useEffect, useState } from 'react';
-import { Button } from '@/lib/ui';
+import { Button, DataSlot, dataOutcome } from '@/lib/ui';
+import { StoryItemsShape, StoryPhotosShape } from './StoryShapes.jsx';
 import { daysideApiResponse } from '@/lib/api.mjs';
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
 import { formatDate } from '../../lib/format.js';
@@ -8,10 +10,21 @@ import { ASSET, dateOf, media, resourcePath, video } from '../log/photoResources
 
 const validDay = date => /^\d{4}-\d{2}-\d{2}$/.test(date) && !!formatDate(date);
 
-function Notice({ error, retry, children }) {
-  return <p role={error ? 'alert' : 'status'} className={error ? undefined : 'life-muted'}>
+function Notice({ retry, children }) {
+  return <p role="status" className="life-muted">
     {children}{retry && <> <Button variant="plain" density="compact" onClick={retry}>Retry</Button></>}
   </p>;
+}
+
+function MediaItems({ name, placeholder, items, error, retry, renderItems }) {
+  const outcome = dataOutcome({ data: items, error });
+  return <DataSlot name={name} outcome={outcome} placeholder={placeholder} onRetry={retry}
+    header={outcome === 'loading' && <span role="status" className="life-story__status">Loading {name}…</span>}
+    refused={error === 'signin' ? <>Sign in to read your journal. <Button variant="plain" density="compact" onClick={retry}>Retry</Button></> : null}
+    empty={<Notice retry={retry}>No {name} for this day.</Notice>}
+    refreshFailed={!!error && !!items}>
+    {items?.length > 0 && renderItems(items)}
+  </DataSlot>;
 }
 
 export function JournalSources({ date, renderItems }) {
@@ -40,16 +53,15 @@ export function JournalSources({ date, renderItems }) {
     }
     load().catch(error => {
       if (!signal.aborted) setResult({ date, attempt, error: [401, 403].includes(error?.cause)
-        ? 'Sign in to read your journal.' : 'Could not read your journal.' });
+        ? 'signin' : 'failed' });
     });
     return () => controller.abort();
   }, [date, attempt]);
 
   if (!validDay(date)) return <Notice>Choose a day to see journal entries.</Notice>;
-  if (result?.date !== date || result.attempt !== attempt) return <Notice>Reading your journal…</Notice>;
-  if (result.error) return <Notice error retry={retry}>{result.error}</Notice>;
-  if (!result.items.length) return <Notice retry={retry}>No journal entries for this day.</Notice>;
-  return renderItems(result.items);
+  const current = result?.date === date && result.attempt === attempt ? result : null;
+  return <MediaItems name="journal entries" placeholder={StoryItemsShape} items={current?.items}
+    error={current?.error} retry={retry} renderItems={renderItems} />;
 }
 
 function photoPath(date) {
@@ -79,11 +91,12 @@ function photosOnDay(assets, date) {
 
 export function PhotoSources({ date, renderItems }) {
   const path = photoPath(date);
-  const { data, loading, error, reload } = useApiResource(path, { label: 'story photos', dedupe: false });
+  const { data, hasResult, error, reload } = useApiResource(path, {
+    label: 'story photos', dedupe: false, clearDataOnError: accessDenied,
+  });
   if (!path) return <Notice>Choose a day to see photos.</Notice>;
-  if (loading) return <Notice>Loading photos…</Notice>;
-  const items = photosOnDay(Array.isArray(data?.items) ? data.items : [], date);
-  if (error || (!items.length && data?.warnings?.length)) return <Notice error retry={reload}>Could not load photos.</Notice>;
-  if (!items.length) return <Notice retry={reload}>No photos for this day.</Notice>;
-  return renderItems(items);
+  const items = (hasResult ?? data != null) ? photosOnDay(Array.isArray(data?.items) ? data.items : [], date) : null;
+  const incomplete = !items?.length && data?.warnings?.length;
+  return <MediaItems name="photos" placeholder={StoryPhotosShape} items={incomplete ? null : items}
+    error={error || incomplete} retry={reload} renderItems={renderItems} />;
 }
