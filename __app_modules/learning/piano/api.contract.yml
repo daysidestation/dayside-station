@@ -119,6 +119,10 @@ operationGroups:
   paths: &paths4
   - {"path": "/api/v1/piano/users/:userId/enrollments/:programId", "id": "piano.piano.users.userId.enrollments.programId"}
 - defaults: &route5
+    documentation: {"resource": "recordings", "group": "Piano", "title": "Delete a recording", "summary": "Remove a saved take. A missing take returns 404. Requires the piano.personal.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Deletion is permanent; verify own-record access before release."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1214,6 +1218,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths41
 - defaults: &route42
+    documentation: {"resource": "game-time", "group": "Piano", "title": "See game time left", "summary": "Read today’s game time used and remaining. When budgets are not set up the response says they are disabled. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify own-record access and refusal of another person’s record with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1230,12 +1238,20 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/game-budget", "id": "piano.piano.users.userId.game.budget"}
 - defaults:
     <<: *route42
+    documentation: {"resource": "game-time", "group": "Piano", "title": "Check the game time balance", "summary": "Check the status of the balance read without receiving it. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http42
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused"}}
   methods: [HEAD]
   paths: *paths42
 - defaults: &route43
+    documentation: {"resource": "programs", "group": "Piano", "title": "See what to practise next", "summary": "Read a player’s programs, progress, assignment, next step and pending checkpoints. A guest sees programs without history. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify own-record access and refusal of another person’s record with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1252,12 +1268,20 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/learning", "id": "piano.piano.users.userId.learning"}
 - defaults:
     <<: *route43
+    documentation: {"resource": "programs", "group": "Piano", "title": "Check the learning summary", "summary": "Check the status of the learning summary without receiving it. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http43
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *paths43
 - defaults: &route44
+    documentation: {"resource": "lessons", "group": "Piano", "title": "Review lesson sittings", "summary": "List a player’s lesson sittings from the last 14 days, or 1 to 90 days. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify own-record access and refusal of another person’s record with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1274,12 +1298,20 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/lesson-sittings", "id": "piano.piano.users.userId.lesson.sittings"}
 - defaults:
     <<: *route44
+    documentation: {"resource": "lessons", "group": "Piano", "title": "Check lesson sitting access", "summary": "Check the status of the lesson sitting read without receiving it. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http44
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Request refused"}, "501": {"description": "Request refused"}}
   methods: [HEAD]
   paths: *paths44
 - defaults: &route45
+    documentation: {"resource": "challenges", "group": "Piano", "title": "Read a challenge starting level", "summary": "Read the player’s saved starting level for the piano challenge, or null. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify own-record access and refusal of another person’s record with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1296,12 +1328,20 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/piano-challenge-profile", "id": "piano.piano.users.userId.piano.challenge.profile"}
 - defaults:
     <<: *route45
+    documentation: {"resource": "challenges", "group": "Piano", "title": "Check a challenge profile", "summary": "Check the status of the challenge profile read without receiving it. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http45
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused"}}
   methods: [HEAD]
   paths: *paths45
 - defaults: &route46
+    documentation: {"resource": "practice", "group": "Piano", "title": "Read practice history for a score", "summary": "Read a player’s saved measures, polish and Learn progress for one score, with any polish awards. An unpractised score returns an empty object. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify own-record access and refusal of another person’s record with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1318,12 +1358,20 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/practice/:scoreKey", "id": "piano.piano.users.userId.practice.scoreKey"}
 - defaults:
     <<: *route46
+    documentation: {"resource": "practice", "group": "Piano", "title": "Check a score’s practice history", "summary": "Check the status of a score’s practice read without receiving it. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http46
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused"}}
   methods: [HEAD]
   paths: *paths46
 - defaults: &route47
+    documentation: {"resource": "practice", "group": "Piano", "title": "Read coaching state", "summary": "Read coaching progress for a score version. The server first finishes any interrupted evidence write, so this read can change stored records. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "A read with write side effects; verify recovery with synthetic records."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1340,12 +1388,20 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/practice/:scoreKey/coach", "id": "piano.piano.users.userId.practice.scoreKey.coach"}
 - defaults:
     <<: *route47
+    documentation: {"resource": "practice", "group": "Piano", "title": "Check coaching state", "summary": "Check the status of the coaching read without receiving it. It runs the same handler and can finish interrupted writes. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http47
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "501": {"description": "Request refused"}}
   methods: [HEAD]
   paths: *paths47
 - defaults: &route48
+    documentation: {"resource": "piano-settings", "group": "Piano", "title": "Read your piano preferences", "summary": "Read a player’s saved piano preferences, or an empty object. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify own-record access and refusal of another person’s record with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1362,12 +1418,20 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/preferences", "id": "piano.piano.users.userId.preferences"}
 - defaults:
     <<: *route48
+    documentation: {"resource": "piano-settings", "group": "Piano", "title": "Check piano preferences", "summary": "Check the status of the preference read without receiving it. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http48
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused"}}
   methods: [HEAD]
   paths: *paths48
 - defaults: &route49
+    documentation: {"resource": "piano-settings", "group": "Piano", "title": "Read your sound presets", "summary": "Read a player’s default sound and favorites, or an empty object. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify own-record access and refusal of another person’s record with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1384,12 +1448,20 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/preset", "id": "piano.piano.users.userId.preset"}
 - defaults:
     <<: *route49
+    documentation: {"resource": "piano-settings", "group": "Piano", "title": "Check sound presets", "summary": "Check the status of the preset read without receiving it. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http49
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused"}}
   methods: [HEAD]
   paths: *paths49
 - defaults: &route50
+    documentation: {"resource": "programs", "group": "Piano", "title": "Read assigned programs", "summary": "Read the programs a teacher assigned to a player, or null when there are none. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify own-record access and refusal of another person’s record with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1406,12 +1478,20 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/program-assignments", "id": "piano.piano.users.userId.program.assignments"}
 - defaults:
     <<: *route50
+    documentation: {"resource": "programs", "group": "Piano", "title": "Check assigned programs", "summary": "Check the status of the assignment read without receiving it. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http50
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *paths50
 - defaults: &route51
+    documentation: {"resource": "lessons", "group": "Piano", "title": "See drill progress", "summary": "Read a player’s drill progress grouped by collection. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify own-record access and refusal of another person’s record with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1428,12 +1508,20 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/progress", "id": "piano.piano.users.userId.progress"}
 - defaults:
     <<: *route51
+    documentation: {"resource": "lessons", "group": "Piano", "title": "Check drill progress", "summary": "Check the status of the drill progress read without receiving it. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http51
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused"}}
   methods: [HEAD]
   paths: *paths51
 - defaults: &route52
+    documentation: {"resource": "recordings", "group": "Piano", "title": "List your recordings", "summary": "List a player’s saved takes with title, length, note event count and favorite mark. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify own-record access and refusal of another person’s record with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1450,12 +1538,20 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/studio", "id": "piano.piano.users.userId.studio"}
 - defaults:
     <<: *route52
+    documentation: {"resource": "recordings", "group": "Piano", "title": "Check a recording list", "summary": "Check the status of a player’s take list without receiving it. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http52
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused"}}
   methods: [HEAD]
   paths: *paths52
 - defaults: &route53
+    documentation: {"resource": "recordings", "group": "Piano", "title": "Open a recording", "summary": "Read one take with all its MIDI events. A missing take returns 404. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify own-record access and refusal of another person’s record with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1472,6 +1568,10 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/studio/:id", "id": "piano.piano.users.userId.studio.id"}
 - defaults:
     <<: *route53
+    documentation: {"resource": "recordings", "group": "Piano", "title": "Check a saved take", "summary": "Check whether a take exists, without receiving its events. Requires the piano.personal.read grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http53
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused"}, "404": {"description": "Request refused"}}
@@ -1954,6 +2054,10 @@ operationGroups:
   paths: &paths77
   - {"path": "/api/v1/piano/users/:userId/compositions", "id": "piano.piano.users.userId.compositions"}
 - defaults: &route78
+    documentation: {"resource": "game-time", "group": "Piano", "title": "Earn game time from a passed challenge", "summary": "Credit time for a completed, passed assessment when budgets are earned this way. The same assessment is credited once; otherwise the response reports no credit. Requires the piano.assessment.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "The score is reported by the client; review that trust before release."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1970,6 +2074,10 @@ operationGroups:
   paths: &paths78
   - {"path": "/api/v1/piano/users/:userId/game-budget/credits", "id": "piano.piano.users.userId.game.budget.credits"}
 - defaults: &route79
+    documentation: {"resource": "game-time", "group": "Piano", "title": "Start counting game time", "summary": "Open a metered game session, or adopt the one already open, and receive its identifier and balance. Time is counted even when no limit applies. Requires the piano.personal.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Changes the stored daily record; verify adoption and limits with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1986,6 +2094,10 @@ operationGroups:
   paths: &paths79
   - {"path": "/api/v1/piano/users/:userId/game-budget/session", "id": "piano.piano.users.userId.game.budget.session"}
 - defaults: &route80
+    documentation: {"resource": "game-time", "group": "Piano", "title": "Finish a game session", "summary": "Send the final total seconds and close the session. Another learner’s session returns 409. Requires the piano.personal.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Changes the stored daily record; verify rollover and conflicts with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2002,6 +2114,10 @@ operationGroups:
   paths: &paths80
   - {"path": "/api/v1/piano/users/:userId/game-budget/session/:sessionId/close", "id": "piano.piano.users.userId.game.budget.session.sessionId.close"}
 - defaults: &route81
+    documentation: {"resource": "game-time", "group": "Piano", "title": "Report game time played", "summary": "Send the session’s total seconds so far and receive the updated balance. Repeating a total does not charge twice; another learner’s session returns 409. Requires the piano.personal.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Changes the stored daily record; verify rollover and conflicts with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2018,6 +2134,10 @@ operationGroups:
   paths: &paths81
   - {"path": "/api/v1/piano/users/:userId/game-budget/session/:sessionId/settle", "id": "piano.piano.users.userId.game.budget.session.sessionId.settle"}
 - defaults: &route82
+    documentation: {"resource": "lessons", "group": "Piano", "title": "Check that playing is real practice", "summary": "Judge a short burst of notes during or at the end of a lesson and record the result for that sitting. Requires the piano.personal.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "May call a model and records evidence about a child; review before release."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2026,7 +2146,7 @@ operationGroups:
     registeredDispatch: {"owner": "piano", "kind": "command", "effectTarget": "piano.personal.write"}
     http: &http82
       description: "Judge a bounded MIDI note burst and record sitting evidence."
-      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "required": ["legit", "probability", "source"], "properties": {"legit": {"type": ["boolean", "null"]}, "probability": {"type": ["number", "null"]}, "source": {"enum": ["model", "cached", "rate-limited", "disabled", "fallback"]}}}, "examples": {"sample": {"value": {"legit": true, "probability": 0.9, "source": "model"}}, "disabled": {"value": {"legit": null, "probability": null, "source": "disabled"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "sittingId required"}}}}}}, "501": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Legitimacy judge unavailable"}}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "required": ["legit", "probability", "source"], "properties": {"legit": {"type": ["boolean", "null"]}, "probability": {"type": ["number", "null"]}, "source": {"enum": ["model", "cached", "rate-limited", "disabled", "fallback"]}}}, "examples": {"sample": {"value": {"legit": true, "probability": 0.9, "source": "model"}}, "disabled": {"value": {"legit": null, "probability": null, "source": "disabled"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "sittingId required"}}}}}}, "501": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Legitimacy judge unavailable"}}}}}}, "404": {"description": "Unknown player", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Unknown user"}}}}}}}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"sittingId": {"type": "string"}, "kind": {"enum": ["check-in", "end-of-lesson"]}, "index": {"type": "number"}, "burst": {"type": "object", "properties": {"notes": {"type": "array", "items": {"type": "object", "properties": {"pitch": {"type": "number"}, "onsetMs": {"type": "number"}, "durMs": {"type": "number"}, "velocity": {"type": "number"}}, "required": []}, "maxItems": 200}, "stats": {"type": "object", "properties": {"notes": {"type": "number"}, "distinctPitches": {"type": "number"}, "pitchSpan": {"type": "number"}, "medianIoiMs": {"type": "number"}, "velocitySpread": {"type": "number"}}, "required": []}}, "required": ["notes", "stats"]}}, "required": ["sittingId", "kind", "burst"]}, "examples": {"sample": {"value": {"sittingId": "sitting-1", "kind": "check-in", "index": 0, "burst": {"notes": [{"pitch": 60, "onsetMs": 0, "durMs": 250, "velocity": 80}], "stats": {"notes": 1, "distinctPitches": 1, "pitchSpan": 0, "medianIoiMs": 0, "velocitySpread": 0}}}}}}}}
       parameters: [{"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "player"}]
       security: [{"session": []}, {"sessionCookie": []}]
@@ -2034,6 +2154,10 @@ operationGroups:
   paths: &paths82
   - {"path": "/api/v1/piano/users/:userId/lesson-legit", "id": "piano.piano.users.userId.lesson.legit"}
 - defaults: &route83
+    documentation: {"resource": "practice", "group": "Piano", "title": "Record a coaching event", "summary": "Record a coaching event for a score plan and return the updated state. Paired stations must send outcomes through paired practice. Requires the piano.personal.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify event sequencing and duplicate handling with synthetic plans."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2050,6 +2174,10 @@ operationGroups:
   paths: &paths83
   - {"path": "/api/v1/piano/users/:userId/practice/:scoreKey/coach", "id": "piano.piano.users.userId.practice.scoreKey.coach"}
 - defaults: &route84
+    documentation: {"resource": "challenges", "group": "Piano", "title": "Complete a School piano challenge", "summary": "Record a passed result for a configured School challenge on the current study day and notify listeners. An unknown challenge returns 404 and a different assessment after completion returns 409. Requires the piano.assessment.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Satisfies School work from a client-reported score; review that trust before release."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2058,7 +2186,7 @@ operationGroups:
     registeredDispatch: {"owner": "piano", "kind": "command", "effectTarget": "piano.assessment.write"}
     http: &http84
       description: "Record passed School challenge evidence and publish completion wake-up."
-      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"studyDay": {"type": "string"}, "descriptorId": {"type": "string"}, "duplicate": {"type": "boolean"}, "completedAt": {"type": "string"}}, "required": ["studyDay", "descriptorId", "duplicate", "completedAt"]}, "examples": {"sample": {"value": {"studyDay": "2026-01-01", "descriptorId": "c-major", "duplicate": false, "completedAt": "2026-01-01T12:00:00.000Z"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "A completed passed assessment with a 0..1 score is required"}}}}}}, "501": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "School PianoChallenge completion unavailable"}}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"studyDay": {"type": "string"}, "descriptorId": {"type": "string"}, "duplicate": {"type": "boolean"}, "completedAt": {"type": "string"}}, "required": ["studyDay", "descriptorId", "duplicate", "completedAt"]}, "examples": {"sample": {"value": {"studyDay": "2026-01-01", "descriptorId": "c-major", "duplicate": false, "completedAt": "2026-01-01T12:00:00.000Z"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "A completed passed assessment with a 0..1 score is required"}}}}}}, "501": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "School PianoChallenge completion unavailable"}}}}}}, "404": {"description": "Unknown challenge", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Unknown School PianoChallenge descriptor"}}}}}}, "409": {"description": "Already completed by another assessment", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "School PianoChallenge already completed by another assessment"}}}}}}}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"assessmentId": {"type": "string"}, "score": {"type": "number", "minimum": 0, "maximum": 1}, "status": {"const": "completed"}, "passed": {"const": true}}, "required": ["assessmentId", "score", "status", "passed"]}, "examples": {"sample": {"value": {"assessmentId": "assessment-1", "score": 0.9, "status": "completed", "passed": true}}}}}}
       parameters: [{"name": "descriptorId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "c-major"}, {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "player"}]
       security: [{"session": []}, {"sessionCookie": []}]
@@ -2181,6 +2309,10 @@ operationGroups:
   paths: &paths90
   - {"path": "/api/v1/piano/users/:userId/enrollments/:programId", "id": "piano.piano.users.userId.enrollments.programId"}
 - defaults: &route91
+    documentation: {"resource": "recordings", "group": "Piano", "title": "Save a dated take as MIDI", "summary": "Write note events to a MIDI history file for a player or guest, date and take. Sending the same date and take writes that file again. Requires the piano.personal.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "The response exposes a server file path; review before release."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2197,6 +2329,10 @@ operationGroups:
   paths: &paths91
   - {"path": "/api/v1/piano/users/:userId/history/:date/:takeId", "id": "piano.piano.users.userId.history.date.takeId"}
 - defaults: &route92
+    documentation: {"resource": "programs", "group": "Piano", "title": "Remember a video checkpoint", "summary": "Save an exercise requirement to complete for one video so it appears as the player’s next step. Guests are refused. Requires the piano.personal.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify own-record access and refusal of another person’s record with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2205,7 +2341,7 @@ operationGroups:
     registeredDispatch: {"owner": "piano", "kind": "command", "effectTarget": "piano.personal.write"}
     http: &http92
       description: "Remember a pending video checkpoint."
-      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"pending_checkpoints": {"type": "array", "items": {"type": "object", "properties": {"contentId": {"type": "string"}, "title": {"type": "string"}, "courseTitle": {"type": "string"}, "returnTo": {"type": "string"}, "requirement": {"type": "object", "properties": {"exercise_id": {"type": "string"}, "required_passes": {"type": "number"}}, "required": []}}, "required": []}}}, "required": ["pending_checkpoints"]}, "examples": {"sample": {"value": {"pending_checkpoints": [{"contentId": "video-1", "title": "Scale lesson", "courseTitle": "Piano", "returnTo": "course-1", "requirement": {"exercise_id": "scales/major", "required_passes": 1}}]}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"pending_checkpoints": {"type": "array", "items": {"type": "object", "properties": {"contentId": {"type": "string"}, "title": {"type": "string"}, "courseTitle": {"type": "string"}, "returnTo": {"type": "string"}, "requirement": {"type": "object", "properties": {"exercise_id": {"type": "string"}, "required_passes": {"type": "number"}}, "required": []}}, "required": []}}}, "required": ["pending_checkpoints"]}, "examples": {"sample": {"value": {"pending_checkpoints": [{"contentId": "video-1", "title": "Scale lesson", "courseTitle": "Piano", "returnTo": "course-1", "requirement": {"exercise_id": "scales/major", "required_passes": 1}}]}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Invalid player or checkpoint", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid exercise checkpoint"}}}}}}}
       requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "courseTitle": {"type": "string"}, "returnTo": {"type": "string"}, "requirement": {"type": "object", "properties": {"exercise_id": {"type": "string"}, "required_passes": {"type": "number"}}, "required": []}}, "required": []}, "examples": {"sample": {"value": {"title": "Scale lesson", "courseTitle": "Piano", "returnTo": "course-1", "requirement": {"exercise_id": "scales/major", "required_passes": 1}}}}}}}
       parameters: [{"name": "contentId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "video-1"}, {"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "player"}]
       security: [{"session": []}, {"sessionCookie": []}]
@@ -2213,6 +2349,10 @@ operationGroups:
   paths: &paths92
   - {"path": "/api/v1/piano/users/:userId/pending-checkpoints/:contentId", "id": "piano.piano.users.userId.pending.checkpoints.contentId"}
 - defaults: &route93
+    documentation: {"resource": "challenges", "group": "Piano", "title": "Set a challenge starting level", "summary": "Save the level where a player enters the piano challenge. Requires the piano.personal.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify own-record access and refusal of another person’s record with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2229,6 +2369,10 @@ operationGroups:
   paths: &paths93
   - {"path": "/api/v1/piano/users/:userId/piano-challenge-profile", "id": "piano.piano.users.userId.piano.challenge.profile"}
 - defaults: &route94
+    documentation: {"resource": "practice", "group": "Piano", "title": "Save practice for a score", "summary": "Merge new measurements into a player’s record for one score. A changed score file replaces old measurements but keeps coaching history. A polish run may earn an award. Requires the piano.personal.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Can award a diamond from client-reported results; review before release."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2245,6 +2389,10 @@ operationGroups:
   paths: &paths94
   - {"path": "/api/v1/piano/users/:userId/practice/:scoreKey", "id": "piano.piano.users.userId.practice.scoreKey"}
 - defaults: &route95
+    documentation: {"resource": "piano-settings", "group": "Piano", "title": "Change your piano preferences", "summary": "Merge the body’s top-level keys into a player’s preferences. A supplied key replaces its whole value. Requires the piano.personal.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "The body is not restricted to known keys, including challenge records; review before release."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2261,6 +2409,10 @@ operationGroups:
   paths: &paths95
   - {"path": "/api/v1/piano/users/:userId/preferences", "id": "piano.piano.users.userId.preferences"}
 - defaults: &route96
+    documentation: {"resource": "piano-settings", "group": "Piano", "title": "Change your sound presets", "summary": "Merge the body’s top-level keys into a player’s sound presets. A supplied key replaces its whole value. Requires the piano.personal.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify own-record access and refusal of another person’s record with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2277,6 +2429,10 @@ operationGroups:
   paths: &paths96
   - {"path": "/api/v1/piano/users/:userId/preset", "id": "piano.piano.users.userId.preset"}
 - defaults: &route97
+    documentation: {"resource": "programs", "group": "Piano", "title": "Assign programs to a player", "summary": "Replace a player’s assigned programs. The named assigner must be a grown-up teacher, unknown programs are refused and a changed base timestamp returns 409. Requires the piano.personal.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "A refused assigner currently returns 500, and the declared permission is for the learner’s own account while the handler expects a teacher named in the body. Fix both before release."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2285,7 +2441,7 @@ operationGroups:
     registeredDispatch: {"owner": "piano", "kind": "command", "effectTarget": "piano.personal.write"}
     http: &http97
       description: "Update teacher-gated program assignment with revision check."
-      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "programs": {"type": "array", "items": {"type": "string"}}, "updatedAt": {"type": "string"}, "assignedBy": {"type": "string"}}, "required": ["learnerId", "programs", "updatedAt", "assignedBy"]}, "examples": {"sample": {"value": {"learnerId": "player", "programs": ["hanon"], "updatedAt": "2026-01-01T12:00:00.000Z", "assignedBy": "teacher"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "409": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Assignment changed"}}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "programs": {"type": "array", "items": {"type": "string"}}, "updatedAt": {"type": "string"}, "assignedBy": {"type": "string"}}, "required": ["learnerId", "programs", "updatedAt", "assignedBy"]}, "examples": {"sample": {"value": {"learnerId": "player", "programs": ["hanon"], "updatedAt": "2026-01-01T12:00:00.000Z", "assignedBy": "teacher"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "409": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Assignment changed"}}}}}}, "400": {"description": "Unknown program or invalid player", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Unknown piano program: sample"}}}}}}}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"programs": {"type": "array", "items": {"type": "string"}}, "assignedBy": {"type": "string"}, "baseUpdatedAt": {"type": "string"}, "pin": {"type": "string"}}, "required": ["programs", "assignedBy"]}, "examples": {"sample": {"value": {"programs": ["hanon"], "assignedBy": "teacher", "baseUpdatedAt": "2026-01-01T12:00:00.000Z"}}}}}}
       parameters: [{"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "player"}]
       security: [{"session": []}, {"sessionCookie": []}]
@@ -2293,6 +2449,10 @@ operationGroups:
   paths: &paths97
   - {"path": "/api/v1/piano/users/:userId/program-assignments", "id": "piano.piano.users.userId.program.assignments"}
 - defaults: &route98
+    documentation: {"resource": "lessons", "group": "Piano", "title": "Record a drill play", "summary": "Merge the result into a player’s drill record, add one play and update the last played time. Requires the piano.personal.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Each repeat counts another play; verify with disposable players."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
