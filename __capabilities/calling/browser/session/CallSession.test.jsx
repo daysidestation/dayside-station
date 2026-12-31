@@ -8,6 +8,8 @@ import { CallMediaElements, CallSession, OpenPageCalls, useCall, useCallStage, u
 
 const line = vi.hoisted(() => ({ hangUp: vi.fn(), live: true, pcRef: { current: null } }));
 vi.mock('../useCallLine.js', () => ({ useCallLine: options => { line.options = options; return line; } }));
+const opened = vi.hoisted(() => vi.fn(() => ({ voice: 'voice', camera: 'camera', problem: null })));
+vi.mock('./useScreenCapture.jsx', () => ({ useScreenCapture: opened }));
 vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 vi.mock('../../../../frontend/src/services/WebSocketService.js', () => ({
   default: { sendEphemeral: vi.fn(() => true), subscribe: vi.fn(() => vi.fn()), onStatusChange: vi.fn(() => vi.fn()) },
@@ -159,12 +161,11 @@ it('does not start screen capture or send a track before answering', () => {
   </CallSession>);
   expect(start).not.toHaveBeenCalled();
   expect(view.container.querySelector('audio')).toBeNull();
-  const camera = { kind: 'video' };
-  act(() => call.put('camera', camera));
+  expect(opened).not.toHaveBeenCalled();
   expect(line.options.video).toBeNull();
   act(() => call.answer());
   expect(start).toHaveBeenCalledOnce();
-  expect(line.options.video).toBe(camera);
+  expect(line.options.video).toBe('camera');
   expect(view.container.querySelector('audio')).not.toBeNull();
 });
 
@@ -244,4 +245,21 @@ it('keeps a lesson page mounted as it learns that a ring became a call and the c
   act(() => joined.clear());
   expect(page.textContent).toBe('idle');
   expect(view.container.querySelector('main')).toBe(page);
+});
+
+it('opens what the page captures only once someone answered, and mutes it for this call across a reload', () => {
+  const capture = vi.fn(() => ({ voice: 'room', problem: null }));
+  const visit = () => render(<CallSession lease={lease} useCapture={capture}><Reader /></CallSession>);
+  const view = visit();
+  expect(capture).not.toHaveBeenCalled();
+  expect(line.options).toMatchObject({ audio: null, video: null });
+  act(() => call.answer());
+  expect(line.options).toMatchObject({ audio: 'room', video: null });
+  act(() => call.setMicOn(false));
+  expect(line.options.audio).toBeNull();
+  view.unmount();
+  visit();
+  expect(call.micOn).toBe(false);
+  expect(line.options.audio).toBeNull();
+  expect(opened).not.toHaveBeenCalled();
 });

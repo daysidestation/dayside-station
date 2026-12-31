@@ -28,8 +28,8 @@
   &--rail { width: 100%; justify-items: center;
     .call-participant__face { width: 3.25rem; aspect-ratio: 1; border-radius: 50%; }
     .call-participant__portrait { height: 100cqh; }
-    .call-participant__name, .call-participant__say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .call-participant__name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .call-participant__buttons { flex-direction: column; width: 3.25rem; button { padding: 0; min-height: 44px; span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } } } }
-  // With the sidebar and the menu hidden. Small, in a corner that no player control uses.
-  &--float { position: fixed; z-index: 1500; inset: 1rem auto auto 1rem; width: 13rem; padding: .4rem; border-radius: 14px; background: rgb(17 17 17 / 80%); }
+  // With the sidebar and the menu hidden. Small, in a corner that no player control uses, above every view that fills the screen.
+  &--float { position: fixed; z-index: 2100; inset: 1rem auto auto 1rem; width: 13rem; padding: .4rem; border-radius: 14px; background: rgb(17 17 17 / 80%); }
 }

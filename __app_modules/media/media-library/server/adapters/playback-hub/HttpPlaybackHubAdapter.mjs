@@ -82,6 +82,7 @@ export function mapHubStatus(json) {
     trackId: json.track_id,
     repeat: json.repeat,
     repeatSupported: json.repeat_supported,
+    shuffled: json.shuffled,
     muted: json.muted,
     channels: json.channels,
     browserId: json.browser_id,
@@ -92,7 +93,7 @@ export function mapHubStatus(json) {
 }
 
 /** Remote actions `POST /api/playback/<slot>/<action>` accepts. */
-export const PLAYBACK_ACTIONS = Object.freeze(['toggle', 'play', 'pause', 'next', 'prev', 'seek', 'jump', 'volume', 'repeat', 'stop']);
+export const PLAYBACK_ACTIONS = Object.freeze(['toggle', 'play', 'pause', 'next', 'prev', 'seek', 'jump', 'volume', 'repeat', 'shuffle', 'stop']);
 
 const hubMessage = (body) => {
   if (!body || typeof body !== 'object') return null;

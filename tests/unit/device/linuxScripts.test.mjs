@@ -156,3 +156,11 @@ function layout(root, second = true) {
   }
   return release
 }
+
+it('turns the desktop\'s own finger gestures off for the X11 kiosk, now and at the next sign-in', () => {
+  const { root, env, calls } = box({ xrandr: ':', pkill: 'echo "$@" >> "$ROOT/calls"; exit 1' })
+  const run = spawnSync('bash', ['-c', '. __capabilities/screen-host/linux/display-x11/display.sh; display_prepare'], { encoding: 'utf8', env })
+  expect([run.status, run.stderr]).toEqual([0, ''])
+  expect(calls()).toEqual([expect.stringMatching(/^-u \d+ -x touchegg$/)])
+  expect(readFileSync(join(root, '.config/autostart/touchegg.desktop'), 'utf8')).toMatch(/^Hidden=true$/m)
+})

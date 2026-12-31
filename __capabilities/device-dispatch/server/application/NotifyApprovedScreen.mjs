@@ -12,7 +12,9 @@ export class NotifyApprovedScreen {
     if (!this.homeAutomation?.callService) return;
     for (const scriptId of scripts) {
       try {
-        await this.homeAutomation.callService('script', 'turn_on', { entity_id: scriptId });
+        const result = await this.homeAutomation.callService('script', 'turn_on', { entity_id: scriptId });
+        // The gateway reports failure as { ok: false, error } rather than throwing.
+        if (result?.ok === false) throw new Error(result.error || 'HA service call failed');
         this.logger.info?.('trigger.ingress.barcode.display.on', { targetScreen, scriptId });
       } catch (error) {
         this.logger.warn?.('trigger.ingress.barcode.display.failed', {

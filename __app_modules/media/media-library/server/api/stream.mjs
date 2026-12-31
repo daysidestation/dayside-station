@@ -3,9 +3,13 @@ import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { streamMediaResourceWithRanges } from '#system/http/index.mjs';
 import { splatPath } from "#api/utils/wildcard.mjs";
+import { keepPrivate } from '#system/proxy/cachePrivacy.mjs';
+
+// Household media behind a grant: the browser may keep it, a shared cache may not.
+const CACHE_CONTROL = 'private, max-age=31536000';
 
 const MEDIA_HEADERS = {
-  'Cache-Control': 'public, max-age=31536000',
+  'Cache-Control': CACHE_CONTROL,
   'X-Content-Type-Options': 'nosniff',
   'Access-Control-Allow-Origin': '*',
 };
@@ -48,7 +52,7 @@ export function createStreamRouter(config) {
       return res.status(404).json({ error: 'Media file not found', collection, id });
     }
 
-    streamMediaResourceWithRanges(req, res, result.resource, MEDIA_HEADERS);
+    streamMediaResourceWithRanges(req, res, result.resource, keepPrivate(res, MEDIA_HEADERS));
     logger?.debug?.('stream.served', { collection, id, mimeType: result.resource.mimeType });
   }));
 
@@ -80,7 +84,7 @@ export function createStreamRouter(config) {
       return res.status(404).json({ error: 'Media file not found', collection, itemPath: rawItemPath });
     }
 
-    streamMediaResourceWithRanges(req, res, result.resource, MEDIA_HEADERS);
+    streamMediaResourceWithRanges(req, res, result.resource, keepPrivate(res, MEDIA_HEADERS));
     logger?.debug?.('stream.served', {
       collection,
       itemPath: rawItemPath,
@@ -100,7 +104,7 @@ export function createStreamRouter(config) {
       return res.status(404).json({ error: 'Ambient track not found', id });
     }
 
-    streamMediaResourceWithRanges(req, res, result.resource, MEDIA_HEADERS);
+    streamMediaResourceWithRanges(req, res, result.resource, keepPrivate(res, MEDIA_HEADERS));
     logger?.debug?.('stream.served', { id, mimeType: result.resource.mimeType });
   }));
 

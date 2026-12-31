@@ -15,6 +15,7 @@ import './callConsole.scss';
 const CONNECT_WITHIN_MS = 60_000;
 const ANSWER_WITHIN_MS = 60_000;
 const SETTLE_MS = 600;
+const NOTHING_YET = Object.freeze({}), NO_PROVIDERS = new Map();
 const endings = {
   left: '', declined: 'Not now, they said. Try again later.', no_answer: 'Nobody answered.', closed: 'They ended the call.',
   lost: 'The connection was lost. Call again to go on.',
@@ -26,22 +27,26 @@ const endings = {
  *
  * @param {(on: { item, place, open, answered }) => ReactNode} children what the caller may open, such as their lineup.
  *   `open(item)` answers whether the change was sent
+ * @param {boolean} [faces] false where nobody there has a camera: the caller's own opens only when they ask for it
+ * @param {object} [words] what to say instead of the usual words for a reason the call ended
+ * @param {Array} [channels] and {Function} [shapeMicrophone] see useCaller
  */
-export default function CallConsole({ place, calls, providers, children, onDone, onDenied }) {
+export default function CallConsole({ place, calls, providers = NO_PROVIDERS, children, onDone, onDenied, faces = true, words = NOTHING_YET, channels, shapeMicrophone }) {
   const logger = useMemo(() => getLogger().child({ component: 'call-console', deviceId: place.id }), [place.id]);
   const count = useRef({ opened: 0, moves: 0 });
   const done = reason => {
     logger.info('call-console.ended', count.current);
-    onDone(reason?.error ?? (Object.hasOwn(endings, reason) ? endings[reason] : 'The screen could not be opened. Check that it is on, and try again.'));
+    const said = { ...endings, ...words };
+    onDone(reason?.error ?? (Object.hasOwn(said, reason) ? said[reason] : words.failed ?? 'The screen could not be opened. Check that it is on, and try again.'));
   };
   return <CallSession end="caller" place={place} calls={calls} connectWithinMs={CONNECT_WITHIN_MS} onDenied={onDenied} onDone={done}
+    channels={channels} shapeMicrophone={shapeMicrophone}
     providers={providers} onStageMove={() => { count.current.moves += 1; }}>
-    <Room {...{ place, providers, logger, count }}>{children}</Room>
+    <Room {...{ place, providers, logger, count, faces }}>{children}</Room>
   </CallSession>;
 }
 
 const NO_VOICE = { id: 'voice', label: 'Your voice there', value: 100 };
-const NOTHING_YET = Object.freeze({});
 
 /** A loudness at the other end. It follows the finger, and then shows what that screen answered. */
 function LevelThere({ source, disabled, onSet }) {
@@ -81,7 +86,7 @@ function TheirScreen({ there, controls, disabled }) {
   </section>;
 }
 
-function Room({ place, providers, children, logger, count }) {
+function Room({ place, providers, children, logger, count, faces: seen }) {
   const caller = useCall();
   const { live, camera, microphone, muted, finish, switchCamera } = caller;
   const { report, setLevel } = useCallReport();
@@ -89,7 +94,7 @@ function Room({ place, providers, children, logger, count }) {
   const answered = Boolean(there.answered);
   const talking = live && answered;
   const withCamera = Boolean(camera);
-  const autoCamera = useRef(!caller.resumed);
+  const autoCamera = useRef(seen && !caller.resumed);
   useEffect(() => {
     if (!answered || !autoCamera.current) return;
     autoCamera.current = false;
@@ -116,11 +121,11 @@ function Room({ place, providers, children, logger, count }) {
   Object.assign(count.current, { callId: caller.callId, hear, voiceThere, answered });
   const frame = useRef(null);
 
-  const status = caller.reconnecting ? 'Reconnecting' : talking ? 'On the line' : live ? 'Ringing. Someone there must press Answer' : caller.answered ? 'Connecting' : 'Opening the screen';
-  const faces = <div className="call-console__faces">
-    <figure><CallVideo stream={there.camera ? caller.remoteStream : null} label={'Camera in ' + place.name}>
+  const status = caller.reconnecting ? 'Reconnecting' : talking ? 'On the line' : live ? 'Ringing. Someone there must press Answer' : caller.answered ? 'Connecting' : seen ? 'Opening the screen' : 'Calling';
+  const faces = (seen || camera) && <div className="call-console__faces">
+    {seen && <figure><CallVideo stream={there.camera ? caller.remoteStream : null} label={'Camera in ' + place.name}>
       <IconVideoOff aria-hidden="true" size={32} /></CallVideo>
-      <figcaption>{place.name}{talking && !there.camera && (there.cameraFailed ? ' · the camera did not open' : ' · camera off')}{talking && !there.mic && ' · microphone off'}</figcaption></figure>
+      <figcaption>{place.name}{talking && !there.camera && (there.cameraFailed ? ' · the camera did not open' : ' · camera off')}{talking && !there.mic && ' · microphone off'}</figcaption></figure>}
     {camera && <figure><CallVideo stream={camera} label="Your camera" mirrored /><figcaption>You</figcaption></figure>}
   </div>;
 
@@ -136,7 +141,7 @@ function Room({ place, providers, children, logger, count }) {
     </header>
     {caller.problem && <p role="alert">{caller.problem}</p>}
     <div className="call-console__room" data-open={opening ? '' : undefined}>
-      <div className="call-console__main" ref={frame}>
+      {(opening || seen) && <div className="call-console__main" ref={frame}>
         {opening ? <>
           <CallStage className="call-console__stage" />
           <div className="call-console__item">
@@ -148,9 +153,9 @@ function Room({ place, providers, children, logger, count }) {
             <Button density="compact" variant="secondary" onClick={close}><IconX aria-hidden="true" size={18} /> {words?.close ?? 'Close activity'}</Button>
           </div>
         </> : faces}
-      </div>
+      </div>}
       <aside>
-        {opening && faces}
+        {(opening || !seen) && faces}
         <TheirScreen there={there} controls={controls} disabled={!answered} />
         <section className="call-console__sound">
           <h4>Sound</h4>

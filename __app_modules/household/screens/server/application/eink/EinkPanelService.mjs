@@ -358,7 +358,7 @@ export class EinkPanelService {
    */
   recordTelemetry(panelId, telemetry = {}) {
     const id = String(panelId || '').trim();
-    if (!id) return null;
+    if (!id || !this.#panelStore.getPanel(id)) return null;
     const fields = {
       bat: telemetry.bat,
       rssi: telemetry.rssi,

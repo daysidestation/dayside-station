@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { touch, hold, lock, mayUse, pageScale, policy, watchdog } from '../../../__platforms/linux/terminal/policy.mjs'
+import { screen } from '../../../__platforms/linux/terminal/screen.mjs'
+import { touch, hold, keepsFront, lock, mayUse, pageScale, policy, watchdog } from '../../../__platforms/linux/terminal/policy.mjs'
 
 const url = 'https://station.test/fitness?device=fixture-1'
 
@@ -63,6 +64,35 @@ it('refuses to close, minimise or leave full screen until the app lets go', () =
   events.minimize()
   expect(event.preventDefault).toHaveBeenCalledOnce()
   expect(win.restore).toHaveBeenCalledTimes(2)
+})
+
+it('comes back in front of whatever a gesture or a program put there, unless it was put away', () => {
+  vi.useFakeTimers()
+  let focused = true
+  const on = {}, win = { on: (name, run) => { on[name] = run }, isFocused: () => focused, destroy() {} }
+  for (const name of ['show', 'hide', 'setKiosk', 'moveTop', 'setVisibleOnAllWorkspaces']) win[name] = vi.fn()
+  win.focus = vi.fn(() => { focused = true })
+  win.webContents = { on() {}, setWindowOpenHandler() {}, isLoadingMainFrame: () => true, loadURL: () => Promise.resolve() }
+  const page = screen({ name: 'main', Window: function () { return win }, store: {}, config: policy({ url }), front: true })
+  page.open()
+  const lose = () => { focused = false; on.blur(); vi.advanceTimersByTime(200) }
+  lose()
+  expect([win.show, win.moveTop, win.focus].map(f => f.mock.calls.length)).toEqual([1, 1, 1])
+  // Something that took the front without a word is found by the next look.
+  focused = false
+  page.tick()
+  expect(win.focus).toHaveBeenCalledTimes(2)
+  page.desktop()
+  lose()
+  page.tick()
+  expect(win.hide).toHaveBeenCalledOnce()
+  expect(win.focus).toHaveBeenCalledTimes(2)
+  page.desktop()
+  expect(win.focus).toHaveBeenCalledTimes(3)
+  vi.useRealTimers()
+  expect(keepsFront({}, null)).toBe(true)
+  expect(keepsFront({ XDG_SESSION_TYPE: 'wayland' }, null)).toBe(false)
+  expect(keepsFront({}, () => {})).toBe(false)
 })
 
 it('recovers a page that stops being healthy', () => {

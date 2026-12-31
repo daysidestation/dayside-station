@@ -116,6 +116,7 @@ class Window extends EventEmitter {
       setVisualZoomLevelLimits: async () => {}, reloadIgnoringCache: vi.fn(), setAudioMuted: vi.fn(), isCurrentlyAudible: () => false,
       executeJavaScriptInIsolatedWorld: async () => this.page === 'hangs' ? new Promise(() => {}) : this.page,
     })
+    this.isFocused = () => true
     for (const name of ['setVisibleOnAllWorkspaces', 'show', 'hide', 'setKiosk', 'focus', 'restore']) this[name] = vi.fn()
     Window.all.push(this)
   }

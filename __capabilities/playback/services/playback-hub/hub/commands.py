@@ -15,7 +15,8 @@ PREPARED_SECONDS = 10
 
 NOT_PLAYING = {'pause': "{} isn't playing anything to pause.", 'next': "{} isn't playing anything to skip.",
                'prev': "{} isn't playing anything to go back in.", 'volume': "{} isn't playing anything, so its volume can't be set."}
-MISSING = {'play': 'A play needs something to play.', 'volume': 'A volume change needs a value.', 'repeat': 'Repeat is off, all or one.'}
+MISSING = {'play': 'A play needs something to play.', 'volume': 'A volume change needs a value.', 'repeat': 'Repeat is off, all or one.',
+           'shuffle': 'Shuffle is on or off.'}
 REFUSED = {'disconnect': "{} didn't let go of its Bluetooth link.", 'play': "{} couldn't start playing."}
 
 
@@ -49,6 +50,7 @@ class Commands:
         self._prepared = {}
         self._actions = {'play': self._play, 'stop': self._stop, 'disconnect': self._disconnect, 'pause': self._pause,
                          'next': self._next, 'prev': self._prev, 'volume': self._volume, 'repeat': self._repeat,
+                         'shuffle': self._shuffle,
                          'prewarm': self._prewarm}
 
     def run(self, action, target, content='', **options):
@@ -174,6 +176,18 @@ class Commands:
         if not speaker.player.set_repeat(content):
             raise Skip('failed')
         self._log(speaker.who, 'repeat.set', mode=content)
+
+    def _shuffle(self, speaker, content, _options):
+        if content not in ('on', 'off'):
+            raise Skip('bad_request')
+        if speaker.device.get('wind_down'):
+            raise Skip('not_supported')
+        on = content == 'on'
+        before = speaker.ask_shuffle(on)
+        if before is False:
+            raise Skip('not_playing')
+        self._log(speaker.who, 'shuffle.set', on=on)
+        self._later(speaker.reorder, on, before)
 
     # Getting ready for a play that is about to be asked for
 

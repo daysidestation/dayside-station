@@ -58,7 +58,7 @@ describe('local media router characterization', () => {
     expect(response.status).toBe(200);
     expect(response.headers).toMatchObject({
       'accept-ranges': 'bytes',
-      'cache-control': 'public, max-age=31536000',
+      'cache-control': 'private, max-age=31536000',
       'content-length': '10',
       'content-type': 'audio/mpeg',
       'x-content-type-options': 'nosniff',
@@ -115,7 +115,7 @@ describe('local media router characterization', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers['content-type']).toBe('image/jpeg');
-    expect(response.headers['cache-control']).toBe('public, max-age=31536000');
+    expect(response.headers['cache-control']).toBe('private, max-age=31536000');
     expect(response.body.toString()).toBe('jpeg');
     expect(resource.open).toHaveBeenCalledWith();
   });

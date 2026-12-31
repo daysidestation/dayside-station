@@ -99,6 +99,7 @@ const OPTIONAL = Object.freeze({
   dispatchPhase: (v) => (['connecting', 'started', 'paused', 'failed'].includes(v) ? v : null),
   repeat: (v) => (['off', 'one', 'all'].includes(v) ? v : null),
   repeatSupported: (v) => (typeof v === 'boolean' ? v : null),
+  shuffled: (v) => (typeof v === 'boolean' ? v : null),
   trackId: (v) => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? String(v) : nonEmptyString(v)),
 });
 
@@ -269,6 +270,8 @@ export class SlotStatus {
   get repeat() { return this.#optional.repeat; }
   /** @returns {boolean|null} false for a lane that refuses repeat (a profile lane) */
   get repeatSupported() { return this.#optional.repeatSupported; }
+  /** @returns {boolean|null} whether what is queued is shuffled; null when the hub has not said */
+  get shuffled() { return this.#optional.shuffled; }
   get muted() { return this.#optional.muted; }
   get channels() { return this.#optional.channels; }
   get browserId() { return this.#optional.browserId; }

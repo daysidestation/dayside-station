@@ -60,7 +60,8 @@ and the volume hold. Each owner adds its own kinds of call when the station is c
 A kind with `ring` reads no prior state, loads nothing and restores nothing. `useCallLine` is one end of a call between
 two open pages: every channel is agreed at the start, so a microphone or camera can come and go, and small messages
 travel over the same connection. `useCaller` is the end that places such a call: it reserves, rings, gives up and hangs
-up. `screen-media.mjs` opens a household screen's own camera and microphone.
+up. `screen-media.mjs` opens a household screen's own camera and microphone. A called page that opens something else gives
+`CallSession` a `useCapture` hook, which answers `{ voice, camera, problem }`. It runs only once someone has answered.
 
 ### A teacher's call to a piano
 
@@ -70,7 +71,10 @@ up. `screen-media.mjs` opens a household screen's own camera and microphone.
    until the page joins, someone refuses or the time runs out.
 3. The page joins through the same `join-active` route as a TV, naming `{ kind: 'lesson' }`. `rejoin: true` takes back
    only a call this device already answered, and `decline: true` refuses it.
-4. Notes, the pedal and each side's state travel on the call's data channel
+4. The teacher's end is the ordinary [console](#the-callers-page) with the two keyboards as its content. At the piano the
+   call is always inside the piano's page (`canShell: false`): the teacher's portrait or picture beside whatever is open,
+   with a ring round it while they talk.
+5. Notes, the pedal and each side's state travel on the call's data channel
    ([`messages.mjs`](../../../__app_modules/learning/piano/portable/lesson-call/messages.mjs)).
 
 The piano sends back every note and pedal move it is given, usually within a tenth of a second and, when the Bluetooth
@@ -104,13 +108,13 @@ because then it is how the learner hears the playing. `piano-tutor.ended` counts
 | Event | Says |
 |---|---|
 | `lesson-call.speaker` | Whether the sound leaves by the Bluetooth speaker, Android's sound mode and the volume. A warning when it does not |
-| `lesson-call.summary` | The learner's and the teacher's notes, how many came back, how many late and the slowest, the voice level |
+| `lesson-call.summary` | The learner's and the teacher's notes, how many came back, how many late and the slowest, how loud the teacher was there |
 | `lesson-call.video-paused` | The call began and paused this video, and where |
 | `lesson-call.video` | What the teacher asked of the video, and whether it was still open (`done`) |
 | `piano-tutor.video-unavailable` | The teacher's page could not show its copy. The controls still work |
 | `lesson-call.score-sent` | The piece sent to the teacher and its size |
-| `lesson-call.voice-blocked`, `piano-tutor.voice-blocked` | The browser refused to play the other end's voice |
-| `piano-tutor.ended` | Notes sent and heard, views received, all three levels |
+| `call-shell.voice-blocked`, `call-console.voice-blocked` | The browser refused to play the other end's voice |
+| `piano-tutor.ended` | Notes sent and heard, views received, how hard the teacher's keys strike there |
 | `call-line.quality` | A warning when sound is lost, slow or not arriving, and a line when it is good again |
 | `call-line.summary` | For the whole call at each end: seconds, worst loss, delay and jitter, whether sound was heard and sent |
 
@@ -155,21 +159,24 @@ The app inside says what it can do, and draws the call itself:
   as a timer. `main` is room for any other item. `canShell: false` forbids the full call, as an emergency does.
 - `<InCall>{call => …}</InCall>` draws only while the app shows a call, from the ring on. Inside it `useCall`,
   `useCallReport`, `useSpeaking` and `CallStage` are those of the call.
+- `useCallCovers()` says that an answered call lies over the whole app, for an app with something that should wait.
 
 The app and the call never mount each other again. The caller asks for the app or the full call. The page does what it
 has room for and reports it: without an app, or without a place for what is open, it is the full call. The voice, the
-microphone and the camera belong to neither, so nothing stops when the call moves. What plays on the page dips while the
-caller speaks ([`useDuckWhile`](../../../__capabilities/audio-mix/browser/runtime/useDuckWhile.js)).
+microphone and the camera belong to neither, so nothing stops when the call moves. What plays by itself on the page dips
+while the caller speaks, and an instrument that someone plays there does not ([`useDuckWhile`](../../../__capabilities/audio-mix/browser/runtime/useDuckWhile.js)).
 
 #### Fitness
 
 [`FitnessCall.jsx`](../../../__app_modules/wellness/fitness/browser/call/FitnessCall.jsx) joins Fitness to a call. The
 caller is a card among the riders: above the heart rates beside a video, under the menu on every other page, and in a
-corner while the video fills the screen. Only the best place on the page draws it. A tap on the picture shows **Mute**
+corner while a video, a game or a chart fills the screen. A ring, and anything that has to be read, is also in the corner,
+because the place under the menu has no room for words. Only the best place on the page draws it. A tap on the picture shows **Mute**
 and **Leave the call** for five seconds.
 
-What the caller opens takes the video's area, beside the sidebar. The video pauses under it and goes on from the same
-second, unless someone had paused it before. A timer is small beside the caller's picture until the caller chooses the
+What the caller opens takes the video's area, beside the sidebar. The video pauses under it, and under a full call, and
+goes on from the same second once nothing holds it, unless someone had paused it before. If the riders unlock it
+meanwhile, it plays with sound after that; an emergency keeps it paused until it is over. A timer is small beside the caller's picture until the caller chooses the
 timer only. Heart rates, locks and the emergency stop work as without a call. During an emergency `canShell` is false.
 
 ### The caller's page
@@ -181,7 +188,8 @@ what the station or that screen answered.
 
 ### Levels at the other end
 
-The called page reports a level for the caller's voice and one for each thing that sounds there, by the name a person
+The called page reports a level for the caller's voice, which starts at full for every call, and one for each thing that
+sounds there, by the name a person
 knows, such as a shared screen. The caller may ask for another level. It is an adjustment that the page holds in memory
 ([`callAdjustments.js`](../../../__capabilities/audio-mix/browser/runtime/callAdjustments.js)): it is never saved, a
 change made on the device itself ends it, and it is gone when the source stops or the call ends.

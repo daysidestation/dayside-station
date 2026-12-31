@@ -21,6 +21,7 @@ import { useFleetContext } from '../fleet/useFleetContext.js';
 import { useFleetSummary } from '../fleet/useFleetSummary.js';
 import { HouseQuietBar } from '../house/HouseQuietControls.jsx';
 import { useStartStatuses, useStartedByAll } from '../house/useHouseSignals.js';
+import { playOf } from '../house/playOf.js';
 import { ArtCollection } from '../shared/ArtCollection.jsx';
 import { ReadSlot, SignInButton } from '../shared/ReadSlot.jsx';
 import { refusalOf } from '../shared/refusal.js';
@@ -90,7 +91,7 @@ function FleetPage({ house, wide }) {
   const deviceIds = useMemo(() => devices.map((device) => device.id), [devices]);
   const startStatuses = useStartStatuses(deviceIds);
   // What plays where: a change re-reads "Started by" for every card.
-  const startedBy = useStartedByAll(devices.map((device) => `${device.id}:${stateOf(device, entryOf(device))}:${entryOf(device)?.snapshot?.currentItem?.contentId ?? ''}`).join('|'));
+  const startedBy = useStartedByAll(devices.map((device) => `${device.id}:${stateOf(device, entryOf(device))}:${playOf(entryOf(device)?.snapshot) ?? ''}`).join('|'));
   const past = useHousePast(devices, registry, wide);
   // "last heard 6 min ago" goes on counting while nothing else changes.
   const [, tick] = useReducer((n) => n + 1, 0);

@@ -43,13 +43,9 @@ test.beforeAll(async () => {
       import { useDirectMedia } from '../__capabilities/calling/browser/session/useDirectMedia.js'
       import { useCallMessages } from '../__capabilities/calling/browser/session/useCallMessages.js'
       function Session({ session, end, stream }) {
-        const media = useDirectMedia({ session, end, onEnd: reason => { window.ended = reason } })
+        const media = useDirectMedia({ session, end, audio: stream.getAudioTracks()[0], video: stream.getVideoTracks()[0], onEnd: reason => { window.ended = reason } })
         const messages = useCallMessages({ session, end })
-        React.useEffect(() => {
-          media.put('voice', stream.getAudioTracks()[0])
-          media.put('camera', stream.getVideoTracks()[0])
-          return media.listenDirect(message => { window.received = message })
-        }, [media.put, media.listenDirect])
+        React.useEffect(() => media.listenDirect(message => { window.received = message }), [media.listenDirect])
         React.useEffect(() => {
           const track = media.theirs.camera
           document.querySelector('video').srcObject = track ? new MediaStream([track]) : null

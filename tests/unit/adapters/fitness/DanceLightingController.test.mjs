@@ -102,4 +102,22 @@ describe('DanceLightingController', () => {
     await controller.stop('h1');
     expect(gateway.callService).not.toHaveBeenCalledWith('input_boolean', expect.anything(), expect.anything());
   });
+
+  it('start: a flag failure reported without a throw also skips white-light-off', async () => {
+    const { gateway, controller } = make(cfg({ party_mode_flag: 'input_boolean.party' }));
+    gateway.callService.mockImplementation((domain) =>
+      Promise.resolve(domain === 'input_boolean' ? { ok: false, error: 'ha down' } : { ok: true }));
+    await controller.start('h1');
+    expect(gateway.callService).not.toHaveBeenCalledWith('light', 'turn_off', expect.anything());
+  });
+
+  it('stop: a refused call still runs the rest, keeps the party flag and reports failure', async () => {
+    const { gateway, controller } = make(cfg({ party_mode_flag: 'input_boolean.party', plugs: ['switch.disco'] }));
+    gateway.callService.mockImplementation((domain, service) =>
+      Promise.resolve(domain === 'light' && service === 'turn_on' ? { ok: false, error: 'ha down' } : { ok: true }));
+    const res = await controller.stop('h1');
+    expect(res.ok).toBe(false);
+    expect(gateway.callService).toHaveBeenCalledWith('switch', 'turn_off', { entity_id: ['switch.disco'] });
+    expect(gateway.callService).not.toHaveBeenCalledWith('input_boolean', 'turn_off', expect.anything());
+  });
 });

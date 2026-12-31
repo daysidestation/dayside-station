@@ -100,6 +100,8 @@ beforeAll(async () => {
       loader: 'js',
     },
     bundle: true,
+    // The shared renderers use the frontend's packages.
+    nodePaths: [fileURLToPath(new URL('../../../../../frontend/node_modules', import.meta.url))],
     write: false,
     format: 'iife',
     define: { 'process.env.NODE_ENV': '"production"' },

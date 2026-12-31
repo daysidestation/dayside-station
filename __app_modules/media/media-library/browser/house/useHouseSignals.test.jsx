@@ -103,8 +103,8 @@ describe('useStartedByAll', () => {
 });
 
 let one;
-function OneProbe({ api, deviceId, contentId }) {
-  one = useStartedBy(deviceId, { api, contentId });
+function OneProbe({ api, deviceId, contentId, play }) {
+  one = useStartedBy(deviceId, { api, contentId, play });
   return <div data-testid="o">{one?.startedBy?.name ?? '-'}</div>;
 }
 
@@ -298,4 +298,19 @@ it('a household screen keeps asking by the clock', async () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(180_000); });
     expect(api.startedByAll.mock.calls.length).toBeGreaterThan(2);
   } finally { delete window.__DAYSIDE_DEVICE_ID; vi.useRealTimers(); }
+});
+
+it('keeps the line through the tracks of one start, and not for another one', async () => {
+  let finish;
+  const api = { startedBy: vi.fn().mockResolvedValueOnce({ startedBy: { name: 'Hall button' } })
+    .mockImplementation(() => new Promise((resolve) => { finish = resolve; })) };
+  const { rerender } = render(<OneProbe api={api} deviceId="office-tv" contentId="plex:1" play="album" />);
+  expect(one).toBeUndefined(); // not read yet, which is not the same as nobody
+  await screen.findByText('Hall button');
+  rerender(<OneProbe api={api} deviceId="office-tv" contentId="plex:2" play="album" />);
+  expect(screen.getByTestId('o')).toHaveTextContent('Hall button');
+  rerender(<OneProbe api={api} deviceId="office-tv" contentId="plex:9" play="other" />);
+  expect(one).toBeUndefined();
+  await act(async () => finish(null));
+  expect(one).toBeNull();
 });

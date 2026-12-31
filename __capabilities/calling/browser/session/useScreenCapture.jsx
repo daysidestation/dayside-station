@@ -7,22 +7,21 @@ const PROBLEMS = [
   'The camera and microphone did not open, so they cannot see or hear you.',
 ];
 
-/** The screen's camera and microphone. Mount it only once someone has answered: it opens both. */
-export function ScreenMedia({ settingsOf, remoteStream, onMedia, logger }) {
+/** The screen's own camera and microphone, as its device file says. It opens both. */
+export function useScreenCapture({ settingsOf, remoteStream, logger }) {
   const { devices, loading, hasResult } = useDeviceConfig({ retryTransient: false, clearDataOnError: true });
   const { videoRef, mergedStream, bridge, bridgeActive, cameraError } = useScreenMedia(loading && !hasResult ? undefined : devices[settingsOf]?.input || null);
   useEchoReference({ remoteStream, bridge, active: bridgeActive, logger });
-  const failed = Boolean(cameraError), heard = Boolean(mergedStream?.getAudioTracks().length);
+  const failed = Boolean(cameraError);
+  const voice = mergedStream?.getAudioTracks()[0] ?? null, heard = Boolean(voice);
   const [deaf, setDeaf] = useState(false);
   useEffect(() => {
     setDeaf(false);
     if (heard) return undefined;
-    const timer = setTimeout(() => { logger.warn('call-shell.microphone-missing', {}); setDeaf(true); }, CAMERA_LATE_MS);
+    const timer = setTimeout(() => { logger.warn('call-session.microphone-missing', {}); setDeaf(true); }, CAMERA_LATE_MS);
     return () => clearTimeout(timer);
   }, [heard, logger]);
-  useEffect(() => {
-    if (failed) logger.warn('call-shell.media-failed', { reason: cameraError.message });
-    onMedia({ stream: mergedStream, problem: PROBLEMS[Number(failed) + 2 * Number(deaf)] });
-  }, [cameraError, deaf, failed, logger, mergedStream, onMedia]);
-  return <video ref={videoRef} hidden muted playsInline />;
+  useEffect(() => { if (failed) logger.warn('call-session.media-failed', { reason: cameraError.message }); }, [cameraError, failed, logger]);
+  return { voice, camera: mergedStream?.getVideoTracks()[0] ?? null, problem: PROBLEMS[Number(failed) + 2 * Number(deaf)],
+    element: <video ref={videoRef} hidden muted playsInline /> };
 }

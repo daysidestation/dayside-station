@@ -1748,7 +1748,7 @@ const FitnessApp = () => {
             />
           )}
           <EmergencyLockdownOverlay sound={emergencySound} />
-          <FitnessCallHost />
+          <FitnessCallHost fullscreen={currentView === 'module' && Boolean(activeModule) && activeModuleFullscreen} />
           <MenuMusicController
             isActive={menuMusicActive}
             trackChangeKey={menuMusicTrackKey}

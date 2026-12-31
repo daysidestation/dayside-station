@@ -26,7 +26,7 @@ export const BASE_CONFIG = {
   metered: { settle_step_ms: 60000, blind_grace_ms: 90000, warnings: [{ remaining_ms: 180000, say: 'three' }, { remaining_ms: 60000, say: 'one' }] },
 };
 
-export function makeMarket(overrides = {}, { facts = {}, printOk = true, lookEveryMs = 0 } = {}) {
+export function makeMarket(overrides = {}, { facts = {}, printOk = true, lookEveryMs = 0, members = null } = {}) {
   const dir = path.join(os.tmpdir(), `mkt-app-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   ensureDir(dir);
   const store = new YamlMarketStore({ baseDir: dir });
@@ -41,7 +41,7 @@ export function makeMarket(overrides = {}, { facts = {}, printOk = true, lookEve
   const events = { published: [], publish(t, p) { this.published.push([t, p]); } };
   let e = 0;
   const quotes = { values: {}, snapshot() { return this.values; } };
-  const market = new MarketService({ ledger, facts: factsPort, calendar, quotes, events, newId: (p) => `${p}_${++e}` });
+  const market = new MarketService({ ledger, facts: factsPort, calendar, quotes, events, people: members, newId: (p) => `${p}_${++e}` });
   const printed = [];
   const printer = { ok: printOk, async print(lines, opts) { if (!this.ok) return { ok: false, error: 'jammed' }; printed.push({ lines, opts }); return { ok: true }; } };
   const people = { displayName: async (id) => `Name-${id}` };

@@ -19,6 +19,13 @@ One page, full screen, on a Linux display, or [one on each of two](#two-screens)
 
 It calls itself `DaysideTerminal/1` in its browser name. A Station that limits which browsers may save workouts needs that name in `session_write_whitelist`.
 
+## Leaving the app
+
+Only a command puts the app away: `desktop` or `close` below, which chosen keys of a pad can send. Whatever else comes in front of it goes behind it again.
+
+- **X11:** the terminal comes back about a fifth of a second after it loses the front, and checks every second and a half. The build also turns off Touchegg, which Linux Mint starts by itself. With several fingers on the screen it shows the desktop, closes the window or opens the start menu.
+- **Sway:** a full-screen window stays in front, so nothing more is needed. The same goes for two screens, where the terminal places its windows.
+
 ## Settings
 
 In `/etc/dayside/kiosk.env`:

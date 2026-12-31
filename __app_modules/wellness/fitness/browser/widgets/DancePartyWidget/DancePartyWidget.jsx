@@ -16,6 +16,7 @@ import { touchLevelOfLoudness } from "../../../../../../__capabilities/playback/
 import { useContentLevel } from "../../../../../../__capabilities/audio-mix/browser/public.js";
 import { UNSEEN_PLAYLIST_SELECTOR } from "../../audio/fitnessMixDeclaration.js";
 import { usePlayerElementBinding } from "../../audio/usePlayerElementBinding.js";
+import { useFullscreenView } from "../../call/callPlaces.js";
 import getLogger from '@/lib/logging/Logger.js';
 import "./DancePartyWidget.scss";
 
@@ -230,6 +231,7 @@ export default function DancePartyWidget({ onClose, config, onMount }) {
   const [effectsOpen, setEffectsOpen] = useState(false);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
+  useFullscreenView(isFullscreen);
   // Immersive: fullscreen with the bar hidden except a faint Next; a tap on
   // the video comes back out to the normal (windowed) view.
   const [immersive, setImmersive] = useState(false);

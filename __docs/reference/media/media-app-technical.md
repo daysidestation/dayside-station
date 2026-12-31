@@ -254,6 +254,10 @@ track length, volume and queue (§4.9). The queue is the hub's own playlist
 (`GET /api/queue/<slot>`), each entry `hub:<slot>:<index>`, with
 `currentIndex` the hub's playlist position; it is empty with
 `currentIndex: -1` while nothing plays or before the first read.
+`config.shuffle` says whether it is shuffled; `PUT …/session/shuffle` changes the order while it plays once the hub
+lists `live_shuffle`, and `config.locked` holds `shuffle` until then. A lane sent again because its queue, credits or
+words were read has the position the player has reached by then, never the one it was read at. The credits and words of
+the next two tracks and the one before are read ahead, so a skip shows its whole line at once.
 
 #### `GET /api/v1/device/config`
 Returns the fleet.

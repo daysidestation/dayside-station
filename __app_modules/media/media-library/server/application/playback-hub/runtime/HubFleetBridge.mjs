@@ -41,8 +41,9 @@
  *                          holding `rate`, not by the rate being absent.
  *   - config.locked        every lockable control (shuffle, repeat,
  *                          queueEdit, rate, subtitles, input) except repeat
- *                          when the hub lists `repeat` and the lane supports
- *                          it (not a wind-down lane; lockedControlsFor): a
+ *                          and shuffle, each when the hub lists it (`repeat`,
+ *                          `live_shuffle`) and the lane supports it (not a
+ *                          wind-down lane; lockedControlsFor): a
  *                          speaker answers a locked one with 422.
  *   - lane                 the hub's own status of the lane in every state:
  *                          `{code, detail, linked, sinkLive, dispatchId}`.
@@ -79,20 +80,18 @@ export const SPEAKER_DEVICE_ID_PREFIX = HUB_SPEAKER_ID_PREFIX;
 
 /**
  * Every control a speaker can refuse (422 UNSUPPORTED). What a lane publishes
- * as `config.locked` is lockedControlsFor(): all of these, or all but repeat.
+ * as `config.locked` is lockedControlsFor(): all of these, less repeat and shuffle where the hub can.
  */
 export const SPEAKER_LOCKED_CONTROLS = Object.freeze([...LOCKABLE_CONTROLS]);
 
 /**
  * The controls to lock given what the hub supports: everything, except repeat
- * when the hub can loop. Pure.
- * @param {{ repeat?: boolean }} [features]
+ * when the hub can loop and shuffle when it can reorder what plays. Pure.
+ * @param {{ repeat?: boolean, shuffle?: boolean }} [features]
  * @returns {string[]}
  */
 export function lockedControlsFor(features) {
-  return features?.repeat === true
-    ? LOCKABLE_CONTROLS.filter((c) => c !== 'repeat')
-    : [...LOCKABLE_CONTROLS];
+  return LOCKABLE_CONTROLS.filter((control) => !(['repeat', 'shuffle'].includes(control) && features?.[control] === true));
 }
 
 /** A position this far (seconds) from where playback should have reached is a seek: publish it. */
@@ -118,6 +117,10 @@ const titled = (v) => (nonEmpty(v) && !/^\d+\.[a-z0-9]{2,4}$/i.test(v) ? v : nul
 const CATALOG_RETRY_MS = 60000;
 /** The most track titles kept; past it they are read again as queues are. */
 const TITLES_KEPT = 5000;
+/** The most tracks whose credits and words are kept. */
+const TRACKS_KEPT = 500;
+/** The queue's tracks read before they play, counted from the one on: a skip then shows its whole line at once. */
+const READ_AHEAD = [1, 2, -1];
 
 /** The queue item id a hub entry is published under; HubSessionControl parses it back. */
 export function hubQueueItemId(slot, index) {
@@ -243,9 +246,9 @@ export function mapLaneToSnapshot(lane, nowIso, hubQueue = null, hubFeatures = n
       config: {
         // The lane's own mode (the hub's default is 'all'); published even while repeat is locked.
         // Repeat unlocks only when the hub supports it and this lane does not refuse it (a profile lane).
-        shuffle: false, shader: null, ...volumeFields(volume),
+        shuffle: lane.shuffled === true, shader: null, ...volumeFields(volume),
         repeat: isRepeatMode(lane.repeat) ? lane.repeat : 'all',
-        locked: lockedControlsFor({ repeat: hubFeatures?.repeat === true && lane.repeatSupported !== false }),
+        locked: lockedControlsFor(lane.repeatSupported === false ? {} : hubFeatures ?? {}),
         // A speaker always plays at 1x unless the hub says otherwise; a remote that reads no rate shows
         // "speed unconfirmed" and drops the time left. The locked `rate` is what stops it offering speed.
         playbackRate: Number.isFinite(lane.playbackRate) && lane.playbackRate > 0 ? lane.playbackRate : 1,
@@ -289,6 +292,9 @@ export class HubFleetBridge {
   #publishLane;
   #publishers = new Map();
   #readCredits;
+  /** @type {Map<string, { credits: object, words: object|null }>} what is known of a track by its id */
+  #tracks = new Map();
+  /** @type {Set<string>} */ #readingAhead = new Set();
   #readWords;
   #credits = new Map();
   #readTitles = null;
@@ -302,6 +308,7 @@ export class HubFleetBridge {
    */
   attachTrackCredits(readCredits, readWords = null, readTitles = null) {
     this.#readCredits = readCredits;
+    this.#tracks.clear();
     this.#readTitles = readTitles;
     this.#titles.clear();
     this.#readWords = readWords;
@@ -333,7 +340,7 @@ export class HubFleetBridge {
   /**
    * What the hub says it supports: a function returning the hub's feature
    * names (`string[]`, e.g. the hub gateway's `features`). Attached afterwards
-   * like the queue source; without one, or when it throws, repeat stays locked.
+   * like the queue source; without one, or when it throws, repeat and shuffle stay locked.
    * @param {(() => string[])|null} source
    */
   attachFeaturesSource(source) {
@@ -343,9 +350,10 @@ export class HubFleetBridge {
   #hubFeatures() {
     try {
       const list = this.#featuresSource?.();
-      return { repeat: Array.isArray(list) && list.includes('repeat') };
+      const has = (name) => Array.isArray(list) && list.includes(name);
+      return { repeat: has('repeat'), shuffle: has('live_shuffle') };
     } catch {
-      return { repeat: false };
+      return { repeat: false, shuffle: false };
     }
   }
 
@@ -385,6 +393,7 @@ export class HubFleetBridge {
     this.#publishers.clear();
     this.#lanes.clear();
     this.#credits.clear();
+    this.#readingAhead.clear();
     this.#queues.clear();
     this.#logger.info?.('playback-hub.fleet-bridge.stop');
   }
@@ -525,7 +534,20 @@ export class HubFleetBridge {
       lastPublishedAt: nowMs,
     });
 
-    this.#safePublish({ deviceId, snapshot, reason, ts: nowIso });
+    this.#safePublish({ deviceId, ...this.#asOfNow(snapshot, nowMs, nowIso), reason });
+  }
+
+  /**
+   * The snapshot as it is sent. What is read of a track lands up to a second or more after its lane was, and a
+   * remote takes a position as where the player is at that moment: sent as it was read, it would pull the bar back.
+   */
+  #asOfNow(snapshot, readAt, readIso) {
+    const now = this.#clock.now();
+    if (now <= readAt || snapshot.state !== 'playing' || snapshot.positionKnown === false) return { snapshot, ts: readIso };
+    const reached = snapshot.position + ((now - readAt) / 1000) * (snapshot.config.playbackRate ?? 1);
+    const duration = snapshot.currentItem?.duration;
+    const ts = new Date(now).toISOString();
+    return { ts, snapshot: { ...snapshot, position: duration > 0 ? Math.min(reached, duration) : reached, meta: { ...snapshot.meta, updatedAt: ts } } };
   }
 
   #observeLane(deviceId, lane, snapshot, observedAt) {
@@ -606,16 +628,18 @@ export class HubFleetBridge {
     }
     let entry = this.#credits.get(deviceId);
     if (entry?.id !== id || nowMs >= entry.retryAt) {
-      entry = { id, retryAt: Infinity, words: null, wordsAt: 0, wordsTries: 0 };
+      const known = this.#tracks.get(id);
+      entry = { id, retryAt: Infinity, credits: known?.credits, words: known?.words ?? null, wordsAt: 0, wordsTries: 0 };
       this.#credits.set(deviceId, entry);
       const read = this.#readCredits;
-      Promise.resolve().then(() => read(id)).then(credits => {
+      if (!known) Promise.resolve().then(() => read(id)).then(credits => {
         if (this.#credits.get(deviceId) !== entry) return;
         if (!credits) {
           entry.retryAt = this.#clock.now() + CATALOG_RETRY_MS;
           return;
         }
         entry.credits = credits;
+        this.#keepTrack(id, credits, null);
         this.#republish(entry);
       }).catch(() => { entry.retryAt = this.#clock.now() + CATALOG_RETRY_MS; });
     }
@@ -628,6 +652,34 @@ export class HubFleetBridge {
     // What home says the track is, so a remote names it as the phone's own player does.
     Object.assign(item, entry.words);
     this.#readWordsWhenDue(deviceId, entry, nowMs);
+    // After the track that is on, and only while the catalog answers.
+    if (entry.credits && (entry.words || !this.#readWords)) this.#readAhead(queue);
+  }
+
+  #keepTrack(id, credits, words) {
+    if (this.#tracks.size >= TRACKS_KEPT && !this.#tracks.has(id)) this.#tracks.delete(this.#tracks.keys().next().value);
+    this.#tracks.set(id, { credits, words });
+  }
+
+  /** Reads the credits and words of the tracks a skip would reach, once each. One that fails is read when it plays. */
+  #readAhead(queue) {
+    if (queue.currentIndex < 0) return;
+    const [read, readWords] = [this.#readCredits, this.#readWords];
+    for (const step of READ_AHEAD) {
+      const id = queue.items[queue.currentIndex + step]?.contentId?.match(/^plex:(\d+)$/)?.[1];
+      if (!id || this.#tracks.has(id) || this.#readingAhead.has(id)) continue;
+      this.#readingAhead.add(id);
+      Promise.resolve().then(async () => {
+        const credits = await read(id);
+        if (!credits) return;
+        const words = readWords ? presentedMedia(await readWords(id)) : null;
+        if (this.#readCredits !== read || this.#tracks.has(id)) return;
+        this.#keepTrack(id, credits, words?.terms ? words : null);
+        this.#readingAhead.delete(id); // a failed one stays listed, so it is not asked about at every poll
+      }).catch((error) => {
+        this.#logger.debug?.('playback-hub.fleet-bridge.read_ahead_error', { trackId: id, error: error?.message });
+      });
+    }
   }
 
   /**
@@ -648,6 +700,7 @@ export class HubFleetBridge {
         return;
       }
       entry.words = words;
+      this.#keepTrack(entry.id, entry.credits, words);
       this.#republish(entry);
     }).catch((err) => {
       entry.wordsAt = this.#clock.now() + WORDS_RETRY_MS;

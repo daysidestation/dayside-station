@@ -77,6 +77,15 @@ function validArcadeQuote(quote) {
   return Number.isFinite(expiry) && new Date(expiry).toISOString() === quote.expiresAt;
 }
 
+/** The household switches, plus any a rule in the config asks about. */
+function switchNames(config, names = new Set(['spending_paused', 'travel', 'illness'])) {
+  for (const [key, value] of Object.entries(config ?? {})) {
+    if (key === 'switch' && typeof value === 'string') names.add(value);
+    else if (value && typeof value === 'object') switchNames(value, names);
+  }
+  return names;
+}
+
 const route = (fn) => asyncHandler(async (req, res) => {
   try {
     res.json(await fn(req));
@@ -256,6 +265,10 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
   router.post('/parent/switches', route(async (req) => {
     const p = await requireParent(req);
     const { parentIntentId, ...sw } = req.body || {};
+    const known = switchNames(ledger.config().config);
+    if (!Object.keys(sw).length || Object.entries(sw).some(([name, value]) => !known.has(name) || typeof value !== 'boolean')) {
+      throw new HttpRefusal('BAD_REQUEST', `Switches are ${[...known].join(', ')}, each true or false.`);
+    }
     const next = await ledger.store.updateState('switches', (s) => ({ ...s, ...sw, _by: p, _at: new Date().toISOString() }));
     logger.info?.('economy.switches.changed', { by: p, switches: sw });
     return next;
