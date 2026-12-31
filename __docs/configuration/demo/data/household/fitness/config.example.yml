@@ -128,6 +128,7 @@ screens:
         - id: left-area
           basis: "33%"
           direction: column
+          gap: 0.5rem
           children:
             - { widget: "fitness:sessions", basis: "80%" }
             - { widget: "fitness:calendar", basis: "20%" }
