@@ -94,7 +94,7 @@ function subject() {
     pianoBoardGameDayService: { current: () => ({}) },
     pianoChallengeProfileService: { get: () => ({}) },
     pianoLearningService: {
-      programs: () => [], program: () => ({}), summary: () => ({}), assignment: () => ({}),
+      programs: () => [], program: () => ({}), summaryFor: async () => ({}), assignment: () => ({}),
     },
     logger: { info() {}, warn() {}, error() {}, debug() {} },
   });
