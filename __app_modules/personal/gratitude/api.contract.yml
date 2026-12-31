@@ -27,6 +27,10 @@ operations:
   action: gratitude.board.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  documentation: {"resource":"board","group":"Gratitude","title":"Load the gratitude board","summary":"Load members, options, everyone’s choices and discarded items for the gratitude and hopes lists. An empty option list is first refilled from its discarded items, so this read can change stored data. Requires the household gratitude.board.read grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Decide how to present the refill write that a read can trigger, and verify it on a disposable board."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "Load the whole gratitude board. An empty list of options is refilled from the discarded items."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -40,6 +44,10 @@ operations:
   action: gratitude.board.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  documentation: {"resource":"board","group":"Gratitude","title":"Check the gratitude board","summary":"Check the board’s status and headers without receiving it. The board is still loaded, so an empty option list is refilled from its discarded items. Requires the household gratitude.board.read grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Confirm the headers to show and how to present the refill write that this bodyless request can trigger."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs a household datastore."}
   http:
     description: "Load the whole gratitude board. An empty list of options is refilled from the discarded items."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -53,6 +61,10 @@ operations:
   action: gratitude.board.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  documentation: {"resource":"members","group":"Gratitude","title":"List board members","summary":"See the household members shown on the gratitude board, with names and group labels. Requires the household gratitude.board.read grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Check the synthetic sample against a disposable household board before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "List the household members shown on the gratitude board."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -66,6 +78,10 @@ operations:
   action: gratitude.board.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  documentation: {"resource":"members","group":"Gratitude","title":"Check the member list","summary":"Check the status and headers of the board’s member list without receiving names. Requires the household gratitude.board.read grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs a household datastore."}
   http:
     description: "List the household members shown on the gratitude board."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -79,6 +95,10 @@ operations:
   action: gratitude.board.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  documentation: {"resource":"options","group":"Gratitude","title":"List options in both lists","summary":"See the items offered for gratitude and hopes, in random order. An empty list is first refilled from its discarded items. Requires the household gratitude.board.read grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Decide how to present the refill write that a read can trigger, and verify it on a disposable board."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "List the items people can choose in both lists. An empty list is refilled from the discarded items."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -92,6 +112,10 @@ operations:
   action: gratitude.board.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  documentation: {"resource":"options","group":"Gratitude","title":"Check both option lists","summary":"Check the status and headers for both option lists without receiving items. An empty list is still refilled from its discarded items. Requires the household gratitude.board.read grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Confirm the headers to show and how to present the refill write that this bodyless request can trigger."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs a household datastore."}
   http:
     description: "List the items people can choose in both lists. An empty list is refilled from the discarded items."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -105,6 +129,10 @@ operations:
   action: gratitude.board.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  documentation: {"resource":"options","group":"Gratitude","title":"List options in one list","summary":"See the items offered in the gratitude or hopes list, in random order. An empty list is first refilled from its discarded items. Requires the household gratitude.board.read grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Decide how to present the refill write that a read can trigger, and verify it on a disposable board."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "List the items people can choose in one list. An empty list is refilled from the discarded items."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -118,6 +146,10 @@ operations:
   action: gratitude.board.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  documentation: {"resource":"options","group":"Gratitude","title":"Check one option list","summary":"Check one list’s status and headers without receiving items. An empty list is still refilled from its discarded items. Requires the household gratitude.board.read grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Confirm the headers to show and how to present the refill write that this bodyless request can trigger."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs a household datastore."}
   http:
     description: "List the items people can choose in one list. An empty list is refilled from the discarded items."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -131,6 +163,10 @@ operations:
   action: gratitude.board.write
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.board.write"}
+  documentation: {"resource":"options","group":"Gratitude","title":"Add an option","summary":"Add an item to the front of the gratitude or hopes options. Surrounding spaces are removed; a missing or non-text value is refused. Requires the household gratitude.board.write grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Check the synthetic sample against a disposable household board before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "Add an item for people to choose."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -145,6 +181,10 @@ operations:
   action: gratitude.board.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  documentation: {"resource":"selections","group":"Gratitude","title":"List everyone’s choices","summary":"See every member’s choices in the gratitude or hopes list, with when each was made and printed. Requires the household gratitude.board.read grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Check the synthetic sample against a disposable household board before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "List what every household member has chosen in one list."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -158,6 +198,10 @@ operations:
   action: gratitude.board.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  documentation: {"resource":"selections","group":"Gratitude","title":"Check the choice list","summary":"Check the status and headers of one list’s choices without receiving them. Requires the household gratitude.board.read grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs a household datastore."}
   http:
     description: "List what every household member has chosen in one list."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -171,6 +215,10 @@ operations:
   action: gratitude.write
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.write"}
+  documentation: {"resource":"selections","group":"Gratitude","title":"Choose an item for yourself","summary":"Record your own choice; it leaves the options and discarded items. Choosing the same item again returns 409, and you cannot choose for another member. Requires your gratitude.write grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"Check the synthetic sample against a disposable household board before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "Choose an item for yourself."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -185,6 +233,10 @@ operations:
   action: gratitude.manage.write
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.manage.write"}
+  documentation: {"resource":"selections","group":"Gratitude","title":"Remove a member’s choice","summary":"Delete one choice by its ID and get the removed record. The item is not put back into the options. An unknown ID returns 404. Requires an administrator holding the gratitude.manage.write grant."}
+  publication: {"visibility":"withheld","reason":"Check the synthetic sample against a disposable household board before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "Remove any member’s choice."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -198,6 +250,10 @@ operations:
   action: gratitude.board.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  documentation: {"resource":"discarded","group":"Gratitude","title":"List discarded items","summary":"See the items set aside from the gratitude or hopes list. Requires the household gratitude.board.read grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Check the synthetic sample against a disposable household board before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "List the discarded items of one list."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -211,6 +267,10 @@ operations:
   action: gratitude.board.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  documentation: {"resource":"discarded","group":"Gratitude","title":"Check the discarded list","summary":"Check the status and headers of one discarded list without receiving items. Requires the household gratitude.board.read grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs a household datastore."}
   http:
     description: "List the discarded items of one list."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -224,6 +284,10 @@ operations:
   action: gratitude.board.write
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.board.write"}
+  documentation: {"resource":"discarded","group":"Gratitude","title":"Discard an option","summary":"Set an item aside so it is no longer offered. It can be offered again when that list’s options run out. Requires the household gratitude.board.write grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Check the synthetic sample against a disposable household board before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "Discard an item so it is no longer offered."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -238,6 +302,10 @@ operations:
   action: gratitude.manage.write
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.manage.write"}
+  documentation: {"resource":"snapshots","group":"Gratitude","title":"Save a copy of the board","summary":"Store a dated copy of both lists’ options, choices and discarded items. Saving first refills any empty option list. Requires an administrator holding the gratitude.manage.write grant."}
+  publication: {"visibility":"withheld","reason":"Check the synthetic sample against a disposable household board before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "Save a copy of the whole board."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -251,6 +319,10 @@ operations:
   action: gratitude.manage.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.manage.read.response"}
+  documentation: {"resource":"snapshots","group":"Gratitude","title":"List saved copies","summary":"See saved board copies, newest first, to pick one to restore. Requires an administrator holding the gratitude.manage.read grant."}
+  publication: {"visibility":"withheld","reason":"Check the synthetic sample against a disposable household board before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "List the saved copies of the board, newest first."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -264,6 +336,10 @@ operations:
   action: gratitude.manage.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.manage.read.response"}
+  documentation: {"resource":"snapshots","group":"Gratitude","title":"Check the saved copy list","summary":"Check the status and headers of the saved copy list without receiving entries. Requires an administrator holding the gratitude.manage.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs a household datastore."}
   http:
     description: "List the saved copies of the board, newest first."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -277,6 +353,10 @@ operations:
   action: gratitude.manage.write
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.manage.write"}
+  documentation: {"resource":"snapshots","group":"Gratitude","title":"Restore a saved copy","summary":"Overwrite the board’s lists with those held in a saved copy. The newest copy is used when none is named or the name is not found. With no copies it returns 404. Requires an administrator holding the gratitude.manage.write grant."}
+  publication: {"visibility":"withheld","reason":"Decide whether falling back to the newest copy for an unmatched name is acceptable, and verify a restore on a disposable board."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "Replace the whole board with a saved copy. The newest copy is used when none is named or the named one is not found."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -291,6 +371,10 @@ operations:
   action: gratitude.publish.write
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.publish.write"}
+  documentation: {"resource":"screen-items","group":"Gratitude","title":"Send an item to open screens","summary":"Broadcast your words to the gratitude screens that are open now. Nothing is stored, although this is a GET request. Requires the household gratitude.publish.write grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"This GET has a live screen effect; verify delivery with a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "Send a custom item to the gratitude screens that are open now. Nothing is stored."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -304,6 +388,10 @@ operations:
   action: gratitude.publish.write
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.publish.write"}
+  documentation: {"resource":"screen-items","group":"Gratitude","title":"Send an item without a reply body","summary":"Broadcast your words to open gratitude screens and receive only status and headers. HEAD has the same screen effect as GET. Requires the household gratitude.publish.write grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"A HEAD request with a live screen effect needs a design review before it is offered."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The request broadcasts to live screens and returns no body."}
   http:
     description: "Send a custom item to the gratitude screens that are open now. Nothing is stored."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -317,6 +405,10 @@ operations:
   action: gratitude.manage.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.manage.read.response"}
+  documentation: {"resource":"print-history","group":"Gratitude","title":"List choices with print counts","summary":"See every choice in both lists with the member’s display name and how often it has been printed. Requires an administrator holding the gratitude.manage.read grant."}
+  publication: {"visibility":"withheld","reason":"Check the synthetic sample against a disposable household board before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "List every choice with how often it has been printed."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -330,6 +422,10 @@ operations:
   action: gratitude.manage.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.manage.read.response"}
+  documentation: {"resource":"print-history","group":"Gratitude","title":"Check the print count list","summary":"Check the status and headers of the print count list without receiving entries. Requires an administrator holding the gratitude.manage.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs a household datastore."}
   http:
     description: "List every choice with how often it has been printed."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -343,6 +439,10 @@ operations:
   action: gratitude.manage.write
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.manage.write"}
+  documentation: {"resource":"print-history","group":"Gratitude","title":"Record choices as printed","summary":"Add a print time to the listed choices without printing anything. Unknown IDs are ignored, yet the returned count includes every ID sent. Requires an administrator holding the gratitude.manage.write grant."}
+  publication: {"visibility":"withheld","reason":"Check the synthetic sample against a disposable household board before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "Record that choices have been printed. Nothing is printed."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -357,6 +457,10 @@ operations:
   action: gratitude.board.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  documentation: {"resource":"card","group":"Gratitude","title":"Preview the gratitude card","summary":"Get a PNG of a card drawn from up to two gratitude choices and two hopes of the default household, picked at random with weighting by age and print count. Nothing is printed or marked. Requires the household gratitude.board.read grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Verify the binary image with a disposable board and the configured font."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Drawing needs the card renderer and stored choices."}
   http:
     description: "Draw the gratitude card as a picture without printing it."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -369,6 +473,10 @@ operations:
   action: gratitude.board.read
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"data","projectionId":"gratitude.board.read.response"}
+  documentation: {"resource":"card","group":"Gratitude","title":"Check the card preview","summary":"Check the status and image headers of the card preview without receiving the picture. The card is still drawn; nothing is printed. Requires the household gratitude.board.read grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Verify the image headers against a configured renderer."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Drawing needs the card renderer and there is no body to replay."}
   http:
     description: "Draw the gratitude card as a picture without printing it."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -381,6 +489,10 @@ operations:
   action: gratitude.print.write
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.print.write"}
+  documentation: {"resource":"card","group":"Gratitude","title":"Print the gratitude card","summary":"Print a card on the default printer, or on the one named in the path. Only a successful print marks its choices. A failed print answers 200 with success false; an unknown printer returns 404. Requires the household gratitude.print.write grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"Verify with a disposable printer and board; this GET uses paper."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a household datastore with board records."}
   http:
     description: "Print the gratitude card on the named printer and mark its choices as printed."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -395,6 +507,10 @@ operations:
   action: gratitude.print.write
   access: protected
   registeredDispatch: {"owner":"gratitude","kind":"command","effectTarget":"gratitude.print.write"}
+  documentation: {"resource":"card","group":"Gratitude","title":"Print the card without a reply body","summary":"Print the card on the default or named printer and receive only status and headers. HEAD prints and marks choices like GET, and the status alone does not say whether printing succeeded. Requires the household gratitude.print.write grant, held by admins and owners by default."}
+  publication: {"visibility":"withheld","reason":"A HEAD request that uses paper needs a design review before it is offered."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The request drives a physical printer and returns no body."}
   http:
     description: "Print the gratitude card on the named printer and mark its choices as printed. Asking for headers only still prints."
     security: [{"session":[]},{"sessionCookie":[]}]

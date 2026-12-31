@@ -14,6 +14,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"status","group":"Life","title":"Check Life plan health","summary":"See counts from the plan, the last drift snapshot and which services are available. It reports degraded when there is no readable plan. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Report plan and service health for the bound subject. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -32,6 +36,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"daily-log","group":"Life","title":"Read one day of activity","summary":"Gather what the configured sources recorded on one YYYY-MM-DD date. A malformed date returns 400. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Aggregate a subject day by configured extractor. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "username","required": true,"schema": {"type": "string","minLength": 1},"description": "Bound subject person identifier or storage key; the router canonicalizes it to the selected subject storage key."},{"in": "path","name": "date","required": true,"schema": {"type": "string","format": "date"}}]
@@ -51,6 +59,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"location","group":"Life","title":"See where a day was spent","summary":"Get the visited places and route segments for one local day. If live history cannot be read, saved places are returned and marked as having no map. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Location history is private; review exposure and verify with synthetic places before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Read live and saved waypoints and route segments for the local calendar day; saved fallback sets mapUnavailable and has no route trail. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "username","required": true,"schema": {"type": "string","minLength": 1},"description": "Bound subject person identifier or storage key; the router canonicalizes it to the selected subject storage key."},{"in": "path","name": "date","required": true,"schema": {"type": "string","format": "date"}}]
@@ -71,6 +83,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"activity-category","group":"Life","title":"Filter activity by category","summary":"Keep only the days and entries of one category. Give both start and end, or a scope; with neither, the last 30 days are used. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Aggregate and filter to one category; omit date range to use scope (default month). Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "username","required": true,"schema": {"type": "string","minLength": 1},"description": "Bound subject person identifier or storage key; the router canonicalizes it to the selected subject storage key."},{"in": "path","name": "category","required": true,"schema": {"type": "string"}},{"in": "query","name": "start","description": "Start date.","required": false,"schema": {"type": "string","format": "date"}},{"in": "query","name": "end","description": "End date.","required": false,"schema": {"type": "string","format": "date"}},{"in": "query","name": "scope","description": "Rolling scope.","required": false,"schema": {"enum": ["week","month","season","year","decade"]}}]
@@ -89,6 +105,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"activity-range","group":"Life","title":"Read a range of days","summary":"Gather activity for every day from start through end. Both YYYY-MM-DD dates are required and start cannot be after end. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Aggregate inclusive date range. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "username","required": true,"schema": {"type": "string","minLength": 1},"description": "Bound subject person identifier or storage key; the router canonicalizes it to the selected subject storage key."},{"in": "query","name": "start","description": "Start date inclusive.","required": true,"schema": {"type": "string","format": "date"},"example": "2026-01-01"},{"in": "query","name": "end","description": "End date inclusive.","required": true,"schema": {"type": "string","format": "date"},"example": "2026-01-01"}]
@@ -108,6 +128,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"activity-scope","group":"Life","title":"Read a week, month or longer","summary":"Gather activity for the last 7, 30, 90, 365 or 3650 days, or for the calendar month or year named in at. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Aggregate a rolling scope or named calendar month/year. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "username","required": true,"schema": {"type": "string","minLength": 1},"description": "Bound subject person identifier or storage key; the router canonicalizes it to the selected subject storage key."},{"in": "path","name": "scope","required": true,"schema": {"enum": ["week","month","season","year","decade"]}},{"in": "query","name": "at","description": "Optional calendar month or year.","required": false,"schema": {"type": "string","pattern": "^\\d{4}(-\\d{2})?$"},"example": "2026-01"}]
@@ -127,6 +151,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"activity-sources","group":"Life","title":"List activity sources","summary":"See which sources can contribute to the daily activity log. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "List configured lifelog extractors. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -145,6 +173,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"alignment","group":"Life","title":"See what needs attention now","summary":"Get ranked priorities from the plan, or a dashboard, briefing or full view chosen with mode. With no plan the answer is empty. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Compute current alignment. Default priorities, dashboard or briefing returns that projection; any other mode returns the full computed shape. An absent plan returns an empty object. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "mode","description": "priorities, dashboard, briefing, or full.","required": false,"schema": {"type": "string"},"example": "dashboard"}]
@@ -163,6 +195,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"drift","group":"Life","title":"Read the latest drift snapshot","summary":"See the last stored comparison between your ranked values and where time went. It is empty until one has been computed. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Read latest stored drift snapshot, or empty object. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -181,6 +217,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"drift","group":"Life","title":"Review drift over time","summary":"See the stored drift snapshots from earlier cycles. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Read cycle-over-cycle drift history. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -199,6 +239,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"plan","group":"Life","title":"Read the Life plan","summary":"See purpose, values, goals, beliefs and settings. With no plan the answer is an empty object. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Read full presented plan; missing plan yields empty object. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -217,6 +261,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"beliefs","group":"Life","title":"List beliefs","summary":"See your if-then beliefs with their current confidence. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "List beliefs with effective confidence. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -235,6 +283,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"cadence","group":"Life","title":"See your review rhythm","summary":"Read the cadence settings, where today falls in them and which ceremonies are on. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Read cadence configuration, resolved positions and ceremony enablement. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -253,6 +305,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"ceremonies","group":"Life","title":"Prepare a ceremony","summary":"Get the prompts and plan details for one kind of ceremony in the current period. Without a plan it returns 404. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Read the ceremony-specific content for the current cadence and plan. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "type","required": true,"schema": {"enum": ["unit_intention","unit_capture","cycle_retro","phase_review","season_alignment","era_vision"]}}]
@@ -274,6 +330,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"feedback","group":"Life","title":"Read recorded feedback","summary":"List your observations, limited to a period when both start and end are given. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Read feedback, optionally filtered to an inclusive period. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "start","description": "Start date.","required": false,"schema": {"type": "string","format": "date"}},{"in": "query","name": "end","description": "End date.","required": false,"schema": {"type": "string","format": "date"}}]
@@ -293,6 +353,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"goals","group":"Life","title":"List goals","summary":"See your goals, or only those in one state. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "List goals, optionally filtered by goal state. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "state","description": "Optional state filter.","required": false,"schema": {"enum": ["dream","considered","ready","committed","paused","achieved","failed","abandoned","invalidated"]},"example": "dream"}]
@@ -311,6 +375,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"goals","group":"Life","title":"Read one goal","summary":"See a single goal by ID. An unknown ID returns 404. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Read the selected subject goal. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "goalId","required": true,"schema": {"type": "string","minLength": 1}}]
@@ -330,6 +398,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"retrospective","group":"Life","title":"Look back on the plan","summary":"Summarize goals, beliefs, rules, drift and feedback, with feedback limited to a period when both dates are given. With no plan the answer is null. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Generate a retrospective for the selected subject, or null if plan absent. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "start","description": "Start date.","required": false,"schema": {"type": "string","format": "date"}},{"in": "query","name": "end","description": "End date.","required": false,"schema": {"type": "string","format": "date"}}]
@@ -349,6 +421,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"schedule","group":"Life","title":"Export the ceremony schedule","summary":"Get enabled ceremonies as JSON, iCalendar, RSS or XML. Without a plan it returns 404 and an unknown format returns 400. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Render enabled ceremony schedule in selected representation. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "format","required": true,"schema": {"enum": ["json","ical","rss","xml"]}}]
@@ -369,6 +445,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"member","group":"Life","title":"See whose plan you are viewing","summary":"Get the storage name and display name of the selected person. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Return bound subject display identity. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -387,6 +467,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"member","group":"Life","title":"List selectable people","summary":"Get the list the Life screens use for switching people. In a signed-in session it holds only the selected person. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Verify the synthetic sample against a disposable Life plan and activity log before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Return only the bound subject in scoped mode. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -405,6 +489,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"status","group":"Life","title":"Check the health status","summary":"Check the status and headers of the Life health report without receiving counts. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Report plan and service health for the bound subject. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -423,6 +511,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"daily-log","group":"Life","title":"Check one day of activity","summary":"Check the status and headers for one day’s activity without receiving it. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Aggregate a subject day by configured extractor. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "username","required": true,"schema": {"type": "string","minLength": 1},"description": "Bound subject person identifier or storage key; the router canonicalizes it to the selected subject storage key."},{"in": "path","name": "date","required": true,"schema": {"type": "string","format": "date"}}]
@@ -442,6 +534,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"location","group":"Life","title":"Check a day’s location history","summary":"Check the status and headers of one day’s location history without receiving places. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Read live and saved waypoints and route segments for the local calendar day; saved fallback sets mapUnavailable and has no route trail. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "username","required": true,"schema": {"type": "string","minLength": 1},"description": "Bound subject person identifier or storage key; the router canonicalizes it to the selected subject storage key."},{"in": "path","name": "date","required": true,"schema": {"type": "string","format": "date"}}]
@@ -462,6 +558,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"activity-category","group":"Life","title":"Check a category of activity","summary":"Check the status and headers of a category view without receiving entries. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Aggregate and filter to one category; omit date range to use scope (default month). Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "username","required": true,"schema": {"type": "string","minLength": 1},"description": "Bound subject person identifier or storage key; the router canonicalizes it to the selected subject storage key."},{"in": "path","name": "category","required": true,"schema": {"type": "string"}},{"in": "query","name": "start","description": "Start date.","required": false,"schema": {"type": "string","format": "date"}},{"in": "query","name": "end","description": "End date.","required": false,"schema": {"type": "string","format": "date"}},{"in": "query","name": "scope","description": "Rolling scope.","required": false,"schema": {"enum": ["week","month","season","year","decade"]}}]
@@ -480,6 +580,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"activity-range","group":"Life","title":"Check a range of days","summary":"Check the status and headers for a date range without receiving activity. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Aggregate inclusive date range. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "username","required": true,"schema": {"type": "string","minLength": 1},"description": "Bound subject person identifier or storage key; the router canonicalizes it to the selected subject storage key."},{"in": "query","name": "start","description": "Start date inclusive.","required": true,"schema": {"type": "string","format": "date"},"example": "2026-01-01"},{"in": "query","name": "end","description": "End date inclusive.","required": true,"schema": {"type": "string","format": "date"},"example": "2026-01-01"}]
@@ -499,6 +603,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"activity-scope","group":"Life","title":"Check a longer period","summary":"Check the status and headers of a period view without receiving activity. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Aggregate a rolling scope or named calendar month/year. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "username","required": true,"schema": {"type": "string","minLength": 1},"description": "Bound subject person identifier or storage key; the router canonicalizes it to the selected subject storage key."},{"in": "path","name": "scope","required": true,"schema": {"enum": ["week","month","season","year","decade"]}},{"in": "query","name": "at","description": "Optional calendar month or year.","required": false,"schema": {"type": "string","pattern": "^\\d{4}(-\\d{2})?$"},"example": "2026-01"}]
@@ -518,6 +626,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"activity-sources","group":"Life","title":"Check the activity sources","summary":"Check the status and headers of the source list without receiving it. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "List configured lifelog extractors. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -536,6 +648,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"alignment","group":"Life","title":"Check the current view","summary":"Check the status and headers of the current alignment view without receiving it. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Compute current alignment. Default priorities, dashboard or briefing returns that projection; any other mode returns the full computed shape. An absent plan returns an empty object. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "mode","description": "priorities, dashboard, briefing, or full.","required": false,"schema": {"type": "string"},"example": "dashboard"}]
@@ -554,6 +670,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"drift","group":"Life","title":"Check the drift snapshot","summary":"Check the status and headers of the latest drift snapshot without receiving it. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Read latest stored drift snapshot, or empty object. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -572,6 +692,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"drift","group":"Life","title":"Check the drift history","summary":"Check the status and headers of the drift history without receiving it. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Read cycle-over-cycle drift history. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -590,6 +714,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"plan","group":"Life","title":"Check the Life plan","summary":"Check the status and headers of your plan without receiving it. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Read full presented plan; missing plan yields empty object. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -608,6 +736,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"beliefs","group":"Life","title":"Check the belief list","summary":"Check the status and headers of the belief list without receiving beliefs. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "List beliefs with effective confidence. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -626,6 +758,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"cadence","group":"Life","title":"Check the cadence settings","summary":"Check the status and headers of the cadence settings without receiving them. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Read cadence configuration, resolved positions and ceremony enablement. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -644,6 +780,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"ceremonies","group":"Life","title":"Check a ceremony","summary":"Check whether a ceremony can be prepared without receiving its contents. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Read the ceremony-specific content for the current cadence and plan. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "type","required": true,"schema": {"enum": ["unit_intention","unit_capture","cycle_retro","phase_review","season_alignment","era_vision"]}}]
@@ -665,6 +805,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"feedback","group":"Life","title":"Check the feedback list","summary":"Check the status and headers of the feedback list without receiving entries. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Read feedback, optionally filtered to an inclusive period. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "start","description": "Start date.","required": false,"schema": {"type": "string","format": "date"}},{"in": "query","name": "end","description": "End date.","required": false,"schema": {"type": "string","format": "date"}}]
@@ -684,6 +828,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"goals","group":"Life","title":"Check the goal list","summary":"Check the status and headers of the goal list without receiving goals. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "List goals, optionally filtered by goal state. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "state","description": "Optional state filter.","required": false,"schema": {"enum": ["dream","considered","ready","committed","paused","achieved","failed","abandoned","invalidated"]},"example": "dream"}]
@@ -702,6 +850,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"goals","group":"Life","title":"Check one goal","summary":"Check whether a goal ID exists without receiving the goal. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Read the selected subject goal. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "goalId","required": true,"schema": {"type": "string","minLength": 1}}]
@@ -721,6 +873,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"retrospective","group":"Life","title":"Check the retrospective","summary":"Check the status and headers of the retrospective without receiving it. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Generate a retrospective for the selected subject, or null if plan absent. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "start","description": "Start date.","required": false,"schema": {"type": "string","format": "date"}},{"in": "query","name": "end","description": "End date.","required": false,"schema": {"type": "string","format": "date"}}]
@@ -740,6 +896,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"schedule","group":"Life","title":"Check the schedule export","summary":"Check the status and content type of a schedule export without receiving it. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Render enabled ceremony schedule in selected representation. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "format","required": true,"schema": {"enum": ["json","ical","rss","xml"]}}]
@@ -760,6 +920,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"member","group":"Life","title":"Check the selected person","summary":"Check the status and headers for the selected person without receiving names. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Return bound subject display identity. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -778,6 +942,10 @@ operations:
   action: life.history
   access: protected
   registeredDispatch: {"owner": "life","kind": "data","projectionId": "life.history.response"}
+  documentation: {"resource":"member","group":"Life","title":"Check the people list","summary":"Check the status and headers of the people list without receiving it. Requires life.history for yourself, or for a child you are the named guardian of and have been granted to see."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Return only the bound subject in scoped mode. Requires current account session and exact Life history permission for the selected subject; delegated guardian read requires both named guardian relationship and independently allowed history grant."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -796,6 +964,10 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
+  documentation: {"resource":"plan","group":"Life","title":"Change one part of the plan","summary":"Update a named section: lists are replaced and other blocks are merged. For goalTracking, send a goal ID with new settings or a check-in date. Requires your own life.write grant; a guardian cannot write for a child."}
+  publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Update a plan section. For goalTracking supply the goal ID and either new settings or a manual check-in date and done flag. Existing manual dates survive source changes. Array sections are replaced with goal tracking retained by ID. Object sections merge supplied fields. Nullable purpose can be set. Requires current account session and exact self Life write permission; guardian writes are refused."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "section","required": true,"schema": {"enum": ["purpose","goals","goalTracking","beliefs","values","qualities","rules","dependencies","life_events","anti_goals","cycles","ceremony_records","feedback","cadence","ceremonies","value_mapping"]}}]
@@ -817,6 +989,10 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
+  documentation: {"resource":"cadence","group":"Life","title":"Change your review rhythm","summary":"Merge new cadence settings into an existing plan. Without a plan it returns 404. Requires your own life.write grant; a guardian cannot write for a child."}
+  publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Merge cadence configuration into existing plan. Requires current account session and exact self Life write permission; guardian writes are refused."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -837,6 +1013,10 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
+  documentation: {"resource":"ceremonies","group":"Life","title":"Turn a ceremony on or off","summary":"Set whether one kind of check-in ceremony is enabled in an existing plan. Requires your own life.write grant; a guardian cannot write for a child."}
+  publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Set enabled state of a supported ceremony in existing plan. Requires current account session and exact self Life write permission; guardian writes are refused."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "type","required": true,"schema": {"enum": ["unit_intention","unit_capture","cycle_retro","phase_review","season_alignment","era_vision"]}}]
@@ -858,6 +1038,10 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
+  documentation: {"resource":"drift","group":"Life","title":"Recompute drift","summary":"Recalculate drift from the current cycle’s activity and save a snapshot. With no plan nothing is saved and the answer is empty. Requires your own life.write grant; a guardian cannot write for a child."}
+  publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Recompute drift from the current cycle and save a snapshot; missing plan returns empty object. Requires current account session and exact self Life write permission; guardian writes are refused."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -876,6 +1060,10 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
+  documentation: {"resource":"plan","group":"Life","title":"Start a Life plan","summary":"Create an empty plan. If one exists it is left unchanged and the request returns 409. Requires your own life.write grant; a guardian cannot write for a child."}
+  publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Create a minimal Life plan if absent. Requires current account session and exact self Life write permission; guardian writes are refused."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -896,6 +1084,10 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
+  documentation: {"resource":"beliefs","group":"Life","title":"Record a belief","summary":"Add an if-then belief to test. A plan is created if you have none. Requires your own life.write grant; a guardian cannot write for a child."}
+  publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Create a hypothesized belief; creates plan if absent. Requires current account session and exact self Life write permission; guardian writes are refused."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -917,6 +1109,10 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
+  documentation: {"resource":"beliefs","group":"Life","title":"Add evidence for a belief","summary":"Record an observation against one belief, which can change its confidence. An unknown belief returns 404. Requires your own life.write grant; a guardian cannot write for a child."}
+  publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Append observation, adjust confidence and persist belief evidence history. Requires current account session and exact self Life write permission; guardian writes are refused."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "id","required": true,"schema": {"type": "string","minLength": 1}}]
@@ -937,6 +1133,10 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
+  documentation: {"resource":"ceremonies","group":"Life","title":"Complete a ceremony","summary":"Store your responses as a completed ceremony for the current period. It needs an existing plan. Requires your own life.write grant; a guardian cannot write for a child."}
+  publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Persist ceremony completion and submitted responses. Requires current account session and exact self Life write permission; guardian writes are refused."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "type","required": true,"schema": {"enum": ["unit_intention","unit_capture","cycle_retro","phase_review","season_alignment","era_vision"]}}]
@@ -959,6 +1159,10 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
+  documentation: {"resource":"feedback","group":"Life","title":"Record an observation","summary":"Add a note to your plan’s feedback. If you have no plan the request still reports success and nothing is stored. Requires your own life.write grant; a guardian cannot write for a child."}
+  publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Append feedback when a plan exists. Requires current account session and exact self Life write permission; guardian writes are refused."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -979,6 +1183,10 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
+  documentation: {"resource":"goals","group":"Life","title":"Add a goal","summary":"Create a goal in the dream state, optionally with a first milestone and tracking settings. A plan is created if you have none. Requires your own life.write grant; a guardian cannot write for a child."}
+  publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Create a goal in dream state with optional tracking settings. Creates a plan if absent. Requires current account session and exact self Life write permission; guardian writes are refused."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -1000,6 +1208,10 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
+  documentation: {"resource":"goals","group":"Life","title":"Move a goal to a new state","summary":"Change a goal’s state where the goal rules allow it, with an optional reason. A move that is not allowed returns 400. Requires your own life.write grant; a guardian cannot write for a child."}
+  publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Transition goal under its current state machine. Requires current account session and exact self Life write permission; guardian writes are refused."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "path","name": "goalId","required": true,"schema": {"type": "string","minLength": 1}}]
@@ -1021,6 +1233,10 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
+  documentation: {"resource":"purpose","group":"Life","title":"Set your purpose","summary":"Write or replace the purpose statement. A plan is created if you have none. Requires your own life.write grant; a guardian cannot write for a child."}
+  publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Set or replace purpose; creates plan if absent. Requires current account session and exact self Life write permission; guardian writes are refused."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -1042,6 +1258,10 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
+  documentation: {"resource":"values","group":"Life","title":"Add a value","summary":"Add a value at the bottom of your ranking. A plan is created if you have none. Requires your own life.write grant; a guardian cannot write for a child."}
+  publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Create a value at next rank; creates plan if absent. Requires current account session and exact self Life write permission; guardian writes are refused."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -1063,6 +1283,10 @@ operations:
   action: life.write
   access: protected
   registeredDispatch: {"owner": "life","kind": "command","effectTarget": "life.write"}
+  documentation: {"resource":"values","group":"Life","title":"Reorder your values","summary":"Swap a value with the neighbor above or below it. Repeating a completed move changes nothing; a changed ordering returns 409. Requires your own life.write grant; a guardian cannot write for a child."}
+  publication: {"visibility":"withheld","reason":"Verify this change and its refusals against a disposable Life plan before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Move one value relative to its expected neighbor, including safe unchanged replay. Requires current account session and exact self Life write permission; guardian writes are refused."
     parameters: [{"in": "query","name": "personId","description": "Resolved subject person identifier. Omit for current session subject. A named guardian read also requires independent Life history permission. Writes require the session subject.","required": false,"schema": {"type": "string","minLength": 1}},{"in": "query","name": "username","description": "Optional matching subject identifier or storage key; cannot independently select another user.","required": false,"schema": {"type": "string","minLength": 1}}]
@@ -1085,6 +1309,10 @@ operations:
   action: life.reviews.read
   access: protected
   registeredDispatch: {"owner": "life", "kind": "data", "projectionId": "life.reviews.read.response"}
+  documentation: {"resource":"reviews","group":"Life","title":"List your reviews","summary":"See your period reviews, newest first, with status and follow-up date. Requires your own life.reviews.read grant; a guardian cannot use it."}
+  publication: {"visibility":"withheld","reason":"Verify the review journey with a disposable account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "List the signed-in person's own reviews. Only the person the session belongs to can use it; a guardian cannot."
     security: [{"session": []},{"sessionCookie": []}]
@@ -1103,6 +1331,10 @@ operations:
   action: life.reviews.read
   access: protected
   registeredDispatch: {"owner": "life", "kind": "data", "projectionId": "life.reviews.read.response"}
+  documentation: {"resource":"reviews","group":"Life","title":"Check your review list","summary":"Check the status and headers of your review list without receiving entries. Requires your own life.reviews.read grant; a guardian cannot use it."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "List the signed-in person's own reviews. Only the person the session belongs to can use it; a guardian cannot."
     security: [{"session": []},{"sessionCookie": []}]
@@ -1121,6 +1353,10 @@ operations:
   action: life.reviews.read
   access: protected
   registeredDispatch: {"owner": "life", "kind": "data", "projectionId": "life.reviews.read.response"}
+  documentation: {"resource":"reviews","group":"Life","title":"See whether a follow-up is due","summary":"Find out whether any of your sealed reviews is waiting for its follow-up answers. Requires your own life.reviews.read grant; a guardian cannot use it."}
+  publication: {"visibility":"withheld","reason":"Verify the review journey with a disposable account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Say whether one of the signed-in person's reviews has a follow-up due. Only the person the session belongs to can use it; a guardian cannot."
     security: [{"session": []},{"sessionCookie": []}]
@@ -1139,6 +1375,10 @@ operations:
   action: life.reviews.read
   access: protected
   registeredDispatch: {"owner": "life", "kind": "data", "projectionId": "life.reviews.read.response"}
+  documentation: {"resource":"reviews","group":"Life","title":"Check the follow-up status","summary":"Check the status and headers of the follow-up question without receiving the answer. Requires your own life.reviews.read grant; a guardian cannot use it."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored member data."}
   http:
     description: "Say whether one of the signed-in person's reviews has a follow-up due. Only the person the session belongs to can use it; a guardian cannot."
     security: [{"session": []},{"sessionCookie": []}]
@@ -1157,6 +1397,10 @@ operations:
   action: life.reviews.write
   access: protected
   registeredDispatch: {"owner": "life", "kind": "command", "effectTarget": "life.reviews.write"}
+  documentation: {"resource":"reviews","group":"Life","title":"Start a review","summary":"Open a draft with a question and a period with its time zone. At most 200 reviews can be kept. Requires your own life.reviews.write grant; a guardian cannot use it."}
+  publication: {"visibility":"withheld","reason":"Verify the review journey with a disposable account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Start a review of a period. Only the person the session belongs to can use it; a guardian cannot."
     security: [{"session": []},{"sessionCookie": []}]
@@ -1178,6 +1422,10 @@ operations:
   action: life.reviews.read
   access: protected
   registeredDispatch: {"owner": "life", "kind": "data", "projectionId": "life.reviews.read.response"}
+  documentation: {"resource":"reviews","group":"Life","title":"Open a review","summary":"Read one of your reviews by ID, which travels in the body to stay out of request logs. Nothing is changed. A review that is not yours returns 404. Requires your own life.reviews.read grant; a guardian cannot use it."}
+  publication: {"visibility":"withheld","reason":"Verify the review journey with a disposable account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Open one review. Nothing is changed; the ID travels in the body so it stays out of logs. Only the person the session belongs to can use it; a guardian cannot."
     security: [{"session": []},{"sessionCookie": []}]
@@ -1198,6 +1446,10 @@ operations:
   action: life.reviews.write
   access: protected
   registeredDispatch: {"owner": "life", "kind": "command", "effectTarget": "life.reviews.write"}
+  documentation: {"resource":"reviews","group":"Life","title":"Save a review draft","summary":"Replace the supplied parts of a draft using its current revision. Question, period and memory are fixed once moments are shown, and a sealed review cannot change. Requires your own life.reviews.write grant; a guardian cannot use it."}
+  publication: {"visibility":"withheld","reason":"Verify the review journey with a disposable account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Save the supplied parts of a draft. Only the person the session belongs to can use it; a guardian cannot."
     security: [{"session": []},{"sessionCookie": []}]
@@ -1219,6 +1471,10 @@ operations:
   action: life.reviews.write
   access: protected
   registeredDispatch: {"owner": "life", "kind": "command", "effectTarget": "life.reviews.write"}
+  documentation: {"resource":"reviews","group":"Life","title":"Add moments to a review","summary":"Pull moments from your records for the period, possibly ranked by the configured model. It needs a saved memory and allows at most 20 loads. Requires your own life.reviews.write grant; a guardian cannot use it."}
+  publication: {"visibility":"withheld","reason":"Verify with disposable records and a disposable model setup; the request can send record captions to a model."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Add moments from the person's own records. Needs a saved memory first. May ask the configured model to rank them. Only the person the session belongs to can use it; a guardian cannot."
     security: [{"session": []},{"sessionCookie": []}]
@@ -1240,6 +1496,10 @@ operations:
   action: life.reviews.write
   access: protected
   registeredDispatch: {"owner": "life", "kind": "command", "effectTarget": "life.reviews.write"}
+  documentation: {"resource":"reviews","group":"Life","title":"Seal a review","summary":"Close a draft that has a saved memory so it can no longer change, and schedule a follow-up 30 days later. Requires your own life.reviews.write grant; a guardian cannot use it."}
+  publication: {"visibility":"withheld","reason":"Verify the review journey with a disposable account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Seal a draft so it can no longer change. Only the person the session belongs to can use it; a guardian cannot."
     security: [{"session": []},{"sessionCookie": []}]
@@ -1261,6 +1521,10 @@ operations:
   action: life.reviews.write
   access: protected
   registeredDispatch: {"owner": "life", "kind": "command", "effectTarget": "life.reviews.write"}
+  documentation: {"resource":"reviews","group":"Life","title":"Answer the follow-up","summary":"Record what you saw, once, on or after the due date of a sealed review. A worth-it answer is required. Requires your own life.reviews.write grant; a guardian cannot use it."}
+  publication: {"visibility":"withheld","reason":"Verify the review journey with a disposable account before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs a signed-in member with stored Life data."}
   http:
     description: "Record the follow-up answers once they are due. Only the person the session belongs to can use it; a guardian cannot."
     security: [{"session": []},{"sessionCookie": []}]
