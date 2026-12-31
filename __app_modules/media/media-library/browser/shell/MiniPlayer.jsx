@@ -185,7 +185,7 @@ export function MiniPlayer() {
         </Button>
       ) : (
         displayItem.thumbnail && (
-          <ArtFrame alone item={displayItem} className="mini-player-thumb" />
+          <ArtFrame alone steady item={displayItem} className="mini-player-thumb" />
         )
       )}
       <Button bare

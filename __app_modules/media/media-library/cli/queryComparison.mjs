@@ -1,50 +1,66 @@
 /**
- * Whether the query model answers as the two readers it is to replace do: a query's
- * queue as QueryAdapter makes it, and a display's titles as QueryTitlesService and the
- * rules of On display make them. Reads only. Used by the proof with invented files
- * (tests/isolated/content-queries) and by compare-queries.cli.mjs with a household's own.
+ * Whether saved queries answer as they did. For a display: the query model against the reader it
+ * is to replace, QueryTitlesService with the rules of On display. For a player and a menu, which
+ * ask the model already: its answer against one kept in a file by an earlier version. Reads only.
+ * Used by the proof with invented files (tests/isolated/content-queries) and by
+ * compare-queries.cli.mjs with a household's own.
  *
- * It goes when the old readers go.
+ * What concerns displays goes when their old reader goes.
  */
+import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { TITLE_LINE_TYPES, cardLooks, flat, isCard, lineTypeOf, titlesIn } from '../../../../__capabilities/content-catalog/server/queries.mjs';
+import { TITLE_LINE_TYPES, lineTypeOf, titlesIn } from '../../../../__capabilities/content-catalog/server/queries.mjs';
 import { pinsToDescribe, shelfOrder, upPeriod } from '../server/domain/displays.mjs';
-
-/** What a player is given of a Result today: groups laid flat, and no title that is only looked at. */
-export function queueOf(result) {
-  const items = flat(result.nodes).flatMap((node) => {
-    const played = isCard(node) ? cardLooks.of('player', node) : node.play;
-    return played ? [{ id: node.id, part: node.part, item: played }] : [];
-  });
-  return { items, audio: result.audio ?? null, ordered: result.ordered };
-}
 
 const firstUnlike = (a, b, same) => {
   const at = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => i).find((i) => !same(a[i], b[i]));
   return at === undefined ? null : at;
 };
 
-/** Differences between a query's queue today and through the model; empty when there are none. */
-export async function compareQueue({ name, adapter, answers, moment }) {
-  const old = await adapter.resolvePlayables(`query:${name}`);
-  const result = await answers.answer(name, moment);
-  const now = queueOf(result);
-  const differences = [];
-  if (result.failed.length) differences.push({ what: 'failed', failed: result.failed });
-  const place = firstUnlike([...old], now.items, (a, b) => a?.id === b?.id);
-  if (place !== null) differences.push({ what: 'ids', place, today: old[place]?.id ?? null, model: now.items[place]?.id ?? null, counts: [old.length, now.items.length] });
-  else {
-    const part = firstUnlike([...old], now.items, (a, b) => isDeepStrictEqual(a.segment, b.part));
-    if (part !== null) differences.push({ what: 'part', id: old[part].id, today: old[part].segment, model: now.items[part].part });
-    const item = firstUnlike([...old], now.items, (a, b) => isDeepStrictEqual(a, b.item));
-    if (item !== null) differences.push({ what: 'item', id: old[item].id });
-  }
-  if (!isDeepStrictEqual(old.audio ?? null, now.audio)) differences.push({ what: 'audio', today: old.audio ?? null, model: now.audio });
-  if (Boolean(old.preserveOrder) !== now.ordered) differences.push({ what: 'ordered', today: Boolean(old.preserveOrder), model: now.ordered });
-  return { count: old.length, cards: now.items.filter(({ id }) => id.startsWith('titlecard:')).length, differences };
+/** What `work` answers, and how many milliseconds it took. */
+async function timed(work) {
+  const from = performance.now();
+  return [await work(), Math.round(performance.now() - from)];
 }
 
-/** Whether a query has only titles to look at, so a shelf can show all of it today. */
+const plain = (value) => JSON.parse(JSON.stringify(value ?? null));
+const sorted = (value) => {
+  if (Array.isArray(value)) return value.map(sorted);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]));
+  return value;
+};
+/** A mark of a whole item: another when anything in it is. */
+export const markOf = (item) => createHash('sha256').update(JSON.stringify(sorted(plain(item)))).digest('hex').slice(0, 12);
+
+/** What a menu tile shows of a query: its title, its picture, and what it says of what is in it. */
+export async function tileOf(adapter, id, options) {
+  const tile = await adapter.getItem(id, options);
+  return plain(tile && { id: tile.id, title: tile.title, thumbnail: tile.thumbnail, itemType: tile.itemType, metadata: tile.metadata });
+}
+
+/** All that a query answers for a player and a menu, short enough to keep in a file. */
+export async function answerOf(adapter, name) {
+  const id = `query:${name}`;
+  const [queue, ms] = await timed(() => adapter.resolvePlayables(id));
+  return {
+    queue: { items: queue.map((item) => [item.id, markOf(item)]), audio: plain(queue.audio), ordered: Boolean(queue.preserveOrder), picture: queue.thumbnail ?? null },
+    tile: await tileOf(adapter, id, { contents: false }),
+    opened: await tileOf(adapter, id),
+    ms,
+  };
+}
+
+/** Differences between two such answers; empty when there are none. */
+export function unlikeAnswers(before, now) {
+  const place = firstUnlike(before.queue.items, now.queue.items, isDeepStrictEqual);
+  return [
+    ...(place === null ? [] : [{ what: 'items', place, before: before.queue.items[place] ?? null, now: now.queue.items[place] ?? null, counts: [before.queue.items.length, now.queue.items.length] }]),
+    ...['audio', 'ordered', 'picture'].filter((key) => !isDeepStrictEqual(before.queue[key], now.queue[key])).map((key) => ({ what: key, before: before.queue[key], now: now.queue[key] })),
+    ...['tile', 'opened'].filter((key) => !isDeepStrictEqual(before[key], now[key])).map((key) => ({ what: key, before: before[key], now: now[key] })),
+  ];
+}
+
+/** Whether a query has only titles to look at, so a shelf can show all of it. */
 export const isShelfQuery = (query) => query.items.length > 0 && query.items.every((line) => TITLE_LINE_TYPES.includes(lineTypeOf(line)));
 
 /** A display as a query: its pins stand first; the rest turns, without what is left out. */

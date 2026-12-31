@@ -74,3 +74,11 @@ describe('sheets router', () => {
     expect(res.status).toBe(500);
   });
 });
+
+describe('sheets router failures', () => {
+  it('does not return the detail of a server fault', async () => {
+    const res = await request(makeApp(async () => { throw new Error('ENOENT: /srv/household/sheets.yml'); })).get('/sheets/ok.pdf');
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ error: 'Sheet render failed' });
+  });
+});

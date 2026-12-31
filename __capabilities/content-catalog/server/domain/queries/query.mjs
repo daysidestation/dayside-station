@@ -17,14 +17,20 @@
  * @module content-catalog/domain/queries/query
  */
 import { lineTypeOf } from '../titleLines.mjs';
-import { normalizeListDays } from '../services/ListPlaybackPolicy.mjs';
+import { daysIn } from '../services/dayWords.mjs';
+
+/** What the log may call a query, or an entry of one: one person's own keeps its name to itself. */
+export function nameInLog(id) {
+  return typeof id === 'string' ? id.replace(/^(query:)?~[^:]*/, '$1own') : id;
+}
 
 const kindOf = (line) => (line?.type === 'titlecard' ? 'titlecard' : line?.query ? 'query' : lineTypeOf(line));
 
 function conditionsOf(line) {
   const when = Array.isArray(line.when) ? line.when : line.when ? [line.when] : [];
   // `days:` with no day in it keeps nothing out.
-  const days = normalizeListDays(line.days).length ? [{ type: 'days', days: line.days }] : [];
+  const { keys, unknown } = daysIn(line.days);
+  const days = keys.length || unknown.length ? [{ type: 'days', days: line.days }] : [];
   return [...days, ...when];
 }
 

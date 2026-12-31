@@ -49,6 +49,7 @@ export function SinglePlayer(props = {}) {
     // snapshot reports a load in progress instead of the exposed node.
     onRequestHold = null,
     onMediaInfoError,
+    onPlaysNothing,
     // Told while the installed intro's frame says the playing source is a
     // stand-in for a better one being prepared (`frame.provisional`: a shared
     // video playing from its stream while its file is fetched), and null
@@ -124,6 +125,16 @@ export function SinglePlayer(props = {}) {
     || (plex ? `plex:${plex}` : null)
     || media
     || null;
+
+  // A title that was opened while it is on screen has the id of the part now, and that part is what is loaded: it is
+  // not read again for that (`readKey` stays). Whatever is read later, at another quality or after a failure, is the part.
+  const readRef = useRef(null);
+  if (!readRef.current || play?.openedFrom == null || readRef.current.key !== play.openedFrom || readRef.current.guid !== play.guid) {
+    readRef.current = { key: effectiveContentId, guid: play?.guid };
+  }
+  const readKey = readRef.current.key;
+  const contentIdRef = useRef(effectiveContentId);
+  contentIdRef.current = effectiveContentId;
 
   // Prepare common props for content scroller components
   const contentProps = {
@@ -334,6 +345,7 @@ export function SinglePlayer(props = {}) {
 
   const prebuffered = useRef(null);
   const readVideoInfo = useCallback(async (isCurrent, signal) => {
+    const effectiveContentId = contentIdRef.current;
     setIsReady(false);
     // Held by the intro: fetch nothing yet (re-run when the hold lifts).
     if (introHoldsRequest) return;
@@ -547,8 +559,12 @@ export function SinglePlayer(props = {}) {
   // Keep this scoped to the stable lookup inputs. The direct-media bypass and
   // presentation metadata also read values from the committed play snapshot.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clipBuffer, effectiveContentId, plex, media, open, shuffle, continuous, play?.maxVideoBitrate, play?.maxResolution, play?.transcode, play?.adaptive, play?.seconds, play?.resume, plexClientSession, remountDiagnostics, introHoldsRequest]);
+  }, [clipBuffer, readKey, plex, media, open, shuffle, continuous, play?.maxVideoBitrate, play?.maxResolution, play?.transcode, play?.adaptive, play?.seconds, play?.resume, plexClientSession, remountDiagnostics, introHoldsRequest]);
 
+  const unopenedRef = useRef(false);
+  unopenedRef.current = play?.unopened === true;
+  const playsNothingRef = useRef(onPlaysNothing);
+  playsNothingRef.current = onPlaysNothing;
   const infoErrorRef = useRef(onMediaInfoError);
   infoErrorRef.current = onMediaInfoError;
   const { reload: fetchVideoInfo } = useRefreshableRead(readVideoInfo);
@@ -569,13 +585,20 @@ export function SinglePlayer(props = {}) {
       // exists; one that answers `false` leaves it to the Player.
       // Unattended screens still wait out transient server outages.
       if (infoErrorRef.current && infoErrorRef.current(error) !== false) return;
+      // A title of a query, opened now that its turn has come: nothing in it plays, or it is gone. One that could
+      // not be read (503) is asked for again below, or an outage would run through the whole queue.
+      if (unopenedRef.current && error?.status === 404) {
+        playbackLog('title-passed-over', { reason: error.body?.reason ?? 'not-there' }, { level: 'info' });
+        playsNothingRef.current?.();
+        return;
+      }
       if (!error?.transient || Date.now() - startedAt >= INFO_RETRY_MAX_MS) return;
       attempt += 1;
       timer = setTimeout(ask, Math.min(INFO_RETRY_MIN_MS * attempt, INFO_RETRY_STEP_MAX_MS));
     });
     void ask();
     return () => { retired = true; clearTimeout(timer); };
-  }, [fetchVideoInfo]);
+  }, [fetchVideoInfo, readKey]);
 
   useEffect(() => {
     if (!isReady || (!mediaInfo?.mediaType && !mediaInfo?.format)) {
@@ -763,7 +786,9 @@ export function SinglePlayer(props = {}) {
     // Content format → registered component (scrollers, readers, etc.)
     const ContentComponent = getRenderer(format);
     if (ContentComponent) {
-      return <ContentComponent contentId={mediaInfo.id || effectiveContentId} initialData={mediaInfo} {...contentProps} {...contentScrollerBridge} />;
+      // A title that waits to be opened is drawn as the part it was opened to.
+      const part = play?.unopened === true && mediaInfo.id ? { contentId: mediaInfo.id } : {};
+      return <ContentComponent contentId={mediaInfo.id || effectiveContentId} initialData={mediaInfo} {...contentProps} {...part} {...contentScrollerBridge} />;
     }
 
     // Nothing here can draw it: say so in words, for the people in the room.
@@ -850,6 +875,7 @@ SinglePlayer.propTypes = {
   seekToIntentSeconds: PropTypes.number,
   onSeekRequestConsumed: PropTypes.func,
   onMediaInfoError: PropTypes.func,
+  onPlaysNothing: PropTypes.func,
   resilienceSessionKey: PropTypes.string,
   remountDiagnostics: PropTypes.shape({
     reason: PropTypes.string,

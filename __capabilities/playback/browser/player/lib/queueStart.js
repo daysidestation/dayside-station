@@ -20,16 +20,18 @@ export default queueStartIndex;
 /**
  * The query of a /api/v1/queue request for a screen load: `shuffle`, and
  * `startItem` (the item a hand-off was on) as the route's `start`, so the list
- * starts at that item, in order, instead of at its own first item.
+ * starts at that item, in order, instead of at its own first item. `opens=titles` says
+ * what this player can do: a title of a query comes without a media address, and is
+ * opened with /play when its turn comes, as every item with a content id is.
  * @param {{shuffle?: boolean, startItem?: string|null}} opts
- * @returns {string} '' or '?…'
+ * @returns {string} '?…'
  */
 export function queueRequestQuery({ shuffle = false, startItem = null } = {}) {
   const q = new URLSearchParams();
   if (shuffle) q.set('shuffle', 'true');
   if (typeof startItem === 'string' && startItem.trim()) q.set('start', startItem.trim());
-  const s = q.toString();
-  return s ? `?${s}` : '';
+  q.set('opens', 'titles');
+  return `?${q}`;
 }
 
 /** The speeds a load may ask for: the settings layer's range (server domain/settings/vocabulary.mjs). */

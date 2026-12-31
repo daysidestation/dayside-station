@@ -7,6 +7,7 @@ import { presentPublicResources } from "#api/v1/presenters/publicResourceRefs.mj
 import { episodeContextOf } from '#shared/contracts/media/episodeContext.mjs';
 import { seriesOf } from '#shared/contracts/media/series.mjs';
 import { libraryOf } from '#shared/contracts/media/itemMedia.mjs';
+import { OPEN_WITHIN_MS, titleFields } from '#shared/contracts/media/openedTitle.mjs';
 
 // Same rule as content-catalog's listConfigCodec isPlainObject; kept local so the
 // playback API does not import another capability's domain.
@@ -38,6 +39,9 @@ export function toQueueItem(item) {
     source: item.source,
 
     // Playback
+    // A title of a query: `unopened`, for /play to open when its turn comes (`opens=titles` only), without an address
+    // yet; or the part it was opened to, with the title it is of (`openedFrom`).
+    ...titleFields(item),
     mediaUrl: item.mediaUrl,
     mediaType: item.mediaType,
     format: item.metadata?.contentFormat || item.metadata?.format || item.mediaType,
@@ -154,6 +158,10 @@ export function createQueueRouter(config) {
   // every item and on the queue's container. Optional: without one the answer is as before.
   const { mediaDescriber = null } = config;
   const { queuePresentationService } = config;
+  // What the log may call a content id: one person's own query is not named.
+  const { nameInLog = (id) => id } = config;
+  /** Why it failed, without the words of the error, which may hold a title. */
+  const codeOf = (error) => error?.code ?? error?.name ?? null;
   const router = express.Router();
 
   router.get('/catalog/audio-browse', asyncHandler(async (req, res) => {
@@ -189,7 +197,7 @@ export function createQueueRouter(config) {
     // (the phone's playlist picker) asks for up to 50 at once instead of a dozen slow round trips.
     const askedTake = Number(req.query.take ?? 4);
     const take = Number.isSafeInteger(askedTake) ? Math.max(1, Math.min(50, askedTake)) : 4;
-    const result = await contentAccessService.audioListCatalog({ source, skip, take });
+    const result = await contentAccessService.audioListCatalog({ source, skip, take, withinMs: OPEN_WITHIN_MS });
     if (!result) return res.status(400).json({ error: 'Unknown audio list source' });
     const { items, total } = result;
     return res.json({
@@ -214,6 +222,8 @@ export function createQueueRouter(config) {
     const limit = Number.isFinite(limitParsed) && limitParsed > 0 ? limitParsed : null;
 
     const profile = req.query.profile;
+    // `opens=titles`: the caller opens a title of a query itself, with /play, when its turn comes.
+    const opens = req.query.opens === 'titles';
     // `start=<contentId>`: begin at that item (ContentAccessService.queue). In
     // order, a show or list is answered in its own order (a show's seasons and
     // episodes, not the watched/unwatched order) with `startIndex` at the item;
@@ -225,26 +235,31 @@ export function createQueueRouter(config) {
       return res.status(400).json({ error: 'Unknown playback profile' });
     }
     const outcome = await contentAccessService.queue({
-      compoundId, parsedSource, localId, shuffle, ...(profile && { profile }), ...(start && { start }),
+      compoundId, parsedSource, localId, shuffle, withinMs: OPEN_WITHIN_MS, ...(profile && { profile }), ...(start && { start }), ...(limit && { limit }), ...(opens && { opens }),
     });
     const resolvedSource = outcome.source;
 
     if (outcome.kind === 'unknown_source') {
-      logger.warn?.('queue.source.unknown', { compoundId, source: resolvedSource, ip: req.ip });
+      logger.warn?.('queue.source.unknown', { compoundId: nameInLog(compoundId), source: resolvedSource, ip: req.ip });
       return res.status(404).json({ error: `Unknown source: ${resolvedSource}` });
     }
 
     if (outcome.kind === 'unsupported') {
-      logger.warn?.('queue.source.no_playables', { compoundId, source: resolvedSource, ip: req.ip });
+      logger.warn?.('queue.source.no_playables', { compoundId: nameInLog(compoundId), source: resolvedSource, ip: req.ip });
       return res.status(400).json({
         error: 'Source does not support queue resolution',
         source: resolvedSource
       });
     }
 
+    if (outcome.kind === 'unreachable') {
+      logger.warn?.('queue.source.unreachable', { compoundId: nameInLog(compoundId), source: resolvedSource, incomplete: outcome.incomplete });
+      return res.status(503).json({ error: 'Source could not be reached', code: 'source_unreachable', source: resolvedSource, incomplete: outcome.incomplete });
+    }
+
     const finalId = outcome.finalId;
     const audioConfig = outcome.audio;
-    if (start && !outcome.startId) logger.info?.('queue.start.unknown', { compoundId, start });
+    if (start && !outcome.startId) logger.info?.('queue.start.unknown', { compoundId: nameInLog(compoundId), start: nameInLog(start) });
     res.vary('X-Clip-Details');
     const { items, totalDuration, startIndex, offset } = queuePresentationService.prepare({
       progressiveClips: req.get('X-Clip-Details') === 'progressive',
@@ -257,10 +272,11 @@ export function createQueueRouter(config) {
 
     logger.info?.('queue.resolve', {
       source: resolvedSource,
-      localId,
+      localId: nameInLog(localId),
       count: items.length,
       totalDuration,
       ...(Number.isInteger(startIndex) && { startIndex }),
+      ...(outcome.incomplete && { incomplete: outcome.incomplete }),
     });
 
     const container = outcome.container ?? null;
@@ -278,7 +294,7 @@ export function createQueueRouter(config) {
       try {
         return mediaDescriber.attach(qi, item, { source: launched });
       } catch (error) {
-        logger.warn?.('queue.media_describe_failed', { contentId: item.id, error: error?.message });
+        logger.warn?.('queue.media_describe_failed', { contentId: nameInLog(item.id), error: codeOf(error) });
         return qi;
       }
     }));
@@ -288,7 +304,7 @@ export function createQueueRouter(config) {
         ? mediaDescriber.describe(container ?? { metadata: {} }, { kind: mediaDescriber.containerKindOf(container, outcome.items) })
         : null;
     } catch (error) {
-      logger.warn?.('queue.media_describe_failed', { contentId: finalId, error: error?.message });
+      logger.warn?.('queue.media_describe_failed', { contentId: nameInLog(finalId), error: codeOf(error) });
     }
 
     res.json({
@@ -303,6 +319,8 @@ export function createQueueRouter(config) {
       // otherwise, whose order already starts at the next item. A client that ignores
       // it starts at 0.
       ...(Number.isInteger(startIndex) && { startIndex }),
+      // What of it could not be read, by kind: it is not in `items`.
+      ...(outcome.incomplete && { incomplete: outcome.incomplete }),
       thumbnail: outcome.thumbnail || queueItems[0]?.thumbnail || null,
       ...(audioConfig && { audio: audioConfig }),
       ...(containerMedia ?? {}),

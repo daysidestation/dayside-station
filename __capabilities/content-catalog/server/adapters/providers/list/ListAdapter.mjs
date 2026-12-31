@@ -13,12 +13,13 @@ import {
 } from '#system/utils/FileIO.mjs';
 import { normalizeListItem, extractContentId, normalizeListConfig, applyCascade } from "./ListConfigCodec.mjs";
 import { getCurrentDate } from '#system/utils/time.mjs';
+import { localDay } from '#shared/calendar/seasonCalendar.mjs';
+import { daysIn } from "../../../domain/services/dayWords.mjs";
 import { isShownNow } from "../../../domain/services/ListVisibility.mjs";
 import { QueueService } from "../../../domain/services/QueueService.mjs";
 import { sequenceQueue, shuffleItems } from "../../../domain/utils/stationSequence.mjs";
 import { ItemSelectionService } from "../../../domain/services/ItemSelectionService.mjs";
 import {
-  normalizeListDays,
   listItemMatchesDay,
   watchlistPriority,
   shouldSkipListPlayback,
@@ -148,6 +149,9 @@ function formatListTitle(name) {
   return formatted;
 }
 
+/** How long a slot waits for titles of a query to be opened. */
+const SLOT_MS = 9000;
+
 /**
  * ListAdapter - Exposes menus, programs, and watchlists as content sources.
  *
@@ -175,6 +179,7 @@ export class ListAdapter {
    * @param {string[]} [config.nomusicLabels] - Array of Plex label strings for nomusic detection
    * @param {string} [config.musicOverlayPlaylist] - Plex ID for music overlay playlist
    * @param {() => Date} [config.now] - Clock for show_when visibility (default: new Date())
+   * @param {import('../../../application/queries/OpenTitles.mjs').OpenTitles} [config.openTitles] - opens a query's titles by `nextOf`
    */
   constructor(config) {
     if (!config.dataPath) {
@@ -194,6 +199,7 @@ export class ListAdapter {
     // expand a container — see YamlSequenceStore. Optional: absent, Queue
     // items expand exactly as before.
     this.sequenceStore = config.sequenceStore || null;
+    this.openTitles = config.openTitles || null;
     this.logger = config.logger || null;
 
     // Overlay config for nomusic items (ported from FolderAdapter)
@@ -203,6 +209,9 @@ export class ListAdapter {
 
     // Cache for loaded lists
     this._listCache = new Map();
+
+    /** Words in `days:` that nobody knows, said once each. */
+    this._oddDays = new Set();
 
     // In-memory search index (see prepareSearch)
     this._searchIndex = null;
@@ -421,22 +430,22 @@ export class ListAdapter {
   }
 
   /**
-   * Normalize days specification to array format
-   * @param {string|string[]} days - Days specification (preset string or array)
-   * @returns {string[]}
-   */
-  _normalizeDays(days) {
-    return normalizeListDays(days);
-  }
-
-  /**
    * Check if an item matches today's schedule
    * @param {Object} item - List item with optional 'days' field
    * @returns {boolean}
    */
   _matchesToday(item) {
-    return listItemMatchesDay(item, this.now().getDay());
+    const { unknown } = daysIn(item?.days);
+    const said = JSON.stringify(unknown);
+    if (unknown.length && !this._oddDays.has(said)) {
+      this._oddDays.add(said);
+      this.logger?.warn?.('list.days.unknown', { words: unknown });
+    }
+    return listItemMatchesDay(item, localDay(this.now(), this._timeZone()).weekday);
   }
+
+  /** The household's; undefined when nobody says, and then the server's counts. */
+  _timeZone() { return this.configService?.getHouseholdTimezone?.(this.householdId); }
 
   /**
    * @param {string} id - Compound ID like "menu:fhe" or just the prefix "menu:"
@@ -672,15 +681,32 @@ export class ListAdapter {
   }
 
   /**
+   * What a program's or watchlist's slot plays of a title: itself, or the part of a container
+   * that is next by the rule of a slot (of a series, new before begun). Null when there is none.
+   * A play has another rule: PlaybackReadService.nextOf.
+   * @param {string} contentId
+   * @param {{opening?: string[], withinMs?: number}} [how] - `opening`: lists being opened already: one of them holds
+   *   itself, and gives null; `withinMs`: how long to wait for titles of a query to be opened
+   * @returns {Promise<Object|null>} it throws when that could not be read
+   */
+  async nextOf(contentId, { opening = [], withinMs } = {}) {
+    const resolved = this.registry?.resolve(contentId);
+    if (!resolved?.adapter || opening.includes(`${resolved.adapter.source}:${resolved.localId}`)) return null;
+    return this._getNextPlayableFromChild({ id: contentId, source: contentId.split(':')[0] }, resolved, { opening, withinMs, strict: true });
+  }
+
+  /**
    * Get the single "next up" playable from a child source.
    * Uses watch state to find: in_progress > unwatched > first
    *
    * @param {Object} child - Child item from watchlist
    * @param {Object} resolved - Resolved registry entry {adapter, localId}
+   * @param {{opening?: string[], withinMs?: number, strict?: boolean}} [how] - as for `nextOf`; `strict`: throw when it
+   *   could not be read, in place of null
    * @returns {Promise<Object|null>}
    * @private
    */
-  async _getNextPlayableFromChild(child, resolved) {
+  async _getNextPlayableFromChild(child, resolved, { opening = [], withinMs = SLOT_MS, strict = false } = {}) {
     const { adapter } = resolved;
 
     // Build canonical ID from resolved info so legacy prefixes (e.g. "scriptures:")
@@ -691,14 +717,14 @@ export class ListAdapter {
     // Uses drill-down (show→season→episode) + bulk history instead of resolving ALL episodes
     if (adapter.loadPlayableItemFromKey) {
       const storagePath = (adapter.getStoragePath ? await adapter.getStoragePath(child.id) : null) || child.source || 'plex';
-      const item = await adapter.loadPlayableItemFromKey(child.id, { storagePath });
+      const item = await adapter.loadPlayableItemFromKey(child.id, { storagePath, ...(strict && { strict }) });
       return item || null;
     }
 
     let items = [];
     if (adapter.resolvePlayables) {
       // Only need a few items to find next playable (in-progress > unwatched > first)
-      items = await adapter.resolvePlayables(canonicalId, { limit: 10 });
+      items = await adapter.resolvePlayables(canonicalId, { limit: 10, ...(strict && adapter.reportsListFailure === true && { strict }) });
     } else if (adapter.getItem) {
       const item = await adapter.getItem(canonicalId);
       if (item?.mediaUrl || item?.isPlayable?.()) {
@@ -707,6 +733,12 @@ export class ListAdapter {
     }
 
     if (!items || items.length === 0) return null;
+    // Titles of a query: the first that plays, each opened as a slot of its own would be.
+    if (this.openTitles?.needed(items)) {
+      const { item, unread } = await this.openTitles.first(items, { withinMs, opening: [...opening, canonicalId] });
+      if (!item && unread && strict) throw Object.assign(new Error('Titles could not be read'), { code: 'source_unreachable' });
+      return item;
+    }
     if (items.length === 1) return items[0];
 
     const storagePath = (adapter.getStoragePath ? await adapter.getStoragePath(canonicalId) : null) || child.source || 'files';
@@ -789,11 +821,15 @@ export class ListAdapter {
       });
     }
 
-    return ItemSelectionService.select(
+    const selected = ItemSelectionService.select(
       enriched,
-      { now: this.now() },
+      { now: this.now(), timeZone: this._timeZone() },
       { strategy: strategyName, allowFallback: true, random: Math.random }
     );
+    if (!this.openTitles?.needed(selected)) return selected;
+    // A picked title of a query may play nothing: then another, by the same strategy's order.
+    const { item } = await this.openTitles.first([...selected, ...enriched.filter((it) => !selected.includes(it))], { withinMs: SLOT_MS, opening: [canonicalId] });
+    return item ? [item] : [];
   }
 
   // ─── List building ─────────────────────────────────────────────────

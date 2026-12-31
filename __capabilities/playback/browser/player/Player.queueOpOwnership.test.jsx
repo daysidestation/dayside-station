@@ -25,7 +25,7 @@ vi.mock('./components/SinglePlayer.jsx', () => ({
 
 vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
   DaysideAPI: vi.fn(async (path) => {
-    if (path === 'api/v1/queue/query:birthday') {
+    if (path === 'api/v1/queue/query:birthday?opens=titles') {
       return {
         audio: { contentId: 'plex:music', behavior: 'duck', duckLevel: 0.2 },
         items: [
@@ -216,7 +216,7 @@ describe('Player queue-op ownership integration', () => {
   });
 
   it.each([false, true])('keeps a stopped owner stopped when a pending Play Now lookup completes (clearRest=%s)', async clearRest => {
-    const path = clearRest ? 'api/v1/queue/plex:pending' : 'api/v1/play/plex:pending';
+    const path = clearRest ? 'api/v1/queue/plex:pending?opens=titles' : 'api/v1/play/plex:pending';
     const held = holdLookup(path);
     const ref = createRef();
     render(<Player ref={ref} play={[{ contentId: 'plex:current' }]} />);
@@ -238,7 +238,7 @@ describe('Player queue-op ownership integration', () => {
   });
 
   it('does not fall back to a content read after Stop retires a collection lookup', async () => {
-    const held = holdLookup('api/v1/queue/plex:pending');
+    const held = holdLookup('api/v1/queue/plex:pending?opens=titles');
     const ref = createRef();
     render(<Player ref={ref} play={[{ contentId: 'plex:current' }]} />);
     await waitFor(() => expect(ref.current?.getQueueSnapshot().items).toHaveLength(1));
@@ -252,7 +252,7 @@ describe('Player queue-op ownership integration', () => {
   });
 
   it('keeps the collection-to-item fallback live across an equivalent source rerender', async () => {
-    const collection = holdLookup('api/v1/queue/plex:pending');
+    const collection = holdLookup('api/v1/queue/plex:pending?opens=titles');
     const item = holdLookup('api/v1/play/plex:pending');
     const ref = createRef();
     const { rerender } = render(<Player ref={ref} play={[{ contentId: 'plex:current' }]} />);

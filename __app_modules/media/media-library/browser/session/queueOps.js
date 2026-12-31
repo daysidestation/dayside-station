@@ -14,6 +14,7 @@
 import { normalizePlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
 import { formatOf } from '@shared-contracts/media/itemFormat.mjs';
 import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
+import { titleFields } from '@shared-contracts/media/openedTitle.mjs';
 import { withInitiation } from "../../../../../__capabilities/playback/browser/play-context.mjs";
 
 function uid() {
@@ -52,6 +53,7 @@ function toQueueItem(input, { priority = 'queue' } = {}) {
     ...(input.album != null ? { album: input.album } : {}),
     // What home says it is (itemMedia.mjs): a screen this queue moves to reports it.
     ...presentedMedia(input),
+    ...titleFields(input),
     ...(input.mediaType != null ? { mediaType: input.mediaType } : {}),
     ...(input.contentTimeline ? { contentTimeline: { ...input.contentTimeline } } : {}),
     ...(input.segment ? { segment: { ...input.segment } } : {}),
@@ -136,6 +138,7 @@ function itemFields(entry) {
     ...(entry.artist != null ? { artist: entry.artist } : {}),
     ...(entry.album != null ? { album: entry.album } : {}),
     ...presentedMedia(entry),
+    ...titleFields(entry),
     ...(entry.mediaType != null ? { mediaType: entry.mediaType } : {}),
     ...(entry.contentTimeline ? { contentTimeline: { ...entry.contentTimeline } } : {}),
     ...(entry.segment ? { segment: { ...entry.segment } } : {}),

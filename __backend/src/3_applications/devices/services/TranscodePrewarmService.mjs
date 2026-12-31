@@ -1,5 +1,7 @@
 // __backend/src/3_applications/devices/services/TranscodePrewarmService.mjs
 
+import { OPEN_WITHIN_MS } from '#shared-contracts/media/openedTitle.mjs';
+
 const TOKEN_TTL_MS = 60_000;
 // How long an info-view prepare (startTranscoder: false) is kept for PLAY to
 // reuse. Short on purpose: the decided URL carries the resume offset of the
@@ -20,6 +22,8 @@ export class TranscodePrewarmService {
   #contentIdResolver;
   #contentCatalog;
   #queueService;
+  #openTitles;
+  #nameInLog;
   #httpClient;
   #logger;
   #clock;
@@ -36,7 +40,8 @@ export class TranscodePrewarmService {
    */
   #prepared = new Map();
 
-  constructor({ contentIdResolver, contentCatalog, queueService, httpClient, clock, createToken, scheduler, logger = console }) {
+  /** `nameInLog`: what the log may call an id; a person's own query keeps its name to itself. */
+  constructor({ contentIdResolver, contentCatalog, queueService, httpClient, clock, createToken, scheduler, openTitles = null, nameInLog = (id) => id, logger = console }) {
     if (!contentIdResolver?.resolve || !contentCatalog?.resolvePlayables
       || !contentCatalog?.preparePlayback || !queueService?.resolveQueue || !httpClient?.get) {
       throw new Error('TranscodePrewarmService requires contentIdResolver, contentCatalog, queueService, and httpClient');
@@ -47,6 +52,8 @@ export class TranscodePrewarmService {
     this.#contentIdResolver = contentIdResolver;
     this.#contentCatalog = contentCatalog;
     this.#queueService = queueService;
+    this.#openTitles = openTitles;
+    this.#nameInLog = nameInLog;
     this.#httpClient = httpClient;
     this.#logger = logger;
     this.#clock = clock;
@@ -68,7 +75,7 @@ export class TranscodePrewarmService {
     try {
       const resolved = this.#contentIdResolver.resolve(contentRef);
       if (!resolved) {
-        this.#logger.debug?.('prewarm.skip', { contentRef, reason: 'no adapter' });
+        this.#logger.debug?.('prewarm.skip', { contentRef: this.#nameInLog(contentRef), reason: 'no adapter' });
         return { status: 'skipped', reason: 'no adapter' };
       }
 
@@ -78,18 +85,18 @@ export class TranscodePrewarmService {
       // watchdog may want are left to queueContentIds(), on demand.
       const preparation = this.#contentCatalog.playbackPreparation?.(resolved);
       if (preparation && preparation.supported === false) {
-        this.#logger.debug?.('prewarm.skip', { contentRef, reason: preparation.reason, before: 'resolve' });
+        this.#logger.debug?.('prewarm.skip', { contentRef: this.#nameInLog(contentRef), reason: preparation.reason, before: 'resolve' });
         return { status: 'skipped', reason: preparation.reason, queueDeferred: true };
       }
 
       const items = await this.#resolveQueue(resolved, opts.shuffle, start);
       if (items === null) {
-        this.#logger.debug?.('prewarm.skip', { contentRef, reason: 'no adapter' });
+        this.#logger.debug?.('prewarm.skip', { contentRef: this.#nameInLog(contentRef), reason: 'no adapter' });
         return { status: 'skipped', reason: 'no adapter' };
       }
 
       if (!items?.length) {
-        this.#logger.debug?.('prewarm.skip', { contentRef, reason: 'empty queue' });
+        this.#logger.debug?.('prewarm.skip', { contentRef: this.#nameInLog(contentRef), reason: 'empty queue' });
         return { status: 'skipped', reason: 'empty queue' };
       }
 
@@ -100,13 +107,13 @@ export class TranscodePrewarmService {
       const startOffset = first.resumePosition || first.playhead || 0;
       const prepared = await this.#contentCatalog.preparePlayback(resolved, first, { startOffset });
       if (prepared.kind === 'unsupported') {
-        this.#logger.debug?.('prewarm.skip', { contentRef, reason: prepared.reason, source: first.source });
+        this.#logger.debug?.('prewarm.skip', { contentRef: this.#nameInLog(contentRef), reason: prepared.reason, source: first.source });
         return { status: 'skipped', reason: prepared.reason, queueContentIds };
       }
 
       if (prepared.kind === 'failed') {
         const { reason, permanent } = prepared;
-        this.#logger.warn?.('prewarm.failed', { contentRef, reason, permanent });
+        this.#logger.warn?.('prewarm.failed', { contentRef: this.#nameInLog(contentRef), reason, permanent });
         return { status: 'failed', reason, permanent, queueContentIds };
       }
       const dashUrl = prepared.url;
@@ -116,7 +123,7 @@ export class TranscodePrewarmService {
       // is minted — the URL carries a session of its own, so a transcoder
       // started here would be one nobody plays.
       if (preparing) {
-        this.#logger.info?.('prewarm.decided', { contentRef, contentId: first.id });
+        this.#logger.info?.('prewarm.decided', { contentRef: this.#nameInLog(contentRef), contentId: first.id });
         if (preparedKey) {
           this.#prepared.set(preparedKey, {
             contentId: first.id, url: dashUrl, queueContentIds,
@@ -139,10 +146,10 @@ export class TranscodePrewarmService {
       this.#cache.set(token, { url: dashUrl, contentId, expiresAt: this.#clock.now() + TOKEN_TTL_MS });
       this.#scheduleCleanup(token);
 
-      this.#logger.info?.('prewarm.success', { contentRef, contentId, token });
+      this.#logger.info?.('prewarm.success', { contentRef: this.#nameInLog(contentRef), contentId, token });
       return { status: 'ok', token, contentId, queueContentIds };
     } catch (err) {
-      this.#logger.warn?.('prewarm.error', { contentRef, error: err.message });
+      this.#logger.warn?.('prewarm.error', { contentRef: this.#nameInLog(contentRef), error: err.message });
       return { status: 'failed', reason: 'exception', error: err.message };
     }
   }
@@ -159,9 +166,15 @@ export class TranscodePrewarmService {
       if (!resolved) return [];
       const start = typeof opts.start === 'string' && opts.start ? opts.start : null;
       const items = await this.#resolveQueue(resolved, opts.shuffle, start);
-      return items?.length ? queueIdsOf(items) : [];
+      if (!items?.length) return [];
+      const queued = queueIdsOf(items);
+      // The screen reports what a title of a query opens into, as it does with the first.
+      const from = items.slice(Number.isInteger(items.startIndex) ? items.startIndex : 0);
+      if (!this.#openTitles?.needed(from.slice(0, 1))) return queued;
+      const { item } = await this.#openTitles.first(from, { withinMs: OPEN_WITHIN_MS, opening: [`${resolved.source}:${resolved.localId}`] });
+      return item ? [...new Set([item.id, ...queued])] : queued;
     } catch (err) {
-      this.#logger.warn?.('prewarm.queue-ids.error', { contentRef, error: err.message });
+      this.#logger.warn?.('prewarm.queue-ids.error', { contentRef: this.#nameInLog(contentRef), error: err.message });
       return [];
     }
   }
@@ -202,7 +215,7 @@ export class TranscodePrewarmService {
     const token = this.#createToken();
     this.#cache.set(token, { url, contentId, expiresAt: this.#clock.now() + TOKEN_TTL_MS });
     this.#scheduleCleanup(token);
-    this.#logger.info?.('play.prepared-reused', { deviceId, contentRef, contentId, savedMs: ms });
+    this.#logger.info?.('play.prepared-reused', { deviceId, contentRef: this.#nameInLog(contentRef), contentId, savedMs: ms });
     return { status: 'ok', token, contentId, queueContentIds, reused: true };
   }
 

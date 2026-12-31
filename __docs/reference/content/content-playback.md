@@ -178,6 +178,62 @@ Who reads `startIndex`:
 | Phone (`Resolver`, `QueueMapper.startIndex`) | Starts at the start item, found by id among the audio tracks |
 | Reading-session adoption, ambient music, piano Music, party games | Do not need it: they look items up by id or play music |
 
+### Titles that wait for their turn
+
+A [saved query](queries.md#playing-titles-to-look-at) may hold titles to look at, a shelf of films and series. Each plays
+the one part of it that is next, and opening one takes time. So the caller says what it can do:
+
+| Request | Answer |
+|---|---|
+| `opens=titles`: the caller asks `/play/<contentId>` when an item's turn comes | Every title, in order. Only the one it starts with is opened; the others have `unopened: true`, a title and a picture, and no `mediaUrl` |
+| without it | Those that could be opened in 9 seconds, in order, and only what has a `mediaUrl`. With a `limit`, no more are opened than that |
+
+`profile=audio-only` always opens. Queues of anything else are the
+same both ways.
+
+**An opened title is the part it was opened to.** The item has that part's `contentId`, and `openedFrom` names the title,
+unless the title is its own part, as a film is. The Player and the web media app write the same into their queue when they
+open one (`shared/contracts/media/openedTitle.mjs`), without asking or mounting again. So a restored queue, another
+quality, Previous, repeat and a hand-over play the part that was on, also when another one is next by then. `start=` may
+name such a part: the queue then holds it in the place of the unopened title it belongs to, by the show, season or parent
+that it says it is in.
+
+**While a title is being opened it stays where it is.** Its part is not known yet, and a phone that is sent the title
+would queue the whole series. So a move is refused with `still-opening`, and the session does not offer `move`, which
+also takes the choice away on the phone (`shared/contracts/media/soundMove.mjs`). Once it is open, its one part moves.
+Between screens the titles after it go along, still to be opened. A phone takes the one item. A speaker takes a move only
+of a whole list it can play itself, which a query is not.
+
+What of a query is not in `items` because it could not be read is in `incomplete`, as counts by kind: `late` (there was no
+time for it) and `failed`. Nothing in it is named, and it cannot be fetched: the queue has no next page. A caller with
+[content limits](../iam/content-limits.md) is told 1 of a kind, whatever the number, since some of that may be hidden from
+it. A query without items is empty only if nothing failed. Else the answer is 503 `source_unreachable`, with the same
+counts, and may be asked for again. The log has them in `queue.resolve` and `queue.source.unreachable`.
+
+Screens' Player and the web media app send `opens=titles`. The phone, the speaker hub, background music and the piano's
+music do not, since they need the address of a stream beforehand.
+
+On the server, whoever wants what plays and cannot open a title on its turn asks the content catalog for
+`resolvePlayables(…, { opened: true })`. It opens each by the rule of a play, leaves out what could not be opened and
+counts that in `incomplete`. The playable lists and items, the counts of what is not finished and a scene's music do so. A
+count that would lack some is left out.
+
+`/play` tells these apart, for a container and for a title of a query:
+
+| Answer | Meaning | The Player, on a title of a query |
+|---|---|---|
+| 404 with `reason: "plays-nothing"` | It was read, and nothing in it plays | Goes on to the next |
+| 404 without it | The title or its source is not there | Goes on to the next |
+| 503 `code: "source_unreachable"` | It could not be read: a refused connection, a time-out, a media server that is down | Stays, and asks again |
+
+When one part could be read and another could not, what was found plays.
+
+Passing over a title goes the way the queue was going: after Previous further back, and forward again from the start.
+Such a title counts as neither played nor watched. A queue that does not repeat ends after its last title. One that
+repeats asks for each title once; when a whole round finds nothing that plays, the Player stops and shows its held card
+("Nothing in this list plays right now"), with Try again. The web media app keeps its own queue and does the same, with
+a notice for each title it passed over.
+
 Queues can contain items of **mixed formats**:
 ```json
 {

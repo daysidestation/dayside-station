@@ -38,7 +38,7 @@ function projectSlotStatus(slot) {
     positionSec: slot.positionSec ?? null, durationSec: slot.durationSec ?? null,
     playbackRate: slot.playbackRate ?? null,
     trackId: slot.trackId ?? null,
-    repeat: slot.repeat ?? null, repeatSupported: slot.repeatSupported ?? null,
+    repeat: slot.repeat ?? null, repeatSupported: slot.repeatSupported ?? null, shuffled: slot.shuffled ?? null,
     ...(slot.muted != null && { muted: slot.muted }),
     ...(slot.channels && { channels: slot.channels }),
     ...(slot.browserId && { browserId: slot.browserId }),

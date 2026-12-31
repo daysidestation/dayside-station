@@ -405,9 +405,10 @@ export class ImmichAdapter {
   /**
    * Resolve to playable items (for slideshows)
    * @param {string} id - Album, person, or asset ID
+   * @param {{strict?: boolean}} [opts] - `strict`: throw a failure in place of []
    * @returns {Promise<PlayableItem[]>}
    */
-  async resolvePlayables(id) {
+  async resolvePlayables(id, { strict = false } = {}) {
     try {
       const localId = this.#stripPrefix(id);
 
@@ -444,6 +445,7 @@ export class ImmichAdapter {
       return [this.#toPlayableItem(asset, true)];
     } catch (err) {
       console.error('[ImmichAdapter] resolvePlayables error:', err.message);
+      if (strict) throw err;
       return [];
     }
   }
@@ -825,7 +827,7 @@ export class ImmichAdapter {
       const tags = await this.#client.getTags();
       immichQuery.tagIds = query.tags.map(name => {
         const tag = tags.find(tag => tag.name === name || tag.value === name || tag.id === name);
-        if (!tag) throw new Error(`Immich tag not found: ${name}`);
+        if (!tag) throw Object.assign(new Error(`Immich tag not found: ${name}`), { code: 'not_found' });
         return tag.id;
       });
       immichQuery.size = 1000;

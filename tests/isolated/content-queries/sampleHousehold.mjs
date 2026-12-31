@@ -126,14 +126,18 @@ const LISTS = {
   'menu:empty': [],
 };
 const EPISODES = { 'shows:1': ['a', 'b', 'c'], 'shows:2': ['x'] };
+const found = (id) => (/^films:[1-8]$/.test(id) ? { item: film(id), presence: 'found' } : { item: null, presence: 'missing' });
 const contentCatalog = {
-  resolveSource: (source, id) => (source === 'app' ? null : { source, localId: id.slice(source.length + 1) }),
+  resolveSource: (source, id) => (source === 'app' ? null : { source, localId: id }),
   readList: async (_, id) => LISTS[id] ?? null,
   getListPage: async (_, id, { skip, take }) => {
     const all = EPISODES[id]?.map((n) => ({ id: `shows:${n}`, title: `Part ${n}`, thumbnail: `/thumb/${n}`, metadata: { type: 'episode', parentTitle: id } }));
     return all ? { items: all.slice(skip, skip + take), total: all.length } : null;
   },
-  findItem: async (_, id) => (/^films:[1-8]$/.test(id) ? { item: film(id), presence: 'found' } : { item: null, presence: 'missing' }),
+  // Films to look at are not opened here.
+  plays: () => true,
+  resolvePlayables: async ({ source }, localId) => (source === 'plex' ? plex.resolvePlayables(localId) : null),
+  findItem: async (_, id) => (id.startsWith('plex:') ? { item: await plex.getItem(id.slice(5)), presence: 'found' } : found(id)),
   progressNamespace: async ({ source }) => source,
 };
 const FILMS = ['films:5', 'films:3', 'films:6', 'films:7', 'films:8', 'films:4'];

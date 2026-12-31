@@ -3,7 +3,8 @@
  *
  *   needs(condition) -> Ask[]                            what has to be known first
  *   holds(condition, moment, facts) -> { holds, until? } `until`: when the answer may change, a Date
- *   problem(condition) -> string | null                  what is wrong with its words
+ *   problem(condition) -> string | null                  what is wrong with its words, for whoever wrote them
+ *   usable(condition) -> boolean                         false: nothing in it can be used
  *
  * A new condition is one more handler. Who asks decides what an unusable one means: an
  * entry of a query does not stand, a menu's item stays (ListVisibility).
@@ -13,22 +14,7 @@
 import { inSeason, onDate, onWeekday } from '#shared/calendar/calendarConditions.mjs';
 import { NAMED_SEASONS, anchorDay, localDay } from '#shared/calendar/seasonCalendar.mjs';
 import { dayStart } from '#shared/calendar/periods.mjs';
-import { normalizeListDays } from '../services/ListPlaybackPolicy.mjs';
-
-// The words of ListPlaybackPolicy (Sunday, M, T, W, Th, F, Saturday), and full and short names.
-const DAY_KEYS = Object.freeze({
-  sunday: 'sun', sun: 'sun',
-  m: 'mon', monday: 'mon', mon: 'mon',
-  t: 'tue', tuesday: 'tue', tue: 'tue',
-  w: 'wed', wednesday: 'wed', wed: 'wed',
-  th: 'thu', thursday: 'thu', thu: 'thu',
-  f: 'fri', friday: 'fri', fri: 'fri',
-  saturday: 'sat', sat: 'sat',
-});
-const dayKey = (day) => {
-  const word = String(day).trim().toLowerCase();
-  return Object.hasOwn(DAY_KEYS, word) ? DAY_KEYS[word] : null;
-};
+import { daysIn } from '../services/dayWords.mjs';
 
 /** The first of `texts` that is no day of the year, or null. */
 const unreadable = (texts) => texts.find((text) => { try { anchorDay(text, 2000); return false; } catch { return true; } }) ?? null;
@@ -50,12 +36,13 @@ function onCalendar(answer) {
 const HANDLERS = {
   days: {
     problem({ days }) {
-      const words = typeof days === 'string' || Array.isArray(days) ? normalizeListDays(days) : [];
-      if (!words.length) return 'days: names no day';
-      const odd = words.find((word) => typeof word !== 'string' || !dayKey(word));
-      return odd === undefined ? null : `days: "${odd}" is not a day`;
+      const { keys, unknown } = daysIn(days);
+      if (unknown.length) return `days: "${unknown[0]}" is not a day`;
+      return keys.length ? null : 'days: names no day';
     },
-    holds: onCalendar(({ days }, today) => onWeekday(normalizeListDays(days).map(dayKey), today)),
+    // A word nobody knows counts for nothing beside one that is a day.
+    usable: ({ days }) => daysIn(days).keys.length > 0,
+    holds: onCalendar(({ days }, today) => onWeekday(daysIn(days).keys, today)),
   },
   dates: {
     problem({ dates }) {
@@ -82,6 +69,10 @@ export const conditions = Object.freeze({
   knows: (condition) => handlerOf(condition) !== null,
   needs: (condition) => handlerOf(condition)?.needs?.(condition) ?? [],
   holds: (condition, moment, facts) => handlerOf(condition).holds(condition, moment, facts),
+  usable: (condition) => {
+    const handler = handlerOf(condition);
+    return Boolean(handler && (handler.usable ? handler.usable(condition) : handler.problem(condition) === null));
+  },
   problemOf: (condition) => {
     const handler = handlerOf(condition);
     return handler ? handler.problem(condition) : `no condition is called "${condition?.type}"`;

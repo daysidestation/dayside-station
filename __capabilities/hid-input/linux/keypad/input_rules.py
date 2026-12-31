@@ -75,6 +75,11 @@ def choose(dev, pads, guard):
     return {} if guard and typing and dev.info.bustype in (USB, PS2) else None
 
 
+def leaves_app(mods, key):
+    """Whether a shortcut is one the guard drops: it is meant for the desktop."""
+    return key in ESCAPES or bool(ESCAPES & set(mods)) or (key == e.KEY_ESC and bool(CTRL & set(mods)))
+
+
 class Filter:
     """Decides which of one device's events go on. A release follows its press."""
 
@@ -95,7 +100,7 @@ class Filter:
         self.held.add(code)
         if code in self.bindings:
             return False
-        if guarded and not self.bindings and (code in ESCAPES or (code == e.KEY_ESC and self.held & CTRL)):
+        if guarded and (code in ESCAPES or (code == e.KEY_ESC and self.held & CTRL)):
             return False
         self.passed.add(code)
         return True

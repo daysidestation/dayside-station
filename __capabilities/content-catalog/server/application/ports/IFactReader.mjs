@@ -3,7 +3,10 @@
  * (`played`, later `shown` or `birthday`).
  *
  *   Ask  { fact, subject, by: person | household }
- *   Fact { known, at?, count?, done? }    `known: false` is "nobody can say", not "never"
+ *   Fact { known, at?, count?, done?, failed? }
+ *
+ * `known: false` is "nobody can say", not "never". With `failed: true` it could not be read
+ * now: the answer that rests on it is then pending.
  */
 export class IFactReader {
   /**

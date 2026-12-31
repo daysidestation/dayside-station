@@ -297,7 +297,8 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
     if (hasDispatchContent && mode === 'transfer' && !asksKeepOrStop) {
       const outcome = await handOff(targetIds[0], { mode });
       if (!outcome?.ok) {
-        setDispatchError(`Could not confirm the move${outcome?.error ? `: ${outcome.error}` : ''}. Playback here was kept.`);
+        setDispatchError(outcome?.error === 'still-opening' ? 'It is still being opened. Try again in a moment.'
+          : `Could not confirm the move${outcome?.error ? `: ${outcome.error}` : ''}. Playback here was kept.`);
         return outcome ?? { ok: false, error: 'move-unconfirmed' };
       }
       setDispatchError(null);

@@ -31,7 +31,7 @@ export function createWeeklyReviewRouter(config) {
       res.json(data);
     } catch (err) {
       logger.error?.('weekly-review.api.bootstrap.error', { error: err.message, durationMs: Date.now() - startMs });
-      sendInternalError(res, { ok: false, error: err.message });
+      sendInternalError(res, { ok: false, error: 'Weekly review unavailable' });
     }
   });
 
@@ -67,7 +67,7 @@ export function createWeeklyReviewRouter(config) {
       res.set('Cache-Control', 'private, max-age=86400').type(img.contentType).send(img.bytes);
     } catch (err) {
       logger.error?.('weekly-review.api.school-image.error', { ref, error: err.message });
-      sendInternalError(res, { ok: false, error: err.message });
+      sendInternalError(res, { ok: false, error: 'Weekly review unavailable' });
     }
   });
 
@@ -91,7 +91,7 @@ export function createWeeklyReviewRouter(config) {
       res.json({ showcases });
     } catch (err) {
       logger.error?.('weekly-review.api.school-showcase.error', { week, error: err.message, durationMs: Date.now() - startMs });
-      sendInternalError(res, { ok: false, error: err.message });
+      sendInternalError(res, { ok: false, error: 'Weekly review unavailable' });
     }
   });
 
@@ -122,7 +122,7 @@ export function createWeeklyReviewRouter(config) {
     } catch (err) {
       logger.error?.('weekly-review.api.recording.error', { error: err.message, durationMs: Date.now() - startMs });
       if (/^invalid week/.test(err.message)) return res.status(400).json({ ok: false, error: 'week must be YYYY-MM-DD' });
-      sendInternalError(res, { ok: false, error: err.message });
+      sendInternalError(res, { ok: false, error: 'Weekly review unavailable' });
     }
   });
 
@@ -145,7 +145,7 @@ export function createWeeklyReviewRouter(config) {
       const msg = err.message || 'unknown';
       const status = /out-of-order/i.test(msg) ? 409 : /invalid/i.test(msg) ? 400 : 500;
       logger.error?.('weekly-review.api.chunk.error', { error: msg, status, durationMs: Date.now() - startMs });
-      res.status(status).json({ ok: false, error: msg });
+      res.status(status).json({ ok: false, error: status === 500 ? 'Weekly review unavailable' : msg });
     }
   });
 
@@ -157,7 +157,7 @@ export function createWeeklyReviewRouter(config) {
       res.json({ ok: true, drafts });
     } catch (err) {
       logger.error?.('weekly-review.api.drafts-list.error', { error: err.message });
-      sendInternalError(res, { ok: false, error: err.message });
+      sendInternalError(res, { ok: false, error: 'Weekly review unavailable' });
     }
   });
 
@@ -174,7 +174,7 @@ export function createWeeklyReviewRouter(config) {
     } catch (err) {
       const status = /not found/i.test(err.message) ? 404 : 500;
       logger.error?.('weekly-review.api.finalize.error', { error: err.message, status, durationMs: Date.now() - startMs });
-      res.status(status).json({ ok: false, error: err.message });
+      res.status(status).json({ ok: false, error: status === 500 ? 'Weekly review unavailable' : err.message });
     }
   });
 
@@ -187,7 +187,7 @@ export function createWeeklyReviewRouter(config) {
       res.json(result);
     } catch (err) {
       logger.error?.('weekly-review.api.discard.error', { error: err.message });
-      sendInternalError(res, { ok: false, error: err.message });
+      sendInternalError(res, { ok: false, error: 'Weekly review unavailable' });
     }
   });
 

@@ -485,7 +485,7 @@ Works out a list each time it is opened, from a file in `data/content/lists/quer
 
 - **Formats produced**: those of the items it finds, and `titlecard`
 - **Capabilities**: `listable`, `queueable`, `searchable` (by the query's name)
-- **Files**: `SavedQueryService` reads the definitions; `QueryAdapter` runs them
+- **Files**: `SavedQueryService` reads the definitions; `QueryAdapter` asks the query model for what plays
 
 The entry types and an example are in [Saved queries](queries.md). Photo queries are in
 [Content slideshows](content-slideshows.md). An entry of an unknown type is logged and gives nothing.

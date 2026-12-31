@@ -1,6 +1,6 @@
 // Tag-mode Immich entries (`params.tags`), hand-set clip windows and random order.
 import { describe, it, expect, vi } from 'vitest';
-import { QueryAdapter } from "../../../../../__capabilities/content-catalog/server/adapters/providers/query/QueryAdapter.mjs";
+import { queryAdapter } from '../../../../_lib/savedQueries.mjs';
 
 const asset = (id, localDateTime, extra = {}) => ({
   id: `immich:${id}`, mediaType: 'image', metadata: { localDateTime }, ...extra,
@@ -8,7 +8,7 @@ const asset = (id, localDateTime, extra = {}) => ({
 const video = (id, localDateTime, duration) => asset(id, localDateTime, { mediaType: 'video', duration, title: id });
 
 function resolve(entry, search, random) {
-  const adapter = new QueryAdapter({
+  const adapter = queryAdapter({
     registry: { get: () => ({ search }) },
     savedQueryService: { getQuery: () => ({ title: 'Q', items: [{ type: 'immich', ...entry }] }) },
     ...(random && { random }),
@@ -27,8 +27,13 @@ describe('QueryAdapter Immich tag mode', () => {
   });
 
   it('a missing tag contributes nothing', async () => {
-    const search = vi.fn(async () => { throw new Error('Immich tag not found: Nope'); });
+    const search = vi.fn(async () => { throw Object.assign(new Error('Immich tag not found: Nope'), { code: 'not_found' }); });
     expect(await resolve({ params: { tags: ['Nope'] } }, search)).toEqual([]);
+  });
+
+  it('a tag that could not be searched is not one that nothing carries', async () => {
+    const search = vi.fn(async () => { throw new Error('down'); });
+    expect((await resolve({ params: { tags: ['A'] } }, search)).incomplete).toEqual({ failed: 1 });
   });
 
   // Four bursts of three shots a minute apart, two in each month.
@@ -107,7 +112,7 @@ describe('QueryAdapter clips', () => {
 describe('QueryAdapter posters', () => {
   it('a list of covers or card images shows a different one from time to time', async () => {
     let turn = 0;
-    const adapter = new QueryAdapter({
+    const adapter = queryAdapter({
       savedQueryService: { getQuery: () => ({
         title: 'Lookback', cover: ['immich:a', 'immich:b'],
         items: [{ type: 'titlecard', image: ['immich:c', 'immich:d'], text: { title: 'Hi' } }],

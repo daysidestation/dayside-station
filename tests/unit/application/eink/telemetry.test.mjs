@@ -10,7 +10,7 @@ function makeService() {
   const store = {}; // relativePath -> data
   const dataService = {
     household: {
-      read: (p) => (p in store ? store[p] : null),
+      read: (p) => (p in store ? store[p] : (p.startsWith('screens/') && p !== 'screens/unknown' ? {} : null)),
       write: (p, data) => { store[p] = data; return true; },
     },
   };
@@ -28,6 +28,19 @@ function makeService() {
 const FULL = { bat: 4012, rssi: -61, wake: 'timer', up: 1840, heap: 210000, psram: 5300000, rst: 4 };
 
 describe('EinkPanelService telemetry', () => {
+  it('stores nothing for a panel that is not configured', () => {
+    const { svc, store } = makeService();
+    expect(svc.recordTelemetry('unknown', FULL)).toBe(null);
+    expect(store).toEqual({});
+  });
+
+  it('reads only a panel id, never a path', () => {
+    const read = [];
+    const panels = new DataServiceEinkPanelStore({ dataService: { household: { read: (p) => { read.push(p); return {}; } } } });
+    for (const id of ['../auth/plex', 'a/b', '..', '.hidden', 'a\\b']) expect(panels.getPanel(id)).toBe(null);
+    expect(read).toEqual([]);
+  });
+
   it('records typed telemetry supplied by the boundary and timestamps it', () => {
     const { svc } = makeService();
     const rec = svc.recordTelemetry('upstairs-eink', FULL);

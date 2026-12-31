@@ -126,6 +126,7 @@ class Playing(Case):
         self.ask('next')
         self.assertIn(('script-message', 'hub-next'), self.player.remote.sent)
         self.assertEqual('not_supported', self.refused('repeat', 'one'))
+        self.assertEqual('not_supported', self.refused('shuffle', 'on'))
         self.assertEqual('not_supported', self.refused('prewarm'))
         self.ask('stop')
         self.assertEqual('session_ended', self.refused('play', '200'))
@@ -158,6 +159,48 @@ class Others(Case):
         self.ask('repeat', 'one')
         self.assertIn('repeat one', self.player.did)
         self.assertEqual('bad_request', self.refused('repeat', 'twice'))
+
+    def order(self):
+        return json.loads((self.speaker.folder / '.shuffle').read_text())['on']
+
+    def test_shuffle_changes_the_order_of_a_play_under_way(self):
+        self.ask('play', '200')
+        self.assertFalse(self.order())
+        self.assertEqual(['red'], self.ask('shuffle', 'on')['applied'])
+        self.assertTrue(self.order())
+        url, options = self.lists.orders[-1]
+        self.assertIn('shuffle=true', url)  # the station shuffles a play
+        self.assertEqual({'shuffle': False, 'from_lead': True, 'lead': '2'}, options)
+        self.assertIn('update if_more', self.player.did)
+        self.ask('shuffle', 'off')
+        self.assertNotIn('shuffle', self.lists.orders[-1][0])
+        self.assertFalse(self.order())
+
+    def test_shuffle_belongs_to_the_play_it_was_chosen_for(self):
+        self.ask('play', '200')
+        self.ask('shuffle', 'on')
+        self.assertIn('shuffle=true', self.speaker.plan().queue)
+        self.ask('play', '300')
+        self.assertNotIn('shuffle', self.speaker.plan().queue)
+        self.assertFalse(self.order())
+
+    def test_shuffle_of_a_speakers_own_queue(self):
+        self.device['shuffle'] = True
+        self.speaker.start()
+        self.assertTrue(self.order())
+        self.ask('shuffle', 'off')
+        self.assertFalse(self.speaker.plan().shuffle)
+        self.device['queue'] = '101'  # another queue follows its own setting
+        self.assertTrue(self.speaker.plan().shuffle)
+
+    def test_shuffle_that_cannot_be_done_is_not_claimed(self):
+        self.assertEqual('not_playing', self.refused('shuffle', 'on'))
+        self.assertEqual('bad_request', self.refused('shuffle', 'maybe'))
+        self.ask('play', '200')
+        self.lists.reorders = False
+        self.ask('shuffle', 'on')
+        self.assertFalse(self.order())
+        self.assertNotIn('update if_more', self.player.did)
 
     def test_handing_a_speaker_back(self):
         self.shared()

@@ -177,6 +177,10 @@ session settings below). Where a quality can be set too, both sit in ⚙ instead
 control a screen can't offer is shown unavailable with a short reason (inside
 its menu), never hidden. Targets are 40 px on a pointer device, 44 px on touch.
 
+**When the next item starts, the page stands still.** The cover stays until the next one has loaded and then gives way
+to it (`ArtFrame steady`); a picture that fails is never stood in for by the last. The artist line and "Started by"
+keep their height while they are read, and "Started by" stays through the tracks of one start (`house/playOf.js`).
+
 ### Intent versus actual (a screen's Remote)
 
 The shared contract is the phone app's: `__docs/reference/android/phone.md`, the

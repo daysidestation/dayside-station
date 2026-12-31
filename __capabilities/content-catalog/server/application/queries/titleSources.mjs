@@ -1,6 +1,8 @@
 /**
  * The sources of titles to look at: `titles`, `list`, `newest` and `films`
- * (domain/titleLines.mjs), over the content catalog.
+ * (domain/titleLines.mjs), over the content catalog; and `named`, for a kind that is the
+ * name of a source: one title of that source, there to play with all that it holds. None is opened
+ * here (QueryPlay.mjs).
  *
  * A source of the register is `{ find(entry, moment, { limit?, read }), ordered?, dependsOn? }` and answers
  * `{ nodes, failed, missing, asked?, until? }`; `asked`: the ids a line names, in order. `read` is the build's (SourceReads). `limit`: how many
@@ -88,7 +90,7 @@ export function createTitleSources({ contentCatalog, films = null, factsOf }) {
       return (await Promise.all(rowsOf(list).map((row) => (row.metadata?.type ? titleOf(row.id, row) : described(row.id, row))))).filter(Boolean);
     };
 
-    return { attempt, described, fail, held, answer: (nodes) => ({ nodes, failed, missing }) };
+    return { kind, attempt, described, fail, held, answer: (nodes) => ({ nodes, failed, missing }) };
   }
 
   const list = async (id) => {
@@ -108,12 +110,15 @@ export function createTitleSources({ contentCatalog, films = null, factsOf }) {
     return whole && rowsOf(whole).slice(-1);
   };
 
-  const source = (find) => Object.freeze({ find: (entry, _moment, { read }) => find(entry.line, entryOf(entry, read)) });
+  const source = (find, how) => Object.freeze({ find: (entry, _moment, { read }) => find(entry.line, entryOf(entry, (from, work) => read(from, work, how))) });
+  /** These ids, in their order. */
+  const these = async (asked, { described, answer }) => ({ ...answer((await Promise.all(asked.map((id) => described(id)))).filter(Boolean)), asked });
   return {
-    titles: source(async (line, { described, answer }) => {
-      const asked = idsOf(line.ids);
-      return { ...answer((await Promise.all(asked.map((id) => described(id)))).filter(Boolean)), asked };
-    }),
+    titles: source((line, entry) => these(idsOf(line.ids), entry)),
+    named: source(async (line, entry) => {
+      const found = await these(idsOf(line.contentId).filter((id) => sourceOf(id) === entry.kind), entry);
+      return { ...found, nodes: found.nodes.map((node) => ({ ...node, whole: true })) };
+    }, { whole: true }),
     list: source(async (line, { held, answer }) => answer((await Promise.all(idsOf(line.id).map((id) => held(id, () => list(id))))).flat())),
     newest: source(async (line, { held, answer }) => answer((await Promise.all(idsOf(line.ids).map((id) => held(id, () => newest(id))))).flat())),
     films: source(async (line, { attempt, fail, answer }) => {

@@ -26,6 +26,7 @@ export const AUTO_RETRY_LIMIT = 3;
 export const AUTO_RETRY_DELAY_SEC = 20;
 
 const QUALITY_RUNGS = [720, 480];
+const NOTHING_PLAYS = 'Nothing in this list plays right now';
 
 /** The next rung below the playing picture height, as a maxResolution string. */
 export function lowerQualityStep(videoHeight) {
@@ -50,6 +51,7 @@ const BUTTON_INPUTS = new Set(['touch', 'pointer', 'remote']);
  * @param {boolean} [p.qualityHost]        the host has its own quality dialog
  * @param {number} [p.autoAttempt]         automatic retries made (input none)
  * @param {number|null} [p.autoRetryInSec] seconds to the next automatic retry
+ * @param {boolean} [p.nothingPlays]       a round of the queue found nothing that plays
  * @param {{toggle?:string, next?:string, back?:string}|null} [p.keys] the
  *   numpad's own key labels (screen key map: playback toggle / next / escape)
  * @returns {{ headline: string, detail: string|null, actions: object[], focusable: boolean,
@@ -59,7 +61,7 @@ const BUTTON_INPUTS = new Set(['touch', 'pointer', 'remote']);
 export function heldRecoveryModel({
   input = 'pointer', state = 'exhausted', positionLabel = null, sourceNotice = null,
   next = null, retryAfterMs = 0, videoHeight = null, canChangeQuality = false,
-  qualityHost = false, autoAttempt = 0, autoRetryInSec = null, keys = null,
+  qualityHost = false, autoAttempt = 0, autoRetryInSec = null, keys = null, nothingPlays = false,
 }) {
   const sourceWait = state === 'source-wait';
   const nextTitle = next ? (next.title || 'the next video') : null;
@@ -80,7 +82,7 @@ export function heldRecoveryModel({
     }
   }
 
-  let headline = sourceWait ? 'Waiting for the video' : 'The video stopped loading';
+  let headline = sourceWait ? 'Waiting for the video' : nothingPlays ? NOTHING_PLAYS : 'The video stopped loading';
   const detail = sourceWait ? (sourceNotice || null) : (positionLabel ? `Stopped at ${positionLabel}` : null);
   let plan = null;
   let keyHint = null;
@@ -111,7 +113,7 @@ export function heldRecoveryModel({
     } else if (nextTitle) {
       plan = `Playing ${nextTitle} next`;
     } else {
-      headline = "This video couldn't be loaded";
+      headline = nothingPlays ? NOTHING_PLAYS : "This video couldn't be loaded";
     }
   }
 

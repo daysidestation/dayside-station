@@ -1430,43 +1430,53 @@ export class PlexAdapter {
   /**
    * Resolve a container to its playable items (recursive)
    * @param {string} id - Container path or rating key
+   * @param {{strict?: boolean}} [opts] - `strict`: throw when nothing was found and something could not be read, in
+   *   place of []. Where only a part could not, what there is has `incomplete: true`
    * @returns {Promise<PlayableItem[]>}
    */
-  async resolvePlayables(id) {
+  async resolvePlayables(id, { strict = false } = {}) {
     // Create a cache for show labels to avoid N+1 queries when processing
     // multiple episodes from the same show
     const showLabelCache = new Map();
-    return this._resolvePlayablesWithCache(id, showLabelCache);
+    if (!strict) return this._resolvePlayablesWithCache(id, showLabelCache);
+    const unread = [];
+    const playables = await this._resolvePlayablesWithCache(id, showLabelCache, unread);
+    if (!unread.length) return playables;
+    if (!playables.length) throw unread[0];
+    return Object.assign(playables, { incomplete: true });
   }
 
   /**
    * Internal recursive resolver with cache support
    * @param {string} id - Container path or rating key
    * @param {Map} showLabelCache - Cache for show labels
+   * @param {Error[]|null} [unread] - takes the failures of what could not be read; without it they are passed over
    * @returns {Promise<PlayableItem[]>}
    * @private
    */
-  async _resolvePlayablesWithCache(id, showLabelCache) {
+  async _resolvePlayablesWithCache(id, showLabelCache, unread = null) {
+    const strictly = unread ? [{ strict: true }] : [];
     try {
       // Strip source prefix if present
       const localId = id?.replace(/^plex:/, '') || '';
 
       // If ID is a numeric rating key, check if directly playable or a container
       if (/^\d+$/.test(localId)) {
-        const item = await this.getItem(localId, { showLabelCache, inheritKind: false });
+        const item = await this.getItem(localId, { showLabelCache, inheritKind: false, ...strictly[0] });
         if (item?.mediaUrl) {
           // Directly playable (movie, episode, track)
           return [item];
         }
         // It's a container - get its children and collect playables
-        const children = await this.getList(localId);
-        return this._collectPlayables(children, showLabelCache);
+        const children = await this.getList(localId, ...strictly);
+        return await this._collectPlayables(children, showLabelCache, unread);
       }
 
       // Otherwise get list and collect playables
-      const list = await this.getList(localId);
-      return this._collectPlayables(list, showLabelCache);
+      const list = await this.getList(localId, ...strictly);
+      return await this._collectPlayables(list, showLabelCache, unread);
     } catch (err) {
+      if (unread && err?.status !== 404) unread.push(err);
       return [];
     }
   }
@@ -1477,10 +1487,11 @@ export class PlexAdapter {
    * Containers are resolved in parallel via getList() (skipping getItem()).
    * @param {Array} items - Items from getList()
    * @param {Map} showLabelCache
+   * @param {Error[]|null} [unread] - as for _resolvePlayablesWithCache
    * @returns {Promise<PlayableItem[]>}
    * @private
    */
-  async _collectPlayables(items, showLabelCache) {
+  async _collectPlayables(items, showLabelCache, unread = null) {
     const playables = [];
     const containerPromises = [];
 
@@ -1493,9 +1504,12 @@ export class PlexAdapter {
         // Go directly to getList() and resolve children in parallel.
         const childId = item.id.replace('plex:', '');
         containerPromises.push(
-          this.getList(childId)
-            .then(children => this._collectPlayables(children, showLabelCache))
-            .catch(() => [])
+          this.getList(childId, ...(unread ? [{ strict: true }] : []))
+            .then(children => this._collectPlayables(children, showLabelCache, unread))
+            .catch((err) => {
+              if (unread && err?.status !== 404) unread.push(err);
+              return [];
+            })
         );
       }
     }
@@ -2183,17 +2197,18 @@ export class PlexAdapter {
    * @param {Object} [opts] - Options
    * @param {boolean} [opts.shuffle] - Whether to shuffle selection
    * @param {string} [opts.storagePath='plex'] - Storage path for history lookup
+   * @param {boolean} [opts.strict] - throw when it could not be read, in place of null
    * @returns {Promise<Object|null>} Playable item with media URL and resume info
    */
   async loadPlayableItemFromKey(key, opts = {}) {
-    const { shuffle = false, storagePath = 'plex' } = opts;
+    const { shuffle = false, storagePath = 'plex', strict = false } = opts;
 
     // Strip plex: prefix if present
     key = key?.replace(/^plex:/, '') || '';
     if (!key) return null;
 
     // Get item metadata
-    const item = await this.getItem(key, { inheritKind: false });
+    const item = await this.getItem(key, { inheritKind: false, ...(strict && { strict }) });
     if (!item) return null;
 
     // If directly playable, return it
@@ -2209,7 +2224,7 @@ export class PlexAdapter {
     }
 
     // Otherwise it's a container - get children and select
-    const list = await this.getList(key);
+    const list = await this.getList(key, ...(strict ? [{ strict }] : []));
     if (!list.length) return null;
 
     // Get plex keys from list

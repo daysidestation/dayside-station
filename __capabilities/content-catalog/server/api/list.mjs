@@ -3,6 +3,7 @@ import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { parseActionRouteId } from "#api/v1/utils/actionRouteParser.mjs";
 import { splatPath } from '#api/utils/wildcard.mjs';
+import { OPEN_WITHIN_MS } from '#shared/contracts/media/openedTitle.mjs';
 
 /**
  * Compact an object by removing falsy values and converting numeric strings
@@ -633,7 +634,7 @@ export function createListRouter(config) {
       const participantLaunchVersion = req.get('X-Dayside-Participant-Launch-Version') === '1' ? 1 : null;
       const viewer = await viewerForRequest(req);
       let browseResult;
-      try { browseResult=await listBrowse.browse({ source, localId, modifiers, page: parseListPage(req.query), viewer, participantLaunchVersion, sort: req.query.sort }); }
+      try { browseResult=await listBrowse.browse({ source, localId, modifiers, page: parseListPage(req.query), viewer, participantLaunchVersion, sort: req.query.sort, withinMs: OPEN_WITHIN_MS }); }
       catch (error) { if (error.code === 'authorization_denied') return res.status(viewer ? 403 : 401).json({code:viewer ? 'authorization_denied' : 'authentication_required'}); throw error; }
       if (browseResult.kind === 'category') {
         return res.json({

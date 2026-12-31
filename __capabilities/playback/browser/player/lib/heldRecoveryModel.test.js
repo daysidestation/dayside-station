@@ -14,6 +14,11 @@ describe('heldRecoveryModel', () => {
     expect(m.detail).toBe('Stopped at 1:13');
   });
 
+  it.each(['touch', 'none'])('says so when a round of the queue found nothing that plays (%s)', (input) => {
+    expect(heldRecoveryModel({ ...base, input, nothingPlays: true }).headline).toBe('Nothing in this list plays right now');
+    expect(heldRecoveryModel({ ...base, input, nothingPlays: true, autoAttempt: AUTO_RETRY_LIMIT }).headline).toBe('Nothing in this list plays right now');
+  });
+
   it('touch: Try again first; no Skip on the last item; never a Close (the host has one)', () => {
     expect(ids(heldRecoveryModel(base))).toEqual(['retry', 'lower-quality']);
     expect(ids(heldRecoveryModel(base))).not.toContain('close');

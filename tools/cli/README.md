@@ -481,11 +481,12 @@ Commands live in `cli/lib/fitness/`, one module per operation, each exporting
 
 ### `tools/cli/compare-queries.cli.mjs`
 
-Whether the query model answers for a household's own saved queries and displays as today's readers do. It only reads, and
-starts no server.
+Whether a household's own files still answer the same: each display's shelf, by the query model and by the reader it is to
+replace; and with `--save` before a change and `--against` after it, each saved query's queue and menu tile. It only reads,
+and starts no server.
 
 ```
-DAYSIDE_BASE_PATH=... node tools/cli/compare-queries.cli.mjs [--date YYYY-MM-DD] [--only <name>] [--json]
+DAYSIDE_BASE_PATH=... node tools/cli/compare-queries.cli.mjs [--date YYYY-MM-DD] [--only <name>] [--json] [--save <file>] [--against <file>]
 ```
 
 Away from the server, set `DAYSIDE_ENV` to the machine's name in `services.yml`. The exit code is 1 when anything differs.

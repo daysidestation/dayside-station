@@ -155,3 +155,38 @@ describe('ArtFrame: the picture', () => {
     expect(img()).toHaveAttribute('src', expect.stringContaining('/new.jpg'));
   });
 });
+
+describe('ArtFrame: what plays', () => {
+  const pictures = () => [...document.querySelectorAll('img')].map((img) => [img.getAttribute('src').split('/').pop(), img.hasAttribute('data-art-kept')]);
+  const frame = (it) => <ArtFrame alone steady item={it} icon={Icon} imgTestId="now" />;
+
+  it('keeps the last picture until the next one has loaded, then lets it go', () => {
+    const { rerender } = render(frame(item('one', 'square')));
+    expect(screen.getByTestId('kind')).toBeInTheDocument();
+    fireEvent.load(screen.getByTestId('now'));
+    const first = screen.getByTestId('now');
+    rerender(frame(item('two', 'square')));
+    expect(document.querySelector('[data-art-kept]')).toBe(first); // the same element: it is not read again
+    expect(pictures()).toEqual([['one.jpg', true], ['two.jpg', false]]);
+    expect(screen.queryByTestId('kind')).toBeNull();
+    expect(screen.getByTestId('now')).toHaveAttribute('data-art-coming');
+    // A skip before it came: the first picture still stands.
+    rerender(frame(item('three', 'square')));
+    expect(pictures()).toEqual([['one.jpg', true], ['three.jpg', false]]);
+    fireEvent.load(screen.getByTestId('now'));
+    expect(screen.getByTestId('now')).not.toHaveAttribute('data-art-coming');
+    fireEvent.transitionEnd(screen.getByTestId('now'));
+    expect(pictures()).toEqual([['three.jpg', false]]);
+  });
+
+  it('a picture that fails, or none, is never stood in for by the last one', () => {
+    const { rerender } = render(frame(item('one', 'square')));
+    fireEvent.load(screen.getByTestId('now'));
+    rerender(frame(item('two', 'square')));
+    fireEvent.error(screen.getByTestId('now'));
+    expect(pictures()).toEqual([]);
+    expect(screen.getByTestId('kind')).toBeInTheDocument();
+    rerender(frame(item('bare', null, null)));
+    expect(pictures()).toEqual([]);
+  });
+});

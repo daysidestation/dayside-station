@@ -761,6 +761,180 @@
         "invalid-context": "Signed out, HTTP 401",
         "unavailable": "The household's displays cannot be checked, HTTP 503"
       }
+    },
+    {
+      "id": "explorer.assumption.issue",
+      "file": "tests/isolated/composition/iamCatalog.test.mjs",
+      "fullName": "lists current eligible actions only (enforce=true)",
+      "assembly": "installed IAM routers under Enforce",
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "The stored policy cannot be read, HTTP 503"
+      }
+    },
+    {
+      "id": "explorer.assumption.revoke",
+      "file": "tests/isolated/composition/iamCatalog.test.mjs",
+      "fullName": "lists current eligible actions only (enforce=true)",
+      "assembly": "installed IAM routers under Enforce",
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "The stored policy cannot be read, HTTP 503"
+      }
+    },
+    {
+      "id": "explorer.catalog.list",
+      "file": "tests/isolated/composition/iamCatalog.test.mjs",
+      "fullName": "lists current eligible actions only (enforce=true)",
+      "assembly": "installed IAM routers under Enforce",
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "The stored policy cannot be read, HTTP 503"
+      }
+    },
+    {
+      "id": "explorer.catalog.head",
+      "file": "tests/isolated/composition/iamCatalog.test.mjs",
+      "fullName": "lists current eligible actions only (enforce=true)",
+      "assembly": "installed IAM routers under Enforce",
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "The stored policy cannot be read, HTTP 503"
+      }
+    },
+    {
+      "id": "explorer.operation.explain",
+      "file": "tests/isolated/composition/iamCatalog.test.mjs",
+      "fullName": "lists current eligible actions only (enforce=true)",
+      "assembly": "installed IAM routers under Enforce",
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "The stored policy cannot be read, HTTP 503"
+      }
+    },
+    {
+      "id": "iam.catalog.list",
+      "file": "tests/isolated/composition/iamCatalog.test.mjs",
+      "fullName": "lists current eligible actions only (enforce=true)",
+      "assembly": "installed IAM routers under Enforce",
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "The stored policy cannot be read, HTTP 503"
+      }
+    },
+    {
+      "id": "iam.catalog.head",
+      "file": "tests/isolated/composition/iamCatalog.test.mjs",
+      "fullName": "lists current eligible actions only (enforce=true)",
+      "assembly": "installed IAM routers under Enforce",
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "The stored policy cannot be read, HTTP 503"
+      }
+    },
+    {
+      "id": "iam.targets.list",
+      "file": "tests/isolated/composition/iamCatalog.test.mjs",
+      "fullName": "lists current eligible actions only (enforce=true)",
+      "assembly": "installed IAM routers under Enforce",
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "The stored policy cannot be read, HTTP 503"
+      }
+    },
+    {
+      "id": "proxy.plex-live.base",
+      "dimensions": [
+        [
+          "get",
+          "head"
+        ]
+      ],
+      "file": "__backend/api.contract.test.mjs",
+      "fullName": "says that live TV is not set up at the root of its mount",
+      "assembly": "proxy router without a live TV service",
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "No live TV service is configured, HTTP 503"
+      }
+    },
+    {
+      "id": "school.debrief.learnerId.day.day.clarify.post",
+      "file": "__app_modules/learning/school/api.contract.installed.test.mjs",
+      "fullName": "says a debrief cannot be clarified while the AI is out, to a learner who may ask",
+      "assembly": "routerFixture",
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "The AI is out, HTTP 503"
+      }
+    },
+    {
+      "id": "health.nutrition.meal-suggestions.post",
+      "file": "__app_modules/wellness/health/api.contract.test.mjs",
+      "fullName": "reconciles Health mounts and enforces personal and administrator access before health effects",
+      "assembly": "installed Health routers",
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "Suggestions are out, HTTP 503"
+      }
+    },
+    {
+      "id": "learning.participant-launches.rooms.id.head",
+      "file": "__capabilities/learning/api.contract.test.mjs",
+      "fullName": "says that a room cannot be read just now",
+      "assembly": "room router",
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "The room cannot be read, HTTP 503"
+      }
     }
   ],
   "exceptions": [],

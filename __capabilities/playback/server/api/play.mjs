@@ -5,6 +5,7 @@ import { parseActionRouteId } from "#api/v1/utils/actionRouteParser.mjs";
 import { splatPath } from '#api/utils/wildcard.mjs';
 import { presentPublicResources } from "#api/v1/presenters/publicResourceRefs.mjs";
 import { normalizePlaybackQuality } from '#shared/contracts/media/playbackQuality.mjs';
+import { OPEN_WITHIN_MS } from '#shared/contracts/media/openedTitle.mjs';
 
 /**
  * Read the opaque client session off the query string.
@@ -56,12 +57,38 @@ function readReportedScope(req) {
  * @param {Object} config
  * @param {Object} config.recordPlaybackProgress - RecordPlaybackProgress use case
  * @param {Object} config.playbackReadService - Semantic playback read facade
+ * @param {(id: string) => string} [config.nameInLog] - what the log may call an id; a person's own query keeps its name
  * @param {Object} [config.logger] - Logger instance
  * @returns {express.Router}
  */
+/** It could be read, and nothing in it plays: a player that opens titles on their turn goes on to the next. */
+const PLAYS_NOTHING = 'plays-nothing';
+
 export function createPlayRouter(config) {
-  const { recordPlaybackProgress, playbackReadService, logger = console } = config;
+  const { recordPlaybackProgress, playbackReadService, nameInLog = (id) => id, logger = console } = config;
   const router = express.Router();
+
+  /** Answers a play that has nothing to give, and says why; false when there is something. */
+  function refused(req, res, result, compoundId, asked) {
+    if (result.kind === 'unknown_source') {
+      logger.warn?.('play.source.unknown', {
+        compoundId: nameInLog(compoundId), ...Object.fromEntries(Object.entries(asked).map(([key, value]) => [key, nameInLog(value)])), ip: req.ip,
+      });
+      res.status(404).json({ error: `Unknown source: ${asked.source}` });
+    } else if (result.kind === 'item_not_found') {
+      logger.warn?.('play.item.not_found', {
+        compoundId: nameInLog(compoundId), resolvedSource: result.source, resolvedLocalId: nameInLog(result.localId), adapterSource: result.adapterSource, ip: req.ip,
+      });
+      res.status(404).json({ error: 'Item not found', source: result.source, localId: result.localId });
+    } else if (result.kind === 'unreachable') {
+      res.status(503).json({ error: 'Source could not be reached', code: 'source_unreachable', source: result.source });
+    } else if (result.kind === 'no_playables') {
+      res.status(404).json({ error: 'No playable items found', reason: PLAYS_NOTHING });
+    } else if (result.kind === 'empty_container') {
+      res.status(404).json({ error: 'No playable items in container', reason: PLAYS_NOTHING });
+    } else return false;
+    return true;
+  }
 
   // ==========================================================================
   // Specific Routes (must come before wildcard route)
@@ -170,6 +197,7 @@ export function createPlayRouter(config) {
       const { compoundId, modifiers } = parseActionRouteId({ source, path: rawPath });
 
       const result = await playbackReadService.resolve({
+        withinMs: OPEN_WITHIN_MS,
         quality: normalizePlaybackQuality(req.query),
         compoundId,
         shuffle: modifiers.shuffle,
@@ -179,22 +207,7 @@ export function createPlayRouter(config) {
         unplayable: req.query.unplayable === 'true',
         reported: readReportedScope(req),
       });
-      if (result.kind === 'unknown_source') {
-        logger.warn?.('play.source.unknown', { compoundId, source, rawPath, ip: req.ip });
-        return res.status(404).json({ error: `Unknown source: ${source}` });
-      }
-      if (result.kind === 'item_not_found') {
-        logger.warn?.('play.item.not_found', {
-          compoundId,
-          resolvedSource: result.source,
-          resolvedLocalId: result.localId,
-          adapterSource: result.adapterSource,
-          ip: req.ip
-        });
-        return res.status(404).json({ error: 'Item not found', source: result.source, localId: result.localId });
-      }
-      if (result.kind === 'no_playables') return res.status(404).json({ error: 'No playable items found' });
-      if (result.kind === 'empty_container') return res.status(404).json({ error: 'No playable items in container' });
+      if (refused(req, res, result, compoundId, { source, rawPath })) return;
       res.json(presentPublicResources(result.body));
   }));
 
@@ -205,6 +218,7 @@ export function createPlayRouter(config) {
     const { compoundId, modifiers } = parseActionRouteId({ source, path: '' });
 
     const result = await playbackReadService.resolve({
+      withinMs: OPEN_WITHIN_MS,
       quality: normalizePlaybackQuality(req.query),
       compoundId,
       shuffle: modifiers.shuffle,
@@ -214,14 +228,7 @@ export function createPlayRouter(config) {
       unplayable: req.query.unplayable === 'true',
       reported: readReportedScope(req),
     });
-    if (result.kind === 'unknown_source') {
-      return res.status(404).json({ error: `Unknown source: ${source}` });
-    }
-    if (result.kind === 'item_not_found') {
-      return res.status(404).json({ error: 'Item not found', source: result.source, localId: result.localId });
-    }
-    if (result.kind === 'no_playables') return res.status(404).json({ error: 'No playable items found' });
-    if (result.kind === 'empty_container') return res.status(404).json({ error: 'No playable items in container' });
+    if (refused(req, res, result, compoundId, { source })) return;
     res.json(presentPublicResources(result.body));
   }));
 

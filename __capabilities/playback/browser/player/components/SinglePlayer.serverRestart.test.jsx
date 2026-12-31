@@ -41,6 +41,27 @@ it('asks once for an item the server refuses', async () => {
   expect(fetchMediaInfo).toHaveBeenCalledTimes(1);
 });
 
+it('a title opened on its turn that is gone or plays nothing makes way for the next; one that could not be read does not', async () => {
+  const refused = (reason, status) => Object.assign(new Error(`HTTP ${status}`), { status, transient: status >= 500, body: { error: 'No', ...(reason && { reason }) } });
+  const ended = vi.fn();
+  const advanced = async (item, reason, status = 404) => {
+    fetchMediaInfo.mockReset().mockRejectedValue(refused(reason, status));
+    const advance = vi.fn();
+    const { unmount } = render(<SinglePlayer {...item} clear={vi.fn()} advance={ended} onPlaysNothing={advance} />);
+    await wait(1_000);
+    unmount();
+    return advance.mock.calls.length;
+  };
+  const title = { contentId: 'plex:1', unopened: true };
+  expect(await advanced(title, 'plays-nothing')).toBe(1);
+  expect(await advanced(title)).toBe(1);
+  expect(await advanced(title, undefined, 403)).toBe(0);
+  expect(await advanced(title, undefined, 503)).toBe(0);
+  expect(await advanced({ contentId: 'plex:1' }, 'plays-nothing')).toBe(0);
+  // It never played, so it is not the end of an item.
+  expect(ended).not.toHaveBeenCalled();
+});
+
 it('stops asking when the item goes away, and gives up after ten minutes', async () => {
   fetchMediaInfo.mockRejectedValue(down());
   const { unmount } = play();

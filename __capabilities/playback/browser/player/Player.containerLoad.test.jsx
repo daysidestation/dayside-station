@@ -42,6 +42,11 @@ vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
         mediaUrl: `/v/70${n}`, showId: 'plex:226458' }));
       return { items: lectures, startIndex: 1 };
     }
+    // Titles to look at: the first is opened, the others when their turn comes.
+    if (bare === 'api/v1/queue/query:shelf') {
+      return { items: [{ id: 'plex:81', contentId: 'plex:81', title: 'Part of one', mediaType: 'dash_video', mediaUrl: '/v/81' },
+        ...[82, 83].map((n) => ({ id: `plex:${n}`, contentId: `plex:${n}`, title: `Series ${n}`, unopened: true }))] };
+    }
     if (bare.startsWith('api/v1/queue/')) return { items: [] };
     const contentId = bare.replace(/^api\/v1\/play\//, '');
     return { contentId, id: contentId, title: contentId, mediaUrl: `/stream/${contentId}` };
@@ -83,7 +88,19 @@ describe('a device load of a container on a running Player', () => {
     }
     await waitFor(() => expect(shown().dataset.contentId).toBe('plex:619001'));
     // The cold path's /queue asks for the shuffle the load asked for.
-    expect(DaysideAPI.mock.calls.map(([p]) => p)).toContain('api/v1/queue/query:tabernacle-songs?shuffle=true');
+    expect(DaysideAPI.mock.calls.map(([p]) => p)).toContain('api/v1/queue/query:tabernacle-songs?shuffle=true&opens=titles');
+  });
+
+  it('a shelf is queued whole, and a title in it without a media address gets its turn', async () => {
+    const playerRef = await running();
+    await act(async () => {
+      getPlayerQueueOpRegistry().dispatch({ op: 'play-now', contentId: 'query:shelf' });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(shown().dataset.contentId).toBe('plex:81'));
+    expect(playerRef.current.getQueueSnapshot().items.map((i) => i.contentId)).toEqual(expect.arrayContaining(['plex:81', 'plex:82', 'plex:83']));
+    act(() => { playerRef.current.advance(); });
+    await waitFor(() => expect(shown().dataset.contentId).toBe('plex:82'));
   });
 
   it('a leaf play-now with no clearRest still replaces only the current item', async () => {
@@ -114,7 +131,7 @@ describe('a device load of a container on a running Player', () => {
       await Promise.resolve();
     });
     await waitFor(() => expect(shown().dataset.contentId).toBe('plex:2'));
-    expect(DaysideAPI.mock.calls.map(([p]) => p)).toContain('api/v1/queue/plex:59493?start=plex%3A2');
+    expect(DaysideAPI.mock.calls.map(([p]) => p)).toContain('api/v1/queue/plex:59493?start=plex%3A2&opens=titles');
     const snap = playerRef.current.getQueueSnapshot();
     expect(snap.items.map((i) => i.contentId)).toEqual(['plex:1', 'plex:2', 'plex:3']);
     expect(snap.items[snap.currentIndex]).toMatchObject({ contentId: 'plex:2', resumePosition: 200 });

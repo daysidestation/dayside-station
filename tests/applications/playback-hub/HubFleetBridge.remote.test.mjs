@@ -98,7 +98,7 @@ describe('HubFleetBridge queue reads', () => {
     } }));
     r.emit([lane()]);
     await settle();
-    expect(ids).toEqual(['222']);
+    expect(ids[0]).toBe('222');
     expect(r.published.at(-1).snapshot.currentItem).toMatchObject({ artist: 'Artist', album: 'Album' });
   });
 
@@ -204,7 +204,21 @@ describe('HubFleetBridge queue reads', () => {
     await settle();
     for (const t of [1, 2, 3]) { r.clock.t = t * WORDS_RETRY_MS; r.emit([lane()]); await settle(); }
     expect(current(r)).toMatchObject({ ...CREDITS, ...BLOCK });
-    expect(words).toHaveBeenCalledTimes(2);
+    expect(words.mock.calls.filter(([id]) => id === '222')).toHaveLength(2);
+  });
+
+  it('a skip to the track before or after shows its whole line at once, and asks for each track once', async () => {
+    const r = rig();
+    const asked = [];
+    r.bridge.attachTrackCredits(async (id) => { asked.push(id); return { ...CREDITS, title: `T${id}` }; }, async () => BLOCK);
+    r.emit([lane()]);
+    await settle();
+    r.emit([lane()]);
+    await settle();
+    r.emit([lane({ playlist_pos: 0, trackId: '111' })]);
+    expect(current(r)).toMatchObject({ contentId: 'plex:111', artist: CREDITS.artist, album: CREDITS.album, ...BLOCK });
+    await settle();
+    expect(asked.sort()).toEqual([...new Set(asked)]);
   });
 
   it("words that land after a skip are not put on the next track", async () => {
@@ -295,7 +309,7 @@ describe('HubFleetBridge queue reads', () => {
     finish({ artist: 'Previous' });
     await settle();
     r.emit([lane({ trackId: '222', paused: true })]);
-    expect(reads).toEqual(['111', '222']);
+    expect(reads.slice(0, 2)).toEqual(['111', '222']);
     expect(r.published.at(-1).snapshot.currentItem).toMatchObject({ artist: 'Artist', album: 'Album' });
   });
 
@@ -412,7 +426,7 @@ describe('HubFleetBridge publish cadence while playing', () => {
 });
 
 describe('HubFleetBridge queue read lands later', () => {
-  it('re-publishes the lane stamped with the time it was read, not when the queue landed', async () => {
+  it('re-publishes the lane where the player has got to by then, never back where it was read', async () => {
     const published = [];
     let handler;
     let resolveQueue;
@@ -429,7 +443,7 @@ describe('HubFleetBridge queue read lands later', () => {
     await new Promise((r) => setTimeout(r, 0));
     const last = published.at(-1);
     expect(last.snapshot.queue.items).toHaveLength(3);
-    expect(last.snapshot.position).toBe(42.5);
-    expect(last.snapshot.meta.updatedAt).toBe(new Date(1000).toISOString());
+    expect(last.snapshot.position).toBe(44);
+    expect(last.snapshot.meta.updatedAt).toBe(new Date(2500).toISOString()); // the moment that position is for
   });
 });

@@ -56,6 +56,7 @@ export function PlayerOverlayLoading({
   // Player's own queue, the playing picture height, whether the source takes
   // a quality limit, a host quality dialog, and the no-input automatic plan.
   next = null,
+  nothingPlays = false,
   videoHeight = null,
   canChangeQuality = false,
   qualityHost = false,
@@ -425,6 +426,7 @@ export function PlayerOverlayLoading({
     positionLabel: hasValidPosition ? positionDisplay : null,
     sourceNotice,
     next: typeof onSkipSource === 'function' ? next : null,
+    nothingPlays,
     retryAfterMs,
     videoHeight,
     canChangeQuality: canChangeQuality && (qualityHost ? typeof onOpenQuality === 'function' : typeof onLowerQuality === 'function'),
@@ -577,6 +579,7 @@ PlayerOverlayLoading.propTypes = {
   linkNotice: PropTypes.string,
   onSkipSource: PropTypes.func,
   next: PropTypes.shape({ title: PropTypes.string }),
+  nothingPlays: PropTypes.bool,
   videoHeight: PropTypes.number,
   canChangeQuality: PropTypes.bool,
   qualityHost: PropTypes.bool,

@@ -9,6 +9,7 @@ import { resolveSourceContentKey } from '../utils/mediaIdentity.js';
 import { queueStartIndex, queueRequestQuery, loadStartOf, withLoadStart } from '../lib/queueStart.js';
 import { shareFromParams, withItemShares } from '@shared-contracts/media/shareRef.mjs';
 import { formatOf } from '@shared-contracts/media/itemFormat.mjs';
+import { asOpened } from '@shared-contracts/media/openedTitle.mjs';
 
 // Module-level signature cache — survives React remounts for the same content.
 // Prevents re-fetching queue when the player remounts during resilience recovery.
@@ -345,6 +346,9 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
         // it now would only pick a stream).
         // It starts where the load says (the page it was shared from had got that far), as on a running Player.
         newQueue = withLoadStart([{ ...sourceObj, ...itemOverrides, guid: guid() }], 0, loadStartOf(sourceObj));
+      } else if (sourceObj.unopened === true && contentRef) {
+        // One title of a query, which is opened by /play to the one part that is next: not a list of all it holds.
+        newQueue = [{ ...sourceObj, ...itemOverrides, guid: guid() }];
       } else if ((play && typeof play === 'object') || (queue && typeof queue === 'object')) {
         if (contentRef) {
           // startItem: a hand-off names the item it was on; the list starts there.
@@ -357,6 +361,8 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
           );
           if (!isAuthorized()) return;
           fetchedFromApi = true;
+          // It plays what there is; the counts say what of it could not be read, and nothing asks for that again.
+          if (response.incomplete) playbackLog('queue-init-incomplete', { contentRef, items: response.items.length, ...response.incomplete }, { level: 'warn' });
           newQueue = response.items.map(item => ({ ...item, ...itemOverrides, guid: guid() }));
           // A document has no tracks, so its queue is empty; it is still something to open. It comes as a queue
           // too: the first play-now on a screen with no player open is mounted as one.
@@ -651,6 +657,15 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
     return true;
   }, [originalQueue, issueOwnerRevision]);
 
+  // A title of a query was opened: its entry is that part from now on, wherever the queue is kept.
+  const openTitle = useCallback((entryGuid, part) => {
+    const open = (items) => (items.some((item) => item.guid === entryGuid && item.unopened === true)
+      ? items.map((item) => (item.guid === entryGuid ? asOpened(item, part) : item)) : items);
+    issueOwnerRevision({ queue: true });
+    setQueue(open);
+    setOriginalQueue(open);
+  }, [issueOwnerRevision]);
+
   const queuePosition = originalQueue.findIndex(item => item.guid === playQueue[0]?.guid);
 
   // Read-only owner capture: retain historical entries and the exact active
@@ -751,7 +766,9 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
     setQueue,
     advance,
     jumpTo,
+    openTitle,
     queuePosition,
+    originalQueue,
     queueSource,
     queueAudio,
     // Stable identity for the whole queue (volume/rate/etc. persist across item swaps).

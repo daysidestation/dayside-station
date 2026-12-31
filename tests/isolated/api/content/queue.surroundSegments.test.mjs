@@ -7,7 +7,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
-import { QueryAdapter } from "../../../../__capabilities/content-catalog/server/adapters/providers/query/QueryAdapter.mjs";
+import { queryAdapter } from '../../../_lib/savedQueries.mjs';
 import { SavedQueryService } from "../../../../__capabilities/content-catalog/server/application/SavedQueryService.mjs";
 import { QueueService } from "../../../../__capabilities/playback/server/application/services/QueueService.mjs";
 import { createQueueRouter } from "../../../../__capabilities/playback/server/api/queue.mjs";
@@ -61,7 +61,7 @@ function makeApp({ random = () => 0.3 } = {}) {
     })),
   };
   const registry = { resolve: (id) => (id.startsWith('plex:') ? { adapter: plex, localId: id.slice(5) } : null) };
-  const queryAdapter = new QueryAdapter({
+  const queries = queryAdapter({
     savedQueryService: new SavedQueryService({ readQuery: (n) => (n === 'winter-songs' ? QUERY : null) }),
     registry,
     surroundSegments: { read: () => SIDECARS },
@@ -71,7 +71,7 @@ function makeApp({ random = () => 0.3 } = {}) {
   const queueService = new QueueService({ random: () => 0 });
   const contentAccessService = {
     queue: vi.fn(async ({ compoundId, shuffle }) => {
-      const playables = await queryAdapter.resolvePlayables(compoundId);
+      const playables = await queries.resolvePlayables(compoundId);
       const items = await queueService.resolveQueue(playables, 'query', { shuffle });
       return { kind: 'found', source: 'query', finalId: compoundId, audio: null, thumbnail: null, items };
     }),
@@ -87,7 +87,7 @@ function makeApp({ random = () => 0.3 } = {}) {
     queuePresentationService: new QueuePresentationService({ surroundStore, surroundPlanner: planSurroundQueue, logger }),
     logger,
   }));
-  return { app, surroundStore, queryAdapter };
+  return { app, surroundStore, queryAdapter: queries };
 }
 
 describe('queueing a surround-segments query', () => {

@@ -128,6 +128,19 @@ describe('moveScreenPlayback', () => {
 });
 
 
+describe('a title of a query that is still being opened', () => {
+  it('is not moved, touches nothing, and says why', async () => {
+    const waiting = published();
+    waiting.queue.items[0].unopened = true;
+    const http = vi.fn();
+    const destination = { adopt: vi.fn() };
+    const result = await moveScreenPlayback({ sourceId: 'kitchen', destinationId: 'den', fleetStore: storeWith(waiting), http, destination });
+    expect(result).toMatchObject({ ok: false, reason: 'still-opening' });
+    expect(moveFailureReason(result)).toBe('It is still being opened. Try again in a moment');
+    expect([destination.adopt, http].flatMap((fn) => fn.mock.calls)).toEqual([]);
+  });
+});
+
 describe('moving to an idle screen (no owner to capture)', () => {
   it('falls back after a capture 502 and keeps the source until the destination reports adoption', async () => {
     const store = storeWith(published());

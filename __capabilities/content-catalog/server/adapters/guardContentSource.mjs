@@ -39,6 +39,20 @@ export function contentFacts(item, source) {
   };
 }
 
+/** That something of a list could not be read, not how much: whether a limited caller may see that nobody knows. */
+const lacking = (counts) => (typeof counts === 'object' && counts ? Object.fromEntries(Object.keys(counts).map((kind) => [kind, 1])) : counts);
+
+/**
+ * What a list says of itself beside its rows (its music, its order), on the rows that are left of it. Without a row
+ * left it says only that something of it could not be read, so that it does not pass for an empty one.
+ */
+function withItsOwn(list, kept) {
+  const own = Object.fromEntries(Object.keys(list).filter((key) => !/^\d+$/.test(key)).map((key) => [key, list[key]]));
+  const incomplete = own.incomplete ? { incomplete: lacking(own.incomplete) } : null;
+  if (!kept.length) return incomplete ? Object.assign([...kept], incomplete) : kept;
+  return Object.assign(kept === list ? [...kept] : kept, own, incomplete);
+}
+
 export function guardContentSource(adapter, { current, category, sourceFor = () => null }) {
   async function permitted(items, access) {
     // A menu row names a film or a photo that another source holds. Check it as
@@ -87,7 +101,7 @@ export function guardContentSource(adapter, { current, category, sourceFor = () 
     return guardList(result, access);
   }
   async function guardList(result, access) {
-    if (Array.isArray(result)) return permitted(result, access);
+    if (Array.isArray(result)) return withItsOwn(result, await permitted(result, access));
     for (const key of ['items', 'children']) {
       if (Array.isArray(result?.[key])) {
         const kept = await permitted(result[key], access);

@@ -91,3 +91,14 @@ it('limits the films a rule finds as it limits a list', async () => {
   expect((await registry.get('films').getFilms({})).items).toHaveLength(2);
   expect(ids((await runWithContentAccess(family, () => registry.get('films').getFilms({}))).items)).toEqual(['films:1']);
 });
+
+it('what a list says of itself beside its rows stays on the rows that are left', async () => {
+  const { photos, registry } = setup();
+  const audio = { contentId: 'songs:1' };
+  photos.resolvePlayables = async () => Object.assign(await photos.getList(), { audio, preserveOrder: true });
+  const kept = await runWithContentAccess(noWork, () => registry.get('photos').resolvePlayables(''));
+  expect(ids(kept)).toEqual(['photos:beach']);
+  expect(kept).toMatchObject({ audio, preserveOrder: true });
+  photos.resolvePlayables = async () => Object.assign([(await photos.getList())[0]], { audio });
+  expect(Object.keys(await runWithContentAccess(noWork, () => registry.get('photos').resolvePlayables('')))).toEqual([]);
+});

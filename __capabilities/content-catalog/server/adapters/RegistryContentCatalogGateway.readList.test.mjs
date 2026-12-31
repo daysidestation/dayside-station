@@ -31,6 +31,16 @@ describe('readList: a list that is empty, gone or could not be read', () => {
     expect(await failing(Adapter).gateway.getList(at, ref)).toEqual([]);
   });
 
+  it.each([
+    ['plex', PlexAdapter, '123'], ['plex', PlexAdapter, 'library/sections/1/all'], ['abs', AudiobookshelfAdapter, 'abc'], ['immich', ImmichAdapter, 'album:abc'],
+  ])('%s: what plays, asked strictly, tells the same apart (%#)', async (source, Adapter, localId) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const at = { source, localId };
+    await expect(failing(Adapter).gateway.resolvePlayables(at, null, { strict: true })).rejects.toThrow();
+    expect(await failing(Adapter, 404).gateway.resolvePlayables(at, null, { strict: true })).toEqual([]);
+    expect(await failing(Adapter).gateway.resolvePlayables(at)).toEqual([]);
+  });
+
   it('an audiobook that is gone is null when asked strictly; a server that is down, or broken, throws', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(await failing(AudiobookshelfAdapter, 404).adapter.getItem('abs:x', { strict: true })).toBeNull();

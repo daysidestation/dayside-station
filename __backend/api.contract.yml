@@ -3197,7 +3197,7 @@ operations:
       "403": {"description": "Access refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}, "text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
       "503": {"description": "Surface or dependency unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}, "hint": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "access_surface_unavailable"}}}}}}
     parameters:
-    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture", "description": "Ignored: the caller's own household is always read"}
 - surfaceId: "finance-household"
   channel: "http"
   operation: "GET /api/v1/cost/dashboard"
@@ -3220,7 +3220,7 @@ operations:
       "403": {"description": "Access refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}, "text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
       "503": {"description": "Surface or dependency unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}, "hint": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "access_surface_unavailable"}}}}}}
     parameters:
-    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture", "description": "Ignored: the caller's own household is always read"}
     - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
 - surfaceId: "finance-household"
   channel: "http"
@@ -3244,7 +3244,7 @@ operations:
       "403": {"description": "Access refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}, "text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
       "503": {"description": "Surface or dependency unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}, "hint": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "access_surface_unavailable"}}}}}}
     parameters:
-    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture", "description": "Ignored: the caller's own household is always read"}
     - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
     - {"name": "category", "in": "query", "required": false, "schema": {"type": "string"}, "example": "ai"}
     - {"name": "userId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture-user"}
@@ -3272,7 +3272,7 @@ operations:
       "403": {"description": "Access refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}, "text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
       "503": {"description": "Surface or dependency unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}, "hint": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "access_surface_unavailable"}}}}}}
     parameters:
-    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture", "description": "Ignored: the caller's own household is always read"}
     - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
     - {"name": "depth", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 2}
 - surfaceId: "finance-household"
@@ -3297,7 +3297,7 @@ operations:
       "403": {"description": "Access refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}, "text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
       "503": {"description": "Surface or dependency unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}, "hint": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "access_surface_unavailable"}}}}}}
     parameters:
-    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture", "description": "Ignored: the caller's own household is always read"}
     - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
 - surfaceId: "finance-household"
   channel: "http"
@@ -3321,7 +3321,7 @@ operations:
       "403": {"description": "Access refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "forbidden"}}}}, "text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
       "503": {"description": "Surface or dependency unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}, "hint": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "access_surface_unavailable"}}}}}}
     parameters:
-    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture", "description": "Ignored: the caller's own household is always read"}
     - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
 - surfaceId: "finance-household"
   channel: "http"
@@ -3345,7 +3345,7 @@ operations:
       "403": {"description": "Access refused"}
       "503": {"description": "Surface or dependency unavailable"}
     parameters:
-    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture", "description": "Ignored: the caller's own household is always read"}
 - surfaceId: "finance-household"
   channel: "http"
   operation: "HEAD /api/v1/cost/dashboard"
@@ -3368,7 +3368,7 @@ operations:
       "403": {"description": "Access refused"}
       "503": {"description": "Surface or dependency unavailable"}
     parameters:
-    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture", "description": "Ignored: the caller's own household is always read"}
     - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
 - surfaceId: "finance-household"
   channel: "http"
@@ -3392,7 +3392,7 @@ operations:
       "403": {"description": "Access refused"}
       "503": {"description": "Surface or dependency unavailable"}
     parameters:
-    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture", "description": "Ignored: the caller's own household is always read"}
     - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
     - {"name": "category", "in": "query", "required": false, "schema": {"type": "string"}, "example": "ai"}
     - {"name": "userId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture-user"}
@@ -3420,7 +3420,7 @@ operations:
       "403": {"description": "Access refused"}
       "503": {"description": "Surface or dependency unavailable"}
     parameters:
-    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture", "description": "Ignored: the caller's own household is always read"}
     - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
     - {"name": "depth", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 2}
 - surfaceId: "finance-household"
@@ -3445,7 +3445,7 @@ operations:
       "403": {"description": "Access refused"}
       "503": {"description": "Surface or dependency unavailable"}
     parameters:
-    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture", "description": "Ignored: the caller's own household is always read"}
     - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
 - surfaceId: "finance-household"
   channel: "http"
@@ -3469,7 +3469,7 @@ operations:
       "403": {"description": "Access refused"}
       "503": {"description": "Surface or dependency unavailable"}
     parameters:
-    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture"}
+    - {"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "fixture", "description": "Ignored: the caller's own household is always read"}
     - {"name": "period", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01"}
 - surfaceId: "http.household"
   channel: http
@@ -5904,7 +5904,7 @@ operations:
   operation: "POST /api/v1/printer/image{/:location}"
   variant: ""
   operationId: printer.image.post
-  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Print an image file", "summary": "Print an image from a path the server can read; success in the answer says whether it printed. Requires the printer.write grant."}
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Print an image file", "summary": "Print an image from a file inside the server’s image folder; success in the answer says whether it printed. A path elsewhere returns 400. Requires the printer.write grant."}
   publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured printer."}
@@ -5912,11 +5912,11 @@ operations:
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "command", "effectTarget": "printer.write"}
   http:
-    description: "Print an image file that the server can read on the named printer."
+    description: "Print a file from the server's image folder on the named printer."
     security: [{"session": []}, {"sessionCookie": []}]
     parameters: [{"name": "location", "in": "path", "required": true, "description": "Configured printer name.", "schema": {"type": "string"}, "example": "den"}]
-    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"path": {"type": "string", "minLength": 1, "description": "File path on the server."}, "options": {"type": "object", "properties": {"width": {"type": "number"}, "height": {"type": "number"}, "align": {"type": "string"}, "threshold": {"type": "number"}, "config": {"type": "object"}, "footer": {"anyOf": [{"type": "string"}, {"type": "object"}]}}, "required": []}}, "required": ["path"]}, "examples": {"sample": {"value": {"path": "/srv/images/sample.png"}}}}}}
-    responses: {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Image printed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Image path is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"path": {"type": "string", "minLength": 1, "description": "File path on the server, inside the server's image folder."}, "options": {"type": "object", "properties": {"width": {"type": "number"}, "height": {"type": "number"}, "align": {"type": "string"}, "threshold": {"type": "number"}, "config": {"type": "object"}, "footer": {"anyOf": [{"type": "string"}, {"type": "object"}]}}, "required": []}}, "required": ["path"]}, "examples": {"sample": {"value": {"path": "/srv/images/sample.png"}}}}}}
+    responses: {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Image printed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "No path was given, or it is outside the image folder.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "success": {"const": false}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Image path is required"}}, "outside": {"value": {"success": false, "error": "Image path is not in an allowed image folder"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}
     optionalPath: {"operationId": "printer.image.default.post", "description": "Print an image file that the server can read on the default printer.", "responses": {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Image printed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Image path is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}}
 - surfaceId: http.printer
   channel: http
@@ -5961,7 +5961,7 @@ operations:
   operation: "POST /api/v1/printer/print{/:location}"
   variant: ""
   operationId: printer.print.post
-  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Print a custom job", "summary": "Print a job given as a list of items; success in the answer says whether it printed. Requires the printer.write grant."}
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Print a custom job", "summary": "Print a job given as a list of items; success in the answer says whether it printed. An image item must name a file inside the server’s image folder, or the job returns 400. Requires the printer.write grant."}
   publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured printer."}
@@ -5973,7 +5973,7 @@ operations:
     security: [{"session": []}, {"sessionCookie": []}]
     parameters: [{"name": "location", "in": "path", "required": true, "description": "Configured printer name.", "schema": {"type": "string"}, "example": "den"}]
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object"}}, "config": {"type": "object"}, "footer": {"type": "object"}}, "required": ["items"]}, "examples": {"sample": {"value": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}
-    responses: {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Print job completed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Valid print object with items array is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}
+    responses: {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Print job completed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print, or an image item is outside the image folder.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "success": {"const": false}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Valid print object with items array is required"}}, "outside": {"value": {"success": false, "error": "Image path is not in an allowed image folder"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}
     optionalPath: {"operationId": "printer.print.default.post", "description": "Print a complete print job on the default printer.", "responses": {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Print job completed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Valid print object with items array is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}}
 - surfaceId: http.printer
   channel: http
@@ -9785,11 +9785,9 @@ operationGroups:
         description: The live TV mount serves only channel paths, so its root has nothing to deliver.
         parameters: *ref_8
         responses:
-          '200': {$ref: '#/components/responses/ProxyProviderBody'}
-          '206': {$ref: '#/components/responses/ProxyProviderBody'}
-          default: {$ref: '#/components/responses/ProxyProviderBody'}
           '403': *ref_9
           '404': {description: The root is outside the paths the mount serves., content: {application/json: {schema: &ref_11 {type: object, required: &ref_89 [error], properties: {error: &ref_10 {type: string}, service: *ref_10}}, examples: {sample: {value: {error: Not found, service: plex-live}}}}}}
+          '503': {description: No Plex token is configured., content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}, service: {type: string}}}, examples: {sample: {value: {error: Plex live TV proxy not configured (needs a Plex token)}}}}}}
         security: *ref_12
       documentation:
         resource: plex-live-proxy
@@ -9819,8 +9817,6 @@ operationGroups:
         description: The artwork mount serves only image files under epg/cms, so its root has nothing to deliver.
         parameters: *ref_8
         responses:
-          '206': {$ref: '#/components/responses/ProxyProviderBody'}
-          default: {$ref: '#/components/responses/ProxyProviderBody'}
           '200': {description: The artwork adapter is not registered; a transparent image stands in., content: {image/svg+xml: {schema: *ref_10, examples: {sample: {value: <svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>}}}}}
           '403': *ref_9
           '404': {description: The root is outside the paths the mount serves., content: {application/json: {schema: *ref_11, examples: {sample: {value: {error: Not found, service: plex-live-art}}}}}}
@@ -9972,11 +9968,9 @@ operationGroups:
         description: The live TV mount serves only channel paths, so its root has nothing to deliver.
         parameters: *ref_8
         responses:
-          '200': {$ref: '#/components/responses/ProxyHead'}
-          '206': {$ref: '#/components/responses/ProxyHead'}
-          default: {$ref: '#/components/responses/ProxyHead'}
           '403': *ref_16
           '404': &ref_17 {description: The root is outside the paths the mount serves. HEAD has no response body.}
+          '503': {description: No Plex token is configured. HEAD has no response body.}
         security: *ref_12
       documentation:
         resource: plex-live-proxy
@@ -10006,8 +10000,6 @@ operationGroups:
         description: The artwork mount serves only image files under epg/cms, so its root has nothing to deliver.
         parameters: *ref_8
         responses:
-          '206': {$ref: '#/components/responses/ProxyHead'}
-          default: {$ref: '#/components/responses/ProxyHead'}
           '200': {description: The artwork adapter is not registered; a transparent image stands in. HEAD has no response body.}
           '403': *ref_16
           '404': *ref_17

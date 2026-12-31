@@ -43,6 +43,7 @@ export function createArtContentSource({ artAdapter, logger = console } = {}) {
 
     // Art presets are not generic list/playable content (see header).
     async getList() { return []; },
+    plays: () => false,
     async resolvePlayables() { return []; },
     async resolveSiblings() { return null; },
   };

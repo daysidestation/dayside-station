@@ -54,7 +54,7 @@ An item names its content in one of two ways: `input`, as in menus and programs,
 | `watched` | boolean | Explicitly marked as watched |
 | `progress` | number | Completion percentage (0–100) |
 | `hold` | boolean | Temporarily excluded from selection |
-| `days` | string/array | Day-of-week restriction (e.g., `'Weekdays'`, `'M•W•F'`, `['M', 'W', 'F']`). Programs apply it to their slots; playing a watchlist does not |
+| `days` | string/array | Day-of-week restriction (e.g., `'Weekdays'`, `'M•W•F'`, `['Monday', 'F']`; all words in [queries](queries.md#items-to-play)). Programs apply it to their slots; playing a watchlist does not |
 | `uid` | UUID string | Stable identity for watch-state memory lookup |
 | `summary` | string | Supplementary text (e.g., scripture reference) |
 | `shuffle` | boolean | Randomize playback order when this item is a container |

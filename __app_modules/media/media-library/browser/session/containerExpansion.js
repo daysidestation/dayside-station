@@ -16,6 +16,7 @@
 
 /** Metadata types that mark a container in search/browse rows. */
 import { encodeContentId } from '../../../../../frontend/src/lib/contentIdPath.js';
+import { queueRequestQuery } from '../../../../../__capabilities/playback/browser/contracts.mjs';
 import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 import { normalizePlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
 import { formatOf } from '@shared-contracts/media/itemFormat.mjs';
@@ -165,7 +166,8 @@ export async function expandContainerInput(input, {
     if (isSavedQueryId(containerContentId)) {
       // The queue route resolves a saved query whole, in its own order, with
       // each clip's `segment` window and `surround`; the list route drops both.
-      const res = await doFetch(`/api/v1/queue/${encodeContentId(containerContentId)}`, { headers: { 'X-Clip-Details': 'progressive' } });
+      // Its titles to look at come unopened: the Player opens each when its turn comes.
+      const res = await doFetch(`/api/v1/queue/${encodeContentId(containerContentId)}${queueRequestQuery()}`, { headers: { 'X-Clip-Details': 'progressive' } });
       if (!res || !res.ok) return null;
       const body = await res.json();
       for (const item of Array.isArray(body?.items) ? body.items : []) {
@@ -174,7 +176,7 @@ export async function expandContainerInput(input, {
         if (typeof contentId !== 'string' || !contentId) continue;
         out.push({
           ...item, contentId,
-          ...(item.format === 'video' ? inheritedQuality : {}),
+          ...(item.format === 'video' || item.unopened ? inheritedQuality : {}),
           containerTitle: containerTitle ?? null,
           containerContentId,
           ...(playContext ? { playContext } : {}),

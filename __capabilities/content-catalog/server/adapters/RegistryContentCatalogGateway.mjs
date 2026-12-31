@@ -1,4 +1,6 @@
 import { resolveFormat } from "../domain/utils/resolveFormat.mjs";
+import { isUnopened } from "../domain/queries/unopened.mjs";
+import { withMore } from "../domain/queries/incomplete.mjs";
 import { IContentCatalogGateway, assertContentCatalogGateway } from "../application/ports/IContentCatalogGateway.mjs";
 
 // Bound on parallel direct-id lookups when several adapters' patterns match.
@@ -67,7 +69,19 @@ function isNotFoundError(error) {
   return error?.status === 404 || error?.statusCode === 404 || error?.response?.status === 404;
 }
 
+/** What `read` answers, or `gone` when the source says that there is no such thing. Any other failure throws. */
+async function unlessGone(read, gone) {
+  try {
+    return await read();
+  } catch (error) {
+    if (isNotFoundError(error)) return gone;
+    throw error;
+  }
+}
+
 export class RegistryContentCatalogGateway extends IContentCatalogGateway {
+  #openTitles = null;
+
   constructor({ registry, isSearchable = null, prefixAliases = {}, logger = console }) {
     super();
     if (!registry) throw new Error('RegistryContentCatalogGateway requires registry');
@@ -179,11 +193,13 @@ export class RegistryContentCatalogGateway extends IContentCatalogGateway {
   /**
    * @param {{inheritKind?: boolean}} [options] - passed through only when given.
    *   `inheritKind: false` answers the item without reading its parent for its kind.
+   *   `strict: true`: null only for no such item, as far as the source can tell; a failure throws.
    */
   async getItem(resolution, contentRef = null, options) {
     const source = this.#source(resolution);
     if (typeof source?.getItem !== 'function') return null;
     const ref = contentRef ?? resolution.localId;
+    if (options?.strict) return unlessGone(() => source.getItem(ref, options), null);
     return options === undefined ? source.getItem(ref) : source.getItem(ref, options);
   }
 
@@ -269,12 +285,7 @@ export class RegistryContentCatalogGateway extends IContentCatalogGateway {
     if (typeof source?.getList !== 'function') return null;
     const ref = contentRef ?? resolution.localId;
     if (source.reportsListFailure !== true) return (await source.getList(ref)) ?? null;
-    try {
-      return await source.getList(ref, { strict: true });
-    } catch (error) {
-      if (isNotFoundError(error)) return null;
-      throw error;
-    }
+    return unlessGone(() => source.getList(ref, { strict: true }), null);
   }
 
   async getListPage(resolution, contentRef = null, page) {
@@ -290,10 +301,43 @@ export class RegistryContentCatalogGateway extends IContentCatalogGateway {
     return source.getContainerLeaves(contentRef ?? resolution.localId);
   }
 
-  async resolvePlayables(resolution, contentRef = null) {
+  /**
+   * What a title or container plays, in order; null from a source that plays nothing.
+   * @param {{strict?: boolean}} [options] - `strict`: for a caller that must not take "could not be read" for "nothing
+   *   plays". It throws when nothing could be read; what is only a part has `incomplete`. A source that declares
+   *   `reportsListFailure` is asked with it, any other answers as always
+   * @param {boolean} [options.opened] - for a caller that cannot open a title of a query on its turn: each is opened to
+   *   the part that plays, by the rule of a play. What could not be is left out and counted in `incomplete`
+   * @param {number} [options.withinMs] - with `opened`: how long the caller waits; none said: as long as it takes
+   */
+  async resolvePlayables(resolution, contentRef = null, { strict = false, opened = false, withinMs } = {}) {
+    const since = this.#openTitles?.now();
+    const playables = await this.#playables(resolution, contentRef, strict);
+    if (!opened || !Array.isArray(playables) || !playables.some(isUnopened)) return playables;
+    const { items, left, failed } = this.#openTitles
+      ? await this.#openTitles.open(playables, { since, withinMs, opening: [`${resolution.source}:${resolution.localId}`] })
+      : { items: playables.filter((item) => !isUnopened(item)), left: 0, failed: playables.filter(isUnopened).length };
+    // What a source says of its list as a whole is on the list itself.
+    const said = Object.fromEntries(Object.entries(playables).filter(([key]) => !/^\d+$/.test(key)));
+    const incomplete = withMore(said.incomplete, { late: left, failed });
+    return Object.assign([...items], said, incomplete && { incomplete });
+  }
+
+  /** Who opens the titles of a query for `opened`: it plays from this catalog, so it is made after it. */
+  opensTitlesWith(openTitles) { this.#openTitles = openTitles; }
+
+  async #playables(resolution, contentRef, strict) {
     const source = this.#source(resolution);
     if (typeof source?.resolvePlayables !== 'function') return null;
-    return source.resolvePlayables(contentRef ?? resolution.localId);
+    const ref = contentRef ?? resolution.localId;
+    if (!strict) return source.resolvePlayables(ref);
+    return unlessGone(() => (source.reportsListFailure === true ? source.resolvePlayables(ref, { strict }) : source.resolvePlayables(ref)), []);
+  }
+
+  /** A source that plays only some of its types, or none, says so itself: `plays(type)`. */
+  plays(resolution, type = null) {
+    const source = this.#source(resolution);
+    return typeof source?.resolvePlayables === 'function' && source.plays?.(type) !== false;
   }
 
   audioListSources() {

@@ -100,14 +100,28 @@ class Playlists:
         (folder / '.playlist_queue').write_text(url)
         return True
 
-    def rebuild(self, slot, who, queue, *, shuffled, shuffle=False, lead='', wind_down=None):
+    def rebuild(self, slot, who, queue, *, shuffled, shuffle=False, lead='', wind_down=None, from_lead=False):
         """Write the playlist again after the station's queue changed, starting from the playing track.
+
+        `from_lead` leaves that track first for good: a new random order has nothing before it.
 
         No bumper: that is a way in, and this speaker is already playing.
         """
         self.cancel(slot)
         return self._build(slot, who, list(queue_rows(queue)), shuffle=shuffle, lead=lead, wind_down=wind_down,
-                           baseline=membership(queue, shuffled))
+                           baseline=membership(queue, shuffled), from_lead=from_lead)
+
+    def reorder(self, slot, who, url, *, shuffle, from_lead, lead):
+        """Write the playlist again in the other order, starting from the playing track. False when it cannot be read."""
+        try:
+            queue = self._station.queue(url)
+        except Unavailable:
+            self._log(who, 'queue.unavailable', slot=slot, using='current')
+            return False
+        if not self.rebuild(slot, who, queue, shuffled=is_shuffled(url), shuffle=shuffle, lead=lead, from_lead=from_lead):
+            return False
+        (self.folder(slot) / '.playlist_queue').write_text(url)
+        return True
 
     def changed(self, slot, who, url):
         """The queue, when the station's differs from what this playlist was made of; else None."""
@@ -129,7 +143,7 @@ class Playlists:
         return queue
 
     def _build(self, slot, who, rows, *, baseline, shuffle=False, bumper='', lead='', wind_down=None,
-               wanted=lambda: True, required=False, on_error=None):
+               wanted=lambda: True, required=False, on_error=None, from_lead=False):
         folder = self.folder(slot)
         if not rows:
             return False
@@ -138,7 +152,7 @@ class Playlists:
             self._random.shuffle(rows)
         place = next((i for i, row in enumerate(rows) if row[0] == lead), 0) if lead else 0
         if place:
-            order = [row[0] for row in rows]
+            order = None if from_lead else [row[0] for row in rows]
             rows = rows[place:] + rows[:place]
             self._log(who, 'playlist.lead', index=place)
         selected = rows[0][0] if required else None

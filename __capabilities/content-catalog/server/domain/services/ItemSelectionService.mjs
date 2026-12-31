@@ -124,7 +124,7 @@ const FILTER_METHODS = {
   // ctx.servedSince is set for rotation only: an item started since then
   // counts as heard for this cycle.
   watched: (items, ctx) => QueueService.filterByWatched(items).filter((item) => !servedSince(item, ctx?.servedSince)),
-  days: (items, ctx) => QueueService.filterByDayOfWeek(items, ctx.now),
+  days: (items, ctx) => QueueService.filterByDayOfWeek(items, ctx.now, ctx.timeZone),
   // `days` ago or longer, or never. An item nobody can say it of is not kept.
   notPlayedFor: (items, ctx) => items.filter((item) => item.playsKnown !== false
     && playedAt(item.lastPlayed) <= ctx.now.getTime() - ctx.options.days * DAY_MS),
@@ -141,6 +141,9 @@ const FACTS_NEEDED = {
   notPlayedFor: ['played'],
   least_recent: ['played'],
 };
+
+/** Sorts that draw by chance, also only among equals. Without a period to hold it, their order is of the moment. */
+const BY_CHANCE = ['random', 'least_recent', 'turn'];
 
 /**
  * Filters that require a date.
@@ -217,8 +220,6 @@ const SORT_METHODS = {
     return shuffled.sort((a, b) => playedAt(a.lastPlayed) - playedAt(b.lastPlayed));
   },
 
-  newest: (items) => SORT_METHODS.date_desc(items),
-
   // The order of one day, week or month, named by the seed.
   turn: (items, _random, { seed } = {}) => {
     if (typeof seed !== 'string') throw new TypeError('seed is required for turn sort');
@@ -245,6 +246,8 @@ export class ItemSelectionService {
   static knowsFilter(name) { return Object.hasOwn(FILTER_METHODS, name ?? ''); }
 
   static knowsSort(name) { return Object.hasOwn(SORT_METHODS, name ?? ''); }
+
+  static drawsByChance(name) { return BY_CHANCE.includes(name); }
 
   /** The kinds of fact a filter or sort rests on, e.g. `played`. */
   static factsFor(name) { return Object.hasOwn(FACTS_NEEDED, name ?? '') ? FACTS_NEEDED[name] : []; }
@@ -305,7 +308,7 @@ export class ItemSelectionService {
    * Apply a named sort to items.
    *
    * @param {Array} items - Items to sort
-   * @param {string} sortName - Sort name (priority, track_order, source_order, date_asc, date_desc, random, least_recent, newest, turn, title)
+   * @param {string} sortName - Sort name (priority, track_order, source_order, date_asc, date_desc, random, least_recent, turn, title)
    * @param {() => number} [random]
    * @param {{seed?: string}} [options] - `seed` names the turn
    * @returns {Array} Sorted items (new array)
@@ -415,6 +418,7 @@ export class ItemSelectionService {
    * @param {string} [context.containerType] - watchlist, album, playlist, search
    * @param {Object} [context.query] - Query filters used (person, time, text)
    * @param {Date} context.now - Current date (required for filtering)
+   * @param {string} [context.timeZone] - the household's, for `days`
    * @param {Object} [overrides] - Explicit strategy overrides
    * @param {boolean} [overrides.allowFallback] - Enable fallback cascade for empty results
    * @returns {Array} Selected items

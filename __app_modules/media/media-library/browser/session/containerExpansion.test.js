@@ -283,11 +283,17 @@ describe('saved queries are containers', () => {
       { fetchImpl },
     );
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(fetchImpl).toHaveBeenCalledWith('/api/v1/queue/query:tabernacle-songs', { headers: { 'X-Clip-Details': 'progressive' } });
+    expect(fetchImpl).toHaveBeenCalledWith('/api/v1/queue/query:tabernacle-songs?opens=titles', { headers: { 'X-Clip-Details': 'progressive' } });
     expect(out.map((i) => i.contentId)).toEqual(['plex:1#8', 'plex:2#8']);
     expect(out[0].segment).toEqual({ start: 10, end: 100 });
     expect(out[0].surround).toEqual({ frame: 'tabernacle' });
     expect(out[0].containerContentId).toBe('query:tabernacle-songs');
+  });
+
+  it('titles that wait for their turn are queued as they are, at the quality asked for', async () => {
+    const fetchImpl = vi.fn(async () => ok({ items: [{ id: 'plex:1', contentId: 'plex:1', title: 'Series', unopened: true }] }));
+    expect(await expandContainerInput({ contentId: 'query:shelf', title: 'Shelf', maxResolution: 720 }, { fetchImpl }))
+      .toEqual([expect.objectContaining({ contentId: 'plex:1', unopened: true, maxResolution: '720', containerContentId: 'query:shelf' })]);
   });
 
   it('a failing /queue answer degrades to null like any container', async () => {

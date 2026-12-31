@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TranscodePrewarmService } from './TranscodePrewarmService.mjs';
 
-function build(queue, resolveQueue = vi.fn(async () => queue)) {
+function build(queue, resolveQueue = vi.fn(async () => queue), more = {}) {
   const contentCatalog = {
     resolvePlayables: vi.fn(async () => [...queue]),
     preparePlayback: vi.fn(async () => ({ kind: 'ready', url: '/proxy/plex/decided.mpd' })),
@@ -17,6 +17,7 @@ function build(queue, resolveQueue = vi.fn(async () => queue)) {
     clock: { now: () => 1_000_000 },
     createToken: () => 'token1',
     scheduler: { after: () => () => {} },
+    ...more,
   });
   return { service, contentCatalog };
 }
@@ -46,4 +47,13 @@ describe('TranscodePrewarmService — ordered work start', () => {
     expect(result).toMatchObject({ status: 'ok', contentId: 'plex:2' });
     expect(contentCatalog.preparePlayback).toHaveBeenCalledWith(expect.anything(), episodes[1], { startOffset: 120 });
   });
+});
+
+it('names what the first title of a query opens into, which is what the screen reports', async () => {
+  const titles = ['plex:10', 'plex:20'].map((id) => ({ id, source: 'plex', unopened: true }));
+  const openTitles = { needed: (items) => items.some(({ unopened }) => unopened), first: vi.fn(async ([of]) => ({ item: { id: `${of.id}1` }, of })) };
+  const { service } = build(titles, undefined, { openTitles });
+  expect(await service.queueContentIds('query:shelf')).toEqual(['plex:101', 'plex:10', 'plex:20']);
+  openTitles.first.mockResolvedValue({ item: null, unread: false });
+  expect(await service.queueContentIds('query:shelf')).toEqual(['plex:10', 'plex:20']);
 });

@@ -1,6 +1,10 @@
 import { decideStartRung, scopeKeyFor } from '../../domain/playback/decideStartRung.mjs';
 import { admissionApplies, decideAdmission } from '../../domain/playback/decideAdmission.mjs';
 
+function shuffled(items, random) {
+  return items.map((item) => [random(), item]).sort(([a], [b]) => a - b).map(([, item]) => item);
+}
+
 /** Resolve playback reads and build their public DTO without exposing adapters to HTTP. */
 export class PlaybackReadService {
   /**
@@ -21,8 +25,11 @@ export class PlaybackReadService {
    *   settings (normalizeAdmission) }`. Absent = never consulted.
    * @param {(contentId: string) => Promise<string|null>} [deps.choiceAfter] - the content id to play when this one
    *   would not: a share can send several choices. Absent = the item itself is asked again.
+   * @param {Object} [deps.openTitles] - OpenTitles with `nextOf` as its rule: opens the titles a query leaves for
+   *   their turn. Absent = a query of titles plays nothing.
+   * @param {(id: string) => string} [deps.nameInLog] - what the log may call an id: a person's own query keeps its name
    */
-  constructor({ contentIdResolver, contentCatalog, contentQueryService = null, playResponseService, isOrderedWork = null, pickOrderedStart = null, riskMemory = null, admission = null, choiceAfter = null, random = Math.random, now = () => new Date(), nowMs = () => Date.now(), logger = console }) {
+  constructor({ contentIdResolver, contentCatalog, contentQueryService = null, playResponseService, isOrderedWork = null, pickOrderedStart = null, riskMemory = null, admission = null, choiceAfter = null, openTitles = null, nameInLog = (id) => id, random = Math.random, now = () => new Date(), nowMs = () => Date.now(), logger = console }) {
     this.contentIdResolver = contentIdResolver;
     this.contentCatalog = contentCatalog;
     this.contentQueryService = contentQueryService;
@@ -32,6 +39,8 @@ export class PlaybackReadService {
     this.riskMemory = riskMemory?.repository && riskMemory?.environmentVersion ? riskMemory : null;
     this.admission = typeof admission?.probe?.read === 'function' && admission?.policy ? admission : null;
     this.choiceAfter = typeof choiceAfter === 'function' ? choiceAfter : null;
+    this.openTitles = openTitles;
+    this.nameInLog = nameInLog;
     this.random = random;
     this.now = now;
     this.nowMs = nowMs;
@@ -42,123 +51,83 @@ export class PlaybackReadService {
     return this.contentCatalog.playbackManifest('plex', id, options);
   }
 
-  async resolve({ compoundId, shuffle = false, resume, session, bookmark = false, unplayable = false, quality = {}, reported = null }) {
+  /** @param {number} [args.withinMs] - how long to wait for titles of a query to be opened; none said: as long as it takes */
+  async resolve({ compoundId, shuffle = false, resume, session, bookmark = false, unplayable = false, quality = {}, reported = null, withinMs }) {
     const resolved = this.contentIdResolver.resolve(compoundId);
     if (!resolved) return { kind: 'unknown_source' };
     const { source, localId } = resolved;
 
     const next = unplayable ? await this.choiceAfter?.(`${source}:${localId}`) : null;
     if (next) {
-      this.logger.info?.('play.next-choice', { contentId: `${source}:${localId}`, source: next.split(':')[0] });
-      return this.resolve({ compoundId: next, resume, session, quality, reported });
+      this.logger.info?.('play.next-choice', { contentId: this.nameInLog(`${source}:${localId}`), source: next.split(':')[0] });
+      return this.resolve({ compoundId: next, resume, session, quality, reported, withinMs });
     }
 
-    // The container's playables, resolved at most once per play: the ordered-work check, the ordered start
-    // and the watchlist pick all read the same list. The promise itself is kept, so a
-    // failed resolve fails every reader with the adapter's own error; the watchlist
-    // pick clears it for one retry before giving up.
-    let playablesOnce = null;
-    const playables = () => (playablesOnce ??= typeof this.contentCatalog.resolvePlayables === 'function'
-      ? Promise.resolve().then(() => this.contentCatalog.resolvePlayables(resolved))
-      : Promise.resolve(null));
-    // A reader that only looks (is it a book?) sees a failed resolve as no playables.
-    const playablesOrNull = async () => {
-      try {
-        const list = await playables();
-        return Array.isArray(list) ? list : null;
-      } catch {
-        return null;
-      }
-    };
+    const list = this.#playablesOf(resolved);
 
     // A book is never shuffled: a random part of it is not a place to start. The
     // queue route already plays an ordered work in order (QueueService); the play
     // route does the same, so Play with shuffle on starts where the listener is.
-    if (shuffle && this.#orderedWork(await playablesOrNull(), 'play.shuffle.ordered_check_failed')) {
-      this.logger.info?.('play.shuffle.ignored_ordered_work', { compoundId });
+    if (shuffle && this.#orderedWork(await list.looked(), 'play.shuffle.ordered_check_failed')) {
+      this.logger.info?.('play.shuffle.ignored_ordered_work', { compoundId: this.nameInLog(compoundId) });
       shuffle = false;
     }
 
     if (shuffle) {
+      const { parts, error } = await list.tried();
+      if (error) return this.#unreachable(source, error);
+      const none = () => (parts?.incomplete ? this.#unreachable(source) : { kind: 'no_playables' });
       let selectedItem;
       if (this.contentQueryService) {
-        const list = await playablesOrNull();
-        const result = await this.contentQueryService.resolve(source, localId, { now: this.now() }, { pick: 'random', allowFallback: true }, list ? { playables: list } : {});
-        if (!result.items.length) return { kind: 'no_playables' };
+        const result = await this.contentQueryService.resolve(source, localId, { now: this.now() }, { pick: 'random', allowFallback: true }, parts ? { playables: parts } : {});
+        if (!result.items.length) return none();
         selectedItem = result.items[0];
       } else {
-        const list = await playables();
-        if (!Array.isArray(list) || !list.length) return { kind: 'no_playables' };
-        selectedItem = list[Math.floor(this.random() * list.length)];
+        if (!parts?.length) return none();
+        selectedItem = parts[Math.floor(this.random() * parts.length)];
       }
-      return { kind: 'found', body: await this.#response(selectedItem, resolved, { resume, session, quality, reported }) };
+      let from = resolved;
+      if (this.openTitles?.needed([selectedItem])) {
+        const others = shuffled(parts.filter(({ id }) => id !== selectedItem.id), this.random);
+        const { item, unread } = await this.openTitles.first([selectedItem, ...others], { withinMs, opening: [`${source}:${localId}`] });
+        if (!item) return unread ? this.#unreachable(source) : none();
+        selectedItem = item;
+        from = this.#ownerOf(selectedItem, resolved);
+      }
+      return { kind: 'found', body: await this.#response(selectedItem, from, { resume, session, quality, reported }) };
     }
 
     // A source with more than one file for an item gives another when the last one would not play.
-    const item = await (unplayable ? this.contentCatalog.getItem(resolved, null, { unplayable }) : this.contentCatalog.getItem(resolved));
+    let item;
+    try { item = await this.contentCatalog.getItem(resolved, null, { strict: true, ...(unplayable && { unplayable }) }); }
+    catch (error) { return this.#unreachable(source, error); }
     if (!item) return { kind: 'item_not_found', source, localId, adapterSource: source };
     if (item.isContainer?.() || item.itemType === 'container') {
       const containerId = `${source}:${localId}`;
       // Where the play was started from (relations.source): this container, and the
       // picked item's place in it when known.
-      const launchedFrom = (picked, list) => {
-        const at = Array.isArray(list) ? list.findIndex((p) => p?.id === picked?.id) : -1;
+      const launchedFrom = (picked, parts) => {
+        const at = Array.isArray(parts) ? parts.findIndex((p) => p?.id === picked?.id) : -1;
         return {
           kind: item.metadata?.type ?? item.type ?? null, id: containerId, title: item.title ?? null,
-          ...(at >= 0 ? { ordinal: at + 1, count: list.length } : {}),
+          ...(at >= 0 ? { ordinal: at + 1, count: parts.length } : {}),
         };
       };
-      // A book starts where its queue would: the part heard last at its place, and a
-      // finished book from part 1 at 0. The watchlist pick below would take the part
-      // furthest along and replay a finished book's part 1 at its old place.
-      const orderedList = await playablesOrNull();
-      const ordered = await this.#orderedStart(orderedList, source);
-      if (ordered) {
-        this.logger.debug?.('play.ordered_work.start', { compoundId, itemId: ordered.item.id, restarted: ordered.restarted });
-        return {
-          kind: 'found',
-          body: await this.#response(ordered.item, resolved, {
-            // A finished work starts again from the top: part 1's recorded place (near
-            // its end) is not where it starts. Otherwise the part's own watch state and
-            // the play's resume floor decide, as for any play.
-            resume: ordered.restarted ? false : resume,
-            session,
-            quality,
-            reported,
-            containerId,
-            launchedFrom: launchedFrom(ordered.item, orderedList),
-          }),
-        };
-      }
-      let list;
-      if (this.contentQueryService) {
-        try {
-          // `allowFallback`: PLAY a container, never refuse it. The selection
-          // strategy drops watched items, which is right for "what's next" —
-          // and made a season whose every episode was finished answer 404 "No
-          // playable items in container" (2026-09-14, plex:696233, all three
-          // Études at 100%). The fallback relaxes the filters only when they
-          // leave nothing, so an unfinished container still resumes where it was.
-          const resolvedList = await playables();
-          const result = await this.contentQueryService.resolve(source, localId, { now: this.now() }, { allowFallback: true }, Array.isArray(resolvedList) ? { playables: resolvedList } : {});
-          list = result.items;
-        } catch {
-          // A failed resolve gets one more attempt (a transient adapter failure),
-          // then rethrows the adapter's own error, as it always has.
-          playablesOnce = null;
-          list = await playables() || [];
-        }
-      } else list = await playables() || [];
-      if (!list.length) return { kind: 'empty_container' };
+      const start = await this.#startIn(resolved, list, { withinMs });
+      if (!start.item) return start.unread ? this.#unreachable(source, start.error) : { kind: 'empty_container' };
+      if (start.ordered) this.logger.debug?.('play.ordered_work.start', { compoundId: this.nameInLog(compoundId), itemId: start.item.id, restarted: start.restarted });
       return {
         kind: 'found',
-        body: await this.#response(list[0], resolved, {
-          resume,
+        body: await this.#response(start.item, start.of ? this.#ownerOf(start.item, resolved) : resolved, {
+          // A finished work starts again from the top: part 1's recorded place (near
+          // its end) is not where it starts. Otherwise the part's own watch state and
+          // the play's resume floor decide, as for any play.
+          resume: start.restarted ? false : resume,
           session,
           quality,
           reported,
           containerId,
-          launchedFrom: launchedFrom(list[0], orderedList),
+          launchedFrom: launchedFrom(start.of ?? start.item, start.parts),
         }),
       };
     }
@@ -170,6 +139,86 @@ export class PlaybackReadService {
     const qualityOptions = await this.#qualityOptions(item, resolved);
     const body = this.playResponseService.toPlayResponse(item, watchState, { descriptor: start.descriptor, resume, session, quality: start.quality, qualityOptions });
     return { kind: 'found', body: this.#withQualitySource(body, start) };
+  }
+
+  /** Nobody knows whether it plays: its source did not answer, which may be asked again. */
+  #unreachable(source, error = null) {
+    this.logger.warn?.('play.source.unreachable', { source, error: error?.code ?? error?.name ?? null });
+    return { kind: 'unreachable', source };
+  }
+
+  /**
+   * What a play of this title starts with: itself, or the part of a container that is next by
+   * the rule of a play (begun before new). Null when there is none. A program's slot has another
+   * rule: `nextOf` of the list source.
+   * @param {string} contentId
+   * @param {{opening?: string[], withinMs?: number}} [how] - `opening`: lists being opened already: one of them holds
+   *   itself, and gives null
+   * @returns {Promise<Object|null>} it throws when that could not be read
+   */
+  async nextOf(contentId, { opening = [], withinMs } = {}) {
+    const resolved = this.contentIdResolver.resolve(contentId);
+    if (!resolved || opening.includes(`${resolved.source}:${resolved.localId}`)) return null;
+    const { item, unread, error } = await this.#startIn(resolved, this.#playablesOf(resolved), { opening, withinMs });
+    if (!item && unread) throw error ?? Object.assign(new Error('Titles could not be read'), { code: 'source_unreachable' });
+    return item;
+  }
+
+  /** The source that plays an opened title: its own, not that of the query it was in. */
+  #ownerOf(item, resolved) { return this.contentIdResolver.resolve(item.id) ?? resolved; }
+
+  /**
+   * A container's playables, resolved at most once per play: the ordered-work check, the ordered
+   * start and the watchlist pick all read the same list. The promise itself is kept, so a failed
+   * resolve fails every reader with the adapter's own error. `looked` is for a reader that only
+   * looks (is it a book?): it sees a failed resolve as no playables, null. `tried` gives a failed
+   * resolve one more attempt (a blip), and then its error: `{parts}` or `{error}`.
+   */
+  #playablesOf(resolved) {
+    let once = null;
+    const read = () => (once ??= typeof this.contentCatalog.resolvePlayables === 'function'
+      ? Promise.resolve().then(() => this.contentCatalog.resolvePlayables(resolved, null, { strict: true }))
+      : Promise.resolve(null));
+    const listOf = (parts) => (Array.isArray(parts) ? parts : null);
+    const looked = () => read().then(listOf, () => null);
+    const tried = () => read().catch(() => { once = null; return read(); }).then((parts) => ({ parts: listOf(parts) }), (error) => ({ error }));
+    return { looked, tried };
+  }
+
+  /**
+   * Where a play of a container starts: `{item, parts, ordered, restarted}`; `item` null when it holds nothing.
+   * `of`: the title among `parts` that was opened into `item`. `unread`: some of it could not be read, so without an
+   * `item` nobody knows that it holds nothing.
+   */
+  async #startIn({ source, localId }, list, { opening = [], withinMs } = {}) {
+    // A book starts where its queue would: the part heard last at its place, and a
+    // finished book from part 1 at 0. The watchlist pick below would take the part
+    // furthest along and replay a finished book's part 1 at its old place.
+    const { parts, error } = await list.tried();
+    if (error) return { item: null, unread: true, error };
+    const unread = Boolean(parts?.incomplete);
+    if (this.openTitles?.needed(parts)) {
+      const found = await this.openTitles.first(parts, { withinMs, opening: [...opening, `${source}:${localId}`] });
+      return { item: found.item, ...(found.item && found.of !== found.item && { of: found.of }), unread: unread || found.unread, parts, ordered: false, restarted: false };
+    }
+    const ordered = await this.#orderedStart(parts, source);
+    if (ordered) return { ...ordered, parts, ordered: true };
+    let picked;
+    if (this.contentQueryService) {
+      try {
+        // `allowFallback`: PLAY a container, never refuse it. The selection
+        // strategy drops watched items, which is right for "what's next",
+        // and made a season whose every episode was finished answer 404 "No
+        // playable items in container". The fallback relaxes the filters only when
+        // they leave nothing, so an unfinished container still resumes where it was.
+        const result = await this.contentQueryService.resolve(source, localId, { now: this.now() }, { allowFallback: true }, parts ? { playables: parts } : {});
+        picked = result.items;
+      } catch {
+        // The pick failed, the parts are there: from the first, then.
+        picked = parts ?? [];
+      }
+    } else picked = parts ?? [];
+    return { item: picked[0] ?? null, unread, parts, ordered: false, restarted: false };
   }
 
   /**

@@ -15,7 +15,7 @@ describe('GET /api/v1/content/query/unwatched', () => {
   it('answers the counts for the asked ids', async () => {
     const unwatchedCounts = vi.fn(async () => ({ 'plex:1': { unwatched: 3, total: 18 } }));
     const res = await request(appWith({ unwatchedCounts })).get('/api/v1/content/query/unwatched?ids=plex:1,%20plex:2').expect(200);
-    expect(unwatchedCounts).toHaveBeenCalledWith(['plex:1', 'plex:2']);
+    expect(unwatchedCounts).toHaveBeenCalledWith(['plex:1', 'plex:2'], { withinMs: 9000 });
     expect(res.body).toEqual({ counts: { 'plex:1': { unwatched: 3, total: 18 } } });
   });
   it('requires ids', async () => {

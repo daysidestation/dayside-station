@@ -4,6 +4,9 @@
  * is put in the words it reads (`watched`, `lastPlayed`, `date`), out of what is known of it.
  *
  *   filter: { type, ...options }    order: its name, or { type, ...options }
+ * `hold`, `skipAfter`, `waitUntil` and `days` are ItemSelectionService's too, but of the lines
+ * of a list: no title carries them, so a query refuses them. A filter that is refused keeps nothing.
+ *
  *   `by`: whose plays count, `household` (as menus and programs do) unless it says `person`
  *
  * @module content-catalog/domain/queries/titleRules
@@ -12,6 +15,11 @@ import { seededRandom } from '#shared/random/seededRandom.mjs';
 import { ItemSelectionService } from '../services/ItemSelectionService.mjs';
 
 const wordOf = (rule) => (typeof rule === 'string' ? { type: rule } : rule ?? {});
+const FILTERS = {
+  watched: () => null,
+  leftOut: () => null,
+  notPlayedFor: ({ days }) => (Number.isFinite(days) && days > 0 ? null : 'notPlayedFor: needs `days`, a number above 0'),
+};
 const whose = ({ by }) => (by === 'person' ? 'person' : 'household');
 
 function itemsOf(titles, rule, { factOf }) {
@@ -26,9 +34,18 @@ function itemsOf(titles, rule, { factOf }) {
 const titlesOf = (items) => items.map((item) => item.of);
 
 export const titles = Object.freeze({
-  knows: ({ filter, order }) => (filter
-    ? ItemSelectionService.knowsFilter(wordOf(filter).type)
-    : ItemSelectionService.knowsSort(wordOf(order).type)),
+  knows: ({ filter, order }) => titles.problemOf({ filter, order }) === null,
+
+  /** What is wrong with a filter or an order, for whoever wrote it, or null. */
+  problemOf({ filter, order }) {
+    const { type } = wordOf(filter ?? order);
+    if (!filter) return ItemSelectionService.knowsSort(type) ? null : `no order is called "${type}"`;
+    if (Object.hasOwn(FILTERS, type ?? '')) return FILTERS[type](wordOf(filter));
+    return ItemSelectionService.knowsFilter(type) ? `"${type}" is for the lines of a list, not for titles` : `no filter is called "${type}"`;
+  },
+
+  /** Whether an order, asked again, may be another at the same moment of a day. */
+  drawsByChance: (order) => ItemSelectionService.drawsByChance(wordOf(order).type),
 
   needs({ keep = [], order }) {
     const rules = [...keep.filter((filter) => titles.knows({ filter })), ...(order && titles.knows({ order }) ? [order] : [])].map(wordOf);

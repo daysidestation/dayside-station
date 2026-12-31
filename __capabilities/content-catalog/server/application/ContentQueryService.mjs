@@ -75,12 +75,14 @@ export class ContentQueryService extends IContentQueryPort {
   #unwatchedCache = new Map();
   /** () => whether the current caller has content limits: their counts are their own, never kept for others. */
   #callerLimited;
+  #timeZone;
   /** (id) → the text: container a text item plays in, or null (TextCollectionAdapter.containerOf). */
   #textContainerOf = null;
 
-  constructor({ contentCatalog, mediaProgressMemory = null, prefixAliases = {}, logger = console, aliasResolver = null, adapterTimeoutMs = 3000, sourceTimeoutsMs = {}, deadline = { run: work => work }, clock = () => Date.now(), textContainerOf = null, prioritySources = DEFAULT_PRIORITY_SOURCES, intentJudge = null, topWaitMs = TOP_WAIT_MS, wait = null, callerLimited = () => false }) {
+  constructor({ contentCatalog, mediaProgressMemory = null, prefixAliases = {}, logger = console, aliasResolver = null, adapterTimeoutMs = 3000, sourceTimeoutsMs = {}, deadline = { run: work => work }, clock = () => Date.now(), textContainerOf = null, prioritySources = DEFAULT_PRIORITY_SOURCES, intentJudge = null, topWaitMs = TOP_WAIT_MS, wait = null, callerLimited = () => false, timeZone = null }) {
     super();
     this.#callerLimited = callerLimited;
+    this.#timeZone = timeZone;
     // The household's own hand-made content (watchlists, programs, menus, saved queries):
     // searched and streamed ahead of every other source, tagged `tier: 'own'`.
     this.#prioritySources = new Set(prioritySources);
@@ -1269,9 +1271,10 @@ export class ContentQueryService extends IContentQueryPort {
    * except for a caller with content limits, whose counts are read each time;
    * an id that cannot be read is left out.
    * @param {string[]} contentIds
+   * @param {{withinMs?: number}} [how] - how long the caller waits for the titles of a query to be opened
    * @returns {Promise<Record<string, {unwatched: number, total: number}>>}
    */
-  async unwatchedCounts(contentIds) {
+  async unwatchedCounts(contentIds, { withinMs } = {}) {
     const UNWATCHED_TTL_MS = 60_000;
     const ids = [...new Set((contentIds ?? []).filter((id) => /^[\w-]+:.+/.test(String(id ?? ''))))].slice(0, 40);
     const now = this.#clock();
@@ -1290,8 +1293,9 @@ export class ContentQueryService extends IContentQueryPort {
       try {
         const resolution = this.#contentCatalog.resolveSource(source, localId);
         if (!resolution) return;
-        const leaves = await this.#contentCatalog.resolvePlayables(resolution, localId);
-        if (!Array.isArray(leaves)) return;
+        const leaves = await this.#contentCatalog.resolvePlayables(resolution, localId, { opened: true, withinMs });
+        // A count that lacks some is no count.
+        if (!Array.isArray(leaves) || leaves.incomplete) return;
         const enriched = await this.#enrichWithWatchState(leaves, source, id);
         const value = { unwatched: enriched.filter((leaf) => !leaf.watched).length, total: enriched.length };
         if (shared) {
@@ -1393,7 +1397,8 @@ export class ContentQueryService extends IContentQueryPort {
     const selectionContext = {
       ...context,
       containerType,
-      now: context.now || new Date()
+      now: context.now || new Date(),
+      timeZone: this.#timeZone?.(),
     };
 
     const strategy = ItemSelectionService.resolveStrategy(selectionContext, overrides);

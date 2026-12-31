@@ -87,6 +87,7 @@ export class RetroArchAdapter {
     });
   }
 
+  plays() { return false; }
   async resolvePlayables() { return []; }
 
   async resolveLaunchables() {

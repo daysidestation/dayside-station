@@ -35,7 +35,7 @@ DEVICES_YAML = BASE / "devices.yml"
 DEVICES_JSON_LEGACY = BASE / "devices.json"
 SLOTS_DIR = BASE / "slots"
 DEFAULT_QUEUE_BASE = "https://daysidestation.kckern.net/api/v1/queue/plex/"
-REMOTE_ACTIONS = ("seek", "jump", "volume", "stop", "repeat")
+REMOTE_ACTIONS = ("seek", "jump", "volume", "stop", "repeat", "shuffle")
 WATCHLIST_REF = re.compile(r"watchlist:([A-Za-z0-9_-]{1,128})")
 DISPATCH_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 # A slot's repeat mode. The daemon maps each to mpv properties (set_repeat in
@@ -270,6 +270,15 @@ def _is_number(value):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return False
     return value == value and value not in (float("inf"), float("-inf"))
+
+
+def slot_shuffle(slot_dir):
+    """Whether the slot's playlist is shuffled (slots/<N>/.shuffle, kept by the daemon); None when it has not said."""
+    try:
+        on = json.loads((Path(slot_dir) / ".shuffle").read_text()).get("on")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return on if isinstance(on, bool) else None
 
 
 def slot_repeat(slot_dir):
@@ -706,6 +715,7 @@ def slot_status(device, bt_records=None, bt_ok=False):
         "now_playing": now_playing,
         "volume": volume,
         "repeat": slot_repeat(slot_dir),
+        "shuffled": slot_shuffle(slot_dir),
         # A profile (wind-down) lane refuses repeat; the Node bridge keeps it locked there.
         "repeat_supported": not device.get("wind_down"),
         "playlist_count": playlist_count,
@@ -1592,7 +1602,7 @@ def spool_event(evt, level="info", data=None, slot=None, color=None, label=None)
 # backend reads it before sending a field an older hub would ignore). Served by
 # GET /api/features; /api/status stays the bare per-slot list it always was.
 HUB_FEATURES = ("shuffle", "start", "skip_reasons", "fast_play", "intake", "intake_events",
-                "watchlist", "dispatch_confirmation", "repeat", "prewarm")
+                "watchlist", "dispatch_confirmation", "repeat", "prewarm", "live_shuffle")
 
 # Intake push: the D-Bus watcher (started in __main__, never on import, so
 # tests stay off the bus) notifies this; each /api/intake/events client
@@ -2001,7 +2011,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 status = int(seen.get("status", 0) or 0)
                 out = dict(data or {})
                 out.update(status=status, ms=int((time.monotonic() - t0) * 1000))
-                for k in ("ok", "applied", "skipped", "seconds", "index", "volume", "mode", "code", "result"):
+                for k in ("ok", "applied", "skipped", "seconds", "index", "volume", "mode", "on", "code", "result"):
                     if k in payload and payload[k] is not None:
                         out[k] = payload[k]
                 err = seen.get("exception") or payload.get("error")
@@ -2060,7 +2070,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return mpv_command(sock_path, ["get_property", "pause"]) is not None
 
     def _remote_action(self, slot, action):
-        """POST /api/playback/<slot>/seek|jump|volume|stop|repeat."""
+        """POST /api/playback/<slot>/seek|jump|volume|stop|repeat|shuffle."""
         sock_path = SLOTS_DIR / str(slot) / "mpv-socket"
 
         if action == "stop":
@@ -2080,6 +2090,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
         if action == "repeat":
             return self._set_repeat(slot, body)
+
+        if action == "shuffle":
+            return self._set_shuffle(slot, body)
 
         if action == "seek":
             seconds = body.get("seconds")
@@ -2133,10 +2146,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         mode = body.get("mode")
         if not isinstance(mode, str) or mode not in REPEAT_MODES:
             return self._json({"ok": False, "error": "mode must be off, all or one"}, 400)
+        return self._tell_daemon(slot, "repeat", mode, {"mode": mode})
+
+    def _set_shuffle(self, slot, body):
+        """POST /api/playback/<slot>/shuffle {"on": true|false}: the other tracks in a new order, or back in their own.
+
+        The track that is playing goes on. As repeat, with 409 not_playing when nothing is."""
+        on = body.get("on")
+        if not isinstance(on, bool):
+            return self._json({"ok": False, "error": "on must be true or false"}, 400)
+        return self._tell_daemon(slot, "shuffle", "on" if on else "off", {"on": on})
+
+    def _tell_daemon(self, slot, action, word, said):
+        """One command to one speaker through the daemon, and its answer for the caller."""
         device = next((d for d in read_devices() if d.get("slot") == slot), None)
         if not device or not device.get("color"):
             return self._json({"ok": False, "error": "slot not found"}, 404)
-        cmd = [*HUB_COMMAND, "repeat", str(device["color"]), mode]
+        cmd = [*HUB_COMMAND, action, str(device["color"]), word]
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
         except subprocess.TimeoutExpired:
@@ -2150,11 +2176,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception:
             payload = {}
         if str(device["color"]) in (payload.get("applied") or []):
-            return self._json({"ok": True, "mode": mode})
+            return self._json({"ok": True, **said})
         skipped = payload.get("skipped") or []
         reason = skipped[0].get("reason") if skipped and isinstance(skipped[0], dict) else None
-        if reason == "not_supported":
-            return self._json({"ok": False, "error": "not_supported"}, 409)
+        if reason in ("not_supported", "not_playing"):
+            return self._json({"ok": False, "error": reason}, 409)
         return self._json({"ok": False, "error": reason or result.stderr.strip() or "command failed"}, 500)
 
     def _prewarm(self, info):

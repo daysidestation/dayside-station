@@ -132,7 +132,13 @@ describe('HubSessionControl queue and config', () => {
     expect(r.gateway.playback).not.toHaveBeenCalled();
   });
 
-  it('shuffle stays refused even when the hub lists repeat', async () => {
+  it.each([true, false])('shuffle %s goes to the hub when it can reorder what plays', async (value) => {
+    const r = rig({ features: ['live_shuffle'] });
+    expect(await r.control.config('speaker-test', { setting: 'shuffle', value, commandId: 'c1' })).toMatchObject({ ok: true });
+    expect(r.gateway.playback).toHaveBeenCalledWith(5, 'shuffle', { on: value });
+  });
+
+  it('shuffle stays refused by a hub that only starts a play shuffled', async () => {
     const r = rig({ features: ['repeat', 'shuffle'] });
     expect(await r.control.config('speaker-test', { setting: 'shuffle', value: true, commandId: 'c1' })).toMatchObject({ ok: false, code: 'UNSUPPORTED' });
   });

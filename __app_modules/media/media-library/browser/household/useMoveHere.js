@@ -12,7 +12,7 @@ import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { thisPage } from "../fleet/thisPage.js";
 import { PeekContext } from "../peek/PeekContext.js";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
-import { moveIdentity } from "../../../../../shared/contracts/media/soundMove.mjs";
+import { moveIdentity, moveRefusal } from "../../../../../shared/contracts/media/soundMove.mjs";
 import { createMoveRequest, executeMove } from "../cast/movePlayback.js";
 import { createLocalMoveDestination } from '../cast/localMoveDestination.js';
 import mediaLog from "../logging/mediaLog.js";
@@ -60,6 +60,7 @@ export function useMoveHere() {
     try {
       request = createMoveRequest({ operationId, destinationId: 'local', snapshot, keepSource: false });
     } catch {
+      if (moveRefusal(snapshot) === 'still-opening') return fail('It is still being opened there. Try again in a moment.', 'still-opening');
       return fail("That device can't hand over its playback.", 'NO_SOURCE_IDENTITY');
     }
 

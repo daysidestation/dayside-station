@@ -277,12 +277,15 @@ Background audio track configuration. Returned at the root level of the queue AP
 
 ### QueryAdapter
 
-`QueryAdapter.resolvePlayables()` iterates the normalized `items` array. For each entry:
+`QueryAdapter.resolvePlayables()` asks the [query model](queries.md#the-model), which goes through the normalized `items`
+array. For each entry:
 
 | Entry type | Resolution |
 |------------|------------|
 | `type: titlecard` | Creates a synthetic `PlayableItem` with `format: 'titlecard'`, resolves `image` contentId to proxy URL |
-| `type: immich/plex/freshvideo` | Resolves via existing adapter (exclude filtering, slideshow stamping) |
+| `type: immich/freshvideo` | Resolves via existing adapter (exclude filtering, slideshow stamping) |
+| `type: plex` | Everything that plays in the named item |
+| Titles to look at | Left for their turn: [Playing titles to look at](queries.md#playing-titles-to-look-at) |
 | `query: name` | Recursive call to `SavedQueryService.getQuery(name)`, then resolves that query's items |
 
 Results concatenate in array order. Title card IDs are deterministic: `titlecard:{queryName}:{index}`.
@@ -430,7 +433,7 @@ Between two items the loading spinner waits 1.5 seconds before it appears
 ```
 Query YAML (flat or composite with items array)
   → SavedQueryService (normalize to items array)
-  → QueryAdapter (iterate items)
+  → QueryAdapter → the query model (each entry)
       ├── titlecard → synthetic PlayableItem (resolve image contentId)
       ├── content type → existing adapter (exclude filter + slideshow stamp)
       └── query ref → recursive resolution

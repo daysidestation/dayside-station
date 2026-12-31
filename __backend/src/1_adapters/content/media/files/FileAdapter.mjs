@@ -843,11 +843,12 @@ export class FileAdapter extends IContentSource {
       const onlyPictures = entries.every(entry => entry.startsWith('.') || IMAGE_EXTS.includes(path.extname(entry).toLowerCase()));
 
       // Basenames of video, notation and document files in this directory — a same-basename
-      // image is treated as that file's sidecar poster, not a standalone tile.
+      // image is treated as that file's sidecar poster, not a standalone tile. Not
+      // beside a `.mov`: phones save one with a photo, and there the photo counts.
       const sidecarOwners = new Set();
       for (const entry of entries) {
         const ext = path.extname(entry).toLowerCase();
-        if (VIDEO_EXTS.includes(ext) || NOTATION_EXTS.includes(ext) || DOC_EXTS.includes(ext)) {
+        if ((VIDEO_EXTS.includes(ext) && ext !== '.mov') || NOTATION_EXTS.includes(ext) || DOC_EXTS.includes(ext)) {
           sidecarOwners.add(path.basename(entry, path.extname(entry)));
         }
       }
@@ -914,8 +915,8 @@ export class FileAdapter extends IContentSource {
     // Then try as directory
     const list = await this.getList(id);
     const playables = [];
-    // An episode's or track's own picture (same name, beside it) is listed, for
-    // whoever draws the episode, but it is not something to play. A `.mov` is
+    // A track's own picture (same name, beside it) is listed, for whoever draws
+    // the track, but it is not something to play. A `.mov` is
     // left out: phones save one beside a photo, and there the photo counts.
     const stem = (item) => item.localId.slice(0, -path.extname(item.localId).length);
     const withPictures = new Set(list

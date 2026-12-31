@@ -107,10 +107,10 @@ it('uses occurrence metadata and execution order through breaks, repeat and stop
 });
 
 it('carries the recording through the catalog and queue and isolates adjacent visits', async () => {
-  const { QueryAdapter } = await import('../../../__capabilities/content-catalog/server/adapters/providers/query/QueryAdapter.mjs');
+  const { queryAdapter } = await import('../../_lib/savedQueries.mjs');
   const { toQueueItem } = await import('../../../__capabilities/playback/server/api/queue.mjs');
   const { validate } = await import('../../../shared/contracts/device-activity/registry.mjs');
-  const query = new QueryAdapter({
+  const query = queryAdapter({
     savedQueryService:{getQuery:()=>({items:[{source:'surround-segments'}]})},
     registry:{resolve:()=>({adapter:{getItem:()=>({...item,id:item.contentId,title:'Concert',mediaType:'video'})}})},
     surroundSegments:{read:()=>[{contentId:item.contentId,segments:[

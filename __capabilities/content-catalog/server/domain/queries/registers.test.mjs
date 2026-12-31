@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { cardLooks, conditions, problemsIn, titles } from './registers.mjs';
+import { conditions, problemsIn, titles } from './registers.mjs';
 import { queryOf } from './query.mjs';
 import { factsBook, settle } from './settle.mjs';
-import { cardNode, flat, titleNode } from './nodes.mjs';
+import { flat, titleNode } from './nodes.mjs';
 import { ItemSelectionService } from '../services/ItemSelectionService.mjs';
 
 const ZONE = 'America/Los_Angeles';
@@ -43,6 +43,11 @@ describe('conditions', () => {
     expect(conditions.problemOf({ type: 'moon' })).toBe('no condition is called "moon"');
     expect(conditions.problemOf({ type: 'days', days: ['Someday'] })).toMatch(/Someday/);
     expect(conditions.problemOf({ type: 'days' })).toMatch(/day/);
+    expect(conditions.problemOf({ type: 'days', days: ['W', 'Someday'] })).toMatch(/Someday/);
+    expect(conditions.usable({ type: 'days', days: ['W', 'Someday'] })).toBe(true);
+    expect(holds({ type: 'days', days: ['W', 'Someday'] })).toEqual({ holds: true, until: day('2026-12-31') });
+    expect(conditions.usable({ type: 'days', days: ['Someday'] })).toBe(false);
+    expect(conditions.usable({ type: 'moon' })).toBe(false);
     expect(conditions.problemOf({ type: 'season', season: 'monsoon' })).toMatch(/monsoon/);
     expect(conditions.problemOf({ type: 'season', from: 'soon', to: 'epiphany' })).toMatch(/soon/);
     expect(conditions.problemOf({ type: 'dates', dates: [] })).toMatch(/date/);
@@ -78,7 +83,7 @@ describe('filters and orders: the one chooser', () => {
   it('least recent first, newest first, as they come, and in turn', () => {
     expect(ids(titles.order(all.slice(0, 2), 'least_recent', context(book)))).toEqual(['old', 'done']);
     const dated = [t('a', { date: '2026-01-01' }), t('b', { date: '2026-03-01' }), t('c')];
-    expect(ids(titles.order(dated, 'newest', context()))).toEqual(['b', 'a', 'c']);
+    expect(ids(titles.order(dated, 'date_desc', context()))).toEqual(['b', 'a', 'c']);
     expect(ids(titles.order(all, 'source_order', context()))).toEqual(ids(all));
     const turned = ids(titles.order(all, 'turn', context()));
     expect(ids(titles.order([...all].reverse(), 'turn', context()))).toEqual(turned);
@@ -99,23 +104,24 @@ describe('filters and orders: the one chooser', () => {
     expect(titles.needs({ keep: [{ type: 'odd' }], order: 'odd' })).toEqual([]);
   });
 
+  it('refuses what is for the lines of a list, and a word that says too little', () => {
+    for (const type of ['hold', 'skipAfter', 'waitUntil', 'days']) {
+      expect(titles.knows({ filter: type })).toBe(false);
+      expect(titles.problemOf({ filter: { type } })).toBe(`"${type}" is for the lines of a list, not for titles`);
+      expect(ItemSelectionService.knowsFilter(type)).toBe(true);
+    }
+    for (const days of [undefined, 0, 'soon']) expect(titles.problemOf({ filter: { type: 'notPlayedFor', days } })).toMatch(/needs `days`/);
+    expect(titles.problemOf({ filter: 'notPlayedFor' })).toMatch(/needs `days`/);
+    expect(titles.problemOf({ filter: { type: 'notPlayedFor', days: 30 } })).toBeNull();
+    expect(titles.problemOf({ order: 'newest' })).toBe('no order is called "newest"');
+  });
+
   it('is the register menus and programs choose from: its older words answer as before', () => {
-    expect(titles.knows({ filter: { type: 'skipAfter' } })).toBe(true);
     expect(titles.knows({ order: 'date_asc' })).toBe(true);
     expect(titles.knows({ order: 'odd' })).toBe(false);
     expect(titles.knows({ filter: { type: 'toString' } })).toBe(false);
     expect(ItemSelectionService.applyFilter([{ id: 'a', watched: true }, { id: 'b' }], 'watched', {})).toEqual([{ id: 'b' }]);
     expect(() => ItemSelectionService.applySort([], 'odd')).toThrow('Unknown sort: odd');
-  });
-});
-
-describe('looks of a card', () => {
-  const card = cardNode({ id: 'c', role: 'divider', content: {}, play: { mediaType: 'image' } });
-  it('the player shows its slide; a shelf draws nothing yet; a role nobody knows gets that surface\'s own', () => {
-    expect(cardLooks.of('player', card)).toEqual({ mediaType: 'image' });
-    expect(cardLooks.of('shelf', card)).toBeNull();
-    expect(cardLooks.of('player', { ...card, role: 'odd' })).toEqual({ mediaType: 'image' });
-    expect(cardLooks.of('wall', card)).toBeNull();
   });
 });
 
@@ -141,6 +147,22 @@ describe('problemsIn: what the editor marks', () => {
 });
 
 describe('settle with the registers', () => {
+  it('an order drawn by chance for one ask may not be kept; one held for a day may', () => {
+    const until = (rule) => {
+      const query = queryOf('q', { items: [{ type: 'titles', ids: [], rule }] });
+      return settle({ query, parts: [{ entry: query.entries[0], failed: [], missing: [], nodes: [t('a'), t('b')] }] }, WED).until;
+    };
+    for (const order of ['random', 'turn', 'least_recent']) expect(until({ order })).toEqual(WED.now);
+    expect(until({ order: 'random', per: 'ask' })).toEqual(WED.now);
+    expect(until({ order: 'random', per: 'day' })).toEqual(day('2026-12-31'));
+    expect(until({ order: 'date_desc' })).toBeUndefined();
+  });
+
+  it('a refused filter keeps nothing', () => {
+    const query = queryOf('q', { items: [{ type: 'titles', ids: [], rule: { keep: ['hold'] } }] });
+    expect(settle({ query, parts: [{ entry: query.entries[0], failed: [], missing: [], nodes: [t('a')] }] }, WED).nodes).toEqual([]);
+  });
+
   it('pins stand still beside an entry that turns every week', () => {
     const query = queryOf('shelf', { once: true, items: [
       { type: 'titles', ids: ['p'] }, { type: 'titles', ids: [], rule: { order: 'turn', per: 'week' } },

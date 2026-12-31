@@ -502,6 +502,9 @@ export class KomgaAdapter {
     };
   }
 
+  /** Pages to read, whatever the type. */
+  plays() { return false; }
+
   /**
    * Resolve to playable items - returns empty array for readable content
    * @param {string} id

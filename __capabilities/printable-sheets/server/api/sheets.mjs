@@ -49,7 +49,7 @@ export function createSheetsRouter({ printableSheets, logger = console }) {
     } catch (err) {
       const structural = STRUCTURAL.test(err.message || '');
       logger.warn?.('sheet.render.failed', { sheet: id, structural, error: err.message });
-      res.status(structural ? 404 : 500).json({ error: err.message });
+      res.status(structural ? 404 : 500).json({ error: structural ? err.message : 'Sheet render failed' });
     }
   });
 

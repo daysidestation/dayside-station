@@ -33,6 +33,9 @@ import { sendInternalError } from '#api/utils/internalError.mjs';
  */
 import express from 'express';
 
+/** No `section` means the first; anything else is left for the service to judge. */
+const sectionParam = (value) => (value === undefined || value === '' ? 0 : value);
+
 /**
  * Create Admin Content Router
  *
@@ -150,7 +153,7 @@ export function createAdminContentRouter(config) {
   router.put('/lists/:type/:name', (req, res) => {
     const { type, name: listName } = req.params;
     const householdId = householdIdFrom(req);
-    const sectionIndex = parseInt(req.query.section, 10) || 0;
+    const sectionIndex = sectionParam(req.query.section);
     const { items } = req.body || {};
 
     const result = listManagementService.replaceContents(type, listName, householdId, items, sectionIndex);
@@ -178,7 +181,7 @@ export function createAdminContentRouter(config) {
   router.post('/lists/:type/:name/items', (req, res) => {
     const { type, name: listName } = req.params;
     const householdId = householdIdFrom(req);
-    const sectionIndex = parseInt(req.query.section, 10) || 0;
+    const sectionIndex = sectionParam(req.query.section);
     const itemData = req.body || {};
 
     const result = listManagementService.addItem(type, listName, householdId, itemData, sectionIndex);
@@ -217,7 +220,7 @@ export function createAdminContentRouter(config) {
   router.put('/lists/:type/:name/items/:index', (req, res) => {
     const { type, name: listName, index: indexStr } = req.params;
     const householdId = householdIdFrom(req);
-    const sectionIndex = parseInt(req.query.section, 10) || 0;
+    const sectionIndex = sectionParam(req.query.section);
     const updates = req.body || {};
 
     const index = parseInt(indexStr, 10);
@@ -232,7 +235,7 @@ export function createAdminContentRouter(config) {
   router.delete('/lists/:type/:name/items/:index', (req, res) => {
     const { type, name: listName, index: indexStr } = req.params;
     const householdId = householdIdFrom(req);
-    const sectionIndex = parseInt(req.query.section, 10) || 0;
+    const sectionIndex = sectionParam(req.query.section);
 
     const index = parseInt(indexStr, 10);
 

@@ -69,6 +69,11 @@ describe('what was played, for queries', () => {
     expect(memory.findProgress).toHaveBeenCalledWith('films:1', 'films/9');
   });
 
+  it('a memory that cannot be read has failed; that is more than not known', async () => {
+    const broken = new PlayedFacts({ contentCatalog: catalog, mediaProgressMemory: { findProgress: async () => { throw new Error('down'); } } });
+    expect((await broken.read([ask('films:1')]))[0][1]).toEqual({ known: false, failed: true });
+  });
+
   it('of one person, or of a title no source has: not known', async () => {
     expect(await readAll([ask('films:1', 'person'), ask('gone:1')])).toEqual([{ known: false }, { known: false }]);
   });

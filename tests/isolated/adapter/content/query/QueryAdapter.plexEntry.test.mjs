@@ -1,24 +1,29 @@
 import { describe, it, expect, vi } from 'vitest';
-import { QueryAdapter } from "../../../../../__capabilities/content-catalog/server/adapters/providers/query/QueryAdapter.mjs";
+import { queryAdapter } from '../../../../_lib/savedQueries.mjs';
 
 const query = { title: 'Christmas Fireplace', audio: { contentId: 'plex:672290', behavior: 'skip' },
   items: [{ type: 'plex', contentId: 'plex:663034' }] };
 
+/** A media server that knows every id. */
+const plexOf = (resolvePlayables) => {
+  const adapter = { source: 'plex', getItem: async (id) => ({ id: `plex:${String(id).replace('plex:', '')}`, title: 'A title', metadata: { type: 'movie' } }), resolvePlayables };
+  return { get: (name) => (name === 'plex' ? adapter : null), resolve: (id) => (id.startsWith('plex:') ? { adapter, localId: id.slice(5) } : null) };
+};
+
 describe('QueryAdapter plex entry', () => {
   it('resolves the named Plex item and carries the root audio', async () => {
     const resolvePlayables = vi.fn(async () => [{ id: 'plex:663034', mediaType: 'video' }]);
-    const registry = { resolve: vi.fn(() => ({ adapter: { resolvePlayables }, localId: '663034' })) };
-    const adapter = new QueryAdapter({ savedQueryService: { getQuery: () => query }, registry });
+    const registry = plexOf(resolvePlayables);
+    const adapter = queryAdapter({ savedQueryService: { getQuery: () => query }, registry });
     const items = await adapter.resolvePlayables('query:christmas-fireplace');
-    expect(registry.resolve).toHaveBeenCalledWith('plex:663034');
-    expect(resolvePlayables).toHaveBeenCalledWith('663034');
+    expect(resolvePlayables.mock.calls.map(([id]) => id)).toEqual(['663034']);
     expect(items.map(i => i.id)).toEqual(['plex:663034']);
     expect(items.audio).toEqual({ contentId: 'plex:672290', behavior: 'skip' });
   });
   it('returns nothing, without throwing, for a bad contentId or an unresolvable item', async () => {
-    const bad = new QueryAdapter({ savedQueryService: { getQuery: () => ({ items: [{ type: 'plex', contentId: 'nope' }] }) } });
+    const bad = queryAdapter({ savedQueryService: { getQuery: () => ({ items: [{ type: 'plex', contentId: 'nope' }] }) } });
     expect(await bad.resolvePlayables('query:x')).toHaveLength(0);
-    const gone = new QueryAdapter({ savedQueryService: { getQuery: () => query }, registry: { resolve: () => null } });
+    const gone = queryAdapter({ savedQueryService: { getQuery: () => query }, registry: { resolve: () => null } });
     expect(await gone.resolvePlayables('query:x')).toHaveLength(0);
   });
 });
@@ -29,8 +34,8 @@ describe('QueryAdapter per-entry days and audio', () => {
     { type: 'plex', contentId: 'plex:111', days: 'Sunday', audio: { contentId: 'plex:999' } },
     { type: 'plex', contentId: 'plex:222' },
   ] };
-  const registry = { resolve: (id) => ({ adapter: { resolvePlayables: async () => [{ id }] }, localId: id.slice(5) }) };
-  const on = (iso) => new QueryAdapter({ savedQueryService: { getQuery: () => ambiance }, registry, now: () => new Date(`${iso}T12:00:00`) });
+  const registry = plexOf(async (localId) => [{ id: `plex:${localId}` }]);
+  const on = (iso) => queryAdapter({ savedQueryService: { getQuery: () => ambiance }, registry, now: () => new Date(`${iso}T12:00:00`) });
 
   it('Monday: the M•W entry and its audio, plus the entry with no days', async () => {
     const items = await on('2026-11-30').resolvePlayables('query:a');
