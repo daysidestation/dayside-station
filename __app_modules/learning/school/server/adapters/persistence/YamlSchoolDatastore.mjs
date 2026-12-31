@@ -16,6 +16,7 @@
  */
 import path from 'path';
 import { shortId } from '#system/utils/id.mjs';
+import { takeTurns } from '#system/utils/takeTurns.mjs';
 import yaml from 'js-yaml';
 import {
   deleteFileStrict, fileExists, loadYaml, loadYamlForUpdate, loadYamlSafe, saveYamlToPathAtomic, ensureDir, listYamlFiles,
@@ -123,17 +124,37 @@ export class YamlSchoolDatastore {
    * independent of its author-facing location.
    */
   #v2BankRaws(subject, work) {
-    if (!this.#courseV2(subject, work)) return [];
+    return this.#sortedBanks([...this.#v2BankFiles(subject, work)]);
+  }
+
+  /** The bulk read's walk: the same banks, letting other requests run between files. */
+  async #v2BankRawsInTurns(subject, work, breathe) {
+    const found = [];
+    for (const bank of this.#v2BankFiles(subject, work)) {
+      found.push(bank);
+      // eslint-disable-next-line no-await-in-loop
+      await breathe();
+    }
+    return this.#sortedBanks(found);
+  }
+
+  /** Each file of a v2 course, parsed as it is asked for; null when it is no bank. */
+  * #v2BankFiles(subject, work) {
+    if (!this.#courseV2(subject, work)) return;
     const compactRoot = this.#workDir(subject, work);
-    const entries = new Map();
     for (const file of listYamlFiles(compactRoot, { recursive: true })) {
       if (['index', '_index'].includes(path.basename(file))) continue;
       const base = path.join(compactRoot, file);
       const raw = loadYamlSafe(base);
-      if (!raw || !['school.question-bank/v1', 'school.question-bank/v2'].includes(raw.schema)
-        || typeof raw.id !== 'string' || !raw.id) continue;
-      entries.set(raw.id, { id: raw.id, file: base, raw });
+      const isBank = raw && ['school.question-bank/v1', 'school.question-bank/v2'].includes(raw.schema)
+        && typeof raw.id === 'string' && raw.id;
+      yield isBank ? { id: raw.id, file: base, raw } : null;
     }
+  }
+
+  /** One bank per id, the last file winning, in id order. */
+  #sortedBanks(found) {
+    const entries = new Map(found.filter(Boolean).map((bank) => [bank.id, bank]));
     return [...entries.values()].sort((a, b) => a.id.localeCompare(b.id));
   }
 
@@ -272,14 +293,15 @@ export class YamlSchoolDatastore {
 
   /**
    * Read every bank's raw YAML: legacy `quizzes/` files asynchronously in
-   * bounded batches (libuv threadpool), v2 courses via ONE synchronous walk per
-   * course (#v2BankRaws) with a real macrotask yield between works — an
+   * bounded batches (libuv threadpool), v2 courses via ONE walk per course that
+   * lets other requests run between files, with a macrotask yield between works — an
    * `await Promise.all` over already-synchronous work never leaves the
    * microtask queue, which is why the previous "async" version still blocked
    * the loop for ~8 s. Returns [{ id, raw }] sorted by id (raw null on a miss).
    */
   async readAllBankRaws({ batch = 200 } = {}) {
     const out = [];
+    const breathe = takeTurns();
     for (const subject of SUBJECT_IDS) {
       for (const work of this.#works(subject)) {
         const quizzes = this.#quizzesDir(subject, work);
@@ -302,7 +324,8 @@ export class YamlSchoolDatastore {
           }));
           out.push(...chunk);
         }
-        for (const { id, raw } of this.#v2BankRaws(subject, work)) {
+        // eslint-disable-next-line no-await-in-loop
+        for (const { id, raw } of await this.#v2BankRawsInTurns(subject, work, breathe)) {
           if (BANK_ID_RE.test(id)) out.push({ id, raw });
         }
         // eslint-disable-next-line no-await-in-loop

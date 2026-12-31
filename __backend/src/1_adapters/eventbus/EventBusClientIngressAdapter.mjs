@@ -34,6 +34,7 @@ export class EventBusClientIngressAdapter extends IClientIngressPublications {
   sendAuthorizationAck(clientId, topic, result) {
     this.bus.sendToClient(clientId, { type: 'homeline-authorize-ack', topic, ...result });
   }
+  sendCallReply(clientId, message) { this.bus.sendToClient(clientId, message); }
   publishCall(topic, message) { this.bus.broadcast(topic, message); }
   publishFitness(message) { this.bus.broadcast('fitness', message); }
   publishMidi(message) { this.bus.broadcast('midi', message); }

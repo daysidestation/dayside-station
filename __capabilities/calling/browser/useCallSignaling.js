@@ -49,6 +49,10 @@ export function useCallSignaling({ role, session, peer, onEvent }) {
       topic: session.topic, credential: session.credential, role, peerId: session.peerId,
     }, async message => {
       if (!subscribed) return;
+      if (message.type === 'homeline-authorize-ack' && message.code === 'INVALID_CREDENTIAL') {
+        onEventRef.current?.({ type: 'invalid-credential' });
+        return;
+      }
       if (message.type === 'homeline-authorize-ack' && message.ok) {
         // Held for the life of THIS effect, not forever. The old call flipped a
         // tab-wide boolean off here with no matching re-enable, so one call left

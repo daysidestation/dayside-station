@@ -7,5 +7,5 @@ const DEVICE = readFitnessDevice() || null;
 
 /** Fitness, on a screen that stays on it: an instructor's visit shows over the page. */
 export default function FitnessStation(props) {
-  return <><FitnessApp {...props} /><VisitDoor activities={visitActivities} deviceId={DEVICE} /></>;
+  return <VisitDoor activities={visitActivities} deviceId={DEVICE}><FitnessApp {...props} /></VisitDoor>;
 }

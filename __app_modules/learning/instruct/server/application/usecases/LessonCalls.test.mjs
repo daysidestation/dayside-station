@@ -46,3 +46,14 @@ describe('LessonCalls', () => {
     expect(await setup().bound.ring({ callId: 'c' })).toEqual({ answered: true });
   });
 });
+
+it('checks call permissions and binds resume and leaving to the instructor', async () => {
+  const service = { resume: vi.fn(() => ({ kind: 'not_found' })), leaving: vi.fn(() => ({ kind: 'not_found' })) };
+  for (const method of ['resume', 'leaving']) {
+    const input = { callId: 'c', credential: 'p' };
+    await expect(setup({ effect: 'deny', service }).bound[method](input)).rejects.toMatchObject({ code: 'instruct_denied' });
+    expect(service[method]).not.toHaveBeenCalled();
+    await expect(setup({ service }).bound[method](input)).rejects.toMatchObject({ code: 'call_unavailable' });
+    expect(service[method].mock.calls[0].slice(0, 2)).toEqual(['c', 'instructor:adult']);
+  }
+});

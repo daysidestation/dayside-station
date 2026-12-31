@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import getLogger from '../../../frontend/src/lib/logging/Logger.js';
-import { useCallLine } from './useCallLine.js';
+import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
+import { useDirectMedia } from './useDirectMedia.js';
+
+const storedCall = 'calling.caller.callId';
+export function savedCallId() {
+  try { return sessionStorage.getItem(storedCall); } catch { return null; }
+}
+export function forgetCall(callId) {
+  if (savedCallId() === callId) sessionStorage.removeItem(storedCall);
+}
 
 const id = prefix => prefix + '-' + crypto.randomUUID();
 const stop = stream => stream?.getTracks().forEach(track => track.stop());
@@ -14,7 +22,7 @@ const stop = stream => stream?.getTracks().forEach(track => track.stop());
  *
  * @param {object} caller
  * @param {{id: string}} caller.place
- * @param {{start: Function, ring: Function, end: Function}} caller.calls answer null when access has ended
+ * @param {{start: Function, ring: Function, end: Function, leaving: Function, resumed?: object}} caller.calls answer null when access has ended
  * @param {Array} caller.channels what this end offers (see useCallLine)
  * @param {boolean} [caller.camera] open the camera as the call is placed
  * @param {(opened: MediaStream) => Promise<MediaStream>} [caller.shapeMicrophone] what to send in place of the microphone as it
@@ -27,7 +35,9 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
   const [answered, setAnswered] = useState(false);
   const [microphone, setMicrophone] = useState(null);
   const [camera, setCamera] = useState(null);
-  const [muted, setMuted] = useState(false);
+  const resumed = Boolean(calls.resumed);
+  const [muted, setMuted] = useState(resumed);
+  const [openingMicrophone, setOpeningMicrophone] = useState(false);
   const [problem, setProblem] = useState('');
   const run = useRef(null); // what this call holds, so that it can always be let go
   const lineRef = useRef(null);
@@ -39,6 +49,7 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
     run.current = null;
     logger.info('caller.ended', { callId: current.callId ?? null, reason: reason?.error ? 'refused' : reason });
     if (current.callId) {
+      forgetCall(current.callId);
       if (reason !== 'closed') lineRef.current?.hangUp('instructor_left');
       latest.current.calls.end({ callId: current.callId }).catch(error => logger.warn('caller.end-failed', { reason: error.message }));
     }
@@ -47,9 +58,35 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
     latest.current.onDone(reason);
   }, [logger]);
 
-  const line = useCallLine({ role: 'phone', session, audio: muted ? null : microphone?.getAudioTracks()[0] ?? null,
+  const line = useDirectMedia({ end: 'caller', session, audio: muted ? null : microphone?.getAudioTracks()[0] ?? null,
     video: camera?.getVideoTracks()[0] ?? null, channels, onMessage, onEnd: finish });
   lineRef.current = line;
+
+  const openMicrophone = useCallback(async current => {
+    setOpeningMicrophone(true);
+    try {
+      const opened = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (run.current !== current) { stop(opened); return; }
+      current.microphone = opened;
+      const sent = await latest.current.shapeMicrophone?.(opened) ?? opened;
+      if (run.current !== current) return;
+      setMicrophone(sent);
+      setMuted(false);
+      setProblem('');
+    } catch (error) {
+      stop(current.microphone);
+      logger.warn('caller.microphone-failed', { reason: error.name });
+      if (run.current !== current) return;
+      setMuted(true);
+      setProblem('Your microphone did not open, so they cannot hear you. Allow it in the browser and try again.');
+    } finally {
+      if (run.current === current) setOpeningMicrophone(false);
+    }
+  }, [logger]);
+  const switchMicrophone = useCallback(() => {
+    if (microphone) setMuted(now => !now);
+    else if (run.current && !openingMicrophone) return openMicrophone(run.current);
+  }, [microphone, openMicrophone, openingMicrophone]);
 
   const openCamera = useCallback(async () => {
     const current = run.current;
@@ -73,19 +110,19 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
 
   useEffect(() => {
     async function call() {
+      const { resumed } = latest.current.calls;
       const current = run.current = {};
-      const mineStill = () => run.current === current;
-      try {
-        current.microphone = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const sent = await latest.current.shapeMicrophone?.(current.microphone) ?? current.microphone;
-        if (!mineStill()) { stop(current.microphone); return; }
-        setMicrophone(sent);
-      } catch (error) {
-        // The visit still works without it, and the person sees why they are not heard.
-        logger.warn('caller.microphone-failed', { reason: error.name });
-        if (!mineStill()) return;
-        setProblem('Your microphone did not open, so they cannot hear you. Allow it in the browser and call again.');
+      if (resumed) {
+        current.callId = resumed.callId;
+        current.credential = resumed.credential;
+        setSession(resumed);
+        setAnswered(true);
+        // A returning page has no consent to reopen either input.
+        return;
       }
+      const mineStill = () => run.current === current;
+      await openMicrophone(current);
+      if (!mineStill()) return;
       if (latest.current.cameraFirst) void openCamera();
       try {
         const lease = await latest.current.calls.start({ deviceId: place.id, attemptId: id('attempt'), peerId: id('phone') });
@@ -93,6 +130,8 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
         if (!mineStill()) { if (lease?.callId) await latest.current.calls.end({ callId: lease.callId }); return; }
         if (!lease) { finish('left'); latest.current.onDenied(); return; }
         if (lease.error) { finish({ error: lease.error }); return; }
+        current.credential = lease.credential;
+        try { sessionStorage.setItem(storedCall, lease.callId); } catch { /* Calling still works without storage. */ }
         logger.info('caller.calling', { callId: lease.callId });
         setSession({ ...lease, peerRevision: 0 });
         const result = await latest.current.calls.ring({ callId: lease.callId });
@@ -107,10 +146,20 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
     }
     // A moment later, so that a component mounted twice at once places one call.
     const timer = setTimeout(call, 0);
-    const leave = () => finish('left');
+    const leave = () => {
+      clearTimeout(timer);
+      const current = run.current;
+      if (!current) return;
+      run.current = null;
+      setSession(null);
+      setAnswered(false);
+      stop(current.microphone); stop(current.camera);
+      if (current.callId) latest.current.calls.leaving({ callId: current.callId, credential: current.credential })
+        .catch(error => logger.warn('caller.leaving-failed', { reason: error.message }));
+    };
     window.addEventListener('pagehide', leave);
-    return () => { clearTimeout(timer); window.removeEventListener('pagehide', leave); leave(); };
-  }, [finish, logger, openCamera, place.id]);
+    return () => { clearTimeout(timer); window.removeEventListener('pagehide', leave); finish('left'); };
+  }, [finish, logger, openCamera, openMicrophone, place.id]);
 
   const waiting = answered && !line.live && !line.reconnecting;
   useEffect(() => {
@@ -119,6 +168,7 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
     return () => clearTimeout(timer);
   }, [connectWithinMs, finish, waiting]);
 
-  return { callId: session?.callId ?? null, live: line.live, reconnecting: line.reconnecting, answered, remoteStream: line.remoteStream,
-    sendMessage: line.sendMessage, microphone, muted, setMuted, camera, switchCamera, problem, finish };
+  const canSwitchMicrophone = Boolean(microphone || (session && !openingMicrophone));
+  return { ...line, session, callId: session?.callId ?? null, answered, resumed, microphone, muted,
+    canSwitchMicrophone, switchMicrophone, camera, switchCamera, problem, finish };
 }

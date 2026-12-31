@@ -662,6 +662,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/calling/server/composition.mjs': 'composition',
   '__capabilities/calling/server/public.mjs': 'application',
   '__capabilities/calling/browser/public.mjs': null,
+  '__capabilities/calling/browser/session.mjs': null,
   '__capabilities/calling/browser/screen-media.mjs': null,
   '__app_modules/household/homeline/browser/kiosk.mjs': null,
   '__app_modules/household/homeline/browser/tv.mjs': null,
