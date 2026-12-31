@@ -9,6 +9,9 @@ function sendResult(res, result) {
   if (result?.kind === 'not_found') {
     return res.status(404).json({ success: false, error: result.error });
   }
+  if (result?.kind === 'invalid') {
+    return res.status(400).json({ success: false, error: result.error });
+  }
   return res.json(result);
 }
 
