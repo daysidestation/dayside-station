@@ -341,6 +341,8 @@ test('a tutor returning while the piano is still ringing cannot open the camera'
   expect(await teacher.evaluate(() => window.cameras)).toBe(0)
   await answer.click()
   await expect(camera).toBeEnabled({ timeout: 20000 })
+  await teacher.getByRole('button', { name: 'Unmute', exact: true }).click()
+  await expect.poll(() => hears(tablet)).toBe(true)
 })
 
 test('a reload at the piano comes back into the lesson, and a closed teacher tab ends it', async () => {

@@ -120,7 +120,7 @@ function Tutor({ place, voice, count, levels, logger }) {
     <header>
       <h3>{place.name}</h3>
       <span role="status">{live ? 'On the line' : caller.reconnecting ? 'Reconnecting' : caller.answered ? 'Connecting' : 'Calling'}</span>
-      <Button variant="secondary" density="compact" aria-pressed={muted} disabled={!microphone} onClick={() => caller.setMuted(now => !now)}>
+      <Button variant="secondary" density="compact" aria-pressed={muted} disabled={!caller.canSwitchMicrophone} onClick={caller.switchMicrophone}>
         {withVoice ? <IconMicrophone aria-hidden="true" size={18} /> : <IconMicrophoneOff aria-hidden="true" size={18} />} {muted ? 'Unmute' : 'Mute'}</Button>
       <Button variant="secondary" density="compact" aria-pressed={withCamera} disabled={!withCamera && !canStartCamera} onClick={caller.switchCamera}>
         {withCamera ? <IconVideoOff aria-hidden="true" size={18} /> : <IconVideo aria-hidden="true" size={18} />} {withCamera ? 'Stop camera' : 'Show my face'}</Button>

@@ -26,7 +26,7 @@ beforeEach(() => {
   sessionStorage.clear();
   line.pcRef.current = null;
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 it('enters a drop-in immediately and hangs up exactly once across leave and unmount', () => {
   const done = vi.fn();
@@ -109,6 +109,24 @@ it('resumes a caller without a second call and preserves the departure credentia
   expect(calls.leaving).toHaveBeenCalledWith({ callId: lease.callId, credential: 'caller-key' });
   expect(calls.end).not.toHaveBeenCalled();
   expect(done).not.toHaveBeenCalled();
+});
+
+it('starts a resumed caller without acquiring or sending tracks even when new calls start with video', async () => {
+  const track = { kind: 'audio', stop: vi.fn() };
+  const stream = { getAudioTracks: () => [track], getTracks: () => [track] };
+  const getUserMedia = vi.fn(async ({ audio }) => audio ? stream : { getVideoTracks: () => [], getTracks: () => [] });
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+  const calls = { resumed: lease, end: vi.fn(async () => {}) };
+  render(<CallSession end="caller" place={{ id: 'screen' }} calls={calls} camera onDone={vi.fn()}><Reader /></CallSession>);
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  expect(getUserMedia).not.toHaveBeenCalled();
+  expect(call.muted).toBe(true);
+  expect(line.options).toMatchObject({ audio: null, video: null });
+  await act(async () => call.switchMicrophone());
+  expect(line.options).toMatchObject({ audio: track, video: null });
+  expect(getUserMedia).toHaveBeenCalledExactlyOnceWith({ audio: true });
+  act(() => call.switchMicrophone());
+  expect(line.options.audio).toBeNull();
 });
 
 it('keeps an optimistic stage stable across report changes', () => {

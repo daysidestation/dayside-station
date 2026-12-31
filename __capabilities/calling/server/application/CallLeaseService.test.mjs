@@ -123,6 +123,7 @@ describe('CallLeaseService', () => {
     const { service } = make();
     const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1' });
     const resumed = service.resume(body.callId, 'u1');
+    expect(resumed.body.wasActive).toBe(false);
     expect(resumed.body.phoneCredential).not.toBe(body.phoneCredential);
     expect(service.authorize({ clientId: 'old', topic: body.topic, credential: body.phoneCredential, role: 'phone', peerId: 'p1' }).ok).toBe(false);
   });
@@ -159,6 +160,7 @@ describe('CallLeaseService', () => {
     expect(service.get(body.callId).state).toBe('verifying_media');
     expect(signal('t-socket', 'tv', joined.tvPeerId, 'media-verified', 2, { video: true }).ok).toBe(true);
     expect(service.get(body.callId).state).toBe('active');
+    expect(service.resume(body.callId, 'u1').body.wasActive).toBe(true);
   });
 
   it('strips nested credentials from signaling payloads', async () => {

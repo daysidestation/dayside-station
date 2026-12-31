@@ -87,7 +87,8 @@ export function useCallLine({ role, session: suppliedSession, audio = null, vide
     if (connection === 'failed' && role === 'phone' && wasLive.current !== session.callId) rebuildLine();
   }, [connection, rebuildLine, role, send, session]);
 
-  if (live) wasLive.current = session.callId;
+  // A reload loses local history, even when this lease is already recovering.
+  if (live || session?.wasActive) wasLive.current = session.callId;
   const down = Boolean(session) && !live && wasLive.current === session.callId;
   useEffect(() => {
     // Only the caller offers. A new peer cycles through new/connecting/failed,

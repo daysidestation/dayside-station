@@ -443,6 +443,25 @@ test('the caller reloads on the page the called reader reached and closing the t
   expect(lease.hasActive('den-tv')).toBe(false)
 })
 
+test('a caller who reloads during an outage keeps the visit beyond the setup deadline', async () => {
+  answer = 'drop-in'
+  const teacher = await visit()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  const callId = await teacher.evaluate(() => sessionStorage.getItem('calling.caller.callId'))
+  await expect.poll(() => lease.get(callId).state).toBe('active')
+  blockIce = true
+  await teacher.reload()
+  await expect(teacher.getByText('Reconnecting', { exact: true })).toBeVisible({ timeout: 10000 })
+  await teacher.waitForTimeout(61000)
+  await expect(teacher.getByText('Reconnecting', { exact: true })).toBeVisible()
+  expect(lease.hasActive('den-tv')).toBe(true)
+  blockIce = false
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 25000 })
+  await expect.poll(() => moving(teacher, 'Camera in Den TV'), { timeout: 10000 }).toBe(true)
+  await teacher.getByRole('button', { name: 'End', exact: true }).click()
+  await expect(tv.getByText('Den TV menu')).toBeVisible()
+})
+
 test('closing the tab while the station holds the resume response releases the screen', async () => {
   answer = 'drop-in'
   const teacher = await visit()
@@ -461,6 +480,24 @@ test('closing the tab while the station holds the resume response releases the s
   } finally { release() }
 })
 
+test('a muted caller who stopped the camera resumes without opening either device', async () => {
+  answer = 'drop-in'
+  const teacher = await visit()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  await teacher.getByRole('button', { name: 'Mute', exact: true }).click()
+  await teacher.getByRole('button', { name: 'Stop camera' }).click()
+  await teacher.reload()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  expect(await teacher.evaluate(() => window.opened)).toBe(0)
+  await expect.poll(() => latestReport.voice).toBe(false)
+  await teacher.getByRole('button', { name: 'Unmute', exact: true }).click()
+  await expect.poll(() => latestReport.voice).toBe(true)
+  expect(await teacher.evaluate(() => window.cameras)).toBe(0)
+  await teacher.getByRole('button', { name: 'Show my face' }).click()
+  await expect(tv.locator('.call-video').first()).toHaveAttribute('data-showing', 'true', { timeout: 20000 })
+  await teacher.getByRole('button', { name: 'End', exact: true }).click()
+})
+
 test('going back and restoring a cached caller both resume the call and End still works', async () => {
   answer = 'drop-in'
   const teacher = await visit()
@@ -469,6 +506,10 @@ test('going back and restoring a cached caller both resume the call and End stil
   await teacher.goto(origin + '/session')
   await Promise.all([resume(), teacher.goBack()])
   await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 8000 })
+  await teacher.getByRole('button', { name: 'Unmute', exact: true }).click()
+  await teacher.getByRole('button', { name: 'Show my face' }).click()
+  await expect(teacher.getByRole('button', { name: 'Stop camera' })).toBeVisible()
+  const opened = await teacher.evaluate(() => window.opened)
   // Chromium can evict a WebRTC page on navigation. Also exercise an in-place
   // restore with the persisted lifecycle events, without a new document.
   await Promise.all([resume(), teacher.evaluate(() => {
@@ -476,6 +517,9 @@ test('going back and restoring a cached caller both resume the call and End stil
     window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
   })])
   await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 8000 })
+  expect(await teacher.evaluate(() => window.opened)).toBe(opened)
+  await expect(teacher.getByRole('button', { name: 'Unmute', exact: true })).toBeEnabled()
+  await expect(teacher.getByRole('button', { name: 'Show my face' })).toBeEnabled()
   await teacher.getByRole('button', { name: 'End', exact: true }).click()
   await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 2000 })
   await expect(teacher.getByRole('heading', { name: 'Drop in' })).toBeVisible()

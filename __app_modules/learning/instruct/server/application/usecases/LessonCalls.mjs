@@ -52,8 +52,8 @@ export class LessonCalls {
         if (!text(callId)) fail('invalid_program', 'Choose a call.');
         const { kind, body } = line().resume(callId, caller());
         if (kind !== 'ok') fail('call_unavailable', 'This call is unavailable.');
-        const { attemptId, deviceId, topic, phonePeerId, phoneCredential, peerRevision, stage, report } = body;
-        return { callId, attemptId, deviceId, topic, peerId: phonePeerId, credential: phoneCredential, peerRevision, stage, report };
+        const { attemptId, deviceId, topic, phonePeerId, phoneCredential, peerRevision, wasActive, stage, report } = body;
+        return { callId, attemptId, deviceId, topic, peerId: phonePeerId, credential: phoneCredential, peerRevision, wasActive, stage, report };
       },
       leaving: async ({ callId, credential }) => {
         await allow('instruct.calls.write');

@@ -39,10 +39,10 @@ function VisitRoom({ place, activities, lineup, logger, count }) {
   const there = report ?? {};
   const talking = live && there.answered;
   const withCamera = Boolean(camera);
-  const started = useRef(false);
+  const autoCamera = useRef(!caller.resumed);
   useEffect(() => {
-    if (!there.answered || started.current) return;
-    started.current = true;
+    if (!there.answered || !autoCamera.current) return;
+    autoCamera.current = false;
     void switchCamera();
   }, [there.answered, switchCamera]);
   const [moved, setMoved] = useState(null);
@@ -81,7 +81,7 @@ function VisitRoom({ place, activities, lineup, logger, count }) {
       <Level label="Their sound here" value={hear} onChange={setHear} />
       <Level label="Your voice there" value={voiceThere ?? 100} disabled={!talking || voiceThere === null}
         onChange={voice => { setMoved(voice); setLevel('voice', voice); }} />
-      <Button variant="secondary" density="compact" aria-pressed={muted} disabled={!microphone} onClick={() => caller.setMuted(now => !now)}>
+      <Button variant="secondary" density="compact" aria-pressed={muted} disabled={!caller.canSwitchMicrophone} onClick={caller.switchMicrophone}>
         {microphone && !muted ? <IconMicrophone aria-hidden="true" size={18} /> : <IconMicrophoneOff aria-hidden="true" size={18} />} {muted ? 'Unmute' : 'Mute'}</Button>
       <Button variant="secondary" density="compact" aria-pressed={withCamera} disabled={!there.answered} onClick={switchCamera}>
         {withCamera ? <IconVideoOff aria-hidden="true" size={18} /> : <IconVideo aria-hidden="true" size={18} />} {withCamera ? 'Stop camera' : 'Show my face'}</Button>

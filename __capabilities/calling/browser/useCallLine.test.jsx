@@ -52,9 +52,19 @@ it.each(['phone', 'tv'])('keeps %s reconnecting until media returns or the stati
   expect(vi.getTimerCount()).toBe(0);
 });
 
+it('keeps rebuilding a resumed active line beyond both caller setup deadlines', () => {
+  peer.connectionState = 'connecting';
+  const session = { callId: 'resumed', wasActive: true };
+  const { result, unmount } = renderHook(() => useCallLine({ role: 'phone', session }));
+  expect(result.current.reconnecting).toBe(true);
+  act(() => vi.advanceTimersByTime(70_000));
+  expect(signaling.rebuild).toHaveBeenCalledTimes(7);
+  unmount();
+});
+
 it('still retries a failed initial negotiation without claiming the line was live', () => {
   peer.connectionState = 'failed';
-  const session = { callId: 'starting' };
+  const session = { callId: 'starting', wasActive: false };
   const { result, unmount } = renderHook(() => useCallLine({ role: 'phone', session }));
   expect(result.current.reconnecting).toBe(false);
   expect(signaling.rebuild).toHaveBeenCalledOnce();
