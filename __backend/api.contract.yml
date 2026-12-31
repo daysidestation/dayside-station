@@ -278,6 +278,10 @@ operations:
   variant: ""
   action: installation.workloads.write
   operationId: installation.workloads.issue
+  documentation: {"resource": "workloads", "group": "Station access", "title": "Issue a device or service credential", "summary": "Create the secret for a configured enrollment that has none; it is returned once. Not offered while the access rules are not enforced. Requires the installation.workloads.write grant, and an owner or administrator who may change grants and signed in recently."}
+  publication: {"visibility": "withheld", "reason": "Credential handling needs a security review and a disposable-household run of each example."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; each call needs an owner or administrator with a recent sign-in."}
   access: protected
   registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "installation.workloads.write"}
   http:
@@ -291,6 +295,10 @@ operations:
   variant: ""
   action: installation.workloads.write
   operationId: installation.workloads.rotate
+  documentation: {"resource": "workloads", "group": "Station access", "title": "Rotate a credential", "summary": "Replace a credential’s secret using its current version, returning the new one once. A stale version answers 409. Not offered while the access rules are not enforced. Requires the installation.workloads.write grant, and an owner or administrator who may change grants and signed in recently."}
+  publication: {"visibility": "withheld", "reason": "Credential handling needs a security review and a disposable-household run of each example."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; each call needs an owner or administrator with a recent sign-in."}
   access: protected
   registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "installation.workloads.write"}
   http:
@@ -304,6 +312,10 @@ operations:
   variant: ""
   action: installation.workloads.write
   operationId: installation.workloads.revoke
+  documentation: {"resource": "workloads", "group": "Station access", "title": "Revoke a credential", "summary": "Permanently stop a device or service credential using its current version. Requires the installation.workloads.write grant, and an owner or administrator who may change grants and signed in recently."}
+  publication: {"visibility": "withheld", "reason": "Credential handling needs a security review and a disposable-household run of each example."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; each call needs an owner or administrator with a recent sign-in."}
   access: protected
   registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "installation.workloads.write"}
   http:
@@ -317,6 +329,10 @@ operations:
   variant: ""
   action: installation.workloads.write
   operationId: installation.workloads.metadata
+  documentation: {"resource": "workloads", "group": "Station access", "title": "Inspect a credential", "summary": "Read a credential’s kind, version, uses and revocation state without its secret. Not offered while the access rules are not enforced. Requires the installation.workloads.write grant, and an owner or administrator who may change grants and signed in recently."}
+  publication: {"visibility": "withheld", "reason": "Credential handling needs a security review and a disposable-household run of each example."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; each call needs an owner or administrator with a recent sign-in."}
   access: protected
   registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "installation.workloads.write"}
   http:
@@ -330,6 +346,10 @@ operations:
   variant: ""
   action: installation.workloads.write
   operationId: installation.workloads.screens
+  documentation: {"resource": "workloads", "group": "Station access", "title": "List pairable screens", "summary": "See which household screens can be paired, whether each is, and the areas it may use. No secret is returned. Requires the installation.workloads.write grant."}
+  publication: {"visibility": "withheld", "reason": "Credential handling needs a security review and a disposable-household run of each example."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; each call needs an owner or administrator with a recent sign-in."}
   access: protected
   registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "installation.workloads.write"}
   http:
@@ -342,6 +362,10 @@ operations:
   variant: ""
   action: installation.workloads.write
   operationId: installation.workloads.pair
+  documentation: {"resource": "workloads", "group": "Station access", "title": "Pair a screen", "summary": "Admit the screen showing a pairing code and choose the areas it may show or act in. A screen already paired under that name loses its old key. An unknown code answers 404. Requires the installation.workloads.write grant, and an owner or administrator who may change grants and signed in recently."}
+  publication: {"visibility": "withheld", "reason": "Credential handling needs a security review and a disposable-household run of each example."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; each call needs an owner or administrator with a recent sign-in."}
   access: protected
   registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "installation.workloads.write"}
   http:
@@ -355,6 +379,10 @@ operations:
   variant: ""
   action: installation.workloads.write
   operationId: installation.workloads.areas
+  documentation: {"resource": "workloads", "group": "Station access", "title": "Change what a screen may use", "summary": "Replace the areas of a paired screen without pairing it again. A stale version answers 409 and changes nothing. Requires the installation.workloads.write grant, and an owner or administrator who may change grants and signed in recently."}
+  publication: {"visibility": "withheld", "reason": "Credential handling needs a security review and a disposable-household run of each example."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; each call needs an owner or administrator with a recent sign-in."}
   access: protected
   registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "installation.workloads.write"}
   http:
@@ -368,6 +396,10 @@ operations:
   variant: ""
   action: installation.workloads.write
   operationId: installation.workloads.bindOwner
+  documentation: {"resource": "workloads", "group": "Station access", "title": "Assign a phone to a person", "summary": "Bind an enrolled phone credential to an active member. A new owner gets a new secret; the same owner gets none. Not offered while the access rules are not enforced. Requires the installation.workloads.write grant, and an owner or administrator who may change grants and signed in recently."}
+  publication: {"visibility": "withheld", "reason": "Credential handling needs a security review and a disposable-household run of each example."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; each call needs an owner or administrator with a recent sign-in."}
   access: protected
   registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "installation.workloads.write"}
   http:
@@ -386,6 +418,10 @@ operations:
 - {"surfaceId": "browser-socket", "channel": "ws", "operation": "deliver vibration", "variant": "", "action": "fitness.sensor.read", "operationId": "socket.deliver.vibration", "access": "protected", "reason": "Server-owned household resource and current actor projection authority.", "registeredDispatch": {"owner": "eventbus", "kind": "data", "socketPolicy": "projection", "projectionId": "fitness.live.sensor"}}
 - {"surfaceId": "browser-socket", "channel": "ws", "operation": "publish media:command", "variant": "", "action": "media.queue", "operationId": "socket.publish.media.command", "access": "protected", "reason": "Current household session and audience playback authority at queue mutation.", "registeredDispatch": {"owner": "media", "kind": "command", "socketPolicy": "queue-command", "effectTarget": "media.queue"}}
 - operationId: job.ambient-tv
+  documentation: {"resource": "ambient-tv", "group": "Screens", "title": "Run the ambient TV schedule", "summary": "Every minute, apply the ambient windows: load a scene on an idle screen and power off a screen that still shows the scene this schedule loaded. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'ambient-tv'
@@ -555,6 +591,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.archive-rotation
+  documentation: {"resource": "archive-rotation", "group": "Data upkeep", "title": "Archive older lifelog data", "summary": "On the schedule set for it in jobs.yml, move older lifelog and nutrition entries into archive storage for the services the archive settings enable. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'archive-rotation'
@@ -570,6 +610,10 @@ operations:
     workloadExecutor: application
     source: __backend/src/app.mjs
 - operationId: job.budget
+  documentation: {"resource": "budget", "group": "Money", "title": "Refresh budgets", "summary": "On the schedule set for it in jobs.yml, fetch transactions and account balances, then recompile the household budgets. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'budget'
@@ -585,6 +629,10 @@ operations:
     workloadExecutor: application
     source: __backend/src/app.mjs
 - operationId: job.buxfer
+  documentation: {"resource": "buxfer", "group": "Money", "title": "Collect Buxfer transactions", "summary": "On the schedule set for it in jobs.yml, collect transactions and account balances from Buxfer. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'buxfer'
@@ -600,6 +648,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.calendar-reminders
+  documentation: {"resource": "calendar-reminders", "group": "Notifications", "title": "Send calendar reminders", "summary": "On the schedule set for it in jobs.yml, notify each configured person once about a calendar event that starts within the reminder lead time. All-day events are skipped. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'calendar-reminders'
@@ -615,6 +667,10 @@ operations:
     workloadExecutor: application
     source: __backend/src/app.mjs
 - operationId: job.camera-archive
+  documentation: {"resource": "camera-archive", "group": "Cameras", "title": "Archive camera footage", "summary": "On the schedule set for it in jobs.yml, select the previous day’s activity within the storage budget, encode it and build day and night timelapses. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'camera-archive'
@@ -630,6 +686,10 @@ operations:
     workloadExecutor: media
     source: __backend/src/app.mjs
 - operationId: job.camera-ledger
+  documentation: {"resource": "camera-ledger", "group": "Cameras", "title": "Record camera detections", "summary": "On the schedule set for it in jobs.yml, append what the cameras detected to the detection ledger. No video is downloaded. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'camera-ledger'
@@ -645,6 +705,10 @@ operations:
     workloadExecutor: media
     source: __backend/src/app.mjs
 - operationId: job.clickup
+  documentation: {"resource": "clickup", "group": "Data collectors", "title": "Collect ClickUp work", "summary": "On the schedule set for it in jobs.yml, collect recent ClickUp tasks into the lifelog. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'clickup'
@@ -660,6 +724,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.course-sequence
+  documentation: {"resource": "course-sequence", "group": "Media", "title": "Advance the course list", "summary": "On the schedule set for it in jobs.yml, retire finished courses on the course watchlist and queue another from its pool when fewer than two remain unfinished. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'course-sequence'
@@ -1034,6 +1102,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.coaching.morning-brief
+  documentation: {"resource": "coaching.morning-brief", "group": "Health coaching", "title": "Send the morning brief", "summary": "Send the coaching conversation a morning summary of recent food and weight records. Runs at 10:00 unless the coaching settings give another schedule. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'coaching:morning-brief'
@@ -1048,6 +1120,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.coaching.weekly-digest
+  documentation: {"resource": "coaching.weekly-digest", "group": "Health coaching", "title": "Send the weekly coaching digest", "summary": "Send the coaching conversation a comparison of the past week with the longer trend. Runs Sunday at 19:00 unless the coaching settings give another schedule. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'coaching:weekly-digest'
@@ -1062,6 +1138,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.economy.payout-reconcile
+  documentation: {"resource": "economy.payout-reconcile", "group": "Economy", "title": "Reconcile reward payouts", "summary": "Every hour, settle the current week’s payouts, and last week’s on grace days. Nothing is settled while payouts are off. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'economy:payout-reconcile'
@@ -1076,6 +1156,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.economy.week-close
+  documentation: {"resource": "economy.week-close", "group": "Economy", "title": "Close the reward week", "summary": "At the time set in the economy catalog, settle the ending week and convert balances by its conversion rules. Nothing is settled while the economy is off. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'economy:week-close'
@@ -1090,6 +1174,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.economy.week-close-recover
+  documentation: {"resource": "economy.week-close-recover", "group": "Economy", "title": "Retry a due week close", "summary": "Every hour, retry the close of an approved week that is past its cutoff. Runs only while the economy is live. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'economy:week-close-recover'
@@ -3049,6 +3137,10 @@ operations:
   operation: "GET /api/v1/household/roster"
   variant: ""
   operationId: "household.roster.get"
+  documentation: {"resource": "household-roster", "group": "Household", "title": "List household members", "summary": "Get each member’s ID, display name, group label and birth year in household order. Requires the household.read grant."}
+  publication: {"visibility": "withheld", "reason": "Review which profile fields may be shown in published examples."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The example is synthetic; a live answer lists the household members."}
   action: "household.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "household.read.response"}
@@ -3301,6 +3393,10 @@ operations:
   operation: "HEAD /api/v1/household/roster"
   variant: ""
   operationId: "household.roster.head"
+  documentation: {"resource": "household-roster", "group": "Household", "title": "Check the member list", "summary": "Get the status of the household roster without receiving any member. Requires the household.read grant."}
+  publication: {"visibility": "withheld", "reason": "Review which profile fields may be shown in published examples."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: "household.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "household.read.response"}
@@ -5513,6 +5609,10 @@ operations:
   operation: "GET /api/v1/admin/integrations"
   variant: ""
   operationId: integrations.list.get
+  documentation: {"resource": "integrations", "group": "Connected services", "title": "List connected services", "summary": "See each configured service, its address and whether credentials are stored. Credentials are not returned. Requires the installation.integrations.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against disposable service connections before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic addresses and credentials."}
   action: installation.integrations.read
   access: protected
   registeredDispatch: {"owner": "integrations", "kind": "data", "projectionId": "installation.integrations.read.response"}
@@ -5525,6 +5625,10 @@ operations:
   operation: "HEAD /api/v1/admin/integrations"
   variant: ""
   operationId: integrations.list.head
+  documentation: {"resource": "integrations", "group": "Connected services", "title": "Check the service list", "summary": "Get the status of the service list without receiving it. Requires the installation.integrations.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against disposable service connections before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: installation.integrations.read
   access: protected
   registeredDispatch: {"owner": "integrations", "kind": "data", "projectionId": "installation.integrations.read.response"}
@@ -5537,6 +5641,10 @@ operations:
   operation: "GET /api/v1/admin/integrations/:provider"
   variant: ""
   operationId: integrations.read.get
+  documentation: {"resource": "integrations", "group": "Connected services", "title": "Inspect a configured service", "summary": "See one service’s settings, address and where its credentials are kept, without the credentials. An unconfigured ID answers 404. Requires the installation.integrations.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against disposable service connections before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic addresses and credentials."}
   action: installation.integrations.read
   access: protected
   registeredDispatch: {"owner": "integrations", "kind": "data", "projectionId": "installation.integrations.read.response"}
@@ -5550,6 +5658,10 @@ operations:
   operation: "HEAD /api/v1/admin/integrations/:provider"
   variant: ""
   operationId: integrations.read.head
+  documentation: {"resource": "integrations", "group": "Connected services", "title": "Check a service is configured", "summary": "Get the status for one service ID without receiving its details. Requires the installation.integrations.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against disposable service connections before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: installation.integrations.read
   access: protected
   registeredDispatch: {"owner": "integrations", "kind": "data", "projectionId": "installation.integrations.read.response"}
@@ -5563,6 +5675,10 @@ operations:
   operation: "POST /api/v1/admin/integrations/:provider/test"
   variant: ""
   operationId: integrations.test.post
+  documentation: {"resource": "integrations", "group": "Connected services", "title": "Request a service health test", "summary": "Log a test request for a service. No test is implemented: the provider is not contacted and the status is always untested. Requires the installation.integrations.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against disposable service connections before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic addresses and credentials."}
   action: installation.integrations.write
   access: protected
   registeredDispatch: {"owner": "integrations", "kind": "command", "effectTarget": "installation.integrations.write"}
@@ -5576,6 +5692,10 @@ operations:
   operation: "GET /api/v1/admin/integrations/:provider/connection"
   variant: ""
   operationId: integrations.connection.get
+  documentation: {"resource": "integrations", "group": "Connected services", "title": "Check a Plex or Immich connection", "summary": "Verify the saved connection with the service and report its state and whether a restart is needed. The credential is not returned. Requires the installation.integrations.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against disposable service connections before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic addresses and credentials."}
   action: installation.integrations.read
   access: protected
   registeredDispatch: {"owner": "integrations", "kind": "data", "projectionId": "installation.integrations.read.response"}
@@ -5589,6 +5709,10 @@ operations:
   operation: "HEAD /api/v1/admin/integrations/:provider/connection"
   variant: ""
   operationId: integrations.connection.head
+  documentation: {"resource": "integrations", "group": "Connected services", "title": "Probe a saved connection", "summary": "Run the same check against Plex or Immich and receive only the status code. Requires the installation.integrations.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against disposable service connections before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: installation.integrations.read
   access: protected
   registeredDispatch: {"owner": "integrations", "kind": "data", "projectionId": "installation.integrations.read.response"}
@@ -5602,6 +5726,10 @@ operations:
   operation: "PUT /api/v1/admin/integrations/:provider/connection"
   variant: ""
   operationId: integrations.connection.put
+  documentation: {"resource": "integrations", "group": "Connected services", "title": "Connect Plex or Immich", "summary": "Save an address and credential after the service accepts them. Settings edited by hand or changed meanwhile answer 409. Requires the installation.integrations.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against disposable service connections before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic addresses and credentials."}
   action: installation.integrations.write
   access: protected
   registeredDispatch: {"owner": "integrations", "kind": "command", "effectTarget": "installation.integrations.write"}
@@ -5616,6 +5744,10 @@ operations:
   operation: "DELETE /api/v1/admin/integrations/:provider/connection"
   variant: ""
   operationId: integrations.connection.delete
+  documentation: {"resource": "integrations", "group": "Connected services", "title": "Disconnect Plex or Immich", "summary": "Remove the saved connection. The body must confirm with true. Requires the installation.integrations.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against disposable service connections before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic addresses and credentials."}
   action: installation.integrations.write
   access: protected
   registeredDispatch: {"owner": "integrations", "kind": "command", "effectTarget": "installation.integrations.write"}
@@ -5630,6 +5762,10 @@ operations:
   operation: "POST /api/v1/admin/integrations/:provider/connection/test"
   variant: ""
   operationId: integrations.connection.test.post
+  documentation: {"resource": "integrations", "group": "Connected services", "title": "Test connection settings", "summary": "Try an address and credential against Plex or Immich without saving them. Requires the installation.integrations.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against disposable service connections before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic addresses and credentials."}
   action: installation.integrations.write
   access: protected
   registeredDispatch: {"owner": "integrations", "kind": "command", "effectTarget": "installation.integrations.write"}
@@ -6101,6 +6237,10 @@ operations:
   operation: "GET /api/v1/harvest/status/:serviceId"
   variant: ""
   operationId: harvest.status.get
+  documentation: {"resource": "collectors", "group": "Data collectors", "title": "Check a data collector", "summary": "See the current state of one collector without running it. Requires the installation.harvest.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify status and run responses against a disposable collector before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running needs a configured collector."}
   action: installation.harvest.read
   access: protected
   registeredDispatch: {"owner": "harvest", "kind": "data", "projectionId": "installation.harvest.read.response"}
@@ -6114,6 +6254,10 @@ operations:
   operation: "HEAD /api/v1/harvest/status/:serviceId"
   variant: ""
   operationId: harvest.status.head
+  documentation: {"resource": "collectors", "group": "Data collectors", "title": "Check a collector exists", "summary": "Get the status code for one collector without running it or receiving its state. Requires the installation.harvest.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify status and run responses against a disposable collector before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: installation.harvest.read
   access: protected
   registeredDispatch: {"owner": "harvest", "kind": "data", "projectionId": "installation.harvest.read.response"}
@@ -6153,6 +6297,10 @@ operations:
   operation: "POST /api/v1/harvest/:serviceId"
   variant: ""
   operationId: harvest.run.post
+  documentation: {"resource": "collectors", "group": "Data collectors", "title": "Run a data collector with options", "summary": "Run one collector now and store what it finds; body values are passed to it as options. The shopping collector runs only for the signed-in owner of the mailbox. A reported failure answers 502. Requires the installation.harvest.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify status and run responses against a disposable collector before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running needs a configured collector."}
   action: installation.harvest.write
   access: protected
   registeredDispatch: {"owner": "harvest", "kind": "command", "effectTarget": "installation.harvest.write"}
@@ -7042,6 +7190,10 @@ operations:
   operation: "GET /api/v1/item/:source{/*splat}"
   variant: ""
   operationId: item.read.get
+  documentation: {"resource": "items", "group": "Content", "title": "Open a content item or list", "summary": "Fetch one item, or a container with its entries, from a content source. Path suffixes and the select query narrow or pick entries. A source that cannot be reached answers 503, distinct from 404 for a missing item. Requires the item.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare responses across content sources with a disposable library."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live answer needs a configured content source."}
   action: item.read
   access: protected
   registeredDispatch: {"owner": "item", "kind": "data", "projectionId": "item.read.response"}
@@ -7056,6 +7208,10 @@ operations:
   operation: "HEAD /api/v1/item/:source{/*splat}"
   variant: ""
   operationId: item.read.head
+  documentation: {"resource": "items", "group": "Content", "title": "Check a content item", "summary": "Get the status of an item lookup without its data. Requires the item.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare responses across content sources with a disposable library."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: item.read
   access: protected
   registeredDispatch: {"owner": "item", "kind": "data", "projectionId": "item.read.response"}
@@ -7070,6 +7226,10 @@ operations:
   operation: "POST /api/v1/item/menu-log"
   variant: ""
   operationId: item.menu_log.post
+  documentation: {"resource": "items", "group": "Content", "title": "Record a menu choice", "summary": "Store the time an entry was picked so menus can show recent choices first. Returns the recorded ID and time. Requires the item.write grant."}
+  publication: {"visibility": "withheld", "reason": "Compare responses across content sources with a disposable library."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live answer needs a configured content source."}
   action: item.write
   access: protected
   registeredDispatch: {"owner": "item", "kind": "command", "effectTarget": "item.write"}
