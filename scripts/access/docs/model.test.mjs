@@ -97,3 +97,15 @@ test('rejects selector or surface drift even under a matching mounted ID', () =>
     expect(() => verifyMounted(rows, { ...report, rows: [{ ...report.rows[0], ...change }] }, revision)).toThrow();
   }
 });
+
+test('rejects two identities that trade places while the count stays the same', () => {
+  const revision = 'a'.repeat(40);
+  const rows = normalize([nfc()]).filter(row => ['nfc.household~read', 'nfc.household~map'].includes(row.id));
+  expect(rows).toHaveLength(2);
+  const mounted = row => ({ ...row, assemblies: { configured: { installation: 'mounted' } } });
+  const [first, second] = rows.map(mounted);
+  const report = { revision, complete: true, differences: [], rows: [first, second] };
+  expect(() => verifyMounted(rows, report, revision)).not.toThrow();
+  const swapped = [{ ...first, id: second.id }, { ...second, id: first.id }];
+  expect(() => verifyMounted(rows, { ...report, rows: swapped }, revision)).toThrow(/Mounted identity mismatch/);
+});
