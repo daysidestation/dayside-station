@@ -1925,6 +1925,10 @@ operationGroups:
   paths: *route139Paths
 - defaults: &route141
     <<: *route2
+    documentation: {"resource":"teacher-day","group":"Teacher workspace","title":"Review a study day","summary":"Get each learner’s day in the second version of the teacher digest, optionally for another study day or one learner. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The digest needs verification against a disposable study day."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on roster, plans and records for a study day."}
     http: &route141Http
       description: "Read teacher digest for study day."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryStudyDay"}, {"$ref": "#/components/parameters/SchoolQueryLearnerId"}]
@@ -1935,6 +1939,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/day", "id": "school.teacher.day"}
 - defaults:
     <<: *route141
+    documentation: {"resource":"teacher-day","group":"Teacher workspace","title":"Check teacher day access","summary":"Run the study day read and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The digest needs verification against a disposable study day."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route141Http
       responses: {"200": {"description": "Read teacher digest for study day.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1942,6 +1950,10 @@ operationGroups:
   paths: *route141Paths
 - defaults: &route143
     <<: *route2
+    documentation: {"resource":"teacher-curriculum","group":"Teacher workspace","title":"Show a course cover to a teacher","summary":"Get the course cover as a JPEG. A course without one returns 404. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Curriculum views and previews need verification against a published course."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on published curriculum content."}
     http: &route143Http
       description: "Render or fetch selected teacher poster."
       parameters: [{"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}]
@@ -1952,6 +1964,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/curriculum/:courseId/poster.jpg", "id": "school.teacher.curriculum.courseId.poster.jpg"}
 - defaults:
     <<: *route143
+    documentation: {"resource":"teacher-curriculum","group":"Teacher workspace","title":"Check a teacher course cover","summary":"Look up the course cover and receive its status and headers without the image. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Curriculum views and previews need verification against a published course."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route143Http
       responses: {"200": {"description": "Render or fetch selected teacher poster.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1993,6 +2009,10 @@ operationGroups:
   paths: *route147Paths
 - defaults: &route149
     <<: *route2
+    documentation: {"resource":"curriculum-exceptions","group":"Teacher workspace","title":"See curriculum exceptions","summary":"List active exceptions and the full history of excused, deferred, replaced and paused work. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Effects on learner plans need a reviewed walkthrough before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route149Http
       description: "List curriculum exceptions."
       parameters: []
@@ -2003,6 +2023,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/curriculum-exceptions", "id": "school.teacher.curriculum-exceptions"}
 - defaults:
     <<: *route149
+    documentation: {"resource":"curriculum-exceptions","group":"Teacher workspace","title":"Check exception list access","summary":"Run the curriculum exception list and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Effects on learner plans need a reviewed walkthrough before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route149Http
       responses: {"200": {"description": "List curriculum exceptions.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -2035,6 +2059,10 @@ operationGroups:
   paths: *route151Paths
 - defaults: &route153
     <<: *route2
+    documentation: {"resource":"learner-progress","group":"Teacher workspace","title":"List a learner’s answer cards","summary":"See the answer cards allocated to one learner. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"These views need verification with disposable learner work."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on the learner’s cards, curriculum and sessions."}
     http: &route153Http
       description: "List learner answer sheets."
       parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}]
@@ -2045,6 +2073,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/learners/:learnerId/answer-sheets", "id": "school.teacher.learners.learnerId.answer-sheets"}
 - defaults:
     <<: *route153
+    documentation: {"resource":"learner-progress","group":"Teacher workspace","title":"Check learner card access","summary":"Run the learner answer card list and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"These views need verification with disposable learner work."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route153Http
       responses: {"200": {"description": "List learner answer sheets.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -2063,6 +2095,10 @@ operationGroups:
   - {"path": "/api/v1/school/bank/open", "id": "school.bank.open"}
 - defaults: &route156
     <<: *route30
+    documentation: {"resource":"earn-rules","group":"School rewards","title":"Set what one learner earns","summary":"Change one learner’s override of the school earn rates as a listed teacher. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Changing what work pays needs a reviewed walkthrough of the household economy."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The change needs a configured economy and earn rules."}
     http: &route156Http
       description: "Set learner economy rate patch."
       parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}]
@@ -2074,6 +2110,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/economy/earn-rates/:learnerId", "id": "school.teacher.economy.earn-rates.learnerId"}
 - defaults: &route157
     <<: *route30
+    documentation: {"resource":"earn-rules","group":"School rewards","title":"Set the household earn rules","summary":"Replace the household’s school earn rules as a listed teacher. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Changing what work pays needs a reviewed walkthrough of the household economy."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The change needs a configured economy and earn rules."}
     http: &route157Http
       description: "Set household economy earning rules."
       parameters: []
@@ -2085,6 +2125,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/economy/earn-rules", "id": "school.teacher.economy.earn-rules"}
 - defaults: &route158
     <<: *route30
+    documentation: {"resource":"curriculum-exceptions","group":"Teacher workspace","title":"Excuse, defer, replace or pause work","summary":"Preview the effect of a curriculum exception, or save it when apply is true, which returns 201. Pausing applies to everyone and takes a fixed reason; the others name one learner. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Effects on learner plans need a reviewed walkthrough before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on published curriculum and the exception store."}
     http: &route158Http
       description: "Preview or apply curriculum exception."
       parameters: []
@@ -2096,6 +2140,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/curriculum-exceptions", "id": "school.teacher.curriculum-exceptions"}
 - defaults: &route159
     <<: *route30
+    documentation: {"resource":"curriculum-exceptions","group":"Teacher workspace","title":"Withdraw a curriculum exception","summary":"Preview withdrawing an active exception, or withdraw it when apply is true. A reason and a listed teacher are required. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Effects on learner plans need a reviewed walkthrough before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on published curriculum and the exception store."}
     http: &route159Http
       description: "Retract curriculum exception."
       parameters: [{"$ref": "#/components/parameters/SchoolPathExceptionIdRequired"}]
@@ -2107,6 +2155,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/curriculum-exceptions/:exceptionId/retract", "id": "school.teacher.curriculum-exceptions.exceptionId.retract"}
 - defaults: &route160
     <<: *route2
+    documentation: {"resource":"teacher-curriculum","group":"Teacher workspace","title":"Open a course as a teacher","summary":"Get a course with its units and a cover address. An unknown course returns 404. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Curriculum views and previews need verification against a published course."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on published curriculum content."}
     http: &route160Http
       description: "Read teacher curriculum course."
       parameters: [{"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}]
@@ -2117,6 +2169,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/curriculum/:courseId", "id": "school.teacher.curriculum.courseId"}
 - defaults:
     <<: *route160
+    documentation: {"resource":"teacher-curriculum","group":"Teacher workspace","title":"Check teacher course access","summary":"Run the course read and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Curriculum views and previews need verification against a published course."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route160Http
       responses: {"200": {"description": "Read teacher curriculum course.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -2124,6 +2180,10 @@ operationGroups:
   paths: *route160Paths
 - defaults: &route162
     <<: *route2
+    documentation: {"resource":"teacher-curriculum","group":"Teacher workspace","title":"Open a lesson as a teacher","summary":"Get one lesson of a course with its cover address. An unknown lesson returns 404. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Curriculum views and previews need verification against a published course."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on published curriculum content."}
     http: &route162Http
       description: "Read teacher curriculum lesson."
       parameters: [{"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolPathLessonIdRequired"}]
@@ -2134,6 +2194,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/curriculum/:courseId/lessons/:lessonId", "id": "school.teacher.curriculum.courseId.lessons.lessonId"}
 - defaults:
     <<: *route162
+    documentation: {"resource":"teacher-curriculum","group":"Teacher workspace","title":"Check teacher lesson access","summary":"Run the lesson read and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Curriculum views and previews need verification against a published course."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route162Http
       responses: {"200": {"description": "Read teacher curriculum lesson.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -2141,6 +2205,10 @@ operationGroups:
   paths: *route162Paths
 - defaults: &route164
     <<: *route2
+    documentation: {"resource":"teacher-curriculum","group":"Teacher workspace","title":"Preview a lesson’s handout","summary":"Render the lesson’s printed material as a PDF without allocating a card or recording anything. answerKey=1 shows the key. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Curriculum views and previews need verification against a published course."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on published curriculum content."}
     http: &route164Http
       description: "Render curriculum lesson preview PDF."
       parameters: [{"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolPathLessonIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryAnswerKey"}]
@@ -2151,6 +2219,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/curriculum/:courseId/lessons/:lessonId/preview.pdf", "id": "school.teacher.curriculum.courseId.lessons.lessonId.preview.pdf"}
 - defaults:
     <<: *route164
+    documentation: {"resource":"teacher-curriculum","group":"Teacher workspace","title":"Check a lesson handout preview","summary":"Run the handout render and receive its status and headers without the file. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Curriculum views and previews need verification against a published course."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route164Http
       responses: {"200": {"description": "Render curriculum lesson preview PDF.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -2158,6 +2230,10 @@ operationGroups:
   paths: *route164Paths
 - defaults: &route166
     <<: *route2
+    documentation: {"resource":"learner-progress","group":"Teacher workspace","title":"See a learner’s course progress","summary":"Get one learner’s units in a course with the completed count. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"These views need verification with disposable learner work."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on the learner’s cards, curriculum and sessions."}
     http: &route166Http
       description: "Read learner course in teacher workspace."
       parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}]
@@ -2168,6 +2244,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/learners/:learnerId/courses/:courseId", "id": "school.teacher.learners.learnerId.courses.courseId"}
 - defaults:
     <<: *route166
+    documentation: {"resource":"learner-progress","group":"Teacher workspace","title":"Check learner course progress access","summary":"Run the learner course progress read and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"These views need verification with disposable learner work."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route166Http
       responses: {"200": {"description": "Read learner course in teacher workspace.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -2192,6 +2272,10 @@ operationGroups:
   paths: *route168Paths
 - defaults: &route170
     <<: *route2
+    documentation: {"resource":"learner-progress","group":"Teacher workspace","title":"Preview a learner’s launch card","summary":"Redirect to a read only preview of the learner’s launch card for a subject, signed for five minutes. No session is opened. subject is required. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"These views need verification with disposable learner work."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on the learner’s cards, curriculum and sessions."}
     http: &route170Http
       description: "Sign five-minute read-only School launch preview and redirect."
       parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryContinueToday"}, {"$ref": "#/components/parameters/SchoolQuerySubjectRequired"}]
@@ -2202,6 +2286,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/learners/:learnerId/launch-preview", "id": "school.teacher.learners.learnerId.launch-preview"}
 - defaults:
     <<: *route170
+    documentation: {"resource":"learner-progress","group":"Teacher workspace","title":"Check launch card preview","summary":"Sign the same preview redirect as GET and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"These views need verification with disposable learner work."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route170Http
       responses: {"302": {"description": "Sign five-minute read-only School launch preview and redirect.", "headers": {"Location": {"schema": {"type": "string"}, "example": "/school?preview=example"}, "Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -2209,6 +2297,10 @@ operationGroups:
   paths: *route170Paths
 - defaults: &route172
     <<: *route30
+    documentation: {"resource":"agenda-dispatch","group":"Teacher workspace","title":"Preview a learner’s agenda","summary":"See what the agenda would contain and whether it is ready to print, without printing. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Printing a learner agenda needs verification with a disposable printer."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The response comes from a use case whose full shape has not been checked against an example."}
     http: &route172Http
       description: "Preview learner agenda dispatch."
       parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}]
@@ -2220,6 +2312,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/learners/:learnerId/agenda/dispatch/preview", "id": "school.teacher.learners.learnerId.agenda.dispatch.preview"}
 - defaults: &route173
     <<: *route30
+    documentation: {"resource":"agenda-dispatch","group":"Teacher workspace","title":"Print a learner’s agenda","summary":"Build and print the learner’s agenda as a listed teacher. An Idempotency-Key is required, and repeating it returns the first result. A key reused for a different request returns 409. Returns 201. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Printing a learner agenda needs verification with a disposable printer."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on the learner’s plan and a printer."}
     http: &route173Http
       description: "Dispatch agenda to learner."
       parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderIdempotencyKeyInput"}]
@@ -2306,6 +2402,10 @@ operationGroups:
   paths: *route179Paths
 - defaults: &route181
     <<: *route2
+    documentation: {"resource":"issued-work","group":"Teacher workspace","title":"Open an issued PDF","summary":"Get the PDF of an issued document. The X-School-Artifact header says whether it is a current render or the retained copy. A document that is not a PDF returns 400. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Stored artifact access and rendering need verification with an issued sheet."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on the issued artifact store and renderers."}
     http: &route181Http
       description: "Fetch or render artifact original.pdf."
       parameters: [{"$ref": "#/components/parameters/SchoolPathArtifactIdRequired"}]
@@ -2316,6 +2416,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/artifacts/:artifactId/original.pdf", "id": "school.teacher.artifacts.artifactId.original.pdf"}
 - defaults:
     <<: *route181
+    documentation: {"resource":"issued-work","group":"Teacher workspace","title":"Check an issued PDF","summary":"Run the issued PDF lookup and receive its status and headers without the file. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Stored artifact access and rendering need verification with an issued sheet."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route181Http
       responses: {"200": {"description": "Fetch or render artifact original.pdf.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -2323,6 +2427,10 @@ operationGroups:
   paths: *route181Paths
 - defaults: &route183
     <<: *route2
+    documentation: {"resource":"issued-work","group":"Teacher workspace","title":"See a thumbnail of issued work","summary":"Get a PNG of the first page of an issued PDF. Returns 404 when it cannot be rendered. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Stored artifact access and rendering need verification with an issued sheet."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on the issued artifact store and renderers."}
     http: &route183Http
       description: "Fetch or render artifact thumbnail.png."
       parameters: [{"$ref": "#/components/parameters/SchoolPathArtifactIdRequired"}]
@@ -2333,6 +2441,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/artifacts/:artifactId/thumbnail.png", "id": "school.teacher.artifacts.artifactId.thumbnail.png"}
 - defaults:
     <<: *route183
+    documentation: {"resource":"issued-work","group":"Teacher workspace","title":"Check an issued thumbnail","summary":"Run the thumbnail render and receive its status and headers without the image. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Stored artifact access and rendering need verification with an issued sheet."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route183Http
       responses: {"200": {"description": "Fetch or render artifact thumbnail.png.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -2340,6 +2452,10 @@ operationGroups:
   paths: *route183Paths
 - defaults: &route185
     <<: *route2
+    documentation: {"resource":"issued-work","group":"Teacher workspace","title":"Download the issued original","summary":"Get one issued document in its stored media type. A PDF is rendered with the current engine when possible; other types return the retained bytes. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Stored artifact access and rendering need verification with an issued sheet."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on the issued artifact store and renderers."}
     http: &route185Http
       description: "Fetch or render artifact original."
       parameters: [{"$ref": "#/components/parameters/SchoolPathArtifactIdRequired"}]
@@ -2350,6 +2466,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/artifacts/:artifactId/original", "id": "school.teacher.artifacts.artifactId.original"}
 - defaults:
     <<: *route185
+    documentation: {"resource":"issued-work","group":"Teacher workspace","title":"Check an issued original","summary":"Run the original document lookup and receive its status and headers without the file. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Stored artifact access and rendering need verification with an issued sheet."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route185Http
       responses: {"200": {"description": "Fetch or render artifact original.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -2357,6 +2477,10 @@ operationGroups:
   paths: *route185Paths
 - defaults: &route187
     <<: *route2
+    documentation: {"resource":"issued-work","group":"Teacher workspace","title":"Open a marked copy of issued work","summary":"Render the issued PDF together with its session results for review. Returns 501 when this view is not configured. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Stored artifact access and rendering need verification with an issued sheet."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on the issued artifact store and renderers."}
     http: &route187Http
       description: "Fetch or render artifact postview.pdf."
       parameters: [{"$ref": "#/components/parameters/SchoolPathArtifactIdRequired"}]
@@ -2367,6 +2491,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/artifacts/:artifactId/postview.pdf", "id": "school.teacher.artifacts.artifactId.postview.pdf"}
 - defaults:
     <<: *route187
+    documentation: {"resource":"issued-work","group":"Teacher workspace","title":"Check a marked copy","summary":"Run the review PDF render and receive its status and headers without the file. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Stored artifact access and rendering need verification with an issued sheet."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route187Http
       responses: {"200": {"description": "Fetch or render artifact postview.pdf.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -2374,6 +2502,10 @@ operationGroups:
   paths: *route187Paths
 - defaults: &route189
     <<: *route30
+    documentation: {"resource":"issued-work","group":"Teacher workspace","title":"Reprint an issued sheet","summary":"Preview a reprint, or print it when apply is true. A listed teacher and an idempotency key are required. A repeated key does not print again, and an unconfirmed print returns 409. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Stored artifact access and rendering need verification with an issued sheet."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route189Http
       description: "Preview or submit artifact reprint."
       parameters: [{"$ref": "#/components/parameters/SchoolPathArtifactIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderIdempotencyKeyInput"}]
@@ -2513,6 +2645,10 @@ operationGroups:
   paths: *route200Paths
 - defaults: &route202
     <<: *route2
+    documentation: {"resource":"reading-records","group":"Teacher reading","title":"See a learner’s reading shelf","summary":"Read one learner’s shelf as a listed teacher named in by. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Reading corrections need a reviewed walkthrough of history, undo and stale saves."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner’s saved reading records."}
     http: &route202Http
       description: "Read learner shelf under teacher gate."
       parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryBy"}]
@@ -2523,6 +2659,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/learners/:learnerId/reading", "id": "school.teacher.learners.learnerId.reading"}
 - defaults:
     <<: *route202
+    documentation: {"resource":"reading-records","group":"Teacher reading","title":"Check reading shelf access","summary":"Run the teacher reading shelf read and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Reading corrections need a reviewed walkthrough of history, undo and stale saves."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route202Http
       responses: {"200": {"description": "Read learner shelf under teacher gate.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -2547,6 +2687,10 @@ operationGroups:
   paths: *route204Paths
 - defaults: &route206
     <<: *route2
+    documentation: {"resource":"book-readers","group":"Teacher reading","title":"See who is reading a book","summary":"For a 13 digit ISBN, see each roster learner’s reading of that book today. The by query must name a listed teacher. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The roster view of a book needs verification with disposable reading records."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on the roster and saved reading records."}
     http: &route206Http
       description: "Read roster readers of ISBN."
       parameters: [{"$ref": "#/components/parameters/SchoolPathIsbnRequired"}, {"$ref": "#/components/parameters/SchoolQueryBy"}]
@@ -2557,6 +2701,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/books/:isbn/readers", "id": "school.teacher.books.isbn.readers"}
 - defaults:
     <<: *route206
+    documentation: {"resource":"book-readers","group":"Teacher reading","title":"Check book reader access","summary":"Run the book reader lookup and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The roster view of a book needs verification with disposable reading records."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route206Http
       responses: {"200": {"description": "Read roster readers of ISBN.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -2564,6 +2712,10 @@ operationGroups:
   paths: *route206Paths
 - defaults: &route208
     <<: *route30
+    documentation: {"resource":"reading-records","group":"Teacher reading","title":"Add a book to a learner’s shelf","summary":"Open a reading for a learner as starting, partway or finished, with an ISBN. A partway reading needs a page. Returns 201. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Reading corrections need a reviewed walkthrough of history, undo and stale saves."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner’s saved reading records."}
     http: &route208Http
       description: "Open reading for learner."
       parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryByInput"}, {"$ref": "#/components/parameters/SchoolHeaderIdempotencyKeyInput"}]
@@ -2586,6 +2738,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/learners/:learnerId/reading/:readingId", "id": "school.teacher.learners.learnerId.reading.readingId"}
 - defaults: &route210
     <<: *route30
+    documentation: {"resource":"reading-records","group":"Teacher reading","title":"Delete a reading","summary":"Remove one reading with a reason. baseRevisionCount must match the current record so that a stale delete is refused. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Reading corrections need a reviewed walkthrough of history, undo and stale saves."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner’s saved reading records."}
     http: &route210Http
       description: "Delete reading with reason and revision guard."
       parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathReadingIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryByInput"}]
@@ -2619,6 +2775,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/learners/:learnerId/reading/:readingId/entries/:entryId", "id": "school.teacher.learners.learnerId.reading.readingId.entries.entryId"}
 - defaults: &route213
     <<: *route30
+    documentation: {"resource":"reading-records","group":"Teacher reading","title":"Delete a reading entry","summary":"Remove one logged entry with a reason, guarded by baseRevisionCount. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Reading corrections need a reviewed walkthrough of history, undo and stale saves."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner’s saved reading records."}
     http: &route213Http
       description: "Delete evidence with reason."
       parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathReadingIdRequired"}, {"$ref": "#/components/parameters/SchoolPathEntryIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryByInput"}]
