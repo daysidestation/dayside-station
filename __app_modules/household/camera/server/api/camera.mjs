@@ -53,7 +53,7 @@ export function createCameraRouter({ cameraService, cameraEvents, logger = conso
     } catch (err) {
       logger.error?.('camera.live.playlistError', { cameraId: id, error: err.message });
       if (!res.headersSent) {
-        res.status(502).json({ error: 'Failed to start stream', cameraId: id, details: err.message });
+        res.status(502).json({ error: 'Failed to start stream', cameraId: id });
       }
     }
   }));
