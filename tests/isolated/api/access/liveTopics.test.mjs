@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { LIVE_SENDS, LIVE_SOURCES, LIVE_TOPICS, liveSendRefusal, liveTopic, liveTopicRefusal } from '#apps/auth/liveTopics.mjs';
-import { SHARED_SCREEN_AREAS, sharedScreenGrants, sharedScreenMatches } from '#apps/auth/sharedScreen.mjs';
+import { SHARED_SCREEN_AREAS, sharedScreenArea, sharedScreenGrants, sharedScreenMatches } from '#apps/auth/sharedScreen.mjs';
 import { BACKGROUND_SERVICES } from '#apps/auth/backgroundService.mjs';
 import { readService } from '#api/middleware/serviceAccess.mjs';
 import { socketJudge } from '#composition/access/accessWarningMode.mjs';
@@ -30,6 +30,8 @@ it('lets a TV follow a live chess game, and only follow it', () => {
     grants: sharedScreenGrants('tv', [{ id: 'media', act: true }]) }).length > 0;
   expect(opens('GET', '')).toBe(true);
   expect(['join', 'move', 'presence', 'resign', 'leave', 'end'].filter(action => opens('POST', '/live-1/' + action))).toEqual([]);
+  // A piano that may not read them is short of its own area, not of the TV's.
+  expect(sharedScreenArea('GET /api/v1/piano-games/chess/live')).toBe('piano');
 });
 
 it('gives a paired screen its areas, itself and what every screen hears', () => {

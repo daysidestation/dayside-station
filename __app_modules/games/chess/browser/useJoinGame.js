@@ -15,7 +15,8 @@ const isGone = ({ status, game }) => status === 404 || game?.state === 'ended';
 /**
  * Joining an offered game: `join(game, player, deviceId)` answers whether this player got the seat.
  * One join at a time, so a double tap asks once. `refusalFor(id)` is `{ text, retry, gone }` after a refused one, until
- * the next join or `clear()`. `gone` stops applying once the station's games (`byId`) have the game on offer again.
+ * the next join or `clear()`. `gone` stops applying once the station's games (`byId`) have the game again,
+ * on offer or under way.
  */
 export function useJoinGame(act, byId) {
   const [refused, setRefused] = useState(null);
@@ -41,7 +42,8 @@ export function useJoinGame(act, byId) {
   }, [act]);
   const clear = useCallback(() => setRefused(null), []);
   const refusalFor = (id) => {
-    if (refused?.gameId !== id || (refused.gone && byId?.get(id)?.state === 'open')) return null;
+    const known = byId?.get(id);
+    if (refused?.gameId !== id || (refused.gone && known && known.state !== 'ended')) return null;
     return refused;
   };
   return { join, joining, refusalFor, clear };

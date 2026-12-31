@@ -350,8 +350,9 @@ const rows = Object.entries({ ...areas, own }).flatMap(([area, kinds]) => ['view
 
 /** Every reviewed operation, for the inventory, warning mode and tests. */
 export const sharedScreenOperations = () => rows;
-// Some operations serve two areas. The first area listed names it.
-const areaByOperation = new Map([...rows].reverse().map(row => [row.operation, row.area ?? 'any']));
+// Some operations serve two areas. The first area listed names it, but a chess game that a TV only shows belongs to `piano`.
+const areaByOperation = new Map([...rows].reverse().map(row => [row.operation, row.area ?? 'any']))
+  .set('GET /api/v1/piano-games/chess/live', 'piano');
 /** The area that would open this operation to an enrolled screen, `any` for every screen, or null. */
 export const sharedScreenArea = operation => areaByOperation.get(operation) ?? null;
 export const SHARED_SCREEN_AREAS = Object.freeze(Object.keys(areas));

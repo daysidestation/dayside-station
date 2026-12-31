@@ -14,7 +14,8 @@ export function chessStation({ people = [] } = {}) {
   });
   const station = {
     requests, down: false, chess: referee(),
-    onMessage(listener) { tell = listener; },
+    /** Answers whoever was listening before. */
+    onMessage(listener) { const before = tell; tell = listener; return before; },
     writes: () => requests.filter(({ method }) => method !== 'GET'),
     restart() { station.chess = referee(); },
     restore: ({ id, host, guest, moves }) => station.chess.offer({

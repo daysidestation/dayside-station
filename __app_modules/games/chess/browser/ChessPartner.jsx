@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ChessBoard from "./ChessBoard.jsx";
 import ProfileAvatar from '../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
 import {
-  boardStatusOf, currentGameFor, destinationsFrom, headlineFor, isMyTurn, lastMoveOf, mayEnd, offersFor,
+  boardStatusOf, currentGameFor, destinationsFrom, headlineFor, isMyTurn, lastMoveOf, mayEnd, moveInWords, offersFor,
   partnerOf, seatOf, tapSquare,
 } from "./liveChessView.js";
 import { liveChessLogger, useLivePresence } from "./useLiveChess.js";
@@ -55,6 +55,7 @@ function stepSquare(square, key, color) {
  *   and by a game pad or keys (arrows move a cursor, Enter or A taps).
  *
  * `visitor` says the player is from outside the household; their id then starts with `visitor-`.
+ * `where` and `movesInWords` are PartnerGame's.
  *
  * The server holds the game (`live`, from useLiveChessGames). A move is sent and
  * the board waits for the server's answer; a refused move just leaves the board
@@ -67,6 +68,7 @@ export default function ChessPartner({
   dismissed: dismissedProp = null, onDismiss = null,
   // A host with its own way to join as well shares its useJoinGame, so a refusal shows here too.
   joins = null,
+  where, movesInWords,
 }) {
   const [ownDismissed, setOwnDismissed] = useState(() => new Set());
   const dismissed = dismissedProp ?? ownDismissed;
@@ -122,6 +124,8 @@ export default function ChessPartner({
         act={live.act}
         onDone={() => dismiss(game.id)}
         Place={PartnerPlace}
+        where={where}
+        movesInWords={movesInWords}
       />
     );
   }
@@ -158,11 +162,12 @@ const JustThePartner = ({ children }) => children;
  * The board of a live game, for one of its two players.
  *
  * @param {boolean} [keys] the arrows move a cursor over the board
- * @param {string} [where] where the partner is
+ * @param {string|null} [where] where the partner is, or null when that is not known
+ * @param {boolean} [movesInWords] the last move reads "moved a knight to f6" and not "played Nf6"
  * @param {Function} [onDone] puts a finished game away
  * @param {Function} [Place] what surrounds the partner's card
  */
-export function PartnerGame({ game, playerId, act, onDone, keys = true, where = 'At the piano', Place = JustThePartner }) {
+export function PartnerGame({ game, playerId, act, onDone, keys = true, where = 'At the piano', movesInWords = false, Place = JustThePartner }) {
   const seat = seatOf(game, playerId);
   const partner = partnerOf(game, playerId);
   const color = seat?.color ?? 'w';
@@ -208,7 +213,9 @@ export function PartnerGame({ game, playerId, act, onDone, keys = true, where = 
   const destinations = useMemo(() => destinationsFrom(game.fen, selected), [game.fen, selected]);
   // The last move in words: the board's highlight says where, this says who and what.
   const last = game.moves.at(-1);
-  const lastLine = last ? `${last.by === playerId ? 'You' : (partner?.name || 'They')} played ${last.san}` : null;
+  const lastLine = last
+    ? `${last.by === playerId ? 'You' : (partner?.name || 'They')} ${movesInWords ? moveInWords(last) : `played ${last.san}`}`
+    : null;
   const ended = game.state === 'ended';
   const endable = mayEnd(game, playerId);
 
@@ -235,7 +242,7 @@ export function PartnerGame({ game, playerId, act, onDone, keys = true, where = 
             <ProfileAvatar id={partner.id} name={partner.name} size={64} />
             <span className="chess-partner__partner-name">{partner.name}</span>
             <span className="chess-partner__partner-where">
-              {partner.away && !ended ? 'Stepped away' : `${where}, ${COLOR_NAMES[partner.color] ?? ''}`}
+              {partner.away && !ended ? 'Stepped away' : [where, COLOR_NAMES[partner.color]].filter(Boolean).join(', ')}
             </span>
           </div>
         )}</Place>

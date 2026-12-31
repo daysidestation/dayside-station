@@ -127,6 +127,21 @@ describe('pressing Play on the list', () => {
     expect(screen.getByRole('alert').textContent).toBe('That game has already started.');
     expect(screen.getByRole('link', { name: 'Watch' })).toBeTruthy();
   });
+
+  it('stops offering another try once somebody else has the seat', async () => {
+    signIn('robin');
+    const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });
+    await open('/chess/friends');
+    station.down = true;
+    await press('Play');
+    station.down = false;
+    await act(async () => { await station.chess.join(id, { player: { id: 'sam', name: 'Sam' } }); });
+    expect(screen.getByRole('link', { name: 'Watch' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await follow('Watch');
+    expect(screen.getByRole('status').textContent).toBe("Alex's turn");
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
 
 const GONE = 'That game is not there any more.';
@@ -167,23 +182,33 @@ describe('an offer that is gone when Play is pressed on the list', () => {
     expect(rows).toEqual([GONE, 'Sam is waiting for a playerPlay']);
   });
 
-  it('takes the words away when the game is back, or the list is left', async () => {
+  it('takes the words away when the piano hands the game back', async () => {
+    signIn('robin');
+    const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });
+    await open('/chess/friends');
+    // Somebody took the seat, and then the station restarted: this page heard of neither before the press.
+    const heard = station.onMessage(() => {});
+    await station.chess.join(id, { player: { id: 'sam', name: 'Sam' } });
+    const lost = station.chess.get(id);
+    station.restart();
+    await press('Play');
+    expect(screen.getByRole('alert').textContent).toBe(GONE);
+    station.onMessage(heard);
+    await act(async () => { await station.restore(lost); });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getAllByRole('listitem').map(row => row.textContent)).toEqual(['Alex and SamWatch']);
+  });
+
+  it('takes the words away when the list is left', async () => {
     signIn('robin');
     const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });
     const other = await gameUnderWay(station.chess, { host: { id: 'kim', name: 'Kim' }, guest: { id: 'lee', name: 'Lee' } });
     await open('/chess/friends');
-    const kept = station.chess;
-    station.restart();
+    station.onMessage(() => {});
+    await station.chess.leave(id, { by: 'alex' });
     await press('Play');
     expect(screen.getByRole('alert').textContent).toBe(GONE);
-    station.chess = kept;
-    await pass(5_000);
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
-
-    await station.chess.leave(id, { by: 'alex' });
-    station.onMessage(() => {});
-    await act(async () => { fireEvent.click(screen.getByRole('link', { name: 'Watch' })); });
+    await follow('Watch');
     expect(address()).toBe(`/chess/friends/${other}`);
     await follow('All games');
     expect(screen.queryByRole('alert')).toBeNull();
@@ -325,6 +350,19 @@ describe('a game in the address', () => {
     expect(screen.getByRole('status').textContent).toBe('Alex resigned. You won!');
     await press('Done');
     expect(address()).toBe('/chess/friends');
+  });
+
+  it('says where the partner is only to the one who is not at the piano, and says the last move in words', async () => {
+    signIn('alex');
+    const id = await gameUnderWay(station.chess, { moves: [['e2', 'e4'], ['d7', 'd5'], ['e4', 'd5']] });
+    const view = await open(`/chess/friends/${id}`);
+    expect(document.querySelector('.chess-partner__partner-where').textContent).toBe('Black');
+    expect(screen.getByText('You took a pawn on d5 with a pawn')).toBeTruthy();
+    view.unmount();
+    signIn('robin');
+    await open(`/chess/friends/${id}`);
+    expect(document.querySelector('.chess-partner__partner-where').textContent).toBe('At the piano, White');
+    expect(screen.getByText('Alex took a pawn on d5 with a pawn')).toBeTruthy();
   });
 
   it('shows whoever offered the game that it is waiting', async () => {

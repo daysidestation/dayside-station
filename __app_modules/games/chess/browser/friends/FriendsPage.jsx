@@ -16,6 +16,8 @@ import './FriendsPage.scss';
 const LIST = '/chess/friends';
 /** How long the list says that a game is gone, in the place of its row. */
 const GONE_SHOWN_MS = 30_000;
+/** A game under way cannot be joined again, so what would only ask for another try is no longer true of it. */
+const refusalOver = (game, refusal) => (game?.state === 'playing' && refusal?.retry ? null : refusal);
 const addressOf = id => `${LIST}/${encodeURIComponent(id)}`;
 
 // The game's own words and buttons are drawn for a light page (ChessPartner.scss), so this page is always light.
@@ -91,7 +93,7 @@ function Games({ live: { games, ready }, player: { signedIn, visitor }, joins })
       {ready && !rows.length && <p role="status">Nobody is waiting. Open Chess with a friend at the piano.</p>}
       {rows.length > 0 && <ul>{rows.map(({ game, plays, gone: isGone }, place) => {
         const { id, host, guest } = game;
-        const refusal = seated(game) ? null : joins.refusalFor(id);
+        const refusal = seated(game) ? null : refusalOver(game, joins.refusalFor(id));
         // Somebody the page knows joins from here. Anybody else says their name first, on the game's own page.
         const joinsHere = game.state === 'open' && plays && me;
         if (isGone) return <li key={id} className="is-gone" style={{ minHeight: pressed.height }}><p role="alert">{refusal.text}</p></li>;
@@ -129,7 +131,7 @@ function OneGame({ gameId, live, player: { signedIn, visitor, visitAs }, joins }
     setNaming(false);
   };
 
-  const refusal = joins.refusalFor(gameId);
+  const refusal = refusalOver(game, joins.refusalFor(gameId));
   // An offer that ended says itself how. One the station no longer knows is still held here as an offer.
   if (refusal?.gone && game?.state !== 'ended') {
     return <div className="chess-friends"><p role="status">{refusal.text}</p></div>;
@@ -146,6 +148,9 @@ function OneGame({ gameId, live, player: { signedIn, visitor, visitAs }, joins }
           joins={joins}
           canJoin={Boolean(me.name)}
           lockedReason="Checking..."
+          // Whoever offered the game sits at the piano. Their guest may be anywhere.
+          where={game.host.id === me.id ? null : undefined}
+          movesInWords
           onDismiss={() => navigate(LIST)}
         />
       </div>
