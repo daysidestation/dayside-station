@@ -1,3 +1,4 @@
+import { takeTurns } from '#system/utils/takeTurns.mjs';
 /**
  * YamlSessionDatastore - YAML-based session persistence
  *
@@ -577,7 +578,9 @@ export class YamlSessionDatastore extends ISessionDatastore {
     const baseNames = listYamlFiles(sessionsDir);
     const sessions = [];
 
+    const breathe = takeTurns();
     for (const baseName of baseNames) {
+      await breathe();
       const basePath = path.join(sessionsDir, baseName);
       const data = loadYamlSafe(basePath);
       if (!data) continue;
@@ -834,6 +837,8 @@ export class YamlSessionDatastore extends ISessionDatastore {
     return sessions.sort((a, b) => (b.startTime || 0) - (a.startTime || 0));
   }
 
+  #dayInvalidations = new Map();
+
   /**
    * Find sessions in date range
    * @param {string} startDate - YYYY-MM-DD
@@ -842,19 +847,22 @@ export class YamlSessionDatastore extends ISessionDatastore {
    * @returns {Promise<Object[]>}
    */
   async findInRange(startDate, endDate, householdId) {
+    const started = new Map(this.#dayInvalidations);
     const dates = await this.listDates(householdId);
     const filtered = dates.filter(d => d >= startDate && d <= endDate);
 
-    // Per-month shards are read/written once each, even though we iterate per day.
+    // Keep one read snapshot per month and merge only rebuilt days at save time.
     const shardCache = new Map(); // 'YYYY-MM' -> shard object (fresh per call)
-    const dirtyMonths = new Set();
+    const rebuilt = new Map();
     const getShard = (yyyymm) => {
       if (!shardCache.has(yyyymm)) shardCache.set(yyyymm, this.#loadIndexShard(householdId, yyyymm));
       return shardCache.get(yyyymm);
     };
 
     const sessions = [];
+    const breathe = takeTurns();
     for (const date of filtered) {
+      await breathe();
       const yyyymm = date.slice(0, 7);
       const shard = getShard(yyyymm);
       const mtimeMs = this.#dayDirMtimeMs(householdId, date);
@@ -869,14 +877,22 @@ export class YamlSessionDatastore extends ISessionDatastore {
         daySessions = await this.findByDate(date, householdId);
         shard.days = shard.days || {};
         shard.days[date] = { mtimeMs, sessions: daySessions };
-        dirtyMonths.add(yyyymm);
+        if (!rebuilt.has(yyyymm)) rebuilt.set(yyyymm, []);
+        rebuilt.get(yyyymm).push(date);
       }
       // findByDate already stamps `date`; ensure it for safety on cached entries.
       for (const s of daySessions) sessions.push(s.date ? s : { ...s, date });
     }
 
-    for (const yyyymm of dirtyMonths) {
-      this.#saveIndexShard(householdId, yyyymm, shardCache.get(yyyymm));
+    for (const [yyyymm, days] of rebuilt) {
+      const unchanged = days.filter(date => {
+        const key = path.join(this.#indexShardPath(householdId, yyyymm), date);
+        return started.get(key) === this.#dayInvalidations.get(key);
+      });
+      if (!unchanged.length) continue;
+      const current = this.#loadIndexShard(householdId, yyyymm);
+      for (const date of unchanged) current.days[date] = shardCache.get(yyyymm).days[date];
+      this.#saveIndexShard(householdId, yyyymm, current);
     }
 
     return sessions.sort((a, b) => (b.startTime || 0) - (a.startTime || 0));
@@ -1002,6 +1018,9 @@ export class YamlSessionDatastore extends ISessionDatastore {
   #invalidateIndexDay(date, householdId) {
     if (!date) return;
     const yyyymm = date.slice(0, 7);
+    // Even a day absent from disk may be in a pending range read.
+    const key = path.join(this.#indexShardPath(householdId, yyyymm), date);
+    this.#dayInvalidations.set(key, (this.#dayInvalidations.get(key) ?? 0) + 1);
     const shard = this.#loadIndexShard(householdId, yyyymm);
     if (shard.days && Object.prototype.hasOwnProperty.call(shard.days, date)) {
       delete shard.days[date];
