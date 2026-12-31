@@ -81,6 +81,10 @@ export class FilesystemContentMediaRepository extends IContentMediaRepository {
   }
 
   async findSingalong(collection, id) {
+    // A collection names one folder of each singalong root.
+    if (['', '.', '..'].includes(collection) || path.basename(collection) !== collection) {
+      return { kind: 'forbidden' };
+    }
     const collectionMediaDir = path.join(this.#singalongMediaPath, collection);
     let manifest = null;
     if (this.#singalongDataPath) {
