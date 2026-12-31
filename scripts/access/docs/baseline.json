@@ -1,35 +1,5 @@
 [
   {
-    "owner": "__app_modules/household/agenda",
-    "dimensions": [
-      "documentation",
-      "publication",
-      "sandbox",
-      "stability"
-    ],
-    "ids": [
-      "agenda.admin.content.agendas.environment.get",
-      "agenda.admin.content.agendas.environment.head",
-      "agenda.admin.content.agendas.get",
-      "agenda.admin.content.agendas.head",
-      "agenda.admin.content.agendas.post",
-      "agenda.admin.content.agendas.seriesId.archive.post",
-      "agenda.admin.content.agendas.seriesId.calendar.put",
-      "agenda.admin.content.agendas.seriesId.commands.opId.undo.post",
-      "agenda.admin.content.agendas.seriesId.commands.post",
-      "agenda.admin.content.agendas.seriesId.delete",
-      "agenda.admin.content.agendas.seriesId.get",
-      "agenda.admin.content.agendas.seriesId.head",
-      "agenda.admin.content.agendas.seriesId.image.put",
-      "agenda.admin.content.agendas.seriesId.journal.get",
-      "agenda.admin.content.agendas.seriesId.journal.head",
-      "agenda.admin.content.agendas.seriesId.occurrences.post",
-      "agenda.admin.content.agendas.seriesId.rules.check.post",
-      "agenda.admin.content.agendas.seriesId.table.get",
-      "agenda.admin.content.agendas.seriesId.table.head"
-    ]
-  },
-  {
     "owner": "__app_modules/household/auto",
     "dimensions": [
       "documentation",
