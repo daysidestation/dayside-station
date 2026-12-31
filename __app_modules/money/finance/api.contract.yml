@@ -80,6 +80,10 @@ operations:
   action: "finance.pairs.write"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "command", "effectTarget": "finance.pairs"}
+  documentation: {"resource": "pairs", "group": "Finance", "title": "Unmatch two transactions", "summary": "Remove a stored debit and credit pair and rebuild the budget when compilation is available. Requires the household finance.pairs.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify pairing, removal and rejection of non-numeric IDs on disposable files before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it rewrites household pairs and compiled figures; the committed example uses invented records."}
   http:
     description: "Remove a paired debit and credit and recompile when available."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -101,6 +105,10 @@ operations:
   action: "finance.overview.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.overview"}
+  documentation: {"resource": "setup", "group": "Finance", "title": "Check finance setup", "summary": "See how many budget periods there are, whether a mortgage is set, the accounts they use and whether the provider is configured. Requires the household finance.overview.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the responses with a fixture household's finance files before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs household finance files; the committed example uses invented records."}
   http:
     description: "Read the household finance configuration overview."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -121,6 +129,10 @@ operations:
   action: "finance.accounts.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.accounts"}
+  documentation: {"resource": "accounts", "group": "Finance", "title": "Read account balances", "summary": "See stored account balances, or send refresh=true to ask the provider for current ones when it is configured. A provider read is not saved. Requires the household finance.accounts.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify against a disposable provider account before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs household finance files; the committed example uses invented records."}
   http:
     description: "Read cached account balances or refresh via the installation provider."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -140,6 +152,10 @@ operations:
   action: "finance.budgets.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.budgets"}
+  documentation: {"resource": "budgets", "group": "Finance", "title": "List budget periods", "summary": "Find compiled budget periods with their end dates, accounts, totals and short-term status. Requires the household finance.budgets.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the responses with a fixture household's finance files before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs household finance files; the committed example uses invented records."}
   http:
     description: "List compiled budget periods and totals."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -160,6 +176,10 @@ operations:
   action: "finance.budget.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.budget"}
+  documentation: {"resource": "budgets", "group": "Finance", "title": "Read one budget period", "summary": "See the compiled budget for one period, identified by its start date. Requires the household finance.budget.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the responses with a fixture household's finance files before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs household finance files; the committed example uses invented records."}
   http:
     description: "Read a single compiled budget period."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -181,6 +201,10 @@ operations:
   action: "finance.full.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.compiled"}
+  documentation: {"resource": "budgets", "group": "Finance", "title": "Read all compiled finances", "summary": "See the whole compiled budget and mortgage data. Requires the household finance.full.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the responses with a fixture household's finance files before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs household finance files; the committed example uses invented records."}
   http:
     description: "Read compiled budget and mortgage data."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -201,6 +225,10 @@ operations:
   action: "finance.daytoday.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.daytoday"}
+  documentation: {"resource": "day-to-day-spending", "group": "Finance", "title": "Read day-to-day spending", "summary": "See the day-to-day budget for the latest current or past month that has one, without its transaction list. Requires the household finance.daytoday.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the responses with a fixture household's finance files before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs household finance files; the committed example uses invented records."}
   http:
     description: "Read the latest current or past month’s daily spending summary."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -221,6 +249,10 @@ operations:
   action: "finance.memos.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.memos"}
+  documentation: {"resource": "memos", "group": "Finance", "title": "Read transaction notes", "summary": "See saved notes and effective dates by transaction ID. Requires the household finance.memos.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the responses with a fixture household's finance files before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs household finance files; the committed example uses invented records."}
   http:
     description: "Read household transaction memos and effective dates."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -240,6 +272,10 @@ operations:
   action: "finance.metrics.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.metrics"}
+  documentation: {"resource": "provider-status", "group": "Finance", "title": "Check the provider connection", "summary": "See whether the finance provider is configured and its usage figures. The answer covers the installation. Requires the household finance.metrics.read grant."}
+  publication: {"visibility": "withheld", "reason": "Review which provider figures are suitable to show before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs household finance files; the committed example uses invented records."}
   http:
     description: "Read installation finance provider status and metrics."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -256,6 +292,10 @@ operations:
   action: "finance.mortgage.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.mortgage"}
+  documentation: {"resource": "mortgage", "group": "Finance", "title": "Read the mortgage forecast", "summary": "See the compiled mortgage projection. Requires the household finance.mortgage.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the responses with a fixture household's finance files before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs household finance files; the committed example uses invented records."}
   http:
     description: "Read the compiled mortgage projection."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -276,6 +316,10 @@ operations:
   action: "finance.pairs.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.pairs"}
+  documentation: {"resource": "pairs", "group": "Finance", "title": "Read matched transactions", "summary": "See the debit and credit pairs stored for the household. Requires the household finance.pairs.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the responses with a fixture household's finance files before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs household finance files; the committed example uses invented records."}
   http:
     description: "Read paired debit and credit transactions."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -295,6 +339,10 @@ operations:
   action: "finance.transactions.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.transactions"}
+  documentation: {"resource": "transactions", "group": "Finance", "title": "Read transactions", "summary": "See a stored budget period by budgetDate, or ask the provider with startDate or endDate. Otherwise the latest stored period is returned and the other filters are ignored. Requires the household finance.transactions.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify against a disposable provider account before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs household finance files; the committed example uses invented records."}
   http:
     description: "Read cached or provider transactions by budget period, date range, category or account."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -318,6 +366,10 @@ operations:
   action: "finance.overview.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.overview"}
+  documentation: {"resource": "setup", "group": "Finance", "title": "Check that finance is set up", "summary": "Check whether a finance configuration exists, without receiving its details. Requires the household finance.overview.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read the household finance configuration overview."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -338,6 +390,10 @@ operations:
   action: "finance.accounts.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.accounts"}
+  documentation: {"resource": "accounts", "group": "Finance", "title": "Check account balances", "summary": "Check the accounts request without receiving balances. With refresh=true it still calls the configured provider. Requires the household finance.accounts.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read cached account balances or refresh via the installation provider."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -357,6 +413,10 @@ operations:
   action: "finance.budgets.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.budgets"}
+  documentation: {"resource": "budgets", "group": "Finance", "title": "Check the budget list", "summary": "Check that compiled budgets exist, without receiving the list. Requires the household finance.budgets.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "List compiled budget periods and totals."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -377,6 +437,10 @@ operations:
   action: "finance.budget.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.budget"}
+  documentation: {"resource": "budgets", "group": "Finance", "title": "Check a budget period", "summary": "Check whether a compiled budget period exists, without receiving it. Requires the household finance.budget.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read a single compiled budget period."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -398,6 +462,10 @@ operations:
   action: "finance.full.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.compiled"}
+  documentation: {"resource": "budgets", "group": "Finance", "title": "Check compiled finances", "summary": "Check that compiled finance data exists, without receiving it. Requires the household finance.full.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read compiled budget and mortgage data."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -418,6 +486,10 @@ operations:
   action: "finance.daytoday.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.daytoday"}
+  documentation: {"resource": "day-to-day-spending", "group": "Finance", "title": "Check day-to-day spending", "summary": "Check that a current or past month has a day-to-day budget, without receiving it. Requires the household finance.daytoday.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read the latest current or past month’s daily spending summary."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -438,6 +510,10 @@ operations:
   action: "finance.memos.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.memos"}
+  documentation: {"resource": "memos", "group": "Finance", "title": "Check the note list", "summary": "Check that transaction notes can be read, without receiving them. Requires the household finance.memos.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read household transaction memos and effective dates."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -457,6 +533,10 @@ operations:
   action: "finance.metrics.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.metrics"}
+  documentation: {"resource": "provider-status", "group": "Finance", "title": "Check provider status", "summary": "Check that provider status is available, without receiving the figures. Requires the household finance.metrics.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read installation finance provider status and metrics."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -473,6 +553,10 @@ operations:
   action: "finance.mortgage.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.mortgage"}
+  documentation: {"resource": "mortgage", "group": "Finance", "title": "Check the mortgage forecast", "summary": "Check whether a mortgage projection exists, without receiving it. Requires the household finance.mortgage.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read the compiled mortgage projection."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -493,6 +577,10 @@ operations:
   action: "finance.pairs.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.pairs"}
+  documentation: {"resource": "pairs", "group": "Finance", "title": "Check the pair list", "summary": "Check that matched pairs can be read, without receiving them. Requires the household finance.pairs.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read paired debit and credit transactions."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -512,6 +600,10 @@ operations:
   action: "finance.transactions.read"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.transactions"}
+  documentation: {"resource": "transactions", "group": "Finance", "title": "Check a transaction query", "summary": "Run a transaction query for its status only, without receiving rows. A date query still calls the configured provider. Requires the household finance.transactions.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read cached or provider transactions by budget period, date range, category or account."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -535,6 +627,10 @@ operations:
   action: "finance.categorize.apply"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "command", "effectTarget": "finance.categorization"}
+  documentation: {"resource": "categorization", "group": "Finance", "title": "Categorize transactions", "summary": "Suggest or apply descriptions and categories for one budget period, or the latest. Only the boolean preview true avoids edits at the finance provider; the AI service is asked either way. Requires the household finance.categorize.apply grant."}
+  publication: {"visibility": "withheld", "reason": "Verify preview and apply with a disposable provider and AI service before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it changes records at the finance provider or household files; the committed example uses invented records."}
   http:
     description: "Preview or apply transaction categorization for a budget period."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -554,6 +650,10 @@ operations:
   action: "finance.compile"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "command", "effectTarget": "finance.compiled"}
+  documentation: {"resource": "compilation", "group": "Finance", "title": "Rebuild the budget", "summary": "Recalculate the budget and mortgage figures from saved household data and store the result. Requires the household finance.compile grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the rebuilt files on a disposable household before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it rewrites compiled household finance files; the committed example uses invented records."}
   http:
     description: "Compile and persist household budget and mortgage data."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -573,6 +673,10 @@ operations:
   action: "finance.memo.write"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "command", "effectTarget": "finance.transaction"}
+  documentation: {"resource": "memos", "group": "Finance", "title": "Note a transaction", "summary": "Save a note, an effective date or both for a transaction. It replaces what was stored for that ID and is not sent to the provider. Requires the household finance.memo.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify replacement and empty values on disposable files before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it rewrites household transaction notes; the committed example uses invented records."}
   http:
     description: "Persist a household transaction memo or effective date."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -594,6 +698,10 @@ operations:
   action: "finance.pairs.write"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "command", "effectTarget": "finance.pairs"}
+  documentation: {"resource": "pairs", "group": "Finance", "title": "Match two transactions", "summary": "Record a debit and a credit as a pair, using numeric transaction IDs, and rebuild the budget when compilation is available. Requires the household finance.pairs.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify pairing, removal and rejection of non-numeric IDs on disposable files before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it rewrites household pairs and compiled figures; the committed example uses invented records."}
   http:
     description: "Pair debit and credit transactions and recompile when available."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -615,6 +723,10 @@ operations:
   action: "finance.payroll.sync"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "command", "effectTarget": "finance.payroll"}
+  documentation: {"resource": "payroll", "group": "Finance", "title": "Bring in paychecks", "summary": "Fetch paychecks, store new ones for the default household and add their transactions to the finance provider when an account is set. partial_success lists failed uploads. Requires the household finance.payroll.sync grant."}
+  publication: {"visibility": "withheld", "reason": "Verify against a disposable provider account before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it changes records at the finance provider or household files; the committed example uses invented records."}
   http:
     description: "Synchronize payroll and upload new transactions via the installation provider."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -632,6 +744,10 @@ operations:
   action: "finance.refresh"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "command", "effectTarget": "finance.refresh"}
+  documentation: {"resource": "refresh", "group": "Finance", "title": "Refresh bank data", "summary": "Fetch transactions and balances, then categorize, rebuild the budget and rebalance day-to-day spending, which can edit provider records. Skip steps with the skip flags; a run already in progress is joined. Requires the household finance.refresh grant."}
+  publication: {"visibility": "withheld", "reason": "Verify against a disposable provider account before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it changes records at the finance provider or household files; the committed example uses invented records."}
   http:
     description: "Harvest provider balances and transactions with optional categorization, compilation and rebalance."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -651,6 +767,10 @@ operations:
   action: "finance.transaction.write"
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "command", "effectTarget": "finance.transaction"}
+  documentation: {"resource": "transactions", "group": "Finance", "title": "Edit a transaction", "summary": "Change the description, tags, memo or type at the finance provider. Empty values are not sent, so they clear nothing. Requires the household finance.transaction.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify against a disposable provider account before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it changes records at the finance provider or household files; the committed example uses invented records."}
   http:
     description: "Update transaction description, tags, memo or type at the installation provider."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -670,6 +790,10 @@ operations:
   action: finance.full.read
   access: protected
   registeredDispatch: {owner: finance, kind: data, projectionId: finance.dashboard-layout}
+  documentation: {"resource": "dashboard", "group": "Finance", "title": "Read your finance dashboard", "summary": "See your own saved dashboard for the active household, its revision and whether it is default, custom or invalid. A signed-in member is required. Requires the household finance.full.read grant."}
+  publication: {"visibility": "withheld", "reason": "Check owner and household narrowing with two fixture members before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs household finance files; the committed example uses invented records."}
   http:
     description: "Read your own dashboard for the active household."
     security: [{session: []}, {sessionCookie: []}]
@@ -686,6 +810,10 @@ operations:
   action: finance.full.read
   access: protected
   registeredDispatch: {owner: finance, kind: data, projectionId: finance.dashboard-layout}
+  documentation: {"resource": "dashboard", "group": "Finance", "title": "Check your finance dashboard", "summary": "Check that your dashboard can be read for this household, without receiving the layout. Requires the household finance.full.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read your own dashboard for the active household."
     security: [{session: []}, {sessionCookie: []}]
@@ -702,6 +830,10 @@ operations:
   action: finance.full.read
   access: protected
   registeredDispatch: {owner: finance, kind: command, effectTarget: finance.dashboard-layout}
+  documentation: {"resource": "dashboard", "group": "Finance", "title": "Save or reset your dashboard", "summary": "Store your own layout, or send useDefault to return to the default. Send the revision you read; a changed dashboard answers 409. Requires the household finance.full.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify stale revisions and invalid layouts with a fixture member before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it rewrites your stored dashboard; the committed example uses invented values."}
   http:
     description: "Save or reset your own dashboard for the active household."
     security: [{session: []}, {sessionCookie: []}]
