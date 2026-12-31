@@ -1,5 +1,8 @@
 import { Assignment } from "../../../../../../../../__capabilities/agent-runtime/server/application/framework/Assignment.mjs";
 
+/** Asked for raw JSON, the model still often wraps it in a Markdown code fence. */
+const withoutCodeFence = (text) => text.replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '');
+
 export class CadenceCheck extends Assignment {
   static id = 'cadence-check';
   static description = 'Check ceremony schedule and send nudges for due/overdue items';
@@ -93,12 +96,14 @@ Compose a single, concise notification message for the user.
 
     let parsed;
     try {
-      parsed = typeof raw.output === 'string' ? JSON.parse(raw.output) : raw.output;
+      parsed = typeof raw.output === 'string' ? JSON.parse(withoutCodeFence(raw.output)) : raw.output;
     } catch {
+      // The shape only: the text holds personal plan details.
+      logger?.warn?.('cadence-check.output_unreadable', { length: raw.output.length, fenced: raw.output.includes('```') });
       throw new Error('CadenceCheck output is not valid JSON');
     }
 
-    if (!parsed.message || !Array.isArray(parsed.actions)) {
+    if (!parsed?.message || !Array.isArray(parsed.actions)) {
       throw new Error('CadenceCheck output missing message or actions');
     }
 
