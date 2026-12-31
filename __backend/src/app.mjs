@@ -3183,7 +3183,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         if (!scripts || !haGateway) return;
         for (const scriptId of scripts) {
           try {
-            await haGateway.callService('script', 'turn_on', { entity_id: scriptId });
+            const result = await haGateway.callService('script', 'turn_on', { entity_id: scriptId });
+            // The gateway reports failure as { ok: false, error } rather than throwing.
+            if (result?.ok === false) throw new Error(result.error || 'HA service call failed');
             barcodeLogger.info?.('trigger.ingress.barcode.display.on', { targetScreen, scriptId });
           } catch (err) {
             barcodeLogger.warn?.('trigger.ingress.barcode.display.failed', { targetScreen, scriptId, error: err.message });
