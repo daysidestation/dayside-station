@@ -634,6 +634,17 @@ it('hands a page that plays nowhere to the app that keeps pages, and the page of
   await screen.findByRole('button', { name: /^Keep/ });
 });
 
+it('opens a destination’s app from its own tab only, with nothing saved', async () => {
+  destinations.note.app = { label: 'Open Notes', path: '/notes' };
+  mount({ text: 'Bees' });
+  const link = await screen.findByRole('link', { name: 'Open Notes' });
+  expect(link.getAttribute('href')).toBe(location.origin + '/notes');
+  expect(link.getAttribute('target')).toBe('_blank');
+  open('Journal');
+  expect(screen.queryByRole('link', { name: 'Open Notes' })).toBeNull();
+  delete destinations.note.app;
+});
+
 it('saves what was typed in the address bar as it opens, once, and only for Dispatch', async () => {
   destinations.note.app = { label: 'Open Notes', path: '/notes' };
   const typed = { text: 'e = mc^2', now: '1' };

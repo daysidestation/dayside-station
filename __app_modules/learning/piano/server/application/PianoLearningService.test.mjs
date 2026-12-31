@@ -53,6 +53,20 @@ describe('PianoLearningService', () => {
     expect(completed.next_up).toBeNull();
   });
 
+  it('reads the history in portions before the first summary, and lists it without copies', async () => {
+    const { service, attemptStore } = subject({ attempts: [passingAttempt()], enrollments: [{ programId: 'hanon' }] });
+    const order = [];
+    attemptStore.readAhead = vi.fn(async () => { await Promise.resolve(); order.push('read ahead'); });
+    attemptStore.list.mockImplementation(() => { order.push('list'); return [Object.freeze(passingAttempt())]; });
+    const summary = await service.summaryFor('learner4');
+    expect(order).toEqual(['read ahead', 'list']);
+    expect(attemptStore.list).toHaveBeenCalledWith('learner4', expect.objectContaining({ shared: true }));
+    expect(summary).toEqual(service.summary('learner4'));
+
+    await service.summaryFor('guest');
+    expect(attemptStore.readAhead).toHaveBeenCalledTimes(1);
+  });
+
   it('puts an unfinished video checkpoint ahead of a program and clears it from evidence', () => {
     const checkpoint = { contentId: 'plex:lesson-1', title: 'Lesson 1', requirement };
     expect(subject({ enrollments: [{ programId: 'hanon' }], pending: [checkpoint] }).service.summary('learner4').next_up)

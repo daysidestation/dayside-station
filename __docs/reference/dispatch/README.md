@@ -89,6 +89,7 @@ again; until then a station that [enforces sign-in](../iam/access-mode.md) refus
 | Type `ds`, a space and a link | It opens for that link |
 | Right-click a picture | **Save picture as note** opens it with a title, a comment and the notebook |
 | Right-click a page, a link or selected words | The items you ticked in Settings. Chrome puts two or more in a submenu |
+| Press the arrow in the **Note** tab, **Open Notes** | Your notes open in a new tab. Nothing has to be saved first. **Food** has one to Health |
 
 Apart from words typed after `ds`, nothing is sent or saved until you press the button for it.
 

@@ -647,10 +647,10 @@ export function createPianoRouter({ pairedPractice, pianoStation, pairFor, piano
     res.json(program);
   }));
 
-  router.get('/users/:userId/learning', asyncHandler((req, res) => {
+  router.get('/users/:userId/learning', asyncHandler(async (req, res) => {
     if (!pianoLearningService) return res.status(501).json({ error: 'Piano learning unavailable' });
     if (!ds.isKnownUser(req.params.userId) && req.params.userId !== 'guest') return res.status(400).json({ error: 'Invalid user' });
-    res.json(pianoLearningService.summary(req.params.userId));
+    res.json(await pianoLearningService.summaryFor(req.params.userId));
   }));
 
   router.put('/users/:userId/enrollments/:programId', asyncHandler((req, res) => {
