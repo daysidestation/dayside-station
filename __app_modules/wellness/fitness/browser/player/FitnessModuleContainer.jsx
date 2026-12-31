@@ -93,7 +93,7 @@ const AuthorizedFitnessModule = ({ moduleId, mode = 'standalone', deviceId = nul
   }
 
   return (
-    <div className={`fitness-module-container mode-${mode}`}>
+    <div className={`fitness-module-container mode-${mode}${manifest?.fullBleed ? ' is-full-bleed' : ''}`}>
       {content}
     </div>
   );
