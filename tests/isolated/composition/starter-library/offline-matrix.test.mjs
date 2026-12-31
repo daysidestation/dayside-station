@@ -93,7 +93,8 @@ it('can encode the proposed reader metadata without signing any pending editions
     delete proposal.releaseStatus;
     packs.push(proposal);
   }
-  expect([...new Set(packs.map(pack => pack.category))].sort()).toEqual(activities);
+  // The proposed packs also hold photo albums; the synthetic release above has nine categories.
+  expect([...new Set(packs.map(pack => pack.category))].sort()).toEqual([...activities, 'photos'].sort());
   const book = packs.find(pack => pack.category === 'books').items[0];
   expect(book.assets.filter(asset => ['cover', 'page'].includes(asset.role))).toHaveLength(book.metadata.totalPages);
   expect(book.assets.filter(asset => asset.role === 'description')).toHaveLength(book.metadata.totalPages);
