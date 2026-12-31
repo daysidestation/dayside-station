@@ -292,6 +292,7 @@ test('a piano that asks rings until someone answers, and can say not now', async
   const { tablet, teacher } = await open()
   await call(teacher)
   await expect(tablet.getByText('Jordan is calling')).toBeVisible({ timeout: 10000 })
+  for (const page of [teacher, tablet]) await expect(page.locator('audio')).toHaveCount(0)
   await tablet.screenshot({ path: info.outputPath('ringing.png') })
   await tablet.getByRole('button', { name: 'Not now' }).click()
   await teacher.screenshot({ path: info.outputPath('choose.png') })
