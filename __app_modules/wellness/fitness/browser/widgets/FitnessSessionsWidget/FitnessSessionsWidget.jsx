@@ -69,10 +69,10 @@ function formatClock(timestamp, timezone) {
 
 // ─── Sessions Card ─────────────────────────────────────────
 
-function SessionsCard({ sessions, onSessionClick, selectedSessionId }) {
+function SessionsCard({ sessions, onSessionClick, selectedSessionId, innerRef }) {
   if (!sessions || sessions.length === 0) {
     return (
-      <DashboardCard title="Recent Sessions" className="dashboard-card--workouts screen-surface">
+      <DashboardCard title="Recent Sessions" className="dashboard-card--workouts screen-surface" innerRef={innerRef}>
         <Text c="dimmed" ta="center" py="md">No recent sessions</Text>
       </DashboardCard>
     );
@@ -92,7 +92,7 @@ function SessionsCard({ sessions, onSessionClick, selectedSessionId }) {
   for (const g of groups) g.sessions.reverse();
 
   return (
-    <DashboardCard title={null} className="dashboard-card--workouts screen-surface">
+    <DashboardCard title={null} className="dashboard-card--workouts screen-surface" innerRef={innerRef}>
       <Stack gap={4}>
         {groups.map((group) => (
           <div key={group.date} data-date={group.date}>
@@ -446,12 +446,12 @@ export default function FitnessSessionsWidget() {
   }, [scrollToDate, sessions, handleSessionClick, setScrollToDate]);
 
   return (
-    <div ref={containerRef}>
-      <SessionsCard
-        sessions={sessions}
-        onSessionClick={handleSessionClick}
-        selectedSessionId={selectedSessionId}
-      />
-    </div>
+    // The card is the panel's direct child: that is what gives up its own box and gets a height to scroll in.
+    <SessionsCard
+      innerRef={containerRef}
+      sessions={sessions}
+      onSessionClick={handleSessionClick}
+      selectedSessionId={selectedSessionId}
+    />
   );
 }
