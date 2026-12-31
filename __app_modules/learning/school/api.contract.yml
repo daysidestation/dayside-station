@@ -496,6 +496,10 @@ operationGroups:
   paths: *route18Paths
 - defaults: &route20
     <<: *route16
+    documentation: {"resource":"print-requests","group":"School printing","title":"Browse printable worksheets","summary":"List configured worksheets with their subject, page count and whether they can be rendered now. Bank worksheets that fail the paper check are left out. Requires the household school.curriculum.read grant."}
+    publication: {"visibility":"withheld","reason":"Request and approval behavior needs verification with a disposable printer and quota."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on configured printables, the print log and a printer."}
     http: &route20Http
       description: "List printable resources."
       parameters: []
@@ -506,6 +510,10 @@ operationGroups:
   - {"path": "/api/v1/school/print/printables", "id": "school.print.printables"}
 - defaults:
     <<: *route20
+    documentation: {"resource":"print-requests","group":"School printing","title":"Check printable list access","summary":"Run the printable list and receive its status and headers without a body. Requires the household school.curriculum.read grant."}
+    publication: {"visibility":"withheld","reason":"Request and approval behavior needs verification with a disposable printer and quota."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route20Http
       responses: {"200": {"description": "List printable resources.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -513,6 +521,10 @@ operationGroups:
   paths: *route20Paths
 - defaults: &route22
     <<: *route14
+    documentation: {"resource":"print-requests","group":"School printing","title":"Check a learner’s print allowance","summary":"See the pages used in the current time window and the pages left for one learner. Returns null without a userId or configured printing. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Request and approval behavior needs verification with a disposable printer and quota."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on configured printables, the print log and a printer."}
     http: &route22Http
       description: "Read learner print quota."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryUserIdRequired"}]
@@ -523,6 +535,10 @@ operationGroups:
   - {"path": "/api/v1/school/print/quota", "id": "school.print.quota"}
 - defaults:
     <<: *route22
+    documentation: {"resource":"print-requests","group":"School printing","title":"Check print allowance access","summary":"Run the print allowance read and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Request and approval behavior needs verification with a disposable printer and quota."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route22Http
       responses: {"200": {"description": "Read learner print quota.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -530,6 +546,10 @@ operationGroups:
   paths: *route22Paths
 - defaults: &route24
     <<: *route2
+    documentation: {"resource":"print-requests","group":"School printing","title":"See print requests awaiting approval","summary":"List learner print requests that still need an adult decision. The list is empty when printing is not configured. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Request and approval behavior needs verification with a disposable printer and quota."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on configured printables, the print log and a printer."}
     http: &route24Http
       description: "List pending print requests."
       parameters: []
@@ -540,6 +560,10 @@ operationGroups:
   - {"path": "/api/v1/school/print/pending", "id": "school.print.pending"}
 - defaults:
     <<: *route24
+    documentation: {"resource":"print-requests","group":"School printing","title":"Check pending print access","summary":"Run the pending print list and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Request and approval behavior needs verification with a disposable printer and quota."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route24Http
       responses: {"200": {"description": "List pending print requests.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -547,6 +571,10 @@ operationGroups:
   paths: *route24Paths
 - defaults: &route26
     <<: *route14
+    documentation: {"resource":"print-requests","group":"School printing","title":"See a learner’s print requests","summary":"List a learner’s requests with their status and delivery result, newest first. The list is empty without a userId or configured printing. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Request and approval behavior needs verification with a disposable printer and quota."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on configured printables, the print log and a printer."}
     http: &route26Http
       description: "List learner print requests."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryUserIdRequired"}]
@@ -557,6 +585,10 @@ operationGroups:
   - {"path": "/api/v1/school/print/requests", "id": "school.print.requests"}
 - defaults:
     <<: *route26
+    documentation: {"resource":"print-requests","group":"School printing","title":"Check learner print history access","summary":"Run the learner print request list and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Request and approval behavior needs verification with a disposable printer and quota."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route26Http
       responses: {"200": {"description": "List learner print requests.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -564,6 +596,10 @@ operationGroups:
   paths: *route26Paths
 - defaults: &route28
     <<: *route16
+    documentation: {"resource":"print-requests","group":"School printing","title":"Preview a worksheet PDF","summary":"Render one configured worksheet inline without using quota, printing or logging. Returns 404 for an unknown worksheet and 503 when printing is not configured. Requires the household school.curriculum.read grant."}
+    publication: {"visibility":"withheld","reason":"Request and approval behavior needs verification with a disposable printer and quota."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on configured printables, the print log and a printer."}
     http: &route28Http
       description: "Render printable preview as PDF."
       parameters: [{"$ref": "#/components/parameters/SchoolPathPrintableIdRequired"}]
@@ -574,6 +610,10 @@ operationGroups:
   - {"path": "/api/v1/school/print/printables/:printableId/preview", "id": "school.print.printables.printableId.preview"}
 - defaults:
     <<: *route28
+    documentation: {"resource":"print-requests","group":"School printing","title":"Check a worksheet preview","summary":"Run the worksheet preview and receive its status and headers without the PDF. Requires the household school.curriculum.read grant."}
+    publication: {"visibility":"withheld","reason":"Request and approval behavior needs verification with a disposable printer and quota."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route28Http
       responses: {"200": {"description": "Render printable preview as PDF.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -586,6 +626,10 @@ operationGroups:
     action: "school.teacher.write"
     access: "protected"
     registeredDispatch: {"owner": "school", "kind": "command", "effectTarget": "school.teacher.write"}
+    documentation: {"resource":"print-requests","group":"School printing","title":"Render a sheet and allocate its card","summary":"Render a print document from a JSON body. The omr variety can mint a new answer card or attach to an existing one, which saves an allocation; the hand variety uses no cards. An unknown card path returns 404 with near matches. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Request and approval behavior needs verification with a disposable printer and quota."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on configured printables, the print log and a printer."}
     http: &route30Http
       description: "Render or mint a printable document."
       parameters: []
@@ -597,6 +641,10 @@ operationGroups:
   - {"path": "/api/v1/school/print/render", "id": "school.print.render"}
 - defaults: &route31
     <<: *route2
+    documentation: {"resource":"printed-documents","group":"School printing","title":"Proof a print document as PDF","summary":"Render a print document to a PDF without minting or spending an answer card. teacher=1 renders the answer key. card and freshCard are refused with 400 and belong to the POST render route. Returns 503 when rendering is not configured. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Rendering needs verification against published print documents and a review of answer key exposure."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"Rendering needs a published print document and the PDF renderer."}
     http: &route31Http
       description: "Render selected printable without minting a card."
       parameters: [{"$ref": "#/components/parameters/SchoolPathIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryVariety"}, {"$ref": "#/components/parameters/SchoolQueryLearnerId"}, {"$ref": "#/components/parameters/SchoolQueryDate"}, {"$ref": "#/components/parameters/SchoolQueryTeacher"}, {"$ref": "#/components/parameters/SchoolQueryVariant"}, {"$ref": "#/components/parameters/SchoolQueryLearnerNameInput"}, {"$ref": "#/components/parameters/SchoolQueryRevInput"}, {"$ref": "#/components/parameters/SchoolQueryRetakeInput"}, {"$ref": "#/components/parameters/SchoolQueryStartRowInput"}]
@@ -607,6 +655,10 @@ operationGroups:
   - {"path": "/api/v1/school/print/*id", "id": "school.print.id"}
 - defaults:
     <<: *route31
+    documentation: {"resource":"printed-documents","group":"School printing","title":"Check a print proof","summary":"Run the print proof for a document and receive its status and headers without the PDF. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Rendering needs verification against published print documents and a review of answer key exposure."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route31Http
       responses: {"200": {"description": "Render selected printable without minting a card.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -936,6 +988,10 @@ operationGroups:
   - {"path": "/api/v1/school/flags", "id": "school.flags"}
 - defaults: &route65
     <<: *route36
+    documentation: {"resource":"print-requests","group":"School printing","title":"Ask to print a worksheet","summary":"Request 1 to 10 copies for a learner. Within quota it is sent to the printer; over the approval limit it waits for an adult; otherwise it is denied. An unknown delivery result must be checked before asking again. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Request and approval behavior needs verification with a disposable printer and quota."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on configured printables, the print log and a printer."}
     http: &route65Http
       description: "Queue printable request for learner. Sent means dispatched. Unknown delivery must be checked before resending."
       parameters: []
@@ -947,6 +1003,10 @@ operationGroups:
   - {"path": "/api/v1/school/print/request", "id": "school.print.request"}
 - defaults: &route66
     <<: *route30
+    documentation: {"resource":"print-requests","group":"School printing","title":"Approve a waiting print request","summary":"Approve one pending request as a named adult and send it to the printer. Returns 404 when the request is no longer pending. Check an unknown delivery before resending. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Request and approval behavior needs verification with a disposable printer and quota."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on configured printables, the print log and a printer."}
     http: &route66Http
       description: "Approve queued print request. Sent means dispatched. Unknown delivery must be checked before resending."
       parameters: [{"$ref": "#/components/parameters/SchoolPathRequestIdRequired"}]
@@ -958,6 +1018,10 @@ operationGroups:
   - {"path": "/api/v1/school/print/:requestId/approve", "id": "school.print.requestId.approve"}
 - defaults: &route67
     <<: *route30
+    documentation: {"resource":"print-requests","group":"School printing","title":"Deny a waiting print request","summary":"Refuse one pending request as a named adult without printing. Denied requests are dropped from the queue after 30 days. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Request and approval behavior needs verification with a disposable printer and quota."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on configured printables, the print log and a printer."}
     http: &route67Http
       description: "Deny queued print request."
       parameters: [{"$ref": "#/components/parameters/SchoolPathRequestIdRequired"}]
@@ -986,6 +1050,10 @@ operationGroups:
   paths: *route68Paths
 - defaults: &route70
     <<: *route2
+    documentation: {"resource":"learning-progress","group":"School progress","title":"List progress report choices","summary":"Get the learners, scopes and academic periods that can be used to query progress. All three lists are empty when progress is not set up. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Scope resolution and filter combinations need verification with disposable evidence."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route70Http
       description: "List progress scope and period options."
       parameters: []
@@ -996,6 +1064,10 @@ operationGroups:
   - {"path": "/api/v1/school/progress/options", "id": "school.progress.options"}
 - defaults:
     <<: *route70
+    documentation: {"resource":"learning-progress","group":"School progress","title":"Check progress choice access","summary":"Run the progress choice list and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Scope resolution and filter combinations need verification with disposable evidence."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route70Http
       responses: {"200": {"description": "List progress scope and period options.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1003,6 +1075,10 @@ operationGroups:
   paths: *route70Paths
 - defaults: &route72
     <<: *route14
+    documentation: {"resource":"learning-progress","group":"School progress","title":"Query learning progress","summary":"Aggregate recorded learning evidence for a learner, or for another scope, over a period or date range with subject, course, activity and other filters. recentLimit is 0 to 100 and defaults to 10. Returns null when progress is not set up. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Scope resolution and filter combinations need verification with disposable evidence."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result is aggregated from recorded learning evidence, which a disposable install has to create first."}
     http: &route72Http
       description: "Query progress for learner within date and material filters."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryPeriodId"}, {"$ref": "#/components/parameters/SchoolQueryFrom"}, {"$ref": "#/components/parameters/SchoolQueryTo"}, {"$ref": "#/components/parameters/SchoolQuerySubject"}, {"$ref": "#/components/parameters/SchoolQueryArea"}, {"$ref": "#/components/parameters/SchoolQueryCourse"}, {"$ref": "#/components/parameters/SchoolQueryUnit"}, {"$ref": "#/components/parameters/SchoolQueryLesson"}, {"$ref": "#/components/parameters/SchoolQueryModule"}, {"$ref": "#/components/parameters/SchoolQueryConcept"}, {"$ref": "#/components/parameters/SchoolQueryActivityKind"}, {"$ref": "#/components/parameters/SchoolQuerySurface"}, {"$ref": "#/components/parameters/SchoolQueryClassification"}, {"$ref": "#/components/parameters/SchoolQueryExcludeClassification"}, {"$ref": "#/components/parameters/SchoolQueryTag"}, {"$ref": "#/components/parameters/SchoolQueryExcludeTag"}, {"$ref": "#/components/parameters/SchoolQueryVerification"}, {"$ref": "#/components/parameters/SchoolQueryGroupBy"}, {"$ref": "#/components/parameters/SchoolQueryRecentLimit"}]
@@ -1013,6 +1089,10 @@ operationGroups:
   - {"path": "/api/v1/school/progress", "id": "school.progress"}
 - defaults:
     <<: *route72
+    documentation: {"resource":"learning-progress","group":"School progress","title":"Check progress query access","summary":"Run the progress query and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Scope resolution and filter combinations need verification with disposable evidence."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route72Http
       responses: {"200": {"description": "Query progress for learner within date and material filters.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1020,6 +1100,10 @@ operationGroups:
   paths: *route72Paths
 - defaults: &route74
     <<: *route14
+    documentation: {"resource":"learning-progress","group":"School progress","title":"Review instructional signals","summary":"Derive content and pacing signals for one scope from recorded evidence and expectations, without ranking learners. An unknown scope returns 404. Returns null when insights are not set up. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Scope resolution and filter combinations need verification with disposable evidence."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result is aggregated from recorded learning evidence, which a disposable install has to create first."}
     http: &route74Http
       description: "Query instructional insights for own learner scope."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryScopeTypeRequired"}, {"$ref": "#/components/parameters/SchoolQueryScopeIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryFrom"}, {"$ref": "#/components/parameters/SchoolQueryTo"}]
@@ -1030,6 +1114,10 @@ operationGroups:
   - {"path": "/api/v1/school/progress/insights", "id": "school.progress.insights"}
 - defaults:
     <<: *route74
+    documentation: {"resource":"learning-progress","group":"School progress","title":"Check instructional signal access","summary":"Run the instructional signal query and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Scope resolution and filter combinations need verification with disposable evidence."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route74Http
       responses: {"200": {"description": "Query instructional insights for own learner scope.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1037,6 +1125,10 @@ operationGroups:
   paths: *route74Paths
 - defaults: &route76
     <<: *route36
+    documentation: {"resource":"learning-progress","group":"School progress","title":"Record a learner’s reflection","summary":"Save a learner’s self assessment about an activity. Reusing observationId for the same learner keeps the first recorded time. A new record returns 201; a repeat returns 200. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Scope resolution and filter combinations need verification with disposable evidence."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result is aggregated from recorded learning evidence, which a disposable install has to create first."}
     http: &route76Http
       description: "Record learner reflection on an observation."
       parameters: []
@@ -1323,6 +1415,10 @@ operationGroups:
   - {"path": "/api/v1/school/attestations", "id": "school.attestations"}
 - defaults: &route107
     <<: *route2
+    documentation: {"resource":"program-day-excuses","group":"School planning","title":"See program day excuses","summary":"List active excuses and their full history, optionally for one learner. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The grant, retract and live update flow needs verification with a disposable enrollment."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route107Http
       description: "List learner program-day bypasses."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryLearnerId"}]
@@ -1333,6 +1429,10 @@ operationGroups:
   - {"path": "/api/v1/school/program-day-bypasses", "id": "school.program-day-bypasses"}
 - defaults:
     <<: *route107
+    documentation: {"resource":"program-day-excuses","group":"School planning","title":"Check program excuse access","summary":"Run the program day excuse list and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The grant, retract and live update flow needs verification with a disposable enrollment."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route107Http
       responses: {"200": {"description": "List learner program-day bypasses.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1340,6 +1440,10 @@ operationGroups:
   paths: *route107Paths
 - defaults: &route109
     <<: *route30
+    documentation: {"resource":"program-day-excuses","group":"School planning","title":"Excuse a learner’s program for today","summary":"Let a learner off one program obligation for the current study day, which starts at 4 a.m. A reason and a current enrollment are required. Repeating the grant the same day returns the existing record. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The grant, retract and live update flow needs verification with a disposable enrollment."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner program enrollment and the bypass store."}
     http: &route109Http
       description: "Grant learner program-day bypass."
       parameters: []
@@ -1351,6 +1455,10 @@ operationGroups:
   - {"path": "/api/v1/school/program-day-bypasses", "id": "school.program-day-bypasses"}
 - defaults: &route110
     <<: *route30
+    documentation: {"resource":"program-day-excuses","group":"School planning","title":"Withdraw a program day excuse","summary":"Retract an active excuse as a named teacher and record the reason. Both reason and an active bypassId are required. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The grant, retract and live update flow needs verification with a disposable enrollment."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a learner program enrollment and the bypass store."}
     http: &route110Http
       description: "Retract program-day bypass."
       parameters: [{"$ref": "#/components/parameters/SchoolPathBypassIdRequired"}]
@@ -1429,6 +1537,10 @@ operationGroups:
   - {"path": "/api/v1/school/reassign-session", "id": "school.reassign-session"}
 - defaults: &route118
     <<: *route14
+    documentation: {"resource":"progress-report","group":"School records","title":"Read a learner’s progress report","summary":"Combine one learner’s courses, active days, paced milestones and enrichment or absence days for an academic period. Add format=pdf for a PDF; a missing PDF renderer returns 503. learnerId and periodId are required. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Report and PDF output need verification against a period with completed courses."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The report is assembled from report card, milestone and enrichment stores and no verified example is recorded."}
     http: &route118Http
       description: "Read learner progress report or request PDF."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryFormat"}, {"$ref": "#/components/parameters/SchoolQueryPeriodIdRequired"}]
@@ -1439,6 +1551,10 @@ operationGroups:
   - {"path": "/api/v1/school/progress-report", "id": "school.progress-report"}
 - defaults:
     <<: *route118
+    documentation: {"resource":"progress-report","group":"School records","title":"Check progress report access","summary":"Run the progress report read and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Report and PDF output need verification against a period with completed courses."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route118Http
       responses: {"200": {"description": "Read learner progress report or request PDF.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1463,6 +1579,10 @@ operationGroups:
   paths: *route120Paths
 - defaults: &route122
     <<: *route0
+    documentation: {"resource":"academic-periods","group":"School planning","title":"List academic periods","summary":"List the configured academic periods with their start and end times. The list is empty when no calendar is configured. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Period editing needs a review of its effect on report cards and a verified stale save recovery."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The read depends on the household period store and no verified response example is recorded."}
     http: &route122Http
       description: "List academic periods."
       parameters: []
@@ -1473,6 +1593,10 @@ operationGroups:
   - {"path": "/api/v1/school/periods", "id": "school.periods"}
 - defaults:
     <<: *route122
+    documentation: {"resource":"academic-periods","group":"School planning","title":"Check academic period access","summary":"Run the academic period list and receive its status and headers without a body. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Period editing needs a review of its effect on report cards and a verified stale save recovery."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route122Http
       responses: {"200": {"description": "List academic periods.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1480,12 +1604,16 @@ operationGroups:
   paths: *route122Paths
 - defaults: &route124
     <<: *route91
+    documentation: {"resource":"academic-periods","group":"School planning","title":"Replace the academic periods","summary":"Replace the whole period list as a named teacher. A stale baseHistoryLength returns 409, and a change that removes or renames a period that already has a frozen report card is refused. Requires the household school.write grant."}
+    publication: {"visibility":"withheld","reason":"Period editing needs a review of its effect on report cards and a verified stale save recovery."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route124Http
       description: "Set academic periods with optimistic history check."
       parameters: []
       responses: {"200": {"description": "Set academic periods with optimistic history check.", "content": {"application/json": {"schema": {"type": "object", "properties": {"periods": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"periods": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"periods": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "from": {"type": "string"}, "to": {"type": "string"}}}}, "editedBy": {"type": "string"}, "baseHistoryLength": {"type": "integer"}}}, "examples": {"sample": {"value": {"periods": [{"id": "term-1", "from": "2026-12-14", "to": "2026-12-18"}], "editedBy": "teacher", "baseHistoryLength": 0}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"periods": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "from": {"type": "string"}, "to": {"type": "string"}}}}, "editedBy": {"type": "string"}, "baseHistoryLength": {"type": "integer"}}}, "examples": {"sample": {"value": {"periods": [{"schema": "school.academic-period/v1", "periodId": "term-1", "kind": "term", "label": "Example term", "startsAt": "2026-12-14T00:00:00.000Z", "endsAt": "2026-12-18T00:00:00.000Z"}], "editedBy": "teacher", "baseHistoryLength": 0}}}}}}
   methods: ["PUT"]
   paths: &route124Paths
   - {"path": "/api/v1/school/periods", "id": "school.periods"}
@@ -1519,6 +1647,10 @@ operationGroups:
   - {"path": "/api/v1/school/calendar", "id": "school.calendar"}
 - defaults: &route128
     <<: *route0
+    documentation: {"resource":"academic-periods","group":"School planning","title":"Read the period history length","summary":"Get the number to send as baseHistoryLength when saving academic periods, so that a stale edit is refused. It is 0 when periods have no history. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Period editing needs a review of its effect on report cards and a verified stale save recovery."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route128Http
       description: "Read period edit history length."
       parameters: []
@@ -1529,6 +1661,10 @@ operationGroups:
   - {"path": "/api/v1/school/periods-meta", "id": "school.periods-meta"}
 - defaults:
     <<: *route128
+    documentation: {"resource":"academic-periods","group":"School planning","title":"Check period history access","summary":"Run the period history read and receive its status and headers without a body. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Period editing needs a review of its effect on report cards and a verified stale save recovery."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route128Http
       responses: {"200": {"description": "Read period edit history length.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1536,6 +1672,10 @@ operationGroups:
   paths: *route128Paths
 - defaults: &route130
     <<: *route2
+    documentation: {"resource":"pass-overrides","group":"School planning","title":"See pass threshold overrides","summary":"List the per unit pass percentages that replace the defaults. The map is empty when no override is stored. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The effect of a changed threshold on later grading needs a reviewed walkthrough."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route130Http
       description: "List pass threshold overrides."
       parameters: []
@@ -1546,6 +1686,10 @@ operationGroups:
   - {"path": "/api/v1/school/pass-overrides", "id": "school.pass-overrides"}
 - defaults:
     <<: *route130
+    documentation: {"resource":"pass-overrides","group":"School planning","title":"Check pass override access","summary":"Run the pass override read and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The effect of a changed threshold on later grading needs a reviewed walkthrough."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route130Http
       responses: {"200": {"description": "List pass threshold overrides.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1553,6 +1697,10 @@ operationGroups:
   paths: *route130Paths
 - defaults: &route132
     <<: *route30
+    documentation: {"resource":"pass-overrides","group":"School planning","title":"Set or clear a unit’s pass mark","summary":"Set one unit’s pass percentage from 1 to 100 as a named teacher, or send null to clear it and return to the default. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The effect of a changed threshold on later grading needs a reviewed walkthrough."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route132Http
       description: "Set or clear pass threshold override."
       parameters: [{"$ref": "#/components/parameters/SchoolPathUnitIdRequired"}]
@@ -1564,6 +1712,10 @@ operationGroups:
   - {"path": "/api/v1/school/pass-overrides/:unitId", "id": "school.pass-overrides.unitId"}
 - defaults: &route133
     <<: *route14
+    documentation: {"resource":"milestones","group":"School planning","title":"See a learner’s milestones","summary":"Read each dated course milestone set for one learner, its current status from passed work and attestations, and the history length needed for a later save. learnerId is required. Returns an empty list when milestones are not set up. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Response examples need checking against a disposable household with saved milestones and passed work."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route133Http
       description: "Read learner milestone status."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryLearnerIdRequired"}]
@@ -1574,6 +1726,10 @@ operationGroups:
   - {"path": "/api/v1/school/milestones", "id": "school.milestones"}
 - defaults:
     <<: *route133
+    documentation: {"resource":"milestones","group":"School planning","title":"Check milestone status access","summary":"Run the milestone status read for one learner and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"Response examples need checking against a disposable household with saved milestones and passed work."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route133Http
       responses: {"200": {"description": "Read learner milestone status.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1581,6 +1737,10 @@ operationGroups:
   paths: *route133Paths
 - defaults: &route135
     <<: *route30
+    documentation: {"resource":"milestones","group":"School planning","title":"Replace a learner’s milestones","summary":"Replace the whole milestone list for one learner as a named teacher. Each entry needs an id, course, unit and due date, and ids must be unique. When baseHistoryLength no longer matches, nothing is saved and the request returns 400. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Response examples need checking against a disposable household with saved milestones and passed work."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route135Http
       description: "Set learner milestones with history check."
       parameters: []
