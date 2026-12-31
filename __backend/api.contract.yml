@@ -2676,6 +2676,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.budgets"}
   permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
+  documentation: {"resource":"costs","group":"Costs","title":"See budget status","summary":"Read each budget's status, or a not-configured message while no budget store is set up. Requires the finance.full.read grant."}
+  publication: {"visibility":"withheld","reason":"This build configures no budget store; confirm budget support before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Evaluate budget status and configured alerts, or return the unconfigured message."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2695,6 +2699,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.dashboard"}
   permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
+  documentation: {"resource":"costs","group":"Costs","title":"Summarize household spending","summary":"Get total spend, a breakdown by category and the number of entries for a month or date range; the current month by default. Budget statuses are empty while no budget store is set up. Requires the finance.full.read grant."}
+  publication: {"visibility":"withheld","reason":"Cost records can show who spent what; review with invented data before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Summarize spending and evaluate budget status, including configured budget alerts."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2800,6 +2808,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.budgets"}
   permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
+  documentation: {"resource":"costs","group":"Costs","title":"Check the budget status call","summary":"Check that budget status can be read, without receiving it. Requires the finance.full.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Evaluate budget status and configured alerts, or return the unconfigured message."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2819,6 +2831,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.dashboard"}
   permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
+  documentation: {"resource":"costs","group":"Costs","title":"Check the spending summary","summary":"Run the spending summary and receive only the response headers. Requires the finance.full.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Summarize spending and evaluate budget status, including configured budget alerts."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5503,6 +5519,10 @@ operations:
   action: installation.config.read
   access: protected
   registeredDispatch: {"owner": "config", "kind": "data", "projectionId": "installation.config.read.response"}
+  documentation: {"resource":"player-config","group":"Configuration","title":"Read old content prefix mappings","summary":"See how older content prefixes map to content sources. An unreadable file gives an empty mapping. Requires the installation.config.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show the mapping from old content prefixes to content sources."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5515,6 +5535,10 @@ operations:
   action: installation.config.read
   access: protected
   registeredDispatch: {"owner": "config", "kind": "data", "projectionId": "installation.config.read.response"}
+  documentation: {"resource":"player-config","group":"Configuration","title":"Check the prefix mapping call","summary":"Check access to the content prefix mapping, without receiving it. Requires the installation.config.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show the mapping from old content prefixes to content sources."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5527,6 +5551,10 @@ operations:
   action: installation.config.read
   access: protected
   registeredDispatch: {"owner": "config", "kind": "data", "projectionId": "installation.config.read.response"}
+  documentation: {"resource":"player-config","group":"Configuration","title":"Read player timing settings","summary":"See the on-deck timing and automatic picture quality settings, with defaults where nothing is saved. Requires the installation.config.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show the player settings for on-deck timing and automatic picture quality."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5539,6 +5567,10 @@ operations:
   action: installation.config.read
   access: protected
   registeredDispatch: {"owner": "config", "kind": "data", "projectionId": "installation.config.read.response"}
+  documentation: {"resource":"player-config","group":"Configuration","title":"Check the player settings call","summary":"Check access to the player settings, without receiving them. Requires the installation.config.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show the player settings for on-deck timing and automatic picture quality."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5551,6 +5583,10 @@ operations:
   action: installation.config.read
   access: protected
   registeredDispatch: {"owner": "config", "kind": "data", "projectionId": "installation.config.read.response"}
+  documentation: {"resource":"player-config","group":"Configuration","title":"Check the configuration endpoints","summary":"Get a message, a timestamp and the list of player configuration addresses. It does not check the files behind them. Requires the installation.config.read grant."}
+  publication: {"visibility":"internal","reason":"A liveness reply for operators of the server."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show that the configuration endpoints are available."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5563,6 +5599,10 @@ operations:
   action: installation.config.read
   access: protected
   registeredDispatch: {"owner": "config", "kind": "data", "projectionId": "installation.config.read.response"}
+  documentation: {"resource":"player-config","group":"Configuration","title":"Probe the configuration service","summary":"Confirm that the configuration address answers, with headers only. Requires the installation.config.read grant."}
+  publication: {"visibility":"internal","reason":"A liveness probe for operators of the server."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show that the configuration endpoints are available."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5575,6 +5615,10 @@ operations:
   action: installation.config.read
   access: protected
   registeredDispatch: {"owner": "config", "kind": "data", "projectionId": "installation.config.read.response"}
+  documentation: {"resource":"settings-files","group":"Configuration","title":"List server settings files","summary":"List the settings files under administration, with size and change time. Protected sign-in files are listed and marked masked. Requires the installation.config.read grant."}
+  publication: {"visibility":"withheld","reason":"Settings files can hold private values; review what each listed file may contain before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "List the configuration files an administrator can see. Protected files are listed but marked as masked."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5587,6 +5631,10 @@ operations:
   action: installation.config.read
   access: protected
   registeredDispatch: {"owner": "config", "kind": "data", "projectionId": "installation.config.read.response"}
+  documentation: {"resource":"settings-files","group":"Configuration","title":"Check the settings file list","summary":"Check that the settings files can be listed, without receiving the list. Requires the installation.config.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "List the configuration files an administrator can see. Protected files are listed but marked as masked."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5599,6 +5647,10 @@ operations:
   action: installation.config.write
   access: protected
   registeredDispatch: {"owner": "config", "kind": "command", "effectTarget": "installation.config.write"}
+  documentation: {"resource":"settings-files","group":"Configuration","title":"Save a settings file","summary":"Replace one editable YAML file with text or parsed data, sending the revision you read. A file changed since then, or invalid YAML, is refused. Requires the installation.config.write grant."}
+  publication: {"visibility":"withheld","reason":"A bad save can stop the server from working; publish backup and recovery steps before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Replace one editable configuration file, if it is unchanged since it was read."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7528,6 +7580,10 @@ operations:
   action: client-log.write
   access: protected
   registeredDispatch: {"owner": "client-log", "kind": "command", "effectTarget": "client-log.write"}
+  documentation: {"resource":"app-logs","group":"Logging","title":"Send app events to the server log","summary":"Send up to 200 events in one request of at most 128 KiB. Events without a name are dropped and counted. Requires the household client-log.write grant, or a household device's own token."}
+  publication: {"visibility":"withheld","reason":"Events are stored in the server log; publish privacy and retention notes before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Add log events from a household app to the server log. A household device sends its own token with its fleet ID in place of a service key."
     security: [{"service": []}]
@@ -7644,6 +7700,10 @@ operations:
   action: installation.config.read
   access: protected
   registeredDispatch: {"owner": "config", "kind": "data", "projectionId": "installation.config.read.response"}
+  documentation: {"resource":"settings-files","group":"Configuration","title":"Read a settings file","summary":"Get one YAML file's text, parsed data and revision. Protected, outside and non-YAML paths are refused. Requires the installation.config.read grant."}
+  publication: {"visibility":"withheld","reason":"Settings files can hold private values; review what each listed file may contain before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Read one configuration file."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7657,6 +7717,10 @@ operations:
   action: installation.config.read
   access: protected
   registeredDispatch: {"owner": "config", "kind": "data", "projectionId": "installation.config.read.response"}
+  documentation: {"resource":"settings-files","group":"Configuration","title":"Check a settings file","summary":"Check that one settings file can be read, without receiving its contents. Requires the installation.config.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Read one configuration file."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7670,6 +7734,10 @@ operations:
   action: null
   access: public
   reason: "Signing in cannot need a permission. The handler checks the name and password."
+  documentation: {"resource":"sessions","group":"Sign-in","title":"Sign in with a password","summary":"Send a name and password and receive a session cookie. No grant is needed."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
     description: "Sign in and keep the session in a cookie."
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"username": {"type": "string", "minLength": 1, "maxLength": 128}, "password": {"type": "string", "minLength": 1, "maxLength": 1024}}, "required": ["username", "password"]}, "examples": {"sample": {"value": {"username": "sample", "password": "sample"}}}}}}
@@ -7682,6 +7750,10 @@ operations:
   action: null
   access: public
   reason: "Signing in cannot need a permission. The handler checks the name and password."
+  documentation: {"resource":"sessions","group":"Sign-in","title":"Get a sign-in token","summary":"Send a name and password and receive the session token in the response, for programs that do not keep cookies. No grant is needed."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
     description: "Sign in and receive a token for an app."
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"username": {"type": "string", "minLength": 1, "maxLength": 128}, "password": {"type": "string", "minLength": 1, "maxLength": 1024}}, "required": ["username", "password"]}, "examples": {"sample": {"value": {"username": "sample", "password": "sample"}}}}}}
@@ -7725,6 +7797,10 @@ operations:
   action: null
   access: public
   reason: "The sign-in page asks this before anyone signs in. It carries no personal records."
+  documentation: {"resource":"owner-setup","group":"Sign-in","title":"See whether an owner is needed","summary":"Ask whether the household still needs its first owner. No grant is needed."}
+  publication: {"visibility":"withheld","reason":"Sign-in differs between households with scoped sign-in and those without; state both before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Tell the sign-in page whether the household still needs an owner."
     responses: {"200": {"description": "Whether setup is needed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"needsSetup": {"type": "boolean"}}, "required": ["needsSetup"]}, "examples": {"sample": {"value": {"needsSetup": false}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}}
@@ -7736,6 +7812,10 @@ operations:
   action: null
   access: public
   reason: "The sign-in page asks this before anyone signs in. It carries no personal records."
+  documentation: {"resource":"owner-setup","group":"Sign-in","title":"Check the setup status call","summary":"Check that the setup status address answers, without receiving the answer. No grant is needed."}
+  publication: {"visibility":"withheld","reason":"Sign-in differs between households with scoped sign-in and those without; state both before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Tell the sign-in page whether the household still needs an owner."
     responses: {"200": {"description": "Whether setup is needed."}, "404": {"description": "This address has no household."}}
@@ -7747,6 +7827,10 @@ operations:
   action: null
   access: public
   reason: "The one-time secret in the request is the proof. The handler checks it."
+  documentation: {"resource":"owner-setup","group":"Sign-in","title":"Create the first owner","summary":"On a household that still needs setup, create the owner with the one-time secret and sign in. Refused once setup is complete. No grant is needed."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
     description: "Create the first owner of a new household."
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"username": {"type": "string"}, "password": {"type": "string"}, "secret": {"type": "string"}}, "required": ["username", "password"]}, "examples": {"sample": {"value": {"username": "sample", "password": "sample", "secret": "sample"}}}}}}
@@ -7775,6 +7859,10 @@ operations:
   action: null
   access: public
   reason: "The handler checks the caller's own session and answers only for that session."
+  documentation: {"resource":"sessions","group":"Sign-in","title":"See who you are signed in as","summary":"Read your account, the apps you may open and how long the session lasts. A browser call also renews the cookie. No grant is needed beyond a current session."}
+  publication: {"visibility":"withheld","reason":"Sign-in differs between households with scoped sign-in and those without; state both before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show who is signed in and which apps they may open."
     responses: {"200": {"description": "The signed-in account.", "content": {"application/json": {"schema": {"type": "object", "properties": {"householdId": {"type": "string"}, "accountId": {"type": "string"}, "personId": {"type": "string"}, "apps": {"type": "array", "items": {"type": "string"}}, "stepUpApps": {"type": "array", "items": {"type": "string"}}, "policyRevision": {"type": ["integer", "string", "null"]}, "offlineUntil": {"type": ["string", "null"]}, "sessionId": {"type": "string"}, "expiresInMs": {"type": "number"}}, "required": []}, "examples": {"sample": {"value": {"householdId": "home", "accountId": "sample", "personId": "sample", "apps": [], "stepUpApps": [], "policyRevision": 1, "offlineUntil": null, "expiresInMs": 1000}}}}}}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
@@ -7786,6 +7874,10 @@ operations:
   action: null
   access: public
   reason: "The handler checks the caller's own session and answers only for that session."
+  documentation: {"resource":"sessions","group":"Sign-in","title":"Check that you are signed in","summary":"Check that your session is current, without receiving your details. A browser call also renews the cookie."}
+  publication: {"visibility":"withheld","reason":"Sign-in differs between households with scoped sign-in and those without; state both before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show who is signed in and which apps they may open."
     responses: {"200": {"description": "The signed-in account."}, "401": {"description": "The caller is not signed in, or the name or password is wrong."}, "404": {"description": "This address has no household."}, "503": {"description": "Sign-in is not set up."}}
@@ -7812,6 +7904,10 @@ operations:
   action: null
   access: public
   reason: "Signing in cannot need a permission. The handler checks the device's own token or pairing and signs in only its listed owner."
+  documentation: {"resource":"sign-in","group":"Sign-in","title":"Sign in as a device's owner","summary":"A device with an assigned owner sends its own token and fleet ID over HTTPS and gets that person's session. A current session is kept; a device reported lost is refused. No grant is needed."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
     description: "Sign a device's web pages, or a program on it, in as the person who owns the device."
     requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"token": {"type": "boolean", "description": "Answer with the token and set no cookie."}}}, "examples": {"program": {"value": {"token": true}}}}}}
@@ -7824,6 +7920,10 @@ operations:
   action: null
   access: public
   reason: "The handler checks the caller's own session, and unlocks only that session with a proof from the device that holds it."
+  documentation: {"resource":"sign-in","group":"Sign-in","title":"Unlock Admin on your own device","summary":"From a session on an owned device, fetch a challenge, then send the proof made with the device's screen lock to get a fresh session. No grant is needed; the device key is the proof."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
     description: "Unlock Admin on an owned device, with a finger or the device's own screen lock."
     requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"proof": {"type": "object", "properties": {"keyId": {"type": "string"}, "nonceId": {"type": "string"}, "signedAt": {"type": "string"}, "signature": {"type": "string"}}, "required": ["keyId", "nonceId", "signedAt", "signature"]}}}, "examples": {"ask": {"value": {}}}}}}
@@ -7836,6 +7936,10 @@ operations:
   action: null
   access: public
   reason: "The handler checks the caller's own session and answers only for that session."
+  documentation: {"resource":"sessions","group":"Sign-in","title":"Sign out","summary":"End your own current session and clear the session cookie; the answer says whether a session was revoked. No grant is needed."}
+  publication: {"visibility":"withheld","reason":"Sign-in differs between households with scoped sign-in and those without; state both before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "End the caller's own session."
     responses: {"200": {"description": "The cookie is cleared.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "revoked": {"type": "boolean"}}, "required": ["ok", "revoked"]}, "examples": {"sample": {"value": {"ok": true, "revoked": true}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}}
@@ -7847,6 +7951,10 @@ operations:
   action: null
   access: public
   reason: "The handler checks the caller's session and permission through the same decision service."
+  documentation: {"resource":"sessions","group":"Sign-in","title":"List signed-in sessions","summary":"List your sessions, marking the current one. With scope=household, list everyone's. Requires the access.sessions.self grant, or access.sessions.manage for the household."}
+  publication: {"visibility":"withheld","reason":"Session rows carry device and network details; review them before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "List the caller's own sessions, or the household's."
     parameters: [{"name": "scope", "in": "query", "required": false, "schema": {"type": "string"}, "example": "household", "description": "Use household to manage everyone's sessions"}]
@@ -7859,6 +7967,10 @@ operations:
   action: null
   access: public
   reason: "The handler checks the caller's session and permission through the same decision service."
+  documentation: {"resource":"sessions","group":"Sign-in","title":"Check the session list","summary":"Check that the session list can be read, without receiving it. Requires the access.sessions.self grant, or access.sessions.manage with scope=household."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "List the caller's own sessions, or the household's."
     parameters: [{"name": "scope", "in": "query", "required": false, "schema": {"type": "string"}, "example": "household", "description": "Use household to manage everyone's sessions"}]
@@ -7871,6 +7983,10 @@ operations:
   action: null
   access: public
   reason: "The handler checks the caller's session and permission through the same decision service."
+  documentation: {"resource":"sessions","group":"Sign-in","title":"End a signed-in session","summary":"Revoke one session by ID, or send others to end all your sessions except this one. Requires the access.sessions.self grant, or access.sessions.manage with scope=household."}
+  publication: {"visibility":"withheld","reason":"Sign-in differs between households with scoped sign-in and those without; state both before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "End one session, or all others."
     parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "others", "description": "A session id, or others"}, {"name": "scope", "in": "query", "required": false, "schema": {"type": "string"}, "example": "household", "description": "Use household to manage everyone's sessions"}]
@@ -7883,6 +7999,10 @@ operations:
   action: null
   access: public
   reason: "The handler checks the caller's session and permission through the same decision service."
+  documentation: {"resource":"invitations","group":"Sign-in","title":"Invite someone to sign in","summary":"Create an invitation link and recipient code for a person to set their password. Requires the access.invite.manage grant."}
+  publication: {"visibility":"withheld","reason":"Sign-in differs between households with scoped sign-in and those without; state both before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Invite a person to set their password."
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"username": {"type": "string"}}, "required": ["username"]}, "examples": {"sample": {"value": {"username": "sample"}}}}}}
@@ -7895,6 +8015,10 @@ operations:
   action: null
   access: public
   reason: "The one-time secret in the request is the proof. The handler checks it."
+  documentation: {"resource":"invitations","group":"Sign-in","title":"See who an invitation is for","summary":"Look up an invitation by its token before accepting it; unknown or expired tokens are refused. No grant is needed; the token is the proof."}
+  publication: {"visibility":"withheld","reason":"Sign-in differs between households with scoped sign-in and those without; state both before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show who an invitation is for."
     parameters: [{"name": "token", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample", "description": "The invitation secret"}]
@@ -7907,6 +8031,10 @@ operations:
   action: null
   access: public
   reason: "The one-time secret in the request is the proof. The handler checks it."
+  documentation: {"resource":"invitations","group":"Sign-in","title":"Check an invitation link","summary":"Check whether an invitation token still resolves, without receiving who it is for. No grant is needed."}
+  publication: {"visibility":"withheld","reason":"Sign-in differs between households with scoped sign-in and those without; state both before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show who an invitation is for."
     parameters: [{"name": "token", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample", "description": "The invitation secret"}]
@@ -7919,6 +8047,10 @@ operations:
   action: null
   access: public
   reason: "The one-time secret in the request is the proof. The handler checks it."
+  documentation: {"resource":"invitations","group":"Sign-in","title":"Accept an invitation","summary":"Set a password with a valid invitation and receive a session cookie. Depending on the account, a recipient code or existing password is also needed. No grant is needed."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
     description: "Accept an invitation, set a password and sign in."
     parameters: [{"name": "token", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample", "description": "The invitation secret"}]
@@ -7932,6 +8064,10 @@ operations:
   action: null
   access: public
   reason: "The handler checks the caller's session and permission through the same decision service."
+  documentation: {"resource":"support-access","group":"Sign-in","title":"Ask for temporary support access","summary":"A signed-in account asks a household for temporary support access; a refusal answers 403. The support policy decides who may ask."}
+  publication: {"visibility":"withheld","reason":"Document who may request, what is shared and how access ends before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The request body depends on support policy that has no documented example yet."}
   http:
     description: "Ask a household for temporary support access."
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}
@@ -7944,6 +8080,10 @@ operations:
   action: null
   access: public
   reason: "The handler checks the caller's session and permission through the same decision service."
+  documentation: {"resource":"support-access","group":"Sign-in","title":"Approve temporary support access","summary":"A signed-in account approves a support request; a refusal answers 403. The support policy decides who may approve."}
+  publication: {"visibility":"withheld","reason":"Document the approval rules and expiry before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The request body depends on support policy that has no documented example yet."}
   http:
     description: "Approve temporary support access."
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}
@@ -7956,6 +8096,10 @@ operations:
   action: null
   access: public
   reason: "The handler checks the caller's session and permission through the same decision service."
+  documentation: {"resource":"support-access","group":"Sign-in","title":"Count records under support access","summary":"A signed-in account with approved support access asks for a record count; a refusal answers 403."}
+  publication: {"visibility":"withheld","reason":"Document what may be counted before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The request body depends on support policy that has no documented example yet."}
   http:
     description: "Count records with approved support access."
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}
@@ -7969,6 +8113,10 @@ operations:
   access: public
   installed: when-configured
   reason: "The passkey or code in the request is the proof. The handler checks it, the page's address and a limit on attempts."
+  documentation: {"resource":"sign-in-factors","group":"Sign-in","title":"Start adding a passkey or code app","summary":"Begin enrolling a passkey or code generator from the household's own HTTPS page, using an enrollment claim. No grant is needed; the claim is the proof."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
     description: "Begin adding a passkey or code generator."
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"method": "passkey"}}}}}}
@@ -7982,6 +8130,10 @@ operations:
   access: public
   installed: when-configured
   reason: "The passkey or code in the request is the proof. The handler checks it, the page's address and a limit on attempts."
+  documentation: {"resource":"sign-in-factors","group":"Sign-in","title":"Finish adding a passkey or code app","summary":"Complete the enrollment with the ceremony ID and response, in the same browser that started it. No grant is needed."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
     description: "Finish adding a passkey or code generator."
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"ceremonyId": "sample"}}}}}}
@@ -7995,6 +8147,10 @@ operations:
   access: public
   installed: when-configured
   reason: "The passkey or code in the request is the proof. The handler checks it, the page's address and a limit on attempts."
+  documentation: {"resource":"sign-in-factors","group":"Sign-in","title":"Start a passkey or code sign-in","summary":"Begin signing in, or confirm it is still you, with a passkey or a code. The code method also needs your password. Attempts are limited. No grant is needed."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
     description: "Begin signing in, or confirming it is still you."
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"purpose": "sign-in", "method": "passkey", "username": "sample"}}}}}}
@@ -8008,6 +8164,10 @@ operations:
   access: public
   installed: when-configured
   reason: "The passkey or code in the request is the proof. The handler checks it, the page's address and a limit on attempts."
+  documentation: {"resource":"sign-in-factors","group":"Sign-in","title":"Finish a passkey or code sign-in","summary":"Send the ceremony response to receive a session cookie; a step-up replaces your current session. No grant is needed; the factor is the proof."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
     description: "Finish signing in with a passkey or code."
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {"purpose": "sign-in", "ceremonyId": "sample"}}}}}}
