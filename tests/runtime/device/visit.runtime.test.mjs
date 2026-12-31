@@ -71,13 +71,13 @@ test.beforeAll(async () => {
       if (screen) window.__DAYSIDE_DEVICE_ID = 'den-tv'
       const gym = location.pathname === '/gym'
       function Screen() { const [open, setOpen] = useState(true); return open ? <VisitPlace device="den-tv" clear={() => setOpen(false)} /> : <p>Den TV menu</p> }
-      if (location.pathname !== '/session') createRoot(document.getElementById('app')).render(<MantineProvider>{gym ? <main style={{ minHeight: '100vh', background: '#234', color: '#fff' }}><h1>Gym page</h1><VisitDoor activities={visitActivities} deviceId="gym" /></main> : screen ? <Screen />
+      if (location.pathname !== '/session') createRoot(document.getElementById('app')).render(<MantineProvider>{gym ? <main style={{ minHeight: '100vh', background: '#234', color: '#fff' }}><h1>Gym page</h1><VisitDoor activities={visitActivities} deviceId="gym" /></main> : screen ? <React.StrictMode><Screen /></React.StrictMode>
         : <MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls, visitActivities }} /></MemoryRouter>}</MantineProvider>)
     ` },
     alias: { '@shared-contracts': absolute('shared/contracts'), '@shared-interaction': absolute('shared/interaction'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
       'react-dom': absolute('frontend/node_modules/react-dom'), '@mantine': absolute('frontend/node_modules/@mantine') },
     nodePaths: [absolute('frontend/node_modules')],
-    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"development"' },
     loader: { '.js': 'jsx', '.svg': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.mp3': 'dataurl', '.png': 'dataurl' }, plugins: [viteQueries(), sassPlugin()],
     jsx: 'automatic', write: false, bundle: true, minify: true, outdir: '/out',
   })
@@ -173,8 +173,11 @@ const shown = page => page.getByTestId('document-reader-spread').getByRole('img'
 const moving = (page, label) => page.getByLabel(label, { exact: true }).evaluate(async video => { const from = video.currentTime; await new Promise(done => setTimeout(done, 700)); return video.videoWidth > 0 && video.currentTime > from })
 
 test('it rings with the camera off, then both see each other, and read a book together', async ({}, info) => {
+  const joins = []
+  context.on('request', request => { if (request.url().endsWith('/join-active')) joins.push(request) })
   const teacher = await visit()
   await expect(tv.getByRole('alertdialog', { name: 'Jordan is calling' })).toBeVisible({ timeout: 20000 })
+  expect(joins).toHaveLength(1)
   await expect(teacher.getByText('Ringing. Someone there must press Answer')).toBeVisible({ timeout: 20000 })
   expect(await tv.evaluate(() => window.opened)).toBe(0)
   await expect(teacher.getByRole('button', { name: 'Read', exact: true })).toBeEnabled()
