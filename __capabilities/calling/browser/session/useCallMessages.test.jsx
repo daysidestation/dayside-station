@@ -52,18 +52,21 @@ it('shows a leading move immediately and rolls back an equal refusal without acc
   expect(result.current.stage).toBe(newer);
 });
 
-it('reads once after reauthorization and accepts only newer reports for this attempt', () => {
+it('reads once on initial authorization and each reauthorization and accepts only newer reports for this attempt', () => {
   const { result } = renderHook(() => useCallMessages({ session, end: 'caller' }));
   const ack = () => receive({ topic: session.topic, type: 'homeline-authorize-ack', ok: true });
   act(() => {
+    receive({ topic: session.topic, type: 'homeline-authorize-ack', ok: false });
+    expect(bus.sendEphemeral).not.toHaveBeenCalled();
     ack();
+    ack();
+    expect(bus.sendEphemeral).toHaveBeenCalledTimes(1);
     status(false);
     status(true);
     ack();
     ack();
   });
-  expect(bus.sendEphemeral).toHaveBeenCalledTimes(1);
-  expect(bus.sendEphemeral).toHaveBeenCalledWith(expect.objectContaining({ type: 'stage.read' }));
+  expect(bus.sendEphemeral.mock.calls.map(([message]) => message.type)).toEqual(['stage.read', 'stage.read']);
   act(() => {
     receive({ ...session, type: 'report', payload: { number: 9 } });
     receive({ ...session, type: 'report', payload: { number: 8 } });

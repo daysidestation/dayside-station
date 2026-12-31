@@ -31,7 +31,8 @@ export function useCallMessages({ session, end }) {
 
   useEffect(() => {
     if (!session) return;
-    let readPending = false;
+    // A move can land between the HTTP snapshot and this socket's authorization.
+    let readPending = true;
     const stopStatus = bus.onStatusChange(({ connected }) => {
       if (connected) return;
       readPending = true;

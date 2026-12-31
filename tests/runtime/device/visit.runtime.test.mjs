@@ -12,7 +12,7 @@ import { CallLeaseService } from '../../../__capabilities/calling/server/applica
 import { createHomelineRouter } from '../../../__app_modules/household/homeline/server/api/homeline.mjs'
 import { pageVisitKind, visitCallKind } from '../../../__app_modules/learning/instruct/server/application/visits.mjs'
 
-let latestReport, holdResume, server, origin, browser, lease, context, tv, answer, blockIce, blockHeartbeat
+let latestReport, stageNumber, holdResume, server, origin, browser, lease, context, tv, answer, blockIce, blockHeartbeat
 const sockets = new Map()
 const svg = (n, wide) => `<svg xmlns="http://www.w3.org/2000/svg" width="${wide}" height="1500" viewBox="0 0 1000 1500"><rect width="1000" height="1500" fill="hsl(${n * 40} 60% 80%)"/><text x="500" y="850" font-size="400" text-anchor="middle">${n}</text></svg>`
 
@@ -31,6 +31,7 @@ test.beforeAll(async () => {
       import bus from './src/services/WebSocketService.js'
       window.dropSocket = () => bus.disconnect()
       window.restoreSocket = () => bus.connect()
+      window.socketReady = () => bus.getStatus().connected
       import { useDirectMedia } from '../__capabilities/calling/browser/session/useDirectMedia.js'
       import { useCallMessages } from '../__capabilities/calling/browser/session/useCallMessages.js'
       function Session({ session, end, stream }) {
@@ -117,6 +118,7 @@ test.beforeAll(async () => {
       if (blockHeartbeat && message.type === 'heartbeat') return
       const checked = lease.validateSignal(id, message)
       if (checked.ok && checked.message?.type === 'report') latestReport = checked.message.payload
+      if (checked.ok && checked.message?.type === 'stage.now') stageNumber = checked.message.payload.number
       if (checked.reply) return socket.send(JSON.stringify(checked.reply))
       if (!checked.ok || (blockIce && message.type === 'candidate')) return
       for (const [other, to] of sockets) if (lease.canSubscribe(other, message.topic)) to.send(JSON.stringify(checked.message))
@@ -129,7 +131,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await browser?.close(); server?.closeAllConnections(); server?.close() })
 
 test.beforeEach(async () => {
-  latestReport = null; holdResume = null; answer = 'ask'; tv = null; blockIce = false; blockHeartbeat = false
+  latestReport = null; stageNumber = 0; holdResume = null; answer = 'ask'; tv = null; blockIce = false; blockHeartbeat = false
   context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
   await context.addInitScript(() => {
     const media = navigator.mediaDevices, open = media.getUserMedia.bind(media)
@@ -414,8 +416,22 @@ test('the caller reloads on the page the called reader reached and closing the t
   await expect(shown(tv).first()).not.toHaveAttribute('alt', 'Page 1')
   const page = await shown(tv).first().getAttribute('alt')
   await expect(shown(teacher).first()).toHaveAttribute('alt', page)
-  await teacher.reload()
-  await expect(shown(teacher).first()).toHaveAttribute('alt', page, { timeout: 10000 })
+  // The resume snapshot predates authorization. Turn one more page in that gap.
+  let release
+  const pending = new Promise(resolve => { release = resolve })
+  const received = new Promise(resolve => { holdResume = () => { resolve(); return pending } })
+  try {
+    await teacher.reload()
+    await received
+    await teacher.evaluate(() => window.restoreSocket())
+    await teacher.waitForFunction(() => window.socketReady())
+    const snapshot = stageNumber
+    await tv.keyboard.press('PageDown')
+    await expect.poll(() => stageNumber).toBeGreaterThan(snapshot)
+    await expect(shown(tv).first()).not.toHaveAttribute('alt', page)
+  } finally { release() }
+  const latest = await shown(tv).first().getAttribute('alt')
+  await expect(shown(teacher).first()).toHaveAttribute('alt', latest, { timeout: 10000 })
   await expect(teacher.getByRole('button', { name: 'Take back the pages' })).toBeVisible()
   await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
   await expect.poll(() => lease.get(callId).state).toBe('active')
