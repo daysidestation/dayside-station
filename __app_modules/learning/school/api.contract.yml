@@ -382,7 +382,7 @@ operationGroups:
         resource: roster
         group: School learners
         title: List school learners
-        summary: List the household learners that school screens can choose from. Requires the household school.read grant.
+        summary: "List the learners that school screens can choose from: the configured learner list, or the household members under 18 when none is configured. Requires the household school.read grant."
       publication: &ref_3
         visibility: withheld
         reason: The roster response needs verification with a disposable household.
@@ -394,7 +394,7 @@ operationGroups:
         description: List household learners.
         parameters: &ref_1 []
         responses:
-          '200': {description: List household learners., content: {application/json: {schema: {type: array, items: {type: object, properties: {id: &ref_0 {type: string}, name: *ref_0}}}, examples: {sample: {value: [{id: learner, name: Example learner}]}}}}}
+          '200': {"description": "The learners.", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"id": &ref_0 {"type": "string"}, "name": {"type": "string"}, "groupLabel": {"type": "string"}, "birthyear": {"type": "integer"}}, "required": ["id"]}}, "examples": {"sample": {"value": [{"id": "learner", "name": "Example learner"}]}}}}}
           '401': &ref_5 {$ref: '#/components/responses/SchoolUnauthorized'}
           '403': &ref_6 {$ref: '#/components/responses/SchoolForbidden'}
         security: &ref_4
@@ -2373,9 +2373,7 @@ operationGroups:
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
-        requestBody:
-          required: true
-          content: {application/json: {schema: {type: object, properties: {userId: *ref_0, unitId: *ref_0, materialId: *ref_0, unitTitle: *ref_48, materialTitle: *ref_48}}, examples: {sample: {value: {userId: learner, unitId: addition, materialId: arithmetic}}}}}
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "unitId": {"type": "string"}, "materialId": {"type": "string"}, "unitTitle": {"type": ["string", "null"]}, "materialTitle": {"type": ["string", "null"]}}, "required": ["userId", "unitId", "materialId"]}, "examples": {"sample": {"value": {"userId": "learner", "unitId": "addition", "materialId": "arithmetic"}}}}}}
     methods:
       - POST
     paths:
@@ -2401,7 +2399,7 @@ operationGroups:
         parameters: &ref_97
           - {$ref: '#/components/parameters/SchoolQueryMaterialId'}
         responses:
-          '200': {description: List open quiz requests., content: *ref_41}
+          '200': {"description": "The saved requests.", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"at": {"type": "string"}, "userId": {"type": "string"}, "unitId": {"type": "string"}, "materialId": {"type": "string"}, "unitTitle": {"type": ["string", "null"]}, "materialTitle": {"type": ["string", "null"]}, "kind": {"type": "string", "enum": ["retake", "flag"]}, "bankId": {"type": "string"}, "sessionId": {"type": "string"}, "note": {"type": "string"}, "fulfilled": {"type": "boolean"}}, "required": ["at", "userId", "fulfilled"]}}, "examples": {"sample": {"value": [{"at": "2026-12-14T16:00:00.000Z", "userId": "learner", "unitId": "addition", "materialId": "arithmetic", "unitTitle": null, "materialTitle": null, "fulfilled": false}]}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_15
@@ -2449,7 +2447,7 @@ operationGroups:
         resource: quiz-requests
         group: School requests
         title: Dismiss a learner’s request
-        summary: As a named teacher, remove exactly one matching quiz, retake or flag request and tell the learner why. A reason is required. Returns dismissed false when nothing matches. Requires the school.teacher.write grant and an adult admin unlock on an account session.
+        summary: "As a named teacher, remove the first matching quiz, retake or flag request for userId and leave the learner a note with the reason. kind selects retake or flag; omit it for a quiz request. Returns dismissed false when nothing matches. Requires the school.teacher.write grant and an adult admin unlock on an account session."
       publication: *ref_95
       stability: experimental
       sandbox: *ref_96
@@ -2462,9 +2460,7 @@ operationGroups:
           '401': *ref_5
           '403': *ref_6
         security: *ref_15
-        requestBody:
-          required: true
-          content: {application/json: {schema: {type: object, properties: {userId: *ref_0, unitId: *ref_0, dismissedBy: *ref_0, reason: *ref_0, bankId: *ref_48, kind: *ref_48, sessionId: *ref_48}}, examples: {sample: {value: {userId: learner, unitId: addition, dismissedBy: teacher, reason: Already assigned}}}}}
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "unitId": {"type": ["string", "null"]}, "bankId": {"type": ["string", "null"]}, "sessionId": {"type": ["string", "null"]}, "kind": {"type": ["string", "null"], "enum": ["retake", "flag", null]}, "dismissedBy": {"type": "string"}, "reason": {"type": "string"}}, "required": ["userId", "dismissedBy", "reason"]}, "examples": {"sample": {"value": {"userId": "learner", "unitId": "addition", "dismissedBy": "teacher", "reason": "Already assigned"}}}}}}
     methods:
       - POST
     paths:
@@ -2481,7 +2477,7 @@ operationGroups:
         resource: retakes
         group: School requests
         title: Ask to retake an assessment
-        summary: Record a signed-in learner’s request for another attempt on a bank or unit. A repeat of the same request is reported as a duplicate. Requires school.participant.write for the learner concerned.
+        summary: "Record a signed-in learner’s request for another attempt on a bank or unit; bankId or unitId is required. A repeat of the same request reports duplicate true. Guests get 403. Requires school.participant.write for the learner concerned."
       publication:
         visibility: withheld
         reason: The learner request flow needs verification with a disposable roster.
@@ -2491,14 +2487,12 @@ operationGroups:
         description: Request assessment retake.
         parameters: *ref_1
         responses:
-          '200': {description: Request assessment retake., content: {application/json: {schema: {type: object, properties: {requested: *ref_58}}, examples: {sample: {value: {requested: true}}}}}}
+          '200': {"description": "The request is saved, or was already.", "content": {"application/json": {"schema": {"type": "object", "properties": {"requested": {"type": "boolean"}, "duplicate": {"type": "boolean"}}, "required": ["requested", "duplicate"]}, "examples": {"sample": {"value": {"requested": true, "duplicate": false}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"bankId or unitId is required"}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
-        requestBody:
-          required: true
-          content: {application/json: {schema: {type: object, properties: {userId: *ref_0, bankId: *ref_0, unitId: *ref_48, title: *ref_48}}, examples: {sample: {value: {userId: learner, bankId: addition}}}}}
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "bankId": {"type": ["string", "null"]}, "unitId": {"type": ["string", "null"]}, "title": {"type": ["string", "null"]}}, "required": ["userId"]}, "examples": {"sample": {"value": {"userId": "learner", "bankId": "addition"}}}}}}
     methods:
       - POST
     paths:
@@ -2647,7 +2641,7 @@ operationGroups:
           - {$ref: '#/components/parameters/SchoolQueryUserId'}
           - {$ref: '#/components/parameters/SchoolQueryAudience'}
         responses:
-          '200': {description: Read learner audience school report., content: {application/json: {schema: {type: object, properties: {learners: *ref_16}}, examples: {sample: {value: {learners: *ref_1}}}}}}
+          '200': {"description": "Learners with their program reports; empty when reports are not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learners": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "reports": {"type": "array", "items": {"type": "object", "properties": {"program": {"type": "string"}, "state": {"type": "string"}, "metrics": {}}, "required": ["state"]}}, "needsAttention": {"type": "boolean"}, "active": {"type": "integer"}}, "required": ["id", "reports"]}}}, "required": ["learners"]}, "examples": {"sample": {"value": {"learners": [{"id": "learner", "name": "Example learner", "reports": [], "needsAttention": false, "active": 0}]}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -2983,7 +2977,7 @@ operationGroups:
         parameters: &ref_118
           - *ref_104
         responses:
-          '200': {description: List learner remediation sessions., content: {application/json: {schema: {type: object, properties: {sessions: *ref_16}}, examples: &ref_430 {sample: {value: {sessions: *ref_1}}}}}}
+          '200': {description: List learner remediation sessions., content: {application/json: {schema: {"type": "object", "properties": {"sessions": {"type": "array", "items": {"type": "object", "properties": {"sessionId": {"type": "string"}, "source": {"type": "object"}, "status": {"type": "string"}, "launch": {"type": "string"}, "initialScorePercent": {"type": ["number", "null"]}, "masteryPercent": {"type": ["number", "null"]}, "targetPercent": {"type": ["number", "null"]}, "weakConcepts": {"type": "array", "items": {"type": "object", "properties": {"conceptId": {"type": "string"}, "title": {"type": "string"}, "masteryPercent": {"type": ["number", "null"]}, "checksTotal": {"type": "integer"}, "mastered": {"type": "boolean"}}, "required": ["conceptId"]}}, "nextClientSequence": {"type": "integer"}}, "required": ["sessionId", "status"]}}}, "required": ["sessions"]}, examples: &ref_430 {sample: {value: {sessions: *ref_1}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"learnerId is required"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -3049,8 +3043,8 @@ operationGroups:
           - {$ref: '#/components/parameters/SchoolQueryAfter'}
           - &ref_199 {$ref: '#/components/parameters/SchoolQueryLimit'}
         responses:
-          '200': {description: Read learner remediation turns after sequence., content: {application/json: {schema: {type: object, properties: {session: {type: object, properties: {sessionId: *ref_0, turns: *ref_16}}}}, examples: {sample: {value: {session: {sessionId: session-1, turns: *ref_1}}}}}}}
-          '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"learnerId is required"}}}}}}
+          '200': {"description": "The session and its turns.", "content": {"application/json": {"schema": {"type": "object", "properties": {"session": {"type": "object", "properties": {"schema": {"type": "string"}, "sessionId": {"type": "string"}, "learnerId": {"type": "string"}, "source": {"type": "object"}, "status": {"type": "string"}, "launch": {"type": "string"}, "initialScorePercent": {"type": ["number", "null"]}, "masteryPercent": {"type": ["number", "null"]}, "targetPercent": {"type": ["number", "null"]}, "learnerControls": {"type": "array", "items": {"type": "string"}}, "concepts": {"type": "array", "items": {"type": "object", "properties": {"conceptId": {"type": "string"}, "title": {"type": "string"}, "masteryPercent": {"type": ["number", "null"]}, "checksTotal": {"type": "integer"}, "mastered": {"type": "boolean"}}, "required": ["conceptId"]}}, "turns": {"type": "array", "items": {"type": "object"}}, "cursor": {"type": "object", "properties": {"requestedAfter": {"type": "integer"}, "latestServerSequence": {"type": "integer"}, "deliveredThrough": {"type": "integer"}, "hasMore": {"type": "boolean"}, "nextClientSequence": {"type": "integer"}}, "required": ["requestedAfter", "latestServerSequence", "deliveredThrough", "hasMore", "nextClientSequence"]}, "transport": {"type": "object"}}, "required": ["sessionId", "status", "turns", "cursor"]}}, "required": ["session"]}, "examples": {"sample": {"x-session-is-data": true, "value": {"session": {"sessionId": "session-1", "status": "active", "turns": [], "cursor": {"requestedAfter": 0, "latestServerSequence": 0, "deliveredThrough": 0, "hasMore": false, "nextClientSequence": 2}}}}}}}}
+          '400': {"description": "A value is missing or not valid, or the session is another learner’s.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Remediation session does not belong to this access scope"}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"adaptive remediation not found: not configured"}}}}}}
@@ -3109,7 +3103,7 @@ operationGroups:
         resource: remediation-help
         group: School help sessions
         title: Act in a help session
-        summary: Start, answer, skip, ask for an explanation or a challenge, or cancel a help session. Sequence numbers make a retry safe, and a reused or out of order number returns 409. Work still in progress returns 202. Requires school.participant.write for the learner concerned.
+        summary: "Start, answer, skip, ask for an explanation or a challenge, or cancel a help session. choice needs turnId and choiceId A to E; skip, explain and challenge need turnId. Sequence numbers make a retry safe, and a reused or out of order number returns 409. Work still in progress returns 202. Requires school.participant.write for the learner concerned."
       publication: *ref_119
       stability: experimental
       sandbox: *ref_121
@@ -3117,13 +3111,13 @@ operationGroups:
         description: Submit action to learner remediation session.
         parameters: *ref_74
         responses:
-          '200': &ref_123 {description: Submit action to learner remediation session., content: {application/json: {schema: *ref_112, examples: {sample: {value: {status: processing}}}}}}
-          '202': *ref_123
+          '200': {"description": "The action was applied, or this is the saved reply to a repeat.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string", "enum": ["complete", "processing"]}, "retryable": {"type": "boolean"}, "answer": {"type": "object"}, "control": {"type": "object"}, "session": {"type": "object", "properties": {"schema": {"type": "string"}, "sessionId": {"type": "string"}, "learnerId": {"type": "string"}, "source": {"type": "object"}, "status": {"type": "string"}, "launch": {"type": "string"}, "initialScorePercent": {"type": ["number", "null"]}, "masteryPercent": {"type": ["number", "null"]}, "targetPercent": {"type": ["number", "null"]}, "learnerControls": {"type": "array", "items": {"type": "string"}}, "concepts": {"type": "array", "items": {"type": "object", "properties": {"conceptId": {"type": "string"}, "title": {"type": "string"}, "masteryPercent": {"type": ["number", "null"]}, "checksTotal": {"type": "integer"}, "mastered": {"type": "boolean"}}, "required": ["conceptId"]}}, "turns": {"type": "array", "items": {"type": "object"}}, "cursor": {"type": "object", "properties": {"requestedAfter": {"type": "integer"}, "latestServerSequence": {"type": "integer"}, "deliveredThrough": {"type": "integer"}, "hasMore": {"type": "boolean"}, "nextClientSequence": {"type": "integer"}}, "required": ["requestedAfter", "latestServerSequence", "deliveredThrough", "hasMore", "nextClientSequence"]}, "transport": {"type": "object"}}, "required": ["sessionId", "status", "turns", "cursor"]}}, "required": ["status", "retryable", "session"]}, "examples": {"sample": {"x-session-is-data": true, "value": {"status": "complete", "retryable": false, "session": {"sessionId": "session-1", "status": "active", "turns": [], "cursor": {"requestedAfter": 0, "latestServerSequence": 0, "deliveredThrough": 0, "hasMore": false, "nextClientSequence": 2}}}}}}}}
+          '202': {"description": "The same work is still in progress.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string", "enum": ["complete", "processing"]}, "retryable": {"type": "boolean"}, "answer": {"type": "object"}, "control": {"type": "object"}, "session": {"type": "object", "properties": {"schema": {"type": "string"}, "sessionId": {"type": "string"}, "learnerId": {"type": "string"}, "source": {"type": "object"}, "status": {"type": "string"}, "launch": {"type": "string"}, "initialScorePercent": {"type": ["number", "null"]}, "masteryPercent": {"type": ["number", "null"]}, "targetPercent": {"type": ["number", "null"]}, "learnerControls": {"type": "array", "items": {"type": "string"}}, "concepts": {"type": "array", "items": {"type": "object", "properties": {"conceptId": {"type": "string"}, "title": {"type": "string"}, "masteryPercent": {"type": ["number", "null"]}, "checksTotal": {"type": "integer"}, "mastered": {"type": "boolean"}}, "required": ["conceptId"]}}, "turns": {"type": "array", "items": {"type": "object"}}, "cursor": {"type": "object", "properties": {"requestedAfter": {"type": "integer"}, "latestServerSequence": {"type": "integer"}, "deliveredThrough": {"type": "integer"}, "hasMore": {"type": "boolean"}, "nextClientSequence": {"type": "integer"}}, "required": ["requestedAfter", "latestServerSequence", "deliveredThrough", "hasMore", "nextClientSequence"]}, "transport": {"type": "object"}}, "required": ["sessionId", "status", "turns", "cursor"]}}, "required": ["status", "retryable", "session"]}, "examples": {"sample": {"x-session-is-data": true, "value": {"status": "processing", "retryable": true, "session": {"sessionId": "session-1", "status": "active", "turns": [], "cursor": {"requestedAfter": 0, "latestServerSequence": 0, "deliveredThrough": 0, "hasMore": false, "nextClientSequence": 2}}}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Remediation action must be start|choice|cancel|skip|explain|challenge"}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"adaptive remediation not found: not configured"}}}}}}
-          '409': {"description":"The request conflicts with what is saved.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"code":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Remediation expected clientSequence 2"}}}}}}
+          '409': {"description": "The sequence number was reused or is out of order.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Remediation expected clientSequence 2", "code": "REMEDIATION_ACTION_OUT_OF_ORDER"}}}}}}
         security: *ref_4
         requestBody:
           required: true
@@ -3426,7 +3420,7 @@ operationGroups:
           - &ref_135 {$ref: '#/components/parameters/SchoolQueryLearnerName'}
           - &ref_152 {$ref: '#/components/parameters/SchoolQueryPeriodIdRequired'}
         responses:
-          '200': {description: Read learner report card; format pdf returns printable document., content: {application/json: {schema: {type: *ref_117, properties: {schema: *ref_0, learnerId: *ref_0, period: *ref_54, courses: *ref_16, warnings: *ref_16}}, examples: {sample: {value: {schema: school.report-card/v1, learnerId: learner, period: &ref_153 {id: term-1}, courses: *ref_1, warnings: *ref_1}}}}, application/pdf: *ref_81}}
+          '200': {"description": "The report card, or null when not set up.", "content": {"application/json": {"schema": {"type": ["object", "null"], "properties": {"schema": {"type": "string"}, "learnerId": {"type": "string"}, "period": {"type": "object"}, "generatedAt": {"type": "string"}, "courses": {"type": "array", "items": {"type": "object"}}, "unresolvedUnits": {"type": "array", "items": {"type": "object"}}, "warnings": {"type": "array", "items": {}}, "materials": {}, "evidence": {}, "activeDays": {"type": "object", "properties": {"bySubject": {"type": "array", "items": {"type": "object"}}, "total": {"type": "integer"}}, "required": ["bySubject", "total"]}, "concepts": {}, "pendingReview": {}, "remediationArcs": {}}, "required": ["schema", "learnerId", "period", "courses"]}, "examples": {"sample": {"value": {"schema": "school.report-card/v1", "learnerId": "learner", "period": {"schema": "school.academic-period/v1", "periodId": "term-1", "kind": "term", "label": "Example term", "startsAt": "2026-12-14T00:00:00.000Z", "endsAt": "2026-12-18T00:00:00.000Z"}, "generatedAt": "2026-12-14T16:00:00.000Z", "courses": [], "warnings": []}}}}, "application/pdf": {"schema": {"type": "string", "format": "binary"}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"periodId is required"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -3492,7 +3486,7 @@ operationGroups:
           - *ref_134
           - *ref_135
         responses:
-          '200': {description: Read learner frozen report card., content: {application/json: {schema: {type: [object, array, 'null'], properties: {learnerId: *ref_0, period: *ref_54}, items: *ref_54}, examples: *ref_45}, application/pdf: *ref_81}}
+          '200': {"description": "One frozen card, the list of them when periodId is omitted, or null when not set up.", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"schema": {"type": "string"}, "learnerId": {"type": "string"}, "period": {"type": "object"}, "generatedAt": {"type": "string"}, "courses": {"type": "array", "items": {"type": "object"}}, "unresolvedUnits": {"type": "array", "items": {"type": "object"}}, "warnings": {"type": "array", "items": {}}, "materials": {}, "evidence": {}, "activeDays": {"type": "object", "properties": {"bySubject": {"type": "array", "items": {"type": "object"}}, "total": {"type": "integer"}}, "required": ["bySubject", "total"]}, "concepts": {}, "pendingReview": {}, "remediationArcs": {}, "closedBy": {"type": "string"}, "closedAt": {"type": "string"}, "supersededVersions": {"type": "integer"}}, "required": ["learnerId", "period", "closedBy", "closedAt"]}, {"type": "array", "items": {"type": "object", "properties": {"schema": {"type": "string"}, "learnerId": {"type": "string"}, "period": {"type": "object"}, "generatedAt": {"type": "string"}, "courses": {"type": "array", "items": {"type": "object"}}, "unresolvedUnits": {"type": "array", "items": {"type": "object"}}, "warnings": {"type": "array", "items": {}}, "materials": {}, "evidence": {}, "activeDays": {"type": "object", "properties": {"bySubject": {"type": "array", "items": {"type": "object"}}, "total": {"type": "integer"}}, "required": ["bySubject", "total"]}, "concepts": {}, "pendingReview": {}, "remediationArcs": {}, "closedBy": {"type": "string"}, "closedAt": {"type": "string"}, "supersededVersions": {"type": "integer"}}, "required": ["learnerId", "period", "closedBy", "closedAt"]}}, {"type": "null"}]}, "examples": {"sample": {"value": {"schema": "school.report-card/v1", "learnerId": "learner", "period": {"schema": "school.academic-period/v1", "periodId": "term-1", "kind": "term", "label": "Example term", "startsAt": "2026-12-14T00:00:00.000Z", "endsAt": "2026-12-18T00:00:00.000Z"}, "generatedAt": "2026-12-14T16:00:00.000Z", "courses": [], "warnings": [], "closedBy": "teacher", "closedAt": "2026-12-14T16:00:00.000Z", "supersededVersions": 0}}}}, "application/pdf": {"schema": {"type": "string", "format": "binary"}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"learnerId is required"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -3502,7 +3496,7 @@ operationGroups:
         resource: report-cards
         group: School records
         title: Open a frozen report card
-        summary: Read one learner’s frozen report card for a period, or list all of them when periodId is omitted. format=pdf applies to a single period. A missing period record returns 404. Requires school.participant.read for the learner concerned.
+        summary: "Read one learner’s frozen report card for a period, or list all of them when periodId is omitted. format=pdf applies to a single period. A period with no frozen card returns 404. Requires school.participant.read for the learner concerned."
       publication: *ref_102
       stability: experimental
       sandbox: *ref_136
@@ -3552,7 +3546,7 @@ operationGroups:
         resource: report-cards
         group: School records
         title: Freeze a learner’s report card
-        summary: As a named adult, save the period’s report card permanently. A period that is already closed returns 409 unless supersede is true, which archives the earlier version first. Returns 201. Requires the school.teacher.write grant and an adult admin unlock on an account session.
+        summary: "As a named teacher, save the period’s report card permanently. A period that is already closed returns 409 unless supersede is true, which archives the earlier version first. Returns 201. Requires the school.teacher.write grant and an adult admin unlock on an account session."
       publication: *ref_102
       stability: experimental
       sandbox: *ref_36
@@ -3560,16 +3554,14 @@ operationGroups:
         description: Freeze learner report card for period.
         parameters: *ref_1
         responses:
-          '201': {description: Freeze learner report card for period., content: {application/json: {schema: {type: object, properties: {learnerId: *ref_0, periodId: *ref_0}}, examples: {sample: {value: {learnerId: learner, periodId: term-1}}}}}}
+          '201': {"description": "The frozen card.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "learnerId": {"type": "string"}, "period": {"type": "object"}, "generatedAt": {"type": "string"}, "courses": {"type": "array", "items": {"type": "object"}}, "unresolvedUnits": {"type": "array", "items": {"type": "object"}}, "warnings": {"type": "array", "items": {}}, "materials": {}, "evidence": {}, "activeDays": {"type": "object", "properties": {"bySubject": {"type": "array", "items": {"type": "object"}}, "total": {"type": "integer"}}, "required": ["bySubject", "total"]}, "concepts": {}, "pendingReview": {}, "remediationArcs": {}, "closedBy": {"type": "string"}, "closedAt": {"type": "string"}, "supersededVersions": {"type": "integer"}}, "required": ["learnerId", "period", "closedBy", "closedAt"]}, "examples": {"sample": {"value": {"schema": "school.report-card/v1", "learnerId": "learner", "period": {"schema": "school.academic-period/v1", "periodId": "term-1", "kind": "term", "label": "Example term", "startsAt": "2026-12-14T00:00:00.000Z", "endsAt": "2026-12-18T00:00:00.000Z"}, "generatedAt": "2026-12-14T16:00:00.000Z", "courses": [], "warnings": [], "closedBy": "teacher", "closedAt": "2026-12-14T16:00:00.000Z", "supersededVersions": 0}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"closedBy is required"}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"report card close not found: not configured"}}}}}}
           '409': {"description":"The request conflicts with what is saved.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"code":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Report card for period 'term-1' is already closed"}}}}}}
         security: *ref_15
-        requestBody:
-          required: true
-          content: {application/json: {schema: {type: object, properties: {learnerId: *ref_0, periodId: *ref_0, closedBy: *ref_0, supersede: *ref_58}}, examples: {sample: {value: {learnerId: learner, periodId: term-1, closedBy: teacher}}}}}
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "periodId": {"type": "string"}, "closedBy": {"type": "string"}, "supersede": {"type": "boolean"}}, "required": ["learnerId", "periodId", "closedBy"]}, "examples": {"sample": {"value": {"learnerId": "learner", "periodId": "term-1", "closedBy": "teacher"}}}}}}
     methods:
       - POST
     paths:
@@ -3586,7 +3578,7 @@ operationGroups:
         resource: teacher-records
         group: School records
         title: Withdraw a teacher record
-        summary: As a named teacher, retract an attestation, teacher note or enrichment entry while keeping it in history. Retracting an attestation puts the unit back on the learner’s list and leaves them a note. Requires the school.teacher.write grant and an adult admin unlock on an account session.
+        summary: "As a named teacher, retract an attestation, teacher note (kind note) or enrichment entry while keeping it in history. Retracting an attestation puts the unit back on the learner’s list and leaves them a note. Requires the school.teacher.write grant and an adult admin unlock on an account session."
       publication: &ref_226
         visibility: withheld
         reason: Retraction needs a reviewed walkthrough of what reappears for the learner.
@@ -3598,15 +3590,13 @@ operationGroups:
         description: Retract teacher record by kind and entry id.
         parameters: *ref_1
         responses:
-          '200': {description: Retract teacher record by kind and entry id., content: {application/json: {schema: {type: object, properties: {retracted: *ref_0, kind: *ref_0}}, examples: {sample: {value: {retracted: entry-1, kind: attestation}}}}}}
+          '200': {"description": "The withdrawn entry.", "content": {"application/json": {"schema": {"type": "object", "properties": {"retracted": {"type": "string"}, "kind": {"type": "string", "enum": ["enrichment", "attestation", "note"]}}, "required": ["retracted", "kind"]}, "examples": {"sample": {"value": {"retracted": "entry-1", "kind": "attestation"}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"entryId is required"}}}}}}
           '401': *ref_5
           '403': *ref_6
-          '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"teacher note entry not found: note-1"}}}}}}
+          '404': {"description": "No such entry, or retraction is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "note entry not found: note-1"}}}}}}
         security: *ref_15
-        requestBody:
-          required: true
-          content: {application/json: {schema: {type: object, properties: {kind: *ref_0, entryId: *ref_0, retractedBy: *ref_0}}, examples: {sample: {value: {kind: attestation, entryId: entry-1, retractedBy: teacher}}}}}
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"kind": {"type": "string", "enum": ["enrichment", "attestation", "note"]}, "entryId": {"type": "string"}, "retractedBy": {"type": "string"}}, "required": ["kind", "entryId", "retractedBy"]}, "examples": {"sample": {"value": {"kind": "attestation", "entryId": "entry-1", "retractedBy": "teacher"}}}}}}
     methods:
       - POST
     paths:
@@ -4217,9 +4207,7 @@ operationGroups:
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"assessment attempts not found: learner/2026-12-14/addition"}}}}}}
         security: *ref_15
-        requestBody:
-          required: true
-          content: {application/json: {schema: {type: object, properties: {fromLearnerId: *ref_0, toLearnerId: *ref_0, day: *ref_0, assessmentId: *ref_0, reassignedBy: *ref_0}}, examples: {sample: {value: {fromLearnerId: learner, toLearnerId: learner-2, day: '2026-12-14', assessmentId: assessment-1, reassignedBy: teacher}}}}}
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"fromLearnerId": {"type": "string"}, "toLearnerId": {"type": "string"}, "day": {"type": "string"}, "assessmentId": {"type": "string"}, "reassignedBy": {"type": "string"}}, "required": ["fromLearnerId", "toLearnerId", "day", "assessmentId", "reassignedBy"]}, "examples": {"sample": {"value": {"fromLearnerId": "learner", "toLearnerId": "learner-2", "day": "2026-12-14", "assessmentId": "assessment-1", "reassignedBy": "teacher"}}}}}}
     methods:
       - POST
     paths:
@@ -4245,14 +4233,12 @@ operationGroups:
         parameters: *ref_1
         responses:
           '200': {description: Re-credit session to correct learner., content: &ref_205 {application/json: {schema: {type: object, properties: {sessionId: *ref_0}}, examples: {sample: *ref_151}}}}
-          '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"toLearnerId is required"}}}}}}
+          '400': {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "toLearnerId: must differ from fromLearnerId"}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"work session not found: session-1"}}}}}}
         security: *ref_15
-        requestBody:
-          required: true
-          content: {application/json: {schema: {type: object, properties: {sessionId: *ref_0, toLearnerId: *ref_0, reason: *ref_0, reassignedBy: *ref_0}}, examples: {sample: {value: {sessionId: session-1, toLearnerId: learner, reason: Correction, reassignedBy: teacher}}}}}
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"sessionId": {"type": "string"}, "toLearnerId": {"type": "string"}, "reason": {"type": "string"}, "reassignedBy": {"type": "string"}}, "required": ["sessionId", "toLearnerId", "reason", "reassignedBy"]}, "examples": {"sample": {"value": {"sessionId": "session-1", "toLearnerId": "learner-2", "reason": "Correction", "reassignedBy": "teacher"}}}}}}
     methods:
       - POST
     paths:
@@ -6667,7 +6653,7 @@ operationGroups:
           - *ref_104
           - *ref_152
         responses:
-          '200': {description: List frozen report card versions., content: {application/json: {schema: {type: object, properties: {versions: *ref_16}}, examples: {sample: {value: {versions: *ref_1}}}}}}
+          '200': {"description": "Replaced versions, oldest first.", "content": {"application/json": {"schema": {"type": "object", "properties": {"versions": {"type": "array", "items": {"type": "object", "properties": {"version": {"type": "integer"}, "record": {"type": "object", "properties": {"schema": {"type": "string"}, "learnerId": {"type": "string"}, "period": {"type": "object"}, "generatedAt": {"type": "string"}, "courses": {"type": "array", "items": {"type": "object"}}, "unresolvedUnits": {"type": "array", "items": {"type": "object"}}, "warnings": {"type": "array", "items": {}}, "materials": {}, "evidence": {}, "activeDays": {"type": "object", "properties": {"bySubject": {"type": "array", "items": {"type": "object"}}, "total": {"type": "integer"}}, "required": ["bySubject", "total"]}, "concepts": {}, "pendingReview": {}, "remediationArcs": {}, "closedBy": {"type": "string"}, "closedAt": {"type": "string"}, "supersededVersions": {"type": "integer"}}, "required": ["learnerId", "period", "closedBy", "closedAt"]}}, "required": ["version", "record"]}}}, "required": ["versions"]}, "examples": {"sample": {"value": {"versions": [{"version": 1, "record": {"schema": "school.report-card/v1", "learnerId": "learner", "period": {"schema": "school.academic-period/v1", "periodId": "term-1", "kind": "term", "label": "Example term", "startsAt": "2026-12-14T00:00:00.000Z", "endsAt": "2026-12-18T00:00:00.000Z"}, "generatedAt": "2026-12-14T16:00:00.000Z", "courses": [], "warnings": [], "closedBy": "teacher", "closedAt": "2026-12-14T16:00:00.000Z", "supersededVersions": 0}}]}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"learnerId and periodId are required"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -6848,7 +6834,7 @@ operationGroups:
         description: Read learner review queue.
         parameters: *ref_225
         responses:
-          '200': {description: Read learner review queue., content: *ref_41}
+          '200': {"description": "Feedback and notes, newest first.", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"itemId": {"type": "string"}, "sessionId": {"type": ["string", "null"]}, "unitId": {"type": ["string", "null"]}, "unitTitle": {"type": ["string", "null"]}, "verdict": {}, "kind": {"type": "string"}, "note": {"type": ["string", "null"]}, "gradedBy": {"type": ["string", "null"]}, "gradedAt": {"type": ["string", "null"]}, "prompt": {"type": ["string", "null"]}, "questionNumber": {}}, "required": ["itemId", "gradedAt"]}}, "examples": {"sample": {"value": [{"itemId": "note-1", "sessionId": null, "unitId": null, "unitTitle": null, "verdict": null, "kind": "note", "note": "Well done", "gradedBy": "teacher", "gradedAt": "2026-12-14T16:00:00.000Z"}]}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"limit must be from 1 to 100"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -6858,9 +6844,9 @@ operationGroups:
         group: School records
         title: See a learner’s feedback
         summary: List resolved review verdicts and teacher notes for one learner, newest first, up to 100 and 20 by default. Items still waiting for a grade are left out. Requires school.participant.read for the learner concerned.
-      publication: *ref_226
+      publication: {"visibility": "withheld", "reason": "The feedback list needs verification against graded paper work and saved notes."}
       stability: experimental
-      sandbox: *ref_227
+      sandbox: {"support": "unavailable", "reason": "The result depends on graded review items and teacher notes."}
     methods:
       - GET
     paths:
@@ -16272,8 +16258,8 @@ operationGroups:
       http:
         description: Show story time in one room.
         responses:
-          '200': {description: The room state. session is null when none is open., content: {application/json: {schema: {type: object, properties: {location: *ref_0, session: *ref_160, revision: *ref_31, serverEpoch: *ref_0}, required: [location, session, revision, serverEpoch]}, examples: {sample: {value: {location: example-room, session: null, revision: 0, serverEpoch: epoch-1}}}}}}
-          '400': *ref_405
+          '200': {"description": "The room’s session.", "content": {"application/json": {"schema": {"type": "object", "properties": {"location": {"type": "string"}, "session": {"type": ["object", "null"]}, "revision": {"type": "integer"}, "serverEpoch": {"type": "string"}}, "required": ["location", "session", "revision", "serverEpoch"]}, "examples": {"sample": {"value": {"location": "example-room", "session": null, "revision": 0, "serverEpoch": "epoch-1"}}}}}}
+          '400': {"description": "location is missing.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "location is required"}}}}}}
           '401': *ref_406
           '403': *ref_407
         parameters: &ref_485
@@ -16335,11 +16321,11 @@ operationGroups:
       http:
         description: Confirm that the screen shows this story time.
         responses:
-          '200': {description: Accepted., content: {application/json: {schema: {type: object, properties: *ref_487, required: *ref_480}, examples: *ref_488}}}
-          '400': *ref_405
+          '200': {"description": "Whether the session was acknowledged.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "session": {"type": ["object", "null"]}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": false, "session": null}}}}}}
+          '400': {"description": "A value is missing.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "location and sessionId are required"}}}}}}
           '401': *ref_406
           '403': *ref_407
-          '409': *ref_410
+          '409': {"description": "The presentation is no longer current.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "reason": {"type": "string", "enum": ["stale-presentation"]}}, "required": ["ok", "reason"]}, "examples": {"sample": {"value": {"ok": false, "reason": "stale-presentation"}}}}}}
         requestBody:
           required: true
           content: {application/json: {schema: {type: object, properties: {location: *ref_0, sessionId: *ref_0, presentationId: *ref_0, learnerId: *ref_0, revision: *ref_77, serverEpoch: *ref_0}, required: [location, sessionId]}, examples: {sample: {value: {location: sample, sessionId: session-1}}}}}
@@ -16361,15 +16347,15 @@ operationGroups:
         resource: story-time
         group: Story time
         title: Decline taking over a story
-        summary: Let a room screen report that it cannot adopt the offered story, with one of the reasons not-playing, content-mismatch, no-owner or unverified. Requires the household school.write grant.
+        summary: "Let a room screen report that it cannot take over the offered story, which abandons that hand-off. The reason is one of not-playing, content-mismatch, no-owner or unverified, and ok is false when nothing was pending. Requires the household school.write grant."
       publication: *ref_489
       stability: experimental
       sandbox: *ref_486
       http:
         description: Tell story time that a screen cannot take over.
         responses:
-          '200': {description: Recorded., content: *ref_404}
-          '400': *ref_405
+          '200': {"description": "Whether a pending hand-off was closed.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}
+          '400': {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "reason must be one of: not-playing, content-mismatch, no-owner, unverified"}}}}}}
           '401': *ref_406
           '403': *ref_407
         requestBody:
@@ -16401,7 +16387,7 @@ operationGroups:
         description: End story time in one room.
         responses:
           '200': {description: Whether one was open., content: {application/json: {schema: {type: object, properties: {ok: *ref_58, location: *ref_0, reason: *ref_0}, required: [ok, location, reason]}, examples: {sample: {value: {ok: true, location: living-room, reason: day-done}}}}}}
-          '400': *ref_405
+          '400': {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "reason must be one of: day-done"}}}}}}
           '401': *ref_406
           '403': *ref_407
         requestBody:
@@ -16433,7 +16419,7 @@ operationGroups:
         description: List what happened in story time.
         responses:
           '200': {description: The room state and recent events., content: {application/json: {schema: {type: object, properties: {location: *ref_0, session: *ref_160, revision: *ref_31, serverEpoch: *ref_0, ageMs: *ref_443, ackAgeMs: *ref_443, progressAgeMs: *ref_443, visibleState: *ref_0, displayedSince: *ref_48, events: *ref_490}, required: [location, session, visibleState, events]}, examples: {sample: {value: {location: example-room, session: null, revision: 0, serverEpoch: epoch-1, ageMs: null, ackAgeMs: null, progressAgeMs: null, visibleState: unknown, displayedSince: null, events: *ref_1}}}}}}
-          '400': *ref_405
+          '400': {"description": "location is missing.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "location is required"}}}}}}
           '401': *ref_406
           '403': *ref_407
         parameters: &ref_493
@@ -16496,10 +16482,10 @@ operationGroups:
       http:
         description: Save how far a story has played.
         responses:
-          '200': {description: The session now., content: {application/json: {schema: {type: object, properties: {ok: *ref_58, session: *ref_68}, required: *ref_480}, examples: {sample: {value: {ok: true, session: *ref_68}}}}}}
+          '200': {"description": "The updated session.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "session": {"type": "object"}}, "required": ["ok", "session"]}, "examples": {"sample": {"value": {"ok": true, "session": {"sessionId": "session-1"}}}}}}}
           '401': *ref_406
           '403': *ref_407
-          '409': *ref_410
+          '409': {"description": "The session or pick no longer matches.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "reason": {"type": "string", "enum": ["session-or-pick-mismatch"]}}, "required": ["ok", "reason"]}, "examples": {"sample": {"value": {"ok": false, "reason": "session-or-pick-mismatch"}}}}}}
         requestBody:
           required: true
           content: {application/json: {schema: {type: object, properties: {location: *ref_0, sessionId: *ref_0, pickId: *ref_0, positionSec: *ref_77, durationSec: *ref_77, paused: *ref_58}, required: [location, sessionId, pickId, positionSec]}, examples: {sample: {value: {location: sample, sessionId: session-1, pickId: sample, positionSec: 1}}}}}
@@ -16524,12 +16510,12 @@ operationGroups:
         summary: Find out whether the reading log already holds a learner’s read for a study day and pick. learnerId, studyDay and pickId are all required. Requires the household school.read grant.
       publication: *ref_484
       stability: experimental
-      sandbox: *ref_207
+      sandbox: {"support": "unavailable", "reason": "The result depends on reads saved in the reading log."}
       http:
         description: Tell whether a learner finished a story.
         responses:
-          '200': {description: Whether it was read., content: *ref_404}
-          '400': *ref_405
+          '200': {"description": "Whether the read is saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"recorded": {"type": "boolean"}, "read": {"type": ["object", "null"]}}, "required": ["recorded", "read"]}, "examples": {"sample": {"value": {"recorded": false, "read": null}}}}}}
+          '400': {"description": "A value is missing.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "learnerId, studyDay, and pickId are required"}}}}}}
           '401': *ref_406
           '403': *ref_407
         parameters: &ref_494
@@ -16593,11 +16579,11 @@ operationGroups:
       http:
         description: Tell story time what is playing.
         responses:
-          '200': {description: The session now., content: {application/json: {schema: {type: object, properties: {ok: *ref_58, reason: *ref_0, state: *ref_68, learnerId: *ref_48}, required: *ref_480}, examples: {sample: {value: {ok: true, state: playing, learnerId: sample-learner}}}}}}
-          '400': *ref_405
+          '200': {"description": "The playback state, or ok false when the room has no session.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "reason": {"type": "string"}, "state": {"type": ["string", "null"]}, "learnerId": {"type": ["string", "null"]}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true, "state": "reading", "learnerId": "sample-learner"}}}}}}
+          '400': {"description": "location is missing.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "location is required to report playback"}}}}}}
           '401': *ref_406
           '403': *ref_407
-          '409': *ref_410
+          '409': {"description": "Another pick is current.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "reason": {"type": "string", "enum": ["pick-mismatch"]}}, "required": ["ok", "reason"]}, "examples": {"sample": {"value": {"ok": false, "reason": "pick-mismatch"}}}}}}
         requestBody:
           required: true
           content: {application/json: {schema: {type: object, properties: {location: *ref_0, learnerId: *ref_0, contentId: *ref_0, pickId: *ref_0}, required: *ref_495}, examples: *ref_496}}
@@ -16619,18 +16605,18 @@ operationGroups:
         resource: story-time
         group: Story time
         title: Record a finished story
-        summary: Credit a finished story to the picking learner and move the room on to the next queued story or back to the reader. An expired session or a different pick returns 409 and records nothing. Requires the household school.write grant.
+        summary: "Credit a finished story to the picking learner and move the room on to the next queued story or back to the reader. If the session is gone, the read is still credited when learnerId, contentId and pickId are sent and no other pick is running; otherwise, or when the pick differs, 409 is returned and nothing is recorded. Requires the household school.write grant."
       publication: *ref_484
       stability: experimental
       sandbox: *ref_486
       http:
         description: Record a finished story.
         responses:
-          '200': {description: The record and what is next., content: {application/json: {schema: {type: object, properties: {recorded: *ref_58, read: *ref_68, presentation: *ref_68, next: *ref_68}, required: [recorded]}, examples: {sample: {value: {recorded: true, read: *ref_68, presentation: null, next: null}}}}}}
-          '400': *ref_405
+          '200': {"description": "The saved read and what the room does next.", "content": {"application/json": {"schema": {"type": "object", "properties": {"recorded": {"type": "boolean"}, "read": {"type": "object"}, "presentation": {"type": ["object", "null"]}, "next": {"type": ["object", "null"]}}, "required": ["recorded"]}, "examples": {"sample": {"value": {"recorded": true, "read": {}, "presentation": null, "next": null}}}}}}
+          '400': {"description": "No learner could be determined.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "learnerId is required to record a story read"}}}}}}
           '401': *ref_406
           '403': *ref_407
-          '409': *ref_410
+          '409': {"description": "Another pick is current, or the session is gone and the request cannot stand alone.", "content": {"application/json": {"schema": {"type": "object", "properties": {"recorded": {"type": "boolean"}, "reason": {"type": "string", "enum": ["session-or-pick-expired", "pick-mismatch"]}}, "required": ["recorded", "reason"]}, "examples": {"sample": {"value": {"recorded": false, "reason": "pick-mismatch"}}}}}}
         requestBody:
           required: false
           content: {application/json: {schema: {type: object, properties: {location: *ref_0, sessionId: *ref_0, learnerId: *ref_0, pickId: *ref_0, contentId: *ref_0, title: *ref_0, tagUid: *ref_0}, required: *ref_1}, examples: *ref_429}}
@@ -16659,8 +16645,8 @@ operationGroups:
       http:
         description: Show what a learner has read.
         responses:
-          '200': {description: The reading so far., content: *ref_404}
-          '400': *ref_405
+          '200': {"description": "The reading record.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "displayName": {"type": ["string", "null"]}, "enrolled": {"type": ["boolean", "null"]}, "error": {"type": "boolean"}, "count": {"type": ["integer", "null"]}, "target": {"type": ["integer", "null"]}, "progressLabel": {"type": ["string", "null"]}, "subject": {"type": ["string", "null"]}, "doneToday": {"type": ["boolean", "null"]}, "studyDay": {"type": ["string", "null"]}, "yesterday": {"type": "array", "items": {"type": "object"}}, "recentDays": {"type": "array", "items": {"type": "object"}}, "streak": {"type": "array", "items": {"type": "object"}}}, "required": ["learnerId", "yesterday", "recentDays", "streak"]}, "examples": {"sample": {"value": {"learnerId": "learner", "displayName": "Example learner", "enrolled": true, "error": false, "count": 0, "target": 1, "studyDay": "2026-12-14", "yesterday": [], "recentDays": [], "streak": []}}}}}}
+          '400': {"description": "learnerId is missing.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "learnerId is required"}}}}}}
           '401': *ref_406
           '403': *ref_407
         parameters: *ref_428
