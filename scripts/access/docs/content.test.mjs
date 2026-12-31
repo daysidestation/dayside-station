@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { expect, test } from 'vitest';
+import yaml from 'js-yaml';
 import Ajv from 'ajv/dist/2020.js';
 import { checkout } from './build.mjs';
 import { normalize, regressions } from './model.mjs';
@@ -31,17 +32,45 @@ test('rejects partial bounds', () => {
   expect(() => bounds({ DOC_OWNER: 'tools' })).toThrow(/DOC_LAST/);
 });
 
-test('rejects placeholder copy and incompatible examples', () => {
-  const row = {
+function completeRow() {
+  return {
     ...normalize([manifest('tools')])[0],
     publication: { visibility: 'internal', reason: 'Used only by the toolbar.' },
     stability: 'experimental', sandbox: { support: 'example-only', reason: 'The toolbar needs a browser.' },
-    documentation: { resource: 'tools', group: 'Tools', title: 'Count tools', summary: 'TODO' },
+    documentation: { resource: 'tools', group: 'Tools', title: 'Count tools', summary: 'Count available tools.' },
     http: { responses: { 200: { content: { 'application/json': {
-      schema: { type: 'integer' }, examples: { count: { value: 'two' } },
+      schema: { type: 'integer' }, examples: { count: { value: 2 } },
     } } } } },
   };
+}
+
+test('rejects a singular path example outside the parameter schema', () => {
+  const row = completeRow();
+  row.http.parameters = [{ in: 'path', name: 'id', schema: { pattern: '^[a-f0-9]{32}$' }, example: 'bad' }];
+  expect(() => check([row])).toThrow(/example/);
+  row.http.parameters[0].example = 'a'.repeat(32);
+  expect(() => check([row])).not.toThrow();
+});
+
+test('validates component references in the declaring owner only', () => {
+  const row = completeRow();
+  const media = row.http.responses[200].content['application/json'];
+  media.schema = { $ref: '#/components/schemas/Count' };
+  const schemas = new Map([
+    ['tools', { Count: { type: 'integer' } }],
+    ['frontend', { Count: { type: 'string' } }],
+  ]);
+  expect(() => check([row], schemas)).not.toThrow();
+  expect(() => check([{ ...row, owner: 'frontend' }], schemas)).toThrow(/count/);
+  media.examples.count.value = 'two';
+  expect(() => check([row], schemas)).toThrow(/count/);
+});
+
+test('rejects placeholder copy and incompatible examples', () => {
+  const row = completeRow();
+  row.documentation.summary = 'TODO';
   expect(() => check([row])).toThrow(/summary/);
+  row.http.responses[200].content['application/json'].examples.count.value = 'two';
   row.documentation.summary = 'Count available tools.';
   expect(() => check([row])).toThrow(/count/);
   row.http.responses[200].content['application/json'].examples.count.value = 2;
@@ -65,7 +94,7 @@ function select(rows, owner, first, last) {
 
 const validator = new Ajv({ strict: false, ownProperties: true, validateFormats: false });
 
-function check(rows) {
+function check(rows, ownerSchemas = new Map()) {
   const errors = regressions(rows, []).map(({ id, dimension }) => id + ': missing ' + dimension);
   for (const row of rows) {
     const { id, publication, sandbox, documentation, http } = row;
@@ -86,9 +115,15 @@ function check(rows) {
     const parts = [http?.requestBody, ...(http?.parameters ?? []), ...responses];
     const media = [documentation?.message, ...parts.flatMap(part => [part, ...Object.values(part?.content ?? {})])];
     for (const item of media) {
-      for (const [name, sample] of Object.entries(item?.examples ?? {})) {
+      const examples = Object.entries(item?.examples ?? {});
+      if (item && Object.hasOwn(item, 'example')) examples.push([item.name ?? 'example', { value: item.example }]);
+      for (const [name, sample] of examples) {
         try {
-          if (!Object.hasOwn(sample, 'value') || !validator.validate(item.schema, sample.value)) {
+          const schemas = ownerSchemas.get(row.owner);
+          const schema = schemas && typeof item.schema === 'object'
+            ? { ...item.schema, components: { schemas } }
+            : item.schema;
+          if (!Object.hasOwn(sample, 'value') || !validator.validate(schema, sample.value)) {
             errors.push(id + ': invalid example ' + name);
           }
         } catch (error) {
@@ -102,8 +137,13 @@ function check(rows) {
 
 test('checks completed declarations or the entire requested range', () => {
   const range = bounds(process.env);
-  const { rows } = checkout();
+  const { rows, read } = checkout();
   const selected = range ? select(rows, ...range) : rows.filter(row => !regressions([row], []).length);
   if (range) console.log(selected.length + ' expanded IDs: ' + selected.map(row => row.id).join(', '));
-  check(selected);
+  const ownerSchemas = new Map();
+  for (const owner of new Set(selected.map(row => row.owner))) {
+    const manifest = yaml.load(read(owner + '/api.contract.yml'));
+    ownerSchemas.set(owner, manifest.components?.schemas);
+  }
+  check(selected, ownerSchemas);
 }, 30000);
