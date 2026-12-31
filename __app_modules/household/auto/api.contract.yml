@@ -29,7 +29,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
   documentation: {"resource": "places", "group": "Automotive", "title": "List named places", "summary": "See each saved place’s coordinates, category and matching radius. Requires the household automotive.read grant."}
-  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  publication: {"visibility": "withheld", "reason": "Saved places give household locations; verify the response with invented places before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
@@ -61,7 +61,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
   documentation: {"resource": "places", "group": "Automotive", "title": "Save a named place", "summary": "Give a location a label and coordinates. Reusing a place ID replaces its entry. An omitted ID is derived from the label and replaces any entry with that ID. Requires the household automotive.write grant."}
-  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  publication: {"visibility": "withheld", "reason": "Verify validation and same-ID replacement on a disposable place list before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
@@ -78,7 +78,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
   documentation: {"resource": "places", "group": "Automotive", "title": "Delete a named place", "summary": "Remove a place by ID. The deleted flag indicates whether an entry was removed. Requires the household automotive.write grant."}
-  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  publication: {"visibility": "withheld", "reason": "Verify removal and the deleted flag on a disposable place list before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
@@ -95,7 +95,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
   documentation: {"resource": "service", "group": "Automotive", "title": "List service types", "summary": "Find the configured service types for recording maintenance. Requires the household automotive.read grant."}
-  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  publication: {"visibility": "withheld", "reason": "Compare the sample service types with a configured vocabulary before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
@@ -127,7 +127,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
   documentation: {"resource": "vehicles", "group": "Automotive", "title": "List vehicles", "summary": "Find the household vehicle IDs to use for records and driving history. Requires the household automotive.read grant."}
-  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  publication: {"visibility": "withheld", "reason": "Vehicle details are household records; verify the response with invented vehicles before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
@@ -159,7 +159,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
   documentation: {"resource": "vehicles", "group": "Automotive", "title": "Review a vehicle", "summary": "See distance driven, the latest readings, fuel use and maintenance reminders for one vehicle. Requires the household automotive.read grant."}
-  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  publication: {"visibility": "withheld", "reason": "Verify the summary for a vehicle with full records and one with none before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
@@ -193,7 +193,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
   documentation: {"resource": "documents", "group": "Automotive", "title": "List vehicle documents", "summary": "Find registration, insurance and other document records. A record can lack an attached file. Requires the household automotive.read grant."}
-  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  publication: {"visibility": "withheld", "reason": "Vehicle papers are private; verify the list with invented documents before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
@@ -261,7 +261,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
   documentation: {"resource": "events", "group": "Automotive", "title": "List recorder events", "summary": "Review events for a vehicle. Filter by date and comma-separated event names. Requires the household automotive.read grant."}
-  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  publication: {"visibility": "withheld", "reason": "Verify the date and event-name filters with synthetic recorder events before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
@@ -295,7 +295,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
   documentation: {"resource": "fuel", "group": "Automotive", "title": "Review fuel use", "summary": "Compare logged fills and fuel economy with possible unlogged fills inferred from readings. Requires the household automotive.read grant."}
-  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  publication: {"visibility": "withheld", "reason": "Verify totals and inferred fill-ups with synthetic readings before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
@@ -329,7 +329,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
   documentation: {"resource": "fuel", "group": "Automotive", "title": "Record a fill-up", "summary": "Save the date and volume for a fill-up. Reusing a log ID replaces that entry. Requires the household automotive.write grant."}
-  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  publication: {"visibility": "withheld", "reason": "Verify unit conversion, validation and same-ID replacement on a disposable vehicle before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
@@ -347,7 +347,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
   documentation: {"resource": "fuel", "group": "Automotive", "title": "Delete a fill-up", "summary": "Remove a vehicle’s fuel log by ID. The deleted flag indicates whether an entry was removed. Requires the household automotive.write grant."}
-  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  publication: {"visibility": "withheld", "reason": "Verify removal and the deleted flag on a disposable vehicle before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
@@ -364,7 +364,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
   documentation: {"resource": "journeys", "group": "Automotive", "title": "List journeys", "summary": "Review trips over the default 90-day window or specify dates. Set shuffles to 1 to include short movements and ignition blips. Requires the household automotive.read grant."}
-  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  publication: {"visibility": "withheld", "reason": "Journeys reveal household movements; verify the window and short-move filter with synthetic trips."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
@@ -398,7 +398,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
   documentation: {"resource": "service", "group": "Automotive", "title": "List service records", "summary": "Review a vehicle’s maintenance history, including recorded costs and service intervals. Requires the household automotive.read grant."}
-  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  publication: {"visibility": "withheld", "reason": "Verify the list against synthetic maintenance records before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
@@ -432,7 +432,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
   documentation: {"resource": "service", "group": "Automotive", "title": "Record vehicle service", "summary": "Save a service date and type for one vehicle. Reusing a record ID replaces that entry. Requires the household automotive.write grant."}
-  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  publication: {"visibility": "withheld", "reason": "Verify validation and same-ID replacement on a disposable vehicle before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
@@ -450,7 +450,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
   documentation: {"resource": "service", "group": "Automotive", "title": "Delete a service record", "summary": "Remove a service entry by ID. The deleted flag indicates whether an entry was removed. Requires the household automotive.write grant."}
-  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  publication: {"visibility": "withheld", "reason": "Verify removal and the deleted flag on a disposable vehicle before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
@@ -467,7 +467,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"data","projectionId":"automotive.read.response"}
   documentation: {"resource": "trips", "group": "Automotive", "title": "Read a trip recording", "summary": "Use the relative file path to retrieve the route and samples for a single drive. A missing recording returns 404. Requires the household automotive.read grant."}
-  publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
+  publication: {"visibility": "withheld", "reason": "Recordings contain routes; verify the response and the missing-file answer with a synthetic trip."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}
   http:
