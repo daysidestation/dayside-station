@@ -1331,6 +1331,10 @@ operations:
   action: "admin.apps.read"
   access: "protected"
   registeredDispatch: {"owner": "apps", "kind": "data", "projectionId": "admin.apps.read.response"}
+  documentation: {"resource":"guided-setup","group":"Apps","title":"Read guided app setup","summary":"See each app's setup questions, current answers and state, the people who can be chosen and whether a restart is waiting. Requires the household admin.apps.read grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show the guided setup questions and answers for every app."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1343,6 +1347,10 @@ operations:
   action: "admin.apps.read"
   access: "protected"
   registeredDispatch: {"owner": "apps", "kind": "data", "projectionId": "admin.apps.read.response"}
+  documentation: {"resource":"guided-setup","group":"Apps","title":"Check guided app setup","summary":"Check that the guided setup can be read, without receiving it. Requires the household admin.apps.read grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show the guided setup questions and answers for every app."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1355,6 +1363,10 @@ operations:
   action: "admin.apps.write"
   access: "protected"
   registeredDispatch: {"owner": "apps", "kind": "command", "effectTarget": "admin.apps.write"}
+  documentation: {"resource":"guided-setup","group":"Apps","title":"Save guided setup answers","summary":"Write one app's settings from your answers, or save the onboarding step and interests. Send the revision you read; stale revisions and settings edited by hand are refused. Requires the household admin.apps.write grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Write one app's settings or save the onboarding step and interests. Settings edited by hand are refused."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1524,6 +1536,10 @@ operations:
   access: "protected"
   installed: "when-configured"
   registeredDispatch: {"owner": "virtual-devices", "kind": "command", "effectTarget": "admin.virtual-devices.write"}
+  documentation: {"resource":"virtual-devices","group":"Virtual devices","title":"Break or mend a virtual device","summary":"Put a demo device into one of its failure states, or send a null fault to mend it. Requires the household admin.virtual-devices.write grant and an administrator."}
+  publication: {"visibility":"internal","reason":"Test control that exists only in the demo household."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a demo household with virtual devices, which a documentation sandbox does not provide."}
   http:
     description: "Break a virtual device in one of the ways its kind breaks, or mend it. Mounted in the demo household only."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1538,6 +1554,10 @@ operations:
   access: "protected"
   installed: "when-configured"
   registeredDispatch: {"owner": "virtual-devices", "kind": "command", "effectTarget": "admin.virtual-devices.write"}
+  documentation: {"resource":"virtual-devices","group":"Virtual devices","title":"Advance a waiting scene","summary":"Give the cue a running demo scene is waiting for. A cue already given is not given twice. Requires the household admin.virtual-devices.write grant and an administrator."}
+  publication: {"visibility":"internal","reason":"Test control that exists only in the demo household."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a demo household with virtual devices, which a documentation sandbox does not provide."}
   http:
     description: "Give the cue that a running scene waits for. A cue that was already given is not given twice. Mounted in the demo household only."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1552,6 +1572,10 @@ operations:
   access: "protected"
   installed: "when-configured"
   registeredDispatch: {"owner": "virtual-devices", "kind": "command", "effectTarget": "admin.virtual-devices.write"}
+  documentation: {"resource":"virtual-devices","group":"Virtual devices","title":"Make a virtual device act","summary":"Run one device action, a scripted sequence or a scene in the demo household; apps receive it as from a real device. Requires the household admin.virtual-devices.write grant and an administrator."}
+  publication: {"visibility":"internal","reason":"Test control that exists only in the demo household."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a demo household with virtual devices, which a documentation sandbox does not provide."}
   http:
     description: "Make a virtual device do something, play a scripted sequence, or begin a scene. The apps receive it as they receive the real device. Mounted in the demo household only."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1566,6 +1590,10 @@ operations:
   access: "protected"
   installed: "when-configured"
   registeredDispatch: {"owner": "virtual-devices", "kind": "data", "projectionId": "admin.virtual-devices.read.response"}
+  documentation: {"resource":"virtual-devices","group":"Virtual devices","title":"See the demo's virtual devices","summary":"List the pretend devices in the demo household with what each can do, what is running and what was just done. Requires the household admin.virtual-devices.read grant and an administrator."}
+  publication: {"visibility":"internal","reason":"Test control that exists only in the demo household."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented demo devices."}
   http:
     description: "Show the demo household's virtual devices, what is running and what was just done. Mounted in the demo household only."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1579,6 +1607,10 @@ operations:
   access: "protected"
   installed: "when-configured"
   registeredDispatch: {"owner": "virtual-devices", "kind": "data", "projectionId": "admin.virtual-devices.read.response"}
+  documentation: {"resource":"virtual-devices","group":"Virtual devices","title":"Check the virtual device state","summary":"Check access to the demo's virtual device state, without receiving it. Requires the household admin.virtual-devices.read grant and an administrator."}
+  publication: {"visibility":"internal","reason":"Test control that exists only in the demo household."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show the demo household's virtual devices, what is running and what was just done. Mounted in the demo household only."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1592,6 +1624,10 @@ operations:
   access: "protected"
   installed: "when-configured"
   registeredDispatch: {"owner": "virtual-devices", "kind": "command", "effectTarget": "admin.virtual-devices.write"}
+  documentation: {"resource":"virtual-devices","group":"Virtual devices","title":"Stop virtual device activity","summary":"Stop one running demo sequence or scene by ID, or everything when no ID is sent, which also mends every fault. Requires the household admin.virtual-devices.write grant and an administrator."}
+  publication: {"visibility":"internal","reason":"Test control that exists only in the demo household."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a demo household with virtual devices, which a documentation sandbox does not provide."}
   http:
     description: "Stop one running thing, or everything, which also mends every fault. Mounted in the demo household only."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1639,6 +1675,10 @@ operations:
   action: "admin.shutdown.read"
   access: "protected"
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.shutdown.read.response"}
+  documentation: {"resource":"screen-breaks","group":"Screen breaks","title":"List screens on a break","summary":"See each kiosk screen with an active break, when it ends and its kind. Requires the household admin.shutdown.read grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "List active kiosk cooldowns using the household router grant."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1656,6 +1696,10 @@ operations:
   action: "admin.shutdown.read"
   access: "protected"
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.shutdown.read.response"}
+  documentation: {"resource":"screen-breaks","group":"Screen breaks","title":"See whether screens are locked","summary":"Read the household's shutdown state: whether it is locked, until when and why. Only the installation's primary household is answered. Requires the household admin.shutdown.read grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"Diagnostics can include incident details; review them before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Read shutdown diagnostics for the installation household using the household router grant."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2071,6 +2115,10 @@ operations:
   action: "admin.shutdown.read"
   access: "protected"
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.shutdown.read.response"}
+  documentation: {"resource":"screen-breaks","group":"Screen breaks","title":"Check the screen break list","summary":"Check that active screen breaks can be read, without receiving them. Requires the household admin.shutdown.read grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "List active kiosk cooldowns using the household router grant."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2088,6 +2136,10 @@ operations:
   action: "admin.shutdown.read"
   access: "protected"
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.shutdown.read.response"}
+  documentation: {"resource":"screen-breaks","group":"Screen breaks","title":"Check the shutdown status call","summary":"Check that the household shutdown state can be read, without receiving it. Requires the household admin.shutdown.read grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Read shutdown diagnostics for the installation household using the household router grant."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2473,6 +2525,10 @@ operations:
   action: "admin.shutdown.write"
   access: "protected"
   registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "admin.shutdown.write"}
+  documentation: {"resource":"screen-breaks","group":"Screen breaks","title":"End a screen's break early","summary":"Release the active break on one screen. A screen with no break answers 404 with released false. Requires the household admin.shutdown.write grant for that device and an administrator."}
+  publication: {"visibility":"withheld","reason":"Verify delivery to the screen on disposable hardware before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Release an active cooldown and notify enforcement. Requires current adult admin account and exact device grant."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3399,6 +3455,10 @@ operations:
   action: "admin.profile.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.profile.read.response"}
+  documentation: {"resource":"members","group":"Household","title":"Check one person's profile","summary":"Check that a current member's profile can be read, without receiving it. Requires the household admin.profile.read grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Read active member profile and redacted authentication status."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3554,6 +3614,10 @@ operations:
   action: "admin.profile.write"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "admin.profile.write"}
+  documentation: {"resource":"members","group":"Household","title":"Add a profile for a member","summary":"Create the household profile for someone who already has an active membership; it does not create a membership or a password. An existing profile is refused. Requires the household admin.profile.write grant, held by the owner."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Create profile mirror for an existing active IAM membership; does not create a membership."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3573,6 +3637,10 @@ operations:
   action: "admin.roster.write"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "admin.roster.write"}
+  documentation: {"resource":"household","group":"Household","title":"Rename the household","summary":"Change the household name to 1 to 100 characters. Other fields are refused. Requires the household admin.roster.write grant, held by the owner."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Update only household mirror name with owner authority."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3650,6 +3718,10 @@ operations:
   action: "admin.profile.write"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "admin.profile.write"}
+  documentation: {"resource":"members","group":"Household","title":"Change how a person is shown","summary":"Update a current member's display name, group or group label. Other fields are refused. Requires the household admin.profile.write grant, held by the owner."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Update permitted profile mirror display fields for active membership."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5626,6 +5698,10 @@ operations:
   action: admin.images.read
   access: protected
   registeredDispatch: {"owner": "images", "kind": "data", "projectionId": "admin.images.read.response"}
+  documentation: {"resource":"menu-pictures","group":"Pictures","title":"List uploaded menu pictures","summary":"See the JPEG, PNG and WebP pictures uploaded for menus and lists, newest first, with size and change time. Requires the household admin.images.read grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "List the images uploaded for menus and lists, newest first."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5638,6 +5714,10 @@ operations:
   action: admin.images.read
   access: protected
   registeredDispatch: {"owner": "images", "kind": "data", "projectionId": "admin.images.read.response"}
+  documentation: {"resource":"menu-pictures","group":"Pictures","title":"Check the menu picture list","summary":"Check that the uploaded picture list can be read, without receiving it. Requires the household admin.images.read grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "List the images uploaded for menus and lists, newest first."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5650,6 +5730,10 @@ operations:
   action: admin.images.write
   access: protected
   registeredDispatch: {"owner": "images", "kind": "command", "effectTarget": "admin.images.write"}
+  documentation: {"resource":"menu-pictures","group":"Pictures","title":"Upload a menu picture","summary":"Send one JPEG, PNG or WebP file of at most 5 MB and get back the path where it is stored. Requires the household admin.images.write grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"Confirm the upload and its refusals on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The request is a binary upload with no JSON example."}
   http:
     description: "Upload an image for menus and lists."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5663,6 +5747,10 @@ operations:
   action: admin.images.write
   access: protected
   registeredDispatch: {"owner": "images", "kind": "command", "effectTarget": "admin.images.write"}
+  documentation: {"resource":"menu-pictures","group":"Pictures","title":"Save a picture from a web address","summary":"The server downloads a JPEG, PNG or WebP image of at most 5 MB and stores it for menus and lists. The size is checked after the download. Requires the household admin.images.write grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"The server fetches any address given, including ones on the home network, and reads it fully before checking size; review before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The example uses an invented address that will not download."}
   http:
     description: "Have the server download an image from a web address and store it for menus and lists."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5971,6 +6059,10 @@ operations:
   action: ai.status.read
   access: protected
   registeredDispatch: {"owner": "ai", "kind": "data", "projectionId": "ai.status.read.response"}
+  documentation: {"resource":"ai","group":"AI","title":"See which AI services are set up","summary":"List the configured providers, the default one and whether transcription and embedding work. Requires the household ai.status.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show which AI providers are configured and what they can do."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5983,6 +6075,10 @@ operations:
   action: ai.status.read
   access: protected
   registeredDispatch: {"owner": "ai", "kind": "data", "projectionId": "ai.status.read.response"}
+  documentation: {"resource":"ai","group":"AI","title":"Check the AI status call","summary":"Check that AI status can be read, without receiving it. Requires the household ai.status.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show which AI providers are configured and what they can do."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5995,6 +6091,10 @@ operations:
   action: ai.chat.write
   access: protected
   registeredDispatch: {"owner": "ai", "kind": "command", "effectTarget": "ai.chat.write"}
+  documentation: {"resource":"ai","group":"AI","title":"Ask an AI a question","summary":"Send a list of messages to a configured provider and get its text answer. Answers 503 when no matching provider is set up. Requires the household ai.chat.write grant."}
+  publication: {"visibility":"withheld","reason":"The provider may charge and receives what is sent; publish cost, privacy and limit notes first."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Invented input and output; a live call depends on a configured paid provider."}
   http:
     description: "Send a conversation to an AI provider and return its text answer. The provider may charge for it."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6008,6 +6108,10 @@ operations:
   action: ai.json.write
   access: protected
   registeredDispatch: {"owner": "ai", "kind": "command", "effectTarget": "ai.json.write"}
+  documentation: {"resource":"ai","group":"AI","title":"Ask an AI for structured data","summary":"Send messages and get the provider's answer parsed as JSON. Answers 503 when no matching provider is set up. Requires the household ai.json.write grant."}
+  publication: {"visibility":"withheld","reason":"The provider may charge and receives what is sent; publish cost, privacy and limit notes first."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Invented input and output; a live call depends on a configured paid provider."}
   http:
     description: "Send a conversation to an AI provider and return its answer as JSON. The provider may charge for it."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6021,6 +6125,10 @@ operations:
   action: ai.vision.write
   access: protected
   registeredDispatch: {"owner": "ai", "kind": "command", "effectTarget": "ai.vision.write"}
+  documentation: {"resource":"ai","group":"AI","title":"Ask an AI about a picture","summary":"Send messages with one image address and get a text answer. Both messages and imageUrl are required. Requires the household ai.vision.write grant."}
+  publication: {"visibility":"withheld","reason":"The provider may charge and receives what is sent; publish cost, privacy and limit notes first."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Invented input and output; a live call depends on a configured paid provider."}
   http:
     description: "Send a conversation and one image to an AI provider and return its text answer. The provider may charge for it."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6034,6 +6142,10 @@ operations:
   action: ai.transcribe.write
   access: protected
   registeredDispatch: {"owner": "ai", "kind": "command", "effectTarget": "ai.transcribe.write"}
+  documentation: {"resource":"ai","group":"AI","title":"Turn a recording into text","summary":"Send base64 audio, with an optional language and prompt, to OpenAI and get the words. Answers 503 when OpenAI is not set up. Requires the household ai.transcribe.write grant."}
+  publication: {"visibility":"withheld","reason":"The provider may charge and receives what is sent; publish cost, privacy and limit notes first."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A short invented payload is not playable audio."}
   http:
     description: "Send a recording to the AI provider and return the words in it. The provider may charge for it."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6047,6 +6159,10 @@ operations:
   action: ai.embed.write
   access: protected
   registeredDispatch: {"owner": "ai", "kind": "command", "effectTarget": "ai.embed.write"}
+  documentation: {"resource":"ai","group":"AI","title":"Prepare text for similarity search","summary":"Send text to OpenAI and get its embedding vector. Answers 503 when OpenAI is not set up. Requires the household ai.embed.write grant."}
+  publication: {"visibility":"withheld","reason":"The provider may charge and receives what is sent; publish cost, privacy and limit notes first."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Invented input and output; a live call depends on a configured paid provider."}
   http:
     description: "Turn text into a list of numbers for similarity search. The provider may charge for it."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6060,6 +6176,10 @@ operations:
   action: ai.metrics.read
   access: protected
   registeredDispatch: {"owner": "ai", "kind": "data", "projectionId": "ai.metrics.read.response"}
+  documentation: {"resource":"ai","group":"AI","title":"See AI request counts","summary":"Read each provider's request, error and retry counters since they started. Requires the ai.metrics.read grant for the installation."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show how many AI requests were made since the counters started."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6072,6 +6192,10 @@ operations:
   action: ai.metrics.read
   access: protected
   registeredDispatch: {"owner": "ai", "kind": "data", "projectionId": "ai.metrics.read.response"}
+  documentation: {"resource":"ai","group":"AI","title":"Check the AI counters call","summary":"Check that the AI counters can be read, without receiving them. Requires the ai.metrics.read grant for the installation."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show how many AI requests were made since the counters started."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6084,6 +6208,10 @@ operations:
   action: ai.metrics.write
   access: protected
   registeredDispatch: {"owner": "ai", "kind": "command", "effectTarget": "ai.metrics.write"}
+  documentation: {"resource":"ai","group":"AI","title":"Reset AI request counts","summary":"Set every provider's request counters to zero and return the new counts. Requires the ai.metrics.write grant for the installation."}
+  publication: {"visibility":"withheld","reason":"Resetting loses the running counts; confirm the workflow before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Set the AI request counters back to zero."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7566,6 +7694,10 @@ operations:
   action: null
   access: public
   reason: "The sign-in page asks this before anyone signs in. It carries no personal records."
+  documentation: {"resource":"sign-in","group":"Sign-in","title":"Read what the sign-in page needs","summary":"Get the household's public details before signing in, including whether setup is needed. With device, a home-network or signed-in caller also learns whether that device belongs to a person. No grant is needed."}
+  publication: {"visibility":"withheld","reason":"Sign-in differs between households with scoped sign-in and those without; state both before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show what the sign-in page needs before anyone signs in."
     parameters: [{"name": "device", "in": "query", "required": false, "schema": {"type": "string"}, "example": "phone", "description": "A device id. The answer then says in deviceOwned whether it belongs to a person, when the request comes from the house network or from somebody signed in."}]
@@ -7578,6 +7710,10 @@ operations:
   action: null
   access: public
   reason: "The sign-in page asks this before anyone signs in. It carries no personal records."
+  documentation: {"resource":"sign-in","group":"Sign-in","title":"Check the sign-in page details","summary":"Check that the public sign-in details are available, without receiving them. No grant is needed."}
+  publication: {"visibility":"withheld","reason":"Sign-in differs between households with scoped sign-in and those without; state both before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show what the sign-in page needs before anyone signs in."
     responses: {"200": {"description": "The household's public details."}, "404": {"description": "This address has no household."}}
@@ -7623,6 +7759,10 @@ operations:
   action: null
   access: public
   reason: "The one-time secret in the request is the proof. The handler checks it."
+  documentation: {"resource":"sign-in","group":"Sign-in","title":"Claim or repair the owner account","summary":"Use the one-time secret to become the owner or repair the owner's account, then receive a session cookie. No grant is needed; the secret is the proof."}
+  publication: {"visibility":"withheld","reason":"Owner recovery needs a security review of code issue and expiry before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a live one-time owner secret."}
   http:
     description: "Use a one-time code to become or repair the owner."
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"username": {"type": "string"}, "password": {"type": "string"}, "secret": {"type": "string"}}, "required": ["username", "password"]}, "examples": {"sample": {"value": {"username": "sample", "password": "sample", "secret": "sample"}}}}}}
@@ -7657,6 +7797,10 @@ operations:
   action: null
   access: public
   reason: "The handler checks the caller's own session and answers only for that session."
+  documentation: {"resource":"sign-in","group":"Sign-in","title":"Keep your session active","summary":"Record activity and renew your own session cookie. Bearer tokens and callers without a session are refused. No grant is needed."}
+  publication: {"visibility":"withheld","reason":"Sign-in differs between households with scoped sign-in and those without; state both before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a live browser session cookie."}
   http:
     description: "Keep the caller's own session active."
     responses: {"204": {"description": "The session was renewed."}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
@@ -8740,6 +8884,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "integrations", "kind": "command", "effectTarget": "admin.integrations.connect"}
+    documentation: {"resource":"withings-connection","group":"Integrations","title":"Start connecting a Withings scale","summary":"Redirect the browser to Withings to sign in for one household person, chosen with user or defaulted by the server. The link works for 10 minutes. Requires the household admin.integrations.connect grant and an administrator."}
+    publication: {"visibility":"withheld","reason":"Needs a Withings developer account and a real sign-in."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"Needs a Withings developer account and a real sign-in."}
     http:
       description: "Send an adult to Withings to connect a scale."
       responses: {"302": {"description": "Go to Withings to sign in."}, "400": {"description": "The person or link is not known.", "content": {"text/html": {"schema": {"type": "string"}, "examples": {"sample": {"value": "<!doctype html>"}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}}
@@ -8756,6 +8904,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "integrations", "kind": "command", "effectTarget": "admin.integrations.connect"}
+    documentation: {"resource":"withings-connection","group":"Integrations","title":"Check the Withings connect link","summary":"Run the connect step and receive only the redirect headers, which include a new one-time sign-in link. Requires the household admin.integrations.connect grant and an administrator."}
+    publication: {"visibility":"withheld","reason":"Needs a Withings developer account and a real sign-in."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"Needs a Withings developer account and a real sign-in."}
     http:
       description: "Send an adult to Withings to connect a scale."
       responses: {"302": {"description": "Go to Withings to sign in."}, "400": {"description": "The person or link is not known."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}}
@@ -8772,6 +8924,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "integrations", "kind": "command", "effectTarget": "admin.integrations.connect"}
+    documentation: {"resource":"withings-connection","group":"Integrations","title":"Finish connecting a Withings scale","summary":"Accept the return from Withings, save the person's token and start a first sync. The answer is a web page; expired or reused links are refused. Requires the household admin.integrations.connect grant and an administrator."}
+    publication: {"visibility":"withheld","reason":"Needs a Withings developer account and a real sign-in."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"Needs a Withings developer account and a real sign-in."}
     http:
       description: "Finish connecting a scale after signing in at Withings."
       responses: {"200": {"description": "The scale is connected.", "content": {"text/html": {"schema": {"type": "string"}, "examples": {"sample": {"value": "<!doctype html>"}}}}}, "400": {"description": "The person or link is not known.", "content": {"text/html": {"schema": {"type": "string"}, "examples": {"sample": {"value": "<!doctype html>"}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "500": {"description": "The connection could not be saved.", "content": {"text/html": {"schema": {"type": "string"}, "examples": {"sample": {"value": "<!doctype html>"}}}}}, "502": {"description": "Withings did not accept the sign-in.", "content": {"text/html": {"schema": {"type": "string"}, "examples": {"sample": {"value": "<!doctype html>"}}}}}}
@@ -8788,6 +8944,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "integrations", "kind": "command", "effectTarget": "admin.integrations.connect"}
+    documentation: {"resource":"withings-connection","group":"Integrations","title":"Check the Withings return address","summary":"Run the Withings return step without receiving the page; a valid code is still exchanged and saved. Requires the household admin.integrations.connect grant and an administrator."}
+    publication: {"visibility":"withheld","reason":"Needs a Withings developer account and a real sign-in."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"Needs a Withings developer account and a real sign-in."}
     http:
       description: "Finish connecting a scale after signing in at Withings."
       responses: {"200": {"description": "The scale is connected."}, "400": {"description": "The person or link is not known."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "500": {"description": "The connection could not be saved."}, "502": {"description": "Withings did not accept the sign-in."}}
