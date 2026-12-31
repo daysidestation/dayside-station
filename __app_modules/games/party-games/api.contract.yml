@@ -260,7 +260,7 @@ operations:
   action: gaming.write
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"command","effectTarget":"gaming.write"}
-  documentation: {"resource": "gaming.practice", "group": "Practice sessions", "title": "Advance a practice session", "summary": "A host runs a command against the trial and receives the updated state. The actor defaults to host."}
+  documentation: {"resource": "gaming.practice", "group": "Practice sessions", "title": "Advance a practice session", "summary": "A host runs a command against the trial and receives the updated state. The actor defaults to host. Requires the household gaming.write grant and the game host role."}
   publication: {"visibility": "withheld", "reason": "Verify the command examples against each supported ruleset."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed practice sessions fixture and a verified request and refusal for this route."}

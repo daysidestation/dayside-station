@@ -74,7 +74,7 @@ operationGroups:
     access: protected
     registeredDispatch: {"owner": "piano-games", "kind": "data", "projectionId": "piano-games.read.response"}
     permissionRef: {"owner": "__app_modules/learning/piano", "action": "piano-games.read"}
-    documentation: {"resource": "chess", "group": "Live games", "title": "List live games", "summary": "Find open offers, games in play and recently ended games before they expire."}
+    documentation: {"resource": "chess", "group": "Live games", "title": "List live games", "summary": "Find open offers, games in play and recently ended games before they expire. Requires the household piano-games.read grant."}
     publication: {"visibility": "withheld", "reason": "Review the live games examples against the installed piano games dispatch and its piano-games.read grant."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples illustrate the response without running the installed chess service."}
@@ -88,7 +88,7 @@ operationGroups:
   - {"path": "/api/v1/piano-games/chess/live", "id": "chess.piano.games.chess.live"}
 - defaults:
     <<: *route2
-    documentation: {"resource": "chess", "group": "Live games", "title": "Check the live game list", "summary": "Check the list request status without returning game snapshots."}
+    documentation: {"resource": "chess", "group": "Live games", "title": "Check the live game list", "summary": "Check the list request status without returning game snapshots. Requires the household piano-games.read grant."}
     publication: {"visibility": "withheld", "reason": "Verify mounted HEAD status and authorization for this route."}
     stability: "experimental"
     sandbox: {"support": "unavailable", "reason": "The HEAD response has no body to demonstrate."}
@@ -398,10 +398,10 @@ operationGroups:
     access: protected
     registeredDispatch: {"owner": "piano-games", "kind": "command", "effectTarget": "piano-games.write"}
     permissionRef: {"owner": "__app_modules/learning/piano", "action": "piano-games.write"}
-    documentation: {"resource": "chess", "group": "Saved games", "title": "Save unfinished play", "summary": "Save moves for later without archiving them. Guest progress returns 202 with saved set to false."}
+    documentation: {"resource": "chess", "group": "Saved games", "title": "Save unfinished play", "summary": "Save moves for later without archiving them. Guest progress returns 202 with saved set to false. Requires the household piano-games.write grant."}
     publication: {"visibility": "withheld", "reason": "Review invalid ranked and user responses before testing progress saves."}
     stability: "experimental"
-    sandbox: {"support": "unavailable", "reason": "Review invalid ranked and user responses before testing progress saves."}
+    sandbox: {"support": "unavailable", "reason": "Saving progress writes to the installed chess store and no disposable fixture is supplied."}
     http: &http16
       description: "Persist an unfinished game for resume without archiving."
       responses: {"201": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "required": ["saved", "reason"], "properties": {"saved": {"type": "boolean"}, "reason": {"type": ["string", "null"]}}}, "examples": {"sample": {"value": {"saved": true, "reason": null}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "no_moves"}}}}}}, "501": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "resume_unavailable"}}}}}}, "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"saved": {"type": "boolean"}, "reason": {"type": "string"}}, "required": ["saved", "reason"]}, "examples": {"sample": {"value": {"saved": false, "reason": "stale"}}}}}}, "202": {"description": "Successful response", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"saved": {"type": "boolean"}, "reason": {"type": "string"}}, "required": ["saved", "reason"]}, {"type": "object", "properties": {"saved": {"type": "boolean"}}, "required": ["saved"]}]}, "examples": {"sample": {"value": {"saved": false, "reason": "guest"}}, "unsaved": {"value": {"saved": false}}}}}}}

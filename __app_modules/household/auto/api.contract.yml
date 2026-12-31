@@ -60,7 +60,7 @@ operations:
   action: automotive.write
   access: protected
   registeredDispatch: {"owner":"automotive","kind":"command","effectTarget":"automotive.write"}
-  documentation: {"resource": "places", "group": "Automotive", "title": "Save a named place", "summary": "Give a location a label and coordinates. Reusing a place ID replaces its entry. Requires the household automotive.write grant."}
+  documentation: {"resource": "places", "group": "Automotive", "title": "Save a named place", "summary": "Give a location a label and coordinates. Reusing a place ID replaces its entry. An omitted ID is derived from the label and replaces any entry with that ID. Requires the household automotive.write grant."}
   publication: {"visibility": "withheld", "reason": "Compare the sample responses with a complete vehicle fixture before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic records and the operation requires a household datastore."}

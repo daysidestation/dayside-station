@@ -286,7 +286,7 @@ operationGroups:
   paths: &paths206
   - {"path": "/api/v1/admin/content/agendas/:seriesId/occurrences", "id": "agenda.admin.content.agendas.seriesId.occurrences"}
 - defaults: &route223
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Check a sequencing source", "summary": "Test whether the content ID in within can supply items in order. A source that cannot be sequenced returns 422."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Check a sequencing source", "summary": "Test whether the content ID in within can supply items in order. A source that cannot be sequenced returns 422. Requires the household admin.content.write grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the documented refusal statuses against the installed services."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The example uses a fixed household fixture and requires the installed agenda services for live requests."}

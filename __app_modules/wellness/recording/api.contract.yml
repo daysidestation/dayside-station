@@ -17,7 +17,7 @@ operations:
   operation: "GET /api/v1/admin/recording/overview"
   variant: ""
   operationId: recording.overview.get
-  documentation: {"resource": "studio-status", "group": "Recording", "title": "See what can be filmed", "summary": "See the filmed person, screen address, rooms, sensors, approved programs and the take in progress. No tokens are included. Requires a signed-in household administrator with the admin.recording.read grant."}
+  documentation: {"resource": "studio-status", "group": "Recording", "title": "See what can be filmed", "summary": "See the filmed person, screen address, rooms, sensors, programs, each with an approved flag, and the take in progress. No tokens are included. Requires a signed-in household administrator with the admin.recording.read grant."}
   publication: {"visibility": "withheld", "reason": "Review the personal and equipment details in the overview."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}

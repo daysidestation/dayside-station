@@ -78,7 +78,7 @@ operations:
   operation: "POST /api/v1/arcade-bluetooth/:deviceId/scan/stop"
   variant: ""
   operationId: arcade-bluetooth.deviceId.scan.stop.post
-  documentation: {"resource": "arcade-bluetooth", "group": "Controller recovery", "title": "Stop controller discovery", "summary": "Send an empty JSON object to request a scan stop. The bridge confirms acceptance before discovery necessarily ends."}
+  documentation: {"resource": "arcade-bluetooth", "group": "Controller recovery", "title": "Stop controller discovery", "summary": "Send an empty JSON object to request a scan stop. The bridge confirms acceptance before discovery necessarily ends. Requires the household arcade-bluetooth.write grant."}
   publication: {"visibility": "withheld", "reason": "Review controller command inputs and bridge refusals before publishing."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples illustrate the wire format without accessing a live controller."}

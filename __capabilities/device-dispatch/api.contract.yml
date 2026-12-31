@@ -177,13 +177,13 @@ operations:
                 dispatchId: {type: string, format: uuid}
       responses:
         '200': {"description": "The meeting was launched", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}, "observedInFront": {"type": ["boolean", "null"]}, "reason": {"type": "string"}}}, "examples": {"launched": {"value": {"status": "launched", "dispatchId": "a9f34503-020b-4aa9-a7f1-db5dff3f176d", "observedInFront": true}}}}}}
-        '400': {description: Invalid request}
+        '400': {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"invalid": {"value": {"status": "invalid"}}}}}}
         '401': {description: Authentication required}
-        '403': {description: Not authorized}
-        '409': {description: Busy or dispatch conflict}
-        '422': {description: Unsupported destination}
-        '503': {description: Unavailable}
-        '504': {description: Launch unconfirmed}
+        '403': {"description": "Not authorized", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"forbidden": {"value": {"status": "forbidden"}}}}}}
+        '409': {"description": "Busy or dispatch conflict", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"busy": {"value": {"status": "busy"}}, "conflict": {"value": {"status": "conflict"}}}}}}
+        '422': {"description": "Unsupported destination", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"unsupported": {"value": {"status": "unsupported"}}, "not-installed": {"value": {"status": "not_installed"}}, "not-allowed": {"value": {"status": "not_allowed"}}, "refused": {"value": {"status": "refused"}}}}}}
+        '503': {"description": "Unavailable", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"unavailable": {"value": {"status": "unavailable"}}}}}}
+        '504': {"description": "Launch unconfirmed", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"unconfirmed": {"value": {"status": "unconfirmed"}}}}}}
   - surfaceId: http.device
     channel: http
     operation: HEAD /api/v1/device/:deviceId/meetings/zoom
@@ -225,12 +225,12 @@ operations:
       security: [{device: []}, {session: []}]
       responses:
         '200': {"description": "The screen can open Zoom meetings", "content": {"application/json": {"schema": {"type": "object", "required": ["available", "wakeable"], "properties": {"available": {"const": true}, "wakeable": {"type": "boolean"}}}, "examples": {"available": {"value": {"available": true, "wakeable": false}}}}}}
-        '400': {description: Invalid request}
+        '400': {"description": "Invalid request", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"invalid": {"value": {"status": "invalid"}}}}}}
         '401': {description: Authentication required}
-        '403': {description: Not authorized}
+        '403': {"description": "Not authorized", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"forbidden": {"value": {"status": "forbidden"}}}}}}
         '409': {description: Not produced by this check}
         '422': {"description": "This screen cannot open meetings", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}}}, "examples": {"unsupported": {"value": {"status": "unsupported"}}}}}}
-        '503': {description: Unavailable}
+        '503': {"description": "Unavailable", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"type": "string"}, "dispatchId": {"type": "string", "format": "uuid"}}}, "examples": {"unavailable": {"value": {"status": "unavailable"}}}}}}
         '504': {description: Not produced by this check}
   - surfaceId: http.device
     channel: http
@@ -756,7 +756,7 @@ operations:
     sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
     http:
       description: "List the screens that can open a meeting and the parents whose phones can approve it."
-      responses: {"200": {"description": "Askable screens", "content": {"application/json": {"schema": {"type": "object", "properties": {"screens": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "parents": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"]}}}, "required": ["id", "label", "parents"]}}}, "required": ["screens"]}, "examples": {"sample": {"value": {"screens": [{"id": "living-room-tv", "label": "Living Room TV", "parents": [{"id": "parent-1", "name": "Pat"}]}]}}}}}}, "503": {"description": "Not available", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "UNAVAILABLE"}}}}}}}
+      responses: {"200": {"description": "Askable screens", "content": {"application/json": {"schema": {"type": "object", "properties": {"screens": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "parents": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"]}}}, "required": ["id", "label", "parents"]}}}, "required": ["screens"]}, "examples": {"sample": {"value": {"screens": [{"id": "living-room-tv", "label": "Living Room TV", "parents": [{"id": "parent-1", "name": "Pat"}]}]}}}}}}, "503": {"description": "Not available", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "UNAVAILABLE"}}}}}}, "400": {"description": "A query string was sent", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "INVALID"}}}}}}}
   - surfaceId: http.platform
     channel: http
     operation: "HEAD /api/v1/meeting-approvals/screens"
@@ -771,7 +771,7 @@ operations:
     sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
     http:
       description: "List the screens that can open a meeting and the parents whose phones can approve it."
-      responses: {"200": {"description": "Askable screens"}, "503": {"description": "Not available"}}
+      responses: {"200": {"description": "Askable screens"}, "503": {"description": "Not available"}, "400": {"description": "A query string was sent"}}
   - surfaceId: http.platform
     channel: http
     operation: "POST /api/v1/meeting-approvals/screens/:deviceId/asks"

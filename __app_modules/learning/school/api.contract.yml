@@ -17254,7 +17254,14 @@ operationGroups:
       registeredDispatch: *ref_131
       http:
         description: Explain an answer further.
-        responses: *ref_522
+        responses:
+          '200': {"description": "The day after the reply. Sending the saved reply again returns it unchanged.", "content": {"application/json": {"schema": {"type": "object", "required": ["studyDay", "late", "phase", "entries", "probes", "clarify", "questions", "answers"], "properties": {"studyDay": {"type": "string"}, "late": {"type": "boolean"}, "phase": {"type": "string"}, "entries": {"type": "object"}, "prompts": {"type": "array"}, "classOptions": {"type": "array"}, "probes": {"type": "array"}, "level": {"type": ["number", "null"]}, "levelReason": {"type": ["string", "null"]}, "clarify": {"type": ["object", "null"]}, "questions": {"type": ["array", "null"]}, "answers": {"type": "object"}, "next": {}, "summary": {"type": ["object", "null"]}, "questioner": {"type": ["string", "null"]}, "substance": {"type": ["number", "null"]}}}, "examples": {"sample": {"value": {"studyDay": "2026-12-14", "late": false, "phase": "clarify", "entries": {"moment": {"text": "We measured the shadows at noon."}}, "prompts": [{"id": "moment", "text": "Tell me about one moment from today."}], "classOptions": ["Science"], "probes": [{"prompt": "What did you notice about the shadows?", "text": "They were shorter than in the morning."}], "level": 2, "levelReason": "Describes what happened", "clarify": {"prompt": "Why do you think they changed?"}, "questions": null, "answers": {}, "next": {"kind": "clarify", "id": null}, "summary": null, "questioner": "model", "substance": null}}}}}}
+          '400': {"description": "The day is not a date in YYYY-MM-DD form", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "bad day"}}}}}}
+          '401': *ref_406
+          '403': {"description": "The launch grant is missing or no longer current, or the household grant is refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "A current debrief launch is required"}}}}}}
+          '409': {"description": "The debrief is already finished, or no follow-up is open", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "No clarification was asked."}}}}}}
+          '500': {"description": "The reply could not be processed", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Something went wrong with the debrief."}}}}}}
+          '503': {"description": "The debrief record could not be read", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Something went wrong with the debrief."}}}}}}
         parameters: *ref_528
         requestBody:
           required: true
@@ -17264,7 +17271,7 @@ operationGroups:
         resource: debrief
         group: School
         title: Reply to a follow-up question
-        summary: Send the learner's reply when the debrief asked for more detail. A finished debrief, or one with no open follow-up, returns 409. Requires the household school.write grant.
+        summary: Send the learner's reply when the debrief asked for more detail. A finished debrief, or one with no open follow-up, returns 409. Send the X-School-Debrief-Grant header from the current launch. Requires the household school.write grant.
       publication:
         visibility: withheld
         reason: Verify the question step that follows with a disposable day.
