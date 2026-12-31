@@ -1,3 +1,5 @@
+import { emptyStage } from '../../portable/stageLedger.mjs';
+import { callMessages } from './callMessages.mjs';
 import { HOMELINE_CALL_TOPIC, HOMELINE_CALL_TOPIC_PREFIX } from '#shared/contracts/media/topics.mjs';
 
 export const CALL_SETUP_TTL_MS = 180_000;
@@ -108,6 +110,7 @@ export class CallLeaseService {
       softRecoveryUsed: false, wakeUsed: false, hardExtensionUsed: false,
       callTurnedDeviceOn: false, participants: new Map(), timer: null,
       sequence: new Map(), revision: new Map(), phase: 'setup', restoration: null,
+      stage: emptyStage, openings: new Set(), report: null,
       heartbeatTimer: null, wasActive: false,
       signals: { phoneReady: false, tvWaiting: false, offerRevision: null,
         answerRevision: null, mediaVerified: new Set() },
@@ -172,7 +175,7 @@ export class CallLeaseService {
     lease.tvPeerId = tvPeerId;
     const tvCredential = this.#mintCredential(lease, 'tv', tvPeerId);
     this.#event('tv.joined', lease, { tvPeerId });
-    return { kind: 'ok', body: { ...publicLease(lease), tvPeerId, tvCredential, ...(lease.detail && { detail: lease.detail }) } };
+    return { kind: 'ok', body: { ...publicLease(lease), stage: lease.stage, report: lease.report, tvPeerId, tvCredential, ...(lease.detail && { detail: lease.detail }) } };
   }
 
   /** The called device says no. */
@@ -191,7 +194,7 @@ export class CallLeaseService {
     this.#revokeRole(lease, 'phone');
     const phoneCredential = this.#mintCredential(lease, 'phone', lease.phonePeerId);
     this.#event('lease.resumed', lease);
-    return { kind: 'ok', body: { ...publicLease(lease), phoneCredential, phonePeerId: lease.phonePeerId } };
+    return { kind: 'ok', body: { ...publicLease(lease), stage: lease.stage, report: lease.report, phoneCredential, phonePeerId: lease.phonePeerId } };
   }
 
   async recover(callId, callerId, level, { confirmed = false } = {}) {
@@ -339,6 +342,11 @@ export class CallLeaseService {
     };
     if (!lease || lease.topic !== message.topic || TERMINAL.has(lease.state)
       || message.attemptId !== lease.attemptId) return reject('UNAUTHORIZED_SIGNAL');
+    if (['stage.change', 'stage.read', 'report', 'level.set'].includes(message.type)) {
+      const result = callMessages(lease, record, message.type, stripSecrets(message.payload));
+      if (!result.ok) reject(result.code);
+      return result;
+    }
     if (!SIGNAL_BY_ROLE[message.role]?.has(message.type)) return reject('UNEXPECTED_SIGNAL');
     const revision = Number(message.revision);
     const sequence = Number(message.sequence);
@@ -422,6 +430,9 @@ export class CallLeaseService {
     }
   }
   #revokeLease(lease) {
+    lease.stage = null;
+    lease.report = null;
+    lease.openings.clear();
     for (const [token, item] of this.#credentials) {
       if (item.callId === lease.callId) this.#credentials.delete(token);
     }

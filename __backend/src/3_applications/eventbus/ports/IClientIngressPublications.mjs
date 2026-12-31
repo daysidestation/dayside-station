@@ -1,6 +1,7 @@
 /** Semantic publications available to client-ingress application policy. */
 export class IClientIngressPublications {
   sendAuthorizationAck() { throw new Error('sendAuthorizationAck must be implemented'); }
+  sendCallReply() { throw new Error('sendCallReply must be implemented'); }
   publishCall() { throw new Error('publishCall must be implemented'); }
   publishFitness() { throw new Error('publishFitness must be implemented'); }
   publishMidi() { throw new Error('publishMidi must be implemented'); }

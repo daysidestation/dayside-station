@@ -40,9 +40,13 @@ export class ClientIngressService {
   }
 
   authorizeMessage(clientId, message) {
-    return message?.type !== 'homeline-authorize' && String(message?.topic).startsWith(HOMELINE_CALL_TOPIC_PREFIX)
+    const result = message?.type !== 'homeline-authorize' && String(message?.topic).startsWith(HOMELINE_CALL_TOPIC_PREFIX)
       ? (this.getCallLeaseService()?.validateSignal(clientId, message) || { ok: false, code: 'LEASES_NOT_READY' })
       : { ok: true, message };
+    if (!result.reply) return result;
+    this.publications.sendCallReply(clientId, result.reply);
+    // The bus must stop here, even for a successful read.
+    return false;
   }
 
   disconnect(clientId) {

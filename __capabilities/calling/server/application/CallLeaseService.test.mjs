@@ -513,3 +513,87 @@ describe('CallLeaseService', () => {
     expect(dev.powerOff).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('call messages', () => {
+  async function connected() {
+    const { service } = make();
+    const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a', phonePeerId: 'p', callerId: 'u' });
+    const join = () => service.joinActive({ deviceId: 'tv', declaredDeviceId: 'tv', isLocal: true }).body;
+    const tv = join();
+    const { topic, callId, attemptId } = body;
+    const send = (role, peerId, credential) => {
+      service.authorize({ clientId: role, role, peerId, topic, credential });
+      return (type, payload, sequence, revision) => service.validateSignal(role, {
+        role, peerId, topic, callId, attemptId, type, payload, sequence, revision,
+      });
+    };
+    return {
+      phone: send('phone', 'p', body.phoneCredential),
+      screen: send('tv', tv.tvPeerId, tv.tvCredential),
+      join, resume: () => service.resume(callId, 'u').body,
+      end: () => service.end(callId, 'u'),
+    };
+  }
+
+  const open = { do: 'open', item: { opening: 'one', provider: 'book', id: 'b', title: 'Book' } };
+  const report = {
+    number: 2, app: 'fitness', way: 'app', places: { main: true, compact: false }, canShell: true,
+    levels: [{ id: 'audio', label: 'Audio', value: 0 }], answered: true, camera: false, mic: true,
+    cameraFailed: false, voice: true,
+  };
+
+  it('keeps three turns through negotiation and rejoin without advancing signaling', async () => {
+    const { phone, screen, join, resume } = await connected();
+    expect(screen('waiting', {}, 0, 3).ok).toBe(true);
+    expect(phone('offer', {}, 0, 3).ok).toBe(true);
+    expect(phone('stage.change', open, 99, 99).message).toMatchObject({ type: 'stage.now', payload: { number: 1 } });
+    for (const page of [1, 2, 3]) {
+      expect(phone('stage.change', { do: 'place', opening: 'one', place: { page } }).ok).toBe(true);
+    }
+    expect(screen('answer', {}, 1, 3).ok).toBe(true);
+    expect(phone('heartbeat', {}, 1, 3).ok).toBe(true);
+    expect(phone('heartbeat', {}, 2, 2).code).toBe('STALE_REVISION');
+    const { stage } = join();
+    expect(stage).toMatchObject({ number: 4, place: { page: 3 } });
+    expect(resume().stage).toEqual(stage);
+  });
+
+  it('answers reads and refusals directly and bars reuse after closing', async () => {
+    const { phone, screen, end } = await connected();
+    const read = screen('stage.read');
+    expect(read.reply).toMatchObject({ type: 'stage.now', payload: { number: 0 } });
+    expect(read.message).toBeUndefined();
+    expect(screen('stage.change', open)).toMatchObject({ ok: false, code: 'NOT_YOURS', reply: read.reply });
+    expect(phone('stage.change', { ...open, item: { ...open.item, data: { text: 'x'.repeat(16001) } } }))
+      .toMatchObject({ ok: false, code: 'INVALID_ITEM', reply: read.reply });
+    phone('stage.change', open);
+    expect(screen('stage.change', { do: 'place', opening: 'one', place: { page: 1 } }))
+      .toMatchObject({ ok: false, code: 'NOT_LEADING', reply: { payload: { number: 1 } } });
+    phone('stage.change', { do: 'close', opening: 'one' });
+    expect(phone('stage.change', open)).toMatchObject({ ok: false, reply: { payload: { number: 2, item: null } } });
+    expect(phone('stage.now', {}).ok).toBe(false);
+    await end();
+    expect(phone('stage.read').code).toBe('UNAUTHORIZED_SIGNAL');
+  });
+
+  it('keeps only the latest valid called report and accepts levels only for its sources', async () => {
+    const { phone, screen, join, resume } = await connected();
+    const level = { id: 'audio', value: 100 };
+    expect(phone('level.set', level).ok).toBe(false);
+    expect(phone('report', report).ok).toBe(false);
+    expect(screen('report', report).message.payload).toEqual(report);
+    expect(screen('level.set', level).ok).toBe(false);
+    expect(phone('level.set', level).message.payload).toEqual(level);
+    for (const change of [
+      { number: 1 }, { number: 2 }, { number: 3, app: 'x'.repeat(301) },
+      { number: 3, levels: Array(9).fill(report.levels[0]) },
+      { number: 3, levels: [{ ...report.levels[0], value: -1 }] },
+      { number: 3, levels: [{ ...report.levels[0], label: 'x'.repeat(301) }] },
+      { number: 3, camera: 1 }, { number: 3, way: 'other' },
+    ]) expect(screen('report', { ...report, ...change }).ok).toBe(false);
+    for (const value of [-1, 101, '50', NaN]) expect(phone('level.set', { ...level, value }).ok).toBe(false);
+    expect(phone('level.set', { ...level, id: 'other' }).ok).toBe(false);
+    expect(join().report).toEqual(report);
+    expect(resume().report).toEqual(report);
+  });
+});
