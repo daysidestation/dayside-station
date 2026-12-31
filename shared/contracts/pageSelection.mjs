@@ -4,6 +4,8 @@
  * page, handed over by the extension, so it is whole in itself.
  */
 export function pageSelection() {
+  // Only a page has these. The server carries this file too, and never runs it.
+  const { document, getComputedStyle, getSelection } = globalThis;
   const selection = getSelection(), text = String(selection ?? '').trim();
   if (!text) return null;
   const range = selection.rangeCount ? selection.getRangeAt(0) : null;
