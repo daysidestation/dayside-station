@@ -5,6 +5,7 @@ import FitnessSidebar from "../../player/FitnessSidebar.jsx";
 import CameraViewApp from "../CameraViewApp/index.jsx";
 import FitnessChart from "../FitnessChart/index.jsx";
 import { FullscreenVitalsOverlay } from "../../shared/integrations/index.js";
+import { useFullscreenView } from "../../call/callPlaces.js";
 import "./FitnessSessionApp.scss";
 
 /**
@@ -26,6 +27,7 @@ const FitnessSessionApp = ({ onClose: _onClose, onMount }) => {
   } = useFitnessModule('fitness_session');
 
   const [isFullscreen, setIsFullscreen] = useState(false);
+  useFullscreenView(isFullscreen);
   const sidebarRef = useRef(null);
 
   // Notify container when mounted

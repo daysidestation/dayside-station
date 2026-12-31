@@ -15,6 +15,7 @@ import time
 
 from session_policy import apply_policy
 from . import resume, selection
+from .arms import write_json
 from .health import Health
 from .light import light_epoch
 from .player import Player
@@ -129,13 +130,76 @@ class Speaker:
             return None
         if arm is None and (self.is_shared or self._hub.arms.is_armed(self.slot)):
             return None  # nothing was asked for, or what was cannot be read
-        queue = (selection.armed_queue(arm, base) if arm else None) or selection.queue_for(device, now, 'primary', base)
+        own = selection.queue_for(device, now, 'primary', base)
+        shuffle = selection.playlist_shuffle(arm, selection.shuffle_for(device, now))
+        asked, ordered = self._shuffle_asked(self._shuffle_key(arm, own)), arm
+        if asked is not None and arm:
+            ordered, shuffle = {**arm, 'shuffle': asked}, False  # the station shuffles what was asked for
+        elif asked is not None:
+            shuffle = asked
+        queue = (selection.armed_queue(ordered, base) if arm else None) or own
         if not queue:
             return None
         again = self.is_shared and arm['played'] is True  # its speaker came back during the play
-        return Plan(queue, selection.playlist_shuffle(arm, selection.shuffle_for(device, now)),
+        return Plan(queue, bool(shuffle),
                     selection.bumper_for(device, now, base) or '', again or device.get('resume_queue') is not False,
                     again or device.get('resume_track') is not False, arm, self._hub.arms.cast_id(arm) if arm else None)
+
+    # In order, or shuffled
+
+    @property
+    def _shuffle_file(self):
+        return self.folder / '.shuffle'
+
+    def _shuffle_key(self, arm, queue):
+        """What a choice of order belongs to: this play, or the speaker's own queue."""
+        return self._hub.arms.cast_id(arm) if arm else queue
+
+    def _shuffle_state(self):
+        try:
+            state = json.loads(self._shuffle_file.read_text())
+        except (OSError, ValueError):
+            return {}
+        return state if isinstance(state, dict) else {}
+
+    def _shuffle_asked(self, key):
+        state = self._shuffle_state()
+        return state['on'] if state.get('asked') is True and state.get('for') == key and isinstance(state.get('on'), bool) else None
+
+    def _say_order(self, plan):
+        """Keep whether the list just made is shuffled, for the web page and the station."""
+        key = self._shuffle_key(plan.arm, plan.queue)
+        if self._shuffle_asked(key) is None:
+            write_json(self._shuffle_file, {'for': key, 'on': bool(plan.shuffle or is_shuffled(plan.queue)), 'asked': False})
+
+    def ask_shuffle(self, on):
+        """Remember the order someone chose for what is on now. `reorder` does the slow part. False with nothing on."""
+        with self._gate:
+            plan = self.plan()
+            if not self.player.pid or not plan or self._playing != plan.cast:
+                return False
+            before = self._shuffle_state()
+            own = selection.queue_for(self.device, self._hub.now(), 'primary', self._hub.settings().get('queue_base'))
+            write_json(self._shuffle_file, {'for': self._shuffle_key(plan.arm, own), 'on': on, 'asked': True})
+            return before
+
+    def reorder(self, on, before):
+        """Put the other tracks in the chosen order. The one playing goes on."""
+        with self._starting:
+            turn, plan = self._turn, self.plan()
+            if not self.player.pid or not plan or self._playing != plan.cast or self._shuffle_state().get('on') is not on:
+                return  # it ended, or was asked the other way meanwhile
+
+            def wanted():
+                return self._still(turn, plan)
+            done = self._hub.lists.reorder(self.slot, self.who, plan.queue, shuffle=plan.shuffle, from_lead=on,
+                                           lead=self.player.remote.track() or '')
+            if not done:
+                write_json(self._shuffle_file, before)  # nothing changed, so nothing may say it did
+                self._log('shuffle.failed', on=on)
+                return
+            self.player.update_list('if_more')
+            self.in_background(self._finish_list, wanted, 'if_more')
 
     def _saved(self):
         try:
@@ -259,6 +323,8 @@ class Speaker:
             bumper='' if fresh and plan.arm else plan.bumper, start=(plan.arm or {}).get('start', ''),
             fresh=fresh, wind_down=plan.session['phase'] if plan.session else None, wanted=wanted,
             on_error=errors.append)
+        if ready and not plan.session:
+            self._say_order(plan)
         if fresh and (plan.arm or {}).get('dispatch_id'):
             self._log('dispatch.verified' if ready else 'dispatch.failed', dispatch_id=plan.arm['dispatch_id'],
                       ms=round((time.monotonic() - began) * 1000), reason=errors[0] if errors else '')

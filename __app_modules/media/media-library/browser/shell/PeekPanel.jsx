@@ -49,6 +49,7 @@ import { usePagesOnTheWay } from '../cast/pagesSent.js';
 import { hasPages } from "./useScreenPages.js";
 import { remoteStatusLine, playbackStateLabel } from "./stateCopy.js";
 import { heroSubtitle } from "./nowPlayingModel.js";
+import { playOf } from "../house/playOf.js";
 import { useRemoteStopFeedback } from "./useRemoteStopFeedback.js";
 import { SessionControlFrame } from "../controller/SessionControlFrame.jsx";
 import { SessionControlsPanel, SessionControlMenuItems, countdownOwnsItem } from "./SessionControlsPanel.jsx";
@@ -217,7 +218,13 @@ function DevicePage({ deviceId }) {
     : snap?.currentItem ?? null;
   const itemTitle = shownItem ? readableTitle(shownItem) : null;
   const heroSub = heroSubtitle(shownItem, heroEntry);
-  const heroArt = shownItem?.thumbnail ?? heroEntry?.thumbnail ?? null;
+  // An asked item may come without its picture: the one that is on stays until it does.
+  const heroPicture = [shownItem, heroEntry, asked ? snap?.currentItem : null].find((it) => it?.thumbnail) ?? null;
+  const heroArt = heroPicture?.thumbnail ?? null;
+  // A track's artist and album come after its title. Once this screen's items have such a line, its height is kept.
+  const [subFor, setSubFor] = useState(null);
+  if (heroSub && subFor !== deviceId) setSubFor(deviceId);
+  const subLine = heroSub ?? (shownItem && subFor === deviceId ? '\u00a0' : null);
   // The item's gap: a quiet cue while pending, plain words when it did not
   // happen or the screen cannot be reached. This status line is the only
   // owner of the item's cue and words (the queue only marks the asked row),
@@ -319,7 +326,7 @@ function DevicePage({ deviceId }) {
   const coming = usePagesOnTheWay(deviceId, realSnap?.currentItem?.contentId ?? null);
   // One thing to read has no queue: nothing to repeat, and nothing comes at its end.
   const alone = !!coming || (pages && reading && (snap.queue?.items?.length ?? 0) < 2);
-  const startedByLine = snap?.currentItem ? <StartedByLine deviceId={deviceId} contentId={snap.currentItem.contentId ?? null} /> : null;
+  const startedByLine = snap?.currentItem ? <StartedByLine deviceId={deviceId} contentId={snap.currentItem.contentId ?? null} play={playOf(snap)} /> : null;
   const moveTo = snap?.currentItem ? (
     <MoveToMenu key={deviceId} sourceId={deviceId} available={availability.available !== false} title={itemTitle}
       captureLocalMoveNavigation={captureLocalMoveNavigation} />
@@ -330,12 +337,12 @@ function DevicePage({ deviceId }) {
         picture, the title once, a subtitle, and the state in one word. */}
     <div className={`np-head np-head--remote${heroArt ? '' : ' np-head--bare'}`}>
       {heroArt && (
-        <ArtFrame alone item={shownItem?.thumbnail ? shownItem : heroEntry} iconSize={32} className="np-art np-art--remote" imgTestId="peek-art" />
+        <ArtFrame alone steady item={heroPicture} iconSize={32} className="np-art np-art--remote" imgTestId="peek-art" />
       )}
       {!heroArt && (lastLoading ? <PeekLastArtShape /> : <PeekLastOnArt row={lastOn} />)}
       <div className="np-titles">
         {shownItem && <h2 className="now-playing-title peek-item-title" title={itemTitle} data-testid="peek-item-title" data-intent={itemPending ? itemIntent.state : undefined}>{itemTitle}</h2>}
-        {heroSub && <div className="np-subtitle">{heroSub}</div>}
+        {subLine && <div className="np-subtitle">{subLine}</div>}
         <Text
           size="sm"
           className="peek-status np-where"

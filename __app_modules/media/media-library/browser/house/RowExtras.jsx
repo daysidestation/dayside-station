@@ -9,7 +9,7 @@
 //  ScreenStopControl — Stop, plus "and turn the screen off" where supported
 //                    (RQ-STEER-11)
 import { houseLog } from "./houseLog.js";
-import React, { useEffect, useReducer } from 'react';
+import React, { useEffect, useReducer, useState } from 'react';
 import { Button, Group, Menu, Text } from '@mantine/core';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
@@ -61,10 +61,14 @@ export function StartStatusLine({ deviceId, name, status, kind }) {
   );
 }
 
-/** Pass `info` (from the house list) or let it read the screen itself. */
-export function StartedByLine({ deviceId, info, contentId = null }) {
-  const own = useStartedBy(info === undefined ? deviceId : null, { contentId });
-  const text = startedByText(info === undefined ? own : info);
+/** Pass `info` (from the house list) or let it read the screen itself: a line once shown keeps its height while the next is read. */
+export function StartedByLine({ deviceId, info, contentId = null, play = null }) {
+  const own = useStartedBy(info === undefined ? deviceId : null, { contentId, play });
+  const said = info === undefined ? own : info;
+  const text = startedByText(said);
+  const [shownFor, setShownFor] = useState(null);
+  if (text && shownFor !== deviceId) setShownFor(deviceId);
+  if (said === undefined && shownFor === deviceId) return <Text size="xs" className="house-line" aria-hidden="true">{'\u00a0'}</Text>;
   if (!text) return null;
   return (
     <Text size="xs" c="dimmed" data-testid={`house-started-by-${deviceId}`} className="house-line">

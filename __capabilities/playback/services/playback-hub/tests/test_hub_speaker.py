@@ -27,6 +27,9 @@ class Remote:
     def get(self, name):
         return {'playlist/0/id': 1}.get(name)
 
+    def track(self):
+        return '2'
+
     def set(self, name, value):
         self.sent.append((name, value))
         return True
@@ -100,6 +103,7 @@ class Lists:
         self.base, self.asked, self.warm, self.works = base, [], False, True
         self.meanwhile = lambda: None
         self.cancelled = 0
+        self.orders, self.reorders = [], True
 
     def prepare(self, slot, who, url, **options):
         self.asked.append((url, options))
@@ -111,6 +115,10 @@ class Lists:
 
     def is_warm(self, slot, url, now):
         return self.warm
+
+    def reorder(self, slot, who, url, **options):
+        self.orders.append((url, options))
+        return self.reorders
 
     def finish(self, slot, who, wanted):
         return wanted()

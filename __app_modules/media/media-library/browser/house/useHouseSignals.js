@@ -132,11 +132,19 @@ export function useStartedByAll(playingKey, { api = defaultApi, pollMs = STARTED
     }
   }, [api, playingKey]);
   useVisibleAttribution(readAttribution, { pollMs, error: refused });
-  return snapshot && snapshot.playingKey === playingKey ? snapshot.byDevice : new Map();
+  if (!snapshot) return new Map();
+  if (snapshot.playingKey === playingKey) return snapshot.byDevice;
+  // Something changed somewhere: a screen that still plays what it did keeps its line while the rest is read.
+  const same = new Set(playingKey.split('|'));
+  const kept = snapshot.playingKey.split('|').filter((part) => same.has(part));
+  return new Map([...snapshot.byDevice].filter(([id]) => kept.some((part) => part.startsWith(`${id}:`))));
 }
 
-/** One screen's StartedBy — for a screen's controls header. */
-export function useStartedBy(deviceId, { api = defaultApi, contentId = null } = {}) {
+/**
+ * One screen's StartedBy — for a screen's controls header. Undefined until it is read. `play` (playOf) keeps the
+ * answer through the tracks of one start.
+ */
+export function useStartedBy(deviceId, { api = defaultApi, contentId = null, play = null } = {}) {
   const [snapshot, setSnapshot] = useState(null);
   const [refused, setRefused] = useState(null);
   const id = deviceId === 'local' ? null : screenIdFor(deviceId);
@@ -145,14 +153,16 @@ export function useStartedBy(deviceId, { api = defaultApi, contentId = null } = 
       const info = await api.startedBy(id, { signal });
       if (!isCurrent()) return;
       setRefused(null);
-      setSnapshot({ id, contentId, info });
+      setSnapshot({ id, contentId, play, info: info ?? null });
     } catch (error) {
       if (!isCurrent()) return;
-      setSnapshot(null);
+      setSnapshot({ id, contentId, play, info: null });
       setRefused(refusalOf(error) && error);
       houseLog.startedByFailed({ deviceId, status: error?.status ?? null, error: error?.message });
     }
-  }, [id, deviceId, contentId, api]);
+  }, [id, deviceId, contentId, play, api]);
   useVisibleAttribution(readAttribution, { active: Boolean(id), error: refused });
-  return snapshot?.id === id && snapshot?.contentId === contentId ? snapshot?.info ?? null : null;
+  if (!id) return null;
+  const answers = snapshot?.id === id && (snapshot.contentId === contentId || (play !== null && snapshot.play === play));
+  return answers ? snapshot.info : undefined;
 }

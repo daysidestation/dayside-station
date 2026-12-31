@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { IconArrowsMaximize, IconArrowsMinimize, IconMicrophone, IconMicrophoneOff, IconPhone, IconPhoneOff } from '@tabler/icons-react';
-import { CallMediaElements, CallSession, OpenPageCalls, useCall } from '../../../../../__capabilities/calling/browser/session.mjs';
-import { CallVideo, Level, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
+import ProfileAvatar from '@/lib/identity/ProfileAvatar.jsx';
+import { InCall, OpenPageCalls, useCall, useCallHost, useSpeaking } from '../../../../../__capabilities/calling/browser/session.mjs';
+import { CallVideo, Level } from '../../../../../__capabilities/calling/browser/public.mjs';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { fromMidi, readMessage } from '../../portable/lesson-call/messages.mjs';
@@ -12,9 +13,10 @@ import { useKeepScreenAwake } from '../PianoKiosk/usePianoScreensaverHooks.js';
 import { studentView } from '../studentView.js';
 import { Keys, Player } from './CallParts.jsx';
 import { createKeyBoard } from './keyBoard.js';
-import { openRoomMicrophone } from './roomMicrophone.js';
+import { useRoomMicrophone } from './useRoomMicrophone.js';
 import './lessonCall.scss';
 
+const JoinedCall = lazy(() => import('../../../../../__capabilities/calling/browser/shell.mjs').then(module => ({ default: module.JoinedCall })));
 const LessonContext = createContext({ active: false });
 /** Whether a teacher is on the line, for the prompts and timers that wait for a lesson. */
 // eslint-disable-next-line react-refresh/only-export-components
@@ -30,46 +32,53 @@ const PHONE_SOUND = new Set([2, 3]);
  * set to `ask` waits for Answer. `deviceId` is null on any browser that is not this piano's tablet, which then hears no call.
  */
 export function PianoLessonCall({ deviceId, children }) {
-  const logger = useMemo(() => getLogger().child({ component: 'piano-lesson-call' }), []);
   return <OpenPageCalls kind="lesson" deviceId={deviceId}
     renderRing={({ name, answer, refuse }) => <section className="lesson-call lesson-call--ring" role="alertdialog" aria-label="Lesson call">
       <strong>{name} is calling</strong>
       <button type="button" className="lesson-call__answer" onClick={answer}><IconPhone aria-hidden="true" />Answer</button>
       <button type="button" onClick={refuse}><IconPhoneOff aria-hidden="true" />Not now</button>
     </section>}
-    renderCall={({ lease, rejoin, clear }) => <CallSession kind="lesson" lease={lease} onDone={reason => {
-      logger.info('lesson-call.ended', { callId: lease.callId, reason });
-      clear();
-    }}>
-      <Lesson deviceId={deviceId} rejoin={rejoin} logger={logger} />
-    </CallSession>}>
-    {({ active, ringing }) => <PianoPage active={active} ringing={ringing}>{children}</PianoPage>}
+    renderCall={({ lease, rejoin, clear }) => <Suspense fallback={null}>
+      <JoinedCall key={lease.callId} kind="lesson" lease={lease} deviceId={deviceId} clear={clear} useCapture={useRoomMicrophone}
+        about={rejoin ? 'rejoined' : 'new'} />
+    </Suspense>}>
+    {({ active, ringing }) => <PianoPage active={active} ringing={ringing} deviceId={deviceId}>{children}</PianoPage>}
   </OpenPageCalls>;
 }
 
-function PianoPage({ active, ringing, children }) {
+/** The call never covers the piano: its page has room for the teacher beside whatever is open. */
+const ROOM = Object.freeze({ main: false, compact: true });
+
+function PianoPage({ active, ringing, deviceId, children }) {
   useKeepScreenAwake('lesson-call', active || ringing);
+  useCallHost({ app: 'piano', places: ROOM, canShell: false });
   const value = useMemo(() => ({ active }), [active]);
-  return <LessonContext.Provider value={value}>{children}</LessonContext.Provider>;
+  return <LessonContext.Provider value={value}>
+    {children}
+    <InCall>{call => <Lesson {...call} rejoin={call.about === 'rejoined'} deviceId={deviceId} />}</InCall>
+  </LessonContext.Provider>;
 }
 
-function Lesson({ deviceId, rejoin, logger }) {
+/** The teacher's portrait, or their picture while their camera is on. Only this reads the voice. */
+function Teacher({ name, person, stream }) {
+  const speaking = useSpeaking() || undefined;
+  if (stream) return <div className="lesson-call__picture" data-speaking={speaking}><CallVideo stream={stream} label={name} /></div>;
+  return person ? <span className="lesson-call__portrait" data-speaking={speaking} aria-hidden="true"><ProfileAvatar id={person} name={name} size={128} /></span> : null;
+}
+
+function Lesson({ deviceId, rejoin, name, person, voice, setVoice }) {
+  const logger = useMemo(() => getLogger().child({ component: 'piano-lesson-call' }), []);
   const line = useCall();
-  const { callId, session, live, listenDirect, sendDirect, put, leave } = line;
+  const { callId, live, listenDirect, sendDirect, leave, callerMedia, micOn, setMicOn, capture } = line;
   const { subscribe, subscribeRaw, playGuestNote, playGuestPedal, guestReport, notes } = usePianoMidi();
-  const [microphone, setMicrophone] = useState(null);
-  const [voice, setVoice] = useLevel('piano.lesson-call.voice');
   const [speaker, setSpeaker] = useState(null); // whether the call comes out of the piano's speaker; null: this browser cannot say
-  const [micOn, setMicOn] = useState(true);
-  const [micProblem, setMicProblem] = useState(false);
   const [small, setSmall] = useState(() => {
     const shown = studentView.getSnapshot();
     return Boolean(shown?.musicXml) || shown?.kind === 'video';
   });
-  const [teacher, setTeacher] = useState({ camera: false, mic: true, sounding: false });
   const [theirs] = useState(createKeyBoard);
   const [mine] = useState(createKeyBoard);
-  const teacherRef = useRef(teacher); teacherRef.current = teacher;
+  const teacherRef = useRef({ sounding: false });
   const joined = useRef(false);
   useEffect(() => {
     if (!callId || joined.current) return;
@@ -83,22 +92,7 @@ function Lesson({ deviceId, rejoin, logger }) {
     DaysideAPI(`api/v1/device/${encodeURIComponent(deviceId)}/screen/override`, {}, 'DELETE').catch(() => {});
   }, [callId, deviceId, logger, rejoin]);
 
-  const levels = useRef({}); levels.current = { voice, speaker, ducks: microphone?.ducks() ?? 0 };
-  useEffect(() => {
-    if (!callId) return undefined;
-    let gone = false, opened;
-    setMicProblem(false);
-    openRoomMicrophone().then(value => {
-      if (gone) { value.close(); return; }
-      opened = value;
-      setMicrophone(value);
-      logger.info('lesson-call.microphone', { callId, label: value.label, ducking: value.ducking });
-    }).catch(error => {
-      logger.warn('lesson-call.microphone-failed', { reason: error.name });
-      if (!gone) setMicProblem(true);
-    });
-    return () => { gone = true; opened?.close(); setMicrophone(null); };
-  }, [callId, logger]);
+  const levels = useRef({}); levels.current = { voice, speaker };
 
   /** Every key the teacher holds here is let go: when the line drops, and when the teacher turns the sound off. */
   const release = useCallback(() => {
@@ -118,26 +112,16 @@ function Lesson({ deviceId, rejoin, logger }) {
     } else if (message.type === 'video') {
       const done = studentView.askVideo(message);
       logger.info('lesson-call.video', { callId, do: message.do, to: message.to ?? null, contentId: message.contentId, done });
-    } else if (message.type === 'set') {
-      setVoice(message.voice);
     } else if (message.type === 'state') {
       if (sounding && !message.sounding) release();
       teacherRef.current = message;
       theirs.replace(message.held);
-      setTeacher(message);
     }
-  }), [callId, listenDirect, logger, playGuestNote, playGuestPedal, release, setVoice, theirs]);
+  }), [callId, listenDirect, logger, playGuestNote, playGuestPedal, release, theirs]);
 
-  const audio = micOn ? microphone?.track ?? null : null;
-  useEffect(() => { put('voice', audio); }, [audio, put]);
-  const mic = Boolean(audio);
   useEffect(() => {
-    if (!live) return;
-    sendDirect({ type: 'state', held: [...notes.getSnapshot().activeNotes.keys()], camera: false, mic, sounding: false, voice, speaker });
-  }, [live, mic, notes, sendDirect, speaker, voice]);
-
-  // The teacher's voice from the speaker is kept out of the microphone.
-  useEffect(() => { microphone?.listen(line.remoteStream); }, [line.remoteStream, microphone]);
+    if (live) sendDirect({ type: 'state', held: [...notes.getSnapshot().activeNotes.keys()], sounding: false, speaker });
+  }, [live, notes, sendDirect, speaker]);
 
   // Which way the sound goes out. Looked at again after the microphone opens, which is what could move it.
   useEffect(() => {
@@ -158,7 +142,7 @@ function Lesson({ deviceId, rejoin, logger }) {
     void look();
     const soon = setTimeout(look, 3_000), timer = setInterval(look, SPEAKER_CHECK_MS);
     return () => { gone = true; clearTimeout(soon); clearInterval(timer); };
-  }, [callId, logger, microphone]);
+  }, [callId, capture.voice, logger]);
 
   // What the learner has open, drawn again on the teacher's page: the document once, then each move.
   useEffect(() => {
@@ -208,23 +192,22 @@ function Lesson({ deviceId, rejoin, logger }) {
     return () => { release(); theirs.clear(); };
   }, [live, release, theirs]);
 
-  const name = session?.detail?.name ?? 'Your teacher';
+  const picture = callerMedia.camera && live ? line.remoteStream : null;
   return <section className={`lesson-call ${small ? 'lesson-call--small' : 'lesson-call--full'}`} aria-label={`Lesson with ${name}`}>
     <header>
+      <Teacher name={name} person={person} stream={picture} />
       <strong>{name}</strong>
-      <span role="status">{live ? (teacher.mic ? 'On the line' : 'On the line, microphone off') : line.reconnecting ? 'Reconnecting' : 'Connecting'}</span>
+      <span role="status">{live ? (callerMedia.voice ? 'On the line' : 'On the line, microphone off') : line.reconnecting ? 'Reconnecting' : 'Connecting'}</span>
       {speaker === false && <span role="alert">The speaker is not connected, so you cannot hear {name}.</span>}
-      {micProblem && <span role="alert">The microphone did not open, so {name} cannot hear you.</span>}
+      {capture.problem && <span role="alert">{capture.problem}</span>}
       <Level label={`${name}’s voice`} value={voice} onChange={setVoice} />
-      <button type="button" aria-pressed={!micOn} disabled={micProblem} onClick={() => setMicOn(on => !on)}>
-        {mic ? <IconMicrophone aria-hidden="true" /> : <IconMicrophoneOff aria-hidden="true" />}{micOn ? 'Mute' : 'Unmute'}</button>
+      <button type="button" aria-pressed={!micOn} disabled={Boolean(capture.problem)} onClick={() => setMicOn(!micOn)}>
+        {micOn && capture.voice ? <IconMicrophone aria-hidden="true" /> : <IconMicrophoneOff aria-hidden="true" />}{micOn ? 'Mute' : 'Unmute'}</button>
       <button type="button" onClick={() => setSmall(now => !now)}>
         {small ? <IconArrowsMaximize aria-hidden="true" /> : <IconArrowsMinimize aria-hidden="true" />}{small ? 'Larger' : 'Smaller'}</button>
       <button type="button" className="lesson-call__leave" onClick={() => leave()}><IconPhoneOff aria-hidden="true" />Leave</button>
     </header>
-    {teacher.camera && live && <CallVideo stream={line.remoteStream} label={name} />}
     <figure><figcaption><Player player="teacher">{name}</Player></figcaption><Keys player="teacher" board={theirs} label={`${name}'s keyboard`} /></figure>
     {!small && <figure><figcaption><Player player="student">You</Player></figcaption><Keys player="student" board={mine} label="Your keyboard" /></figure>}
-    <CallMediaElements level={voice} onBlocked={() => logger.warn('lesson-call.voice-blocked', { callId })} />
   </section>;
 }

@@ -38,7 +38,12 @@
   height: 100%;
 }
 
-.art-frame__picture { display: block; object-fit: cover; }
+.art-frame__picture {
+  display: block;
+  object-fit: cover;
+  transition: opacity var(--ds-motion-base) ease;
+  &[data-art-coming] { opacity: 0; }
+}
 
 .art-frame__sign {
   display: grid;

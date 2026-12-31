@@ -14,6 +14,7 @@ it('dips for as long as someone talks, lifts right after, and never dips effects
   rerender({ on: true });
   expect(at('video')).toBe(0.35);
   expect(at('effects')).toBe(1);
+  expect(at('instrument')).toBe(1);
   // Longer than any duck lasts without being renewed.
   vi.advanceTimersByTime(65_000);
   expect(at('video')).toBe(0.35);

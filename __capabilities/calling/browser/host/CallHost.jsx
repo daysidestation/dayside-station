@@ -8,14 +8,14 @@ const Host = createContext(null);
 
 function createHost() {
   const listeners = new Set();
-  let now = { offer: null, call: null };
+  let now = { offer: null, call: null, covers: false };
   return {
     read: () => now,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     set(change) { now = { ...now, ...change }; listeners.forEach(listener => listener()); },
   };
 }
-const nobody = Object.freeze({ offer: null, call: null });
+const nobody = Object.freeze({ offer: null, call: null, covers: false });
 const nothing = () => () => {};
 const useHost = pick => {
   const host = useContext(Host);
@@ -43,13 +43,13 @@ export function useCallHost({ app, places: { main = false, compact = false } = {
 /** The call's end: what the app offers now, or null without an app. */
 export const useHostOffer = () => useHost(now => now.offer);
 
-/** The call's end gives the app this call, or null while it does not show it. Mount it inside the session. */
-export function LendCall({ value }) {
+/** The call's end gives the app this call, or null while it does not show it, and says whether it covers the app. Mount it inside the session. */
+export function LendCall({ value, covers = false }) {
   const host = useContext(Host);
   const call = useContext(Call), report = useContext(Report), stage = useContext(Stage), speech = useContext(SpeechSource);
   const lent = useMemo(() => (value ? { value, call, report, stage, speech } : null), [call, report, speech, stage, value]);
-  useLayoutEffect(() => { host?.set({ call: lent }); }, [host, lent]);
-  useEffect(() => () => host?.set({ call: null }), [host]);
+  useLayoutEffect(() => { host?.set({ call: lent, covers }); }, [covers, host, lent]);
+  useEffect(() => () => host?.set({ call: null, covers: false }), [host]);
   return null;
 }
 
@@ -64,6 +64,9 @@ export function InCall({ children }) {
 
 /** Whether the app shows a call now, for an app that makes room for it. */
 export const useInCall = () => useHost(now => Boolean(now.call));
+
+/** Whether an answered call lies over the whole app now, so that nothing of the app can be seen. */
+export const useCallCovers = () => useHost(now => now.covers);
 
 /**
  * Where the called page shows the call. The caller asks; what the page can do decides.

@@ -59,10 +59,12 @@ export function ArtShape({ frame = null, alone = false, className = '' }) {
  * @param {(url: string) => void} [props.onFailed] - told when the picture does not load
  * @param {{ onVerb?: (kind: string) => void }|false|null} [props.menu] - what the title's menu does on a surface that
  *   does it in its own way (a search); false: it has no menu (a pasted link is no title)
+ * @param {boolean} [props.steady] - for what plays: the last picture stays until the next item's has loaded, then gives
+ *   way to it. An album's tracks each have an address of their own for the one cover, so it stands still
  * @param {React.ReactNode} [props.children] - marks drawn over the picture (progress, a badge)
  */
 export function ArtFrame({
-  item, alone = false, icon = null, iconSize = 20, className = '', testId, imgTestId, onFailed = null, menu = null, children = null,
+  item, alone = false, icon = null, iconSize = 20, className = '', testId, imgTestId, onFailed = null, menu = null, steady = false, children = null,
 }) {
   const set = useContext(ArtContext);
   const boxed = !alone && !!set;
@@ -72,14 +74,22 @@ export function ArtFrame({
   const url = artUrlOf(item);
   const [seen, setSeen] = useState({ url: null, state: null });
   const state = seen.url === url ? seen.state : null;
+  // The last picture that loaded, and the one it took over from (under it while it comes in).
+  const [last, setLast] = useState({ url: null, under: null });
+  const loaded = () => {
+    setSeen({ url, state: 'loaded' });
+    if (steady) setLast((was) => (was.url === url ? was : { url, under: was.url }));
+  };
   const imgRef = useRef(null);
 
   // A picture the browser already holds may have loaded before React listened.
   useEffect(() => {
     const img = imgRef.current;
-    if (img?.complete && img.naturalWidth > 0) setSeen({ url, state: 'loaded' });
-  }, [url]);
+    if (img?.complete && img.naturalWidth > 0) loaded();
+  }, [url]); // eslint-disable-line react-hooks/exhaustive-deps -- once for each picture
 
+  const drawn = url && state !== 'failed';
+  const kept = steady && drawn ? [...new Set([last.under, last.url])].filter((held) => held && held !== url) : [];
   const KindIcon = icon ?? sourceIconComponent(item);
   return (
     <span
@@ -89,23 +99,27 @@ export function ArtFrame({
       data-art-frame={shape}
       data-art-alone={boxed ? undefined : ''}
     >
-      {state !== 'loaded' && (
+      {state !== 'loaded' && !kept.length && (
         <span className="art-frame__sign" aria-hidden><KindIcon size={iconSize} stroke={1.5} /></span>
       )}
-      {url && state !== 'failed' && (
-        <img
-          key={url}
-          ref={imgRef}
-          className="art-frame__picture"
-          data-testid={imgTestId}
-          src={normalizeImageUrl(url)}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          onLoad={() => setSeen({ url, state: 'loaded' })}
-          onError={() => { setSeen({ url, state: 'failed' }); onFailed?.(url); }}
-        />
-      )}
+      {/* One list: a picture that goes from coming to kept stays the same element, so it is not read again. */}
+      {[...kept, ...(drawn ? [url] : [])].map((picture) => (picture !== url
+        ? <img key={picture} className="art-frame__picture" src={normalizeImageUrl(picture)} alt="" data-art-kept="" />
+        : <img
+            key={picture}
+            ref={imgRef}
+            className="art-frame__picture"
+            data-testid={imgTestId}
+            data-art-coming={kept.length > 0 && state !== 'loaded' ? '' : undefined}
+            src={normalizeImageUrl(url)}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onLoad={loaded}
+            onTransitionEnd={() => setLast((was) => (was.url === url && was.under ? { url, under: null } : was))}
+            onError={() => { setSeen({ url, state: 'failed' }); onFailed?.(url); }}
+          />
+      ))}
       {children}
     </span>
   );

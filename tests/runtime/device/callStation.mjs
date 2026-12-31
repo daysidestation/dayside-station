@@ -72,16 +72,16 @@ export function createCallLease({ sockets, devices, open }) {
   return lease
 }
 
-/** The routes Instruct's page places and keeps a call with. `ring(deviceId)` says how that device is called. */
-export function lessonRoutes(app, { lease, detail, holdResume = async () => {} }) {
+/** The routes Instruct's page places and keeps a call with. `kindOf(deviceId)` says how that device is called. */
+export function lessonRoutes(app, { lease, detail, holdResume = async () => {}, kindOf = deviceId => (deviceId === 'gym' ? 'page-visit' : 'visit') }) {
   app.post('/lesson/start', async (req, res) => {
     const { deviceId, attemptId, peerId } = req.body
-    const { kind, body } = await lease().reserve({ deviceId, attemptId, phonePeerId: peerId, kind: deviceId === 'gym' ? 'page-visit' : 'visit', callerId: 'teacher', detail: detail() })
+    const { kind, body } = await lease().reserve({ deviceId, attemptId, phonePeerId: peerId, kind: kindOf(deviceId), callerId: 'teacher', detail: detail() })
     res.json(kind === 'ok' ? { callId: body.callId, attemptId, topic: body.topic, peerId, credential: body.phoneCredential } : { error: 'Busy' })
   })
   app.post('/lesson/ring', async (req, res) => {
     const { kind, body } = await lease().wake(req.body.callId, 'teacher')
-    res.json(kind === 'ok' ? { answered: true } : { answered: false, reason: body?.error })
+    res.json(kind === 'ok' ? { answered: true } : { answered: false, reason: body?.declined ? 'declined' : body?.error })
   })
   app.post('/lesson/resume', async (req, res) => {
     const { body } = lease().resume(req.body.callId, 'teacher')

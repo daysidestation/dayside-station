@@ -293,6 +293,22 @@ class Lists(Case):
             self.lists.finish(1, 'test')
             self.assertEqual(['1', '2', '3', '4'], self.ids())
 
+    def test_a_new_order_starts_from_the_playing_track(self):
+        self.lists._random = type('Reverse', (), {'shuffle': staticmethod(list.reverse)})
+        url = self.serve('1', '2', '3', '4')
+        self.assertTrue(self.lists.prepare(1, 'test', url))
+        self.lists.finish(1, 'test')
+        # Shuffled: the playing track, then every other one. Nothing stands before it.
+        self.assertTrue(self.lists.reorder(1, 'test', url, shuffle=True, from_lead=True, lead='2'))
+        self.lists.finish(1, 'test')
+        self.assertEqual(['2', '1', '4', '3'], self.ids())
+        # In order again: each track is back in its own place.
+        self.assertTrue(self.lists.reorder(1, 'test', url, shuffle=False, from_lead=False, lead='2'))
+        self.lists.finish(1, 'test')
+        self.assertEqual(['1', '2', '3', '4'], self.ids())
+        self.assertFalse(self.lists.reorder(1, 'test', url + '-gone', shuffle=True, from_lead=True, lead='2'))
+        self.assertEqual(['1', '2', '3', '4'], self.ids())
+
     def test_selected_entry_overrides_bad_index_and_shuffle_and_must_exist(self):
         self.lists._random = type('Reverse', (), {'shuffle': staticmethod(list.reverse)})
         for path, start in (('/queue?start=2', ''), ('/queue', 'plex:2')):
