@@ -15,30 +15,15 @@
 
 .fitness-app-viewport {
   display: flex;
-  //1366 x 768
-  width:1366;
-  height: 768;
-  aspect-ratio: 16/9;
-  padding: 0;
+  // The whole window. A shorter one scrolls instead of squeezing the home screen.
+  width: 100%;
+  height: 100vh;
+  min-height: 768px;
   box-sizing: border-box;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
   background-color: #333;
   color: #FFF;
   overflow: hidden;
   position: relative;
-  
-  /* Ensure we maintain aspect ratio when constrained by either dimension */
-  @media (max-aspect-ratio: 16/9) {
-    /* Window is taller than 16:9, constrain by width */
-    width: 1380px;
-    height: 768px;
-  }
-  
-  @media (min-aspect-ratio: 16/9) {
-    /* Window is wider than 16:9, constrain by height */
-    width: 1380px;
-    height: 768px;
-  }
 
   .fitness-main-content {
     flex: 1;

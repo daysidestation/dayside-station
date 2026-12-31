@@ -1760,7 +1760,7 @@ const FitnessApp = () => {
               localhost or Chrome UA; hidden everywhere else. */}
           <HRSimTrigger />
           <div data-fitness-ready={!loading && !fetchError && urlInitialized} className={`fitness-app-container ${kioskUI ? 'kiosk-ui' : ''}`}>
-            <div className="fitness-app-viewport" style={{ position: 'relative', height: '100%' }} ref={viewportRef}>
+            <div className="fitness-app-viewport" ref={viewportRef}>
               {loading && (
                 <FitnessAppLoading
                   onReload={() => {
