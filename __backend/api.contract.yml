@@ -1369,6 +1369,10 @@ operations:
   action: "admin.apps.read"
   access: "protected"
   registeredDispatch: {"owner": "apps", "kind": "data", "projectionId": "admin.apps.read.response"}
+  documentation: {"resource":"features","group":"Features","title":"List feature switches","summary":"See each feature switch, what it covers, whether it is on and which permissions belong to it. A switched-off entry also shows when and by whom. Requires the household admin.apps.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Show every feature switch, what it covers and whether it is on."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1381,6 +1385,10 @@ operations:
   action: "admin.apps.read"
   access: "protected"
   registeredDispatch: {"owner": "apps", "kind": "data", "projectionId": "admin.apps.read.response"}
+  documentation: {"resource":"features","group":"Features","title":"Check the feature switches","summary":"Check that the saved feature switches can be read, without receiving them. Requires the household admin.apps.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show every feature switch, what it covers and whether it is on."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1393,6 +1401,10 @@ operations:
   action: "admin.apps.write"
   access: "protected"
   registeredDispatch: {"owner": "apps", "kind": "command", "effectTarget": "admin.apps.write"}
+  documentation: {"resource":"features","group":"Features","title":"Turn a feature on or off","summary":"Switch one feature for the whole household. It does not change what any person is permitted to do. Repeating the current state writes nothing. Requires the household admin.apps.write grant."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Turn one feature on or off for the whole household. It never changes what a person is allowed to do."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1408,6 +1420,10 @@ operations:
   access: "protected"
   installed: "when-configured"
   registeredDispatch: {"owner": "director", "kind": "data", "projectionId": "admin.director.read.response"}
+  documentation: {"resource":"demo-moments","group":"Demo director","title":"List demo starting moments","summary":"See the named moments the demo household can be started from, who each is about and where to open it. Requires the household admin.director.read grant and an administrator."}
+  publication: {"visibility":"internal","reason":"Test control that exists only in the demo household."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented moments from the fictional demo cast."}
   http:
     description: "List the moments the demo household can be started from. Mounted in the demo household only."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1421,6 +1437,10 @@ operations:
   access: "protected"
   installed: "when-configured"
   registeredDispatch: {"owner": "director", "kind": "data", "projectionId": "admin.director.read.response"}
+  documentation: {"resource":"demo-moments","group":"Demo director","title":"Check the demo moments","summary":"Check access to the demo's list of starting moments, without receiving it. Requires the household admin.director.read grant and an administrator."}
+  publication: {"visibility":"internal","reason":"Test control that exists only in the demo household."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "List the moments the demo household can be started from. Mounted in the demo household only."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1434,6 +1454,10 @@ operations:
   access: "protected"
   installed: "when-configured"
   registeredDispatch: {"owner": "director", "kind": "data", "projectionId": "admin.director.read.response"}
+  documentation: {"resource":"demo-moments","group":"Demo director","title":"Check how the demo start went","summary":"See the moment the demo is at, the state of the last start and whether a recording take is open. Requires the household admin.director.read grant and an administrator."}
+  publication: {"visibility":"internal","reason":"Test control that exists only in the demo household."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented moments from the fictional demo cast."}
   http:
     description: "Show how the last start of the demo went, the moment it is at and the recording take. Mounted in the demo household only."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1447,6 +1471,10 @@ operations:
   access: "protected"
   installed: "when-configured"
   registeredDispatch: {"owner": "director", "kind": "data", "projectionId": "admin.director.read.response"}
+  documentation: {"resource":"demo-moments","group":"Demo director","title":"Check the demo status address","summary":"Check access to the demo start status, without receiving it. Requires the household admin.director.read grant and an administrator."}
+  publication: {"visibility":"internal","reason":"Test control that exists only in the demo household."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show how the last start of the demo went, the moment it is at and the recording take. Mounted in the demo household only."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1460,6 +1488,10 @@ operations:
   access: "protected"
   installed: "when-configured"
   registeredDispatch: {"owner": "director", "kind": "command", "effectTarget": "admin.director.write"}
+  documentation: {"resource":"demo-moments","group":"Demo director","title":"Erase the demo and start over","summary":"Erase the disposable demo and restart it in owner setup. Send the current challenge and the words RESET DEMO; a wrong or repeated request is refused. Requires the household admin.director.write grant and an administrator."}
+  publication: {"visibility":"internal","reason":"Erases a demo installation and is mounted only where reset is armed."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a demo station that restarts itself, which a documentation sandbox cannot offer."}
   http:
     description: "Erase the disposable demo and restart in owner setup."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1474,6 +1506,10 @@ operations:
   access: "protected"
   installed: "when-configured"
   registeredDispatch: {"owner": "director", "kind": "command", "effectTarget": "admin.director.write"}
+  documentation: {"resource":"demo-moments","group":"Demo director","title":"Start the demo at a moment","summary":"Replace the demo household with a fresh one at a named moment; changes since the last start are lost and the server restarts. Refused while another start runs or a recording take is open. Requires the household admin.director.write grant and an administrator."}
+  publication: {"visibility":"internal","reason":"Test control that exists only in the demo household."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a demo station that restarts itself, which a documentation sandbox cannot offer."}
   http:
     description: "Replace the demo household with a new one at a named moment. What people added since the last start is gone, and the server restarts. Mounted in the demo household only."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2831,6 +2867,10 @@ operations:
   action: "installation.devices.write"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "installation.devices.write"}
+  documentation: {"resource":"devices","group":"Devices","title":"Remove a registered device","summary":"Delete a device's entry from the installation registry. Requires the installation.devices.write grant."}
+  publication: {"visibility":"withheld","reason":"Explain what happens to an already paired device before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Remove device registry entry."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2852,6 +2892,10 @@ operations:
   action: "admin.profile.write"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "admin.profile.write"}
+  documentation: {"resource":"members","group":"Household","title":"Remove an inactive person from the roster","summary":"Take an already inactive member off the household list and end their sign-ins, password and unused invitation. The profile is kept, and the household head cannot be removed. Requires the household admin.profile.write grant, held by the owner."}
+  publication: {"visibility":"withheld","reason":"Removes credentials; verify the inactive-member gate and recovery steps on a disposable household before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Remove profile mirror roster entry only for an inactive membership; retains profile."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2872,6 +2916,10 @@ operations:
   action: "admin.roster.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.roster.read.response"}
+  documentation: {"resource":"household","group":"Household","title":"Read the household and its people","summary":"Get the household settings and a profile for each person on the roster. Requires the household admin.roster.read grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"The settings and profiles are returned as stored; review private fields before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Read household config and hydrated profiles under admin authority."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2889,6 +2937,10 @@ operations:
   action: "installation.devices.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.devices.read.response"}
+  documentation: {"resource":"devices","group":"Devices","title":"List registered devices","summary":"See every device in the installation registry with its saved configuration. Requires the installation.devices.read grant."}
+  publication: {"visibility":"withheld","reason":"Configurations are returned as stored; review private fields before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Read installation device registry, including entries with empty config."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2906,6 +2958,10 @@ operations:
   action: "installation.devices.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.devices.read.response"}
+  documentation: {"resource":"devices","group":"Devices","title":"Read one registered device","summary":"Get a device's saved configuration by ID. Requires the installation.devices.read grant."}
+  publication: {"visibility":"withheld","reason":"The configuration is returned as stored; review private fields before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Read installation device registry entry."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2927,6 +2983,10 @@ operations:
   action: "installation.console.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.console.read.response"}
+  documentation: {"resource":"device-console","group":"Device console","title":"See what a device is showing","summary":"Capture the device's screen now and return it as a PNG, with the capture time in X-Captured-At. Requires the installation.console.read grant."}
+  publication: {"visibility":"withheld","reason":"The picture can show private content; review consent and retention wording before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Read raw PNG screenshot bytes. Capture occurs on GET and HEAD. The example is a base64 representation of the synthetic binary image."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2953,6 +3013,10 @@ operations:
   action: "installation.console.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.console.read.response"}
+  documentation: {"resource":"device-console","group":"Device console","title":"See a device's unlocked session","summary":"Read the experience currently unlocked on the device; the session is null when none is active. Requires the installation.console.read grant."}
+  publication: {"visibility":"withheld","reason":"Run the call against a disposable device and check the examples before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Read device’s active experience session; null when inactive."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2979,6 +3043,10 @@ operations:
   action: "installation.console.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.console.read.response"}
+  documentation: {"resource":"device-console","group":"Device console","title":"List a device's settings","summary":"Read the settings the device declares, each marked editable or not. Passwords and tokens come back empty. Requires the installation.console.read grant."}
+  publication: {"visibility":"withheld","reason":"Run the call against a disposable device and check the examples before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Read device-declared settings; credential values redacted, protected keys read-only."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3005,6 +3073,10 @@ operations:
   action: "installation.console.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.console.read.response"}
+  documentation: {"resource":"device-console","group":"Device console","title":"Read a device's live status","summary":"Ask a registered kiosk device for its status, any lock on it and the console actions it supports. Requires the installation.console.read grant."}
+  publication: {"visibility":"withheld","reason":"Run the call against a disposable device and check the examples before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Read registered device status and supported console actions."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3031,6 +3103,10 @@ operations:
   action: "admin.profile.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.profile.read.response"}
+  documentation: {"resource":"members","group":"Household","title":"Read one person's profile","summary":"Get a current member's profile, their place as owner, administrator or member, and whether they have a password, an invitation and a last sign-in. The password itself is not returned. Requires the household admin.profile.read grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"The profile is returned as stored; review private fields before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Read active member profile and redacted authentication status."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3069,6 +3145,10 @@ operations:
   action: "admin.roster.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.roster.read.response"}
+  documentation: {"resource":"household","group":"Household","title":"Check the household record","summary":"Check that the household settings and profiles can be read, without receiving them. Requires the household admin.roster.read grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Read household config and hydrated profiles under admin authority."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3086,6 +3166,10 @@ operations:
   action: "installation.devices.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.devices.read.response"}
+  documentation: {"resource":"devices","group":"Devices","title":"Check the device registry","summary":"Check that the device registry can be read, without receiving it. Requires the installation.devices.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Read installation device registry, including entries with empty config."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3103,6 +3187,10 @@ operations:
   action: "installation.devices.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.devices.read.response"}
+  documentation: {"resource":"devices","group":"Devices","title":"Check one registered device","summary":"Check that a device ID exists in the registry, without receiving its configuration. Requires the installation.devices.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Read installation device registry entry."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3124,6 +3212,10 @@ operations:
   action: "installation.console.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.console.read.response"}
+  documentation: {"resource":"device-console","group":"Device console","title":"Capture a screen without the picture","summary":"The device still captures its screen, but only the response headers come back. Requires the installation.console.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Read raw PNG screenshot bytes. Capture occurs on GET and HEAD. The example is a base64 representation of the synthetic binary image."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3150,6 +3242,10 @@ operations:
   action: "admin.hardware-names.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.hardware-names.read.response"}
+  documentation: {"resource":"equipment-names","group":"Equipment","title":"List station equipment and names","summary":"See the equipment attached to each station with the household's names, unnamed items first. A station out of touch shows its last report. Requires the household admin.hardware-names.read grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "List the equipment attached to each station, with the household's names. What has no name comes first. A station that is not in touch shows its last report, with connected null. A device with a serial of its own is listed once, on the station that has it."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3167,6 +3263,10 @@ operations:
   action: "admin.hardware-names.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "admin.hardware-names.read.response"}
+  documentation: {"resource":"equipment-names","group":"Equipment","title":"Check the equipment list","summary":"Check that the station equipment list can be read, without receiving it. Requires the household admin.hardware-names.read grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "List the equipment attached to each station, with the household's names."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3184,6 +3284,10 @@ operations:
   action: "admin.hardware-names.write"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "admin.hardware-names.write"}
+  documentation: {"resource":"equipment-names","group":"Equipment","title":"Name a piece of equipment","summary":"Give listed equipment a name of up to 64 characters, or send an empty name to remove it. The updated list is returned. Requires the household admin.hardware-names.write grant and an administrator."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Name one piece of station equipment, or take its name away. Answers with the whole list. The station shows the name on its next read."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3205,6 +3309,10 @@ operations:
   action: "installation.console.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.console.read.response"}
+  documentation: {"resource":"device-console","group":"Device console","title":"Check a device's session call","summary":"Contact the device about its session and receive only the response headers. Requires the installation.console.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Read device’s active experience session; null when inactive."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3231,6 +3339,10 @@ operations:
   action: "installation.console.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.console.read.response"}
+  documentation: {"resource":"device-console","group":"Device console","title":"Check a device's settings call","summary":"Contact the device for its settings and receive only the response headers. Requires the installation.console.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Read device-declared settings; credential values redacted, protected keys read-only."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3257,6 +3369,10 @@ operations:
   action: "installation.console.read"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "data", "projectionId": "installation.console.read.response"}
+  documentation: {"resource":"device-console","group":"Device console","title":"Check a device's status call","summary":"Contact the device for its status and receive only the response headers. Requires the installation.console.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Read registered device status and supported console actions."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3321,6 +3437,10 @@ operations:
   action: "installation.devices.write"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "installation.devices.write"}
+  documentation: {"resource":"devices","group":"Devices","title":"Register a device","summary":"Add a device with a new ID and a type, plus any other configuration fields you send. An existing ID is refused. Requires the installation.devices.write grant."}
+  publication: {"visibility":"withheld","reason":"Extra fields are saved unchecked; document the supported configuration per device type before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Create device registry entry under installation-owner authority."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3341,6 +3461,10 @@ operations:
   action: "installation.console.write"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "installation.console.write"}
+  documentation: {"resource":"device-console","group":"Device console","title":"Send a command to a device","summary":"Run a supported command such as screen power, volume, reload, lock or reboot. Unknown commands and unexpected parameters are refused, and drills run only on an idle device. Requires the installation.console.write grant."}
+  publication: {"visibility":"withheld","reason":"Commands affect a physical device; verify each action and its refusals on disposable hardware before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a paired device to answer."}
   http:
     description: "Run supported device command. set-brightness accepts an integer from 0 to 255, set-volume from 0 to 100 (or their numeric strings); load-url accepts an HTTP(S) URL, overlay-message text, speak text and optional locale, launch-app package. All other actions take an empty body. Idle-only drills retain device occupancy checks."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3369,6 +3493,10 @@ operations:
   action: "installation.console.write"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "installation.console.write"}
+  documentation: {"resource":"device-console","group":"Device console","title":"Unlock an experience for someone","summary":"Unlock one game or video on the device for a household member for 1 to 240 minutes. People outside the roster are refused. Requires the installation.console.write grant."}
+  publication: {"visibility":"withheld","reason":"Run the call against a disposable device and check the examples before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a paired device to answer."}
   http:
     description: "Unlock a single experience for a known household member. Revision assigned by server."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3396,6 +3524,10 @@ operations:
   action: "installation.console.write"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "installation.console.write"}
+  documentation: {"resource":"device-console","group":"Device console","title":"End a device's session","summary":"Tell the device to end its unlocked experience. Requires the installation.console.write grant."}
+  publication: {"visibility":"withheld","reason":"Run the call against a disposable device and check the examples before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "End device experience with monotonically increasing server revision."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3460,6 +3592,10 @@ operations:
   action: "installation.devices.write"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "installation.devices.write"}
+  documentation: {"resource":"devices","group":"Devices","title":"Change a registered device","summary":"Overwrite the fields you send on an existing device; other fields stay and the ID cannot change. Requires the installation.devices.write grant."}
+  publication: {"visibility":"withheld","reason":"Fields are saved unchecked; document the supported configuration per device type before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Update device registry config; path identifier retained."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -3482,6 +3618,10 @@ operations:
   action: "installation.console.write"
   access: protected
   registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "installation.console.write"}
+  documentation: {"resource":"device-console","group":"Device console","title":"Change one device setting","summary":"Write a new value for a setting the device declares. Credentials, debug, control, lockdown and start-page settings are refused. Requires the installation.console.write grant."}
+  publication: {"visibility":"withheld","reason":"Run the call against a disposable device and check the examples before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Update an editable device-declared typed setting; credential and protected keys refused."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5402,6 +5542,10 @@ operations:
   action: admin.apps.read
   access: protected
   registeredDispatch: {"owner": "apps", "kind": "data", "projectionId": "admin.apps.read.response"}
+  documentation: {"resource":"app-settings","group":"Apps","title":"List apps with settings files","summary":"See which app settings an administrator can edit and whether each file exists, with its size and last change. Requires the household admin.apps.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "List the apps whose settings an administrator can edit."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5414,6 +5558,10 @@ operations:
   action: admin.apps.read
   access: protected
   registeredDispatch: {"owner": "apps", "kind": "data", "projectionId": "admin.apps.read.response"}
+  documentation: {"resource":"app-settings","group":"Apps","title":"Check the app settings list","summary":"Check that the list of editable app settings can be read, without receiving it. Requires the household admin.apps.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "List the apps whose settings an administrator can edit."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5426,6 +5574,10 @@ operations:
   action: admin.apps.read
   access: protected
   registeredDispatch: {"owner": "apps", "kind": "data", "projectionId": "admin.apps.read.response"}
+  documentation: {"resource":"app-settings","group":"Apps","title":"Read one app's settings","summary":"Get an app's settings file as text and parsed data, with the revision needed to save it. Unknown apps and missing files are refused; parsed is null when the YAML is broken. Requires the household admin.apps.read grant."}
+  publication: {"visibility":"withheld","reason":"The file is returned as stored; review which app files may hold private values before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Show the settings of one app."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5439,6 +5591,10 @@ operations:
   action: admin.apps.read
   access: protected
   registeredDispatch: {"owner": "apps", "kind": "data", "projectionId": "admin.apps.read.response"}
+  documentation: {"resource":"app-settings","group":"Apps","title":"Check one app's settings","summary":"Check that an app's settings file can be read, without receiving its contents. Requires the household admin.apps.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show the settings of one app."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5452,6 +5608,10 @@ operations:
   action: admin.apps.write
   access: protected
   registeredDispatch: {"owner": "apps", "kind": "command", "effectTarget": "admin.apps.write"}
+  documentation: {"resource":"app-settings","group":"Apps","title":"Save one app's settings","summary":"Replace an app's settings file with YAML text or parsed data. Send the revision you read; the save is refused if the file changed since. Invalid YAML is refused. Requires the household admin.apps.write grant."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
     description: "Replace the settings of one app, if they are unchanged since they were read."
     security: [{"session": []}, {"sessionCookie": []}]
