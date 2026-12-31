@@ -2,20 +2,19 @@ import { describe, it, expect } from 'vitest';
 import { normalLayout } from './normalLayoutFooter.js';
 
 describe('normalLayout', () => {
-  it('a 1920x1080 garage screen with the 250 px sidebar keeps a footer (no snap)', () => {
-    const l = normalLayout({ totalW: 1920, totalH: 1080, sidebarW: 250 });
-    expect(l.videoW).toBe(1670);
-    expect(l.videoH).toBe(939);
-    expect(l.footerHeight).toBe(141);
-    expect(l.snapsToFullscreen).toBe(false);
+  it('a 1920x1080 screen with the 250 px sidebar gives the footer what the video leaves', () => {
+    expect(normalLayout({ totalW: 1920, totalH: 1080, sidebarW: 250 })).toEqual({ videoW: 1670, videoH: 939, footerHeight: 141 });
   });
 
-  it('a screen too short for a footer snaps to fullscreen', () => {
-    // 1920 - 250 = 1670 wide -> 939 tall; a 960-tall screen leaves 21 px (2 %).
-    expect(normalLayout({ totalW: 1920, totalH: 960, sidebarW: 250 }).snapsToFullscreen).toBe(true);
+  it.each([[1920, 950], [1920, 970], [1600, 768], [2560, 1300], [3000, 800]])('a wide %ix%i window keeps a footer by shrinking the video', (totalW, totalH) => {
+    const { videoW, videoH, footerHeight } = normalLayout({ totalW, totalH, sidebarW: 250 });
+    expect(footerHeight / totalH).toBeGreaterThanOrEqual(0.119);
+    expect(videoH + footerHeight).toBe(totalH);
+    expect(videoW).toBeLessThanOrEqual(totalW - 250);
+    expect(Math.abs(videoW / videoH - 16 / 9)).toBeLessThan(0.01);
   });
 
-  it('a video clamped by height leaves no footer and snaps', () => {
-    expect(normalLayout({ totalW: 3000, totalH: 800, sidebarW: 250 })).toMatchObject({ videoH: 800, footerHeight: 0, snapsToFullscreen: true });
+  it('with no footer (fullscreen) the video takes the whole height', () => {
+    expect(normalLayout({ totalW: 1920, totalH: 960, sidebarW: 0, footer: false })).toEqual({ videoW: 1707, videoH: 960, footerHeight: 0 });
   });
 });

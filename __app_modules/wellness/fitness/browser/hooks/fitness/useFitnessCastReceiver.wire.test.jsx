@@ -418,12 +418,9 @@ describe('useFitnessCastReceiver on the wire', () => {
       const request = vi.fn(() => 'study');
       const withdraw = offerPlaybackFullscreen(false, request);
       wsService._dispatch(fullscreen('f-study', true));
-      request.mockReturnValue('layout');
-      wsService._dispatch(fullscreen('f-layout', false));
       expect(acks(send).map((a) => [a.commandId, a.ok, a.code])).toEqual([
         ['f-none', false, 'PLAYBACK_OWNER_UNAVAILABLE'],
         ['f-study', false, 'UNSUPPORTED'],
-        ['f-layout', false, 'LAYOUT_FULLSCREEN'],
       ]);
       unmount(); withdraw();
     });

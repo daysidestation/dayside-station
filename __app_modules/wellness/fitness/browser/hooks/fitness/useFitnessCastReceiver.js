@@ -304,7 +304,6 @@ export function createCastHandlers({ deviceId, onPlay = () => undefined, onHome 
         // what it did; with no offer, say so at once.
         const result = requestPlaybackFullscreen(value);
         if (result === false) ack(NOTHING_PLAYING);
-        else if (result === 'layout') ack({ ok: false, code: 'LAYOUT_FULLSCREEN', error: 'The garage screen is too short for the sidebar layout, so it stays fullscreen' });
         else if (result === 'study') ack({ ok: false, code: 'UNSUPPORTED', error: 'The garage player keeps its layout for this video' });
         else if (result === 'applied' || result === true) ack({ ok: true });
         else ack({ ok: false, code: 'UNSUPPORTED', error: `The garage player did not change its layout (${String(result)})` });

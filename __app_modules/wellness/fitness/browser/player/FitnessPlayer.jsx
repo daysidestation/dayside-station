@@ -194,7 +194,6 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   // Mode: fullscreen (no sidebar/ no footer) or normal (standard layout)
   const [playerMode, setPlayerMode] = useState('normal'); // 'fullscreen' | 'normal'
   const lastNonFullscreenRef = useRef('normal');
-  const hasInitializedLayoutRef = useRef(false); // Prevent auto-fullscreen on initial render
   // Resizing removed per spec
   // Declare hooks
   const [currentItem, setCurrentItem] = useState(null);
@@ -1131,12 +1130,10 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
         // Study mode: reserve the footer band FIRST and clamp video height to what
         // remains, instead of sizing width-first and giving the footer the leftover
         // (which is how the footer gets stranded to near-nothing on a 16:9 display).
-        // No sidebar is reserved — there's no workout to monitor — and the sub-5%
-        // fullscreen auto-snap below never runs for this branch.
+        // No sidebar is reserved: there's no workout to monitor.
         if (contentMode.studyUx) {
           const { videoW: sw, videoH: sh, footerHeight: sf } =
             computeStudyDims({ totalW, totalH, footerRatio: studyCfg.footer_height_ratio });
-          hasInitializedLayoutRef.current = true;
           setVideoDims(prev => (prev.width === sw && prev.height === sh
             && prev.hideFooter === false && prev.footerHeight === sf)
             ? prev
@@ -1152,24 +1149,10 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
           effectiveSidebar = sidebarSizeMode === 'large' ? Math.round(totalW * 0.45) : DEFAULT_SIDEBAR;
         }
 
-        // Width-driven 16:9 sizing, clamped by height; the footer takes what is left
-        // (normalLayoutFooter.js, shared with the remote's fullscreen off).
-        const layout = normalLayout({ totalW, totalH, sidebarW: effectiveSidebar });
-        const { videoW, videoH } = layout;
-
-        // Remaining space allocated to footer unless fullscreen
-        let footerHeight = playerMode === 'fullscreen' ? 0 : layout.footerHeight;
-
-        // Snap to fullscreen if footer would be under 5% of viewport (per spec)
-        // BUT skip auto-snap on initial render to prevent unwanted fullscreen default
-        if (playerMode !== 'fullscreen' && layout.snapsToFullscreen && hasInitializedLayoutRef.current) {
-          setPlayerMode('fullscreen');
-          return; // another effect run will size again
-        }
-        // Mark layout as initialized after first successful compute
-        hasInitializedLayoutRef.current = true;
-
+        // Width-driven 16:9 sizing; the footer takes what is left, never less than its
+        // minimum (normalLayoutFooter.js).
         const hideFooter = (playerMode === 'fullscreen');
+        const { videoW, videoH, footerHeight } = normalLayout({ totalW, totalH, sidebarW: effectiveSidebar, footer: !hideFooter });
         setVideoDims(prev => (prev.width === videoW && prev.height === videoH && prev.hideFooter === hideFooter && prev.footerHeight === footerHeight)
           ? prev
           : { width: videoW, height: videoH, hideFooter, footerHeight });
@@ -1897,23 +1880,11 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   const playerModeRef = useRef(playerMode);
   playerModeRef.current = playerMode;
   // The request answers what it did, so the remote is never told a change happened that
-  // did not: 'study' (study mode keeps its footer), 'layout' (off from fullscreen on a
-  // screen too short for the normal layout, which the layout pass would snap straight
-  // back), 'applied'.
-  const layoutInputsRef = useRef(null);
-  layoutInputsRef.current = { viewportRef, sidebarSizeMode };
+  // did not: 'study' (study mode keeps its footer) or 'applied'.
   useEffect(() => offerPlaybackFullscreen(playerModeRef.current === 'fullscreen', (on) => {
     if (on && studyUxRef.current) return 'study';
     // Off while already out of fullscreen is where it was asked to be: nothing to refuse.
     if (!on && playerModeRef.current !== 'fullscreen') return 'applied';
-    if (!on && !studyUxRef.current) {
-      const { viewportRef: vp, sidebarSizeMode: sizeMode } = layoutInputsRef.current;
-      const rect = vp?.current?.getBoundingClientRect?.();
-      if (rect && rect.width > 0 && rect.height > 0) {
-        const sidebarW = sizeMode === 'large' ? Math.round(rect.width * 0.45) : DEFAULT_SIDEBAR;
-        if (normalLayout({ totalW: rect.width, totalH: rect.height, sidebarW }).snapsToFullscreen) return 'layout';
-      }
-    }
     setPlayerMode(on ? 'fullscreen' : (lastNonFullscreenRef.current || 'normal'));
     return 'applied';
   }), []);
