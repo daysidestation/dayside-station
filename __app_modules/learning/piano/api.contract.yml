@@ -24,6 +24,10 @@ permissions:
 operations: []
 operationGroups:
 - defaults: &route0
+    documentation: {"resource": "producer-crate", "group": "Piano", "title": "Delete a shared crate stack", "summary": "Remove a crate stack from the shared pool. A missing record returns 404. There is no restore operation. Requires a signed-in administrator account with the piano.pool.write grant."}
+    publication: {"visibility": "withheld", "reason": "Deletion is permanent and does not check for other records that refer to it; review before release."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -32,13 +36,17 @@ operationGroups:
     registeredDispatch: {"owner": "piano", "kind": "command", "effectTarget": "piano.pool.write"}
     http: &http0
       description: "Delete a producer crate record."
-      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "id": {"type": "string"}}, "required": ["ok", "id"]}, "examples": {"sample": {"value": {"ok": true, "id": "crate-1"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "crate record not found"}}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "id": {"type": "string"}}, "required": ["ok", "id"]}, "examples": {"sample": {"value": {"ok": true, "id": "crate-1"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "crate record not found"}}}}}}, "400": {"description": "Invalid identifier", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid id"}}}}}}}
       parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "record-1"}]
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [DELETE]
   paths: &paths0
   - {"path": "/api/v1/piano/producer/crate/:id", "id": "piano.piano.producer.crate.id"}
 - defaults: &route1
+    documentation: {"resource": "producer-loops", "group": "Piano", "title": "Delete a shared loop", "summary": "Remove a loop from the shared pool. A missing record returns 404. There is no restore operation. Requires a signed-in administrator account with the piano.pool.write grant."}
+    publication: {"visibility": "withheld", "reason": "Deletion is permanent and does not check for other records that refer to it; review before release."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -47,13 +55,17 @@ operationGroups:
     registeredDispatch: {"owner": "piano", "kind": "command", "effectTarget": "piano.pool.write"}
     http: &http1
       description: "Delete a producer loops record."
-      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "id": {"type": "string"}}, "required": ["ok", "id"]}, "examples": {"sample": {"value": {"ok": true, "id": "loops-1"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "loops record not found"}}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "id": {"type": "string"}}, "required": ["ok", "id"]}, "examples": {"sample": {"value": {"ok": true, "id": "loops-1"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "loops record not found"}}}}}}, "400": {"description": "Invalid identifier", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid id"}}}}}}}
       parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "record-1"}]
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [DELETE]
   paths: &paths1
   - {"path": "/api/v1/piano/producer/loops/:id", "id": "piano.piano.producer.loops.id"}
 - defaults: &route2
+    documentation: {"resource": "producer-songs", "group": "Piano", "title": "Delete a shared song", "summary": "Remove a song from the shared pool. A missing record returns 404. There is no restore operation. Requires a signed-in administrator account with the piano.pool.write grant."}
+    publication: {"visibility": "withheld", "reason": "Deletion is permanent and does not check for other records that refer to it; review before release."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -62,7 +74,7 @@ operationGroups:
     registeredDispatch: {"owner": "piano", "kind": "command", "effectTarget": "piano.pool.write"}
     http: &http2
       description: "Delete a producer songs record."
-      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "id": {"type": "string"}}, "required": ["ok", "id"]}, "examples": {"sample": {"value": {"ok": true, "id": "songs-1"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "songs record not found"}}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "id": {"type": "string"}}, "required": ["ok", "id"]}, "examples": {"sample": {"value": {"ok": true, "id": "songs-1"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "songs record not found"}}}}}}, "400": {"description": "Invalid identifier", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid id"}}}}}}}
       parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "record-1"}]
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [DELETE]
@@ -224,12 +236,20 @@ operationGroups:
   - {"path": "/api/v1/piano-games/:gameId/config", "id": "piano.piano.games.gameId.config"}
 - defaults:
     <<: *route9
+    documentation: {"resource": "piano-games", "group": "Piano", "title": "Check a game settings read", "summary": "Check the status of reading a game’s settings without receiving them. Requires a signed-in account or enrolled device with the piano-games.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http9
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *paths9
 - defaults: &route10
+    documentation: {"resource": "piano-games", "group": "Piano", "title": "See the opponent ladder", "summary": "Read the opponents, unlocked level and current series for a player. A solo game returns null. Requires a signed-in account or enrolled device with the piano-games.read grant."}
+    publication: {"visibility": "withheld", "reason": "An unknown game or unsafe identifier currently returns 500; fix or document that before release."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano-games
     channel: http
     variant: ""
@@ -246,12 +266,20 @@ operationGroups:
   - {"path": "/api/v1/piano-games/:gameId/ladder", "id": "piano.piano.games.gameId.ladder"}
 - defaults:
     <<: *route10
+    documentation: {"resource": "piano-games", "group": "Piano", "title": "Check an opponent ladder read", "summary": "Check the status of reading a player’s ladder without receiving it. Requires a signed-in account or enrolled device with the piano-games.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http10
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *paths10
 - defaults: &route11
+    documentation: {"resource": "piano-games", "group": "Piano", "title": "Find an unfinished game", "summary": "Read the unfinished game a player may pick up within the resume window, or null. Only resumable games support it, such as tiles-2048; others return 501. Requires the piano-games.participant.read grant for the player named in the path, through that player’s account or device."}
+    publication: {"visibility": "withheld", "reason": "Verify participant-only access and the resume window with synthetic games."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano-games
     channel: http
     variant: ""
@@ -261,13 +289,17 @@ operationGroups:
     http: &http11
       description: "Read the authorized participant’s unfinished game, or null."
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "required": ["window_days", "game"], "properties": {"window_days": {"type": "number"}, "game": {"anyOf": [{"type": "null"}, {"type": "object", "properties": {"game_id": {"type": "string"}, "pinned": {"type": "boolean"}, "age_ms": {"type": "number"}, "record": {"type": "object", "properties": {"game_id": {"type": "string"}, "user_id": {"type": ["string", "null"]}, "moves": {"type": "array", "minItems": 1, "items": {"type": ["string", "number", "object"]}}, "completed": {"type": "boolean"}, "result": {"type": ["string", "null"]}}, "required": ["game_id", "moves"]}}, "required": ["game_id", "pinned", "age_ms", "record"]}]}}}, "examples": {"sample": {"value": {"window_days": 3, "game": null}}, "resumable": {"value": {"window_days": 3, "game": {"game_id": "match-1", "pinned": false, "age_ms": 500, "record": {"game_id": "match-1", "user_id": "player", "moves": [3, 2], "completed": false, "result": null}}}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "invalid_user"}}}}}}, "501": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "resume_unavailable"}}}}}}}
-      parameters: [{"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "player"}, {"name": "gameId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "connect-four"}]
+      parameters: [{"name": "userId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "player"}, {"name": "gameId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tiles-2048"}]
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]
   paths: &paths11
   - {"path": "/api/v1/piano-games/:gameId/users/:userId/resumable", "id": "piano.piano.games.gameId.users.userId.resumable"}
 - defaults:
     <<: *route11
+    documentation: {"resource": "piano-games", "group": "Piano", "title": "Check for a resumable game", "summary": "Check the status of a player’s resume lookup without receiving the game. Unsupported games return 501. Requires the piano-games.participant.read grant for the player named in the path, through that player’s account or device."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http11
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused"}, "501": {"description": "Request refused"}}
@@ -634,6 +666,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths23
 - defaults: &route24
+    documentation: {"resource": "lessons", "group": "Piano", "title": "List a lesson collection", "summary": "Read the index of one drill collection. A missing collection returns 404. Requires a signed-in account with the piano.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "Verify against a synthetic lesson collection."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -650,12 +686,20 @@ operationGroups:
   - {"path": "/api/v1/piano/lessons/:collection", "id": "piano.piano.lessons.collection"}
 - defaults:
     <<: *route24
+    documentation: {"resource": "lessons", "group": "Piano", "title": "Check a lesson collection", "summary": "Check whether a drill collection exists, without receiving its index. Requires a signed-in account with the piano.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http24
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Request refused"}}
   methods: [HEAD]
   paths: *paths24
 - defaults: &route25
+    documentation: {"resource": "lessons", "group": "Piano", "title": "Read a lesson drill", "summary": "Read one drill from a collection. A missing drill returns 404. Requires a signed-in account with the piano.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "Verify against a synthetic lesson collection."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -672,12 +716,20 @@ operationGroups:
   - {"path": "/api/v1/piano/lessons/:collection/:id", "id": "piano.piano.lessons.collection.id"}
 - defaults:
     <<: *route25
+    documentation: {"resource": "lessons", "group": "Piano", "title": "Check a lesson drill", "summary": "Check whether a drill exists, without receiving it. Requires a signed-in account with the piano.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http25
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Request refused"}}
   methods: [HEAD]
   paths: *paths25
 - defaults: &route26
+    documentation: {"resource": "loop-library", "group": "Piano", "title": "Read the loop brick list", "summary": "Read harmonic loop bricks and their count. The server currently has no brick builder, so the list is empty, even with refresh set. Requires a signed-in account with the piano.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "The feature returns no data; publish after the loop library is implemented."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -694,12 +746,20 @@ operationGroups:
   - {"path": "/api/v1/piano/loop-manifest", "id": "piano.piano.loop.manifest"}
 - defaults:
     <<: *route26
+    documentation: {"resource": "loop-library", "group": "Piano", "title": "Check the loop brick list", "summary": "Check the status of the loop brick read without receiving it. Requires a signed-in account with the piano.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http26
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *paths26
 - defaults: &route27
+    documentation: {"resource": "producer-crate", "group": "Piano", "title": "Browse shared crate stacks", "summary": "List summaries of the household’s saved crate stacks. Stored records that fail validation are reported separately with their errors. Requires a signed-in account with the piano.pool.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "Verify summaries and invalid-record reporting with synthetic records."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -716,12 +776,20 @@ operationGroups:
   - {"path": "/api/v1/piano/producer/crate", "id": "piano.piano.producer.crate"}
 - defaults:
     <<: *route27
+    documentation: {"resource": "producer-crate", "group": "Piano", "title": "Check the shared crate stack list", "summary": "Check the status of the crate stack list without receiving it. The server still reads every record. Requires a signed-in account with the piano.pool.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http27
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *paths27
 - defaults: &route28
+    documentation: {"resource": "producer-crate", "group": "Piano", "title": "Read a shared crate stack", "summary": "Read one complete crate stack. A missing record returns 404 and a stored record that fails validation returns 422. Requires a signed-in account with the piano.pool.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "Verify missing and invalid records with synthetic data."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -738,12 +806,20 @@ operationGroups:
   - {"path": "/api/v1/piano/producer/crate/:id", "id": "piano.piano.producer.crate.id"}
 - defaults:
     <<: *route28
+    documentation: {"resource": "producer-crate", "group": "Piano", "title": "Check a shared crate stack", "summary": "Check whether a crate stack exists and passes validation, without receiving it. Requires a signed-in account with the piano.pool.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http28
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused"}, "404": {"description": "Request refused"}, "422": {"description": "Request refused"}}
   methods: [HEAD]
   paths: *paths28
 - defaults: &route29
+    documentation: {"resource": "producer-loops", "group": "Piano", "title": "Browse shared loops", "summary": "List summaries of the household’s saved loops. Stored records that fail validation are reported separately with their errors. Requires a signed-in account with the piano.pool.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "Verify summaries and invalid-record reporting with synthetic records."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -760,12 +836,20 @@ operationGroups:
   - {"path": "/api/v1/piano/producer/loops", "id": "piano.piano.producer.loops"}
 - defaults:
     <<: *route29
+    documentation: {"resource": "producer-loops", "group": "Piano", "title": "Check the shared loop list", "summary": "Check the status of the loop list without receiving it. The server still reads every record. Requires a signed-in account with the piano.pool.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http29
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *paths29
 - defaults: &route30
+    documentation: {"resource": "producer-loops", "group": "Piano", "title": "Read a shared loop", "summary": "Read one complete loop. A missing record returns 404 and a stored record that fails validation returns 422. Requires a signed-in account with the piano.pool.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "Verify missing and invalid records with synthetic data."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -782,12 +866,20 @@ operationGroups:
   - {"path": "/api/v1/piano/producer/loops/:id", "id": "piano.piano.producer.loops.id"}
 - defaults:
     <<: *route30
+    documentation: {"resource": "producer-loops", "group": "Piano", "title": "Check a shared loop", "summary": "Check whether a loop exists and passes validation, without receiving it. Requires a signed-in account with the piano.pool.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http30
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused"}, "404": {"description": "Request refused"}, "422": {"description": "Request refused"}}
   methods: [HEAD]
   paths: *paths30
 - defaults: &route31
+    documentation: {"resource": "producer-songs", "group": "Piano", "title": "Browse shared songs", "summary": "List summaries of the household’s saved songs. Stored records that fail validation are reported separately with their errors. Requires a signed-in account with the piano.pool.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "Verify summaries and invalid-record reporting with synthetic records."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -804,6 +896,10 @@ operationGroups:
   - {"path": "/api/v1/piano/producer/songs", "id": "piano.piano.producer.songs"}
 - defaults:
     <<: *route31
+    documentation: {"resource": "producer-songs", "group": "Piano", "title": "Check the shared song list", "summary": "Check the status of the song list without receiving it. The server still reads every record. Requires a signed-in account with the piano.pool.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     http:
       <<: *http31
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -1294,6 +1390,10 @@ operationGroups:
   methods: [HEAD]
   paths: *paths53
 - defaults: &route54
+    documentation: {"resource": "producer-crate", "group": "Piano", "title": "Edit a shared crate stack", "summary": "Merge changes into a crate stack and advance its revision. Author and creation time are kept. A stale expectedRevision returns 409; omitting it applies the change to the latest version. Requires a signed-in administrator account with the piano.pool.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify revision conflicts and validation errors with synthetic records."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1302,7 +1402,7 @@ operationGroups:
     registeredDispatch: {"owner": "piano", "kind": "command", "effectTarget": "piano.pool.write"}
     http: &http54
       description: "Curate or edit a producer crate record under admin authority."
-      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"author": {"type": "string"}, "kind": {"type": "string"}, "layers": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "role": {"type": "string"}, "channel": {"type": "number"}, "gmProgram": {"type": "number"}, "gain": {"type": "number"}, "muted": {"type": "boolean"}, "soloed": {"type": "boolean"}, "carried": {"type": "boolean"}, "source": {"type": "object", "properties": {"kind": {"type": "string"}, "entry": {"type": "object", "properties": {"path": {"type": "string"}}, "required": []}}, "required": []}}, "required": []}}, "id": {"type": "string"}, "created": {"type": "string"}, "schemaVersion": {"type": "number"}, "modified": {"type": "string"}, "revision": {"type": "number"}, "title": {"type": "string"}, "lengthBars": {"type": "number"}, "contentHash": {"type": "string"}, "dedupeKey": {"type": "string"}}, "required": ["author", "kind", "layers", "id", "created", "schemaVersion", "modified", "revision", "title", "lengthBars", "contentHash", "dedupeKey"]}, "examples": {"sample": {"value": {"author": "player", "kind": "stack", "layers": [{"id": "a", "role": "chords", "channel": 0, "gmProgram": 0, "gain": 1, "muted": false, "soloed": false, "carried": false, "source": {"kind": "library", "entry": {"path": "chords/a.musicxml"}}}], "id": "crate-1", "created": "2026-01-01T12:00:00.000Z", "schemaVersion": 2, "modified": "2026-01-01T12:00:00.000Z", "revision": 2, "title": "Updated", "lengthBars": 4, "contentHash": "0ae52db08306fd4872437c62e8adb13bd329121718db1b43c367f1b3a12a78a6", "dedupeKey": "35db56534ac2426f371deab3a445ee029e611e7b682426ae49f5106dd51310c8"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "crate record not found"}}}}}}, "409": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "current": {"type": "number"}}, "required": ["error", "current"]}, "examples": {"sample": {"value": {"error": "revision conflict", "current": 2}}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"author": {"type": "string"}, "kind": {"type": "string"}, "layers": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "role": {"type": "string"}, "channel": {"type": "number"}, "gmProgram": {"type": "number"}, "gain": {"type": "number"}, "muted": {"type": "boolean"}, "soloed": {"type": "boolean"}, "carried": {"type": "boolean"}, "source": {"type": "object", "properties": {"kind": {"type": "string"}, "entry": {"type": "object", "properties": {"path": {"type": "string"}}, "required": []}}, "required": []}}, "required": []}}, "id": {"type": "string"}, "created": {"type": "string"}, "schemaVersion": {"type": "number"}, "modified": {"type": "string"}, "revision": {"type": "number"}, "title": {"type": "string"}, "lengthBars": {"type": "number"}, "contentHash": {"type": "string"}, "dedupeKey": {"type": "string"}}, "required": ["author", "kind", "layers", "id", "created", "schemaVersion", "modified", "revision", "title", "lengthBars", "contentHash", "dedupeKey"]}, "examples": {"sample": {"value": {"author": "player", "kind": "stack", "layers": [{"id": "a", "role": "chords", "channel": 0, "gmProgram": 0, "gain": 1, "muted": false, "soloed": false, "carried": false, "source": {"kind": "library", "entry": {"path": "chords/a.musicxml"}}}], "id": "crate-1", "created": "2026-01-01T12:00:00.000Z", "schemaVersion": 2, "modified": "2026-01-01T12:00:00.000Z", "revision": 2, "title": "Updated", "lengthBars": 4, "contentHash": "0ae52db08306fd4872437c62e8adb13bd329121718db1b43c367f1b3a12a78a6", "dedupeKey": "35db56534ac2426f371deab3a445ee029e611e7b682426ae49f5106dd51310c8"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "crate record not found"}}}}}}, "409": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "current": {"type": "number"}}, "required": ["error", "current"]}, "examples": {"sample": {"value": {"error": "revision conflict", "current": 2}}}}}}, "400": {"description": "Invalid identifier or merged record", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid id"}}}}}}, "422": {"description": "Stored record is invalid", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stored Producer record is invalid"}}}}}}}
       requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "expectedRevision": {"type": "number"}}, "required": []}, "examples": {"sample": {"value": {"title": "Updated", "expectedRevision": 1}}}}}}
       parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "record-1"}]
       security: [{"session": []}, {"sessionCookie": []}]
@@ -1310,6 +1410,10 @@ operationGroups:
   paths: &paths54
   - {"path": "/api/v1/piano/producer/crate/:id", "id": "piano.piano.producer.crate.id"}
 - defaults: &route55
+    documentation: {"resource": "producer-loops", "group": "Piano", "title": "Edit a shared loop", "summary": "Merge changes into a loop and advance its revision. Author and creation time are kept. A stale expectedRevision returns 409; omitting it applies the change to the latest version. Requires a signed-in administrator account with the piano.pool.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify revision conflicts and validation errors with synthetic records."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1318,7 +1422,7 @@ operationGroups:
     registeredDispatch: {"owner": "piano", "kind": "command", "effectTarget": "piano.pool.write"}
     http: &http55
       description: "Curate or edit a producer loops record under admin authority."
-      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"author": {"type": "string"}, "kind": {"type": "string"}, "notes": {"type": "array", "items": {"type": "object", "properties": {"ticks": {"type": "number"}, "durationTicks": {"type": "number"}, "midi": {"type": "number"}, "velocity": {"type": "number"}}, "required": []}}, "ppq": {"type": "number"}, "lengthBars": {"type": "number"}, "id": {"type": "string"}, "created": {"type": "string"}, "schemaVersion": {"type": "number"}, "modified": {"type": "string"}, "revision": {"type": "number"}, "title": {"type": "string"}, "contentHash": {"type": "string"}}, "required": ["author", "kind", "notes", "ppq", "lengthBars", "id", "created", "schemaVersion", "modified", "revision", "title", "contentHash"]}, "examples": {"sample": {"value": {"author": "player", "kind": "melody", "notes": [{"ticks": 0, "durationTicks": 480, "midi": 60, "velocity": 90}], "ppq": 480, "lengthBars": 1, "id": "loops-1", "created": "2026-01-01T12:00:00.000Z", "schemaVersion": 2, "modified": "2026-01-01T12:00:00.000Z", "revision": 2, "title": "Updated", "contentHash": "e043943de11982f55afced3d65eff02308521d627e94f42fe66c2d8d31d6bd41"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "loops record not found"}}}}}}, "409": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "current": {"type": "number"}}, "required": ["error", "current"]}, "examples": {"sample": {"value": {"error": "revision conflict", "current": 2}}}}}}}
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"author": {"type": "string"}, "kind": {"type": "string"}, "notes": {"type": "array", "items": {"type": "object", "properties": {"ticks": {"type": "number"}, "durationTicks": {"type": "number"}, "midi": {"type": "number"}, "velocity": {"type": "number"}}, "required": []}}, "ppq": {"type": "number"}, "lengthBars": {"type": "number"}, "id": {"type": "string"}, "created": {"type": "string"}, "schemaVersion": {"type": "number"}, "modified": {"type": "string"}, "revision": {"type": "number"}, "title": {"type": "string"}, "contentHash": {"type": "string"}}, "required": ["author", "kind", "notes", "ppq", "lengthBars", "id", "created", "schemaVersion", "modified", "revision", "title", "contentHash"]}, "examples": {"sample": {"value": {"author": "player", "kind": "melody", "notes": [{"ticks": 0, "durationTicks": 480, "midi": 60, "velocity": 90}], "ppq": 480, "lengthBars": 1, "id": "loops-1", "created": "2026-01-01T12:00:00.000Z", "schemaVersion": 2, "modified": "2026-01-01T12:00:00.000Z", "revision": 2, "title": "Updated", "contentHash": "e043943de11982f55afced3d65eff02308521d627e94f42fe66c2d8d31d6bd41"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "loops record not found"}}}}}}, "409": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "current": {"type": "number"}}, "required": ["error", "current"]}, "examples": {"sample": {"value": {"error": "revision conflict", "current": 2}}}}}}, "400": {"description": "Invalid identifier or merged record", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid id"}}}}}}, "422": {"description": "Stored record is invalid", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Stored Producer record is invalid"}}}}}}}
       requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "expectedRevision": {"type": "number"}}, "required": []}, "examples": {"sample": {"value": {"title": "Updated", "expectedRevision": 1}}}}}}
       parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "record-1"}]
       security: [{"session": []}, {"sessionCookie": []}]
@@ -1438,6 +1542,10 @@ operationGroups:
   paths: &paths61
   - {"path": "/api/v1/admin/sheet-music/upload", "id": "piano.admin.sheet.music.upload"}
 - defaults: &route62
+    documentation: {"resource": "piano-games", "group": "Piano", "title": "Get opponent table talk", "summary": "Request a cosmetic line from the opponent for the current position. It does not affect the game or ladder. Requires a signed-in account or enrolled device with the piano-games.write grant."}
+    publication: {"visibility": "withheld", "reason": "May call an AI provider; review data sent and fallback behavior before release."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and a real response depends on household configuration."}
     surfaceId: http.piano-games
     channel: http
     variant: ""
@@ -1454,6 +1562,10 @@ operationGroups:
   paths: &paths62
   - {"path": "/api/v1/piano-games/:gameId/dialogue", "id": "piano.piano.games.gameId.dialogue"}
 - defaults: &route63
+    documentation: {"resource": "piano-games", "group": "Piano", "title": "Save a finished game", "summary": "Record a finished game for a player, update the ladder unless the game is unranked, count the study day and close any resume copy. The user query is required; a failed save returns 503. Requires a signed-in account or enrolled device with the piano-games.write grant."}
+    publication: {"visibility": "withheld", "reason": "Saving can unlock levels and rewards; verify against disposable players. An unknown game currently returns 500."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano-games
     channel: http
     variant: ""
@@ -1470,6 +1582,10 @@ operationGroups:
   paths: &paths63
   - {"path": "/api/v1/piano-games/:gameId/games", "id": "piano.piano.games.gameId.games"}
 - defaults: &route64
+    documentation: {"resource": "piano-games", "group": "Piano", "title": "Archive a game", "summary": "Write a game with its moves to the household game log and update its resume copy. A record without a user is filed as a guest; a write that fails returns 202 with archived false. Requires a signed-in account or enrolled device with the piano-games.write grant."}
+    publication: {"visibility": "withheld", "reason": "Review who may file a game under another player’s name. An unknown game or unsafe user value currently returns 500."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano-games
     channel: http
     variant: ""
@@ -1478,7 +1594,7 @@ operationGroups:
     registeredDispatch: {"owner": "piano-games", "kind": "command", "effectTarget": "piano-games.write"}
     http: &http64
       description: "Archive game history and update resume bookkeeping."
-      responses: {"201": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"archived": {"type": "boolean"}}, "required": ["archived"]}, "examples": {"sample": {"value": {"archived": true}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "no_moves"}}}}}}, "501": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "archive_unavailable"}}}}}}, "202": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"archived": {"type": "boolean"}}, "required": ["archived"]}, "examples": {"sample": {"value": {"archived": false}}}}}}}
+      responses: {"201": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"archived": {"type": "boolean"}}, "required": ["archived"]}, "examples": {"sample": {"value": {"archived": true}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "no_moves"}}}}}}, "202": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"archived": {"type": "boolean"}}, "required": ["archived"]}, "examples": {"sample": {"value": {"archived": false}}}}}}}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"game_id": {"type": "string"}, "user_id": {"type": ["string", "null"]}, "moves": {"type": "array", "minItems": 1, "items": {"type": ["string", "number", "object"]}}, "completed": {"type": "boolean"}, "hints": {"type": "integer", "minimum": 0}, "result": {"type": ["string", "null"]}}, "required": ["moves"]}, "examples": {"sample": {"value": {"game_id": "match-1", "user_id": "player", "moves": [3, 2], "completed": false, "result": null}}, "guest": {"value": {"game_id": "match-1", "user_id": null, "moves": [3, 2], "completed": false, "result": null}}, "tiles2048": {"value": {"game_id": "run-1", "moves": ["left", "up"], "result": null, "level": 1, "ranked": false, "completed": false, "played_on": "2026-01-01", "score": 12, "best_tile": 8, "user_id": "player"}}, "checkers": {"value": {"moves": [{"from": 20, "to": 16, "capture": null}], "completed": false, "user_id": null, "ended_by": "exit"}}}}}}
       parameters: [{"name": "gameId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "connect-four"}]
       security: [{"session": []}, {"sessionCookie": []}]
@@ -1486,6 +1602,10 @@ operationGroups:
   paths: &paths64
   - {"path": "/api/v1/piano-games/:gameId/history", "id": "piano.piano.games.gameId.history"}
 - defaults: &route65
+    documentation: {"resource": "piano-games", "group": "Piano", "title": "Get the opponent’s move", "summary": "Send the game transcript and receive the opponent’s move. The requested level is limited by the player’s unlocked ladder. Unknown and solo games return 404. Requires a signed-in account or enrolled device with the piano-games.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify move requests for each opponent game with disposable players."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and a real response depends on household configuration."}
     surfaceId: http.piano-games
     channel: http
     variant: ""
@@ -1502,6 +1622,10 @@ operationGroups:
   paths: &paths65
   - {"path": "/api/v1/piano-games/:gameId/move", "id": "piano.piano.games.gameId.move"}
 - defaults: &route66
+    documentation: {"resource": "piano-games", "group": "Piano", "title": "Keep an unfinished game", "summary": "Save the current state of a resumable game so it can be picked up later. Guests are not saved, a stale save is reported without applying and unsupported games return 501. Requires a signed-in account or enrolled device with the piano-games.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify stale-write and guest handling with synthetic games."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano-games
     channel: http
     variant: ""
@@ -1512,7 +1636,7 @@ operationGroups:
       description: "Persist an unfinished game for resume without archiving."
       responses: {"201": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "required": ["saved", "reason"], "properties": {"saved": {"type": "boolean"}, "reason": {"type": ["string", "null"]}}}, "examples": {"sample": {"value": {"saved": true, "reason": null}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "no_moves"}}}}}}, "501": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "resume_unavailable"}}}}}}, "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"saved": {"type": "boolean"}, "reason": {"type": "string"}}, "required": ["saved", "reason"]}, "examples": {"sample": {"value": {"saved": false, "reason": "stale"}}}}}}, "202": {"description": "Successful response", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"saved": {"type": "boolean"}, "reason": {"type": "string"}}, "required": ["saved", "reason"]}, {"type": "object", "properties": {"saved": {"type": "boolean"}}, "required": ["saved"]}]}, "examples": {"sample": {"value": {"saved": false, "reason": "guest"}}, "unsaved": {"value": {"saved": false}}}}}}}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"game_id": {"type": "string"}, "user_id": {"type": ["string", "null"]}, "moves": {"type": "array", "minItems": 1, "items": {"type": ["string", "number", "object"]}}, "completed": {"type": "boolean"}, "result": {"type": ["string", "null"]}}, "required": ["game_id", "moves"]}, "examples": {"sample": {"value": {"game_id": "match-1", "user_id": "player", "moves": [3, 2], "completed": false, "result": null}}, "guest": {"value": {"game_id": "match-1", "user_id": null, "moves": [3, 2], "completed": false, "result": null}}, "tiles2048": {"value": {"game_id": "run-1", "moves": ["left", "up"], "result": null, "level": 1, "ranked": false, "completed": false, "played_on": "2026-01-01", "score": 12, "best_tile": 8, "user_id": "player"}}}}}}
-      parameters: [{"name": "gameId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "connect-four"}]
+      parameters: [{"name": "gameId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "tiles-2048"}]
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [POST]
   paths: &paths66
@@ -1578,6 +1702,10 @@ operationGroups:
   paths: &paths69
   - {"path": "/api/v1/piano/effect-audit/:runId/manifest", "id": "piano.piano.effect.audit.runId.manifest"}
 - defaults: &route70
+    documentation: {"resource": "notifications", "group": "Piano", "title": "Report key mashing", "summary": "Send a household notification that a named player is pounding the keys. The response says whether the notice was sent. Requires a signed-in account with the piano.control grant."}
+    publication: {"visibility": "withheld", "reason": "Sends a real notification and trusts the names in the body; review before release."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1594,6 +1722,10 @@ operationGroups:
   paths: &paths70
   - {"path": "/api/v1/piano/mash-notify", "id": "piano.piano.mash.notify"}
 - defaults: &route71
+    documentation: {"resource": "producer-crate", "group": "Piano", "title": "Save a new crate stack", "summary": "Add a crate stack to the shared pool with an author and a non-empty layers list. The record is validated before it is stored. A matching dedupe key returns the existing record with 200. Requires the piano.author.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "The author comes from the body and is not checked against the signed-in person in this handler."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1610,6 +1742,10 @@ operationGroups:
   paths: &paths71
   - {"path": "/api/v1/piano/producer/crate", "id": "piano.piano.producer.crate"}
 - defaults: &route72
+    documentation: {"resource": "producer-loops", "group": "Piano", "title": "Save a new loop", "summary": "Add a loop to the shared pool with an author and a non-empty notes list. The record is validated before it is stored. A matching dedupe key returns the existing record with 200. Requires the piano.author.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "The author comes from the body and is not checked against the signed-in person in this handler."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -1874,6 +2010,10 @@ operationGroups:
   paths: &paths87
   - {"path": "/api/v1/admin/sheet-music/learn/fingerings", "id": "piano.admin.sheet.music.learn.fingerings"}
 - defaults: &route88
+    documentation: {"resource": "piano-games", "group": "Piano", "title": "Change a player’s game settings", "summary": "Deep-merge the body into one player’s overrides for a game and return the merged settings. The user query is required. Requires a signed-in account or enrolled device with the piano-games.write grant."}
+    publication: {"visibility": "withheld", "reason": "An unknown game currently returns 500, and the body is not validated beyond the merge. Review both before release."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano-games
     channel: http
     variant: ""
@@ -2156,6 +2296,10 @@ operationGroups:
   paths: &paths104
   - {"path": "/api/v1/piano/room-recordings/:id", "id": "piano.piano.room.recordings.id"}
 - defaults:
+    documentation: {"resource": "paired-practice", "group": "Piano", "title": "Read the station’s current exercise", "summary": "A verified piano station reads the confirmed exercise and whether contact with its paired device stayed continuous. Station headers are required. Requires a signed-in account with the piano.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "internal", "reason": "Protocol between a verified piano station and server. The handler refuses signed-in people while the declared permission allows only accounts; confirm the caller policy."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2171,6 +2315,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/piano/paired-practice", "id": "piano.piano.paired.practice"}
 - defaults:
+    documentation: {"resource": "paired-practice", "group": "Piano", "title": "Check the station’s exercise status", "summary": "Check the status of the station’s exercise read without receiving it. The same station verification runs. Requires a signed-in account with the piano.read grant, which owners and administrators hold by default."}
+    publication: {"visibility": "withheld", "reason": "Verify the status and headers of this bodyless request against a running server."}
+    stability: experimental
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to illustrate."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2186,6 +2334,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/piano/paired-practice", "id": "piano.piano.paired.practice"}
 - defaults:
+    documentation: {"resource": "paired-practice", "group": "Piano", "title": "Leave the current exercise", "summary": "A verified station clears the current exercise using the next sequence number. A stale number returns 409. Requires a signed-in account with the piano.control grant."}
+    publication: {"visibility": "internal", "reason": "Protocol between a verified piano station and server. The handler refuses signed-in people while the declared permission allows only accounts; confirm the caller policy."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2202,6 +2354,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/piano/paired-practice", "id": "piano.piano.paired.practice"}
 - defaults:
+    documentation: {"resource": "paired-practice", "group": "Piano", "title": "Confirm the next exercise", "summary": "A verified station stores the learner’s next exercise settings in sequence. Stale updates return 409. Requires a signed-in account with the piano.control grant."}
+    publication: {"visibility": "internal", "reason": "Protocol between a verified piano station and server. The handler refuses signed-in people while the declared permission allows only accounts; confirm the caller policy."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2218,6 +2374,10 @@ operationGroups:
   paths:
   - {"path": "/api/v1/piano/paired-practice", "id": "piano.piano.paired.practice"}
 - defaults:
+    documentation: {"resource": "paired-practice", "group": "Piano", "title": "Record a paired practice take", "summary": "A verified station submits a completed or timed-out take, which saves coaching evidence and returns the next exercise. Resending the same take returns the confirmed result. Requires a signed-in account with the piano.control grant."}
+    publication: {"visibility": "internal", "reason": "Protocol between a verified piano station and server. The handler refuses signed-in people while the declared permission allows only accounts; confirm the caller policy."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
