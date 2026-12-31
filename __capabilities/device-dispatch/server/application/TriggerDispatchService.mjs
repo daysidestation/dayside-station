@@ -44,6 +44,7 @@
 
 import { ResolverRegistry, UnknownModalityError } from "../domain/services/ResolverRegistry.mjs";
 import { dispatchResponse, UnknownResponseKindError } from "./responseHandlers.mjs";
+import { scanTimeOf } from "./scanTime.mjs";
 import { mapIntentToResponse, UnknownActionError } from "./mapIntentToResponse.mjs";
 import { authenticate } from "./guards/authenticate.mjs";
 import { authorize } from "./guards/authorize.mjs";
@@ -581,7 +582,7 @@ export class TriggerDispatchService {
 
     try {
       const dispatchResult = await dispatchResponse({ ...response, dispatchId, ...(dialId ? { requirePlaybackConfirmation: true } : {}) }, {
-        ...this.#deps, logger,
+        ...this.#deps, logger, scan: scanTimeOf(options.scanId, startedAt),
         beforeContentLoad: (device, id) => this.#suppressGuardForTarget(device, id),
         onPhoneContentFound: modality === 'phone' && typeof options.onPhoneContentFound === 'function'
           ? () => notifyPhone(options.onPhoneContentFound, { dispatchId })

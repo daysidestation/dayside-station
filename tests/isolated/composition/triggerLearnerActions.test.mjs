@@ -68,8 +68,21 @@ describe('trigger learner actions — composition contract', () => {
 
     expect(result.ok).toBe(true);
     expect(result.action).toBe('print-agenda');
-    expect(seen).toEqual([{ learnerId: 'user_2', location: 'study', target: 'portal' }]);
+    expect(seen).toEqual([{
+      learnerId: 'user_2', location: 'study', target: 'portal', scan: { at: expect.any(Number), source: 'arrival' },
+    }]);
     expect(result.dispatch.status).toBe('agenda_printed');
+  });
+
+  it('a held tap tells the action when the reader saw it', async () => {
+    const seen = [];
+    const learnerActions = createLearnerActions({ logger: silent });
+    learnerActions.register('print-agenda', async (args) => { seen.push(args); return { status: 'agenda_printed' }; });
+    const at = Date.now() - 51_000;
+
+    await makeService(learnerActions).handleTrigger('study', 'nfc', '04:F0:00:00:00:00:06', { scanId: `tag-${at}` });
+
+    expect(seen).toEqual([expect.objectContaining({ scan: { at, source: 'reader' } })]);
   });
 
   // THE NON-NEGOTIABLE, NOW THAT `reading-session` IS WIRED. The failure mode

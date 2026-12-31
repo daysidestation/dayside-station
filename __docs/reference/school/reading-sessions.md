@@ -445,6 +445,36 @@ flowchart TD
   E -->|no, attempt 2| H[Close unseen initial session; alert adult]
 ```
 
+#### From the scan to a picture somebody can see
+
+The ACK proves the page painted, not that the panel is lit. `MeasureReadingScan`
+follows every card that opens a session or switches its learner, and logs one
+`school.reading.scan-result` for it. Time counts from when the reader saw the
+tag if the sender says so (`timeSource: 'reader'`, see the `scan_id` parameter
+of the trigger endpoint), else from the request's arrival (`'arrival'`).
+
+After the ACK the display's power is read through `IDisplayPowerCheck` every
+5 s, at most 8 times, until three readings in a row agree. A single reading is
+not enough in either direction: on 2026-12-30 the sensor still said "on" at the
+ACK and "off" five seconds later.
+
+| `outcome` | When | Level | Alert |
+|---|---|---|---|
+| `visible` | Display on, at most 15 s after the scan | info | none |
+| `late` | Display on, certainly more than 15 s after the scan. Judged from the ACK, or from the last "off" reading before the first "on" (`darkUntilMs`), so the gap between readings never makes a scan late | warn | yes |
+| `dark` | Three "off" readings in a row | warn | yes |
+| `never` | No ACK within the delivery budget | warn | the delivery loop's own, once |
+| `closed` | The session ended before the ACK | info | none |
+| `unknown` | Painted, but the display has no sensor or could not be read (`display-unreadable`), did not settle (`display-unsteady`), or the session ended before it was seen on (`session-ended`) | info | none |
+
+The event also carries `arrivalMs`, `acknowledgedMs`, `visibleMs`, `elapsedMs`
+and the `display` readings. If the session closes while the display is being
+read, only the readings taken while it was open count, because closing may turn
+the display off. A session restored after a restart is not measured: its scan's
+measure ended with the old process. A tap the sender held during the restart
+is measured, from the original scan. Handoff reservations and adoptions of a
+story already playing are not measured.
+
 ```mermaid
 flowchart TD
   A[Player timeupdate] --> B[POST progress: server session and pick match]

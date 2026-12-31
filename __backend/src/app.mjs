@@ -3813,7 +3813,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   handlerCapabilities.leftAt = (id) => commandHandlerLivenessService.leftAt(id);
   handlerCapabilities.lastGameWordsOf = (id) => commandHandlerLivenessService.lastGameWordsOf(id);
 
-  const { wakeAndLoadService, hubSpeakerLoad } = createWakeAndLoadService({
+  const { wakeAndLoadService, hubSpeakerLoad, displayPowerCheck } = createWakeAndLoadService({
     deviceService: deviceServices.deviceService,
     haGateway: homeAutomationAdapters.haGateway,
     devicesConfig: devicesConfig.devices || {},
@@ -4342,7 +4342,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // is still the right answer for a household with no story-time launcher.
   ({ startReadingSession } = await registerSchoolReadingAction({ readingSessions, deviceServices, homeAutomationAdapters,
     sendPush: createPushSender({ notificationService: notificationStack.notificationService, category: 'school', source: 'story-time', recipient: (target) => recipientForNotifyService(target) }),
-    learnerDisplayName, screenContentTracker, wakeScreenForBroadcast, schoolLifecycle, eventBus, rootLogger, learnerActions, nfcLocationsForReachability }));
+    learnerDisplayName, screenContentTracker, wakeScreenForBroadcast, schoolLifecycle, eventBus, rootLogger, learnerActions, nfcLocationsForReachability, displayPowerCheck, NodeAsyncScheduler }));
 
   // Trigger dispatch (NFC modality source: apps/nfc/config.yml; barcode modality
   // shares this same dispatch core — see the barcode-relay wiring just below).
