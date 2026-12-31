@@ -1,6 +1,16 @@
 import { sendInternalError } from '#api/utils/internalError.mjs';
 import express from 'express';
 
+/** A list's title as a file name header: plain ASCII quoted, the full name encoded beside it. */
+function inlinePdf(title) {
+  const name = String(title ?? '');
+  const plain = name.replace(/[^\x20-\x7e]|["\\]/g, '_');
+  const header = `inline; filename="${plain}.pdf"`;
+  if (plain === name) return header;
+  const encoded = encodeURIComponent(name.toWellFormed()).replace(/['()*!]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `${header}; filename*=UTF-8''${encoded}.pdf`;
+}
+
 /** Thin HTTP adapter for printable catalog generation. */
 export function createCatalogRouter({ generateCatalog, contentExpression, logger = console } = {}) {
   if (typeof generateCatalog !== 'function' || !contentExpression?.fromQuery) {
@@ -18,7 +28,7 @@ export function createCatalogRouter({ generateCatalog, contentExpression, logger
       if (result.kind === 'render_unavailable') return sendInternalError(res, { error: 'All QR code fetches failed' });
       const { title, pdf } = result.value;
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `inline; filename="${title}.pdf"`);
+      res.setHeader('Content-Disposition', inlinePdf(title));
       return res.send(pdf);
     } catch (err) {
       if (err?.code === 'catalog_list_source_rejected' && Number.isInteger(err.status)) {
