@@ -399,7 +399,7 @@ operations:
   http:
     description: "List the model names a registered voice satellite may ask for."
     security: [{"service":[]}]
-    responses: {"200":{"description":"Advertised model names","content":{"application/json":{"schema":{"type":"object","properties":{"object":{"enum":["list"]},"data":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"object":{"enum":["model"]},"created":{"type":"integer"},"owned_by":{"type":"string"}},"required":["id","object","created","owned_by"],"additionalProperties":false}}},"required":["object","data"],"additionalProperties":false},"examples":{"sample":{"value":{"object":"list","data":[{"id":"example-house","object":"model","created":1767225600,"owned_by":"dayside"}]}}}}}},"401":{"description":"The satellite bearer credential is missing or unknown","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AiCompatibilityError"},"examples":{"sample":{"value":{"error":{"message":"missing_token","type":"auth","code":"missing_token"}}}}}}},"403":{"description":"The satellite is not registered to this installation's household"},"503":{"description":"The satellite credential could not be checked"}}
+    responses: {"200":{"description":"Advertised model names","content":{"application/json":{"schema":{"type":"object","properties":{"object":{"enum":["list"]},"data":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"object":{"enum":["model"]},"created":{"type":"integer"},"owned_by":{"type":"string"}},"required":["id","object","created","owned_by"],"additionalProperties":false}}},"required":["object","data"],"additionalProperties":false},"examples":{"sample":{"value":{"object":"list","data":[{"id":"example-house","object":"model","created":1767225600,"owned_by":"dayside"}]}}}}}},"401":{"description":"The satellite bearer credential is missing or unknown","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AiCompatibilityError"},"examples":{"sample":{"value":{"error":{"message":"missing_token","type":"auth","code":"missing_token"}}}}}}},"403":{"description":"The satellite is not registered to this installation's household"}}
 - surfaceId: http.ai
   channel: http
   operation: "HEAD /v1/models"
@@ -415,7 +415,7 @@ operations:
   http:
     description: "List the model names a registered voice satellite may ask for."
     security: [{"service":[]}]
-    responses: {"200":{"description":"Advertised model names"},"401":{"description":"The satellite bearer credential is missing or unknown"},"403":{"description":"The satellite is not registered to this installation's household"},"503":{"description":"The satellite credential could not be checked"}}
+    responses: {"200":{"description":"Advertised model names"},"401":{"description":"The satellite bearer credential is missing or unknown"},"403":{"description":"The satellite is not registered to this installation's household"}}
 - surfaceId: http.ai
   channel: http
   operation: "POST /v1/chat/completions"

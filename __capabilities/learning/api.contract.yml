@@ -445,7 +445,7 @@ operations:
   http:
     description: "Read a room projection and deliver any pending completion."
     security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-    responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable"}, "500": {"description": "Unexpected failure"}, "503": {"description": "Room service unavailable"}}
+    responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable"}, "500": {"description": "Unexpected failure"}}
     parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^la_[a-f0-9]{40}$"}, "example": "la_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"name": "x-phone", "in": "header", "required": false, "schema": {"type": "string"}, "description": "Room pairing credential for an approved phone or disconnect. The inherited account or station guard still applies."}]
 - surfaceId: "http.content"
   channel: "http"
