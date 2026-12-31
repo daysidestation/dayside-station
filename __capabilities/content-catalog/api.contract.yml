@@ -1451,6 +1451,10 @@ operationGroups:
     action: "text.read"
     access: "protected"
     registeredDispatch: {"owner": "text", "kind": "data", "projectionId": "text.read.response"}
+    documentation: {"resource":"text-library","group":"Read along","title":"Browse the read-along library","summary":"Get one level of readalong scripture, talks, poems or hymns, with progress where known. A path that is not a level returns 404. Requires the household text.read grant."}
+    publication: {"visibility":"withheld","reason":"Compare the text and timing examples with a disposable readalong fixture before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs readalong content."}
     http: &http1050
       description: "Read one level of the readalong library."
       responses: {"200": {"description": "Read one level of the readalong library.", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "kind": {"type": "string"}, "parents": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}}, "required": ["id", "title"]}}, "items": {"type": "array", "items": {"type": "object"}}, "total": {"type": "integer"}}, "required": ["id", "title", "kind", "parents", "items", "total"]}, "examples": {"sample": {"value": {"id": "text:talk", "title": "Talks", "kind": "talk", "parents": [{"id": "text:", "title": "Read along"}], "items": [], "total": 0}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "502": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -1462,6 +1466,10 @@ operationGroups:
   - {"path": "/api/v1/text/browse{/*splat}", "id": "content-catalog.text.browse.splat"}
 - defaults:
     <<: *route1050
+    documentation: {"resource":"text-library","group":"Read along","title":"Check a read-along level","summary":"Check whether a library level exists without receiving it. Requires the household text.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http1050
       responses: {"200": {"description": "Read one level of the readalong library."}, "404": {"description": "Request refused or resource unavailable"}, "502": {"description": "Request refused or resource unavailable"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -1475,6 +1483,10 @@ operationGroups:
     action: "text.read"
     access: "protected"
     registeredDispatch: {"owner": "text", "kind": "data", "projectionId": "text.read.response"}
+    documentation: {"resource":"texts","group":"Read along","title":"Get read-along text","summary":"Get an item’s text blocks, timing and revision, with an ETag for unchanged requests. An item without text returns 204. Requires the household text.read grant."}
+    publication: {"visibility":"withheld","reason":"Compare the text and timing examples with a disposable readalong fixture before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs readalong content."}
     http: &http1074
       description: "Read readalong text and timing using a conditional ETag."
       responses: {"200": {"description": "Read readalong text and timing using a conditional ETag.", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "title": {"type": "string"}, "byline": {"type": "string"}, "context": {"type": "object"}, "blocks": {"type": "array", "items": {"type": "object"}}, "timing": {"type": "object", "properties": {"source": {"type": "string"}}}, "rev": {"type": "string"}}, "required": ["id", "kind", "title", "byline", "context", "blocks", "timing", "rev"]}, "examples": {"sample": {"value": {"id": "talk:fixture", "kind": "talk", "title": "Fixture talk", "byline": "Fixture speaker", "context": {}, "blocks": [{"t": "para", "lines": [{"text": "x"}], "chars": 1}], "timing": {"source": "estimated", "leadInMs": 0, "tailMs": 0}, "rev": "abcdefabcdef"}}}}}, "headers": {"ETag": {"schema": {"type": "string"}, "example": "\"0123456789abcdef\""}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "502": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "204": {"description": "Item exists without text"}, "304": {"description": "Unchanged text", "headers": {"ETag": {"schema": {"type": "string"}, "example": "\"0123456789abcdef\""}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -1486,6 +1498,10 @@ operationGroups:
   - {"path": "/api/v1/text/item/:source{/*splat}", "id": "content-catalog.text.item.source.splat"}
 - defaults:
     <<: *route1074
+    documentation: {"resource":"texts","group":"Read along","title":"Check read-along text","summary":"Check an item’s text status and ETag without receiving the text. Requires the household text.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       <<: *http1074
       responses: {"200": {"description": "Read readalong text and timing using a conditional ETag.", "headers": {"ETag": {"schema": {"type": "string"}, "example": "\"0123456789abcdef\""}}}, "400": {"description": "Request refused or resource unavailable"}, "404": {"description": "Request refused or resource unavailable"}, "502": {"description": "Request refused or resource unavailable"}, "204": {"description": "Item exists without text"}, "304": {"description": "Unchanged text", "headers": {"ETag": {"schema": {"type": "string"}, "example": "\"0123456789abcdef\""}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -1780,6 +1796,10 @@ operationGroups:
     action: "text.write"
     access: "protected"
     registeredDispatch: {"owner": "text", "kind": "command", "effectTarget": "text.write"}
+    documentation: {"resource":"text-timing","group":"Read along","title":"Mark where a reading is","summary":"Save that a text block starts at a given time in the recording, using the text revision. A stale revision or out-of-order position returns 409. Requires the household text.write grant."}
+    publication: {"visibility":"withheld","reason":"Compare the text and timing examples with a disposable readalong fixture before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs readalong content."}
     http: &http1323
       description: "Save a readalong timing anchor for the specified text revision."
       responses: {"200": {"description": "Save a readalong timing anchor for the specified text revision.", "content": {"application/json": {"schema": {"type": "object", "properties": {"timing": {"type": "object", "properties": {"source": {"type": "string"}, "leadInMs": {"type": "integer"}, "tailMs": {"type": "integer"}}, "required": ["source", "leadInMs", "tailMs"]}}, "required": ["timing"]}, "examples": {"sample": {"value": {"timing": {"source": "anchored", "leadInMs": 0, "tailMs": 0}}}}}}, "headers": {"ETag": {"schema": {"type": "string"}, "example": "\"0123456789abcdef\""}}}, "400": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "404": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "502": {"description": "Request refused or resource unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Resource unavailable"}}}}}}, "409": {"description": "Anchor rejected", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "why": {"type": "string"}}, "required": ["error", "why"]}, "examples": {"sample": {"value": {"error": "refused", "why": "order"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
@@ -2068,6 +2088,10 @@ operationGroups:
       owner: content
       kind: data
       projectionId: content.read.response
+    documentation: {"resource":"study-watchlists","group":"Study","title":"List study watchlists","summary":"Get the names and titles of watchlists with a usable scripture study schedule. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Exercise the signed-in and screen cases on a disposable household before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs study lists and saved progress."}
     http:
       description: List study watchlists.
       responses:
@@ -2121,6 +2145,10 @@ operationGroups:
       owner: content
       kind: data
       projectionId: content.read.response
+    documentation: {"resource":"study-watchlists","group":"Study","title":"Check study watchlists","summary":"Check the status of the study watchlist request without receiving names. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       description: List study watchlists.
       responses:
@@ -2149,6 +2177,10 @@ operationGroups:
       owner: content
       kind: data
       projectionId: content.read.response
+    documentation: {"resource":"study-watchlists","group":"Study","title":"Read a study schedule","summary":"Get a watchlist’s readings, statuses, playback order and revision. Set medium to listen for audio progress; otherwise reading is used. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Exercise the signed-in and screen cases on a disposable household before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs study lists and saved progress."}
     http:
       description: Read the weekly schedule and playback order.
       responses:
@@ -2235,6 +2267,10 @@ operationGroups:
       owner: content
       kind: data
       projectionId: content.read.response
+    documentation: {"resource":"study-watchlists","group":"Study","title":"Check a study schedule","summary":"Check whether a study watchlist is available without receiving its schedule. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       description: Read the weekly schedule and playback order.
       responses:
@@ -2280,6 +2316,10 @@ operationGroups:
       owner: content
       kind: command
       effectTarget: content.write
+    documentation: {"resource":"study-progress","group":"Study","title":"Update study progress","summary":"Bookmark a verse, mark a reading complete or undo that completion for one edition. Undo needs the returned token. A changed record returns 409. Requires the household content.write grant."}
+    publication: {"visibility":"withheld","reason":"Exercise the signed-in and screen cases on a disposable household before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs study lists and saved progress."}
     http:
       description: Update one edition in this watchlist.
       responses:
@@ -2430,6 +2470,10 @@ operationGroups:
       owner: content
       kind: data
       projectionId: content.read.response
+    documentation: {"resource":"study-sources","group":"Study","title":"Check the study sources","summary":"Check the study source request for a signed-in person without receiving names. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       description: List available Study sources.
       responses:
@@ -2457,6 +2501,10 @@ operationGroups:
       owner: content
       kind: data
       projectionId: content.read.response
+    documentation: {"resource":"study-lessons","group":"Study","title":"Browse study lessons","summary":"Page through a study source’s lessons with the next one and completion state for the signed-in person. An invalid cursor returns 400. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Exercise the signed-in and screen cases on a disposable household before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs study lists and saved progress."}
     http:
       description: Browse lessons in a Study source.
       responses:
@@ -2591,6 +2639,10 @@ operationGroups:
       owner: content
       kind: data
       projectionId: content.read.response
+    documentation: {"resource":"study-lessons","group":"Study","title":"Check study lessons","summary":"Check whether a study source’s lessons can be read, without receiving them. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       description: Browse lessons in a Study source.
       responses:
@@ -2635,6 +2687,10 @@ operationGroups:
       owner: content
       kind: data
       projectionId: content.read.response
+    documentation: {"resource":"study-dashboard","group":"Study","title":"Read your study dashboard","summary":"Get the signed-in person’s saved dashboard, its status and revision. A missing layout reports the default. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Exercise the signed-in and screen cases on a disposable household before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs study lists and saved progress."}
     http:
       description: Read the current Study dashboard.
       responses:
@@ -2699,6 +2755,10 @@ operationGroups:
       owner: content
       kind: data
       projectionId: content.read.response
+    documentation: {"resource":"study-dashboard","group":"Study","title":"Check your study dashboard","summary":"Check whether your dashboard storage can be read without receiving the layout. Requires the household content.read grant."}
+    publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
       description: Read the current Study dashboard.
       responses:
@@ -2728,60 +2788,13 @@ operationGroups:
       owner: content
       kind: command
       effectTarget: content.write
+    documentation: {"resource":"study-dashboard","group":"Study","title":"Save your study dashboard","summary":"Save a layout, or return to the default, for the signed-in person. Send the current revision; a stale one returns 409 and an invalid layout 422. Requires the household content.write grant."}
+    publication: {"visibility":"withheld","reason":"Exercise the signed-in and screen cases on a disposable household before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs study lists and saved progress."}
     http:
       description: Save or reset the current Study dashboard.
-      responses:
-        "200":
-          description: Save or reset the current Study dashboard.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  owner:
-                    type: string
-                  household:
-                    type: string
-                  revision:
-                    type: string
-                  status:
-                    type: string
-                    enum:
-                    - default
-                    - invalid
-                    - custom
-                  layout:
-                    type:
-                    - object
-                    - "null"
-                required:
-                - owner
-                - household
-                - revision
-                - status
-                - layout
-              examples:
-                sample:
-                  value:
-                    owner: member
-                    household: home
-                    revision: first
-                    status: default
-                    layout: null
-        "400":
-          description: Invalid request
-        "401":
-          description: Current authentication required
-        "403":
-          description: Access refused
-        "404":
-          description: Unavailable watchlist or edition
-        "409":
-          description: Revision conflict
-        "422":
-          description: Invalid layout
-        "503":
-          description: Layout storage unavailable
+      responses: {"200":{"description":"Save or reset the current Study dashboard.","content":{"application/json":{"schema":{"type":"object","properties":{"owner":{"type":"string"},"household":{"type":"string"},"revision":{"type":"string"},"status":{"type":"string","enum":["default","invalid","custom"]},"layout":{"type":["object","null"]}},"required":["owner","household","revision","status","layout"]},"examples":{"sample":{"value":{"owner":"member","household":"home","revision":"first","status":"default","layout":null}}}}}},"400":{"description":"Malformed JSON body"},"401":{"description":"Current authentication required"},"403":{"description":"Access refused"},"409":{"description":"Revision conflict"},"422":{"description":"Invalid layout"},"503":{"description":"Layout storage unavailable"}}
       security:
       - session: []
       - sessionCookie: []
