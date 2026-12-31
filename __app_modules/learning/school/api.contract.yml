@@ -1297,14 +1297,19 @@ operationGroups:
   methods: ["POST"]
   paths: &route76Paths
   - {"path": "/api/v1/school/progress/reflections", "id": "school.progress.reflections"}
-- defaults: &route77
-    <<: *route36
-    http: &route77Http
-      description: "Record learner learning-probe interaction."
-      parameters: []
-      responses: {"201": {"description": "Record learner learning-probe interaction.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}}}, "examples": {"sample": {"value": {"status": "recorded"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}, "200": {"description": "Record learner learning-probe interaction.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}}}, "examples": {"sample": {"value": {"status": "recorded"}}}}}}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"observationId": {"type": "string"}, "learnerId": {"type": "string"}, "event": {"type": "string"}, "attemptNumber": {"type": "integer"}, "activity": {"type": "object", "properties": {"id": {"type": "string"}, "sessionId": {"type": "string"}, "itemId": {"type": "string"}}}, "learning": {"type": "object", "properties": {"conceptIds": {"type": "array", "items": {"type": "string"}}}}, "continuation": {"type": ["object", "null"]}}, "required": ["observationId", "learnerId", "event", "attemptNumber", "activity", "learning"]}, "examples": {"sample": {"value": {"observationId": "quiz-1:q1:1:feedback", "learnerId": "learner", "event": "feedback_viewed", "attemptNumber": 1, "activity": {"id": "rates/check", "sessionId": "quiz-1", "itemId": "q1"}, "learning": {"conceptIds": ["unit-rate"]}}}}}}}
+- defaults:
+    <<: &route77
+      <<: *route36
+      http: &route77Http
+        description: "Record learner learning-probe interaction."
+        parameters: []
+        responses: {"201": {"description": "Record learner learning-probe interaction.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}}}, "examples": {"sample": {"value": {"status": "recorded"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}, "200": {"description": "Record learner learning-probe interaction.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}}}, "examples": {"sample": {"value": {"status": "recorded"}}}}}}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"observationId": {"type": "string"}, "learnerId": {"type": "string"}, "event": {"type": "string"}, "attemptNumber": {"type": "integer"}, "activity": {"type": "object", "properties": {"id": {"type": "string"}, "sessionId": {"type": "string"}, "itemId": {"type": "string"}}}, "learning": {"type": "object", "properties": {"conceptIds": {"type": "array", "items": {"type": "string"}}}}, "continuation": {"type": ["object", "null"]}}, "required": ["observationId", "learnerId", "event", "attemptNumber", "activity", "learning"]}, "examples": {"sample": {"value": {"observationId": "quiz-1:q1:1:feedback", "learnerId": "learner", "event": "feedback_viewed", "attemptNumber": 1, "activity": {"id": "rates/check", "sessionId": "quiz-1", "itemId": "q1"}, "learning": {"conceptIds": ["unit-rate"]}}}}}}}
+    documentation: {"resource": "learning-probes", "group": "School", "title": "Record a feedback step", "summary": "Save what a learner did after feedback on a question. Sending the same observationId again is an exact replay. A new record returns 201. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify replay and conflict behavior on a disposable evidence store."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["POST"]
   paths: &route77Paths
   - {"path": "/api/v1/school/learning-probes/interactions", "id": "school.learning-probes.interactions"}
@@ -2496,13 +2501,18 @@ operationGroups:
     sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths: *route196Paths
-- defaults: &route198
-    <<: *route14
-    http: &route198Http
-      description: "Read learner unified record."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryLimit"}]
-      responses: {"200": {"description": "Read learner unified record.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "entries": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"learnerId": "learner", "entries": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+- defaults:
+    <<: &route198
+      <<: *route14
+      http: &route198Http
+        description: "Read learner unified record."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryLimit"}]
+        responses: {"200": {"description": "Read learner unified record.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "entries": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"learnerId": "learner", "entries": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "learner", "group": "School", "title": "Read a learner's record", "summary": "See the collected messages and records about one learner, 200 by default and at most 500. Requires the school.participant.read grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Show populated entries from a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["GET"]
   paths: &route198Paths
   - {"path": "/api/v1/school/learner/:learnerId/record", "id": "school.learner.learnerId.record"}
@@ -2511,6 +2521,10 @@ operationGroups:
     http:
       <<: *route198Http
       responses: {"200": {"description": "Read learner unified record.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "learner", "group": "School", "title": "Check a learner record", "summary": "Get only the status and headers for a learner's record. No body is returned. Requires the school.participant.read grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's record."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths: *route198Paths
 - defaults: &route200
@@ -3466,8 +3480,16 @@ operationGroups:
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: ["GET"]
   paths: &route249Paths
-  - {"path": "/api/v1/school/language/courses", "id": "school.language.courses"}
   - {"path": "/api/v1/school/sentence-ladder/courses", "id": "school.sentence-ladder.courses"}
+- defaults:
+    <<: *route249
+    documentation: {"resource": "language", "group": "School", "title": "List sentence courses", "summary": "See each course with its languages and number of sentences. This older sentence ladder path marks replies as deprecated. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Show a populated course from a fixture corpus."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["GET"]
+  paths:
+  - {"path": "/api/v1/school/language/courses", "id": "school.language.courses"}
 - defaults:
     <<: *route249
     http:
@@ -3475,6 +3497,18 @@ operationGroups:
       responses: {"200": {"description": "List language study courses.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route249Paths
+- defaults:
+    <<: *route249
+    http:
+      <<: *route249Http
+      responses: {"200": {"description": "List language study courses.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "language", "group": "School", "title": "Check the course list", "summary": "Get only the status and headers for the sentence course list. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of the sentence course list."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/language/courses", "id": "school.language.courses"}
 - defaults: &route251
     <<: *route2
     http: &route251Http
@@ -3484,8 +3518,16 @@ operationGroups:
       security: [{"session": []}, {"sessionCookie": []}]
   methods: ["GET"]
   paths: &route251Paths
-  - {"path": "/api/v1/school/language/teacher/:learnerId/courses", "id": "school.language.teacher.learnerId.courses"}
   - {"path": "/api/v1/school/sentence-ladder/teacher/:learnerId/courses", "id": "school.sentence-ladder.teacher.learnerId.courses"}
+- defaults:
+    <<: *route251
+    documentation: {"resource": "language", "group": "School", "title": "See a learner's sentence courses", "summary": "List every course with where the learner stands in it. The by field names the teacher. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show a started course from a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["GET"]
+  paths:
+  - {"path": "/api/v1/school/language/teacher/:learnerId/courses", "id": "school.language.teacher.learnerId.courses"}
 - defaults:
     <<: *route251
     http:
@@ -3493,6 +3535,18 @@ operationGroups:
       responses: {"200": {"description": "List learner courses under teacher gate.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route251Paths
+- defaults:
+    <<: *route251
+    http:
+      <<: *route251Http
+      responses: {"200": {"description": "List learner courses under teacher gate.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "language", "group": "School", "title": "Check a learner's course standing", "summary": "Get only the status and headers for a learner's sentence course standing. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's sentence course standing."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/language/teacher/:learnerId/courses", "id": "school.language.teacher.learnerId.courses"}
 - defaults: &route253
     <<: *route2
     http: &route253Http
@@ -3502,8 +3556,16 @@ operationGroups:
       security: [{"session": []}, {"sessionCookie": []}]
   methods: ["GET"]
   paths: &route253Paths
-  - {"path": "/api/v1/school/language/teacher/:learnerId/history", "id": "school.language.teacher.learnerId.history"}
   - {"path": "/api/v1/school/sentence-ladder/teacher/:learnerId/history", "id": "school.sentence-ladder.teacher.learnerId.history"}
+- defaults:
+    <<: *route253
+    documentation: {"resource": "language", "group": "School", "title": "Review sentence history", "summary": "Read a learner's day by day history for one course, without changing it. The by field names the teacher. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show populated days from a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["GET"]
+  paths:
+  - {"path": "/api/v1/school/language/teacher/:learnerId/history", "id": "school.language.teacher.learnerId.history"}
 - defaults:
     <<: *route253
     http:
@@ -3511,6 +3573,18 @@ operationGroups:
       responses: {"200": {"description": "Read learner language history under teacher gate.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route253Paths
+- defaults:
+    <<: *route253
+    http:
+      <<: *route253Http
+      responses: {"200": {"description": "Read learner language history under teacher gate.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "language", "group": "School", "title": "Check sentence history", "summary": "Get only the status and headers for a learner's sentence history. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's sentence history."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/language/teacher/:learnerId/history", "id": "school.language.teacher.learnerId.history"}
 - defaults: &route255
     <<: *route2
     http: &route255Http
@@ -3520,8 +3594,16 @@ operationGroups:
       security: [{"session": []}, {"sessionCookie": []}]
   methods: ["GET"]
   paths: &route255Paths
-  - {"path": "/api/v1/school/language/teacher/:learnerId/recordings/:corpusId/:seq", "id": "school.language.teacher.learnerId.recordings.corpusId.seq"}
   - {"path": "/api/v1/school/sentence-ladder/teacher/:learnerId/recordings/:corpusId/:seq", "id": "school.sentence-ladder.teacher.learnerId.recordings.corpusId.seq"}
+- defaults:
+    <<: *route255
+    documentation: {"resource": "language", "group": "School", "title": "Play a learner's recording", "summary": "Stream a learner's recording of one sentence for a teacher. The by field names the teacher. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify audio types with a disposable recording."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The response is an audio file."}
+  methods: ["GET"]
+  paths:
+  - {"path": "/api/v1/school/language/teacher/:learnerId/recordings/:corpusId/:seq", "id": "school.language.teacher.learnerId.recordings.corpusId.seq"}
 - defaults:
     <<: *route255
     http:
@@ -3529,6 +3611,18 @@ operationGroups:
       responses: {"200": {"description": "Stream learner recording for teacher review.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route255Paths
+- defaults:
+    <<: *route255
+    http:
+      <<: *route255Http
+      responses: {"200": {"description": "Stream learner recording for teacher review.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "language", "group": "School", "title": "Check a learner recording", "summary": "Get only the status and headers for one learner recording. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one learner recording."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/language/teacher/:learnerId/recordings/:corpusId/:seq", "id": "school.language.teacher.learnerId.recordings.corpusId.seq"}
 - defaults: &route257
     <<: *route0
     http: &route257Http
@@ -3538,8 +3632,16 @@ operationGroups:
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: ["GET"]
   paths: &route257Paths
-  - {"path": "/api/v1/school/language/preview/:corpusId/day", "id": "school.language.preview.corpusId.day"}
   - {"path": "/api/v1/school/sentence-ladder/preview/:corpusId/day", "id": "school.sentence-ladder.preview.corpusId.day"}
+- defaults:
+    <<: *route257
+    documentation: {"resource": "language", "group": "School", "title": "Preview a ladder day", "summary": "See what a first day of a course looks like for a device with the given microphone and textInput abilities. Nothing is recorded. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Compare the queue with a fixture corpus."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["GET"]
+  paths:
+  - {"path": "/api/v1/school/language/preview/:corpusId/day", "id": "school.language.preview.corpusId.day"}
 - defaults:
     <<: *route257
     http:
@@ -3547,6 +3649,18 @@ operationGroups:
       responses: {"200": {"description": "Preview course day.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route257Paths
+- defaults:
+    <<: *route257
+    http:
+      <<: *route257Http
+      responses: {"200": {"description": "Preview course day.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "language", "group": "School", "title": "Check a day preview", "summary": "Get only the status and headers for a sentence course preview. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a sentence course preview."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/language/preview/:corpusId/day", "id": "school.language.preview.corpusId.day"}
 - defaults: &route259
     <<: *route14
     http: &route259Http
@@ -3556,8 +3670,16 @@ operationGroups:
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: ["GET"]
   paths: &route259Paths
-  - {"path": "/api/v1/school/language/users/:userId/day", "id": "school.language.users.userId.day"}
   - {"path": "/api/v1/school/sentence-ladder/users/:userId/day", "id": "school.sentence-ladder.users.userId.day"}
+- defaults:
+    <<: *route259
+    documentation: {"resource": "language", "group": "School", "title": "Load today's sentences", "summary": "Get the learner's day with its queue for the declared microphone and typing abilities. Reading can roll to a new day and repair credit. A study grant is required. Requires the school.participant.read grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Show a full day from a fixture corpus."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a study grant issued at launch."}
+  methods: ["GET"]
+  paths:
+  - {"path": "/api/v1/school/language/users/:userId/day", "id": "school.language.users.userId.day"}
 - defaults:
     <<: *route259
     http:
@@ -3565,6 +3687,18 @@ operationGroups:
       responses: {"200": {"description": "Read or initialize learner day under current launch grant.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route259Paths
+- defaults:
+    <<: *route259
+    http:
+      <<: *route259Http
+      responses: {"200": {"description": "Read or initialize learner day under current launch grant.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "language", "group": "School", "title": "Check today's ladder", "summary": "Get only the status and headers for a learner's ladder day. The read still runs and can roll the day. No body is returned. Requires the school.participant.read grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's ladder day."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/language/users/:userId/day", "id": "school.language.users.userId.day"}
 - defaults: &route261
     <<: *route36
     http: &route261Http
@@ -3575,8 +3709,16 @@ operationGroups:
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"corpus": {"type": "string"}, "seq": {"type": "integer"}, "rung": {"type": "string", "enum": ["repetition", "dictation", "recording", "interpretation"]}, "given": {"type": ["string", "null"]}, "revealed": {"type": "boolean"}, "method": {"type": ["string", "null"]}}}, "examples": {"sample": {"value": {"corpus": "korean", "seq": 1, "rung": "interpretation", "given": "it is cold", "revealed": false, "method": "typed"}}}}}}
   methods: ["POST"]
   paths: &route261Paths
-  - {"path": "/api/v1/school/language/users/:userId/log", "id": "school.language.users.userId.log"}
   - {"path": "/api/v1/school/sentence-ladder/users/:userId/log", "id": "school.sentence-ladder.users.userId.log"}
+- defaults:
+    <<: *route261
+    documentation: {"resource": "language", "group": "School", "title": "Record a sentence attempt", "summary": "Save an answer, or a request to show it, for one due sentence. An entry judged not to be a try returns 422 and stores nothing. A study grant is required. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify scoring and the 422 case on disposable records."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a study grant issued at launch."}
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/language/users/:userId/log", "id": "school.language.users.userId.log"}
 - defaults: &route262
     <<: *route36
     http: &route262Http
@@ -3587,8 +3729,16 @@ operationGroups:
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"corpus": {"type": "string"}, "seq": {"type": "integer"}, "rung": {"type": "string", "enum": ["repetition", "dictation", "recording", "interpretation"]}, "given": {"type": ["string", "null"]}, "method": {"type": ["string", "null"]}}}, "examples": {"sample": {"value": {"corpus": "korean", "seq": 1, "rung": "interpretation", "given": "it is cold", "method": "typed"}}}}}}
   methods: ["POST"]
   paths: &route262Paths
-  - {"path": "/api/v1/school/language/users/:userId/screen", "id": "school.language.users.userId.screen"}
   - {"path": "/api/v1/school/sentence-ladder/users/:userId/screen", "id": "school.sentence-ladder.users.userId.screen"}
+- defaults:
+    <<: *route262
+    documentation: {"resource": "language", "group": "School", "title": "Check an answer before reveal", "summary": "Ask whether a typed or spoken answer counts as a try, before the model answer is shown. Nothing is saved. A refusal returns 422. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify accepted and refused answers with a fixture judge."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a study grant issued at launch."}
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/language/users/:userId/screen", "id": "school.language.users.userId.screen"}
 - defaults: &route263
     <<: *route36
     http: &route263Http
@@ -3599,8 +3749,16 @@ operationGroups:
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"corpus": {"type": "string"}, "dailyLimit": {"type": "integer"}}}, "examples": {"sample": {"value": {"corpus": "spanish", "dailyLimit": 5}}}}}}
   methods: ["PUT"]
   paths: &route263Paths
-  - {"path": "/api/v1/school/language/users/:userId/pacing", "id": "school.language.users.userId.pacing"}
   - {"path": "/api/v1/school/sentence-ladder/users/:userId/pacing", "id": "school.sentence-ladder.users.userId.pacing"}
+- defaults:
+    <<: *route263
+    documentation: {"resource": "language", "group": "School", "title": "Set the daily amount", "summary": "Change how many sentences come each day. Refused when the learner's program enrollment sets the pace. A study grant is required. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify the allowed limits on a disposable learner."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a study grant issued at launch."}
+  methods: ["PUT"]
+  paths:
+  - {"path": "/api/v1/school/language/users/:userId/pacing", "id": "school.language.users.userId.pacing"}
 - defaults: &route264
     <<: *route36
     http: &route264Http
@@ -3611,8 +3769,16 @@ operationGroups:
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"corpus": {"type": "string"}, "sentences": {"type": "integer"}}}, "examples": {"sample": {"value": {"corpus": "spanish", "sentences": 5}}}}}}
   methods: ["POST"]
   paths: &route264Paths
-  - {"path": "/api/v1/school/language/users/:userId/day-size", "id": "school.language.users.userId.day-size"}
   - {"path": "/api/v1/school/sentence-ladder/users/:userId/day-size", "id": "school.sentence-ladder.users.userId.day-size"}
+- defaults:
+    <<: *route264
+    documentation: {"resource": "language", "group": "School", "title": "Choose today's size", "summary": "Pick how many sentences to do today when the enrollment offers a choice, once, before the first step. A study grant is required. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify the offered range and refusals on a disposable learner."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a study grant issued at launch."}
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/language/users/:userId/day-size", "id": "school.language.users.userId.day-size"}
 - defaults: &route265
     <<: *route36
     http: &route265Http
@@ -3623,8 +3789,16 @@ operationGroups:
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"corpus": {"type": "string"}}}, "examples": {"sample": {"value": {"corpus": "spanish"}}}}}}
   methods: ["POST"]
   paths: &route265Paths
-  - {"path": "/api/v1/school/language/users/:userId/roll", "id": "school.language.users.userId.roll"}
   - {"path": "/api/v1/school/sentence-ladder/users/:userId/roll", "id": "school.sentence-ladder.users.userId.roll"}
+- defaults:
+    <<: *route265
+    documentation: {"resource": "language", "group": "School", "title": "Move to the next day", "summary": "Ask to advance the course to its next day. The reply says whether it moved and why. A study grant is required. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "List the reasons and verify each on disposable progress."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a study grant issued at launch."}
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/language/users/:userId/roll", "id": "school.language.users.userId.roll"}
 - defaults: &route266
     <<: *route14
     http: &route266Http
@@ -3634,8 +3808,16 @@ operationGroups:
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: ["GET"]
   paths: &route266Paths
-  - {"path": "/api/v1/school/language/users/:userId/history", "id": "school.language.users.userId.history"}
   - {"path": "/api/v1/school/sentence-ladder/users/:userId/history", "id": "school.sentence-ladder.users.userId.history"}
+- defaults:
+    <<: *route266
+    documentation: {"resource": "language", "group": "School", "title": "See your sentence history", "summary": "Read your own day by day history for one course. A study grant is required. Requires the school.participant.read grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Show populated days from a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a study grant issued at launch."}
+  methods: ["GET"]
+  paths:
+  - {"path": "/api/v1/school/language/users/:userId/history", "id": "school.language.users.userId.history"}
 - defaults:
     <<: *route266
     http:
@@ -3643,6 +3825,18 @@ operationGroups:
       responses: {"200": {"description": "Read learner language history.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route266Paths
+- defaults:
+    <<: *route266
+    http:
+      <<: *route266Http
+      responses: {"200": {"description": "Read learner language history.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "language", "group": "School", "title": "Check your sentence history", "summary": "Get only the status and headers for a learner's own sentence history. No body is returned. Requires the school.participant.read grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's own sentence history."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/language/users/:userId/history", "id": "school.language.users.userId.history"}
 - defaults: &route268
     <<: *route36
     http: &route268Http
@@ -3653,8 +3847,16 @@ operationGroups:
       requestBody: {"required": true, "content": {"audio/webm": {"schema": {"type": "string", "format": "binary"}}, "audio/ogg": {"schema": {"type": "string", "format": "binary"}}, "audio/mp4": {"schema": {"type": "string", "format": "binary"}}, "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}
   methods: ["POST"]
   paths: &route268Paths
-  - {"path": "/api/v1/school/language/users/:userId/recording", "id": "school.language.users.userId.recording"}
   - {"path": "/api/v1/school/sentence-ladder/users/:userId/recording", "id": "school.sentence-ladder.users.userId.recording"}
+- defaults:
+    <<: *route268
+    documentation: {"resource": "language", "group": "School", "title": "Save a sentence recording", "summary": "Upload your voice for a sentence that is due to be recorded, up to 25 MiB. A study grant is required. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify accepted audio formats and the reply."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The body is recorded audio and needs a study grant."}
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/language/users/:userId/recording", "id": "school.language.users.userId.recording"}
 - defaults: &route269
     <<: *route36
     http: &route269Http
@@ -3665,8 +3867,16 @@ operationGroups:
       requestBody: {"required": true, "content": {"audio/webm": {"schema": {"type": "string", "format": "binary"}}, "audio/ogg": {"schema": {"type": "string", "format": "binary"}}, "audio/mp4": {"schema": {"type": "string", "format": "binary"}}, "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}
   methods: ["POST"]
   paths: &route269Paths
-  - {"path": "/api/v1/school/language/users/:userId/transcribe", "id": "school.language.users.userId.transcribe"}
   - {"path": "/api/v1/school/sentence-ladder/users/:userId/transcribe", "id": "school.sentence-ladder.users.userId.transcribe"}
+- defaults:
+    <<: *route269
+    documentation: {"resource": "language", "group": "School", "title": "Speak a typed answer", "summary": "Upload speech and get back its transcript to edit before saving. Nothing is stored. Returns 503 when transcription is not available. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify empty and short takes with synthetic audio."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The body is recorded audio and needs a study grant."}
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/language/users/:userId/transcribe", "id": "school.language.users.userId.transcribe"}
 - defaults: &route270
     <<: *route0
     http: &route270Http
@@ -3676,8 +3886,16 @@ operationGroups:
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: ["GET"]
   paths: &route270Paths
-  - {"path": "/api/v1/school/language/audio/:corpusId/:seq/:lang", "id": "school.language.audio.corpusId.seq.lang"}
   - {"path": "/api/v1/school/sentence-ladder/audio/:corpusId/:seq/:lang", "id": "school.sentence-ladder.audio.corpusId.seq.lang"}
+- defaults:
+    <<: *route270
+    documentation: {"resource": "language", "group": "School", "title": "Play a sentence", "summary": "Stream the audio of one sentence in one language. Returns 404 when there is none. This older path marks replies as deprecated. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify headers with a fixture corpus."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The response is an audio file."}
+  methods: ["GET"]
+  paths:
+  - {"path": "/api/v1/school/language/audio/:corpusId/:seq/:lang", "id": "school.language.audio.corpusId.seq.lang"}
 - defaults:
     <<: *route270
     http:
@@ -3685,6 +3903,18 @@ operationGroups:
       responses: {"200": {"description": "Stream curriculum sentence audio.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route270Paths
+- defaults:
+    <<: *route270
+    http:
+      <<: *route270Http
+      responses: {"200": {"description": "Stream curriculum sentence audio.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "language", "group": "School", "title": "Check sentence audio", "summary": "Get only the status and headers for one sentence's audio. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one sentence's audio."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/language/audio/:corpusId/:seq/:lang", "id": "school.language.audio.corpusId.seq.lang"}
 - defaults: &route272
     <<: *route0
     http: &route272Http
@@ -3694,8 +3924,16 @@ operationGroups:
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: ["GET"]
   paths: &route272Paths
-  - {"path": "/api/v1/school/language/cue/:name", "id": "school.language.cue.name"}
   - {"path": "/api/v1/school/sentence-ladder/cue/:name", "id": "school.sentence-ladder.cue.name"}
+- defaults:
+    <<: *route272
+    documentation: {"resource": "language", "group": "School", "title": "Play a ladder sound", "summary": "Stream an interface sound by its role name, as configured for the household. Returns 404 when it is not set. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "List the cue role names and verify headers."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The response is an audio file."}
+  methods: ["GET"]
+  paths:
+  - {"path": "/api/v1/school/language/cue/:name", "id": "school.language.cue.name"}
 - defaults:
     <<: *route272
     http:
@@ -3703,6 +3941,18 @@ operationGroups:
       responses: {"200": {"description": "Stream cue audio.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route272Paths
+- defaults:
+    <<: *route272
+    http:
+      <<: *route272Http
+      responses: {"200": {"description": "Stream cue audio.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "language", "group": "School", "title": "Check a ladder sound", "summary": "Get only the status and headers for one interface sound. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one interface sound."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/language/cue/:name", "id": "school.language.cue.name"}
 - defaults: &route274
     <<: *route14
     http: &route274Http
@@ -3712,8 +3962,16 @@ operationGroups:
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: ["GET"]
   paths: &route274Paths
-  - {"path": "/api/v1/school/language/recordings/:userId/:corpusId/:seq", "id": "school.language.recordings.userId.corpusId.seq"}
   - {"path": "/api/v1/school/sentence-ladder/recordings/:userId/:corpusId/:seq", "id": "school.sentence-ladder.recordings.userId.corpusId.seq"}
+- defaults:
+    <<: *route274
+    documentation: {"resource": "language", "group": "School", "title": "Play your recording", "summary": "Stream the learner's own recording of one sentence. A study grant for that learner and course is required. Requires the school.participant.read grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify audio types with a disposable recording."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The response is audio and needs a study grant."}
+  methods: ["GET"]
+  paths:
+  - {"path": "/api/v1/school/language/recordings/:userId/:corpusId/:seq", "id": "school.language.recordings.userId.corpusId.seq"}
 - defaults:
     <<: *route274
     http:
@@ -3721,6 +3979,18 @@ operationGroups:
       responses: {"200": {"description": "Stream learner spoken recording.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route274Paths
+- defaults:
+    <<: *route274
+    http:
+      <<: *route274Http
+      responses: {"200": {"description": "Stream learner spoken recording.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "language", "group": "School", "title": "Check your recording", "summary": "Get only the status and headers for a learner's own recording. No body is returned. Requires the school.participant.read grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's own recording."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/language/recordings/:userId/:corpusId/:seq", "id": "school.language.recordings.userId.corpusId.seq"}
 - defaults:
     <<: &route276
       <<: *route0
@@ -3747,13 +4017,18 @@ operationGroups:
     sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths: *route276Paths
-- defaults: &route278
-    <<: *route14
-    http: &route278Http
-      description: "Open assigned reel and return session, reel, and media URL."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathReelIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Reel-GrantRequired"}]
-      responses: {"200": {"description": "Open assigned reel and return session, reel, and media URL.", "content": {"application/json": {"schema": {"type": "object", "properties": {"reel": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}}}, "mediaUrl": {"type": "string"}}}, "examples": {"sample": {"value": {"reel": {"id": "reel-1", "title": "Example reel"}, "mediaUrl": "/api/v1/school/language-reels/media/reel-1?grant=example"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+- defaults:
+    <<: &route278
+      <<: *route14
+      http: &route278Http
+        description: "Open assigned reel and return session, reel, and media URL."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathReelIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Reel-GrantRequired"}]
+        responses: {"200": {"description": "Open assigned reel and return session, reel, and media URL.", "content": {"application/json": {"schema": {"type": "object", "properties": {"reel": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}}}, "mediaUrl": {"type": "string"}}}, "examples": {"sample": {"value": {"reel": {"id": "reel-1", "title": "Example reel"}, "mediaUrl": "/api/v1/school/language-reels/media/reel-1?grant=example"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "language-reels", "group": "School", "title": "Open a language reel", "summary": "Load the assigned reel, the learner's session and a media link. A new session is saved when there is none, the reel changed or the last one was finished. A reel grant is required. Requires the school.participant.read grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Show a full reply from a fixture reel."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a reel grant issued at launch."}
   methods: ["GET"]
   paths: &route278Paths
   - {"path": "/api/v1/school/language-reels/users/:userId/reels/:reelId", "id": "school.language-reels.users.userId.reels.reelId"}
@@ -3762,26 +4037,40 @@ operationGroups:
     http:
       <<: *route278Http
       responses: {"200": {"description": "Open assigned reel and return session, reel, and media URL.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "language-reels", "group": "School", "title": "Check a reel session", "summary": "Get only the status and headers for a learner's reel session. The read still runs and can create a session. No body is returned. Requires the school.participant.read grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's reel session."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths: *route278Paths
-- defaults: &route280
-    <<: *route36
-    http: &route280Http
-      description: "Record completed reel stage."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathReelIdRequired"}, {"$ref": "#/components/parameters/SchoolPathStageRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Reel-GrantRequired"}]
-      responses: {"200": {"description": "Record completed reel stage.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "learnerId": {"type": "string"}, "reelId": {"type": "string"}, "stages": {"type": "object", "properties": {"listen": {"type": "boolean"}}}, "attempts": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"schema": "school.language-reel-session/v1", "learnerId": "learner", "reelId": "reel-1", "stages": {"listen": true}, "attempts": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+- defaults:
+    <<: &route280
+      <<: *route36
+      http: &route280Http
+        description: "Record completed reel stage."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathReelIdRequired"}, {"$ref": "#/components/parameters/SchoolPathStageRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Reel-GrantRequired"}]
+        responses: {"200": {"description": "Record completed reel stage.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "learnerId": {"type": "string"}, "reelId": {"type": "string"}, "stages": {"type": "object", "properties": {"listen": {"type": "boolean"}}}, "attempts": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"schema": "school.language-reel-session/v1", "learnerId": "learner", "reelId": "reel-1", "stages": {"listen": true}, "attempts": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "language-reels", "group": "School", "title": "Finish a reel stage", "summary": "Mark the next stage done, in order. Question stages need a correct answer for every item first. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify ordering and refusals with a fixture reel."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a reel grant issued at launch."}
   methods: ["POST"]
   paths: &route280Paths
   - {"path": "/api/v1/school/language-reels/users/:userId/reels/:reelId/stages/:stage", "id": "school.language-reels.users.userId.reels.reelId.stages.stage"}
-- defaults: &route281
-    <<: *route36
-    http: &route281Http
-      description: "Record reel item attempt."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathReelIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Reel-GrantRequired"}]
-      responses: {"200": {"description": "Record reel item attempt.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "learnerId": {"type": "string"}, "reelId": {"type": "string"}, "attempts": {"type": "array", "items": {"type": "object", "properties": {"itemId": {"type": "string"}}}}}}, "examples": {"sample": {"value": {"schema": "school.language-reel-session/v1", "learnerId": "learner", "reelId": "reel-1", "attempts": [{"itemId": "item-1"}]}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"type": {"type": "string", "enum": ["cloze", "comprehension"]}, "itemId": {"type": ["string", "integer"]}, "answer": {"type": "string"}}, "required": ["type", "itemId", "answer"]}, "examples": {"sample": {"value": {"type": "cloze", "itemId": "item-1", "answer": "hola"}}}}}}
+- defaults:
+    <<: &route281
+      <<: *route36
+      http: &route281Http
+        description: "Record reel item attempt."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathReelIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Reel-GrantRequired"}]
+        responses: {"200": {"description": "Record reel item attempt.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "learnerId": {"type": "string"}, "reelId": {"type": "string"}, "attempts": {"type": "array", "items": {"type": "object", "properties": {"itemId": {"type": "string"}}}}}}, "examples": {"sample": {"value": {"schema": "school.language-reel-session/v1", "learnerId": "learner", "reelId": "reel-1", "attempts": [{"itemId": "item-1"}]}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"type": {"type": "string", "enum": ["cloze", "comprehension"]}, "itemId": {"type": ["string", "integer"]}, "answer": {"type": "string"}}, "required": ["type", "itemId", "answer"]}, "examples": {"sample": {"value": {"type": "cloze", "itemId": "item-1", "answer": "hola"}}}}}}
+    documentation: {"resource": "language-reels", "group": "School", "title": "Answer a reel question", "summary": "Record a cloze or comprehension answer for the current stage. The answer must be one of the authored choices. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify correct and refused answers with a fixture reel."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a reel grant issued at launch."}
   methods: ["POST"]
   paths: &route281Paths
   - {"path": "/api/v1/school/language-reels/users/:userId/reels/:reelId/attempts", "id": "school.language-reels.users.userId.reels.reelId.attempts"}
@@ -4983,6 +5272,10 @@ operationGroups:
       responses: {"200": {"description": "The held sheets.", "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object"}}}, "required": ["items"]}, "examples": {"sample": {"value": {"items": []}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       parameters: [{"name": "reviewerId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-parent"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "lifecycle", "group": "School", "title": "List answer sheets to review", "summary": "See the scanned answer sheets waiting for a teacher's review. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show a queued item from a disposable scan."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/lifecycle/answer-sheet-reviews", "id": "school.lifecycle.answer-sheet-reviews"}
@@ -7183,6 +7476,10 @@ operationGroups:
       responses: {"200": {"description": "The lesson.", "content": {"application/json": {"schema": {"type": "object", "properties": {"sessionId": {"type": "string"}, "learner": {"type": "object"}, "contentId": {"type": ["string", "null"]}, "title": {"type": ["string", "null"]}, "checkpoints": {"type": "array", "items": {}}, "cleared": {"type": "array", "items": {}}, "resumePosition": {"type": ["number", "null"]}, "seekCeiling": {"type": ["number", "null"]}, "state": {"type": "string"}, "playing": {"type": "boolean"}, "requiresAvailabilityCheck": {"type": "boolean"}}, "required": ["learner", "state"]}, "examples": {"sample": {"value": {"learner": {"id": "sample-learner", "name": "Sample"}, "state": "playing"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "410": {"description": "This is over or has expired.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This is over or has expired."}}}}}}}
       parameters: [{"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "session-1"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "lesson", "group": "School", "title": "Read a media lesson", "summary": "Load a dispatched lesson session with its checkpoints, resume point and seek limit. An unknown session returns 410. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Compare all snapshot fields with a fixture session."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/lesson/:sessionId", "id": "school.lesson.sessionId"}
@@ -7199,6 +7496,10 @@ operationGroups:
       responses: {"200": {"description": "The lesson."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "410": {"description": "This is over or has expired."}}
       parameters: [{"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "session-1"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "lesson", "group": "School", "title": "Check a media lesson", "summary": "Get only the status and headers for a media lesson session. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a media lesson session."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/lesson/:sessionId", "id": "school.lesson.sessionId"}
@@ -7216,6 +7517,10 @@ operationGroups:
       parameters: [{"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "session-1"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"checkpointId": {"type": "string"}, "itemId": {"type": "string"}, "given": {}}, "required": ["checkpointId", "itemId", "given"]}, "examples": {"sample": {"value": {"checkpointId": "check-1", "itemId": "item-1", "given": "4"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "lesson", "group": "School", "title": "Answer a lesson checkpoint", "summary": "Submit an answer at a checkpoint of a media lesson session. The session comes from the path. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "List each status code and reply and verify with a disposable session."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/lesson/:sessionId/answer", "id": "school.lesson.sessionId.answer"}
@@ -7233,6 +7538,10 @@ operationGroups:
       parameters: [{"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "session-1"}]
       requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"position": {"type": "number"}}, "required": []}, "examples": {"sample": {"value": {}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "lesson", "group": "School", "title": "Report the playback position", "summary": "Send the current playhead so the house can see where the lesson is. Without a position the reply reports false. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the bus unavailable reply."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/lesson/:sessionId/position", "id": "school.lesson.sessionId.position"}
@@ -7249,6 +7558,10 @@ operationGroups:
       responses: {"200": {"description": "What is next.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "completed": {"type": "boolean"}, "remaining": {"type": "number"}, "seekCeiling": {"type": ["number", "null"]}, "nextAction": {}, "message": {"type": "string"}}, "required": ["status", "completed"]}, "examples": {"sample": {"value": {"status": "completed", "completed": true, "remaining": 0, "seekCeiling": null, "nextAction": null, "message": "Done"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}, "410": {"description": "This is over or has expired.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This is over or has expired."}}}}}}, "503": {"description": "This is not set up or not answering.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This is not set up or not answering."}}}}}}}
       parameters: [{"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "session-1"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "lesson", "group": "School", "title": "Report that media finished", "summary": "Tell the server the lesson media reached its end so completion can be recorded. The reply says whether anything remains. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify each status with a disposable session."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/lesson/:sessionId/ended", "id": "school.lesson.sessionId.ended"}
