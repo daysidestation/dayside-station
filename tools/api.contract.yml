@@ -4948,6 +4948,38 @@ operations:
     projectionId: operator.preview.result
     workloadAuthority: operator
     source: tools/cli/identity-access.cli.mjs
+  documentation:
+    resource: command.preview
+    group: identity-access
+    title: Check readiness to enforce access on a surface
+    summary: Reports blockers, the revision and source digest for one household and surface without writing.
+      It needs observation evidence, enrolled owner and owner decisions. Needs the private operator key
+      file and the loopback operator listener (DAYSIDE_OPERATOR_URL and DAYSIDE_OPERATOR_KEY_FILE); there
+      is no default grant.
+    cli:
+      arguments:
+      - name: --household
+        type: string
+        required: true
+      - name: --surface
+        type: string
+        required: true
+      exits:
+      - code: 0
+        meaning: Ready.
+      - code: 1
+        meaning: Bad arguments or the station refused.
+      - code: 2
+        meaning: Not ready; blockers are in the report.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is rehearsed on a disposable installation; this entry was written from the
+      command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: operator.recover-factor
   surfaceId: local-operator-cli
   channel: cli
@@ -4961,6 +4993,36 @@ operations:
     effectTarget: operator.recover-factor
     workloadAuthority: recovery
     source: tools/cli/identity-access.cli.mjs
+  documentation:
+    resource: command.recover-factor
+    group: identity-access
+    title: Recover an administrator’s second factor
+    summary: Issues a new factor claim for an installation administrator, ends that account’s sessions and
+      rotates the operator key. Needs the private operator key file and the loopback operator listener (DAYSIDE_OPERATOR_URL
+      and DAYSIDE_OPERATOR_KEY_FILE); there is no default grant. It also needs a separate private recovery
+      key (DAYSIDE_RECOVERY_KEY_FILE), which is used up.
+    cli:
+      arguments:
+      - name: --household
+        type: string
+        required: true
+      - name: --person
+        type: string
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Bad arguments, missing key or listener, or the station refused.
+  publication:
+    visibility: withheld
+    reason: Withheld until emergency factor recovery is rehearsed on a disposable installation; this entry
+      was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: operator.recover-owner
   surfaceId: local-operator-cli
   channel: cli
@@ -4974,6 +5036,37 @@ operations:
     effectTarget: operator.recover-owner
     workloadAuthority: recovery
     source: tools/cli/identity-access.cli.mjs
+  documentation:
+    resource: command.recover-owner
+    group: identity-access
+    title: Recover a locked-out owner
+    summary: Issues a 10 minute one-time recovery secret for an adult installation owner or eligible successor,
+      ends the account’s sessions and rotates the operator key. It does not give access to records. Needs
+      the private operator key file and the loopback operator listener (DAYSIDE_OPERATOR_URL and DAYSIDE_OPERATOR_KEY_FILE);
+      there is no default grant. It also needs a separate private recovery key (DAYSIDE_RECOVERY_KEY_FILE),
+      which is used up.
+    cli:
+      arguments:
+      - name: --household
+        type: string
+        required: true
+      - name: --person
+        type: string
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Bad arguments, missing key or listener, or the station refused.
+  publication:
+    visibility: withheld
+    reason: Withheld until emergency recovery is rehearsed on a disposable installation, including its alerts;
+      this entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: operator.rollback
   surfaceId: local-operator-cli
   channel: cli
@@ -4987,6 +5080,38 @@ operations:
     effectTarget: operator.rollback
     workloadAuthority: operator
     source: tools/cli/identity-access.cli.mjs
+  documentation:
+    resource: command.rollback
+    group: identity-access
+    title: Close an enforced surface
+    summary: Moves an enforced surface to closed at the expected revision; it does not restore the earlier
+      permissive behaviour. Needs the private operator key file and the loopback operator listener (DAYSIDE_OPERATOR_URL
+      and DAYSIDE_OPERATOR_KEY_FILE); there is no default grant.
+    cli:
+      arguments:
+      - name: --household
+        type: string
+        required: true
+      - name: --surface
+        type: string
+        required: true
+      - name: --revision
+        type: integer
+        required: true
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Bad arguments, missing key or listener, or the station refused.
+  publication:
+    visibility: withheld
+    reason: Withheld until activation and rollback are rehearsed on a disposable installation; this entry
+      was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
 - operationId: operator.surface-inventory
   surfaceId: local-operator-cli
   channel: cli
@@ -5000,3 +5125,26 @@ operations:
     projectionId: operator.surface-inventory.result
     workloadAuthority: operator
     source: tools/cli/identity-access.cli.mjs
+  documentation:
+    resource: command.surface-inventory
+    group: identity-access
+    title: List the installed surfaces
+    summary: Asks the running station which operations it has mounted. Needs the private operator key file
+      and the loopback operator listener (DAYSIDE_OPERATOR_URL and DAYSIDE_OPERATOR_KEY_FILE); there is
+      no default grant.
+    cli:
+      arguments: []
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Bad arguments, missing key or listener, or the station refused.
+  publication:
+    visibility: withheld
+    reason: Withheld until its output is reviewed for private details; this entry was written from the command
+      source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
