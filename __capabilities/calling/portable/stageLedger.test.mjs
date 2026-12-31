@@ -23,6 +23,11 @@ describe('the stage the station keeps', () => {
     expect(changeStage(now, 'caller', place('caller', 'a', 7)[1])).toEqual({ ok: false, code: 'NOT_OPEN' });
     expect(changeStage(now, 'caller', { do: 'close', opening: 'a' })).toEqual({ ok: false, code: 'NOT_OPEN' });
   });
+  it('refuses close, lead, and place changes when no item is open', () => {
+    expect(changeStage(emptyStage, 'caller', { do: 'close' })).toEqual({ ok: false, code: 'NOT_OPEN' });
+    expect(changeStage(emptyStage, 'caller', { do: 'lead', lead: 'called' })).toEqual({ ok: false, code: 'NOT_OPEN' });
+    expect(changeStage(emptyStage, 'caller', { do: 'place', place: { page: 3 } })).toEqual({ ok: false, code: 'NOT_OPEN' });
+  });
   it('lets the called person choose how it looks, and not what is open or where', () => {
     const now = run(open('a'), ['called', { do: 'show', size: 'full', layout: 'focus' }]);
     expect(now).toMatchObject({ size: 'full', layout: 'focus' });
@@ -36,6 +41,10 @@ describe('the stage the station keeps', () => {
   });
   it('goes back from "away" when something new is opened', () => {
     expect(run(open('a'), ['called', { do: 'show', size: 'away' }], open('b')).size).toBe('beside');
+  });
+  it('refuses display changes from an unknown end', () => {
+    const now = run(open('a'));
+    expect(changeStage(now, 'unknown', { do: 'show', size: 'full' })).toEqual({ ok: false, code: 'NOT_YOURS' });
   });
   it('is taken by an end only when it is newer', () => {
     const old = run(open('a')), late = run(open('a'), place('caller', 'a', 2));

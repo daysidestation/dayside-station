@@ -28,16 +28,18 @@ export function changeStage(now, from, message) {
     }
     case 'close':
       if (from !== 'caller') return no('NOT_YOURS');
-      return now.item?.opening === message.opening ? next({ item: null, place: null, lead: 'caller' }) : no('NOT_OPEN');
+      if (!now.item || now.item.opening !== message.opening) return no('NOT_OPEN');
+      return next({ item: null, place: null, lead: 'caller' });
     case 'lead':
       if (from !== 'caller') return no('NOT_YOURS');
-      if (now.item?.opening !== message.opening) return no('NOT_OPEN');
+      if (!now.item || now.item.opening !== message.opening) return no('NOT_OPEN');
       return ENDS.includes(message.lead) ? next({ lead: message.lead }) : no('INVALID_LEAD');
     case 'place':
-      if (now.item?.opening !== message.opening) return no('NOT_OPEN');
+      if (!now.item || now.item.opening !== message.opening) return no('NOT_OPEN');
       if (now.lead !== from) return no('NOT_LEADING');
       return fits(message.place, PLACE_MAX) ? next({ place: message.place }) : no('INVALID_PLACE');
     case 'show': {
+      if (!ENDS.includes(from)) return no('NOT_YOURS');
       const change = Object.fromEntries(Object.keys(CHOICES).filter(key => key in message).map(key => [key, message[key]]));
       if (!Object.keys(change).length || Object.entries(change).some(([key, value]) => !CHOICES[key].includes(value))) return no('INVALID_CHOICE');
       return 'way' in change && from !== 'caller' ? no('NOT_YOURS') : next(change);
