@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  currentGameFor, headlineFor, isMyTurn, mayEnd, offersFor, partnerOf, seatOf, tapSquare,
+  currentGameFor, headlineFor, headlineForWatcher, isMyTurn, mayEnd, moveInWords, offersFor, partnerOf, seatOf, tapSquare,
 } from './liveChessView.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -56,5 +56,25 @@ describe('a live game as one player sees it', () => {
     const away = (ms) => game({ host: { id: 'kid-a', name: 'A', color: 'w', away: true, awayMs: ms } });
     expect(mayEnd(away(60000), 'kid-b')).toBe(false);
     expect(mayEnd(away(120000), 'kid-b')).toBe(true);
+  });
+
+  it('says to somebody watching whose turn it is, and how it ended', () => {
+    expect(headlineForWatcher(game())).toBe("A's turn");
+    expect(headlineForWatcher(game({ turn: 'b', check: true }))).toBe("Check! B's turn");
+    expect(headlineForWatcher(game({ state: 'open', guest: null }))).toBe('Waiting for a player');
+    const ended = (result) => headlineForWatcher(game({ state: 'ended', result }));
+    expect(ended({ reason: 'checkmate', winner: 'b' })).toBe('Checkmate. B won!');
+    expect(ended({ reason: 'resigned', winner: 'w', by: 'kid-b' })).toBe('B resigned. A won!');
+    expect(ended({ reason: 'left', winner: null, by: 'kid-a' })).toBe('A left the game.');
+    expect(ended({ reason: 'abandoned', winner: null })).toBe('Game over. Nobody won.');
+    expect(ended({ reason: 'stalemate', winner: null })).toBe('A draw. Good game!');
+    expect(headlineForWatcher(game({ state: 'ended', guest: null, result: { reason: 'expired' } }))).toBe('Nobody joined in time.');
+  });
+
+  it('says a move in words', () => {
+    expect(moveInWords({ san: 'e4', to: 'e4' })).toBe('moved a pawn to e4');
+    expect(moveInWords({ san: 'Nbxd5+', to: 'd5', captured: 'p' })).toBe('took a pawn on d5 with a knight');
+    expect(moveInWords({ san: 'O-O-O', to: 'c8' })).toBe('castled');
+    expect(moveInWords({ san: 'exd8=Q#', to: 'd8', captured: 'r', promotion: 'q' })).toBe('took a rook on d8 with a pawn, which became a queen');
   });
 });

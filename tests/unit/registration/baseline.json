@@ -1051,6 +1051,20 @@
       "render": "SetupCheck>TabletKidPage"
     },
     {
+      "operation": "/chess/friends",
+      "operationId": "browser.chess.friends",
+      "surfaceId": "shared",
+      "action": "browser.shared.view",
+      "render": "SetupCheck>ChessFriends"
+    },
+    {
+      "operation": "/chess/friends/:gameId",
+      "operationId": "browser.chess.friends.gameId",
+      "surfaceId": "shared",
+      "action": "browser.shared.view",
+      "render": "SetupCheck>ChessFriends"
+    },
+    {
       "operation": "/tv",
       "operationId": "browser.tv",
       "surfaceId": "shared",
@@ -1095,6 +1109,13 @@
     {
       "operation": "screen-app:game",
       "operationId": "browser.screen.app.game",
+      "surfaceId": "shared",
+      "action": "browser.shared.view",
+      "render": "ScreenAppRegistry"
+    },
+    {
+      "operation": "screen-app:chess-watch",
+      "operationId": "browser.screen.app.chess.watch",
       "surfaceId": "shared",
       "action": "browser.shared.view",
       "render": "ScreenAppRegistry"
@@ -1255,7 +1276,9 @@
     "/school/teacher": "instruct",
     "/school/teacher/*": "instruct",
     "/school/teacher-next": "instruct",
-    "/school/teacher-next/*": "instruct"
+    "/school/teacher-next/*": "instruct",
+    "/chess/friends": "chess",
+    "/chess/friends/:gameId": "chess"
   },
   "targets": {
     "StationEntry": "/admin",
@@ -1278,7 +1301,8 @@
         "media",
         "notes",
         "showrunner",
-        "study"
+        "study",
+        "chess-friends"
       ],
       "switcher": [
         "station",
@@ -1290,7 +1314,8 @@
         "media",
         "notes",
         "showrunner",
-        "study"
+        "study",
+        "chess-friends"
       ],
       "sessionState": "signed-out",
       "adminScope": null
@@ -1308,7 +1333,8 @@
         "media",
         "notes",
         "showrunner",
-        "study"
+        "study",
+        "chess-friends"
       ],
       "switcher": [
         "station",
@@ -1322,7 +1348,8 @@
         "media",
         "notes",
         "showrunner",
-        "study"
+        "study",
+        "chess-friends"
       ],
       "sessionState": "signed-in",
       "adminScope": null
@@ -1342,7 +1369,8 @@
         "notes",
         "showrunner",
         "study",
-        "instruct"
+        "instruct",
+        "chess-friends"
       ],
       "switcher": [
         "station",
@@ -1358,7 +1386,8 @@
         "notes",
         "showrunner",
         "study",
-        "instruct"
+        "instruct",
+        "chess-friends"
       ],
       "sessionState": "signed-in",
       "adminScope": "[\"house\",\"a\",\"p\",\"s\"]",
@@ -1459,6 +1488,13 @@
           "href": "/instruct",
           "description": "Browse courses, check learner progress and review work.",
           "icon": "IconChalkboard"
+        },
+        {
+          "id": "chess-friends",
+          "label": "Chess",
+          "href": "/chess/friends",
+          "description": "Play chess with someone at the piano, or watch.",
+          "icon": "IconChessKnight"
         }
       ]
     },
@@ -1475,7 +1511,8 @@
         "media",
         "notes",
         "showrunner",
-        "study"
+        "study",
+        "chess-friends"
       ],
       "switcher": [
         "station",
@@ -1489,7 +1526,8 @@
         "media",
         "notes",
         "showrunner",
-        "study"
+        "study",
+        "chess-friends"
       ],
       "sessionState": "signed-in",
       "adminScope": null
@@ -1505,7 +1543,8 @@
         "life",
         "media",
         "notes",
-        "showrunner"
+        "showrunner",
+        "chess-friends"
       ],
       "switcher": [
         "station",
@@ -1517,7 +1556,8 @@
         "life",
         "media",
         "notes",
-        "showrunner"
+        "showrunner",
+        "chess-friends"
       ],
       "sessionState": "signed-in",
       "adminScope": null
@@ -1682,6 +1722,15 @@
         "name": "game"
       },
       "participantLaunch": null
+    },
+    {
+      "id": "chess-watch",
+      "label": "Watch chess",
+      "icon": null,
+      "param": {
+        "name": "gameId"
+      },
+      "participantLaunch": null
     }
   ],
   "screenIds": [
@@ -1702,7 +1751,8 @@
     "school",
     "controllers",
     "bank",
-    "game"
+    "game",
+    "chess-watch"
   ],
   "definitions": {
     "webcam": {
@@ -1797,6 +1847,12 @@
       "param": {
         "name": "game"
       }
+    },
+    "chess-watch": {
+      "label": "Watch chess",
+      "param": {
+        "name": "gameId"
+      }
     }
   },
   "features": [
@@ -1842,9 +1898,12 @@
         "piano-games"
       ],
       "pages": [
-        "/piano"
+        "/piano",
+        "/chess/friends"
       ],
-      "screenApps": [],
+      "screenApps": [
+        "chess-watch"
+      ],
       "admin": [
         "/admin/content/sheet-music"
       ],

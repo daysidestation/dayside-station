@@ -1,0 +1,49 @@
+import { LiveChessService } from '../../../server/application/LiveChessService.mjs';
+
+/**
+ * A station for the page tests: the real referee behind the live chess routes. `restart()` loses every game, as a
+ * restart does, `restore()` is the piano handing its game back, and `down` makes every request fail.
+ */
+export function chessStation({ people = [] } = {}) {
+  const requests = [];
+  let next = 0;
+  let tell = () => {};
+  const referee = () => new LiveChessService({
+    idFactory: () => `g${next += 1}`,
+    announcer: { changed: (event, game) => tell({ topic: 'chess-live', event, game: JSON.parse(JSON.stringify(game)) }) },
+  });
+  const station = {
+    requests, down: false, chess: referee(),
+    onMessage(listener) { tell = listener; },
+    writes: () => requests.filter(({ method }) => method !== 'GET'),
+    restart() { station.chess = referee(); },
+    restore: ({ id, host, guest, moves }) => station.chess.offer({
+      host, restore: { id, guest, hostColor: host.color, moves },
+    }),
+  };
+  const answer = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  station.fetch = async (url, { method = 'GET', body } = {}) => {
+    const path = String(url);
+    if (path.startsWith('/api/v1/household/roster')) return answer(200, { users: people });
+    const live = path.match(/^\/api\/v1\/piano-games\/chess\/live(?:\/([^/]+)(?:\/(\w+))?)?$/);
+    if (!live) return answer(404, {});
+    requests.push({ method, path, body: body ? JSON.parse(body) : null });
+    if (station.down) throw new TypeError('Failed to fetch');
+    const [, id, action] = live;
+    try {
+      if (!id) return answer(200, { games: station.chess.list() });
+      return answer(200, { game: await (action ? station.chess[action](id, JSON.parse(body)) : station.chess.get(id)) });
+    } catch (error) {
+      return answer(error.status ?? 500, { error: error.code, game: error.game ?? null });
+    }
+  };
+  return station;
+}
+
+/** A game under way between a household player at the piano and a guest. */
+export async function gameUnderWay(chess, { host = { id: 'alex', name: 'Alex' }, guest = { id: 'robin', name: 'Robin' }, moves = [] } = {}) {
+  const { id } = await chess.offer({ host, deviceId: 'piano' });
+  await chess.join(id, { player: guest });
+  for (const [ply, [from, to]] of moves.entries()) await chess.move(id, { by: ply % 2 ? guest.id : host.id, ply, from, to });
+  return id;
+}

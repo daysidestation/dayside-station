@@ -341,6 +341,32 @@ export const webApps = [
     }
   },
   {
+    "id": "chess-friends",
+    "label": "Chess",
+    "feature": "piano",
+    "home": "/chess/friends",
+    "description": "Play chess with someone at the piano, or watch.",
+    "order": 13,
+    "routes": [
+      {
+        "path": "/chess/friends",
+        "activityId": "chess"
+      },
+      {
+        "path": "/chess/friends/:gameId",
+        "activityId": "chess"
+      }
+    ],
+    "icon": {
+      "file": "@tabler/icons-react",
+      "exported": "IconChessKnight"
+    },
+    "entry": {
+      "file": "../../../../__app_modules/games/chess/browser/friends.mjs",
+      "exported": "default"
+    }
+  },
+  {
     "id": "station",
     "label": "Station",
     "feature": null,
@@ -375,11 +401,12 @@ import { "IconNotes" as Icon9 } from "@tabler/icons-react";
 import { "IconMicrophone" as Icon10 } from "@tabler/icons-react";
 import { "IconBooks" as Icon11 } from "@tabler/icons-react";
 import { "IconChalkboard" as Icon12 } from "@tabler/icons-react";
-import { "IconLayoutGrid" as Icon13 } from "@tabler/icons-react";
-import { "IconDeviceDesktop" as Icon14 } from "@tabler/icons-react";
-import { "IconBarbell" as Icon15 } from "@tabler/icons-react";
-import { "IconPiano" as Icon16 } from "@tabler/icons-react";
-import { "IconSchool" as Icon17 } from "@tabler/icons-react";
+import { "IconChessKnight" as Icon13 } from "@tabler/icons-react";
+import { "IconLayoutGrid" as Icon14 } from "@tabler/icons-react";
+import { "IconDeviceDesktop" as Icon15 } from "@tabler/icons-react";
+import { "IconBarbell" as Icon16 } from "@tabler/icons-react";
+import { "IconPiano" as Icon17 } from "@tabler/icons-react";
+import { "IconSchool" as Icon18 } from "@tabler/icons-react";
 const destinations = [
   { ...{"id":"home","label":"Home","href":"/home","description":"Control your smart home.","order":0}, icon: Icon0 },
   { ...{"id":"admin","label":"Admin","href":"/admin","description":"Configure the system and its services.","order":1}, icon: Icon1 },
@@ -394,13 +421,14 @@ const destinations = [
   { ...{"id":"showrunner","label":"Showtime","href":"/showtime","description":"Host and run a live show.","order":10}, icon: Icon10 },
   { ...{"id":"study","label":"Study","href":"/study","description":"Plan what to learn and track your progress.","order":11}, icon: Icon11 },
   { ...{"id":"instruct","label":"Instruct","href":"/instruct","description":"Browse courses, check learner progress and review work.","order":12}, icon: Icon12 },
-  { ...{"id":"station","label":"Station","href":"/"}, icon: Icon13 },
+  { ...{"id":"chess-friends","label":"Chess","href":"/chess/friends","description":"Play chess with someone at the piano, or watch.","order":13}, icon: Icon13 },
+  { ...{"id":"station","label":"Station","href":"/"}, icon: Icon14 },
 ];
 export const stationRows = [
-  { ...{"id":"screen","label":"Screen","href":"/screen","description":"Open a screen in this browser"}, icon: Icon14 },
-  { ...{"id":"fitness","label":"Fitness","href":"/fitness","description":"Start a workout."}, icon: Icon15 },
-  { ...{"id":"piano","label":"Piano","href":"/piano","description":"Practice with a MIDI keyboard."}, icon: Icon16 },
-  { ...{"id":"school","label":"School","href":"/school","description":"Start a school session."}, icon: Icon17 },
+  { ...{"id":"screen","label":"Screen","href":"/screen","description":"Open a screen in this browser"}, icon: Icon15 },
+  { ...{"id":"fitness","label":"Fitness","href":"/fitness","description":"Start a workout."}, icon: Icon16 },
+  { ...{"id":"piano","label":"Piano","href":"/piano","description":"Practice with a MIDI keyboard."}, icon: Icon17 },
+  { ...{"id":"school","label":"School","href":"/school","description":"Start a school session."}, icon: Icon18 },
 ];
 export const station = destinations.find(app => app.href === '/');
 export const launcherRows = destinations.filter(app => app !== station);

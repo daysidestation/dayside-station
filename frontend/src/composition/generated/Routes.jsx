@@ -18,6 +18,7 @@ const PianoApp = React.lazy(() => import("../../../../__app_modules/learning/pia
 const NotesApp = React.lazy(() => import("../../../../__app_modules/personal/notes/browser/NotesApp.jsx"));
 const ShowrunnerApp = React.lazy(() => import("../../../../__app_modules/household/showrunner/browser/ShowrunnerApp.jsx"));
 const StudyApp = React.lazy(() => import("../../../../__app_modules/learning/study/browser/StudyApp.jsx"));
+const ChessFriends = React.lazy(() => import("../../../../__app_modules/games/chess/browser/friends.mjs"));
 const FitnessApp = React.lazy(() => import("../fitnessStation.jsx"));
 
 export function registeredRoutes({InstructApp, StationEntry}) {
@@ -49,6 +50,8 @@ export function registeredRoutes({InstructApp, StationEntry}) {
     <Route path="/school/teacher/*" element={<AuthGate app="instruct" scopedOnly><RouteActivity appId="instruct"><InstructApp /></RouteActivity></AuthGate>} />
     <Route path="/school/teacher-next" element={<AuthGate app="instruct" scopedOnly><RouteActivity appId="instruct"><InstructApp /></RouteActivity></AuthGate>} />
     <Route path="/school/teacher-next/*" element={<AuthGate app="instruct" scopedOnly><RouteActivity appId="instruct"><InstructApp /></RouteActivity></AuthGate>} />
+    <Route path="/chess/friends" element={<RouteActivity appId="chess"><ChessFriends /></RouteActivity>} />
+    <Route path="/chess/friends/:gameId" element={<RouteActivity appId="chess"><ChessFriends /></RouteActivity>} />
     <Route path="/" element={<StationEntry />} />
   </>;
 }

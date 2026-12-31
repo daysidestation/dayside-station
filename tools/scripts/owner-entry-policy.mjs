@@ -35,6 +35,9 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/household/homeline/browser/stage.mjs': null,
   '__app_modules/wellness/fitness/browser/stage.mjs': null,
   '__app_modules/games/chess/browser/stage.mjs': null,
+  '__app_modules/games/chess/browser/friends.mjs': null,
+  '__app_modules/games/chess/browser/watch.mjs': null,
+  '__app_modules/games/chess/browser/friends/ChessWatchShape.jsx': null,
   // For the window that holds one title (frontend/src/composition/screens/widgets/TitleWindow.jsx).
   '__app_modules/wellness/fitness/browser/ways.mjs': null,
   '__app_modules/media/media-library/browser/ways.mjs': null,

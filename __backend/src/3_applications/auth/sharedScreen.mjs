@@ -30,6 +30,8 @@ const media = {
     'GET /text/item/:source{/*splat}', 'GET /provenance/:ratingKey', 'GET /provenance/logo/:provider',
     'GET /art/featured', 'GET /art/preset/:key', 'GET /art/ambiance/:profile/featured', 'GET /art/ambiance/:profile/tracks',
     'GET /canvas/current', 'GET /canvas/image/*splat', 'GET /config/player', 'GET /playback-settings', 'GET /livestream/:channel', 'GET /livestream/:channel/listen',
+    // A TV shows a live chess game. Playing it stays with `piano`.
+    'GET /piano-games/chess/live',
   ],
   act: [
     // Asks whether a video that stopped is back.

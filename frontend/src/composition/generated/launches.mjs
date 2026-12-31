@@ -14,6 +14,7 @@ import { "LESSON_PARTICIPANT_KEY" as Participant11 } from "../../../../__capabil
 import { "PARTY_GAMES_PARTICIPANT_KEY" as Participant12 } from "../../../../__app_modules/games/party-games/portable/participantConsumer.mjs";
 import { "ControllersShape" as Shape13 } from "../../../../__app_modules/games/emulator/browser/controllers/ControllersShape.jsx";
 import { "ScreenGameShape" as Shape14 } from "../../../../__app_modules/games/emulator/browser/screen/ScreenGameShape.jsx";
+import { "ChessWatchShape" as Shape15 } from "../../../../__app_modules/games/chess/browser/friends/ChessWatchShape.jsx";
 export const launches = {
   "webcam": { label: "Webcam", icon: Icon0, param: null, component: () => import("../../modules/AppContainer/Apps/Webcam/Webcam.jsx") },
   "videocall": { label: "Video Call", icon: Icon1, param: {"name":"device"}, component: () => import("../../../../__app_modules/household/homeline/browser/tv.mjs"), call: true },
@@ -33,4 +34,5 @@ export const launches = {
   "bank": { label: "Bank", icon: null, param: {"name":"person"}, component: () => import("../../../../__app_modules/money/economy/browser/public.mjs").then(m => ({ default: m["StandaloneBank"] })) },
   "controllers": { label: "Controllers", icon: null, param: null, component: () => import("../../../../__app_modules/games/emulator/browser/bluetooth.mjs").then(m => ({ default: m["ControllersApp"] })), placeholder: Shape13 },
   "game": { label: "Game", icon: null, param: {"name":"game"}, component: () => import("../../../../__app_modules/games/emulator/browser/screen.mjs").then(m => ({ default: m["ScreenGame"] })), placeholder: Shape14 },
+  "chess-watch": { label: "Watch chess", icon: null, param: {"name":"gameId"}, component: () => import("../../../../__app_modules/games/chess/browser/watch.mjs"), placeholder: Shape15 },
 };

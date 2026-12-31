@@ -60,9 +60,12 @@ export const FEATURES = [
       "Chess"
     ],
     "pages": [
-      "/piano"
+      "/piano",
+      "/chess/friends"
     ],
-    "screenApps": []
+    "screenApps": [
+      "chess-watch"
+    ]
   },
   {
     "id": "fitness",

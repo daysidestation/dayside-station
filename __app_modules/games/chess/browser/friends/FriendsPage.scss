@@ -1,0 +1,62 @@
+.chess-friends {
+  display: grid;
+  gap: var(--ds-space-lg);
+  justify-items: start;
+  width: min(100%, 40rem);
+  margin-inline: auto;
+  padding-block: var(--ds-space-xl);
+  font-size: 1.25rem;
+
+  h2, p, ul { margin: 0; padding: 0; }
+  h2 { font-size: 2rem; line-height: 1.15; }
+  ul { width: 100%; display: grid; gap: var(--ds-space-md); list-style: none; }
+
+  li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--ds-space-md);
+    padding: var(--ds-space-md);
+    border: 1px solid var(--ds-border);
+    border-radius: 1rem;
+    background: var(--ds-surface);
+    overflow-wrap: anywhere;
+  }
+
+  &__faces { display: flex; > :nth-child(2) { margin-inline-start: -.75rem; } }
+  li p { font-size: 1.05rem; font-weight: 700; color: var(--ds-danger); }
+  li .ds-touch { min-width: 5.5rem; font-size: 1.15rem; text-decoration: none; }
+  .mantine-TextInput-root { width: min(100%, 22rem); }
+  .mantine-TextInput-input { background: var(--ds-surface); border-color: var(--ds-border); }
+}
+
+// A game to watch, under the reason it could not be joined.
+.chess-friends-watch {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  > p { margin: 0 0 var(--ds-space-md); font-size: 1.25rem; font-weight: 700; }
+  > .watched-chess { flex: 1; min-height: 0; }
+}
+
+// The table a game is played at: the board takes what the page has, beside its words or above them.
+.chess-friends-table {
+  container: chess-friends-table / size;
+  height: 100%;
+  display: grid;
+  place-items: center;
+
+  .chess-partner { --chess-partner-size: min(100cqh - 4rem, 100cqw - 22rem); }
+  .chess-partner__side { width: 17rem; }
+  // The board's own shadow would be cut off at the edge of the page.
+  .chess-board { box-shadow: none; }
+  .chess-board__axis-label { color: var(--ds-text-mid); }
+}
+
+@container chess-friends-table (max-aspect-ratio: 11 / 10) {
+  .chess-friends-table .chess-partner { --chess-partner-size: min(100cqw - 2.25rem, 100cqh - 19rem); }
+  .chess-friends-table .chess-partner--game { grid-template-columns: auto; justify-items: center; gap: .75rem; }
+  .chess-friends-table .chess-partner__side { width: 100%; }
+  .chess-friends-table .chess-partner--offer { grid-template-columns: auto 1fr; }
+  .chess-friends-table .chess-partner__join { grid-column: 1 / -1; justify-self: center; }
+}

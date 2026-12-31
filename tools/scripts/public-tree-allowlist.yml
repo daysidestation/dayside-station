@@ -90,6 +90,7 @@ largeText:
   - scripts/access/docs/baseline.json
   # Authored API declarations: each owner's routes, access rules and response
   # shapes, reviewed by hand and compiled at boot. Source, not a data blob.
+  - __app_modules/games/chess/api.contract.yml
   - __app_modules/games/emulator/api.contract.yml
   - __app_modules/games/party-games/api.contract.yml
   - __app_modules/household/home/api.contract.yml

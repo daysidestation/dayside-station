@@ -35,6 +35,14 @@ describe('the tablet side of a live chess game', () => {
     expect(act).toHaveBeenCalledWith('join', 'live-1', { player: { id: 'kid-b', name: 'Kid B' }, deviceId: null });
   });
 
+  it('joins as a visitor when the page says so', () => {
+    const act = vi.fn(async () => ({ error: null }));
+    const offer = { id: 'live-1', state: 'open', host: { id: 'kid-a', name: 'Kid A' }, guest: null, moves: [] };
+    render(<ChessPartner playerId="visitor-1" playerName="Jo" visitor live={liveWith([offer], act)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }));
+    expect(act).toHaveBeenCalledWith('join', 'live-1', { player: { id: 'visitor-1', name: 'Jo', visitor: true }, deviceId: null });
+  });
+
   it('says why not, with no Join, when the host page does not allow it', () => {
     const offer = { id: 'live-1', state: 'open', host: { id: 'kid-a', name: 'Kid A' }, guest: null, moves: [] };
     render(<ChessPartner playerId="kid-b" live={liveWith([offer])} canJoin={false} lockedReason="School first." />);

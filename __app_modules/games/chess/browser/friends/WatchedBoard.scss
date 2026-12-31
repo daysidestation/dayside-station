@@ -1,0 +1,102 @@
+/**
+ * A chess game to look at from across the room: the board as tall as the screen, the players at their own ends of it.
+ * Sizes follow the box it is in, so the same view fits a TV, a laptop and a phone.
+ */
+.watched-chess {
+  container: watched-chess / size;
+  box-sizing: border-box;
+  height: 100%;
+  background: #14261f;
+  color: #f6f0e2;
+  font-family: 'Roboto Condensed', sans-serif;
+
+  p { margin: 0; }
+
+  &__stage {
+    --board: min(88cqh, 56cqw);
+    --unit: min(1cqh, .56cqw);
+    box-sizing: border-box;
+    display: grid;
+    grid-template: 'board black' auto 'board words' 1fr 'board white' auto / auto minmax(0, calc(72 * var(--unit)));
+    justify-content: center;
+    column-gap: calc(5 * var(--unit));
+    height: var(--board);
+    margin-top: calc((100cqh - var(--board)) / 2 - 1.2 * var(--unit));
+  }
+
+  &__board {
+    grid-area: board;
+    align-self: start;
+
+    &.chess-board-frame { --cb-size: var(--board); --cb-label: #dccfb4; gap: 0; }
+    .chess-board { box-shadow: none; }
+    .chess-board__axis-label { font-size: calc(2.2 * var(--unit)); letter-spacing: 0; color: var(--cb-label); }
+    &--shape { width: var(--board); height: var(--board); }
+  }
+
+  &__seat {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: calc(3 * var(--unit));
+    padding: calc(2 * var(--unit)) calc(2.5 * var(--unit));
+    border-radius: calc(2 * var(--unit));
+    border: calc(.6 * var(--unit)) solid transparent;
+    background: #20392f;
+
+    &[data-color='b'] { grid-area: black; }
+    &[data-color='w'] { grid-area: white; }
+    &[data-turn] { border-color: #f0cc55; }
+    .chess-seat-picture .piano-avatar { width: calc(14 * var(--unit)); height: calc(14 * var(--unit)); }
+    strong { font-size: calc(6 * var(--unit)); line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  }
+
+  &__who { min-width: 0; display: grid; }
+  &__color, &__away { font-size: calc(3.8 * var(--unit)); line-height: 1.25; }
+  &__color { color: #cfdccf; }
+  &__away { color: #f0cc55; font-weight: 700; }
+
+  &__words {
+    grid-area: words;
+    align-self: center;
+    display: grid;
+    gap: calc(2 * var(--unit));
+    padding: calc(2 * var(--unit)) 0;
+    overflow-wrap: anywhere;
+  }
+
+  &__headline { font-size: calc(8 * var(--unit)); font-weight: 700; line-height: 1.1; }
+  &__last { font-size: calc(4.6 * var(--unit)); line-height: 1.25; }
+
+  &__lost {
+    height: 100%;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: min(3cqh, 6cqw);
+    font-size: min(9cqh, 9cqw);
+    font-weight: 700;
+    text-align: center;
+    svg { width: min(26cqh, 40cqw); height: auto; stroke-width: 1.25; color: #f0cc55; }
+  }
+}
+
+.chess-seat-picture {
+  display: inline-flex;
+  .piano-avatar { width: 3rem; height: 3rem; }
+}
+
+// Taller than wide: one column, with each player at their own edge of the board.
+@container watched-chess (max-aspect-ratio: 11 / 10) {
+  .watched-chess__stage {
+    --board: min(100cqw - 2.25rem, 58cqh);
+    --unit: min(1.35cqw, .8cqh);
+    grid-template: 'words' auto 'black' auto 'board' auto 'white' auto / var(--board);
+    height: 100%;
+    margin-top: 0;
+    align-content: center;
+    row-gap: calc(2 * var(--unit));
+  }
+  .watched-chess__words { text-align: center; }
+  .watched-chess__board { justify-self: center; }
+}
