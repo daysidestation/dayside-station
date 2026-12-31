@@ -1638,6 +1638,10 @@ operations:
   action: instruct.calls.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.calls.write}
+  publication: {visibility: internal, reason: "The Instruct app uses this for its own calls. It may change with that app."}
+  stability: experimental
+  sandbox: {support: unavailable, reason: "A call needs a real screen and a person at each end."}
+  documentation: {resource: instructor-calls, group: Instruct, title: "Leave a call for a moment", summary: "Keeps a call open for eight seconds while the page that placed it reloads."}
   http:
     description: Allow eight seconds for the caller to return.
     security: [{session: []}, {sessionCookie: []}]
@@ -1667,6 +1671,10 @@ operations:
   action: instruct.calls.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.calls.write}
+  publication: {visibility: internal, reason: "The Instruct app uses this for its own calls. It may change with that app."}
+  stability: experimental
+  sandbox: {support: unavailable, reason: "A call needs a real screen and a person at each end."}
+  documentation: {resource: instructor-calls, group: Instruct, title: "Rejoin a call", summary: "Gives the instructor who placed a call a fresh credential to rejoin it after a reload."}
   http:
     description: Rejoin a call placed by this instructor with a fresh credential.
     security: [{session: []}, {sessionCookie: []}]
