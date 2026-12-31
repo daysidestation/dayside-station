@@ -9785,11 +9785,9 @@ operationGroups:
         description: The live TV mount serves only channel paths, so its root has nothing to deliver.
         parameters: *ref_8
         responses:
-          '200': {$ref: '#/components/responses/ProxyProviderBody'}
-          '206': {$ref: '#/components/responses/ProxyProviderBody'}
-          default: {$ref: '#/components/responses/ProxyProviderBody'}
           '403': *ref_9
           '404': {description: The root is outside the paths the mount serves., content: {application/json: {schema: &ref_11 {type: object, required: &ref_89 [error], properties: {error: &ref_10 {type: string}, service: *ref_10}}, examples: {sample: {value: {error: Not found, service: plex-live}}}}}}
+          '503': {description: No Plex token is configured., content: {application/json: {schema: {type: object, required: [error], properties: {error: {type: string}, service: {type: string}}}, examples: {sample: {value: {error: Plex live TV proxy not configured (needs a Plex token)}}}}}}
         security: *ref_12
       documentation:
         resource: plex-live-proxy
@@ -9819,8 +9817,6 @@ operationGroups:
         description: The artwork mount serves only image files under epg/cms, so its root has nothing to deliver.
         parameters: *ref_8
         responses:
-          '206': {$ref: '#/components/responses/ProxyProviderBody'}
-          default: {$ref: '#/components/responses/ProxyProviderBody'}
           '200': {description: The artwork adapter is not registered; a transparent image stands in., content: {image/svg+xml: {schema: *ref_10, examples: {sample: {value: <svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>}}}}}
           '403': *ref_9
           '404': {description: The root is outside the paths the mount serves., content: {application/json: {schema: *ref_11, examples: {sample: {value: {error: Not found, service: plex-live-art}}}}}}
@@ -9972,11 +9968,9 @@ operationGroups:
         description: The live TV mount serves only channel paths, so its root has nothing to deliver.
         parameters: *ref_8
         responses:
-          '200': {$ref: '#/components/responses/ProxyHead'}
-          '206': {$ref: '#/components/responses/ProxyHead'}
-          default: {$ref: '#/components/responses/ProxyHead'}
           '403': *ref_16
           '404': &ref_17 {description: The root is outside the paths the mount serves. HEAD has no response body.}
+          '503': {description: No Plex token is configured. HEAD has no response body.}
         security: *ref_12
       documentation:
         resource: plex-live-proxy
@@ -10006,8 +10000,6 @@ operationGroups:
         description: The artwork mount serves only image files under epg/cms, so its root has nothing to deliver.
         parameters: *ref_8
         responses:
-          '206': {$ref: '#/components/responses/ProxyHead'}
-          default: {$ref: '#/components/responses/ProxyHead'}
           '200': {description: The artwork adapter is not registered; a transparent image stands in. HEAD has no response body.}
           '403': *ref_16
           '404': *ref_17
