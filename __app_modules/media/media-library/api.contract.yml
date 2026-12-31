@@ -168,6 +168,10 @@ operationGroups:
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "mutationId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "mutation-1"}]
       requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"mutationId": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"mutationId": "mutation-1"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "queue", "group": "Playback queue", "title": "Empty the queue", "summary": "Remove every item from the shared household queue and tell connected clients. There is no undo. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify clearing and the broadcast on a disposable household."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [DELETE]
   paths: &paths7
   - {"path": "/api/v1/media/queue", "id": "media.media.queue"}
@@ -184,6 +188,10 @@ operationGroups:
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "mutationId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "mutation-1"}, {"name": "queueId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "q1"}]
       requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"mutationId": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"mutationId": "mutation-1"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "queue", "group": "Playback queue", "title": "Remove one item from the queue", "summary": "Remove the entry with this queue id. An unknown id leaves the queue unchanged and still answers 200. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify position handling when removing around the current item."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [DELETE]
   paths: &paths8
   - {"path": "/api/v1/media/queue/items/:queueId", "id": "media.media.queue.items.queueId"}
@@ -1293,6 +1301,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"position": {"type": "integer"}, "shuffle": {"type": "boolean"}, "repeat": {"enum": ["off", "one", "all"]}, "volume": {"type": "number"}, "items": {"type": "array", "items": {"type": "object", "properties": {"contentId": {"type": "string"}, "title": {"type": "string"}, "queueId": {"type": "string"}, "thumbnail": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "art": {"type": "object", "properties": {"url": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "shape": {"enum": ["landscape", "square", "tall", "vertical"]}}, "required": ["url", "shape"]}, "duration": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "addedFrom": {"type": "string"}}, "required": []}}, "shuffleOrder": {"type": "array", "items": {"type": "integer"}}}, "required": ["position", "shuffle", "repeat", "volume", "items", "shuffleOrder"]}, "examples": {"sample": {"value": {"position": 0, "shuffle": false, "repeat": "off", "volume": 1, "items": [{"contentId": "plex:42", "title": "Morning", "queueId": "q1"}], "shuffleOrder": [0]}}}}}}, "403": {"description": "Current grant or handler proof refused"}, "503": {"description": "The access rules could not be read"}, "401": {"description": "Current authenticated caller required"}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "queue", "group": "Playback queue", "title": "Read the queue", "summary": "Get the shared household queue with position, shuffle, repeat and volume. Items you may not see appear as hidden placeholders. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify hidden-item placeholders with a limited caller."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths35
   - {"path": "/api/v1/media/queue", "id": "media.media.queue"}
@@ -1301,6 +1313,10 @@ operationGroups:
     http:
       <<: *http35
       responses: {"200": {"description": "Successful response"}, "403": {"description": "Current grant or handler proof refused"}, "503": {"description": "The access rules could not be read"}, "401": {"description": "Current authenticated caller required"}}
+    documentation: {"resource": "queue", "group": "Playback queue", "title": "Check the queue", "summary": "Get the status of the queue read without the queue. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths35
 - defaults: &route36
@@ -1315,6 +1331,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"routines": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "targets": {"type": "array", "items": {"type": "object", "properties": {"deviceId": {"type": "string"}, "screenId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "query": {"anyOf": [{"type": "object"}, {"type": "null"}]}}, "required": ["deviceId"]}}}, "required": ["id"]}}, "sources": {"type": "array", "items": {"type": "object", "properties": {"kind": {"type": "string"}, "used": {"type": "boolean"}, "from": {"type": "string"}}, "required": []}}, "any": {"type": "boolean"}}, "required": ["routines", "sources", "any"]}, "examples": {"sample": {"value": {"routines": [{"id": "automation:morning", "name": "Morning", "targets": [{"deviceId": "browser:den", "screenId": null, "query": {"play": "plex:42"}}]}], "sources": [{"kind": "snapshot", "used": true, "from": "cli"}], "any": true}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "HOUSEHOLD_NOT_FOUND"}}, "required": ["error", "code"]}, "examples": {"household_not_found": {"value": {"error": "Household not found: other", "code": "HOUSEHOLD_NOT_FOUND"}}}}}}, "501": {"description": "Routine catalog not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Routine catalog not configured"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "routines", "group": "Routines", "title": "See routines and where they come from", "summary": "List the household’s routines, each source read and whether it was used. A target’s request is blanked when you may not see its item. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Compare sources and limited-caller blanking against a fixture."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths36
   - {"path": "/api/v1/media/routines", "id": "media.media.routines"}
@@ -1323,6 +1343,10 @@ operationGroups:
     http:
       <<: *http36
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused"}, "501": {"description": "Routine catalog not configured"}}
+    documentation: {"resource": "routines", "group": "Routines", "title": "Check the routine catalog", "summary": "Run the routine catalog read for its status and headers only. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths36
 - defaults: &route37
@@ -1337,6 +1361,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"routine": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"]}, "deviceId": {"type": "string"}, "screenName": {"type": "string"}, "problem": {"type": "string"}, "severity": {"type": "string"}, "reason": {"type": "string"}}, "required": []}}}, "required": ["items"]}, "examples": {"sample": {"value": {"items": [{"routine": {"id": "automation:morning", "name": "Morning"}, "deviceId": "browser:den", "screenName": "Den", "problem": "off", "severity": "warn", "reason": "Screen is off"}]}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "HOUSEHOLD_NOT_FOUND"}}, "required": ["error", "code"]}, "examples": {"household_not_found": {"value": {"error": "Household not found: other", "code": "HOUSEHOLD_NOT_FOUND"}}}}}}, "501": {"description": "Routine history not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Routine history not configured"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "routines", "group": "Routines", "title": "Find routines with problems", "summary": "List routines aimed at a screen that is unknown, retired, off or unreachable, or where the last start failed. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify each flag against a fixture of screens and runs."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths37
   - {"path": "/api/v1/media/routines/flags", "id": "media.media.routines.flags"}
@@ -1345,6 +1373,10 @@ operationGroups:
     http:
       <<: *http37
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused"}, "501": {"description": "Routine history not configured"}}
+    documentation: {"resource": "routines", "group": "Routines", "title": "Check routine problems", "summary": "Get the status of the routine problem check without the list. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths37
 - defaults: &route38
@@ -1359,6 +1391,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"at": {"type": "string"}, "routine": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"]}, "deviceId": {"type": "string"}, "what": {"type": "string"}, "outcome": {"type": "string"}, "reason": {"type": "string"}, "failedStep": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "elapsedMs": {"type": "integer"}, "dispatchId": {"type": "string"}, "screenName": {"type": "string"}, "played": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": []}}}, "required": ["items"]}, "examples": {"sample": {"value": {"items": [{"at": "2026-01-01T12:00:00Z", "routine": {"id": "automation:morning", "name": "Morning"}, "deviceId": "browser:den", "what": "Morning", "outcome": "started", "reason": "Started Morning", "failedStep": null, "elapsedMs": 100, "dispatchId": "dispatch-1", "screenName": "Den", "played": null}]}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "HOUSEHOLD_NOT_FOUND"}}, "required": ["error", "code"]}, "examples": {"household_not_found": {"value": {"error": "Household not found: other", "code": "HOUSEHOLD_NOT_FOUND"}}}}}}, "501": {"description": "Routine history not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Routine history not configured"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 10}, {"name": "deviceId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "browser:den"}, {"name": "routineId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "automation:morning"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "routines", "group": "Routines", "title": "See recent routine runs", "summary": "List routine runs newest first with their outcome and screen, up to 50 unless limit asks otherwise (at most 500). deviceId and routineId narrow the list. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify filtering and hidden item names with seeded runs."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths38
   - {"path": "/api/v1/media/routines/history", "id": "media.media.routines.history"}
@@ -1367,6 +1403,10 @@ operationGroups:
     http:
       <<: *http38
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused"}, "501": {"description": "Routine history not configured"}}
+    documentation: {"resource": "routines", "group": "Routines", "title": "Check routine history", "summary": "Run the routine history read for its status and headers only. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths38
 - defaults: &route39
@@ -1381,6 +1421,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"screens": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "room": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "kind": {"type": "string"}, "lastSeenAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "heardAgoMs": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]}, "wasName": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id"]}}, "notSeenLately": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "room": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "kind": {"type": "string"}, "lastSeenAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "heardAgoMs": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]}, "wasName": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id"]}}, "retired": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "room": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "kind": {"type": "string"}, "lastSeenAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "heardAgoMs": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]}, "wasName": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id"]}}, "unnamed": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "room": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "kind": {"type": "string"}, "lastSeenAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "heardAgoMs": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]}, "wasName": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id"]}}, "roomAdjacency": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}}}, "required": ["screens", "notSeenLately", "retired", "unnamed", "roomAdjacency"]}, "examples": {"sample": {"value": {"screens": [{"id": "browser:den", "name": "Den", "room": "Den", "kind": "browser", "heardAgoMs": 4000}], "notSeenLately": [], "retired": [], "unnamed": [], "roomAdjacency": {"Den": ["Kitchen"]}}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "HOUSEHOLD_NOT_FOUND"}}, "required": ["error", "code"]}, "examples": {"household_not_found": {"value": {"error": "Household not found: other", "code": "HOUSEHOLD_NOT_FOUND"}}}}}}, "501": {"description": "Screen registry not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Screen registry not configured"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "screens", "group": "Screens", "title": "List the household’s screens", "summary": "Get screens in use, not seen lately, retired and unnamed, with which rooms adjoin. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Compare the groupings with a fixture registry."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths39
   - {"path": "/api/v1/media/screens", "id": "media.media.screens"}
@@ -1389,6 +1433,10 @@ operationGroups:
     http:
       <<: *http39
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused"}, "501": {"description": "Screen registry not configured"}}
+    documentation: {"resource": "screens", "group": "Screens", "title": "Check the screen list", "summary": "Get the status of the screen list without the screens. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths39
 - defaults: &route40
@@ -1403,6 +1451,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"screen": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "room": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "kind": {"type": "string"}, "lastSeenAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "heardAgoMs": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]}, "wasName": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id"]}, "routines": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "targets": {"type": "array", "items": {"type": "object", "properties": {"deviceId": {"type": "string"}, "screenId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "query": {"anyOf": [{"type": "object"}, {"type": "null"}]}}, "required": ["deviceId"]}}}, "required": ["id"]}}}, "required": ["screen", "routines"]}, "examples": {"sample": {"value": {"screen": {"id": "browser:den", "name": "Den", "room": "Den", "kind": "browser"}, "routines": [{"id": "automation:morning", "name": "Morning", "targets": [{"deviceId": "browser:den", "screenId": null, "query": {"play": "plex:42"}}]}]}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "SCREEN_NOT_FOUND"}}, "required": ["error", "code"]}, {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "HOUSEHOLD_NOT_FOUND"}}, "required": ["error", "code"]}]}, "examples": {"screen_not_found": {"value": {"error": "Unknown screen", "code": "SCREEN_NOT_FOUND"}}, "household_not_found": {"value": {"error": "Household not found: other", "code": "HOUSEHOLD_NOT_FOUND"}}}}}}, "501": {"description": "Screen registry not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Screen registry not configured"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "browser:den"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "screens", "group": "Screens", "title": "Read one screen", "summary": "Get one screen, following merged ids, and the routines aimed at it. An unknown id returns 404. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify alias resolution with a fixture registry."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths40
   - {"path": "/api/v1/media/screens/:id", "id": "media.media.screens.id"}
@@ -1411,6 +1463,10 @@ operationGroups:
     http:
       <<: *http40
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused"}, "501": {"description": "Screen registry not configured"}}
+    documentation: {"resource": "screens", "group": "Screens", "title": "Check one screen", "summary": "Get the status of a screen lookup without the record. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths40
 - defaults: &route41
@@ -1425,6 +1481,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"deviceId": {"type": "string"}, "items": {"type": "array", "items": {"type": "object", "properties": {"contentId": {"type": "string"}, "startedAt": {"type": "string"}, "deviceId": {"type": "string"}, "localTime": {"type": "string"}, "title": {"type": "string"}, "kind": {"type": "string"}, "thumbnail": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "art": {"type": "object", "properties": {"url": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "shape": {"enum": ["landscape", "square", "tall", "vertical"]}}, "required": ["url", "shape"]}}, "required": ["contentId"]}}}, "required": ["deviceId", "items"]}, "examples": {"sample": {"value": {"deviceId": "browser:den", "items": [{"contentId": "plex:42", "startedAt": "2026-01-01T12:00:00Z", "deviceId": "browser:den", "localTime": "2026-01-01 12:00:00", "title": "Morning", "kind": "movie", "thumbnail": "/thumb/42", "art": {"url": "/thumb/42", "shape": "tall"}}]}}}}}}, "400": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "INVALID_QUERY"}}, "required": ["error", "code"]}, "examples": {"invalid_query": {"value": {"error": "before must be an ISO-8601 timestamp", "code": "INVALID_QUERY"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "HOUSEHOLD_NOT_FOUND"}}, "required": ["error", "code"]}, "examples": {"household_not_found": {"value": {"error": "Household not found: other", "code": "HOUSEHOLD_NOT_FOUND"}}}}}}, "501": {"description": "Screen playback not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Screen playback not configured"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 10}, {"name": "before", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-01-01T12:00:00Z"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "browser:den"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "screens", "group": "Screens", "title": "See what this screen played", "summary": "List this screen’s plays of the last 90 days, newest first, leaving out the current one and items you may not see. before pages further back. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify paging and limited-caller filtering with seeded plays."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths41
   - {"path": "/api/v1/media/screens/:id/played-earlier", "id": "media.media.screens.id.played.earlier"}
@@ -1433,6 +1493,10 @@ operationGroups:
     http:
       <<: *http41
       responses: {"200": {"description": "Successful response"}, "400": {"description": "Screen or household request refused"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused"}, "501": {"description": "Screen playback not configured"}}
+    documentation: {"resource": "screens", "group": "Screens", "title": "Check this screen’s play list", "summary": "Run the screen’s play list for its status and headers only. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths41
 - defaults: &route42
@@ -1447,6 +1511,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"deviceId": {"type": "string"}, "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "title": {"type": "string"}, "thumbnail": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "art": {"type": "object", "properties": {"url": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "shape": {"enum": ["landscape", "square", "tall", "vertical"]}}, "required": ["url", "shape"]}, "type": {"type": "string"}, "lastPlayedAt": {"type": "string"}, "lastContentId": {"type": "string"}, "lastTitle": {"type": "string"}, "plays": {"type": "integer"}}, "required": ["id"]}}}, "required": ["deviceId", "items"]}, "examples": {"sample": {"value": {"deviceId": "browser:den", "items": [{"id": "plex:42", "kind": "item", "title": "Morning", "thumbnail": "/thumb/42", "art": {"url": "/thumb/42", "shape": "tall"}, "type": "movie", "lastPlayedAt": "2026-01-01T12:00:00Z", "lastContentId": "plex:42", "lastTitle": "Morning", "plays": 1}]}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "HOUSEHOLD_NOT_FOUND"}}, "required": ["error", "code"]}, "examples": {"household_not_found": {"value": {"error": "Household not found: other", "code": "HOUSEHOLD_NOT_FOUND"}}}}}}, "501": {"description": "Screen playback not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Screen playback not configured"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer"}, "example": 10}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "browser:den"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "screens", "group": "Screens", "title": "See what gets played here", "summary": "Group this screen’s plays of the last 90 days by show, album or item, newest first, 8 unless limit asks otherwise (at most 48). Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify grouping with seeded plays."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths42
   - {"path": "/api/v1/media/screens/:id/played-here", "id": "media.media.screens.id.played.here"}
@@ -1455,6 +1523,10 @@ operationGroups:
     http:
       <<: *http42
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused"}, "501": {"description": "Screen playback not configured"}}
+    documentation: {"resource": "screens", "group": "Screens", "title": "Check the played-here list", "summary": "Run the played-here list for its status and headers only. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths42
 - defaults: &route43
@@ -1469,6 +1541,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "targets": {"type": "array", "items": {"type": "object", "properties": {"deviceId": {"type": "string"}, "screenId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "query": {"anyOf": [{"type": "object"}, {"type": "null"}]}}, "required": ["deviceId"]}}}, "required": ["id"]}}}, "required": ["items"]}, "examples": {"sample": {"value": {"items": [{"id": "automation:morning", "name": "Morning", "targets": [{"deviceId": "browser:den", "screenId": null, "query": {"play": "plex:42"}}]}]}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "HOUSEHOLD_NOT_FOUND"}}, "required": ["error", "code"]}, "examples": {"household_not_found": {"value": {"error": "Household not found: other", "code": "HOUSEHOLD_NOT_FOUND"}}}}}}, "501": {"description": "Screen registry not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Screen registry not configured"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "browser:den"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "screens", "group": "Screens", "title": "See routines aimed at a screen", "summary": "List the routines that target this screen under any of its ids. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify with merged screen ids."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths43
   - {"path": "/api/v1/media/screens/:id/routines", "id": "media.media.screens.id.routines"}
@@ -1477,6 +1553,10 @@ operationGroups:
     http:
       <<: *http43
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused"}, "501": {"description": "Screen registry not configured"}}
+    documentation: {"resource": "screens", "group": "Screens", "title": "Check a screen’s routines", "summary": "Run the screen routine list for its status and headers only. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths43
 - defaults: &route44
@@ -1491,6 +1571,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"deviceId": {"type": "string"}, "playing": {"anyOf": [{"type": "object", "properties": {"contentId": {"type": "string"}, "title": {"type": "string"}}, "required": ["contentId", "title"]}, {"type": "null"}]}, "startedBy": {"anyOf": [{"type": "object", "properties": {"kind": {"type": "string"}, "id": {"type": "string"}, "name": {"type": "string"}}, "required": []}, {"type": "null"}]}, "at": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "source": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "runStartedAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "audience": {"type": "array", "items": {"type": "string"}}, "audiencePeople": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"]}}, "surface": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["deviceId", "playing", "startedBy"]}, "examples": {"sample": {"value": {"deviceId": "browser:den", "playing": {"contentId": "plex:42", "title": "Morning"}, "startedBy": {"kind": "device", "id": "browser:den", "name": "Den"}, "at": "2026-01-01T12:00:00Z", "source": "ledger", "runStartedAt": "2026-01-01T12:00:00Z", "audience": ["p"], "audiencePeople": [{"id": "p", "name": "Example Viewer"}], "surface": "media"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "HOUSEHOLD_NOT_FOUND"}}, "required": ["error", "code"]}, "examples": {"household_not_found": {"value": {"error": "Household not found: other", "code": "HOUSEHOLD_NOT_FOUND"}}}}}}, "501": {"description": "Screen playback not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Screen playback not configured"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "browser:den"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "screens", "group": "Screens", "title": "See who or what started this screen", "summary": "Get what this screen is playing and whether a device, routine or share started it, with the audience when known. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Review what this tells one person about another before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths44
   - {"path": "/api/v1/media/screens/:id/started-by", "id": "media.media.screens.id.started.by"}
@@ -1499,6 +1583,10 @@ operationGroups:
     http:
       <<: *http44
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused"}, "501": {"description": "Screen playback not configured"}}
+    documentation: {"resource": "screens", "group": "Screens", "title": "Check a screen’s starter", "summary": "Run the starter lookup for its status and headers only. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths44
 - defaults: &route45
@@ -1513,6 +1601,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"roomAdjacency": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}}}, "required": ["roomAdjacency"]}, "examples": {"sample": {"value": {"roomAdjacency": {"Den": ["Kitchen"]}}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "HOUSEHOLD_NOT_FOUND"}}, "required": ["error", "code"]}, "examples": {"household_not_found": {"value": {"error": "Household not found: other", "code": "HOUSEHOLD_NOT_FOUND"}}}}}}, "501": {"description": "Screen registry not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Screen registry not configured"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "screens", "group": "Screens", "title": "Read which rooms adjoin", "summary": "Get each room’s neighbouring rooms. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Compare with a fixture registry."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [GET]
   paths: &paths45
   - {"path": "/api/v1/media/screens/rooms/adjacency", "id": "media.media.screens.rooms.adjacency"}
@@ -1521,6 +1613,10 @@ operationGroups:
     http:
       <<: *http45
       responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused"}, "501": {"description": "Screen registry not configured"}}
+    documentation: {"resource": "screens", "group": "Screens", "title": "Check room neighbours", "summary": "Get the status of the room neighbour read without the map. Requires the household media.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   methods: [HEAD]
   paths: *paths45
 - defaults: &route46
@@ -1767,6 +1863,10 @@ operationGroups:
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"queueId": {"type": "string"}, "toIndex": {"type": "integer"}, "mutationId": {"type": "string"}}, "required": ["queueId", "toIndex"]}, "examples": {"sample": {"value": {"queueId": "q1", "toIndex": 0, "mutationId": "mutation-1"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "queue", "group": "Playback queue", "title": "Move an item in the queue", "summary": "Move the entry with queueId to the index toIndex, keeping the current item current. An unknown queueId changes nothing. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify missing and out-of-range indexes, which are not validated."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [PATCH]
   paths: &paths103
   - {"path": "/api/v1/media/queue/items/reorder", "id": "media.media.queue.items.reorder"}
@@ -1783,6 +1883,10 @@ operationGroups:
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"position": {"type": "integer"}, "mutationId": {"type": "string"}}, "required": ["position"]}, "examples": {"sample": {"value": {"position": 0, "mutationId": "mutation-1"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "queue", "group": "Playback queue", "title": "Jump to a place in the queue", "summary": "Set the shared queue position to a whole number of zero or more. Use advance for next and previous. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify positions past the end with a disposable queue."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [PATCH]
   paths: &paths104
   - {"path": "/api/v1/media/queue/position", "id": "media.media.queue.position"}
@@ -1799,6 +1903,10 @@ operationGroups:
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"shuffle": {"type": "boolean"}, "repeat": {"enum": ["off", "one", "all"]}, "volume": {"type": "number"}, "mutationId": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"shuffle": false, "repeat": "off", "volume": 0.5, "mutationId": "mutation-1"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "queue", "group": "Playback queue", "title": "Set shuffle, repeat and volume", "summary": "Change shuffle, repeat or volume of the shared queue; fields not sent stay. Values for repeat and volume are stored without being checked. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Add validation for repeat and volume before release."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [PATCH]
   paths: &paths105
   - {"path": "/api/v1/media/queue/state", "id": "media.media.queue.state"}
@@ -1815,6 +1923,10 @@ operationGroups:
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "browser:den"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "room": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "onCollision": {"enum": ["reject", "suffix"]}, "confirm": {"type": "boolean"}}, "required": []}, "examples": {"sample": {"value": {"name": "Den", "room": "Den", "onCollision": "reject", "confirm": true}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "screens", "group": "Screens", "title": "Rename or move a screen", "summary": "Change a screen’s name or room. A taken name returns 409 with a suggestion unless onCollision is suffix; renaming a screen that routines aim at needs confirm. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify collision and confirmation answers on a disposable household."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [PATCH]
   paths: &paths106
   - {"path": "/api/v1/media/screens/:id", "id": "media.media.screens.id"}
@@ -2144,6 +2256,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"state": {"enum": ["readable", "unreadable", "missing", "unknown"]}, "contentId": {"type": "string"}, "reason": {"type": "string"}, "steps": {"type": "array", "items": {"type": "object", "properties": {"step": {"type": "string"}, "ms": {"type": "number"}, "state": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "ok": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}, "mode": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "chmodApplied": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}, "cacheRefreshed": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}, "siblingsFixed": {"anyOf": [{"type": "integer"}, {"type": "null"}]}, "readable": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}, "error": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["step", "ms", "state", "ok", "mode", "chmodApplied", "cacheRefreshed", "siblingsFixed", "readable", "error"]}}, "unreadableSince": {"type": "number"}, "unreadableMs": {"type": "number"}, "itemType": {"type": "string"}}, "required": ["state", "steps"]}, "examples": {"sample": {"value": {"contentId": "plex:42", "state": "readable", "steps": [{"step": "plex-check", "ms": 0, "state": "readable", "ok": true, "mode": null, "chmodApplied": null, "cacheRefreshed": null, "siblingsFixed": null, "readable": null, "error": null}]}}}}}}, "400": {"description": "contentId is required", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "contentId is required"}}}}}}, "403": {"description": "Current grant or handler proof refused"}, "401": {"description": "Current authenticated caller required"}}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"contentId": {"type": "string"}, "deviceId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "origin": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["contentId"]}, "examples": {"sample": {"value": {"contentId": "plex:42", "deviceId": "browser:den", "origin": "proxy"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "media-source", "group": "Media source health", "title": "Check why a file will not play", "summary": "Ask whether a Plex item’s file is readable. When it is not, the server may change the file’s permissions on the media host, rescan its folder and send one alert after two minutes. Proxy reports are rate limited. Other sources answer unknown. Requires the household media-source.write grant."}
+    publication: {"visibility": "withheld", "reason": "It can change files on a host; review who may call it before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A trial would check, and might repair, real files on the media host."}
   methods: [POST]
   paths: &paths123
   - {"path": "/api/v1/media-source/check", "id": "media.media.source.check"}
@@ -2280,6 +2396,10 @@ operationGroups:
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"step": {"type": "integer"}, "auto": {"type": "boolean"}, "mutationId": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"step": 1, "auto": false, "mutationId": "mutation-1"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "queue", "group": "Playback queue", "title": "Skip forward or back in the queue", "summary": "Move the shared queue position by step (1 unless given). With auto set, repeat-one stays put and repeat-all wraps. Connected clients are told of the change. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify repeat and end-of-queue behavior with a disposable queue."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [POST]
   paths: &paths130
   - {"path": "/api/v1/media/queue/advance", "id": "media.media.queue.advance"}
@@ -2296,6 +2416,10 @@ operationGroups:
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"contentId": {"type": "string"}, "title": {"type": "string"}, "queueId": {"type": "string"}, "thumbnail": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "duration": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "addedFrom": {"type": "string"}}, "required": []}}, "placement": {"enum": ["end", "next"]}, "mutationId": {"type": "string"}}, "required": ["items"]}, "examples": {"sample": {"value": {"items": [{"contentId": "plex:42", "title": "Morning"}], "placement": "end", "mutationId": "mutation-1"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "queue", "group": "Playback queue", "title": "Add to the queue", "summary": "Add items at the end, or with placement next after the current one, and tell connected clients. The queue holds 500 items; going past that currently fails with a 500 response. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Fix the status for a full queue, then verify on a disposable household."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [POST]
   paths: &paths131
   - {"path": "/api/v1/media/queue/items", "id": "media.media.queue.items"}
@@ -2312,6 +2436,10 @@ operationGroups:
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "room": {"type": "string"}}, "required": ["name"]}, "examples": {"sample": {"value": {"name": "Den", "room": "Den"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "screens", "group": "Screens", "title": "Add a screen by name", "summary": "Register a named screen that has not announced itself, with an optional room. A taken name returns 409 with a suggestion. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify on a disposable household."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [POST]
   paths: &paths132
   - {"path": "/api/v1/media/screens", "id": "media.media.screens"}
@@ -2328,6 +2456,10 @@ operationGroups:
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "browser:duplicate"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"into": {"type": "string"}, "confirm": {"type": "boolean"}}, "required": ["into"]}, "examples": {"sample": {"value": {"into": "browser:den", "confirm": true}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "screens", "group": "Screens", "title": "Merge a duplicate screen", "summary": "Fold this screen into another, moving its history and resume spots. It always needs confirm; without it the answer is 409 listing affected routines. A configured screen cannot be merged away. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify merge and unmerge on a disposable household."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [POST]
   paths: &paths133
   - {"path": "/api/v1/media/screens/:id/merge", "id": "media.media.screens.id.merge"}
@@ -2343,6 +2475,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"screen": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "room": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "kind": {"type": "string"}, "lastSeenAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "heardAgoMs": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]}, "wasName": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id"]}}, "required": ["screen"]}, "examples": {"sample": {"value": {"screen": {"id": "browser:den", "name": "Den", "room": "Den", "kind": "browser"}}}}}}}, "400": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "INVALID_SCREEN_ID"}, "id": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"invalid_screen_id": {"value": {"error": "Not a screen id: browser:", "code": "INVALID_SCREEN_ID", "id": "browser:"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "SCREEN_NOT_FOUND"}}, "required": ["error", "code"]}, {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "HOUSEHOLD_NOT_FOUND"}}, "required": ["error", "code"]}]}, "examples": {"screen_not_found": {"value": {"error": "Unknown screen", "code": "SCREEN_NOT_FOUND"}}, "household_not_found": {"value": {"error": "Household not found: other", "code": "HOUSEHOLD_NOT_FOUND"}}}}}}, "409": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "NAME_TAKEN"}, "name": {"type": "string"}}, "required": ["error", "code", "name"]}, {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "SCREEN_MERGED"}, "id": {"type": "string"}, "into": {"type": "string"}}, "required": ["error", "code"]}]}, "examples": {"name_taken": {"value": {"error": "\"Den\" is now the name of another screen; rename one first", "code": "NAME_TAKEN", "name": "Den"}}, "screen_merged": {"value": {"error": "browser:duplicate was merged into browser:den", "code": "SCREEN_MERGED", "id": "browser:duplicate", "into": "browser:den"}}}}}}, "501": {"description": "Screen registry not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Screen registry not configured"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "browser:den"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "screens", "group": "Screens", "title": "Bring back a retired screen", "summary": "Return a retired screen to the list. A name since taken by another screen returns 409. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify on a disposable household."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [POST]
   paths: &paths134
   - {"path": "/api/v1/media/screens/:id/restore", "id": "media.media.screens.id.restore"}
@@ -2359,6 +2495,10 @@ operationGroups:
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "browser:den"}]
       requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"confirm": {"type": "boolean"}}, "required": []}, "examples": {"sample": {"value": {"confirm": true}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "screens", "group": "Screens", "title": "Retire a screen", "summary": "Take a screen out of use while keeping its record. When routines aim at it you must confirm. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify confirmation and restore on a disposable household."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [POST]
   paths: &paths135
   - {"path": "/api/v1/media/screens/:id/retire", "id": "media.media.screens.id.retire"}
@@ -2374,6 +2514,10 @@ operationGroups:
       responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"screen": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "room": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "kind": {"type": "string"}, "lastSeenAt": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "heardAgoMs": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]}, "wasName": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["id"]}, "restoredSpots": {"type": "integer"}}, "required": ["screen", "restoredSpots"]}, "examples": {"sample": {"value": {"screen": {"id": "browser:den", "name": "Den", "room": "Den", "kind": "browser"}, "restoredSpots": 0}}}}}}, "400": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "INVALID_SCREEN_ID"}, "id": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"invalid_screen_id": {"value": {"error": "Not a screen id: browser:", "code": "INVALID_SCREEN_ID", "id": "browser:"}}}}}}, "401": {"description": "Current authenticated caller required"}, "403": {"description": "Current grant or handler proof refused"}, "404": {"description": "Screen or household request refused", "content": {"application/json": {"schema": {"anyOf": [{"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "NOT_MERGED"}, "id": {"type": "string"}}, "required": ["error", "code"]}, {"type": "object", "properties": {"error": {"type": "string"}, "code": {"const": "HOUSEHOLD_NOT_FOUND"}}, "required": ["error", "code"]}]}, "examples": {"not_merged": {"value": {"error": "browser:duplicate is not a merged screen", "code": "NOT_MERGED", "id": "browser:duplicate"}}, "household_not_found": {"value": {"error": "Household not found: other", "code": "HOUSEHOLD_NOT_FOUND"}}}}}}, "501": {"description": "Screen registry not configured", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Screen registry not configured"}}}}}}}
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "browser:den"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "screens", "group": "Screens", "title": "Undo a screen merge", "summary": "Split a merged screen back out and restore its moved resume spots. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify restored history on a disposable household."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [POST]
   paths: &paths136
   - {"path": "/api/v1/media/screens/:id/unmerge", "id": "media.media.screens.id.unmerge"}
@@ -2390,6 +2534,10 @@ operationGroups:
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}, {"name": "X-Dayside-Device", "in": "header", "required": false, "schema": {"type": "string"}, "example": "browser:den"}]
       requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "room": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "playing": {"type": "boolean"}, "previousId": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"id": "browser:den", "name": "Den", "room": "Den", "playing": true, "previousId": "browser:old"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "screens", "group": "Screens", "title": "Report that a screen is here", "summary": "A player reports its id (or the X-Dayside-Device header), name, room and whether it is playing, which registers or refreshes it. previousId folds an earlier browser identity into it. An unnamed browser that never played is not registered and gets null. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify registration and folding on a disposable household; it can forget long-unused unnamed screens."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [POST]
   paths: &paths137
   - {"path": "/api/v1/media/screens/announce", "id": "media.media.screens.announce"}
@@ -2626,6 +2774,10 @@ operationGroups:
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"position": {"type": "integer"}, "shuffle": {"type": "boolean"}, "repeat": {"enum": ["off", "one", "all"]}, "volume": {"type": "number"}, "items": {"type": "array", "items": {"type": "object", "properties": {"contentId": {"type": "string"}, "title": {"type": "string"}, "queueId": {"type": "string"}, "thumbnail": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "duration": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "addedFrom": {"type": "string"}}, "required": []}}, "mutationId": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"position": 0, "shuffle": false, "repeat": "off", "volume": 1, "items": [{"contentId": "plex:42", "title": "Morning", "queueId": "q1"}], "mutationId": "mutation-1"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "queue", "group": "Playback queue", "title": "Replace the queue", "summary": "Replace the whole shared queue after a playback permission check on its items, and tell connected clients. Hidden placeholders keep their stored items. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify permission refusals and hidden items on a disposable household."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [PUT]
   paths: &paths149
   - {"path": "/api/v1/media/queue", "id": "media.media.queue"}
@@ -2642,6 +2794,10 @@ operationGroups:
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"routines": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "targets": {"type": "array", "items": {"type": "object", "properties": {"deviceId": {"type": "string"}, "screenId": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "query": {"anyOf": [{"type": "object"}, {"type": "null"}]}}, "required": ["deviceId"]}}, "kind": {"type": "string"}, "source": {"type": "string"}, "via": {"type": "array", "items": {"type": "string"}}}, "required": ["id", "targets"]}}, "source": {"type": "string"}}, "required": ["routines"]}, "examples": {"sample": {"value": {"routines": [{"id": "automation:morning", "name": "Morning", "targets": [{"deviceId": "browser:den", "screenId": null, "query": {"play": "plex:42"}}]}], "source": "cli"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "routines", "group": "Routines", "title": "Upload routine definitions", "summary": "Replace the household’s uploaded routine snapshot. It is used only while no live routine source has anything. An invalid entry refuses the whole upload with 400. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify precedence against live sources on a disposable household."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [PUT]
   paths: &paths150
   - {"path": "/api/v1/media/routines/catalog", "id": "media.media.routines.catalog"}
@@ -2658,6 +2814,10 @@ operationGroups:
       parameters: [{"name": "household", "in": "query", "required": false, "schema": {"type": "string"}, "example": "home"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"room": {"type": "string"}, "neighbours": {"type": "array", "items": {"type": "string"}}}, "required": ["room", "neighbours"]}, "examples": {"sample": {"value": {"room": "Den", "neighbours": ["Kitchen"]}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "screens", "group": "Screens", "title": "Set a room’s neighbours", "summary": "Set which rooms adjoin one room. Requires the household media.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify how both directions are saved on a disposable household."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a household installation with its own media data."}
   methods: [PUT]
   paths: &paths151
   - {"path": "/api/v1/media/screens/rooms/adjacency", "id": "media.media.screens.rooms.adjacency"}
