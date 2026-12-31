@@ -111,7 +111,7 @@ export default function ChessPartner({
     gameId: game?.id, by: playerId, active: game?.state === 'playing', act: live?.act, onBeat, present,
   });
 
-  const ownJoins = useJoinGame(live?.act);
+  const ownJoins = useJoinGame(live?.act, live?.byId);
   const { join, refusalFor } = joins ?? ownJoins;
 
   if (game) {

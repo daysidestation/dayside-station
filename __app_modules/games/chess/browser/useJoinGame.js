@@ -7,12 +7,17 @@ const JOIN_REFUSALS = {
   not_open: 'That game has already started.',
 };
 const JOIN_FAILED = "Couldn't join. Try again.";
+const JOIN_GONE = 'That game is not there any more.';
+
+/** The host left, nobody came in time, or the station restarted and no longer knows the game. */
+const isGone = ({ status, game }) => status === 404 || game?.state === 'ended';
 
 /**
  * Joining an offered game: `join(game, player, deviceId)` answers whether this player got the seat.
- * One join at a time, so a double tap asks once. `refusalFor(id)` is `{ text, retry }` after a refused one.
+ * One join at a time, so a double tap asks once. `refusalFor(id)` is `{ text, retry, gone }` after a refused one, until
+ * the next join or `clear()`. `gone` stops applying once the station's games (`byId`) have the game on offer again.
  */
-export function useJoinGame(act) {
+export function useJoinGame(act, byId) {
   const [refused, setRefused] = useState(null);
   const [joining, setJoining] = useState(false);
   const busy = useRef(false);
@@ -25,14 +30,19 @@ export function useJoinGame(act) {
     try {
       const answer = await act('join', game.id, { player, deviceId });
       if (!answer?.error) return true;
-      const text = JOIN_REFUSALS[answer.error];
-      setRefused({ gameId: game.id, text: text ?? JOIN_FAILED, retry: !text });
+      const gone = isGone(answer);
+      const text = gone ? JOIN_GONE : JOIN_REFUSALS[answer.error];
+      setRefused({ gameId: game.id, gone, text: text ?? JOIN_FAILED, retry: !text });
       return false;
     } finally {
       busy.current = false;
       setJoining(false);
     }
   }, [act]);
-  const refusalFor = (id) => (refused?.gameId === id ? refused : null);
-  return { join, joining, refusalFor };
+  const clear = useCallback(() => setRefused(null), []);
+  const refusalFor = (id) => {
+    if (refused?.gameId !== id || (refused.gone && byId?.get(id)?.state === 'open')) return null;
+    return refused;
+  };
+  return { join, joining, refusalFor, clear };
 }

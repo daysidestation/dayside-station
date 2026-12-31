@@ -129,6 +129,90 @@ describe('pressing Play on the list', () => {
   });
 });
 
+const GONE = 'That game is not there any more.';
+
+// What takes an offer away between the last read and the press. Nothing on the page has heard of it yet.
+const vanishings = [
+  ['the host left', async id => { station.onMessage(() => {}); await station.chess.leave(id, { by: 'alex' }); }, 'The game was called off.'],
+  ['the station restarted', async () => { station.restart(); }, GONE],
+];
+
+describe('an offer that is gone when Play is pressed on the list', () => {
+  it.each(vanishings)('says so in the place of its row: %s', async (_why, vanish) => {
+    signIn('robin');
+    const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });
+    await open('/chess/friends');
+    await vanish(id);
+    await press('Play');
+    expect(screen.getByRole('alert').textContent).toBe(GONE);
+    expect(screen.queryByText(/already started/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+    expect(address()).toBe('/chess/friends');
+    await pass(6_000);
+    expect(screen.getByRole('alert').textContent).toBe(GONE);
+    await pass(30_000);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(/Nobody is waiting/)).toBeTruthy();
+  });
+
+  it('leaves the other rows where they were, so a second tap does not join another game', async () => {
+    signIn('robin');
+    await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });
+    await station.chess.offer({ host: { id: 'sam', name: 'Sam' } });
+    await open('/chess/friends');
+    station.restart();
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Play' })[0]); });
+    await pass(0);
+    const rows = screen.getAllByRole('listitem').map(row => row.textContent);
+    expect(rows).toEqual([GONE, 'Sam is waiting for a playerPlay']);
+  });
+
+  it('takes the words away when the game is back, or the list is left', async () => {
+    signIn('robin');
+    const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });
+    const other = await gameUnderWay(station.chess, { host: { id: 'kim', name: 'Kim' }, guest: { id: 'lee', name: 'Lee' } });
+    await open('/chess/friends');
+    const kept = station.chess;
+    station.restart();
+    await press('Play');
+    expect(screen.getByRole('alert').textContent).toBe(GONE);
+    station.chess = kept;
+    await pass(5_000);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+
+    await station.chess.leave(id, { by: 'alex' });
+    station.onMessage(() => {});
+    await act(async () => { fireEvent.click(screen.getByRole('link', { name: 'Watch' })); });
+    expect(address()).toBe(`/chess/friends/${other}`);
+    await follow('All games');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('an offer that is gone when it is joined at its address', () => {
+  it.each(vanishings)('says so after the name question: %s', async (_why, vanish, words) => {
+    const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });
+    await open(`/chess/friends/${id}`);
+    await vanish(id);
+    await sayName('Jo');
+    expect(screen.getByRole('status').textContent).toBe(words);
+    expect(screen.queryByText(/already started|wants to play/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Play|Join|Try again)$/ })).toBeNull();
+  });
+
+  it.each(vanishings)('says so after Join: %s', async (_why, vanish, words) => {
+    signIn('robin');
+    const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });
+    await open(`/chess/friends/${id}`);
+    await vanish(id);
+    await press('Join');
+    expect(screen.getByRole('status').textContent).toBe(words);
+    expect(screen.queryByText(/already started|wants to play/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Join|Try again/ })).toBeNull();
+  });
+});
+
 describe('a game in the address', () => {
   it('asks a visitor for a name, seats them as a visitor, and a reload returns to the same seat', async () => {
     const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });

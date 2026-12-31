@@ -14,6 +14,8 @@ import { usePlayer } from './usePlayer.js';
 import './FriendsPage.scss';
 
 const LIST = '/chess/friends';
+/** How long the list says that a game is gone, in the place of its row. */
+const GONE_SHOWN_MS = 30_000;
 const addressOf = id => `${LIST}/${encodeURIComponent(id)}`;
 
 // The game's own words and buttons are drawn for a light page (ChessPartner.scss), so this page is always light.
@@ -40,7 +42,7 @@ export default function FriendsPage() {
   const { gameId } = useParams();
   const live = useLiveChessGames();
   const player = usePlayer();
-  const joins = useJoinGame(live.act);
+  const joins = useJoinGame(live.act, live.byId);
   const back = gameId && <Link key="back" className="ds-touch ds-touch--plain" data-density="compact" to={LIST}>
     <IconChevronLeft aria-hidden="true" />All games
   </Link>;
@@ -62,23 +64,37 @@ function Games({ live: { games, ready }, player: { signedIn, visitor }, joins })
     return () => { open.current = false; };
   }, []);
   const me = signedIn ?? visitor;
-  const play = async game => {
+  // The offer last pressed, and its place and height in the list. When it turns out to be gone, its row stays there to say so,
+  // and the other rows do not move up under the finger.
+  const [pressed, setPressed] = useState(null);
+  const gone = Boolean(pressed && joins.refusalFor(pressed.game.id)?.gone);
+  const { clear } = joins;
+  useEffect(() => clear, [clear]);
+  useEffect(() => {
+    if (!gone) return undefined;
+    const timer = setTimeout(clear, GONE_SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [gone, clear]);
+  const play = async (game, place, height) => {
+    setPressed({ game, place, height });
     if (await joins.join(game, me) && open.current) navigate(addressOf(game.id));
   };
   const seated = game => seatOf(game, signedIn?.id) ?? seatOf(game, visitor?.id);
   // An offer is for anybody but the one who made it. A game under way is played by its two players only.
   const rows = ['open', 'playing'].flatMap(state => games.filter(game => game.state === state))
     .map(game => ({ game, plays: Boolean(seated(game)) === (game.state === 'playing') }));
+  if (gone) rows.splice(pressed.place, 0, { game: pressed.game, gone });
   return (
     <div className="chess-friends">
       <h2>Play or watch</h2>
       {!ready && <p role="status">Looking for games</p>}
       {ready && !rows.length && <p role="status">Nobody is waiting. Open Chess with a friend at the piano.</p>}
-      {rows.length > 0 && <ul>{rows.map(({ game, plays }) => {
+      {rows.length > 0 && <ul>{rows.map(({ game, plays, gone: isGone }, place) => {
         const { id, host, guest } = game;
         const refusal = seated(game) ? null : joins.refusalFor(id);
         // Somebody the page knows joins from here. Anybody else says their name first, on the game's own page.
         const joinsHere = game.state === 'open' && plays && me;
+        if (isGone) return <li key={id} className="is-gone" style={{ minHeight: pressed.height }}><p role="alert">{refusal.text}</p></li>;
         return <li key={id}>
           <span className="chess-friends__faces">{[host, guest].filter(Boolean).map(seat => <SeatPicture key={seat.id} seat={seat} />)}</span>
           <div>
@@ -87,7 +103,7 @@ function Games({ live: { games, ready }, player: { signedIn, visitor }, joins })
           </div>
           {joinsHere
             ? (!refusal || refusal.retry) && <Button density="compact" aria-describedby={`game-${id}`}
-              disabled={!me.name || joins.joining} onClick={() => play(game)}>Play</Button>
+              disabled={!me.name || joins.joining} onClick={event => play(game, place, event.currentTarget.closest('li').offsetHeight)}>Play</Button>
             : <Link className={`ds-touch ds-touch--${plays ? 'primary' : 'secondary'}`} data-density="compact"
               aria-describedby={`game-${id}`} to={addressOf(id)}>{plays ? 'Play' : 'Watch'}</Link>}
         </li>;
@@ -113,6 +129,11 @@ function OneGame({ gameId, live, player: { signedIn, visitor, visitAs }, joins }
     setNaming(false);
   };
 
+  const refusal = joins.refusalFor(gameId);
+  // An offer that ended says itself how. One the station no longer knows is still held here as an offer.
+  if (refusal?.gone && game?.state !== 'ended') {
+    return <div className="chess-friends"><p role="status">{refusal.text}</p></div>;
+  }
   if (offered && (!me || naming)) return <NameQuestion host={game.host.name} waiting={naming} onPlay={playAs} />;
   if (offered || (seated && game.state !== 'open')) {
     return (
@@ -130,10 +151,9 @@ function OneGame({ gameId, live, player: { signedIn, visitor, visitAs }, joins }
       </div>
     );
   }
-  const refusal = game?.state === 'playing' && !lost ? joins.refusalFor(gameId) : null;
   return (
     <div className="chess-friends-watch">
-      {refusal && <p role="alert">{refusal.text}</p>}
+      {refusal && game?.state === 'playing' && !lost && <p role="alert">{refusal.text}</p>}
       <WatchedBoard game={game} lost={lost} />
     </div>
   );
