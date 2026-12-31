@@ -2,6 +2,7 @@ import { emptyStage } from '../../portable/stageLedger.mjs';
 import { callMessages } from './callMessages.mjs';
 import { HOMELINE_CALL_TOPIC, HOMELINE_CALL_TOPIC_PREFIX } from '#shared/contracts/media/topics.mjs';
 
+const CALL_MESSAGE_MAX = 32 * 1024;
 export const CALL_SETUP_TTL_MS = 180_000;
 export const CALL_HEARTBEAT_STALE_MS = 20_000;
 
@@ -332,8 +333,8 @@ export class CallLeaseService {
     const reject = code => {
       if (lease) {
         this.#event('signaling.rejected', lease, {
-          role: message.role,
-          peerRevision: Number.isInteger(Number(message.revision)) ? Number(message.revision) : null,
+          role: record.role,
+          peerRevision: lease.revision.get(record.role) ?? -1,
           reason: code,
           outcome: 'rejected',
         });
@@ -343,7 +344,8 @@ export class CallLeaseService {
     if (!lease || lease.topic !== message.topic || TERMINAL.has(lease.state)
       || message.attemptId !== lease.attemptId) return reject('UNAUTHORIZED_SIGNAL');
     if (['stage.change', 'stage.read', 'report', 'level.set'].includes(message.type)) {
-      const result = callMessages(lease, record, message.type, stripSecrets(message.payload));
+      const oversized = JSON.stringify(message).length > CALL_MESSAGE_MAX;
+      const result = callMessages(lease, record, message.type, oversized ? null : stripSecrets(message.payload), oversized);
       if (!result.ok) reject(result.code);
       return result;
     }

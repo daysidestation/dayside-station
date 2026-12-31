@@ -20,12 +20,16 @@ function readReport(body) {
 }
 
 /** Only the authenticated record supplies the sender. Direct replies bypass topic publication. */
-export function callMessages(lease, record, type, body) {
+export function callMessages(lease, record, type, body, oversized) {
   const { callId, attemptId, topic } = lease;
   const { role, peerId } = record;
   const end = role === 'phone' ? 'caller' : 'called';
   const stageNow = () => ({ topic, callId, attemptId, type: 'stage.now', payload: lease.stage });
   const relay = payload => ({ ok: true, message: { topic, callId, attemptId, role, peerId, type, payload } });
+
+  if (oversized) {
+    return { ...reject('MESSAGE_TOO_LARGE'), ...(type === 'stage.change' && { reply: stageNow() }) };
+  }
 
   switch (type) {
     case 'stage.read':

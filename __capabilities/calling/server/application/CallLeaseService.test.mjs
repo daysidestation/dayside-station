@@ -25,10 +25,10 @@ const testPorts = ({ now = () => Date.now(), after = () => () => {}, wait = asyn
     newCredential: () => `credential-${++sequence}`,
   },
 });
-const make = (dev = device()) => {
+const make = (dev = device(), logger = { info() {}, warn() {} }) => {
   const wake = { execute: vi.fn(async () => ({ ok: true, coldWake: true, steps: { power: { ok: true } } })) };
   const service = new CallLeaseService({ kinds, deviceService: { get: id => id === 'tv' ? dev : null }, wakeAndLoadService: wake,
-    logger: { info() {}, warn() {} }, ...testPorts() });
+    logger, ...testPorts() });
   return { service, dev, wake };
 };
 
@@ -193,7 +193,7 @@ describe('CallLeaseService', () => {
       payload: { candidate: 'secret-candidate' } });
     expect(rejected).toMatchObject({ ok: false, code: 'UNEXPECTED_PHASE' });
     expect(info).toHaveBeenCalledWith('homeline.signaling.rejected', expect.objectContaining({
-      callId: body.callId, attemptId: 'a1', deviceId: 'tv', peerRevision: 0,
+      callId: body.callId, attemptId: 'a1', deviceId: 'tv', peerRevision: -1,
       reason: 'UNEXPECTED_PHASE', outcome: 'rejected',
     }));
     expect(JSON.stringify(info.mock.calls)).not.toContain('secret-candidate');
@@ -515,8 +515,8 @@ describe('CallLeaseService', () => {
 });
 
 describe('call messages', () => {
-  async function connected() {
-    const { service } = make();
+  async function connected(logger) {
+    const { service } = make(device(), logger);
     const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a', phonePeerId: 'p', callerId: 'u' });
     const join = () => service.joinActive({ deviceId: 'tv', declaredDeviceId: 'tv', isLocal: true }).body;
     const tv = join();
@@ -541,6 +541,25 @@ describe('call messages', () => {
     levels: [{ id: 'audio', label: 'Audio', value: 0 }], answered: true, camera: false, mic: true,
     cameraFailed: false, voice: true,
   };
+
+  it('limits the raw envelope before filtering and logs only authenticated rejection metadata', async () => {
+    const logger = { info: vi.fn() };
+    const { phone, screen, resume } = await connected(logger);
+    const secret = 'private'.repeat(5000);
+    expect(screen('report', report).ok).toBe(true);
+    expect(phone('stage.read', { credential: secret }, 0, 999).code).toBe('MESSAGE_TOO_LARGE');
+    expect(phone('stage.change', { ...open, extra: secret })).toMatchObject({
+      ok: false, code: 'MESSAGE_TOO_LARGE', reply: { type: 'stage.now', payload: { number: 0 } },
+    });
+    expect(screen('report', { ...report, number: 3, extra: secret }).code).toBe('MESSAGE_TOO_LARGE');
+    expect(phone('level.set', { id: 'audio', value: 50, extra: secret }).code).toBe('MESSAGE_TOO_LARGE');
+    expect(phone('stage.read', {}, 0, secret).code).toBe('MESSAGE_TOO_LARGE');
+    expect(resume()).toMatchObject({ report, stage: { number: 0 } });
+    const rejections = logger.info.mock.calls.filter(([name]) => name === 'homeline.signaling.rejected');
+    expect(rejections).toHaveLength(5);
+    expect(rejections[0][1]).toMatchObject({ role: 'phone', peerRevision: -1, reason: 'MESSAGE_TOO_LARGE' });
+    expect(JSON.stringify(rejections)).not.toContain('private');
+  });
 
   it('keeps three turns through negotiation and rejoin without advancing signaling', async () => {
     const { phone, screen, join, resume } = await connected();
