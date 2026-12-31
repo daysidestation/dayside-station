@@ -5,6 +5,16 @@ components:
   schemas:
     HomelineError: {"type":"object","properties":{"ok":{"enum":[false]},"code":{"type":"string"},"error":{"type":"string"}},"required":["ok","code"]}
     HomelinePhoneLease: {"type":"object","properties":{"callId":{"type":"string"},"attemptId":{"type":"string"},"dispatchId":{"type":"string"},"deviceId":{"type":"string"},"topic":{"type":"string"},"state":{"type":"string"},"expiresAt":{"type":"number"},"phonePeerId":{"type":"string"},"phoneCredential":{"type":"string"}},"required":["callId","attemptId","dispatchId","deviceId","topic","state","expiresAt","phonePeerId","phoneCredential"]}
+    HomelineShareSession:
+      type: object
+      additionalProperties: false
+      required: [callId, attemptId, topic, peerId, credential]
+      properties:
+        callId: {type: string, description: The share ID used as both item ID and opening on the stage}
+        attemptId: {type: string}
+        topic: {type: string}
+        peerId: {type: string}
+        credential: {type: string, description: Private signaling credential for this end of the share}
     HomelineResumedLease:
       allOf:
         - {$ref: "#/components/schemas/HomelinePhoneLease"}
@@ -31,6 +41,64 @@ operations:
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"deviceId":{"type":"string"},"attemptId":{"type":"string"},"phonePeerId":{"type":"string"},"kind":{"enum":["call","screen"],"description":"A video call, the default, or a one-way share of the caller's screen"}},"required":["deviceId","attemptId","phonePeerId"]},"examples":{"sample":{"value":{"deviceId":"den-tv","attemptId":"attempt-1","phonePeerId":"phone-1"}}}}}}
     responses: {"201":{"description":"The reserved call","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelinePhoneLease"},"examples":{"sample":{"value":{"callId":"call-1","attemptId":"attempt-1","dispatchId":"dispatch-1","deviceId":"den-tv","topic":"homeline:call-1","state":"reserved","expiresAt":1767225600000,"phonePeerId":"phone-1","phoneCredential":"[redacted]"}}}}}},"400":{"description":"The device, attempt or phone is missing","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"INVALID_REQUEST"}}}}}},"401":{"description":"No current authenticated caller, or the caller is off the home network","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"NOT_ON_HOME_NETWORK"}}}}}},"403":{"description":"Current household grant refused, or: the caller may not place calls","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_FORBIDDEN"}}}}}},"404":{"description":"No such device","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"DEVICE_NOT_FOUND"}}}}}},"409":{"description":"The TV is in another call","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"DEVICE_BUSY"}}}}}}}
+- surfaceId: http.homeline
+  channel: http
+  operation: "POST /api/v1/homeline/calls/:callId/share"
+  variant: ""
+  operationId: homeline.share.start
+  action: homeline.write
+  access: protected
+  registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
+  http:
+    description: "Start sharing a screen in an existing call using the caller’s current call credential."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"callId","in":"path","required":true,"schema":{"type":"string"},"example":"call-1"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["credential"],"properties":{"credential":{"type":"string","minLength":1}}},"examples":{"sample":{"value":{"credential":"[redacted]"}}}}}}
+    responses:
+      "201": {"description":"Caller receives the sending end of a new share","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineShareSession"},"examples":{"sample":{"value":{"callId":"share-1","attemptId":"attempt-1","topic":"homeline-call:share-1","peerId":"phone-1","credential":"[redacted]"}}}}}}
+      "400": {"description":"Missing credential or required share ID","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"INVALID_REQUEST"}}}}}}
+      "401": {"description":"A current caller on the home network is required","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"NOT_ON_HOME_NETWORK"}}}}}}
+      "403": {"description":"Household grant or call permission refused","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_FORBIDDEN"}}}}}}
+      "404": {"description":"Call or share unavailable to this credential","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_NOT_FOUND"}}}}}}
+      "409": {"description":"A share is already open on this call","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"SHARE_OPEN"}}}}}}
+- surfaceId: http.homeline
+  channel: http
+  operation: "POST /api/v1/homeline/calls/:callId/share/join"
+  variant: ""
+  operationId: homeline.share.join
+  action: homeline.write
+  access: protected
+  registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
+  http:
+    description: "Receive a shared screen using the answering page’s current call credential."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"callId","in":"path","required":true,"schema":{"type":"string"},"example":"call-1"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["credential","shareId"],"properties":{"credential":{"type":"string","minLength":1},"shareId":{"type":"string","minLength":1}}},"examples":{"sample":{"value":{"credential":"[redacted]","shareId":"share-1"}}}}}}
+    responses:
+      "200": {"description":"Answering page receives the viewing end of the share","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineShareSession"},"examples":{"sample":{"value":{"callId":"share-1","attemptId":"attempt-1","topic":"homeline-call:share-1","peerId":"tv-2","credential":"[redacted]"}}}}}}
+      "400": {"description":"Missing credential or required share ID","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"INVALID_REQUEST"}}}}}}
+      "401": {"description":"A current caller on the home network is required","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"NOT_ON_HOME_NETWORK"}}}}}}
+      "403": {"description":"Household grant or call permission refused","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_FORBIDDEN"}}}}}}
+      "404": {"description":"Call or share unavailable to this credential","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_NOT_FOUND"}}}}}}
+- surfaceId: http.homeline
+  channel: http
+  operation: "POST /api/v1/homeline/calls/:callId/share/end"
+  variant: ""
+  operationId: homeline.share.end
+  action: homeline.write
+  access: protected
+  registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
+  http:
+    description: "Stop a named share using either page’s current call credential. The call stays open."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    parameters: [{"name":"callId","in":"path","required":true,"schema":{"type":"string"},"example":"call-1"}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["credential","shareId"],"properties":{"credential":{"type":"string","minLength":1},"shareId":{"type":"string","minLength":1}}},"examples":{"sample":{"value":{"credential":"[redacted]","shareId":"share-1"}}}}}}
+    responses:
+      "200": {"description":"The requested share is closed or already gone","content":{"application/json":{"schema":{"type":"object","required":["ok"],"properties":{"ok":{"enum":[true]}}},"examples":{"sample":{"value":{"ok":true}}}}}}
+      "400": {"description":"Missing credential or required share ID","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"INVALID_REQUEST"}}}}}}
+      "401": {"description":"A current caller on the home network is required","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"NOT_ON_HOME_NETWORK"}}}}}}
+      "403": {"description":"Household grant or call permission refused","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_FORBIDDEN"}}}}}}
+      "404": {"description":"Call or share unavailable to this credential","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_NOT_FOUND"}}}}}}
 - surfaceId: http.homeline
   channel: http
   operation: "POST /api/v1/homeline/calls/:callId/wake"
