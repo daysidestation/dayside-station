@@ -12,6 +12,8 @@
  *   import { httpClient, formatAxiosError } from '#backend/src/0_system/http/index.mjs';
  */
 
+import http from 'node:http';
+import https from 'node:https';
 import axios from 'axios';
 import { createLogger } from '../logging/logger.mjs';
 
@@ -87,6 +89,17 @@ export function formatAxiosError(error) {
   }
 }
 
+/**
+ * A read that went out on a kept-open connection the server had already closed: it was never answered, and says
+ * nothing about the server. Plex closes the connection after refusing a file, so the very next question failed.
+ */
+function sentOnClosedConnection(error) {
+  if (error?.config?.httpAgent || error?.config?.httpsAgent) return false; // it brought its own connection settings
+  const sent = error?.request?._currentRequest ?? error?.request; // axios wraps the request to follow redirects
+  return error?.code === 'ECONNRESET' && !error.response && sent?.reusedSocket === true
+    && /^(get|head)$/i.test(error.config?.method ?? 'get') && !error.config?.signal?.aborted;
+}
+
 // Attach interceptors once for the default axios instance
 let interceptorsInstalled = false;
 function ensureInterceptors() {
@@ -103,6 +116,10 @@ function ensureInterceptors() {
   axios.interceptors.response.use(
     (response) => response,
     (error) => {
+      // Once more, on a connection of its own: that one is new, so a second reset is a real failure.
+      if (sentOnClosedConnection(error)) {
+        return axios.request({ ...error.config, httpAgent: new http.Agent(), httpsAgent: new https.Agent() });
+      }
       // Build a short, single-line log and attach to the error
       const line = formatAxiosError(error);
       // Prefer warn to reduce noise level while still surfacing
