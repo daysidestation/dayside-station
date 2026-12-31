@@ -350,10 +350,7 @@ export class SchedulerOrchestrator {
     const executions = [];
     for (const job of bucketJobs) {
       const states = await this.stateStore.loadStates();
-      // Preserve the legacy bucket endpoint's fallback exactly. runJob expects
-      // a JobState, so a missing stored state is surfaced and logged by the
-      // delivery adapter after its acknowledgement has already been sent.
-      const state = states.get(this.stateKey(job.id)) || { jobId: job.id };
+      const state = states.get(this.stateKey(job.id)) || new JobState({ jobId: job.id });
       executions.push(await this.runJob(job, state, true, now));
     }
     return executions;
