@@ -835,14 +835,19 @@ operationGroups:
   methods: ["POST"]
   paths: &route38Paths
   - {"path": "/api/v1/school/flashcards/open", "id": "school.flashcards.open"}
-- defaults: &route39
-    <<: *route36
-    http: &route39Http
-      description: "Resolve assigned flashcard assessment bank."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathDeckIdRequired"}]
-      responses: {"200": {"description": "Resolve assigned flashcard assessment bank.", "content": {"application/json": {"schema": {"type": "object", "properties": {"bank": {"type": "object"}, "policy": {"type": "object"}}, "required": ["bank", "policy"]}, "examples": {"sample": {"value": {"bank": {"id": "addition", "items": [{"id": "matching", "type": "matching", "prompt": "Match", "pairs": [{"left": "2+2", "right": "4"}]}]}, "policy": {}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string", "minLength": 1}, "testPlan": {"anyOf": [{"$ref": "#/components/schemas/SchoolFlashcardTestPlan"}, {"type": "null"}]}, "learning": {"anyOf": [{"$ref": "#/components/schemas/SchoolLearningAddress"}, {"type": "null"}]}}, "required": ["userId"]}, "examples": {"sample": {"value": {"userId": "learner", "testPlan": {"count": 1, "types": ["matching"]}, "learning": {"catalogId": "main", "subjectId": "math", "courseId": "arithmetic", "unitId": "addition", "lessonId": "lesson-1", "moduleId": "flashcards"}}}}}}}
+- defaults:
+    <<: &route39
+      <<: *route36
+      http: &route39Http
+        description: "Resolve assigned flashcard assessment bank."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathDeckIdRequired"}]
+        responses: {"200": {"description": "Resolve assigned flashcard assessment bank.", "content": {"application/json": {"schema": {"type": "object", "properties": {"bank": {"type": "object"}, "policy": {"type": "object"}}, "required": ["bank", "policy"]}, "examples": {"sample": {"value": {"bank": {"id": "addition", "items": [{"id": "matching", "type": "matching", "prompt": "Match", "pairs": [{"left": "2+2", "right": "4"}]}]}, "policy": {}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string", "minLength": 1}, "testPlan": {"anyOf": [{"$ref": "#/components/schemas/SchoolFlashcardTestPlan"}, {"type": "null"}]}, "learning": {"anyOf": [{"$ref": "#/components/schemas/SchoolLearningAddress"}, {"type": "null"}]}}, "required": ["userId"]}, "examples": {"sample": {"value": {"userId": "learner", "testPlan": {"count": 1, "types": ["matching"]}, "learning": {"catalogId": "main", "subjectId": "math", "courseId": "arithmetic", "unitId": "addition", "lessonId": "lesson-1", "moduleId": "flashcards"}}}}}}}
+    documentation: {"resource": "flashcards", "group": "School", "title": "Preview a deck test", "summary": "Get the scoped test questions and study policy for an assigned learner's deck, following testPlan. No test sitting is opened. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify the test plan options with a fixture deck and assignment."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["POST"]
   paths: &route39Paths
   - {"path": "/api/v1/school/flashcards/:deckId/assessment", "id": "school.flashcards.deckId.assessment"}
@@ -918,13 +923,18 @@ operationGroups:
       responses: {"200": {"description": "List flashcard decks.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route45Paths
-- defaults: &route47
-    <<: *route16
-    http: &route47Http
-      description: "Stream flashcard asset."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathAssetIdRequired"}]
-      responses: {"200": {"description": "Stream flashcard asset.", "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+- defaults:
+    <<: &route47
+      <<: *route16
+      http: &route47Http
+        description: "Stream flashcard asset."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathAssetIdRequired"}]
+        responses: {"200": {"description": "Stream flashcard asset.", "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "flashcards", "group": "School", "title": "Load a flashcard file", "summary": "Fetch a picture or sound used by a flashcard deck. An unknown asset returns 404. Requires the household school.curriculum.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify content types and range requests with a fixture asset."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The response is a media file."}
   methods: ["GET"]
   paths: &route47Paths
   - {"path": "/api/v1/school/flashcards/assets/*assetId", "id": "school.flashcards.assets.assetId"}
@@ -933,6 +943,10 @@ operationGroups:
     http:
       <<: *route47Http
       responses: {"200": {"description": "Stream flashcard asset.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "flashcards", "group": "School", "title": "Check a flashcard file", "summary": "Get only the status and headers for one flashcard asset. No body is returned. Requires the household school.curriculum.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one flashcard asset."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths: *route47Paths
 - defaults: &route49
@@ -1075,14 +1089,19 @@ operationGroups:
   methods: ["POST"]
   paths: &route63Paths
   - {"path": "/api/v1/school/retake-requests", "id": "school.retake-requests"}
-- defaults: &route64
-    <<: *route36
-    http: &route64Http
-      description: "Flag learner concern about bank or session."
-      parameters: []
-      responses: {"200": {"description": "Flag learner concern about bank or session.", "content": {"application/json": {"schema": {"type": "object", "properties": {"flagged": {"type": "boolean"}}}, "examples": {"sample": {"value": {"flagged": true}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "bankId": {"type": "string"}, "note": {"type": "string"}, "sessionId": {"type": ["string", "null"]}, "title": {"type": ["string", "null"]}}}, "examples": {"sample": {"value": {"userId": "learner", "bankId": "addition", "note": "Need help"}}}}}}
+- defaults:
+    <<: &route64
+      <<: *route36
+      http: &route64Http
+        description: "Flag learner concern about bank or session."
+        parameters: []
+        responses: {"200": {"description": "Flag learner concern about bank or session.", "content": {"application/json": {"schema": {"type": "object", "properties": {"flagged": {"type": "boolean"}}}, "examples": {"sample": {"value": {"flagged": true}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "bankId": {"type": "string"}, "note": {"type": "string"}, "sessionId": {"type": ["string", "null"]}, "title": {"type": ["string", "null"]}}}, "examples": {"sample": {"value": {"userId": "learner", "bankId": "addition", "note": "Need help"}}}}}}
+    documentation: {"resource": "flags", "group": "School", "title": "Flag a problem", "summary": "Let a learner say something looks wrong, with an optional note of up to 240 characters. A repeat for the same bank and sitting is reported as duplicate. Guests are refused. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify the teacher backlog row on a disposable roster."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["POST"]
   paths: &route64Paths
   - {"path": "/api/v1/school/flags", "id": "school.flags"}
@@ -1797,13 +1816,18 @@ operationGroups:
   methods: ["PUT"]
   paths: &route135Paths
   - {"path": "/api/v1/school/milestones", "id": "school.milestones"}
-- defaults: &route136
-    <<: *route0
-    http: &route136Http
-      description: "Read enrichment records."
-      parameters: [{"$ref": "#/components/parameters/SchoolQueryLearnerId"}, {"$ref": "#/components/parameters/SchoolQueryIncludeRetractedInput"}]
-      responses: {"200": {"description": "Read enrichment records.", "content": {"application/json": {"schema": {"type": "object", "properties": {"entries": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"entries": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+- defaults:
+    <<: &route136
+      <<: *route0
+      http: &route136Http
+        description: "Read enrichment records."
+        parameters: [{"$ref": "#/components/parameters/SchoolQueryLearnerId"}, {"$ref": "#/components/parameters/SchoolQueryIncludeRetractedInput"}]
+        responses: {"200": {"description": "Read enrichment records.", "content": {"application/json": {"schema": {"type": "object", "properties": {"entries": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"entries": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "enrichment", "group": "School", "title": "List outside learning", "summary": "Read the logged enrichment and absence entries, for one learner when learnerId is given. includeRetracted set to 1 shows withdrawn entries. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Show a populated entry from a disposable log."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["GET"]
   paths: &route136Paths
   - {"path": "/api/v1/school/enrichment", "id": "school.enrichment"}
@@ -1812,16 +1836,25 @@ operationGroups:
     http:
       <<: *route136Http
       responses: {"200": {"description": "Read enrichment records.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "enrichment", "group": "School", "title": "Check the enrichment log", "summary": "Get only the status and headers for the enrichment log. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of the enrichment log."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths: *route136Paths
-- defaults: &route138
-    <<: *route91
-    http: &route138Http
-      description: "Record household enrichment activity."
-      parameters: []
-      responses: {"201": {"description": "Record household enrichment activity.", "content": {"application/json": {"schema": {"type": "object", "properties": {"entry": {"type": "object", "properties": {"id": {"type": "string"}, "learnerId": {"type": "string"}}}}}, "examples": {"sample": {"value": {"entry": {"id": "entry-1", "learnerId": "learner"}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerIds": {"type": "array", "items": {"type": "string"}}, "from": {"type": "string"}, "title": {"type": "string"}, "subjectIds": {"type": "array", "items": {"type": "string"}}, "recordedBy": {"type": "string"}, "to": {"type": ["string", "null"]}, "note": {"type": ["string", "null"]}}}, "examples": {"sample": {"value": {"learnerIds": ["learner"], "from": "2026-12-14", "title": "Museum visit", "subjectIds": ["history"], "recordedBy": "teacher"}}}}}}
+- defaults:
+    <<: &route138
+      <<: *route91
+      http: &route138Http
+        description: "Record household enrichment activity."
+        parameters: []
+        responses: {"201": {"description": "Record household enrichment activity.", "content": {"application/json": {"schema": {"type": "object", "properties": {"entry": {"type": "object", "properties": {"id": {"type": "string"}, "learnerId": {"type": "string"}}}}}, "examples": {"sample": {"value": {"entry": {"id": "entry-1", "learnerId": "learner"}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerIds": {"type": "array", "items": {"type": "string"}}, "from": {"type": "string"}, "title": {"type": "string"}, "subjectIds": {"type": "array", "items": {"type": "string"}}, "recordedBy": {"type": "string"}, "to": {"type": ["string", "null"]}, "note": {"type": ["string", "null"]}}}, "examples": {"sample": {"value": {"learnerIds": ["learner"], "from": "2026-12-14", "title": "Museum visit", "subjectIds": ["history"], "recordedBy": "teacher"}}}}}}
+    documentation: {"resource": "enrichment", "group": "School", "title": "Log outside learning", "summary": "Record an activity or absence for one or more learners over a date range. The recordedBy teacher is checked. An activity can count as credit and an absence does not. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify both kinds and their pacing effect with a disposable calendar."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["POST"]
   paths: &route138Paths
   - {"path": "/api/v1/school/enrichment", "id": "school.enrichment"}
@@ -5246,6 +5279,10 @@ operationGroups:
       description: "Show the practice printers and scanner."
       responses: {"200": {"description": "Their state.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "Check virtual devices", "summary": "See which virtual devices are available. Virtual devices must be turned on. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Compare the fields with a virtual device run."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/devices/status", "id": "school.devices.status"}
@@ -5261,6 +5298,10 @@ operationGroups:
       description: "Show the practice printers and scanner."
       responses: {"200": {"description": "Their state."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "Check virtual device status", "summary": "Get only the status and headers for the virtual device status. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of the virtual device status."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/devices/status", "id": "school.devices.status"}
@@ -5276,6 +5317,10 @@ operationGroups:
       description: "List what the practice printers printed."
       responses: {"200": {"description": "The printouts.", "content": {"application/json": {"schema": {"type": "object", "properties": {"captures": {}}, "required": ["captures"]}, "examples": {"sample": {"value": {"captures": []}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "List virtual printer output", "summary": "See what the virtual printers captured, newest first. Available only on installations with virtual devices turned on. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show capture entries from a virtual device run."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/devices/captures", "id": "school.devices.captures"}
@@ -5291,6 +5336,10 @@ operationGroups:
       description: "List what the practice printers printed."
       responses: {"200": {"description": "The printouts."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "Check the capture list", "summary": "Get only the status and headers for the virtual printer captures. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of the virtual printer captures."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/devices/captures", "id": "school.devices.captures"}
@@ -5307,6 +5356,10 @@ operationGroups:
       responses: {"200": {"description": "A PDF, or a receipt as data, text or a picture.", "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}, "application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}, "text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Receipt"}}}, "image/png": {"schema": {"type": "string", "format": "binary"}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
       parameters: [{"name": "kind", "in": "path", "required": true, "schema": {"type": "string"}, "example": "laser"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-1"}, {"name": "format", "in": "query", "required": false, "schema": {"type": "string"}, "example": "text"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "Download a printer capture", "summary": "Fetch one laser capture as a PDF, or one thermal capture as JSON, text or image using format. Virtual devices must be turned on. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify each capture format with a virtual print job."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The reply depends on a captured print job."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/devices/captures/:kind/:id", "id": "school.devices.captures.kind.id"}
@@ -5323,6 +5376,10 @@ operationGroups:
       responses: {"200": {"description": "A PDF, or a receipt as data, text or a picture."}, "400": {"description": "A value is missing or not valid."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}}
       parameters: [{"name": "kind", "in": "path", "required": true, "schema": {"type": "string"}, "example": "laser"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-1"}, {"name": "format", "in": "query", "required": false, "schema": {"type": "string"}, "example": "text"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "Check a printer capture", "summary": "Get only the status and headers for one virtual printer capture. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one virtual printer capture."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/devices/captures/:kind/:id", "id": "school.devices.captures.kind.id"}
@@ -5339,6 +5396,10 @@ operationGroups:
       responses: {"200": {"description": "The scan.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "device": {"type": "string"}, "route": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "sample"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "Send a virtual scan", "summary": "Emit a code as if a barcode scanner had read it, so the normal scan handling runs. An empty code is refused. Virtual devices must be turned on. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which actions a virtual scan can trigger."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A scan can trigger real School actions."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/devices/scan", "id": "school.devices.scan"}
@@ -5354,6 +5415,10 @@ operationGroups:
       description: "List practice scans."
       responses: {"200": {"description": "The scans.", "content": {"application/json": {"schema": {"type": ["object", "array"]}, "examples": {"sample": {"value": []}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "List virtual scans", "summary": "See the codes scanned on the virtual scanner. Virtual devices must be turned on. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show a scan entry from a virtual run."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/devices/scan", "id": "school.devices.scan"}
@@ -5369,6 +5434,10 @@ operationGroups:
       description: "List practice scans."
       responses: {"200": {"description": "The scans."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "Check virtual scans", "summary": "Get only the status and headers for the virtual scanner history. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of the virtual scanner history."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/devices/scan", "id": "school.devices.scan"}
@@ -5384,6 +5453,10 @@ operationGroups:
       description: "List lessons playing on the practice screen."
       responses: {"200": {"description": "The lessons.", "content": {"application/json": {"schema": {"type": "object", "properties": {"dispatches": {"type": "array", "items": {"type": "object"}}}, "required": ["dispatches"]}, "examples": {"sample": {"value": {"dispatches": []}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "List virtual playbacks", "summary": "See the media dispatches held by the virtual player. Virtual devices must be turned on. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show a dispatch entry from a virtual run."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/devices/playback", "id": "school.devices.playback"}
@@ -5399,6 +5472,10 @@ operationGroups:
       description: "List lessons playing on the practice screen."
       responses: {"200": {"description": "The lessons."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "Check virtual playbacks", "summary": "Get only the status and headers for the virtual media dispatches. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of the virtual media dispatches."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/devices/playback", "id": "school.devices.playback"}
@@ -5415,6 +5492,10 @@ operationGroups:
       responses: {"200": {"description": "The lesson now.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}}
       parameters: [{"name": "dispatchId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "dispatch-1"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "Finish virtual playback", "summary": "Play a virtual media dispatch to the end. Virtual devices must be turned on. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which lesson records completion writes."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs an active virtual dispatch."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/devices/playback/:dispatchId/complete", "id": "school.devices.playback.dispatchId.complete"}
@@ -5431,6 +5512,10 @@ operationGroups:
       responses: {"200": {"description": "The lesson now.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}}
       parameters: [{"name": "dispatchId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "dispatch-1"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "Interrupt virtual playback", "summary": "Stop a virtual media dispatch before it ends. Virtual devices must be turned on. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify the interrupted state and its refusals."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs an active virtual dispatch."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/devices/playback/:dispatchId/interrupt", "id": "school.devices.playback.dispatchId.interrupt"}
@@ -5448,6 +5533,10 @@ operationGroups:
       parameters: [{"name": "dispatchId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "dispatch-1"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"seconds": {"type": "number"}}, "required": ["seconds"]}, "examples": {"sample": {"value": {"seconds": 1}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "Advance virtual playback", "summary": "Move a virtual media playback forward by some seconds. Virtual devices must be turned on. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify the dispatch reply with a virtual playback."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs an active virtual dispatch."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/devices/playback/:dispatchId/advance", "id": "school.devices.playback.dispatchId.advance"}
@@ -5464,6 +5553,10 @@ operationGroups:
       responses: {"200": {"description": "The layout.", "content": {"application/json": {"schema": {"type": "object", "properties": {"layout": {}, "formId": {"type": "string"}, "formVersion": {"type": ["string", "number", "null"]}}, "required": ["formId", "layout"]}, "examples": {"sample": {"value": {"formId": "form-1", "formVersion": 1, "layout": {}}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
       parameters: [{"name": "formId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "form-1"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "Read a bubble sheet layout", "summary": "Get the layout of one answer form so it can be filled in on screen. Virtual devices must be turned on. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show a layout from a fixture form."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/devices/omr/forms/:formId/layout", "id": "school.devices.omr.forms.formId.layout"}
@@ -5480,6 +5573,10 @@ operationGroups:
       responses: {"200": {"description": "The layout."}, "400": {"description": "A value is missing or not valid."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}}
       parameters: [{"name": "formId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "form-1"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "Check a sheet layout", "summary": "Get only the status and headers for one answer sheet layout. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one answer sheet layout."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/devices/omr/forms/:formId/layout", "id": "school.devices.omr.forms.formId.layout"}
@@ -5496,6 +5593,10 @@ operationGroups:
       responses: {"200": {"description": "The marked sheet.", "content": {"application/json": {"schema": {"type": "object", "properties": {"sheet": {}, "formId": {"type": "string"}, "formVersion": {"type": ["string", "number", "null"]}}, "required": ["formId", "sheet"]}, "examples": {"sample": {"value": {"formId": "form-1", "formVersion": 1, "sheet": {}}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"formId": {"type": "string"}, "answers": {"type": "object"}, "ambiguous": {"type": "array", "items": {"type": "string"}}, "blank": {"type": "array", "items": {"type": "string"}}}, "required": ["formId"]}, "examples": {"sample": {"value": {"formId": "form-1"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "Submit a virtual answer sheet", "summary": "Fill in a form by naming choices, unclear items and blanks, then pass it to the grading path through the virtual reader. Virtual devices must be turned on. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which downstream records a submission writes."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A submission can start grading work."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/devices/omr/submit", "id": "school.devices.omr.submit"}
@@ -5511,6 +5612,10 @@ operationGroups:
       description: "List practice answer sheets."
       responses: {"200": {"description": "The sheets.", "content": {"application/json": {"schema": {"type": "object", "properties": {"sheets": {"type": "array", "items": {"type": "object"}}}, "required": ["sheets"]}, "examples": {"sample": {"value": {"sheets": []}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "List virtual answer sheets", "summary": "See the answer sheets submitted to the virtual reader. Virtual devices must be turned on. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show a submitted sheet from a virtual run."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/devices/omr/sheets", "id": "school.devices.omr.sheets"}
@@ -5526,6 +5631,10 @@ operationGroups:
       description: "List practice answer sheets."
       responses: {"200": {"description": "The sheets."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "Check submitted sheets", "summary": "Get only the status and headers for the virtual answer sheets. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of the virtual answer sheets."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/devices/omr/sheets", "id": "school.devices.omr.sheets"}
@@ -5542,6 +5651,10 @@ operationGroups:
       responses: {"200": {"description": "The printer's fault.", "content": {"application/json": {"schema": {"type": "object", "properties": {"device": {"type": "string"}, "fault": {}}, "required": ["device"]}, "examples": {"sample": {"value": {"device": "laser", "fault": null}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"device": {"type": "string", "enum": ["laser", "thermal"]}, "fault": {}}, "required": ["device"]}, "examples": {"sample": {"value": {"device": "laser", "fault": null}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "devices", "group": "School", "title": "Set a virtual printer fault", "summary": "Make the virtual laser or thermal printer fail in a chosen way, or clear it with null. Virtual devices must be turned on. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "List the accepted fault names from the doubles."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/devices/fault", "id": "school.devices.fault"}
@@ -6361,6 +6474,10 @@ operationGroups:
       responses: {"200": {"description": "The days.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "500": {"description": "The work could not be finished.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The work could not be finished."}}}}}}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "by", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-parent"}, {"name": "from", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-12-01"}, {"name": "to", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-12-14"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "debrief", "group": "School", "title": "Review debrief history", "summary": "See a learner's debrief days, newest first, including owed days not started. from and to limit the range. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show day rows from a disposable learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/debrief/teacher/:learnerId/history", "id": "school.debrief.teacher.learnerId.history"}
@@ -6377,6 +6494,10 @@ operationGroups:
       responses: {"200": {"description": "The days."}, "400": {"description": "A value is missing or not valid."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "500": {"description": "The work could not be finished."}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "by", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-parent"}, {"name": "from", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-12-01"}, {"name": "to", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-12-14"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "debrief", "group": "School", "title": "Check debrief history", "summary": "Get only the status and headers for a learner's debrief history. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's debrief history."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/debrief/teacher/:learnerId/history", "id": "school.debrief.teacher.learnerId.history"}
@@ -6393,6 +6514,10 @@ operationGroups:
       responses: {"200": {"description": "The recording.", "content": {"audio/*": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "There is no such recording."}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "file", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14-1.webm"}, {"name": "by", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-parent"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "debrief", "group": "School", "title": "Play a debrief recording", "summary": "Download one saved debrief recording of a learner. The by field names the teacher. A missing file or bad name returns 404. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify playback types with a synthetic recording."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The response is an audio file."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/debrief/teacher/:learnerId/audio/:file", "id": "school.debrief.teacher.learnerId.audio.file"}
@@ -6409,6 +6534,10 @@ operationGroups:
       responses: {"200": {"description": "The recording."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "There is no such recording."}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "file", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14-1.webm"}, {"name": "by", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-parent"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "debrief", "group": "School", "title": "Check a debrief recording", "summary": "Get only the status and headers for one saved recording. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one saved recording."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/debrief/teacher/:learnerId/audio/:file", "id": "school.debrief.teacher.learnerId.audio.file"}
@@ -6426,6 +6555,10 @@ operationGroups:
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "day", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"by": {"type": "string"}, "reason": {"type": ["string", "null"]}}, "required": ["by"]}, "examples": {"sample": {"value": {"by": "sample"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "debrief", "group": "School", "title": "Excuse a debrief day", "summary": "Excuse the learner from a day's debrief, with an optional reason. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify the effect on owed days with a disposable learner."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call changes a learner's debrief record."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/debrief/teacher/:learnerId/day/:day/excuse", "id": "school.debrief.teacher.learnerId.day.day.excuse"}
@@ -6443,6 +6576,10 @@ operationGroups:
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "day", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"by": {"type": "string"}, "reason": {"type": ["string", "null"]}}, "required": ["by"]}, "examples": {"sample": {"value": {"by": "sample"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "debrief", "group": "School", "title": "Reject a debrief", "summary": "Mark a day's debrief rejected, with an optional reason. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm what a rejection means for credit before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call changes a learner's debrief record."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/debrief/teacher/:learnerId/day/:day/reject", "id": "school.debrief.teacher.learnerId.day.day.reject"}
@@ -6460,6 +6597,10 @@ operationGroups:
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "day", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"by": {"type": "string"}, "reason": {"type": ["string", "null"]}}, "required": ["by"]}, "examples": {"sample": {"value": {"by": "sample"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "debrief", "group": "School", "title": "Score a fallback day again", "summary": "Run the question model again on a day that was handled by the fallback. Returns 409 for other days and 503 while the model is unavailable. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify kept answers and the replaced score on a disposable day."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a configured question model."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/debrief/teacher/:learnerId/day/:day/rescore", "id": "school.debrief.teacher.learnerId.day.day.rescore"}
@@ -6477,6 +6618,10 @@ operationGroups:
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "day", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14"}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"by": {"type": "string"}, "reason": {"type": ["string", "null"]}}, "required": ["by"]}, "examples": {"sample": {"value": {"by": "sample"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "debrief", "group": "School", "title": "Mark a debrief discussed", "summary": "Record that a teacher talked through the learner's day. The by field names the teacher. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify the returned view on a disposable day."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call changes a learner's debrief record."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/debrief/teacher/:learnerId/day/:day/discussed", "id": "school.debrief.teacher.learnerId.day.day.discussed"}
@@ -6493,6 +6638,10 @@ operationGroups:
       responses: {"200": {"description": "The day now.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}, "500": {"description": "The work could not be finished.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The work could not be finished."}}}}}}}
       parameters: [{"name": "X-School-Debrief-Grant", "in": "header", "required": true, "schema": {"type": "string"}, "example": "example-launch-grant", "description": "Issued when School opens this for a learner"}, {"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "day", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "debrief", "group": "School", "title": "Read a day's debrief", "summary": "Load the learner's debrief for one study day. A current debrief grant for that learner and day is required. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Show a full debrief view from a disposable day."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a debrief grant issued at launch."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/debrief/:learnerId/day/:day", "id": "school.debrief.learnerId.day.day"}
@@ -6509,6 +6658,10 @@ operationGroups:
       responses: {"200": {"description": "The day now."}, "400": {"description": "A value is missing or not valid."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}, "409": {"description": "This no longer matches what is saved. Load it again."}, "500": {"description": "The work could not be finished."}}
       parameters: [{"name": "X-School-Debrief-Grant", "in": "header", "required": true, "schema": {"type": "string"}, "example": "example-launch-grant", "description": "Issued when School opens this for a learner"}, {"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "day", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "debrief", "group": "School", "title": "Check a day's debrief", "summary": "Get only the status and headers for one day's debrief. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one day's debrief."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/debrief/:learnerId/day/:day", "id": "school.debrief.learnerId.day.day"}
@@ -6525,6 +6678,10 @@ operationGroups:
       responses: {"200": {"description": "The day now.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}, "500": {"description": "The work could not be finished.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The work could not be finished."}}}}}}}
       parameters: [{"name": "X-School-Debrief-Grant", "in": "header", "required": true, "schema": {"type": "string"}, "example": "example-launch-grant", "description": "Issued when School opens this for a learner"}, {"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "day", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "debrief", "group": "School", "title": "Open the debrief", "summary": "Record that the learner started the day's debrief, once, and return the view. A debrief grant is required. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "Show the returned view from a disposable day."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a debrief grant issued at launch."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/debrief/:learnerId/day/:day/open", "id": "school.debrief.learnerId.day.day.open"}
@@ -6542,6 +6699,10 @@ operationGroups:
       parameters: [{"name": "X-School-Debrief-Grant", "in": "header", "required": true, "schema": {"type": "string"}, "example": "example-launch-grant", "description": "Issued when School opens this for a learner"}, {"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "day", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14"}]
       requestBody: {"required": true, "content": {"audio/*": {"schema": {"type": "string", "format": "binary"}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "debrief", "group": "School", "title": "Transcribe a debrief recording", "summary": "Upload a short audio take to be saved and transcribed for an entry. Very short audio is refused and the limit is 10 MiB. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify transcription and audio storage with synthetic audio."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The body is recorded audio and needs a debrief grant."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/debrief/:learnerId/day/:day/take", "id": "school.debrief.learnerId.day.day.take"}
@@ -6579,6 +6740,10 @@ operationGroups:
       responses: {"200": {"description": "The day now.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}, "500": {"description": "The work could not be finished.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The work could not be finished."}}}}}}}
       parameters: [{"name": "X-School-Debrief-Grant", "in": "header", "required": true, "schema": {"type": "string"}, "example": "example-launch-grant", "description": "Issued when School opens this for a learner"}, {"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "day", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "debrief", "group": "School", "title": "Submit the debrief entries", "summary": "Send the entries on for questions. Required prompts must be filled. The next step may be a follow-up or the questions. A debrief grant is required. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the missing prompt refusal and both next steps."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a debrief grant issued at launch."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/debrief/:learnerId/day/:day/submit", "id": "school.debrief.learnerId.day.day.submit"}
