@@ -29,7 +29,7 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
     documentation: {"resource":"lists","group":"Content lists","title":"Delete a content list","summary":"Delete the whole list file for a menu, watchlist or program. A missing list returns 404. Lists are shared files, so the household query does not select separate list storage. Requires a signed-in administrator with the household admin.content.write grant."}
-    publication: {"visibility":"withheld","reason":"Reject path segments in the list name, which this handler passes into a file path, before publishing."}
+    publication: {"visibility":"withheld","reason":"Review the list name rules before publishing."}
     stability: "experimental"
     sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs a household list store."}
     http: &http23
@@ -48,7 +48,7 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
     documentation: {"resource":"list-items","group":"Content lists","title":"Remove a list item","summary":"Remove the item at a zero-based position in one section (section 0 unless given). Later positions shift. A position outside the section returns 404. Requires a signed-in administrator with the household admin.content.write grant."}
-    publication: {"visibility":"withheld","reason":"Reject path segments in the list name, which this handler passes into a file path, before publishing."}
+    publication: {"visibility":"withheld","reason":"Review the list name rules before publishing."}
     stability: "experimental"
     sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs a household list store."}
     http: &http38
@@ -67,7 +67,7 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
     documentation: {"resource":"list-sections","group":"Content lists","title":"Delete a list section","summary":"Delete a section and its items by zero-based number. A list always keeps at least one empty section. Send a valid whole number; a non-numeric value deletes the first section. Requires a signed-in administrator with the household admin.content.write grant."}
-    publication: {"visibility":"withheld","reason":"Refuse a non-numeric section number, and reject path segments in the list name, before publishing."}
+    publication: {"visibility":"withheld","reason":"Review the list name and section rules before publishing."}
     stability: "experimental"
     sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs a household list store."}
     http: &http53
@@ -146,7 +146,7 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
     documentation: {"resource":"lists","group":"Content lists","title":"Open a content list","summary":"Read a list’s settings, sections and ordered items, each with its section and item position. A missing list returns 404. Requires a signed-in administrator with the household admin.content.read grant."}
-    publication: {"visibility":"withheld","reason":"Reject path segments in the list name, which this handler passes into a file path, before publishing."}
+    publication: {"visibility":"withheld","reason":"Review the list name rules before publishing."}
     stability: "experimental"
     sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs a household list store."}
     http: &http112
@@ -160,7 +160,7 @@ operationGroups:
 - defaults:
     <<: *route112
     documentation: {"resource":"lists","group":"Content lists","title":"Check a content list","summary":"Check whether a named list can be read without receiving its items. Requires a signed-in administrator with the household admin.content.read grant."}
-    publication: {"visibility":"withheld","reason":"Reject path segments in the list name, which this handler passes into a file path, before publishing."}
+    publication: {"visibility":"withheld","reason":"Review the list name rules before publishing."}
     stability: "experimental"
     sandbox: {"support":"unavailable","reason":"The status check has no response body to replay."}
     http:
@@ -1536,7 +1536,7 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
     documentation: {"resource":"list-items","group":"Content lists","title":"Add an item to a list","summary":"Append an item with a label and input to a section (section 0 unless given) and return its position. Use an existing section number; other values can lose the item or damage the list. Requires a signed-in administrator with the household admin.content.write grant."}
-    publication: {"visibility":"withheld","reason":"Validate the section query against existing sections, and reject path segments in the list name, before publishing."}
+    publication: {"visibility":"withheld","reason":"Review the list name and section rules before publishing."}
     stability: "experimental"
     sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs a household list store."}
     http: &http1114
@@ -1556,7 +1556,7 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
     documentation: {"resource":"list-sections","group":"Content lists","title":"Add a list section","summary":"Append an empty section with the settings you send. Any items in the request are ignored. Requires a signed-in administrator with the household admin.content.write grant."}
-    publication: {"visibility":"withheld","reason":"Reject path segments in the list name, which this handler passes into a file path, before publishing."}
+    publication: {"visibility":"withheld","reason":"Review the list name rules before publishing."}
     stability: "experimental"
     sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs a household list store."}
     http: &http1130
@@ -1576,7 +1576,7 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
     documentation: {"resource":"list-sections","group":"Content lists","title":"Split a list section","summary":"Move the items after a chosen position into a new section placed next, optionally with a title. Splitting after the last item returns 400. Requires a signed-in administrator with the household admin.content.write grant."}
-    publication: {"visibility":"withheld","reason":"Reject path segments in the list name, which this handler passes into a file path, before publishing."}
+    publication: {"visibility":"withheld","reason":"Review the list name rules before publishing."}
     stability: "experimental"
     sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs a household list store."}
     http: &http1146
@@ -1818,7 +1818,7 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
     documentation: {"resource":"list-items","group":"Content lists","title":"Replace the items in a section","summary":"Replace every item in one section (section 0 unless given) with the array you send, for example to reorder it. Items left out are removed. Requires a signed-in administrator with the household admin.content.write grant."}
-    publication: {"visibility":"withheld","reason":"Reject path segments in the list name, which this handler passes into a file path, before publishing."}
+    publication: {"visibility":"withheld","reason":"Review the list name rules before publishing."}
     stability: "experimental"
     sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs a household list store."}
     http: &http1340
@@ -1838,7 +1838,7 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
     documentation: {"resource":"list-items","group":"Content lists","title":"Edit a list item","summary":"Change only the supported fields you send on one item, chosen by zero-based position and section. Sending null or an empty object for params removes params. Requires a signed-in administrator with the household admin.content.write grant."}
-    publication: {"visibility":"withheld","reason":"Reject path segments in the list name, which this handler passes into a file path, before publishing."}
+    publication: {"visibility":"withheld","reason":"Review the list name rules before publishing."}
     stability: "experimental"
     sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs a household list store."}
     http: &http1356
@@ -1858,7 +1858,7 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
     documentation: {"resource":"list-items","group":"Content lists","title":"Move an item between sections","summary":"Take an item from one section position and insert it at another. Missing sections or a missing item return 404. Requires a signed-in administrator with the household admin.content.write grant."}
-    publication: {"visibility":"withheld","reason":"Reject path segments in the list name, which this handler passes into a file path, before publishing."}
+    publication: {"visibility":"withheld","reason":"Review the list name rules before publishing."}
     stability: "experimental"
     sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs a household list store."}
     http: &http1372
@@ -1878,7 +1878,7 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
     documentation: {"resource":"list-items","group":"Content lists","title":"Swap two list items","summary":"Exchange what two rows play and how they are scheduled. Title, label, image, UID and active stay with each row. Send both positions; omitting one causes a server error. Requires a signed-in administrator with the household admin.content.write grant."}
-    publication: {"visibility":"withheld","reason":"Validate both swap positions, and reject path segments in the list name, before publishing."}
+    publication: {"visibility":"withheld","reason":"Review the list name and swap rules before publishing."}
     stability: "experimental"
     sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs a household list store."}
     http: &http1388
@@ -1898,7 +1898,7 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
     documentation: {"resource":"list-sections","group":"Content lists","title":"Change section settings","summary":"Update supported settings, such as title, schedule and playback options, on one section without changing its items. An out-of-range number returns 404. Requires a signed-in administrator with the household admin.content.write grant."}
-    publication: {"visibility":"withheld","reason":"Validate the section number, and reject path segments in the list name, before publishing."}
+    publication: {"visibility":"withheld","reason":"Review the list name and section rules before publishing."}
     stability: "experimental"
     sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs a household list store."}
     http: &http1404
@@ -1918,7 +1918,7 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
     documentation: {"resource":"list-sections","group":"Content lists","title":"Reorder list sections","summary":"Rebuild the section order from an array of current section numbers. Sections left out of the array are removed with their items. Requires a signed-in administrator with the household admin.content.write grant."}
-    publication: {"visibility":"withheld","reason":"Require a complete reordering, and reject path segments in the list name, before publishing."}
+    publication: {"visibility":"withheld","reason":"Review the list name and reorder rules before publishing."}
     stability: "experimental"
     sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs a household list store."}
     http: &http1420
@@ -1938,7 +1938,7 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
     documentation: {"resource":"lists","group":"Content lists","title":"Change list settings","summary":"Update the title, description, image and other supported list settings. The reply shows the stored list. Requires a signed-in administrator with the household admin.content.write grant."}
-    publication: {"visibility":"withheld","reason":"Reject path segments in the list name, which this handler passes into a file path, before publishing."}
+    publication: {"visibility":"withheld","reason":"Review the list name rules before publishing."}
     stability: "experimental"
     sandbox: {"support":"example-only","reason":"The examples are synthetic; running them needs a household list store."}
     http: &http1436

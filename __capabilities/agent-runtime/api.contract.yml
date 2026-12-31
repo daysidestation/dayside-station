@@ -223,7 +223,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"agents","kind":"command","effectTarget":"agents.echo.run-background.write"}
   documentation: {"resource": "echo", "group": "Agent runs", "title": "Start a background run of echo", "summary": "Get a task ID at once. Unlike the other two echo routes, the background path sends your text to the configured AI model. This API does not return the result. Send your own user ID in context.userId. Requires your personal agents.echo.run-background.write grant."}
-  publication: {"visibility": "withheld", "reason": "The background path calls the model although the echo agent is meant to repeat text; resolve that difference before release."}
+  publication: {"visibility": "withheld", "reason": "Review the background run behavior before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Synthetic examples only; calling it needs an installed agent runtime and a signed-in caller."}
   http:

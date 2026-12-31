@@ -751,7 +751,7 @@ operations:
     access: public
     reason: "Nobody signed in can ask. The route grants nothing: a valid invitation for a configured screen raises a parent's biometric approval, and only that approval opens the screen."
     documentation: {"resource": "meeting.asks", "group": "Meeting approvals", "title": "Find screens a parent can open a meeting on", "summary": "List the screens that can open a meeting, each with the parents whose phones can approve it now. Screens nobody can approve are left out. No sign-in or grant is needed; the reply grants nothing by itself, and query strings are refused."}
-    publication: {"visibility": "withheld", "reason": "Review what an unauthenticated visitor may learn or trigger before publication."}
+    publication: {"visibility": "withheld", "reason": "Review the visitor view before publication."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
     http:
@@ -781,7 +781,7 @@ operations:
     access: public
     reason: "Nobody signed in can ask. The route grants nothing: a valid invitation for a configured screen raises a parent's biometric approval, and only that approval opens the screen."
     documentation: {"resource": "meeting.asks", "group": "Meeting approvals", "title": "Ask a parent to open a meeting", "summary": "Ask one parent’s phone to open one Zoom invitation on one screen. A biometric approval there opens it once. The ask lasts at most ten minutes, a screen holds one open ask, and another cannot be made for fifteen seconds. The invitation is kept in memory only. No sign-in or grant is needed; the reply grants nothing by itself, and query strings are refused."}
-    publication: {"visibility": "withheld", "reason": "Review abuse limits for a route that sends approval requests to parents without sign-in."}
+    publication: {"visibility": "withheld", "reason": "Review the request rules before publication."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "Synthetic examples only; a real call sends a request to a parent’s phone."}
     http:
@@ -798,7 +798,7 @@ operations:
     access: public
     reason: "Nobody signed in can ask. The route grants nothing: a valid invitation for a configured screen raises a parent's biometric approval, and only that approval opens the screen."
     documentation: {"resource": "meeting.asks", "group": "Meeting approvals", "title": "Follow a meeting ask", "summary": "See whether the ask is pending, opening, launched, failed, denied, expired, cancelled or closed. Closed also covers an unknown or forgotten ask ID. A finished result is kept for about five minutes. No sign-in or grant is needed; the reply grants nothing by itself, and query strings are refused."}
-    publication: {"visibility": "withheld", "reason": "Review what an unauthenticated visitor may learn or trigger before publication."}
+    publication: {"visibility": "withheld", "reason": "Review the visitor view before publication."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
     http:
@@ -830,7 +830,7 @@ operations:
     access: public
     reason: "Nobody signed in can ask. The route grants nothing: a valid invitation for a configured screen raises a parent's biometric approval, and only that approval opens the screen."
     documentation: {"resource": "meeting.asks", "group": "Meeting approvals", "title": "Take back a meeting ask", "summary": "Cancel an unanswered ask and dismiss the parent’s approval card. ok is false when the ask is unknown or already approved; an approved meeting is not closed. No sign-in or grant is needed; the reply grants nothing by itself, and query strings are refused."}
-    publication: {"visibility": "withheld", "reason": "Review what an unauthenticated visitor may learn or trigger before publication."}
+    publication: {"visibility": "withheld", "reason": "Review the visitor view before publication."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
     http:

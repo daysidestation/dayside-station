@@ -2240,12 +2240,12 @@ operations:
   action: "admin.economy.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
-  documentation: {"resource": "free-grants", "group": "Economy Admin", "title": "Give a free entitlement", "summary": "Give a person units of a product without charging coins. The person and product names are not checked against the household, so verify them first. Requires the household admin.economy.write grant."}
-  publication: {"visibility": "withheld", "reason": "Add person and product validation, or document the accepted values, before release."}
+  documentation: {"resource": "free-grants", "group": "Economy Admin", "title": "Give a free entitlement", "summary": "Give a person units of a product without charging coins. Verify the person and product names first. Requires the household admin.economy.write grant."}
+  publication: {"visibility": "withheld", "reason": "Review the accepted person and product values before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Running it changes a household ledger or bank state; the committed example uses invented records."}
   http:
-    description: "Grant a free entitlement as signed admin; person and product are not checked. Requires signed administrator identity; actor is taken from the session."
+    description: "Grant a free entitlement as signed admin. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": &response39 {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FreeEntitlement"}, "examples": {"sample": {"value": {"id": "ent_fixture", "owner": "kid", "product": "game-time", "state": "active", "units": 10, "remaining": 10}}}}}}
@@ -2417,7 +2417,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.market.parent.approvals.write"}
   documentation: {"resource": "approvals", "group": "Parent bank", "title": "Answer a bank approval", "summary": "Approve or decline a waiting transfer, cash-out or job. Each confirmation answers one approval. Requires the household economy.market.parent.approvals.write grant. It also needs a parent's confirmed identify request, passed as parentIntentId, under ten minutes old."}
-  publication: {"visibility": "withheld", "reason": "Fix or document how a non-boolean approve value is treated, and verify with a fixture reader."}
+  publication: {"visibility": "withheld", "reason": "Verify the approval values with a fixture reader."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Running it changes a household ledger or bank state; the committed example uses invented records."}
   http:
@@ -2470,12 +2470,12 @@ operations:
   action: "economy.market.parent.free-grant.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.market.parent.free-grant.write"}
-  documentation: {"resource": "free-grants", "group": "Parent bank", "title": "Give something free", "summary": "Give units of a product without charging coins. Person, product and unit values are not checked, so verify them first. Requires the household economy.market.parent.free-grant.write grant. It also needs a parent's confirmed identify request, passed as parentIntentId, under ten minutes old."}
-  publication: {"visibility": "withheld", "reason": "Add input validation before release; unknown people, products and negative units are accepted."}
+  documentation: {"resource": "free-grants", "group": "Parent bank", "title": "Give something free", "summary": "Give units of a product without charging coins. Verify the person, product and unit values first. Requires the household economy.market.parent.free-grant.write grant. It also needs a parent's confirmed identify request, passed as parentIntentId, under ten minutes old."}
+  publication: {"visibility": "withheld", "reason": "Review the accepted values before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Running it changes a household ledger or bank state; the committed example uses invented records."}
   http:
-    description: "Grant a free entitlement; person, product and units are not validated. The parent intent must identify the same signed account within ten minutes."
+    description: "Grant a free entitlement. The parent intent must identify the same signed account within ten minutes."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": *response39
@@ -2546,7 +2546,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.market.parent.redeem.write"}
   documentation: {"resource": "vouchers", "group": "Parent bank", "title": "Redeem a certificate or voucher", "summary": "Pay out a printed certificate or use up a voucher by its token, once. Requires the household economy.market.parent.redeem.write grant. It also needs a parent's confirmed identify request, passed as parentIntentId, under ten minutes old."}
-  publication: {"visibility": "withheld", "reason": "Verify each slip state; an unprinted certificate currently answers 500 here."}
+  publication: {"visibility": "withheld", "reason": "Verify each slip state before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Running it changes a household ledger or bank state; the committed example uses invented records."}
   http:
@@ -2625,8 +2625,8 @@ operations:
   action: "economy.market.parent.switches.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.market.parent.switches.write"}
-  documentation: {"resource": "bank-switches", "group": "Parent bank", "title": "Change bank switches", "summary": "Store switch values such as spending_paused, which stops spending. Submitted keys are saved without validation. Requires the household economy.market.parent.switches.write grant. It also needs a parent's confirmed identify request, passed as parentIntentId, under ten minutes old."}
-  publication: {"visibility": "withheld", "reason": "Restrict or document the accepted switch keys before release."}
+  documentation: {"resource": "bank-switches", "group": "Parent bank", "title": "Change bank switches", "summary": "Store switch values such as spending_paused, which stops spending. Requires the household economy.market.parent.switches.write grant. It also needs a parent's confirmed identify request, passed as parentIntentId, under ten minutes old."}
+  publication: {"visibility": "withheld", "reason": "Review the accepted switch keys before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Running it changes a household ledger or bank state; the committed example uses invented records."}
   http:

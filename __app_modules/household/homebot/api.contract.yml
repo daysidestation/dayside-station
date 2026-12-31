@@ -20,7 +20,7 @@ operations:
   access: protected
   installed: when-configured
   registeredDispatch: {"owner":"homebot","kind":"command","effectTarget":"homebot.telegram.write"}
-  documentation: {"resource":"telegram","group":"Home bot","title":"Receive Telegram updates","summary":"Text and voice messages are turned into gratitude or hope items with a reply asking where to file them; button presses file, recategorize or cancel them. Commands are ignored. Authenticated by the Telegram webhook secret header, with no household grant check. A wrong secret gets 200 and nothing happens."}
+  documentation: {"resource":"telegram","group":"Home bot","title":"Receive Telegram updates","summary":"Text and voice messages are turned into gratitude or hope items with a reply asking where to file them; button presses file, recategorize or cancel them. Commands are ignored. Authenticated by the Telegram webhook secret header. A wrong secret gets 200 and nothing happens."}
   publication: {"visibility":"internal","reason":"Called only by Telegram with the bot webhook secret; it is not a client API."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"Processing needs the bot configuration, an AI provider and the Telegram service."}

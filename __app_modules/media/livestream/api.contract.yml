@@ -49,7 +49,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
   documentation: {"resource":"channels","group":"Livestream","title":"Start an audio channel","summary":"Create and start a channel. A saved channel’s name brings up its settings and playlist. A name already running returns 409. Requires the household livestream.write grant."}
-  publication: {"visibility":"withheld","reason":"Confine audio paths to the media folder before release, since an absolute server path is accepted."}
+  publication: {"visibility":"withheld","reason":"Review the audio selection rules before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
@@ -100,7 +100,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
   documentation: {"resource":"channels","group":"Livestream","title":"Change channel settings","summary":"Remake a running channel with new settings. Its queue, current track and program are lost. Requires the household livestream.write grant."}
-  publication: {"visibility":"withheld","reason":"Close connected listener streams when a channel is removed or remade, then verify the change."}
+  publication: {"visibility":"withheld","reason":"Verify listener behavior when a channel is removed or remade."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
@@ -118,7 +118,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
   documentation: {"resource":"channels","group":"Livestream","title":"Remove a running channel","summary":"Stop a channel and remove it. A saved channel stays listed as off. Requires the household livestream.write grant."}
-  publication: {"visibility":"withheld","reason":"Close connected listener streams when a channel is removed or remade, then verify the change."}
+  publication: {"visibility":"withheld","reason":"Verify listener behavior when a channel is removed or remade."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
@@ -152,7 +152,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"data","projectionId":"livestream.read.response"}
   documentation: {"resource":"playback","group":"Livestream","title":"Check a listening address","summary":"Check that a channel can be listened to without receiving audio. The request counts as a listener while its connection stays open. Requires the household livestream.read grant."}
-  publication: {"visibility":"withheld","reason":"Stop HEAD from registering a listener before release, then verify the headers."}
+  publication: {"visibility":"withheld","reason":"Review HEAD behavior before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
@@ -169,7 +169,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
   documentation: {"resource":"queue","group":"Livestream","title":"Add audio files to a queue","summary":"Append files to a channel’s queue. An idle channel does not start on its own, so skip to begin. An unknown channel returns 500. Requires the household livestream.write grant."}
-  publication: {"visibility":"withheld","reason":"Confine audio paths to the media folder before release, since an absolute server path is accepted."}
+  publication: {"visibility":"withheld","reason":"Review the audio selection rules before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
@@ -221,7 +221,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
   documentation: {"resource":"playback","group":"Livestream","title":"Play a file now","summary":"Interrupt the current audio and play the named file, keeping the queue. An unknown channel returns 500. Requires the household livestream.write grant."}
-  publication: {"visibility":"withheld","reason":"Confine audio paths to the media folder before release, since an absolute server path is accepted."}
+  publication: {"visibility":"withheld","reason":"Review the audio selection rules before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:
@@ -256,7 +256,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
   documentation: {"resource":"program","group":"Livestream","title":"Start a program on a channel","summary":"Run a named scripted audio program, or a supplied file definition, on a running channel. A program that cannot start returns 400. Requires the household livestream.write grant."}
-  publication: {"visibility":"withheld","reason":"Confine program files to the program folder before release, since a supplied path can point elsewhere."}
+  publication: {"visibility":"withheld","reason":"Review the program selection rules before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
   http:

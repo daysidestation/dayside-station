@@ -12,7 +12,7 @@ operationGroups:
     access: protected
     registeredDispatch: {"owner": "piano-games", "kind": "data", "projectionId": "piano-games.read.response"}
     permissionRef: {"owner": "__app_modules/learning/piano", "action": "piano-games.read"}
-    documentation: {"resource": "chess", "group": "Settings", "title": "Read chess settings", "summary": "Read household settings with optional player overrides. An unsafe user ID returns 400."}
+    documentation: {"resource": "chess", "group": "Settings", "title": "Read chess settings", "summary": "Read household settings with optional player overrides. An invalid user ID returns 400."}
     publication: {"visibility": "withheld", "reason": "Review the settings examples against the installed piano games dispatch and its piano-games.read grant."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples illustrate the response without running the installed chess service."}

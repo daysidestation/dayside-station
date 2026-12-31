@@ -448,7 +448,7 @@ operationGroups:
   paths: *route20Paths
 - defaults: &route22
     documentation: {"resource": "coaching", "group": "Health", "title": "Record a day’s coaching answers", "summary": "Save your answers for the coaching dimensions on one date, replacing that day’s entry. Send null to clear it. Invalid answers return 422. Requires the health.write grant for that person."}
-    publication: {"visibility": "withheld", "reason": "A later daily or dashboard rebuild can overwrite the saved entry; resolve that before release."}
+    publication: {"visibility": "withheld", "reason": "Verify how saved entries interact with later rebuilds before release."}
     stability: "experimental"
     sandbox: {"support": "unavailable", "reason": "The request shape depends on the person’s own coaching dimensions."}
     surfaceId: "http.health"
@@ -468,7 +468,7 @@ operationGroups:
   - {"path": "/api/v1/health/coaching/:date", "id": "health.coaching.date"}
 - defaults: &route23
     documentation: {"resource": "service-status", "group": "Health", "title": "Check the health API", "summary": "Read a fixed message, the current time and a short list of endpoints. It does not test stored data. Requires the health.history grant for that person."}
-    publication: {"visibility": "withheld", "reason": "Update or remove the endpoint list, which is incomplete, before release."}
+    publication: {"visibility": "withheld", "reason": "Review the endpoint list before release."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.health"
@@ -528,7 +528,7 @@ operationGroups:
   paths: *route25Paths
 - defaults: &route27
     documentation: {"resource": "ai-usage", "group": "Health", "title": "Summarize Health AI spend", "summary": "See what Health’s AI features cost today, this week, this month and per day over 1 to 90 days (default 30). Spend without a priced amount is counted separately. Requires the health.history grant for that person."}
-    publication: {"visibility": "withheld", "reason": "Review whether ledger totals that cover the whole installation belong behind a personal grant."}
+    publication: {"visibility": "withheld", "reason": "Review the scope of these totals before release."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.health"
@@ -558,7 +558,7 @@ operationGroups:
   paths: *route27Paths
 - defaults: &route29
     documentation: {"resource": "coach-mentions", "group": "Health", "title": "List metric name suggestions", "summary": "Find the metric names that a coach message can mention, filtered by prefix. The list is fixed and holds no personal values. Requires the health.history grant for that person."}
-    publication: {"visibility": "withheld", "reason": "Confirm that a fixed name list should need a personal history grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the grant for this list."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.health"
@@ -856,7 +856,7 @@ operationGroups:
   paths: *route46Paths
 - defaults: &route48
     documentation: {"resource": "coach-configuration", "group": "Coach configuration", "title": "Save a coach configuration document", "summary": "Replace your own coach goals or program state document with the object you send. Fields are not merged or validated. Requires the health-coach.write grant and administrator authority."}
-    publication: {"visibility": "withheld", "reason": "Review replacing an unvalidated document and verify the own-record refusal before release."}
+    publication: {"visibility": "withheld", "reason": "Review document replacement and verify the own-record refusal before release."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.health-coach"
@@ -1504,7 +1504,7 @@ operationGroups:
   - {"path": "/api/v1/health/nutrition/catalog/icon", "id": "health.nutrition.catalog.icon"}
 - defaults: &route86
     documentation: {"resource": "food-catalog", "group": "Nutrition", "title": "Build saved foods from history", "summary": "Read the past days you ask for (default 90) and add or update saved foods from them. Requires the nutrition.write grant for that person."}
-    publication: {"visibility": "withheld", "reason": "Review running this twice over the same days and the lack of an upper limit."}
+    publication: {"visibility": "withheld", "reason": "Review repeat runs over the same days before release."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a signed-in account and that person’s stored records."}
     surfaceId: "http.nutrition"
@@ -2200,7 +2200,7 @@ operationGroups:
   - {"path": "/api/v1/health/nutrition/observations/:id/dismiss", "id": "health.nutrition.observations.id.dismiss"}
 - defaults: &route124
     documentation: {"resource": "food-photos", "group": "Nutrition", "title": "View a food photo", "summary": "Download a stored capture photo as JPEG, or its thumbnail with size=thumb. A missing photo returns 404. Requires the nutrition.history grant for that person."}
-    publication: {"visibility": "withheld", "reason": "Verify that one person cannot open another’s photo reference."}
+    publication: {"visibility": "withheld", "reason": "Verify the photo access rules before release."}
     stability: "experimental"
     sandbox: {"support": "unavailable", "reason": "The response is a stored photo."}
     surfaceId: "http.nutrition"
@@ -2260,7 +2260,7 @@ operationGroups:
   paths: *route126Paths
 - defaults: &route128
     documentation: {"resource": "food-icons", "group": "Nutrition", "title": "Get a food icon image", "summary": "Download one icon picture by name, as PNG or JPEG, cacheable for a year. An unknown name returns 404. Requires the nutrition.history grant for that person."}
-    publication: {"visibility": "withheld", "reason": "Review public caching of a response behind a personal grant and the image licence."}
+    publication: {"visibility": "withheld", "reason": "Review the cache headers and the image licence."}
     stability: "experimental"
     sandbox: {"support": "unavailable", "reason": "The image comes from the installed icon set."}
     surfaceId: "http.nutrition"

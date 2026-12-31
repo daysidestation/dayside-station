@@ -20,7 +20,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"device-trust","kind":"data","projectionId":"device.trust.read.response"}
   documentation: {"resource": "device.keys", "group": "Device security", "title": "List every device key", "summary": "See all household device keys with their purpose and whether each is pending, active or revoked. No key material is returned. Needs a signed-in household administrator, admin or owner; the route checks this itself, so a saved device.trust grant alone does not open it."}
-  publication: {"visibility": "withheld", "reason": "Review how much enrollment detail and which user names the list may expose."}
+  publication: {"visibility": "withheld", "reason": "Review how much enrollment detail and which user names the list may show."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Synthetic examples only."}
   http:

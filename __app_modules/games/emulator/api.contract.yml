@@ -395,7 +395,7 @@ operations:
   action: emulator.catalog.read
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
-  documentation: {"resource": "emulator", "group": "Browser runtime", "title": "Download a browser engine file", "summary": "Fetch a browser runtime file by its relative path. The server rejects traversal segments."}
+  documentation: {"resource": "emulator", "group": "Browser runtime", "title": "Download a browser engine file", "summary": "Fetch a browser runtime file by its relative path. Parent directory segments are refused."}
   publication: {"visibility": "withheld", "reason": "Check file media types against the installed runtime."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The declared examples illustrate responses without running the emulator service."}
@@ -429,7 +429,7 @@ operations:
   action: emulator.catalog.read
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
-  documentation: {"resource": "emulator", "group": "Play access", "title": "Check permission to start a game", "summary": "Check whether play can begin now. A matching sent game can bypass the schedule. A refusal can arrive in a successful response."}
+  documentation: {"resource": "emulator", "group": "Play access", "title": "Check permission to start a game", "summary": "Check whether play can begin now. A matching sent game is not held to the schedule. A refusal can arrive in a successful response."}
   publication: {"visibility": "withheld", "reason": "Verify schedule exceptions and refusal codes with the installed play policy."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The declared examples illustrate responses without running the emulator service."}
@@ -632,7 +632,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
   documentation: {"resource": "emulator", "group": "Controllers", "title": "List controller report decoders", "summary": "Find controllers with a configured report decoder and Bluetooth address."}
-  publication: {"visibility": "withheld", "reason": "Review disclosure of controller Bluetooth addresses."}
+  publication: {"visibility": "withheld", "reason": "Review the returned fields before publishing."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The declared examples illustrate responses without running the emulator service."}
   http:
@@ -664,7 +664,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
   documentation: {"resource": "emulator", "group": "Library", "title": "Browse the game library", "summary": "Browse consoles and games with artwork and ROM links. The server issues ROM tickets only for admitted viewers when configured."}
-  publication: {"visibility": "withheld", "reason": "Review viewer details and ROM ticket exposure."}
+  publication: {"visibility": "withheld", "reason": "Review the returned fields before publishing."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The declared examples illustrate responses without running the emulator service."}
   http:
@@ -835,7 +835,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.manage.read.response"}
   documentation: {"resource": "emulator", "group": "Players", "title": "List players with saves", "summary": "An administrator can list player IDs with saves for one game. Games without saving enabled return an empty list."}
-  publication: {"visibility": "withheld", "reason": "Review disclosure of household player IDs."}
+  publication: {"visibility": "withheld", "reason": "Review the returned fields before publishing."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples illustrate responses without running the emulator service."}
   http:

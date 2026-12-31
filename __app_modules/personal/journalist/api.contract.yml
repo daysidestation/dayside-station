@@ -93,7 +93,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"journalist","kind":"data","projectionId":"journalist.history.response"}
   documentation: {"resource":"journal-jobs","group":"Journal","title":"Send a morning summary","summary":"A job that composes a member’s morning summary and sends it to their chat. Signed-in callers are always refused with 403, even with journalist.history."}
-  publication: {"visibility":"internal","reason":"A legacy chat-addressed job with no verified person binding; every signed-in request is refused, so it is not an API for callers."}
+  publication: {"visibility":"internal","reason":"A legacy chat-addressed job. Signed-in requests are refused, so it is not an API for callers."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Every signed-in request is refused and the job behind it sends chat messages."}
   http:
@@ -109,7 +109,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"journalist","kind":"data","projectionId":"journalist.history.response"}
   documentation: {"resource":"journal-jobs","group":"Journal","title":"Probe the morning summary job","summary":"The bodyless form of the morning summary job. Signed-in callers are always refused with 403, even with journalist.history."}
-  publication: {"visibility":"internal","reason":"A legacy chat-addressed job with no verified person binding; every signed-in request is refused, so it is not an API for callers."}
+  publication: {"visibility":"internal","reason":"A legacy chat-addressed job. Signed-in requests are refused, so it is not an API for callers."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Every signed-in request is refused and the job behind it sends chat messages."}
   http:
@@ -125,7 +125,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"journalist","kind":"command","effectTarget":"journalist.write"}
   documentation: {"resource":"journal-jobs","group":"Journal","title":"Start a journal prompt","summary":"A job that starts a journal prompt in a named chat. Signed-in callers are always refused with 403, even with journalist.write."}
-  publication: {"visibility":"internal","reason":"A legacy chat-addressed job with no verified person binding; every signed-in request is refused, so it is not an API for callers."}
+  publication: {"visibility":"internal","reason":"A legacy chat-addressed job. Signed-in requests are refused, so it is not an API for callers."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Every signed-in request is refused and the job behind it sends chat messages."}
   http:
@@ -141,7 +141,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"journalist","kind":"command","effectTarget":"journalist.write"}
   documentation: {"resource":"journal-jobs","group":"Journal","title":"Probe the journal prompt job","summary":"The bodyless form of the journal prompt job. Signed-in callers are always refused with 403, even with journalist.write."}
-  publication: {"visibility":"internal","reason":"A legacy chat-addressed job with no verified person binding; every signed-in request is refused, so it is not an API for callers."}
+  publication: {"visibility":"internal","reason":"A legacy chat-addressed job. Signed-in requests are refused, so it is not an API for callers."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Every signed-in request is refused and the job behind it sends chat messages."}
   http:

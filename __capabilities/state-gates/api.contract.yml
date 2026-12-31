@@ -166,7 +166,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
   documentation: {"resource": "kiosk-unlock", "group": "State Gates", "title": "Read a kiosk’s unlock state", "summary": "See who can unlock, whether the code is set up, lockout time and each parent’s phone state. With deviceId, also the open unlock and pending phone asks. Requires the household state-gates.read grant."}
-  publication: {"visibility": "withheld", "reason": "Verify what a caller other than the named kiosk may learn."}
+  publication: {"visibility": "withheld", "reason": "Verify the kiosk rules before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The sample people are invented."}
   http:
@@ -200,7 +200,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
   documentation: {"resource": "kiosk-unlock", "group": "State Gates", "title": "Unlock kiosk areas with a parent code", "summary": "Check a six-digit code and, when right, unlock the named areas on a kiosk for one person, for five idle minutes and at most an hour. A wrong code answers 200 with ok false and counts toward a household lockout, which asks parents’ phones. Requires the household state-gates.write grant."}
-  publication: {"visibility": "withheld", "reason": "Verify lockout, reuse and which callers may name a kiosk."}
+  publication: {"visibility": "withheld", "reason": "Verify lockout, reuse and kiosk rules."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "A real parent code is never supplied."}
   http:
@@ -217,7 +217,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
   documentation: {"resource": "kiosk-unlock", "group": "State Gates", "title": "Keep an unlock alive", "summary": "Extend a kiosk’s open unlock while it is in use, never past an hour from when it opened. An ended unlock answers ok false with reason expired. Requires the household state-gates.write grant."}
-  publication: {"visibility": "withheld", "reason": "Verify which callers may name a kiosk."}
+  publication: {"visibility": "withheld", "reason": "Verify the kiosk rules before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The kiosk ID is invented."}
   http:
@@ -234,7 +234,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
   documentation: {"resource": "kiosk-unlock", "group": "State Gates", "title": "Lock kiosk areas now", "summary": "Close every open area on a kiosk and refuse its pending phone asks. Requires the household state-gates.write grant."}
-  publication: {"visibility": "withheld", "reason": "Verify which callers may name a kiosk and locking after a restart."}
+  publication: {"visibility": "withheld", "reason": "Verify the kiosk rules and locking after a restart."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The kiosk ID is invented."}
   http:

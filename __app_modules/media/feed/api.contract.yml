@@ -279,7 +279,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
   documentation: {"resource":"headlines","group":"Feed","title":"Read one source’s headlines","summary":"Get the stored headlines for one source. A source with nothing stored returns 404. Requires your personal feed.history grant."}
-  publication: {"visibility":"withheld","reason":"Confine the source name to the headline cache folder, since an encoded path can read other YAML files, then verify the responses."}
+  publication: {"visibility":"withheld","reason":"Review the source selection rules before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
@@ -296,7 +296,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
   documentation: {"resource":"headlines","group":"Feed","title":"Check one source’s headlines","summary":"Check whether headlines are stored for a source without receiving them. Requires your personal feed.history grant."}
-  publication: {"visibility":"withheld","reason":"Confine the source name to the headline cache folder, since an encoded path can read other YAML files, then verify the responses."}
+  publication: {"visibility":"withheld","reason":"Review the source selection rules before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
@@ -751,7 +751,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
   documentation: {"resource":"scroll","group":"Feed","title":"Open a recently served feed item","summary":"Get an item still held from a recent scroll, with its details. One no longer held returns 404. Requires your personal feed.history grant."}
-  publication: {"visibility":"withheld","reason":"Key the served-item cache by person before release, because one person’s request can return an item served to another."}
+  publication: {"visibility":"withheld","reason":"Review how served items are cached before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
@@ -768,7 +768,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
   documentation: {"resource":"scroll","group":"Feed","title":"Check a recently served item","summary":"Check whether a recently served item can still be opened, without receiving it. This can still contact its source. Requires your personal feed.history grant."}
-  publication: {"visibility":"withheld","reason":"Key the served-item cache by person before release, because one person’s request can return an item served to another."}
+  publication: {"visibility":"withheld","reason":"Review how served items are cached before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
@@ -785,7 +785,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
   documentation: {"resource":"scroll","group":"Feed","title":"Dismiss items from your feed","summary":"Mark items read at their source. Items from sources without read marks are dismissed for the whole household. Partial failure returns 207 and total failure 502. Requires your personal feed.write grant."}
-  publication: {"visibility":"withheld","reason":"Verify the partial and failed cases, and confirm the household-wide dismissal is intended."}
+  publication: {"visibility":"withheld","reason":"Verify the partial and failed cases and the dismissal scope."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
@@ -802,7 +802,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
   documentation: {"resource":"web-content","group":"Feed","title":"Read the details of a feed item","summary":"Get the item’s detail sections from its source, or extract the article from a supplied link. No details returns 404. Requires your personal feed.history grant."}
-  publication: {"visibility":"withheld","reason":"Guard redirects in article extraction before release, since only the first address is checked."}
+  publication: {"visibility":"withheld","reason":"Review the article extraction rules before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:
@@ -836,7 +836,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
   documentation: {"resource":"web-content","group":"Feed","title":"Fetch a website icon","summary":"Get the icon for a site or channel address. No icon returns 404. Requires your personal feed.history grant."}
-  publication: {"visibility":"withheld","reason":"Restrict the returned content type before release, because the source’s type is passed on from this station’s address."}
+  publication: {"visibility":"withheld","reason":"Review the icon response rules before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"The response is fetched bytes from a website and no sample file is supplied."}
   http:
@@ -870,7 +870,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
   documentation: {"resource":"web-content","group":"Feed","title":"Fetch a feed picture","summary":"Retrieve a picture from a public web address. A failed fetch returns a stand-in drawing with 200. Requires your personal feed.history grant."}
-  publication: {"visibility":"withheld","reason":"Restrict the returned content type before release, because the source’s type is passed on from this station’s address."}
+  publication: {"visibility":"withheld","reason":"Review the icon response rules before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"The response is fetched bytes from a website and no sample file is supplied."}
   http:
@@ -904,7 +904,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
   documentation: {"resource":"web-content","group":"Feed","title":"Get the readable text of a page","summary":"Return cleaned article content from a stored copy or a public web address. A failed extraction returns 502. Requires your personal feed.history grant."}
-  publication: {"visibility":"withheld","reason":"Guard redirects in article extraction before release, since only the first address is checked."}
+  publication: {"visibility":"withheld","reason":"Review the article extraction rules before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs a feed account and its stored history."}
   http:

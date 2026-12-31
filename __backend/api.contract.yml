@@ -279,7 +279,7 @@ operations:
   action: installation.workloads.write
   operationId: installation.workloads.issue
   documentation: {"resource": "workloads", "group": "Station access", "title": "Issue a device or service credential", "summary": "Create the secret for a configured enrollment that has none; it is returned once. Not offered while the access rules are not enforced. Requires the installation.workloads.write grant, and an owner or administrator who may change grants and signed in recently."}
-  publication: {"visibility": "withheld", "reason": "Credential handling needs a security review and a disposable-household run of each example."}
+  publication: {"visibility": "withheld", "reason": "Credential handling needs review and a disposable-household run of each example."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; each call needs an owner or administrator with a recent sign-in."}
   access: protected
@@ -296,7 +296,7 @@ operations:
   action: installation.workloads.write
   operationId: installation.workloads.rotate
   documentation: {"resource": "workloads", "group": "Station access", "title": "Rotate a credential", "summary": "Replace a credential’s secret using its current version, returning the new one once. A stale version answers 409. Not offered while the access rules are not enforced. Requires the installation.workloads.write grant, and an owner or administrator who may change grants and signed in recently."}
-  publication: {"visibility": "withheld", "reason": "Credential handling needs a security review and a disposable-household run of each example."}
+  publication: {"visibility": "withheld", "reason": "Credential handling needs review and a disposable-household run of each example."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; each call needs an owner or administrator with a recent sign-in."}
   access: protected
@@ -313,7 +313,7 @@ operations:
   action: installation.workloads.write
   operationId: installation.workloads.revoke
   documentation: {"resource": "workloads", "group": "Station access", "title": "Revoke a credential", "summary": "Permanently stop a device or service credential using its current version. Requires the installation.workloads.write grant, and an owner or administrator who may change grants and signed in recently."}
-  publication: {"visibility": "withheld", "reason": "Credential handling needs a security review and a disposable-household run of each example."}
+  publication: {"visibility": "withheld", "reason": "Credential handling needs review and a disposable-household run of each example."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; each call needs an owner or administrator with a recent sign-in."}
   access: protected
@@ -330,7 +330,7 @@ operations:
   action: installation.workloads.write
   operationId: installation.workloads.metadata
   documentation: {"resource": "workloads", "group": "Station access", "title": "Inspect a credential", "summary": "Read a credential’s kind, version, uses and revocation state without its secret. Not offered while the access rules are not enforced. Requires the installation.workloads.write grant, and an owner or administrator who may change grants and signed in recently."}
-  publication: {"visibility": "withheld", "reason": "Credential handling needs a security review and a disposable-household run of each example."}
+  publication: {"visibility": "withheld", "reason": "Credential handling needs review and a disposable-household run of each example."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; each call needs an owner or administrator with a recent sign-in."}
   access: protected
@@ -347,7 +347,7 @@ operations:
   action: installation.workloads.write
   operationId: installation.workloads.screens
   documentation: {"resource": "workloads", "group": "Station access", "title": "List pairable screens", "summary": "See which household screens can be paired, whether each is, and the areas it may use. No secret is returned. Requires the installation.workloads.write grant."}
-  publication: {"visibility": "withheld", "reason": "Credential handling needs a security review and a disposable-household run of each example."}
+  publication: {"visibility": "withheld", "reason": "Credential handling needs review and a disposable-household run of each example."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; each call needs an owner or administrator with a recent sign-in."}
   access: protected
@@ -363,7 +363,7 @@ operations:
   action: installation.workloads.write
   operationId: installation.workloads.pair
   documentation: {"resource": "workloads", "group": "Station access", "title": "Pair a screen", "summary": "Admit the screen showing a pairing code and choose the areas it may show or act in. A screen already paired under that name loses its old key. An unknown code answers 404. Requires the installation.workloads.write grant, and an owner or administrator who may change grants and signed in recently."}
-  publication: {"visibility": "withheld", "reason": "Credential handling needs a security review and a disposable-household run of each example."}
+  publication: {"visibility": "withheld", "reason": "Credential handling needs review and a disposable-household run of each example."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; each call needs an owner or administrator with a recent sign-in."}
   access: protected
@@ -380,7 +380,7 @@ operations:
   action: installation.workloads.write
   operationId: installation.workloads.areas
   documentation: {"resource": "workloads", "group": "Station access", "title": "Change what a screen may use", "summary": "Replace the areas of a paired screen without pairing it again. A stale version answers 409 and changes nothing. Requires the installation.workloads.write grant, and an owner or administrator who may change grants and signed in recently."}
-  publication: {"visibility": "withheld", "reason": "Credential handling needs a security review and a disposable-household run of each example."}
+  publication: {"visibility": "withheld", "reason": "Credential handling needs review and a disposable-household run of each example."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; each call needs an owner or administrator with a recent sign-in."}
   access: protected
@@ -397,7 +397,7 @@ operations:
   action: installation.workloads.write
   operationId: installation.workloads.bindOwner
   documentation: {"resource": "workloads", "group": "Station access", "title": "Assign a phone to a person", "summary": "Bind an enrolled phone credential to an active member. A new owner gets a new secret; the same owner gets none. Not offered while the access rules are not enforced. Requires the installation.workloads.write grant, and an owner or administrator who may change grants and signed in recently."}
-  publication: {"visibility": "withheld", "reason": "Credential handling needs a security review and a disposable-household run of each example."}
+  publication: {"visibility": "withheld", "reason": "Credential handling needs review and a disposable-household run of each example."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; each call needs an owner or administrator with a recent sign-in."}
   access: protected
@@ -2023,7 +2023,7 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
   documentation: {"resource":"device-fleet","group":"Devices","title":"List household devices","summary":"See the registered devices of the household. Requires the device.read grant for the fleet."}
-  publication: {"visibility":"withheld","reason":"The list can show where devices are and what they do; review fields before release."}
+  publication: {"visibility":"withheld","reason":"Review the diagnostic fields before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
@@ -2447,7 +2447,7 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
   documentation: {"resource":"device-fleet","group":"Devices","title":"Read the device fleet settings","summary":"Get the configuration of every registered device in the household. Requires the device.read grant for the fleet."}
-  publication: {"visibility":"withheld","reason":"The registry can contain network addresses and credential references; review its fields before release."}
+  publication: {"visibility":"withheld","reason":"Review the returned fields before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
@@ -3228,11 +3228,11 @@ operations:
   registeredDispatch: {"owner": "finance", "kind": "data", "projectionId": "finance.cost.entries"}
   permissionRef: {"owner": "__app_modules/money/finance", "action": "finance.full.read"}
   documentation: {"resource":"costs","group":"Costs","title":"List cost entries","summary":"Page through cost entries for a month or date range, 50 per page by default. A userId value is ignored. Requires the finance.full.read grant."}
-  publication: {"visibility":"withheld","reason":"Filtering by category currently fails with a server error when the period holds entries; fix before release."}
+  publication: {"visibility":"withheld","reason":"Verify category filtering before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
-    description: "List a page of cost entries for a month or date range. A userId value is accepted and ignored. A category value currently fails when the period holds entries."
+    description: "List a page of cost entries for a month or date range. A userId value is accepted and ignored. A category value fails when the period holds entries."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"entries": {"type": "array", "items": {"$ref": "#/components/schemas/CostEntry"}}, "total": {"type": "integer"}, "page": {"type": "integer"}, "limit": {"type": "integer"}}, "required": ["entries", "total", "page", "limit"]}, "examples": {"sample": {"value": {"entries": [{"id": "fixture-entry", "occurredAt": "2026-01-15T00:00:00.000Z", "amount": {"amount": 1.25, "currency": "USD"}, "category": "ai", "entryType": "usage", "attribution": {"householdId": "fixture"}, "usage": null, "description": "Fixture usage", "metadata": {}, "spreadSource": null, "reconcilesUsage": false, "variance": null}], "total": 1, "page": 1, "limit": 50}}}}}}
@@ -3380,7 +3380,7 @@ operations:
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
-    description: "List a page of cost entries for a month or date range. A userId value is accepted and ignored. A category value currently fails when the period holds entries."
+    description: "List a page of cost entries for a month or date range. A userId value is accepted and ignored. A category value fails when the period holds entries."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": {"description": "Successful response headers"}
@@ -4058,7 +4058,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "installation.devices.write"}
   documentation: {"resource":"devices","group":"Devices","title":"Register a device","summary":"Add a device with a new ID and a type, plus any other configuration fields you send. An existing ID is refused. Requires the installation.devices.write grant."}
-  publication: {"visibility":"withheld","reason":"Extra fields are saved unchecked; document the supported configuration per device type before release."}
+  publication: {"visibility":"withheld","reason":"Document the supported configuration per device type before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
@@ -4221,7 +4221,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "household", "kind": "command", "effectTarget": "installation.devices.write"}
   documentation: {"resource":"devices","group":"Devices","title":"Change a registered device","summary":"Overwrite the fields you send on an existing device; other fields stay and the ID cannot change. Requires the installation.devices.write grant."}
-  publication: {"visibility":"withheld","reason":"Fields are saved unchecked; document the supported configuration per device type before release."}
+  publication: {"visibility":"withheld","reason":"Document the supported configuration per device type before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
@@ -5541,7 +5541,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.enrollment.write","conditionalPolicy": "station-bootstrap-challenge"}
   documentation: {"resource":"screen-pairing","group":"Screens","title":"Get a screen sign-in challenge","summary":"A paired screen asks for a one-use challenge, valid for 60 seconds, to sign with its key. No account sign-in is needed; unknown or removed credentials are refused."}
-  publication: {"visibility":"withheld","reason":"Screen sign-in proof handling needs a security review before release."}
+  publication: {"visibility":"withheld","reason":"Screen sign-in proof handling needs review before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Needs a paired screen credential."}
   http:
@@ -5562,7 +5562,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.enrollment.write","conditionalPolicy": "station-bootstrap-pairing"}
   documentation: {"resource":"screen-pairing","group":"Screens","title":"Ask to pair a screen","summary":"A screen sends its public key and shows the returned code, valid for ten minutes, until an administrator approves it. No sign-in is needed; the key grants nothing before approval."}
-  publication: {"visibility":"withheld","reason":"Screen pairing and sign-in need a security review and a tested recovery path before release."}
+  publication: {"visibility":"withheld","reason":"Screen pairing and sign-in need review and a tested recovery path before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Needs a screen with its own key and a current pairing."}
   http:
@@ -5583,7 +5583,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.enrollment.write","conditionalPolicy": "station-bootstrap-claim"}
   documentation: {"resource":"screen-pairing","group":"Screens","title":"Redeem a screen's enrollment claim","summary":"A screen exchanges a one-use enrollment claim and its public key for a paired credential. No sign-in is needed; the claim is the proof."}
-  publication: {"visibility":"withheld","reason":"Screen pairing and sign-in need a security review and a tested recovery path before release."}
+  publication: {"visibility":"withheld","reason":"Screen pairing and sign-in need review and a tested recovery path before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Needs a screen with its own key and a current pairing."}
   http:
@@ -5604,7 +5604,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.enrollment.write","conditionalPolicy": "station-bootstrap-signature"}
   documentation: {"resource":"screen-pairing","group":"Screens","title":"Start a screen session","summary":"A paired screen signs its challenge and receives a five-minute session, set as a cookie for browser pages. No account sign-in is needed."}
-  publication: {"visibility":"withheld","reason":"Screen pairing and sign-in need a security review and a tested recovery path before release."}
+  publication: {"visibility":"withheld","reason":"Screen pairing and sign-in need review and a tested recovery path before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Needs a screen with its own key and a current pairing."}
   http:
@@ -5759,7 +5759,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.enrollment.write","conditionalPolicy": "station-report-session"}
   documentation: {"resource":"screen-pairing","group":"Screens","title":"Report screen health and get commands","summary":"A paired screen reports build and health, answers earlier commands and waits for new ones, sending its session as a bearer token. It can report only on itself."}
-  publication: {"visibility":"withheld","reason":"Screen pairing and sign-in need a security review and a tested recovery path before release."}
+  publication: {"visibility":"withheld","reason":"Screen pairing and sign-in need review and a tested recovery path before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Needs a screen with its own key and a current pairing."}
   http:
@@ -6152,7 +6152,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "data", "projectionId": "installation.scheduler.read.response"}
   documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"See jobs running now","summary":"List running jobs by job and execution ID. The startedAt value is the time of your request, not when the job began. Requires the installation.scheduler.read grant and installation ownership."}
-  publication: {"visibility":"withheld","reason":"The misleading startedAt value needs a decision before release."}
+  publication: {"visibility":"withheld","reason":"Review the startedAt value before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a disposable job store is needed to run it."}
   http:
@@ -6201,7 +6201,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
   documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Run the ten-minute jobs","summary":"Start the jobs grouped to run every ten minutes, one after another, including disabled ones. The answer is sent first, so job results are only logged. A job with no saved run state can stop the jobs after it. Requires the installation.scheduler.write grant and installation ownership."}
-  publication: {"visibility":"withheld","reason":"A GET that runs jobs, and the job with no saved state stopping later ones, need review before release."}
+  publication: {"visibility":"withheld","reason":"A GET that runs jobs needs review before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The answer and 403 examples are synthetic; running jobs has real effects."}
   http:
@@ -6233,7 +6233,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
   documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Run the hourly jobs","summary":"Start the jobs grouped to run every hour, one after another, including disabled ones. The answer is sent first, so job results are only logged. A job with no saved run state can stop the jobs after it. Requires the installation.scheduler.write grant and installation ownership."}
-  publication: {"visibility":"withheld","reason":"A GET that runs jobs, and the job with no saved state stopping later ones, need review before release."}
+  publication: {"visibility":"withheld","reason":"A GET that runs jobs needs review before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The answer and 403 examples are synthetic; running jobs has real effects."}
   http:
@@ -6265,7 +6265,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
   documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Run the daily jobs","summary":"Start the jobs grouped to run every day, one after another, including disabled ones. The answer is sent first, so job results are only logged. A job with no saved run state can stop the jobs after it. Requires the installation.scheduler.write grant and installation ownership."}
-  publication: {"visibility":"withheld","reason":"A GET that runs jobs, and the job with no saved state stopping later ones, need review before release."}
+  publication: {"visibility":"withheld","reason":"A GET that runs jobs needs review before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The answer and 403 examples are synthetic; running jobs has real effects."}
   http:
@@ -6297,7 +6297,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
   documentation: {"resource":"scheduled-jobs","group":"Scheduler","title":"Run the weekly jobs","summary":"Start the jobs grouped to run every week, one after another, including disabled ones. The answer is sent first, so job results are only logged. A job with no saved run state can stop the jobs after it. Requires the installation.scheduler.write grant and installation ownership."}
-  publication: {"visibility":"withheld","reason":"A GET that runs jobs, and the job with no saved state stopping later ones, need review before release."}
+  publication: {"visibility":"withheld","reason":"A GET that runs jobs needs review before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The answer and 403 examples are synthetic; running jobs has real effects."}
   http:
@@ -6411,8 +6411,8 @@ operations:
   action: installation.scheduler.write
   access: protected
   registeredDispatch: {"owner": "scheduler", "kind": "command", "effectTarget": "installation.scheduler.write"}
-  documentation: {"resource":"job-definitions","group":"Scheduler","title":"Change a scheduled job","summary":"Change the name, schedule, dependencies or window of a job; other fields stay as they are and the ID cannot change. The new values are not validated here. Requires the installation.scheduler.write grant and installation ownership."}
-  publication: {"visibility":"withheld","reason":"Decide how a malformed schedule should be handled, and verify with a disposable job store, before release."}
+  documentation: {"resource":"job-definitions","group":"Scheduler","title":"Change a scheduled job","summary":"Change the name, schedule, dependencies or window of a job; other fields stay as they are and the ID cannot change. Requires the installation.scheduler.write grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Verify schedule handling with a disposable job store before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a disposable job store is needed to run it."}
   http:
@@ -6560,7 +6560,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "config", "kind": "data", "projectionId": "installation.config.read.response"}
   documentation: {"resource":"settings-files","group":"Configuration","title":"List server settings files","summary":"List the settings files under administration, with size and change time. Protected sign-in files are listed and marked masked. Requires the installation.config.read grant."}
-  publication: {"visibility":"withheld","reason":"Settings files can hold private values; review what each listed file may contain before release."}
+  publication: {"visibility":"withheld","reason":"Review the listed settings files before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
@@ -6643,7 +6643,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "apps", "kind": "data", "projectionId": "admin.apps.read.response"}
   documentation: {"resource":"app-settings","group":"Apps","title":"Read one app's settings","summary":"Get an app's settings file as text and parsed data, with the revision needed to save it. Unknown apps and missing files are refused; parsed is null when the YAML is broken. Requires the household admin.apps.read grant."}
-  publication: {"visibility":"withheld","reason":"The file is returned as stored; review which app files may hold private values before release."}
+  publication: {"visibility":"withheld","reason":"Review the returned files before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented records; a live call reads or changes household files."}
   http:
@@ -6744,7 +6744,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "images", "kind": "command", "effectTarget": "admin.images.write"}
   documentation: {"resource":"menu-pictures","group":"Pictures","title":"Save a picture from a web address","summary":"The server downloads a JPEG, PNG or WebP image of at most 5 MB and stores it for menus and lists. The size is checked after the download. Requires the household admin.images.write grant and an administrator."}
-  publication: {"visibility":"withheld","reason":"The server fetches any address given, including ones on the home network, and reads it fully before checking size; review before release."}
+  publication: {"visibility":"withheld","reason":"Review the address and size rules before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The example uses an invented address that will not download."}
   http:
@@ -7116,7 +7116,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "status", "kind": "data", "projectionId": "status.read.response"}
   documentation: {"resource":"server-status","group":"Server status","title":"See the server’s status","summary":"See which API areas are mounted, the installation settings with secrets and sign-in settings left out, and the logging state. Requires the household status.read grant."}
-  publication: {"visibility":"withheld","reason":"Review the filtered settings for private values before release."}
+  publication: {"visibility":"withheld","reason":"Review the returned settings before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The example is synthetic and much smaller than a real answer."}
   http:
@@ -7781,7 +7781,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "data", "projectionId": "installation.fleet.read.response"}
   documentation: {"resource":"fleet","group":"Fleet","title":"List hardware each device sees","summary":"List USB, display, Bluetooth and network hardware per device with household names. Requires the installation.fleet.read grant and an administrator or the device-operator key."}
-  publication: {"visibility":"withheld","reason":"The list holds network addresses; review who should see it before release."}
+  publication: {"visibility":"withheld","reason":"Review the returned fields before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
@@ -7897,7 +7897,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "data", "projectionId": "installation.fleet.read.response"}
   documentation: {"resource":"fleet","group":"Fleet","title":"Inspect one device or service","summary":"Show one device or service with recent log lines, filtered by words and by hours, 24 by default. Requires the installation.fleet.read grant."}
-  publication: {"visibility":"withheld","reason":"Log lines can hold private details; review them before release."}
+  publication: {"visibility":"withheld","reason":"Review the returned log fields before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
@@ -9190,7 +9190,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "config", "kind": "data", "projectionId": "installation.config.read.response"}
   documentation: {"resource":"settings-files","group":"Configuration","title":"Read a settings file","summary":"Get one YAML file's text, parsed data and revision. Protected, outside and non-YAML paths are refused. Requires the installation.config.read grant."}
-  publication: {"visibility":"withheld","reason":"Settings files can hold private values; review what each listed file may contain before release."}
+  publication: {"visibility":"withheld","reason":"Review the listed settings files before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
@@ -9224,7 +9224,7 @@ operations:
   access: public
   reason: "Signing in cannot need a permission. The handler checks the name and password."
   documentation: {"resource":"sessions","group":"Sign-in","title":"Sign in with a password","summary":"Send a name and password and receive a session cookie. No grant is needed."}
-  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs review and a tested recovery path before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
@@ -9240,7 +9240,7 @@ operations:
   access: public
   reason: "Signing in cannot need a permission. The handler checks the name and password."
   documentation: {"resource":"sessions","group":"Sign-in","title":"Get a sign-in token","summary":"Send a name and password and receive the session token in the response, for programs that do not keep cookies. No grant is needed."}
-  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs review and a tested recovery path before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
@@ -9317,7 +9317,7 @@ operations:
   access: public
   reason: "The one-time secret in the request is the proof. The handler checks it."
   documentation: {"resource":"owner-setup","group":"Sign-in","title":"Create the first owner","summary":"On a household that still needs setup, create the owner with the one-time secret and sign in. Refused once setup is complete. No grant is needed."}
-  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs review and a tested recovery path before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
@@ -9333,7 +9333,7 @@ operations:
   access: public
   reason: "The one-time secret in the request is the proof. The handler checks it."
   documentation: {"resource":"sign-in","group":"Sign-in","title":"Claim or repair the owner account","summary":"Use the one-time secret to become the owner or repair the owner's account, then receive a session cookie. No grant is needed; the secret is the proof."}
-  publication: {"visibility":"withheld","reason":"Owner recovery needs a security review of code issue and expiry before release."}
+  publication: {"visibility":"withheld","reason":"Owner recovery needs review of code issue and expiry before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Needs a live one-time owner secret."}
   http:
@@ -9394,7 +9394,7 @@ operations:
   access: public
   reason: "Signing in cannot need a permission. The handler checks the device's own token or pairing and signs in only its listed owner."
   documentation: {"resource":"sign-in","group":"Sign-in","title":"Sign in as a device's owner","summary":"A device with an assigned owner sends its own token and fleet ID over HTTPS and gets that person's session. A current session is kept; a device reported lost is refused. No grant is needed."}
-  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs review and a tested recovery path before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
@@ -9410,7 +9410,7 @@ operations:
   access: public
   reason: "The handler checks the caller's own session, and unlocks only that session with a proof from the device that holds it."
   documentation: {"resource":"sign-in","group":"Sign-in","title":"Unlock Admin on your own device","summary":"From a session on an owned device, fetch a challenge, then send the proof made with the device's screen lock to get a fresh session. No grant is needed; the device key is the proof."}
-  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs review and a tested recovery path before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
@@ -9441,7 +9441,7 @@ operations:
   access: public
   reason: "The handler checks the caller's session and permission through the same decision service."
   documentation: {"resource":"sessions","group":"Sign-in","title":"List signed-in sessions","summary":"List your sessions, marking the current one. With scope=household, list everyone's. Requires the access.sessions.self grant, or access.sessions.manage for the household."}
-  publication: {"visibility":"withheld","reason":"Session rows carry device and network details; review them before release."}
+  publication: {"visibility":"withheld","reason":"Review the returned fields before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
@@ -9537,7 +9537,7 @@ operations:
   access: public
   reason: "The one-time secret in the request is the proof. The handler checks it."
   documentation: {"resource":"invitations","group":"Sign-in","title":"Accept an invitation","summary":"Set a password with a valid invitation and receive a session cookie. Depending on the account, a recipient code or existing password is also needed. No grant is needed."}
-  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs review and a tested recovery path before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
@@ -9603,7 +9603,7 @@ operations:
   installed: when-configured
   reason: "The passkey or code in the request is the proof. The handler checks it, the page's address and a limit on attempts."
   documentation: {"resource":"sign-in-factors","group":"Sign-in","title":"Start adding a passkey or code app","summary":"Begin enrolling a passkey or code generator from the household's own HTTPS page, using an enrollment claim. No grant is needed; the claim is the proof."}
-  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs review and a tested recovery path before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
@@ -9620,7 +9620,7 @@ operations:
   installed: when-configured
   reason: "The passkey or code in the request is the proof. The handler checks it, the page's address and a limit on attempts."
   documentation: {"resource":"sign-in-factors","group":"Sign-in","title":"Finish adding a passkey or code app","summary":"Complete the enrollment with the ceremony ID and response, in the same browser that started it. No grant is needed."}
-  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs review and a tested recovery path before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
@@ -9637,7 +9637,7 @@ operations:
   installed: when-configured
   reason: "The passkey or code in the request is the proof. The handler checks it, the page's address and a limit on attempts."
   documentation: {"resource":"sign-in-factors","group":"Sign-in","title":"Start a passkey or code sign-in","summary":"Begin signing in, or confirm it is still you, with a passkey or a code. The code method also needs your password. Attempts are limited. No grant is needed."}
-  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs review and a tested recovery path before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
@@ -9654,7 +9654,7 @@ operations:
   installed: when-configured
   reason: "The passkey or code in the request is the proof. The handler checks it, the page's address and a limit on attempts."
   documentation: {"resource":"sign-in-factors","group":"Sign-in","title":"Finish a passkey or code sign-in","summary":"Send the ceremony response to receive a session cookie; a step-up replaces your current session. No grant is needed; the factor is the proof."}
-  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs a security review and a tested recovery path before release."}
+  publication: {"visibility":"withheld","reason":"Sign-in proof handling needs review and a tested recovery path before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Needs a live credential, device key or one-time code."}
   http:
@@ -9739,11 +9739,11 @@ operationGroups:
         summary: Forward a GET for the root of the configured Komga server with the household API key. An upstream error, a connection failure or an unconfigured Komga answers 200 with a 1x1 transparent SVG marked X-Proxy-Fallback. Requires the household media.play grant under scoped access, and the playback rules must allow the exact path and query. An admitted media station is checked under its own station grants.
       publication: &ref_6
         visibility: withheld
-        reason: Review which provider paths the household credential exposes through this mount, and the cache headers it returns, before release.
+        reason: Review which provider paths are available through this mount, and the cache headers it returns, before release.
       stability: experimental
       sandbox: &ref_7
         support: unavailable
-        reason: Delivery needs a configured provider server with media behind it.
+        reason: Review the provider path rules and cache headers before release.
     methods:
       - GET
     paths:
@@ -13430,7 +13430,7 @@ operationGroups:
         summary: Read a png, jpg, jpeg, webp or svg file under epg/cms from the public Plex artwork host without an account token. A successful reply is marked cacheable for a year. Other paths answer 404, and an upstream failure or missing adapter answers 200 with a 1x1 transparent SVG. Requires the household media.play grant under scoped access, and the playback rules must allow the exact path and query. An admitted media station is checked under its own station grants.
       publication: &ref_46
         visibility: withheld
-        reason: Review the year-long public cache header on scoped artwork replies before release.
+        reason: Review the cache headers before release.
       stability: experimental
       sandbox: *ref_7
     methods:
@@ -17094,7 +17094,7 @@ operationGroups:
         summary: Stream the media for a talk, scripture, hymn, primary or poem item, with byte ranges. With stream=audio only a talk is served, and its sound track is copied to a stored M4A on first use; other types answer 422. An unknown type answers 400, a missing item or file 404, and an unconfigured source or failed audio copy 503. Requires the household proxy.read grant under scoped access, and the playback rules must also allow the exact path and query.
       publication: &ref_73
         visibility: withheld
-        reason: Remove the server file path from the missing-file reply and verify ranges on disposable media before release.
+        reason: Verify the missing-file reply and ranges on disposable media before release.
       stability: experimental
       sandbox:
         support: unavailable
@@ -17154,7 +17154,7 @@ operationGroups:
         summary: Stream a file under the media root by relative path, with byte ranges and revalidation; common audio and video extensions are tried when the exact name is absent. An empty path or a directory answers 400, a private or missing file 404 and an unconfigured media root 503. Requires the household proxy.read grant under scoped access, and the playback rules must also allow the exact path and query.
       publication: &ref_76
         visibility: withheld
-        reason: Verify ranges, revalidation and private-file refusals against a disposable media folder before release.
+        reason: Verify ranges, revalidation and refusals against a disposable media folder before release.
       stability: experimental
       sandbox:
         support: unavailable
@@ -17400,7 +17400,7 @@ operationGroups:
         summary: Fetch a web address given as src. HLS playlists are rewritten so their parts also come through here. A profile adds its configured request headers. Blocked or invalid addresses get 400, upstream errors keep their status and fetch failures get 502. Requires the proxy.read grant and permission for that exact request.
       publication:
         visibility: withheld
-        reason: Verify address blocking, redirects, range requests and audience refusal against a disposable origin before release.
+        reason: Verify address rules, redirects, range requests and audience refusal against a disposable origin before release.
       stability: experimental
       sandbox:
         support: example-only
@@ -17436,7 +17436,7 @@ operationGroups:
         summary: Get the status and headers for a stream without the body. The server still fetches the address and reads the upstream body to its end, so avoid endless live streams. Requires the proxy.read grant and permission for that exact request.
       publication:
         visibility: withheld
-        reason: HEAD reads the whole upstream body; settle that behaviour before release.
+        reason: Review HEAD behaviour before release.
       stability: experimental
       sandbox: *ref_87
       http:

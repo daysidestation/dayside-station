@@ -121,7 +121,7 @@ operations:
   variant: ""
   operationId: nutribot.upc.get
   documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Log a barcode by address", "summary": "Send a barcode of 8 to 14 digits in the query to log the product, using GET. It counts against the daily allowance. Requires the nutrition.intake.write grant for the person."}
-  publication: {"visibility": "withheld", "reason": "Review a state-changing GET and households that open it to unbound callers."}
+  publication: {"visibility": "withheld", "reason": "Review the request method and caller setup before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a permitted caller, that person’s meal conversation and recognition services."}
   action: nutrition.intake.write
@@ -172,7 +172,7 @@ operations:
   variant: ""
   operationId: nutribot.image.get
   documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Log a meal from a picture address", "summary": "Send a picture’s web address to be recognized and logged, using GET. It writes food and counts against the daily allowance. Requires the nutrition.intake.write grant for the person."}
-  publication: {"visibility": "withheld", "reason": "Review a state-changing GET and server fetching of a caller’s address before release."}
+  publication: {"visibility": "withheld", "reason": "Review the request behavior before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a permitted caller, that person’s meal conversation and recognition services."}
   action: nutrition.intake.write
@@ -205,7 +205,7 @@ operations:
   variant: ""
   operationId: nutribot.image.post
   documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Log a meal from a picture link", "summary": "Submit a picture’s web address to be recognized and logged. It counts against the daily allowance. Requires the nutrition.intake.write grant for the person."}
-  publication: {"visibility": "withheld", "reason": "Review server fetching of a caller’s address and verify with a stubbed recognizer."}
+  publication: {"visibility": "withheld", "reason": "Review the request behavior and verify with a stubbed recognizer before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a permitted caller, that person’s meal conversation and recognition services."}
   action: nutrition.intake.write
@@ -223,7 +223,7 @@ operations:
   variant: ""
   operationId: nutribot.text.get
   documentation: {"resource": "meal-capture", "group": "Nutrition", "title": "Log a written meal by address", "summary": "Send a description in the query to be recognized and logged, using GET. It counts against the daily allowance. Requires the nutrition.intake.write grant for the person."}
-  publication: {"visibility": "withheld", "reason": "Review a state-changing GET that places meal text in addresses."}
+  publication: {"visibility": "withheld", "reason": "Review the request method before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a permitted caller, that person’s meal conversation and recognition services."}
   action: nutrition.intake.write

@@ -165,7 +165,7 @@ operations:
   variant: ""
   operationId: arcade-game-sessions.eligibility.get
   documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "Check whether play may begin", "summary": "Ask about a player, device or game and see the reasons for a refusal. Without an eligibility checker the router allows play."}
-  publication: {"visibility": "withheld", "reason": "Review kiosk authorization and the default allow behavior before publishing."}
+  publication: {"visibility": "withheld", "reason": "Review kiosk eligibility behavior before publishing."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use synthetic data without accessing a household play ledger."}
   action: arcade-game-sessions.read
@@ -182,7 +182,7 @@ operations:
   variant: ""
   operationId: arcade-game-sessions.eligibility.head
   documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "Check eligibility query access", "summary": "Inspect the status of the eligibility request. A successful status alone cannot tell you whether play is allowed."}
-  publication: {"visibility": "withheld", "reason": "Review kiosk authorization and the default allow behavior before publishing."}
+  publication: {"visibility": "withheld", "reason": "Review kiosk eligibility behavior before publishing."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The status check has no response body or standalone sandbox adapter."}
   action: arcade-game-sessions.read

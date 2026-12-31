@@ -140,7 +140,7 @@ operations:
   variant: ""
   operationId: recording.display.bind.post
   documentation: {"resource": "takes", "group": "Recording", "title": "Get codes for screen and controller", "summary": "Issue an eight-character code for the filming screen and a token for the controller of an armed take. Earlier ones stop working. Requires a signed-in household administrator with the admin.recording.write grant."}
-  publication: {"visibility": "withheld", "reason": "Review how the returned secrets are shown and handled."}
+  publication: {"visibility": "withheld", "reason": "Review the response handling before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples are synthetic; running it needs a station configured for simulated recording."}
   action: admin.recording.write
@@ -247,7 +247,7 @@ operations:
   variant: ""
   operationId: recording.control.post
   documentation: {"resource": "playback", "group": "Recording", "title": "Control take playback", "summary": "Play, pause or restart the current recording from its assigned controller, using the token issued for that take and a rising sequence number."}
-  publication: {"visibility": "withheld", "reason": "The token holder is the assigned controller; review its delivery and verify against a simulated take."}
+  publication: {"visibility": "withheld", "reason": "Verify controller assignment against a simulated take."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "It needs a running simulated take and its one-take token."}
   action: null

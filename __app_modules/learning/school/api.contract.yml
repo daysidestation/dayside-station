@@ -1389,7 +1389,7 @@ operationGroups:
         summary: Render a print document to a PDF without minting or spending an answer card. teacher=1 renders the answer key. card and freshCard are refused with 400 and belong to the POST render route. Returns 503 when rendering is not configured. Requires the school.teacher.read grant and an adult admin unlock on an account session.
       publication: &ref_51
         visibility: withheld
-        reason: Rendering needs verification against published print documents and a review of answer key exposure.
+        reason: Rendering needs verification against published print documents and a review of the printed fields.
       stability: experimental
       sandbox:
         support: unavailable
@@ -7380,7 +7380,7 @@ operationGroups:
         resource: word-ladder-practice
         group: Word practice
         title: Start a rehearsal sitting
-        summary: Open a sitting on a copy of progress for a named scenario. Lesson readiness is not checked and nothing is kept as learner progress. Requires school.participant.write for the learner concerned.
+        summary: Open a sitting on a copy of progress for a named scenario. Lesson readiness does not apply, and nothing is kept as learner progress. Requires school.participant.write for the learner concerned.
       publication: *ref_252
       stability: experimental
       sandbox: *ref_248

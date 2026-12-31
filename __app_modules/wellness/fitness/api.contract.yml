@@ -317,7 +317,7 @@ operationGroups:
   paths: *paths11
 - defaults: &route13
     documentation: {"resource": "cycle-races", "group": "Bike races", "title": "Get a rider’s best time or distance", "summary": "Get a rider’s personal best for a course, or null when there is none. Both userId and courseId are required. Requires the person-scoped fitness.participant.read grant for the rider."}
-    publication: {"visibility": "withheld", "reason": "Verify the person restriction on userId before release."}
+    publication: {"visibility": "withheld", "reason": "Verify standings by person with disposable races."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
@@ -457,7 +457,7 @@ operationGroups:
   - {"path": "/api/v1/fitness/dance/stop", "id": "fitness.dance.stop"}
 - defaults:
     documentation: {"resource": "voice-memo-debug", "group": "Captures", "title": "Dump raw audio for debugging", "summary": "Write uploaded audio to a debug folder with no transcription or workout link. The reply includes the server file path. Requires the household fitness.operations.write grant."}
-    publication: {"visibility": "internal", "reason": "A developer diagnostic that returns a server filesystem path."}
+    publication: {"visibility": "internal", "reason": "A developer diagnostic, not an operation for readers."}
     stability: "experimental"
     sandbox: {"support": "unavailable", "reason": "It writes a raw audio file on the server."}
     surfaceId: http.fitness
@@ -737,7 +737,7 @@ operationGroups:
   - {"path": "/api/v1/fitness/fingerprints", "id": "fitness.fingerprints"}
 - defaults: &route38
     documentation: {"resource": "fingerprints", "group": "Fingerprints", "title": "List enrolled fingerprints", "summary": "List the people allowed to enroll, their admin flag and enrolled fingers with dates, plus a quality grade when the reader service answers. Reader IDs are not returned. Requires the household fitness.operations.read grant."}
-    publication: {"visibility": "withheld", "reason": "This exposes who has biometric enrollment. Review the fields and quality grades with a reader before release."}
+    publication: {"visibility": "withheld", "reason": "Review the fields and quality grades with a reader before release."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
@@ -1429,7 +1429,7 @@ operationGroups:
   - {"path": "/api/v1/fitness/reward-episodes/:childId/claim", "id": "fitness.reward-episodes.childId.claim"}
 - defaults:
     documentation: {"resource": "reward-episodes", "group": "Reward episodes", "title": "Report a reward episode watched", "summary": "Mark the claimed episode completed once at least 90 percent has played. It returns 204 whether or not anything was recorded. Requires the household fitness.write grant."}
-    publication: {"visibility": "withheld", "reason": "The watched percentage comes from the player. Review that trust before release."}
+    publication: {"visibility": "withheld", "reason": "Review the completion rules before release."}
     stability: "experimental"
     sandbox: {"support": "unavailable", "reason": "It writes to the reward ledger."}
     surfaceId: http.fitness
@@ -1555,8 +1555,8 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/save_session", "id": "fitness.save_session"}
 - defaults:
-    documentation: {"resource": "school-fitness", "group": "School fitness", "title": "Accept a fitness assignment", "summary": "The learner accepts an assignment and School is told. An assessed attempt is returned unchanged. An unknown attempt or another learner currently returns 500. Requires the person-scoped fitness.participant.write grant for the rider."}
-    publication: {"visibility": "withheld", "reason": "Unknown attempts and wrong learners answer 500; settle those replies before release."}
+    documentation: {"resource": "school-fitness", "group": "School fitness", "title": "Accept a fitness assignment", "summary": "The learner accepts an assignment and School is told. An assessed attempt is returned unchanged. An unknown attempt or another learner returns 500. Requires the person-scoped fitness.participant.write grant for the rider."}
+    publication: {"visibility": "withheld", "reason": "Verify the replies for each attempt and learner case before release."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
@@ -1576,7 +1576,7 @@ operationGroups:
   - {"path": "/api/v1/fitness/school-attempts/:workSessionId/accept", "id": "fitness.school-attempts.workSessionId.accept"}
 - defaults:
     documentation: {"resource": "school-fitness", "group": "School fitness", "title": "Assess a fitness assignment", "summary": "Score an accepted assignment from the named workouts and playback observations, then report the result to School. Playback figures sent by the client can raise the media and step measures. A repeat returns the stored result; an attempt that is not accepted returns 500. Requires the person-scoped fitness.participant.write grant for the rider."}
-    publication: {"visibility": "withheld", "reason": "Client-supplied playback figures count toward passing, and refusals answer 500. Review both before release."}
+    publication: {"visibility": "withheld", "reason": "Review the assessment rules and refusal replies before release."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
@@ -1595,8 +1595,8 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/school-attempts/:workSessionId/assess", "id": "fitness.school-attempts.workSessionId.assess"}
 - defaults:
-    documentation: {"resource": "school-fitness", "group": "School fitness", "title": "Decline a fitness assignment", "summary": "The learner declines an assignment. An assessed attempt is returned unchanged. An unknown attempt or another learner currently returns 500. Requires the person-scoped fitness.participant.write grant for the rider."}
-    publication: {"visibility": "withheld", "reason": "Unknown attempts and wrong learners answer 500; settle those replies before release."}
+    documentation: {"resource": "school-fitness", "group": "School fitness", "title": "Decline a fitness assignment", "summary": "The learner declines an assignment. An assessed attempt is returned unchanged. An unknown attempt or another learner returns 500. Requires the person-scoped fitness.participant.write grant for the rider."}
+    publication: {"visibility": "withheld", "reason": "Verify the replies for each attempt and learner case before release."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
@@ -1714,7 +1714,7 @@ operationGroups:
   paths: *paths94
 - defaults: &route96
     documentation: {"resource": "sessions", "group": "Workout history", "title": "List workouts", "summary": "List everyone’s workouts for a date, or newest first since a date or a number of days such as 7d, limited to 20 by default. Related workouts are grouped unless group is none. Without date or since it returns 400. Requires the household fitness.shared.sessions.read grant."}
-    publication: {"visibility": "withheld", "reason": "This reveals everyone’s activity. Review the summary fields before release."}
+    publication: {"visibility": "withheld", "reason": "Review the summary fields before release."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
@@ -1883,7 +1883,7 @@ operationGroups:
   paths: *paths104
 - defaults: &route106
     documentation: {"resource": "sessions", "group": "Workout history", "title": "See who did an episode", "summary": "For comma-separated episode IDs, get the workouts that played each one, newest first, with each rider’s minutes, rings, average heart rate and guest flag. Requires the household fitness.shared.episode-history.read grant."}
-    publication: {"visibility": "withheld", "reason": "It reveals each rider’s heart rate. Review the fields before release."}
+    publication: {"visibility": "withheld", "reason": "Review the returned fields before release."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
@@ -2087,8 +2087,8 @@ operationGroups:
   methods: [HEAD]
   paths: *paths117
 - defaults:
-    documentation: {"resource": "skyline-glider", "group": "Skyline Glider", "title": "Unlock a Skyline Glider act", "summary": "Skip a rider ahead by opening one act. The recorded unlocker is whatever the request names. An unknown act returns 404. Requires the household fitness.unlock.skyline-glider.write grant."}
-    publication: {"visibility": "withheld", "reason": "The unlocker name is taken from the request body. Review that before release."}
+    documentation: {"resource": "skyline-glider", "group": "Skyline Glider", "title": "Unlock a Skyline Glider act", "summary": "Skip a rider ahead by opening one act. An unknown act returns 404. Requires the household fitness.unlock.skyline-glider.write grant."}
+    publication: {"visibility": "withheld", "reason": "Review the unlock rules before release."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
@@ -2108,7 +2108,7 @@ operationGroups:
   - {"path": "/api/v1/fitness/skyline-glider/progress/:riderId/unlock", "id": "fitness.skyline-glider.progress.riderId.unlock"}
 - defaults:
     documentation: {"resource": "skyline-glider", "group": "Skyline Glider", "title": "Save a Skyline Glider run", "summary": "Store a finished run and update the rider’s progress when completed. Sending the identical record again returns it with 200; a different record with that ID returns 409. Requires the person-scoped fitness.participant.write grant for the rider."}
-    publication: {"visibility": "withheld", "reason": "Scores come from the client. Verify the record shape with the game before release."}
+    publication: {"visibility": "withheld", "reason": "Verify the record shape with the game before release."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
@@ -2255,8 +2255,8 @@ operationGroups:
   paths:
   - {"path": "/api/v1/fitness/skyline-invaders/progress/:riderId/controls", "id": "fitness.skyline-invaders.progress.riderId.controls"}
 - defaults:
-    documentation: {"resource": "skyline-invaders", "group": "Skyline Invaders", "title": "Unlock a Skyline Invaders level", "summary": "Skip a rider ahead by opening one level. The recorded unlocker is whatever the request names. An unknown level returns 404. Requires the household fitness.unlock.skyline-invaders.write grant."}
-    publication: {"visibility": "withheld", "reason": "The unlocker name is taken from the request body. Review that before release."}
+    documentation: {"resource": "skyline-invaders", "group": "Skyline Invaders", "title": "Unlock a Skyline Invaders level", "summary": "Skip a rider ahead by opening one level. An unknown level returns 404. Requires the household fitness.unlock.skyline-invaders.write grant."}
+    publication: {"visibility": "withheld", "reason": "Review the unlock rules before release."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
@@ -2276,7 +2276,7 @@ operationGroups:
   - {"path": "/api/v1/fitness/skyline-invaders/progress/:riderId/unlock", "id": "fitness.skyline-invaders.progress.riderId.unlock"}
 - defaults:
     documentation: {"resource": "skyline-invaders", "group": "Skyline Invaders", "title": "Save a Skyline Invaders run", "summary": "Store a finished run and update the rider’s progress when completed. Sending the identical record again returns it with 200; a different record with that ID returns 409. Requires the person-scoped fitness.participant.write grant for the rider."}
-    publication: {"visibility": "withheld", "reason": "Scores come from the client. Verify the record shape with the game before release."}
+    publication: {"visibility": "withheld", "reason": "Verify the record shape with the game before release."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and calling it needs a household datastore."}
     surfaceId: http.fitness
@@ -2679,7 +2679,7 @@ operationGroups:
   paths: *paths153
 - defaults:
     documentation: {"resource": "zone-lights", "group": "Room lighting", "title": "Reset zone light state", "summary": "Clear the light controller memory, failure back-off and pending timers, and return what it held before. No scene is sent. Requires the household fitness.write grant."}
-    publication: {"visibility": "withheld", "reason": "Review the returned caller address field before release."}
+    publication: {"visibility": "withheld", "reason": "Review the returned fields before release."}
     stability: "experimental"
     sandbox: {"support": "unavailable", "reason": "It changes the live controller state."}
     surfaceId: http.fitness

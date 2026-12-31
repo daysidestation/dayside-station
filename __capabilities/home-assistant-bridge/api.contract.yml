@@ -202,7 +202,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"command","effectTarget":"home-assistant.write"}
   documentation: {"resource": "home-assistant.bridge", "group": "Home Assistant", "title": "Pair a Home Assistant", "summary": "Exchange a one-use pairing code for a token that is shown once. The code alone is the proof. Five attempts a minute are allowed from one address. Signed-in accounts and screens are refused. The home-assistant.write permission is declared for this action."}
-  publication: {"visibility": "withheld", "reason": "Review brute-force limits and storage of the returned token."}
+  publication: {"visibility": "withheld", "reason": "Review the pairing rules before publication."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Synthetic examples only; a real call issues a household credential."}
   http:
@@ -316,8 +316,8 @@ operations:
   action: home-assistant.write
   access: protected
   registeredDispatch: {"owner":"home-assistant","kind":"command","effectTarget":"home-assistant.write"}
-  documentation: {"resource": "home-assistant.bridge", "group": "Home Assistant", "title": "Press an exposed trigger", "summary": "Run an exposed inbound trigger, which does whatever that tag or state is set to do. The reply only says the press was accepted; its outcome is not reported, and a location that requires its own token currently refuses it afterwards. The same trigger is limited to one press every two seconds. Needs a current pairing token; the home-assistant.write permission is declared for this action."}
-  publication: {"visibility": "withheld", "reason": "Presses change devices in the home and the reply hides failures; both need review."}
+  documentation: {"resource": "home-assistant.bridge", "group": "Home Assistant", "title": "Press an exposed trigger", "summary": "Run an exposed inbound trigger, which does whatever that tag or state is set to do. The reply only says the press was accepted; its outcome is not reported, and a location that requires its own token refuses it afterwards. The same trigger is limited to one press every two seconds. Needs a current pairing token; the home-assistant.write permission is declared for this action."}
+  publication: {"visibility": "withheld", "reason": "Presses change devices in the home; review the behaviour and replies."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Synthetic examples only; a real press changes devices in the home."}
   http:

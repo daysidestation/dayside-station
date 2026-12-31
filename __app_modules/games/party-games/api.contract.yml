@@ -25,7 +25,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
   documentation: {"resource": "gaming.art", "group": "Game art", "title": "List art pack pictures", "summary": "Read approved assets and their image URLs for a pack. An unknown pack returns 404."}
-  publication: {"visibility": "withheld", "reason": "Verify the metadata exposed for each approved picture."}
+  publication: {"visibility": "withheld", "reason": "Verify the metadata returned for each approved picture."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game art fixture and a verified request and refusal for this route."}
   http:
@@ -42,7 +42,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
   documentation: {"resource": "gaming.art", "group": "Game art", "title": "Check art pack headers", "summary": "Check status and headers without a response body. Read approved assets and their image URLs for a pack. An unknown pack returns 404."}
-  publication: {"visibility": "withheld", "reason": "Verify the metadata exposed for each approved picture."}
+  publication: {"visibility": "withheld", "reason": "Verify the metadata returned for each approved picture."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game art fixture and a verified header check for this route."}
   http:
@@ -227,7 +227,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
   documentation: {"resource": "gaming.practice", "group": "Practice sessions", "title": "Inspect a practice session", "summary": "Hosts can inspect the current state and history of a trial in this process."}
-  publication: {"visibility": "withheld", "reason": "Review the history fields for private answers."}
+  publication: {"visibility": "withheld", "reason": "Review the history fields before publishing."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed practice sessions fixture and a verified request and refusal for this route."}
   http:
@@ -244,7 +244,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
   documentation: {"resource": "gaming.practice", "group": "Practice sessions", "title": "Check practice session headers", "summary": "Check status and headers without a response body. Hosts can inspect the current state and history of a trial in this process."}
-  publication: {"visibility": "withheld", "reason": "Review the history fields for private answers."}
+  publication: {"visibility": "withheld", "reason": "Review the history fields before publishing."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed practice sessions fixture and a verified header check for this route."}
   http:
@@ -297,7 +297,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
   documentation: {"resource": "gaming.room", "group": "Party room", "title": "Browse the party room catalog", "summary": "Hosts can browse catalog entries. A paired party screen receives valid entries with titles and identifiers only."}
-  publication: {"visibility": "withheld", "reason": "Review the identifiers exposed by the paired screen catalog."}
+  publication: {"visibility": "withheld", "reason": "Review the identifiers returned by the paired screen catalog."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed party room fixture and a verified request and refusal for this route."}
   http:
@@ -313,7 +313,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
   documentation: {"resource": "gaming.room", "group": "Party room", "title": "Check party room catalog headers", "summary": "Check status and headers without a response body. Hosts can check the party room catalog. A paired party screen receives 403 for HEAD."}
-  publication: {"visibility": "withheld", "reason": "Review the identifiers exposed by the paired screen catalog."}
+  publication: {"visibility": "withheld", "reason": "Review the identifiers returned by the paired screen catalog."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed party room fixture and a verified header check for this route."}
   http:
@@ -363,7 +363,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
   documentation: {"resource": "gaming.catalog", "group": "Game catalog", "title": "List installed game experiences", "summary": "Read the full set of installed manifests to discover available game types and their screens."}
-  publication: {"visibility": "withheld", "reason": "Review the manifest fields exposed to players."}
+  publication: {"visibility": "withheld", "reason": "Review the manifest fields returned to players."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game catalog fixture and a verified request and refusal for this route."}
   http:
@@ -379,7 +379,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
   documentation: {"resource": "gaming.catalog", "group": "Game catalog", "title": "Check experience list headers", "summary": "Check status and headers without a response body. Read the full set of installed manifests to discover available game types and their screens."}
-  publication: {"visibility": "withheld", "reason": "Review the manifest fields exposed to players."}
+  publication: {"visibility": "withheld", "reason": "Review the manifest fields returned to players."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game catalog fixture and a verified header check for this route."}
   http:
@@ -395,7 +395,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
   documentation: {"resource": "gaming.content", "group": "Game content", "title": "List sets for a game type", "summary": "Hosts can discover the household content sets associated with one experience ID."}
-  publication: {"visibility": "withheld", "reason": "Verify whether the set list includes answer data."}
+  publication: {"visibility": "withheld", "reason": "Verify the set list fields against installed content."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game content fixture and a verified request and refusal for this route."}
   http:
@@ -412,7 +412,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
   documentation: {"resource": "gaming.content", "group": "Game content", "title": "Check content set list headers", "summary": "Check status and headers without a response body. Hosts can discover the household content sets associated with one experience ID."}
-  publication: {"visibility": "withheld", "reason": "Verify whether the set list includes answer data."}
+  publication: {"visibility": "withheld", "reason": "Verify the set list fields against installed content."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game content fixture and a verified header check for this route."}
   http:
@@ -429,7 +429,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
   documentation: {"resource": "gaming.content", "group": "Game content", "title": "Inspect a game content set", "summary": "Hosts can read a set including its answers. The set must belong to the requested experience."}
-  publication: {"visibility": "withheld", "reason": "Review the disclosure of answers in the set response."}
+  publication: {"visibility": "withheld", "reason": "Review the set response fields before publishing."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game content fixture and a verified request and refusal for this route."}
   http:
@@ -446,7 +446,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
   documentation: {"resource": "gaming.content", "group": "Game content", "title": "Check content set headers", "summary": "Check status and headers without a response body. Hosts can read a set including its answers. The set must belong to the requested experience."}
-  publication: {"visibility": "withheld", "reason": "Review the disclosure of answers in the set response."}
+  publication: {"visibility": "withheld", "reason": "Review the set response fields before publishing."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game content fixture and a verified header check for this route."}
   http:
@@ -582,7 +582,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
   documentation: {"resource":"gaming.sessions","group":"Game sessions","title":"Read the current game","summary":"A host or seated player with gaming.read can retrieve their view of the session. The server can refresh a stale snapshot and includes replacementSessionId if the game restarted."}
-  publication: {"visibility":"withheld","reason":"Review which answers each player can see in the returned state."}
+  publication: {"visibility":"withheld","reason":"Review the returned state for each player before publishing."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use a disposable game fixture. The sandbox has no game service or printer adapter."}
   http:
@@ -721,7 +721,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"gaming","kind":"data","projectionId":"gaming.read.response"}
   documentation: {"resource": "gaming.effects", "group": "Game effects", "title": "List game effects", "summary": "Hosts can read recorded effects such as commentary and advice for a session. An unknown session ID returns an empty list."}
-  publication: {"visibility": "withheld", "reason": "Review the effect fields that may contain private player comments."}
+  publication: {"visibility": "withheld", "reason": "Review the effect fields before publishing."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The sandbox needs an installed game effects fixture and a verified request and refusal for this route."}
   http:

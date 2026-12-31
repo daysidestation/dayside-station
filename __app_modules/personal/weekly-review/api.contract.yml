@@ -192,7 +192,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"weekly-review","kind":"command","effectTarget":"weekly-review.write"}
   documentation: {"resource":"recording","group":"Weekly review","title":"Save a finished recording","summary":"Store the audio of the family conversation and transcribe it with AI. The week’s saved transcript is replaced; transcription must be configured for the request to succeed. Requires the household weekly-review.write grant."}
-  publication: {"visibility":"withheld","reason":"Verify with invented audio and a disposable AI setup; recordings of family conversation are private and week validation needs review."}
+  publication: {"visibility":"withheld","reason":"Verify with invented audio and a disposable AI setup; recordings of family conversation are private."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs the household photo, calendar, school and recording data."}
   http:
@@ -226,7 +226,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"weekly-review","kind":"command","effectTarget":"weekly-review.write"}
   documentation: {"resource":"recording","group":"Weekly review","title":"Finish a pieced recording","summary":"Turn an unfinished recording into the week’s saved one and transcribe it with AI, replacing that week’s transcript. An unknown recording returns 404. Requires the household weekly-review.write grant."}
-  publication: {"visibility":"withheld","reason":"Verify failure and retry behavior with invented audio; a failed transcription leaves the draft unavailable to retry."}
+  publication: {"visibility":"withheld","reason":"Verify failure and retry behavior with invented audio."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs the household photo, calendar, school and recording data."}
   http:

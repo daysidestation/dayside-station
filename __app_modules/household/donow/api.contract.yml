@@ -19,7 +19,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"donow","kind":"command","effectTarget":"donow.write"}
   documentation: {"resource":"dispatch","group":"Do now","title":"Start an activity","summary":"Start an activity on a screen or speaker, or create a request for a grown-up when it is in use. A request already waiting for the same surface and reference is returned instead, including when both omit the reference. The force value can refuse to ask or interrupt the current use. The decision field reports the outcome, including failures, with status 200. Requires the household donow.write grant, which no role holds by default, from an account or paired device."}
-  publication: {"visibility":"withheld","reason":"Verify each surface and supervision refusals, and resolve how requests without a reference are matched."}
+  publication: {"visibility":"withheld","reason":"Verify each surface, supervision refusals and request matching before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs configured screens."}
   http:
@@ -68,7 +68,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"donow","kind":"data","projectionId":"donow.read.response"}
   documentation: {"resource":"portal","group":"Do now","title":"Recover an unconfirmed activity","summary":"Let the school screen ask for an activity sent in the last 90 seconds that it has not confirmed. Callers that do not identify as that screen receive null. Requires the household donow.read grant, held by admin and owner roles by default, from an account or paired device."}
-  publication: {"visibility":"withheld","reason":"Confirm that the screen name header is an acceptable way to identify the school screen."}
+  publication: {"visibility":"withheld","reason":"Review how the school screen is identified before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs configured screens."}
   http:
@@ -102,7 +102,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"donow","kind":"command","effectTarget":"donow.write"}
   documentation: {"resource":"portal","group":"Do now","title":"Confirm a received activity","summary":"Let the school screen confirm it received the activity it was sent. Callers that do not identify as that screen receive ok set to false. Requires the household donow.write grant, which no role holds by default, from an account or paired device."}
-  publication: {"visibility":"withheld","reason":"Confirm that the screen name header is an acceptable way to identify the school screen."}
+  publication: {"visibility":"withheld","reason":"Review how the school screen is identified before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs configured screens."}
   http:
@@ -120,7 +120,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"donow","kind":"data","projectionId":"donow.read.response"}
   documentation: {"resource":"approvals","group":"Do now","title":"List waiting requests","summary":"See the activity requests still waiting for a grown-up. Reading the list also removes requests that have run out. Requires the household donow.read grant, held by admin and owner roles by default, from an account or paired device."}
-  publication: {"visibility":"withheld","reason":"Review which request fields, including stored access context, screens may see."}
+  publication: {"visibility":"withheld","reason":"Review which request fields screens may see."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs configured screens."}
   http:
@@ -152,7 +152,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"donow","kind":"command","effectTarget":"donow.write"}
   documentation: {"resource":"approvals","group":"Do now","title":"Approve a waiting request","summary":"Approve a request and start its activity. The result can be dispatched, denied, expired, or pending again when someone else has since taken the screen. When the household sets an approval token, it must also be supplied. Requires the household donow.write grant, which no role holds by default, from an account or paired device."}
-  publication: {"visibility":"withheld","reason":"Verify approval on real screens and when the approval token is configured and absent."}
+  publication: {"visibility":"withheld","reason":"Verify approval on real screens before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs configured screens."}
   http:
@@ -170,7 +170,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"donow","kind":"command","effectTarget":"donow.write"}
   documentation: {"resource":"approvals","group":"Do now","title":"Refuse a waiting request","summary":"Remove a waiting request without starting it. An unknown or run-out request is reported as expired. When the household sets an approval token, it must also be supplied. Requires the household donow.write grant, which no role holds by default, from an account or paired device."}
-  publication: {"visibility":"withheld","reason":"Verify refusal with and without a configured approval token."}
+  publication: {"visibility":"withheld","reason":"Verify refusal on real screens before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs configured screens."}
   http:

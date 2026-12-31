@@ -25,7 +25,7 @@ operations: []
 operationGroups:
 - defaults: &route0
     documentation: {"resource": "producer-crate", "group": "Piano", "title": "Delete a shared crate stack", "summary": "Remove a crate stack from the shared pool. A missing record returns 404. There is no restore operation. Requires a signed-in administrator account with the piano.pool.write grant."}
-    publication: {"visibility": "withheld", "reason": "Deletion is permanent and does not check for other records that refer to it; review before release."}
+    publication: {"visibility": "withheld", "reason": "Deletion is permanent; review before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -44,7 +44,7 @@ operationGroups:
   - {"path": "/api/v1/piano/producer/crate/:id", "id": "piano.piano.producer.crate.id"}
 - defaults: &route1
     documentation: {"resource": "producer-loops", "group": "Piano", "title": "Delete a shared loop", "summary": "Remove a loop from the shared pool. A missing record returns 404. There is no restore operation. Requires a signed-in administrator account with the piano.pool.write grant."}
-    publication: {"visibility": "withheld", "reason": "Deletion is permanent and does not check for other records that refer to it; review before release."}
+    publication: {"visibility": "withheld", "reason": "Deletion is permanent; review before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -63,7 +63,7 @@ operationGroups:
   - {"path": "/api/v1/piano/producer/loops/:id", "id": "piano.piano.producer.loops.id"}
 - defaults: &route2
     documentation: {"resource": "producer-songs", "group": "Piano", "title": "Delete a shared song", "summary": "Remove a song from the shared pool. A missing record returns 404. There is no restore operation. Requires a signed-in administrator account with the piano.pool.write grant."}
-    publication: {"visibility": "withheld", "reason": "Deletion is permanent and does not check for other records that refer to it; review before release."}
+    publication: {"visibility": "withheld", "reason": "Deletion is permanent; review before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -82,7 +82,7 @@ operationGroups:
   - {"path": "/api/v1/piano/producer/songs/:id", "id": "piano.piano.producer.songs.id"}
 - defaults: &route3
     documentation: {"resource": "compositions", "group": "Piano", "title": "Delete a composition", "summary": "Remove a composition’s record and score. For a known player the response is ok even when nothing matched. Requires the piano.personal.write grant on your own signed-in account for your own record."}
-    publication: {"visibility": "withheld", "reason": "Deletion is permanent and reports success for unknown identifiers; review before release."}
+    publication: {"visibility": "withheld", "reason": "Deletion is permanent; review before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -199,7 +199,7 @@ operationGroups:
   paths: *paths7
 - defaults: &route8
     documentation: {"resource": "sheet-music", "group": "Piano", "title": "Preview who a draft affects", "summary": "Calculate which learners’ progress would be affected if the stored draft were approved. It changes nothing. A score without a draft returns 409. Requires a signed-in administrator account with the admin.sheet-music.read grant."}
-    publication: {"visibility": "withheld", "reason": "The result names learners; review that disclosure and verify it with synthetic progress."}
+    publication: {"visibility": "withheld", "reason": "Verify the impact result with synthetic progress."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.sheet-music
@@ -229,7 +229,7 @@ operationGroups:
   paths: *paths8
 - defaults: &route9
     documentation: {"resource": "piano-games", "group": "Piano", "title": "Read a game’s settings", "summary": "Read built-in defaults merged with household settings and, when the user query is given, that player’s overrides. Chess has its own operations. Requires a signed-in account or enrolled device with the piano-games.read grant."}
-    publication: {"visibility": "withheld", "reason": "An unknown game or unsafe identifier currently returns 500; fix or document that before release."}
+    publication: {"visibility": "withheld", "reason": "Verify the responses for each game identifier before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano-games
@@ -259,7 +259,7 @@ operationGroups:
   paths: *paths9
 - defaults: &route10
     documentation: {"resource": "piano-games", "group": "Piano", "title": "See the opponent ladder", "summary": "Read the opponents, unlocked level and current series for a player. A solo game returns null. Requires a signed-in account or enrolled device with the piano-games.read grant."}
-    publication: {"visibility": "withheld", "reason": "An unknown game or unsafe identifier currently returns 500; fix or document that before release."}
+    publication: {"visibility": "withheld", "reason": "Verify the responses for each game identifier before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano-games
@@ -349,7 +349,7 @@ operationGroups:
   paths: *paths12
 - defaults: &route13
     documentation: {"resource": "practice-activity", "group": "Piano", "title": "See every player’s practice desk", "summary": "List each player with the piece currently on their desk. Requires a signed-in administrator account with the piano.roster-progress.read grant."}
-    publication: {"visibility": "withheld", "reason": "Exposes every player’s activity; verify the administrator requirement with synthetic players."}
+    publication: {"visibility": "withheld", "reason": "Verify the administrator requirement with synthetic players."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
@@ -589,7 +589,7 @@ operationGroups:
   paths: *paths20
 - defaults: &route21
     documentation: {"resource": "courses", "group": "Piano", "title": "See which course lessons are open", "summary": "Read a course’s lessons with sequential and shared-progress locks for the player in the userId query. An invalid player returns 400. Requires a signed-in account with the piano.read grant, which owners and administrators hold by default."}
-    publication: {"visibility": "withheld", "reason": "The player comes from a query value; review access to another player’s locks before release."}
+    publication: {"visibility": "withheld", "reason": "Review the player selection rules before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
@@ -619,7 +619,7 @@ operationGroups:
   paths: *paths21
 - defaults: &route22
     documentation: {"resource": "courses", "group": "Piano", "title": "Compare course progress across players", "summary": "Read lesson completion for each player in the courses named by the ids query. It returns 503 without a course service. Requires a signed-in administrator account with the piano.roster-progress.read grant."}
-    publication: {"visibility": "withheld", "reason": "Exposes every player’s completion; verify the administrator requirement with synthetic courses."}
+    publication: {"visibility": "withheld", "reason": "Verify the administrator requirement with synthetic courses."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
@@ -649,7 +649,7 @@ operationGroups:
   paths: *paths22
 - defaults: &route23
     documentation: {"resource": "piano-settings", "group": "Piano", "title": "Read piano display settings", "summary": "Read the configured piano display settings and household timezone. It returns 503 when not set up. Requires a signed-in account with the piano.read grant, which owners and administrators hold by default."}
-    publication: {"visibility": "withheld", "reason": "The handler also admits screens and kiosks; confirm the intended callers before release."}
+    publication: {"visibility": "withheld", "reason": "Confirm the intended callers before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
@@ -1069,7 +1069,7 @@ operationGroups:
   paths: *paths36
 - defaults: &route37
     documentation: {"resource": "players", "group": "Piano", "title": "List piano players", "summary": "List the household roster in order, marking who is a School learner. If the School directory cannot be read, everyone is marked as a learner. Requires a signed-in account with the piano.shared.read grant, which owners and administrators hold by default."}
-    publication: {"visibility": "withheld", "reason": "Exposes household names; review before release."}
+    publication: {"visibility": "withheld", "reason": "Review the returned fields before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
@@ -1659,7 +1659,7 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/studio/:id", "id": "piano.piano.users.userId.studio.id"}
 - defaults: &route58
     documentation: {"resource": "sheet-music", "group": "Piano", "title": "Preview a segment plan’s impact", "summary": "Calculate which learners’ progress a proposed set of segments would affect, without saving it. At most 500 segments are accepted. Requires a signed-in administrator account with the admin.sheet-music.write grant."}
-    publication: {"visibility": "withheld", "reason": "The result names learners; review that disclosure and verify it with synthetic progress."}
+    publication: {"visibility": "withheld", "reason": "Verify the impact result with synthetic progress."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and a real response depends on household configuration."}
     surfaceId: http.sheet-music
@@ -1679,7 +1679,7 @@ operationGroups:
   - {"path": "/api/v1/admin/sheet-music/impact", "id": "piano.admin.sheet.music.impact"}
 - defaults: &route59
     documentation: {"resource": "sheet-music", "group": "Piano", "title": "Add a generated score poster", "summary": "Store an SVG poster beside a library score after checking that it contains only safe drawing content. Existing posters are refused with 409 and unsafe content with 422. Requires a signed-in administrator account with the admin.sheet-music.write grant."}
-    publication: {"visibility": "withheld", "reason": "Verify the SVG safety refusals and file placement with a disposable library."}
+    publication: {"visibility": "withheld", "reason": "Verify upload checks and file placement with a disposable library."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.sheet-music
@@ -1759,7 +1759,7 @@ operationGroups:
   - {"path": "/api/v1/piano-games/:gameId/dialogue", "id": "piano.piano.games.gameId.dialogue"}
 - defaults: &route63
     documentation: {"resource": "piano-games", "group": "Piano", "title": "Save a finished game", "summary": "Record a finished game for a player, update the ladder unless the game is unranked, count the study day and close any resume copy. The user query is required; a failed save returns 503. Requires a signed-in account or enrolled device with the piano-games.write grant."}
-    publication: {"visibility": "withheld", "reason": "Saving can unlock levels and rewards; verify against disposable players. An unknown game currently returns 500."}
+    publication: {"visibility": "withheld", "reason": "Saving can unlock levels and rewards; verify against disposable players, including each game identifier."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano-games
@@ -1779,7 +1779,7 @@ operationGroups:
   - {"path": "/api/v1/piano-games/:gameId/games", "id": "piano.piano.games.gameId.games"}
 - defaults: &route64
     documentation: {"resource": "piano-games", "group": "Piano", "title": "Archive a game", "summary": "Write a game with its moves to the household game log and update its resume copy. A record without a user is filed as a guest; a write that fails returns 202 with archived false. Requires a signed-in account or enrolled device with the piano-games.write grant."}
-    publication: {"visibility": "withheld", "reason": "Review who may file a game under another player’s name. An unknown game or unsafe user value currently returns 500."}
+    publication: {"visibility": "withheld", "reason": "Review the player and game selection rules before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano-games
@@ -1899,7 +1899,7 @@ operationGroups:
   - {"path": "/api/v1/piano/effect-audit/:runId/manifest", "id": "piano.piano.effect.audit.runId.manifest"}
 - defaults: &route70
     documentation: {"resource": "notifications", "group": "Piano", "title": "Report key mashing", "summary": "Send a household notification that a named player is pounding the keys. The response says whether the notice was sent. Requires a signed-in account with the piano.control grant."}
-    publication: {"visibility": "withheld", "reason": "Sends a real notification and trusts the names in the body; review before release."}
+    publication: {"visibility": "withheld", "reason": "Sends a real notification; review before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -1919,7 +1919,7 @@ operationGroups:
   - {"path": "/api/v1/piano/mash-notify", "id": "piano.piano.mash.notify"}
 - defaults: &route71
     documentation: {"resource": "producer-crate", "group": "Piano", "title": "Save a new crate stack", "summary": "Add a crate stack to the shared pool with an author and a non-empty layers list. The record is validated before it is stored. A matching dedupe key returns the existing record with 200. Requires the piano.author.write grant on your own signed-in account for your own record."}
-    publication: {"visibility": "withheld", "reason": "The author comes from the body and is not checked against the signed-in person in this handler."}
+    publication: {"visibility": "withheld", "reason": "Review the author selection rules before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -1939,7 +1939,7 @@ operationGroups:
   - {"path": "/api/v1/piano/producer/crate", "id": "piano.piano.producer.crate"}
 - defaults: &route72
     documentation: {"resource": "producer-loops", "group": "Piano", "title": "Save a new loop", "summary": "Add a loop to the shared pool with an author and a non-empty notes list. The record is validated before it is stored. A matching dedupe key returns the existing record with 200. Requires the piano.author.write grant on your own signed-in account for your own record."}
-    publication: {"visibility": "withheld", "reason": "The author comes from the body and is not checked against the signed-in person in this handler."}
+    publication: {"visibility": "withheld", "reason": "Review the author selection rules before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -1959,7 +1959,7 @@ operationGroups:
   - {"path": "/api/v1/piano/producer/loops", "id": "piano.piano.producer.loops"}
 - defaults: &route73
     documentation: {"resource": "producer-songs", "group": "Piano", "title": "Save a new song", "summary": "Add a song to the shared pool with an author and a non-empty sections list. The record is validated before it is stored. Requires the piano.author.write grant on your own signed-in account for your own record."}
-    publication: {"visibility": "withheld", "reason": "The author comes from the body and is not checked against the signed-in person in this handler."}
+    publication: {"visibility": "withheld", "reason": "Review the author selection rules before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -2059,7 +2059,7 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/compositions", "id": "piano.piano.users.userId.compositions"}
 - defaults: &route78
     documentation: {"resource": "game-time", "group": "Piano", "title": "Earn game time from a passed challenge", "summary": "Credit time for a completed, passed assessment when budgets are earned this way. The same assessment is credited once; otherwise the response reports no credit. Requires the piano.assessment.write grant on your own signed-in account for your own record."}
-    publication: {"visibility": "withheld", "reason": "The score is reported by the client; review that trust before release."}
+    publication: {"visibility": "withheld", "reason": "Review the score reporting rules before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -2179,7 +2179,7 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/practice/:scoreKey/coach", "id": "piano.piano.users.userId.practice.scoreKey.coach"}
 - defaults: &route84
     documentation: {"resource": "challenges", "group": "Piano", "title": "Complete a School piano challenge", "summary": "Record a passed result for a configured School challenge on the current study day and notify listeners. An unknown challenge returns 404 and a different assessment after completion returns 409. Requires the piano.assessment.write grant on your own signed-in account for your own record."}
-    publication: {"visibility": "withheld", "reason": "Satisfies School work from a client-reported score; review that trust before release."}
+    publication: {"visibility": "withheld", "reason": "Review the completion reporting rules before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -2259,7 +2259,7 @@ operationGroups:
   - {"path": "/api/v1/admin/sheet-music/learn/fingerings", "id": "piano.admin.sheet.music.learn.fingerings"}
 - defaults: &route88
     documentation: {"resource": "piano-games", "group": "Piano", "title": "Change a player’s game settings", "summary": "Deep-merge the body into one player’s overrides for a game and return the merged settings. The user query is required. Requires a signed-in account or enrolled device with the piano-games.write grant."}
-    publication: {"visibility": "withheld", "reason": "An unknown game currently returns 500, and the body is not validated beyond the merge. Review both before release."}
+    publication: {"visibility": "withheld", "reason": "Review the configuration update rules before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano-games
@@ -2279,7 +2279,7 @@ operationGroups:
   - {"path": "/api/v1/piano-games/:gameId/config", "id": "piano.piano.games.gameId.config"}
 - defaults: &route89
     documentation: {"resource": "compositions", "group": "Piano", "title": "Save composition changes", "summary": "Replace a composition’s score and keep the prior version. A stale revision, or a composition that does not exist, returns 409 with the current record or null. Requires the piano.personal.write grant on your own signed-in account for your own record."}
-    publication: {"visibility": "withheld", "reason": "Omitting the revision overwrites without a conflict check; review before release."}
+    publication: {"visibility": "withheld", "reason": "Review the revision handling before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -2318,7 +2318,7 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/enrollments/:programId", "id": "piano.piano.users.userId.enrollments.programId"}
 - defaults: &route91
     documentation: {"resource": "recordings", "group": "Piano", "title": "Save a dated take as MIDI", "summary": "Write note events to a MIDI history file for a player or guest, date and take. Sending the same date and take writes that file again. Requires the piano.personal.write grant on your own signed-in account for your own record."}
-    publication: {"visibility": "withheld", "reason": "The response exposes a server file path; review before release."}
+    publication: {"visibility": "withheld", "reason": "Review the response fields before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -2378,7 +2378,7 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/piano-challenge-profile", "id": "piano.piano.users.userId.piano.challenge.profile"}
 - defaults: &route94
     documentation: {"resource": "practice", "group": "Piano", "title": "Save practice for a score", "summary": "Merge new measurements into a player’s record for one score. A changed score file replaces old measurements but keeps coaching history. A polish run may earn an award. Requires the piano.personal.write grant on your own signed-in account for your own record."}
-    publication: {"visibility": "withheld", "reason": "Can award a diamond from client-reported results; review before release."}
+    publication: {"visibility": "withheld", "reason": "Review the reward rules before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -2398,7 +2398,7 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/practice/:scoreKey", "id": "piano.piano.users.userId.practice.scoreKey"}
 - defaults: &route95
     documentation: {"resource": "piano-settings", "group": "Piano", "title": "Change your piano preferences", "summary": "Merge the body’s top-level keys into a player’s preferences. A supplied key replaces its whole value. Requires the piano.personal.write grant on your own signed-in account for your own record."}
-    publication: {"visibility": "withheld", "reason": "The body is not restricted to known keys, including challenge records; review before release."}
+    publication: {"visibility": "withheld", "reason": "Review the preference fields before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -2438,7 +2438,7 @@ operationGroups:
   - {"path": "/api/v1/piano/users/:userId/preset", "id": "piano.piano.users.userId.preset"}
 - defaults: &route97
     documentation: {"resource": "programs", "group": "Piano", "title": "Assign programs to a player", "summary": "Replace a player’s assigned programs. The named assigner must be a grown-up teacher, unknown programs are refused and a changed base timestamp returns 409. Requires the piano.personal.write grant on your own signed-in account for your own record."}
-    publication: {"visibility": "withheld", "reason": "A refused assigner currently returns 500, and the declared permission is for the learner’s own account while the handler expects a teacher named in the body. Fix both before release."}
+    publication: {"visibility": "withheld", "reason": "Review the caller policy and refusal replies before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -2578,7 +2578,7 @@ operationGroups:
   - {"path": "/api/v1/piano/room-recordings/:id/finish", "id": "piano.piano.room.recordings.id.finish"}
 - defaults: &route103
     documentation: {"resource": "room-recordings", "group": "Piano", "title": "Name a room recording", "summary": "Give a recording a title of 1 to 120 characters. A missing recording returns 404. Requires a signed-in account with the piano.control grant."}
-    publication: {"visibility": "withheld", "reason": "Verify with a synthetic recording."}
+    publication: {"visibility": "withheld", "reason": "Confirm the caller policy before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -2617,7 +2617,7 @@ operationGroups:
   - {"path": "/api/v1/piano/room-recordings/:id", "id": "piano.piano.room.recordings.id"}
 - defaults:
     documentation: {"resource": "paired-practice", "group": "Piano", "title": "Read the station’s current exercise", "summary": "A verified piano station reads the confirmed exercise and whether contact with its paired device stayed continuous. Station headers are required. Requires a signed-in account with the piano.read grant, which owners and administrators hold by default."}
-    publication: {"visibility": "internal", "reason": "Protocol between a verified piano station and server. The handler refuses signed-in people while the declared permission allows only accounts; confirm the caller policy."}
+    publication: {"visibility": "internal", "reason": "Protocol between a verified piano station and server. Confirm the caller policy before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and the response depends on stored household data."}
     surfaceId: http.piano
@@ -2655,7 +2655,7 @@ operationGroups:
   - {"path": "/api/v1/piano/paired-practice", "id": "piano.piano.paired.practice"}
 - defaults:
     documentation: {"resource": "paired-practice", "group": "Piano", "title": "Leave the current exercise", "summary": "A verified station clears the current exercise using the next sequence number. A stale number returns 409. Requires a signed-in account with the piano.control grant."}
-    publication: {"visibility": "internal", "reason": "Protocol between a verified piano station and server. The handler refuses signed-in people while the declared permission allows only accounts; confirm the caller policy."}
+    publication: {"visibility": "internal", "reason": "Protocol between a verified piano station and server. Confirm the caller policy before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -2675,7 +2675,7 @@ operationGroups:
   - {"path": "/api/v1/piano/paired-practice", "id": "piano.piano.paired.practice"}
 - defaults:
     documentation: {"resource": "paired-practice", "group": "Piano", "title": "Confirm the next exercise", "summary": "A verified station stores the learner’s next exercise settings in sequence. Stale updates return 409. Requires a signed-in account with the piano.control grant."}
-    publication: {"visibility": "internal", "reason": "Protocol between a verified piano station and server. The handler refuses signed-in people while the declared permission allows only accounts; confirm the caller policy."}
+    publication: {"visibility": "internal", "reason": "Protocol between a verified piano station and server. Confirm the caller policy before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
@@ -2695,7 +2695,7 @@ operationGroups:
   - {"path": "/api/v1/piano/paired-practice", "id": "piano.piano.paired.practice"}
 - defaults:
     documentation: {"resource": "paired-practice", "group": "Piano", "title": "Record a paired practice take", "summary": "A verified station submits a completed or timed-out take, which saves coaching evidence and returns the next exercise. Resending the same take returns the confirmed result. Requires a signed-in account with the piano.control grant."}
-    publication: {"visibility": "internal", "reason": "Protocol between a verified piano station and server. The handler refuses signed-in people while the declared permission allows only accounts; confirm the caller policy."}
+    publication: {"visibility": "internal", "reason": "Protocol between a verified piano station and server. Confirm the caller policy before release."}
     stability: experimental
     sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano

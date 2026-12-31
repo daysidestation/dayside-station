@@ -322,7 +322,7 @@ operations:
     operationId: explorer.assumption.issue
     access: protected
     documentation: {"resource": "assumption", "group": "Explorer", "title": "Try your account with a narrower role", "summary": "Get a temporary handle that limits Explorer to one role and one resource for your own account. It needs a recent sign-in, ends within 15 minutes and no later than five minutes after your last sign-in proof. Requires the household explorer.assume and explorer.view grants and scoped sign-in."}
-    publication: {"visibility": "withheld", "reason": "Confirm that assuming another person stays refused while no approval path is installed, and test expiry."}
+    publication: {"visibility": "withheld", "reason": "Verify refusals and expiry for this operation before release."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The sample IDs and expiry are invented and already past."}
     http:

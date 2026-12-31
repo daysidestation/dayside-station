@@ -2682,9 +2682,7 @@ operations:
         meaning: Home Assistant is not configured.
   publication:
     visibility: withheld
-    reason: Withheld until it is run against a test Home Assistant and the breadth of the grant and the
-      failed-call exit status are reviewed; this entry was written from the command source, without running
-      it.
+    reason: Withheld until it is run against a test Home Assistant and reviewed; this entry was written from the command source, without running it.
   stability: experimental
   sandbox:
     support: unavailable
@@ -2905,8 +2903,7 @@ operations:
         meaning: Home Assistant is not configured.
   publication:
     visibility: withheld
-    reason: Withheld until it is run against a test Home Assistant and the failed-call exit status is reviewed;
-      this entry was written from the command source, without running it.
+    reason: Withheld until it is run against a test Home Assistant; this entry was written from the command source, without running it.
   stability: experimental
   sandbox:
     support: unavailable
@@ -4488,8 +4485,7 @@ operations:
         meaning: Configuration could not be loaded.
   publication:
     visibility: withheld
-    reason: Withheld until its output is reviewed for secrets in every namespace; this entry was written
-      from the command source, without running it.
+    reason: Withheld until its output is reviewed; this entry was written from the command source, without running it.
   stability: experimental
   sandbox:
     support: unavailable
@@ -4892,8 +4888,7 @@ operations:
         meaning: Coverage incomplete, unknown callers, or not ready.
   publication:
     visibility: withheld
-    reason: Withheld until it is run against a test log store and its report is reviewed for private details;
-      this entry was written from the command source, without running it.
+    reason: Withheld until it is run against a test log store and its report is reviewed; this entry was written from the command source, without running it.
   stability: experimental
   sandbox:
     support: unavailable
@@ -5141,8 +5136,7 @@ operations:
         meaning: Bad arguments, missing key or listener, or the station refused.
   publication:
     visibility: withheld
-    reason: Withheld until its output is reviewed for private details; this entry was written from the command
-      source, without running it.
+    reason: Withheld until its output is reviewed; this entry was written from the command source, without running it.
   stability: experimental
   sandbox:
     support: unavailable
