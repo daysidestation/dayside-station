@@ -130,6 +130,19 @@ it('keeps exact fixture selector checks separate from mounted behavior', () => {
   expect(evidenceIndex(input).issues).toContainEqual(expect.objectContaining({ code: 'orphan-evidence', id: 'unknown' }));
 });
 
+it('lets two owners share one proof without either claiming the other\'s operations', () => {
+  const input = fixture();
+  input.registry.tests = [];
+  const assertion = input.reports.coverage.services.__backend.tests.assertions[0];
+  assertion.verifiedSelectors = ['sample~read'];
+  input.reports.coverage.services.borrower = { tests: { assertions: [{ ...assertion }] } };
+  const scenario = () => evidenceIndex(input).owners.__backend.operations[0].evidence
+    .find(entry => entry.testId === 'sample~read/fixture-selectors');
+  expect(scenario()).toMatchObject({ status: 'passing' });
+  input.reports.coverage.services.borrower.tests.assertions[0].fullName = 'only the borrower claims it';
+  expect(scenario()).toMatchObject({ status: 'failing' });
+});
+
 it('blocks a new unowned observation and missing exclusion rationale', () => {
   const input = fixture();
   delete input.reports.reconciliation.rows[0].owner;
