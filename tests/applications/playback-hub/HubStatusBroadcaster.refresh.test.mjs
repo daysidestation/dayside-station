@@ -50,9 +50,11 @@ describe('HubStatusBroadcaster read ordering', () => {
 
   it('a change told while a read is under way is read again after it, once for all who asked', async () => {
     const answers = [];
+    const logger = { info: vi.fn() };
+    let at = 0;
     const gateway = { getStatus: vi.fn(() => new Promise((resolve) => answers.push(resolve))) };
     const broadcaster = new HubStatusBroadcaster({
-      gateway, eventPublisher: { publish: vi.fn() }, sleepFn: () => new Promise(() => {}),
+      gateway, eventPublisher: { publish: vi.fn() }, sleepFn: () => new Promise(() => {}), logger, clock: { now: () => (at += 40) },
     });
     const under = broadcaster.refreshNow();
     const told = [broadcaster.hubChanged(), broadcaster.hubChanged()];
@@ -63,5 +65,6 @@ describe('HubStatusBroadcaster read ordering', () => {
     answers.shift()([]);
     await Promise.all(told);
     expect(gateway.getStatus).toHaveBeenCalledTimes(2);
+    expect(logger.info).toHaveBeenCalledWith('playback-hub.change_shown', { ms: expect.any(Number) });
   });
 });

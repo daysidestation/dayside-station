@@ -54,6 +54,7 @@ export class HubStatusBroadcaster {
   /** @type {number} */ #intervalMs;
   /** @type {number} */ #maxBackoffMs;
   /** @type {(ms:number)=>Promise<void>} */ #sleepFn;
+  /** @type {{ now: () => number }|null} times how long a told change takes to show */ #clock;
 
   #running = false;
   #loopPromise = null;
@@ -71,7 +72,8 @@ export class HubStatusBroadcaster {
    *   intervalMs?: number,
    *   maxBackoffMs?: number,
    *   sleepFn?: (ms:number)=>Promise<void>,
-   *   scheduler?: { wait: (ms:number)=>Promise<void> }
+   *   scheduler?: { wait: (ms:number)=>Promise<void> },
+   *   clock?: { now: () => number }
    * }} deps
    */
   constructor({
@@ -82,6 +84,7 @@ export class HubStatusBroadcaster {
     maxBackoffMs = 30000,
     sleepFn,
     scheduler,
+    clock = null,
   } = {}) {
     if (!gateway) throw new Error('HubStatusBroadcaster: gateway required');
     if (!eventPublisher || typeof eventPublisher.publish !== 'function') {
@@ -93,6 +96,7 @@ export class HubStatusBroadcaster {
     this.#intervalMs = intervalMs;
     this.#maxBackoffMs = maxBackoffMs;
     this.#sleepFn = sleepFn || scheduler?.wait?.bind(scheduler);
+    this.#clock = clock;
     if (!this.#sleepFn) throw new Error('HubStatusBroadcaster: scheduler required');
   }
 
@@ -146,8 +150,11 @@ export class HubStatusBroadcaster {
    * @returns {Promise<boolean>}
    */
   async hubChanged() {
+    const told = this.#clock?.now();
     if (this.#refreshing) await this.#refreshing;
-    return this.refreshNow();
+    const shown = await this.refreshNow();
+    if (shown && this.#clock) this.#logger.info?.('playback-hub.change_shown', { ms: this.#clock.now() - told });
+    return shown;
   }
 
   /**
