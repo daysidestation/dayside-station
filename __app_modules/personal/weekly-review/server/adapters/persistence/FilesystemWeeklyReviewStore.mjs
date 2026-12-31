@@ -17,6 +17,17 @@ import {
   writeFile,
 } from '#system/utils/FileIO.mjs';
 import { truncateFile } from '#system/utils/FileIO.mjs';
+import { safeSegment } from '#system/utils/safePathSegment.mjs';
+
+// Weeks and session ids arrive from the client and become folder and file names.
+const isDateName = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+function weekName(week) {
+  if (!isDateName(week)) throw new Error(`invalid week: ${week}`);
+  return week;
+}
+function sessionName(sessionId) {
+  try { return safeSegment(sessionId); } catch { throw new Error(`invalid sessionId: ${sessionId}`); }
+}
 
 export class FilesystemWeeklyReviewStore extends IWeeklyReviewStore {
   constructor({ householdDir, mediaPath, logger = console }) {
@@ -27,8 +38,8 @@ export class FilesystemWeeklyReviewStore extends IWeeklyReviewStore {
     this.logger = logger;
   }
 
-  #draftDir(week) { return path.join(this.mediaPath, 'weekly-review', week, '.drafts'); }
-  #reviewDir(week) { return path.join(this.householdDir, 'weekly-review', 'log', week); }
+  #draftDir(week) { return path.join(this.mediaPath, 'weekly-review', weekName(week), '.drafts'); }
+  #reviewDir(week) { return path.join(this.householdDir, 'weekly-review', 'log', weekName(week)); }
 
   saveRecordingAudio({ localDate, localTime, extension, buffer }) {
     const directory = path.join(this.mediaPath, 'weekly-review', localDate);
@@ -56,7 +67,7 @@ export class FilesystemWeeklyReviewStore extends IWeeklyReviewStore {
 
   appendDraftChunk({ sessionId, week, seq, buffer, nowIso }) {
     const directory = this.#draftDir(week);
-    const draftPath = path.join(directory, `${sessionId}.webm`);
+    const draftPath = path.join(directory, `${sessionName(sessionId)}.webm`);
     const metaPath = path.join(directory, `${sessionId}.meta.json`);
     ensureDir(directory);
     let meta = { sessionId, week, seq: -1, totalBytes: 0, startedAt: nowIso };
@@ -102,7 +113,7 @@ export class FilesystemWeeklyReviewStore extends IWeeklyReviewStore {
 
   beginFinalization(sessionId, week) {
     const directory = this.#draftDir(week);
-    const draftPath = path.join(directory, `${sessionId}.webm`);
+    const draftPath = path.join(directory, `${sessionName(sessionId)}.webm`);
     if (!fileExists(draftPath)) throw new Error(`draft not found: ${sessionId}`);
     const processingPath = path.join(directory, `${sessionId}.processing-${Date.now()}.webm`);
     renameFile(draftPath, processingPath);
@@ -119,6 +130,7 @@ export class FilesystemWeeklyReviewStore extends IWeeklyReviewStore {
     if (!fileExists(baseDir)) return [];
     const deleted = [];
     for (const week of listEntries(baseDir)) {
+      if (!isDateName(week)) continue;
       const directory = this.#draftDir(week);
       if (!fileExists(directory)) continue;
       for (const name of listEntries(directory).filter((item) => item.endsWith('.meta.json'))) {
@@ -146,7 +158,7 @@ export class FilesystemWeeklyReviewStore extends IWeeklyReviewStore {
 
   discardDraft(sessionId, week) {
     const directory = this.#draftDir(week);
-    const targets = [path.join(directory, `${sessionId}.webm`), path.join(directory, `${sessionId}.meta.json`)];
+    const targets = [path.join(directory, `${sessionName(sessionId)}.webm`), path.join(directory, `${sessionId}.meta.json`)];
     let existed = false;
     for (const target of targets) if (fileExists(target)) { deleteFile(target); existed = true; }
     return existed;
