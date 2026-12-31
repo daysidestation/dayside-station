@@ -42,6 +42,8 @@ when it never heard the answer, and gets the first one back. An ID with other co
 A note can hold pictures. `POST /api/v1/notes/pictures` takes `{ id, data }`, the ID chosen by the client and the bytes as base64, and keeps it once.
 The note's body then shows it as `![words](:/<id>)`, and `GET /api/v1/notes/pictures/:id` answers it to the notes' owner only. PNG, JPEG, GIF and WebP are
 kept, up to 12 MB, told by their bytes: never SVG or HTML, which could run a script. The Notes app draws them, those that another Joplin client attached too.
+`POST /api/v1/notes/pictures/title` takes `{ data }` and answers `{ title }`: a headline the household's small AI model reads in the picture, or null. It keeps
+nothing, and the usage ledger lists it as `notes`, `picture-title`.
 Notes kept in files have each picture in a file of its own, `notes/pictures/<id>.yml`. Trashing a note leaves its pictures.
 
 | Status | When |

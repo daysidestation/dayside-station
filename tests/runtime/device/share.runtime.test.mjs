@@ -16,7 +16,7 @@ const video = 'https://youtu.be/amlOe66kYTw?t=62&x=a%2Bb#part'
 
 // Each step opens a real extension tab, which can pass 5 s on a busy machine.
 const expect = assert.configure({ timeout: 15000 })
-let server, origin, sent = [], kept = [], asked = [], pictures = []
+let server, origin, sent = [], kept = [], asked = [], pictures = [], headline = null
 // `down`: the station does not answer. `cookie`: whether the browser is signed in to it. `stationKey`: the paired client's.
 let down = false, cookie = true, stationKey = null
 const signedIn = req => cookie || req.headers.authorization === 'Bearer owner-token'
@@ -76,6 +76,7 @@ test.beforeAll(async () => {
           ? json(200, { user: 'pat', renewed: true, token: 'owner-token' }) : json(401, {})
         if (req.url.endsWith('/auth/context')) return json(200, { user: signedIn(req) ? { sub: 'pat' } : null })
         if (!signedIn(req)) return json(401, {})
+        if (req.url === '/api/v1/notes/pictures/title') return json(200, { title: headline })
         if (req.url === '/api/v1/notes/pictures') { pictures.push(data); return json(201, { id: data.id, type: 'image/png' }) }
         if (req.url === '/api/v1/notes') { if (!kept.some(({ id }) => id === data.id)) kept.push(data); return json(201, { id: data.id }) }
         return json(200, answers[req.url] ?? { sessions: [] })
@@ -480,7 +481,7 @@ test('a picture that was right-clicked is kept in a note, whatever its page does
   // It is made for one station, so nobody has to type an address first.
   const { context, worker, base } = await browse(folder, { ready: true })
   try {
-    kept = []; pictures = []; down = false; cookie = true
+    kept = []; pictures = []; down = false; cookie = true; headline = 'Miller Open House 8 Jan 4:30pm'
     await worker.evaluate(() => chrome.storage.local.set({ surface: 'window' }))
     const page = await context.newPage()
     await page.goto(address)
@@ -498,7 +499,7 @@ test('a picture that was right-clicked is kept in a note, whatever its page does
     }
     const title = popout => popout.getByRole('textbox', { name: 'Title' })
     const chat = await press(await page.evaluate(() => host.shadowRoot.querySelector('img').src))
-    await expect(title(chat)).toHaveValue('You are invited to an open house')
+    await expect(title(chat)).toHaveValue('Miller Open House 8 Jan 4:30pm')
     await expect.poll(() => chat.getByRole('img', { name: 'You are invited' }).evaluate(image => [image.naturalWidth, image.naturalHeight])).toEqual([300, 420])
     // Only a note takes a picture, so there is nothing to choose between.
     await expect(chat.getByRole('tab')).toHaveCount(1)
@@ -510,9 +511,10 @@ test('a picture that was right-clicked is kept in a note, whatever its page does
     await expect(chat.getByText('Saved to your notes.')).toBeVisible()
     const [{ id, data }] = pictures
     expect(Buffer.from(data, 'base64').subarray(1, 4).toString()).toBe('PNG')
-    expect(kept).toEqual([{ id: assert.any(String), title: 'You are invited to an open house', notebookId: 'inbox', sourceUrl: address, body: `![You are invited to an open house](:/${id})\n\nRSVP by Friday` }])
+    expect(kept).toEqual([{ id: assert.any(String), title: 'Miller Open House 8 Jan 4:30pm', notebookId: 'inbox', sourceUrl: address, body: `![Miller Open House 8 Jan 4:30pm](:/${id})\n\nRSVP by Friday` }])
     await chat.close()
 
+    headline = null
     // A drawing is kept as pixels. One word says nothing, so the page names it.
     const drawn = await press(address.replace('chat', 'drawing.svg'))
     await expect(title(drawn)).toHaveValue('Messages')

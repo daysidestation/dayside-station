@@ -2042,6 +2042,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const notesModule = createNotes({
     dataService,
     getHouseholdAuth: (s) => configService.getHouseholdAuth(s),
+    aiGateway: scopedGateway(sharedAiGateway, { app: 'notes', feature: 'picture-title' }),
     logger: rootLogger.child({ module: 'notes' }),
   });
   const lifeplanResult = bootstrapLifeplan({

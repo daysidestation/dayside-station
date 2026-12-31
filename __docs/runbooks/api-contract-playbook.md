@@ -48,7 +48,7 @@ npm run api:scaffold -- --owner __capabilities/device-dispatch --inventory "$wor
 npm run api:scaffold -- --owner __capabilities/device-dispatch --inventory "$work/inventory.json" --write
 ```
 
-The scaffold and checker require populated installed inventory and default to `/tmp/api-inventory.json`. When the owner already has a manifest, write mode writes nothing and lists both files under `collisions`. `proposals` then holds every operation of that owner, so search it for the new path or variant.
+The scaffold defaults to a dry run. The scaffold and checker require populated installed inventory and default to `/tmp/api-inventory.json`. When the owner already has a manifest, write mode writes nothing and lists both files under `collisions`. `proposals` then holds every operation of that owner, so search it for the new path or variant.
 
 Dry-run reports the proposed files, their sources, collisions and skipped operations. Write mode creates only absent `api.contract.yml` and `api.contract.test.mjs` files, grouped by registered owner directory. It preserves existing files byte for byte. Merge proposals manually into existing declarations and integration tests. Generated operations have stable proposed IDs and `access: unresolved`, with the permission, resolver, scope, effects and default-role decisions left for review. The generated tests are TODOs. Stubs cannot pass CI or execute unguarded through contract dispatch.
 
@@ -135,7 +135,7 @@ With an authorized synthetic administrator, open **Admin → Access → Actions*
 
 Compare the installed catalog (`GET /api/v1/admin/access/catalog`) and the viewer’s filtered OpenAPI `x-dayside-iam` in Explorer (`GET /api/v1/admin/api-explorer/catalog`). With scoped sign-in, the [Explorer link](../reference/iam/administration.md#finding-a-decision) requires an exact visible match. Check scope, restricted effects and any [device review](../reference/iam/api-contracts.md#nfc-activation-and-rollback) before investigating a missing variant. A mounted device route can await review. Keep a single declaration. Test actual calls in the mounted tests separately from discovery and simulation.
 
-Keep the [deployment settings](../reference/iam/api-contracts.md#deployment-settings) independent and off by default. Commit reviewed manifests, mounted tests, source and any approved baseline metadata changes together. Keep scratch captures and generated local artifacts out of version control.
+Leave the [backend activation flag](../reference/iam/api-contracts.md#deployment-settings) unset for a new installation. The separate CI contract check runs by default. Commit reviewed manifests, mounted tests, source and any approved baseline metadata changes together. Keep scratch captures and generated local artifacts out of version control.
 
 
 ## Rehearsal exercise
@@ -194,6 +194,8 @@ npm run api:contracts:ci -- --inventory "$work/inventory.json"
 
 ## Operation evidence and CI
 
+Use the [report guide](../reference/api/README.md#inventory-and-verification) to find each result. The installed checker reports a missing request body example as a `missing-example` advisory. A body selector needs an example matching that exact variant. The separate documentation gate checks applicable examples and mounted outcomes for publication.
+
 The Architecture workflow retains `api-evidence.json` in the `api-contract-coverage` artifact, alongside the reports named in `sources`. In a clean Linux checkout with history, use the private working directory, capture, inventory and reconciliation from section 1. Keep every report outside the checkout. Run from the repository root at one committed revision.
 
 ```sh
@@ -207,7 +209,7 @@ node scripts/access/check-api-contracts.mjs --mode ci --inventory "$work/invento
 node scripts/access/operation-evidence.mjs "$work"
 ```
 
-Use the destination commit before the push for historical comparison. The final command also runs after failed producers in CI. Inspect `issues`, `counts` and `complete` together. A zero exit allows missing evidence for scenarios already applicable on unchanged operation identities from `6ba6de0438`. Each such scenario has `residual: true` and status `missing`. The release checklist stays open while `complete` is false. A passing owner suite alone establishes no scenario. Stale inputs, failures, skips, missing required tests, duplicate IDs, orphan evidence and expired exceptions block the gate.
+Use the destination commit before the push for historical comparison. The operation evidence step also runs after failed producers in CI. Inspect `issues`, `counts` and `complete` together. A zero exit allows missing evidence for scenarios already applicable on unchanged operation identities from `6ba6de0438`. Each such scenario has `residual: true` and status `missing`. The release checklist stays open while `complete` is false. A passing owner suite alone establishes no scenario. Stale inputs, failures, skips, missing required tests, duplicate IDs, orphan evidence and expired exceptions block the gate.
 
 ```sh
 jq '.owners["__capabilities/device-dispatch"].operations[] | select(.id == "nfc.taps")' "$work/api-evidence.json"
@@ -216,8 +218,24 @@ jq '[.owners[].operations[] | .id as $id | .evidence[] | select(.status == "miss
 
 For a new operation or variant, complete sections 1–5 and then follow these steps.
 
-1. Check the exact owner and `operationId~variant` in all five assembly records. The unvarianted ID has no suffix. Check every published HTTP status against the manifest. Document public and refused access with a reason explaining why IAM role selection is inapplicable.
+1. Check the exact owner and `operationId~variant` across the five assemblies. Verify presence where configured and absence where the feature is disabled. The unvarianted ID has no suffix. Check every published HTTP status against the manifest. Document public and refused access with a reason explaining why IAM role selection is inapplicable.
 2. For protected operations, inspect the primary and secondary permission records. Check the selection map, each exclusion reason, caller kinds, proof, scope and target relationship. Selection measures grant eligibility. For each protected variant, `comparisons` in `api-decision-parity.json` records observed agreement between enforcement and the Admin explanation of its primary permission. The index lists zero-based observation positions for each role, caller and target. A comparison establishes neither policy correctness nor mounted behavior. Missing or inconclusive comparisons block coverage. To pin an independent expected answer, add a named synthetic scenario in [decision parity](../../scripts/access/decision-parity.mjs) with a specific role, caller, target and expected result. Register the exact `ID/scenario` under `decisionIds` in the evidence registry. CI compares these IDs with the destination revision and the actual decisions. Untested owner, admin, member, caller-kind and target cases remain individually visible. Use each missing dimension’s exact test ID for an approved exclusion. Keep a previously registered decision ID listed for as long as its operation exists, even when excluding it with a reason.
 3. Exercise mounted requests in a registered file. Add the exact ID, repository-relative file, Vitest JSON `fullName`, fixture assembly and scenario expectations to [mounted evidence](../../scripts/access/mounted-evidence.json). For protected operations register `positive`, `denied` and `invalid-context`, plus `conditional` for a conditional prerequisite or dispatch policy. Register `unavailable` for HTTP 502, 503 or 504 and for protected sockets, jobs and CLI. Check the per-operation rationale for other HTTP statuses and page entry guards. Review undocumented outage behavior with the owner. For public or refused operations register the corresponding access name. Use separate entries when assertions live in different tests. Include caller, target and result in each expectation. Wrap each asserted request with [observeOutcome](../../tests/_lib/api-contract/observeOutcome.mjs), for example `observeOutcome(id, 'denied', await call.expect(403))`. The reporter retains only HTTP status or authorization decision values. Set each entry under `cases` to the expected ordered array, such as `[403]`, and put details under `descriptions`. The gate requires both the passing test and matching observations. Verify any effects in the test too. Register only cases the test exercises. For parameterized tests, `dimensions` lists exact suffixes appended to the ID with dots. Review each combination against the test loops. Shared fixture selector checks identify the precise operations compiled by each test. They give no credit for mounted behavior.
 4. For an inapplicable case, record an individually reviewed exception with `testId` equal to the variant-aware ID followed by `/scenario`, a `rationale`, `approver`, `followUp` and future UTC `reviewDate` in YYYY-MM-DD format. Missing tests stay open. CI compares registrations with the previous revision to catch deletion.
 5. Recreate the reports and attach the revision, UTC review date, reviewer, affected IDs and open items to the release record. Keep the original capture and inventory private. The reports describe synthetic checks only. Record deployment verification separately.
+
+### Verify documentation coverage
+
+Use the same clean checkout and `$work` directory as the operation evidence step. Set `API_CONTRACT_BASELINE_REF` to the full destination SHA **before** the change. For a merged revision, using the current tip as both sides would hide changes.
+
+```sh
+GITHUB_SHA=$(git rev-parse HEAD) \
+DOCS_BASE_SHA="${API_CONTRACT_BASELINE_REF:?Set the pre-change commit SHA}" \
+DOCS_BUILD_UTC=$(date -u +%FT%TZ) \
+DOCS_CAPTURE="$work/api-reconciliation.json" \
+node scripts/access/check-api-contracts.mjs --docs-evidence "$work"
+```
+
+Use the reconciliation report for `DOCS_CAPTURE`. Inspect `api-docs-coverage.json` for blocked IDs, missing checks and exceptions. Read `api-docs-changes.json` for compatibility changes when present. On failure, check `api-docs-failure.json` and the producing step. The monthly scheduled run also writes `api-editorial-queue.json`.
+
+A result of `selected: 0` means the gate checked the inventory with no public selection. For a release, the [Architecture workflow](../../.github/workflows/architecture.yml) requires an independent review bound to the revision and digest. Keep the review and its private evidence outside the public bundle. Finish the [exit checklist](../reference/api/README.md#exit-checklist) before requesting approval.

@@ -1,10 +1,14 @@
-# API contracts and rollout
+# How IAM enforces API contracts
 
 [Identity and access management](README.md) · [Permission matrix](permission-matrix.md) · [Policy administration](administration.md)
 
+Use this page to decide which checks apply on an installed station and how to roll them out. For a new or changed operation, start with the [API contributor reference](../api/README.md) and its [exit checklist](../api/README.md#exit-checklist).
+
+A declaration describes the intended access rule. Installation determines whether the station uses it. IAM evaluates the actual caller, proof, policy and target at request time. Publication controls what a reader can see in the public reference. Publishing an operation grants no access.
+
 ## Deployment settings
 
-For a new installation or public demo, leave the backend setting unset. The Architecture workflow checks contracts by default. Set the GitHub Actions repository variable to `0` to pause that job. The repository variable has no effect on the running station.
+For a new installation, leave the backend setting unset until you have reviewed the rollout conditions below. The Architecture workflow checks contracts by default. Set the GitHub Actions repository variable to `0` to pause that job. The repository variable has no effect on the running station.
 
 | Where to set `DAYSIDE_IAM_CONTRACTS` | Unset | `0` | `1` |
 | --- | --- | --- | --- |
@@ -33,6 +37,10 @@ Before activation, return to `0` and restart to withdraw the catalog. After acti
 
 ### Public demo
 
+The static API reference can show examples without a running station. A browser sandbox uses synthetic state isolated to its tab. Its simulated roles cannot authorize requests on an installed station. Keep execution disabled for unsupported operations and for missing or incompatible workers. See [publication and sandbox support](../api/README.md#publication-and-sandbox-support).
+
+For a separate **server-backed demonstration**, use a disposable household and limited credentials. Keep production identities, secrets and harness powers out of public UAT.
+
 The [browser entry point](../../../frontend/src/main.jsx) uses client-side routing. Serve the built `frontend/dist` assets and send browser navigation requests for application paths to `index.html`. Route API and WebSocket traffic to a backend and preserve its errors. An S3 404 on a direct application URL happens before IAM evaluation.
 
 | Browser path | Dependency |
@@ -40,8 +48,6 @@ The [browser entry point](../../../frontend/src/main.jsx) uses client-side routi
 | `/admin` | Admin session through `AuthGate` |
 | `/library` | `PhoneServiceAuth` |
 | `/screen/museum` | Screen configuration from `/api/v1/screens/museum` and WebSocket connectivity |
-
-Use a separate synthetic household with limited credentials. Keep production identities, secrets and harness powers out of public UAT.
 
 ## Routes that check their own proof
 
@@ -100,38 +106,15 @@ In Enforce the registered rules apply.
 
 ## Verification at merge
 
-The Architecture workflow runs `api-contracts` on every push and every pull request. The four operations that change a household's membership mount only before scoped sign-in, so CI captures that router separately and checks both sets together. An undeclared route fails the job with `missing-declaration`.
+Check the [evidence for the exact revision](../api/README.md#inventory-and-verification) before changing enforcement. In the permission matrix, inspect the default role selections, exclusions, proof and target for each required permission. Compare the [warning decisions with enforcement](warning-mode.md#what-warnings-cannot-tell-you) and investigate any mismatch.
 
-The [first passing job](https://github.com/daysidestation/dayside-station/actions/runs/51891878233/job/160436667862), at `f41d2d65f6` in December 2026, produced the following counts. They are a dated measurement. For current ones, open the latest run's `api-contract-coverage` artifact. Both commands exited 0. The contract report contained no diagnostics and the [702-request comparison](warning-mode.md#what-warnings-cannot-tell-you) found no unlisted differences.
-
-| Measure | Count |
-| --- | ---: |
-| Mounted operations | 3,598 |
-| Declared operations | 3,598 |
-| HTTP | 3,324 |
-| Browser entries (137 in `frontend`, 3 in `__capabilities/iam`) | 140 |
-| CLI commands | 64 |
-| Scheduled jobs | 60 |
-| Live topics | 10 |
-| Protected / public / refused | 3,040 / 96 / 462 |
-| Reviewed permissions, covering 3,045 operations | 452 |
-| Owners with a contract file | 55 |
-| Contract tests passed / failed, totaled by owner | 335 / 0 |
-
-| Diagnostic | New errors | Total including known gaps |
-| --- | ---: | ---: |
-| Missing declaration | 0 | 0 |
-| Pending enforcement | 0 | 0 |
-| Unverified source | 0 | 0 |
-| Unmapped | 0 | 0 |
-| Opaque | 0 | 0 |
-| Unmounted | 0 | 0 |
-
-The files in [the reviewed baseline](../../../scripts/access/api-contract-baseline/) contain no gap allowances. The `api-contract-coverage` artifact contains the contract report and the [differential report](warning-mode.md#what-warnings-cannot-tell-you). A clean comparison still requires separate [installed scenario evidence](enforcement.md) before household rollout.
+A successful run can still contain historical missing scenarios or reviewed exceptions. Check [installed scenario evidence](enforcement.md) and [outstanding rollout work](pending.md) before moving a household from `warn` to `enforce`.
 
 ## Adding or changing an operation
 
-Start with the [API contributor guide](../api/README.md#from-handler-to-checked-action) and its [exit checklist](../api/README.md#exit-checklist). Use the [playbook](../../runbooks/api-contract-playbook.md) for the commands. Check the proof and rollout conditions on this page before activation. The full server registry also includes the reviewed [proxy contracts](../../../__backend/api.contract.yml) when contracts are enabled.
+Follow the [contract authoring steps](../api/README.md#from-handler-to-checked-action). Check the [activation conditions](#deployment-settings) and any route-specific restrictions before rollout. The full server registry also includes the reviewed [proxy contracts](../../../__backend/api.contract.yml) when contracts are enabled.
+
+### Learning asset visibility
 
 Scoped learning preparation resolves the signed-in person's current membership before the assignment service checks draft ownership and revision. Learning media has opaque URLs for audience playback, for released assets and for legacy assets listed by ID. Every other asset is private. A private draft asset additionally requires the signed-in account's `learning.read` grant for the `learning-asset` resource and an assigned-draft or publisher check in the learning service.
 
@@ -166,15 +149,7 @@ on loopback and opens no listener. No library or model is contacted.
 
 ### Browser entry declarations
 
-The [browser owner manifest](../../../frontend/api.contract.yml) lists the SPA shells, registered screen apps and most nested Admin pages. Entry metadata records the rendered component, enclosing SetupCheck boundary, AuthGate scoped-only and legacy-boundary settings, resource type, scope and proof. Unknown gate props, unresolved spreads and unexpected component overrides leave the route unclassified. The Vite build emits the actual route and renderer inventory for installed reconciliation. Changes to the route, renderer or production availability require a matching reviewed declaration. The Admin permission explicitly permits the browser owner to reference its existing action.
-
-The [IAM manifest](../../../__capabilities/iam/api.contract.yml) owns three pages under the Admin gate at `/admin/*`. The push check examines the source routes. The installed check reads the Vite inventory. Both check the page identity, renderer, parent and action against the same review.
-
-| Address | Operation | Renderer | Action |
-| --- | --- | --- | --- |
-| `/admin/household/access/:section` | `iam.access.section` | `LegacyAccessRoute>AccessSettings` | `admin.enter` |
-| `/admin/household/nfc` | `iam.household.nfc.page` | `NfcTags` | `admin.enter` |
-| `/admin/developer/api-explorer` | `explorer.page` | `LegacyAccessRoute>ApiExplorer` | `explorer.view` |
+Open [Actions → Pages](/admin/access/actions?mode=pages) to see which gate, renderer and permission apply to a page. The [browser manifest](../../../frontend/api.contract.yml) and [IAM manifest](../../../__capabilities/iam/api.contract.yml) own the declarations. Follow the [browser entry checks](../api/README.md#browser-entry-checks) when changing navigation.
 
 The legacy shell registers Explorer under `admin.enter` before contract activation. Its compiled operation requires `explorer.view`. Without scoped sign-in, `LegacyAccessRoute` redirects to Access. The inventory records both the wrapper and its child so that swapping two pages fails review. A server without frontend assets can omit these pages. With IAM contracts enabled, a mounted IAM page with the wrong renderer or parent stops contract installation at startup. Rebuild the frontend after a renderer change before running installed checks.
 
@@ -184,13 +159,11 @@ An SPA entry describes navigation and its access boundary. Direct application UR
 
 ### Reproduce the inventory
 
-Follow the [isolated setup](../../runbooks/identity-access-rollout.md#reproduce-the-synthetic-preflight) and the [capture and scaffold commands](../../runbooks/api-contract-playbook.md#1-capture-the-installed-surface) in a disposable Linux checkout.
-
-The scaffold defaults to a dry run. Use `--write` instead of `--dry-run` to create missing files and inspect reported collisions. Local checks report drift as warnings. CI blocks new omissions, invalid examples and failed tests. A missing body example is a separate `missing-example` advisory. For a body selector, the sample must select the exact variant. CI compares against the full base commit SHA and writes `/tmp/api-contract-coverage.json`. Use the pre-change base when reviewing an already merged change. The checker validates generated OpenAPI against the vendored OpenAPI 3.2 schema and compiles each payload schema using JSON Schema 2020-12. Schema validators and document-local reference resolution are reused across examples during that check, with fresh validation state for each document.
-
-Scoped middleware capture identifies reviewed request preparation, admission and error handlers. Provider passthrough and development webhook forwarding mount an entire prefix and can receive every Node request-listener HTTP method (CONNECT uses a separate event). The inventory enumerates those methods against the Express optional suffix pattern, including when a forwarder is disabled or an upstream is unconfigured. Station room-seat creation is recorded at its concrete POST paths when the station origin is configured. These observations preserve existing runtime dispatch and carry `unboundTerminal: true`. The compiler and coverage checker report them until their terminal effect boundaries are integrated. Unreviewed scoped middleware produces an opaque inventory issue.
+See [inventory and verification](../api/README.md#inventory-and-verification) for the reports and the [contract playbook](../../runbooks/api-contract-playbook.md#1-capture-the-installed-surface) for the disposable capture procedure.
 
 ### Explorer simulation
+
+A [documentation handoff](../../../frontend/src/modules/Admin/Explorer/docsHandoff.mjs) passes only the exact operation ID, including its variant, in the `operation` query parameter. Sign in on the station. Explorer checks the visible catalog and requires confirmation and a separate Send action for a linked request. It warns when revisions differ or cannot be verified. A link back requires matching trusted revisions and a published ID.
 
 Explorer can list a protected phone operation when the viewer holds its household permission, even if no phone is enrolled.
 Without a target the explanation is conditional, and naming an unknown or unenrolled phone returns 404.

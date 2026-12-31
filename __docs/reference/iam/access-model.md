@@ -282,7 +282,7 @@ shares the path. Actions flags unresolved identities, unknown counts and
 incomplete pages for review. Retry reads the survey again.
 
 The declaration check matches surface, channel, mounted operation and selector
-variant using the same inventory as the [contract check](api-contracts.md).
+variant using the same inventory as the [contract check](../api/README.md#inventory-and-verification).
 It reads all owner declarations, including those awaiting activation. The
 contract check also covers static source changes and other channels.
 The active server and the scoped contract-check installation can mount

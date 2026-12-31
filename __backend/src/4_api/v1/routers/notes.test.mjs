@@ -178,6 +178,16 @@ describe('a picture in a note', () => {
     await as(app).get('/notes/pictures/' + 'd'.repeat(32)).expect(404, { error: 'Picture not found' });
   });
 
+  it('gets a headline without being kept', async () => {
+    const titlePicture = async ({ type, data }) => `${type} ${data.length}`;
+    const mine = new InMemoryNoteRepository();
+    const app = mount({ personal: () => mine, titlePicture });
+    await request(app).post('/notes/pictures/title').send({ data: png }).expect(401);
+    await as(app).post('/notes/pictures/title', { data: png }).expect(200, { title: 'image/png 68' });
+    await as(app).post('/notes/pictures/title', { data: 'PHN2Zy8+' }).expect(415);
+    await as(mount({ personal: () => mine })).post('/notes/pictures/title', { data: png }).expect(200, { title: null });
+  });
+
   it('is a picture by its bytes, never by what is said of it', async () => {
     const mine = new InMemoryNoteRepository();
     const app = mount({ personal: () => mine });
