@@ -6,7 +6,8 @@ const plans = { 'fitness.sets': [{ name: 'Squat', sets: 1, reps: 5 }], 'instruct
 
 it.each([...stageProviders])('%s has all a visit needs', (kind, activity) => {
   for (const key of ['label', 'about']) expect(activity[key]).toBeTruthy();
-  for (const key of ['name', 'start', 'give', 'take', 'leading', 'close']) expect(activity.words[key]).toBeTruthy();
+  // What nobody leads has no words for handing it over.
+  for (const key of ['name', 'start', ...(activity.words.give ? ['give', 'take', 'leading'] : []), 'close']) expect(activity.words[key]).toBeTruthy();
   for (const key of ['icon', 'Picker', 'View']) expect(activity[key]).toBeTruthy();
   const item = readItem(stageProviders, { provider: kind, id: 'x', title: 'X', opening: 'k', data: plans[kind] });
   expect(item.provider).toBe(kind);

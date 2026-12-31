@@ -11,7 +11,7 @@ export function useVisitStage(activities) {
   const { stage, change, item: activity, place: at, move: go } = useCallStage();
   const opening = stage.item?.opening;
   const open = item => {
-    const next = readItem(activities, { ...item, opening: crypto.randomUUID() });
+    const next = readItem(activities, { ...item, opening: (activities.get(item.provider)?.inCallOnly && item.opening) || crypto.randomUUID() });
     return next && change({ do: 'open', item: next });
   };
   const show = layout => change({ do: 'show', size: layout === 'faces' ? 'away' : layout });

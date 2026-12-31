@@ -51,7 +51,8 @@ export function Lineup({ providers, lineup, item = null, place = null, onOpen })
   try { did = item && place != null && providers.get(item.provider)?.summary?.(place, item); }
   catch { /* A broken activity cannot prevent the caller opening another one. */ }
   useEffect(() => { if (did) note(openId, did); }, [did, note, openId]);
-  const chosen = kind && providers.get(kind);
+  const offers = [...providers].filter(([, provider]) => onOpen || !provider.inCallOnly);
+  const chosen = kind && offers.find(([key]) => key === kind)?.[1];
   const picked = useCallback(id => lineup.items.some(row => row.id === id), [lineup.items]);
   return <section className="visit-lineup">
     <h3>Lineup</h3>
@@ -66,10 +67,13 @@ export function Lineup({ providers, lineup, item = null, place = null, onOpen })
       <StageError key={kind}>
         <Suspense fallback={<p role="status">Opening</p>}><chosen.Picker picked={picked} onPick={item => {
           const pick = lineupItem(providers, { ...item, provider: kind });
-          if (pick) lineup.add(pick);
+          if (!pick) return;
+          if (!chosen.inCallOnly) { lineup.add(pick); return; }
+          setKind(null);
+          onOpen(pick);
         }} /></Suspense>
       </StageError>
-    </div> : <ul className="visit-offers" aria-label="Things to do together">{[...providers].map(([key, { label, about, icon: Icon }]) =>
+    </div> : <ul className="visit-offers" aria-label="Things to do together">{offers.map(([key, { label, about, icon: Icon }]) =>
       <li key={key}><button type="button" onClick={() => setKind(key)}><ProviderIcon icon={Icon} size={28} /><span><strong>{label}</strong><small>{about}</small></span></button></li>)}</ul>}
   </section>;
 }

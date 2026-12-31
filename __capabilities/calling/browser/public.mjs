@@ -9,3 +9,6 @@ export { useInstructionMedia } from './useInstructionMedia.js';
 export { useMediaHealth } from './useMediaHealth.js';
 export { useWebRTCPeer } from './useWebRTCPeer.js';
 export { Lineup, useLineup } from './Lineup.jsx';
+export { SharedPicture } from './share/SharedPicture.jsx';
+export { useShareIn } from './share/useShareIn.js';
+export { useShareOut } from './share/useShareOut.js';

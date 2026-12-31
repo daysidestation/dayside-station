@@ -9,6 +9,8 @@
  * compact                          it can be shown small, such as a timer
  * useLive(item, { end })           optional: for a provider with a server or connection of its own.
  *                                  Runs while the item is open, also while hidden. Its result goes to View as `live`
+ * inCallOnly                       what is picked is live: it is offered during a call only, opens at once and is not kept.
+ *                                  Its Picker may name the `opening` that its own server gave
  */
 const text = (value, limit) => typeof value === 'string' && value.length > 0 && value.length <= limit;
 

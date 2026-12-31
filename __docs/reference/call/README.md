@@ -124,6 +124,12 @@ keeps the open item, place, leader and layout. It sends both ends a numbered cop
 Each end uses the [provider](../../../__capabilities/calling/portable/providers.mjs) to check and draw the item
 and its place, such as a page, a count or the moment a timer ends.
 
+A shared computer screen is one of the providers. It is a second connection with its own topic and credentials
+([`AttachedShares.mjs`](../../../__capabilities/calling/server/application/AttachedShares.mjs)), one for each call, opened
+with `POST /calls/:callId/share` and the call's own credential. It holds no device: it cannot wake, load, restore or
+release a screen. It ends when it is stopped, when another item takes the stage, when either page leaves and when the call
+ends. The share's id is also its item's opening.
+
 | Event | Says |
 |---|---|
 | `visit.activity-opened` | What was opened during a visit |

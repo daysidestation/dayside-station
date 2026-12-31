@@ -51,3 +51,18 @@ it('offers and opens a saved pick even if its icon fails', () => {
   fireEvent.click(view.getByRole('button', { name: 'Open' }));
   expect(open).toHaveBeenCalledWith(item);
 });
+
+it('offers what is live only during a call, opens it at once and does not keep it', async () => {
+  const pick = { id: 's1', opening: 's1', title: 'Shared screen' };
+  const live = new Map([['live', { label: 'Share', about: 'Now', icon: () => null, inCallOnly: true, words: { start: 'Share' },
+    Picker: ({ onPick }) => <button type="button" onClick={() => onPick(pick)}>Pick</button> }]]);
+  const lineup = { items: [], kind: 'live', setKind: vi.fn(), add: vi.fn(), note: vi.fn() }, open = vi.fn();
+  const view = render(<Lineup providers={live} lineup={lineup} />);
+  expect(view.queryByRole('button', { name: 'Pick' })).toBeNull();
+  expect(view.queryByRole('button', { name: /^Share/ })).toBeNull();
+  view.rerender(<Lineup providers={live} lineup={lineup} onOpen={open} />);
+  fireEvent.click(view.getByRole('button', { name: 'Pick' }));
+  expect(open).toHaveBeenCalledWith({ ...pick, provider: 'live' });
+  expect(lineup.add).not.toHaveBeenCalled();
+  expect(lineup.setKind).toHaveBeenCalledWith(null);
+});

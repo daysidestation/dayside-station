@@ -33,6 +33,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/learning/instruct/browser/visit-door.mjs': null,
   '__app_modules/learning/instruct/browser/stage.mjs': null,
   '__app_modules/media/media-library/browser/stage.mjs': null,
+  '__app_modules/household/homeline/browser/stage.mjs': null,
   '__app_modules/wellness/fitness/browser/stage.mjs': null,
   // For the window that holds one title (frontend/src/composition/screens/widgets/TitleWindow.jsx).
   '__app_modules/wellness/fitness/browser/ways.mjs': null,
