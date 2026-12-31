@@ -21,6 +21,7 @@ import { fixedStart, resolveHouseholdEntry, resumePlan } from "./householdModel.
 import { useHouseholdActions, useScreenNamer } from "./useHousehold.js";
 import { SpotChooser } from "./SpotChooser.jsx";
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
+import { useOpenWindow } from '../cast/useOpenWindow.js';
 import { usePutOnDisplay } from '../browse/PutOnDisplay.jsx';
 import { episodeContextOf } from '@shared-contracts/media/episodeContext.mjs';
 
@@ -41,6 +42,7 @@ export function useItemVerbs() {
   const nameFor = useScreenNamer();
   const phoneKeeps = usePhoneKeeps();
   const putOnDisplay = usePutOnDisplay();
+  const newWindow = useOpenWindow();
   const [oneShot, setOneShot] = useState(null);
   const [choice, setChoice] = useState(null);
 
@@ -143,6 +145,9 @@ export function useItemVerbs() {
       case 'watched':
       case 'unwatched':
         return household.markWatched(item, kind === 'watched');
+      case 'openWindow':
+        newWindow.open(item);
+        return 'window';
       case 'putOnDisplay':
         putOnDisplay.open(item);
         return 'picker';
@@ -151,7 +156,7 @@ export function useItemVerbs() {
       default:
         return undefined;
     }
-  }, [dispatch, playLeaf, push, playContainerAsQueue, playItemsAsQueue, addContainerToQueue, dispatchLeafVerb, household, phoneKeeps, putOnDisplay]);
+  }, [dispatch, playLeaf, push, playContainerAsQueue, playItemsAsQueue, addContainerToQueue, dispatchLeafVerb, household, phoneKeeps, putOnDisplay, newWindow]);
 
   const choose = useCallback((startAt, spot) => {
     const current = choice;

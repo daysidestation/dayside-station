@@ -39,3 +39,21 @@ export function operationsOf(document) {
   // A whole ID may itself contain a tilde. Never guess where to split it.
   return { rows: rows.filter(row => byId.get(row.id) === row), byId };
 }
+
+/** The signed-in catalog is the only source of destinations. */
+export function explorerDestination(row, match) {
+  if (row.channel !== 'http' || !match || row.invalid || !['protected', 'public'].includes(row.access)
+      || match.metadata.access !== row.access || row.id !== match.id
+      || row.variant !== match.operation.variant || match.operation['x-dayside-iam']?.registeredOperationId
+      || (!row.variant && (row.selector || match.metadata.selector))
+      || row.id !== match.operation.operationId + (row.variant ? '~' + row.variant : '')
+      || (row.access === 'protected' ? !row.action : row.action !== null)) return null;
+  if (row.variant && (!row.selector || ['name', 'in', 'value'].some(key =>
+    row.selector[key] !== match.metadata.selector?.[key]) || row.selector.value !== row.variant)) return null;
+  const [method, address] = row.operation.split(' ');
+  const path = address?.replace(/\{\/[:*]([A-Za-z_]\w*)\}$/, '/{$1}')
+    .replace(/\/\*([A-Za-z_]\w*)$/, '/{$1}').replace(/\/\{\*([A-Za-z_]\w*)\}$/, '/{$1}')
+    .replace(/:([A-Za-z_]\w*)/g, '{$1}');
+  if (method !== match.operation.method || path !== match.operation.path || match.metadata.action !== row.action) return null;
+  return `/admin/developer/api-explorer?operation=${encodeURIComponent(match.id)}`;
+}

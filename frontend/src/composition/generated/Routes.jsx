@@ -40,6 +40,7 @@ export function registeredRoutes({InstructApp, StationEntry}) {
     <Route path="/library" element={<PhoneServiceAuth><MediaApp /></PhoneServiceAuth>} />
     <Route path="/library/*" element={<PhoneServiceAuth><MediaApp /></PhoneServiceAuth>} />
     <Route path="/notes" element={<PhoneServiceAuth><RouteActivity appId="notes"><NotesApp /></RouteActivity></PhoneServiceAuth>} />
+    <Route path="/notes/:note" element={<PhoneServiceAuth><RouteActivity appId="notes"><NotesApp /></RouteActivity></PhoneServiceAuth>} />
     <Route path="/showrunner" element={<PhoneServiceAuth><RouteActivity appId="showrunner"><ShowrunnerApp /></RouteActivity></PhoneServiceAuth>} />
     <Route path="/showtime" element={<PhoneServiceAuth><RouteActivity appId="showrunner"><ShowrunnerApp /></RouteActivity></PhoneServiceAuth>} />
     <Route path="/study" element={<PhoneServiceAuth><RouteActivity appId="study"><StudyApp /></RouteActivity></PhoneServiceAuth>} />

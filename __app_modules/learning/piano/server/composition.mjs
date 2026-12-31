@@ -205,12 +205,9 @@ export async function createPianoModule({practiceAuthority, pianoStation, config
   // the budget's own day file. Read only.
   const pianoDayActivity = {
     forLearnerDay({ learnerId, studyDay, fromMs, toMs }) {
-      const attempts = pianoAttemptStore.listRecent(learnerId, { limit: 400, shared: true })
-        .filter((attempt) => {
-          const at = Date.parse(attempt?.created_at ?? attempt?.createdAt ?? '');
-          return Number.isFinite(at) && at >= fromMs && at < toMs
-            && (attempt.status === 'completed' || attempt.status === 'timeout');
-        });
+      // Opens that day's folders only; the whole history takes seconds after a restart.
+      const attempts = pianoAttemptStore.listCreatedBetween(learnerId, { fromMs, toMs, shared: true })
+        .filter((attempt) => attempt.status === 'completed' || attempt.status === 'timeout');
       let gameSeconds = null;
       try { gameSeconds = pianoGameBudgetStore.loadDay(studyDay)?.learners?.[learnerId]?.totalSeconds ?? 0; } catch { gameSeconds = null; }
       return {

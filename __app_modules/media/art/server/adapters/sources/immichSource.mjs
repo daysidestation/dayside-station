@@ -2,7 +2,7 @@
 // Selectors: album (name|id), person (name|id), search (smart). IMAGE assets only.
 // Dimensions via the shared immichDimensions helper (orientation-corrected);
 // matte from preview bytes.
-import { Jimp } from 'jimp';
+import { readSmallPicture } from './smallPicture.mjs';
 import { buildPhotoTitle, formatPhotoDate, orderPeopleByFace } from '#shared/content/immich/photoLabels.mjs';
 import { immichDimensions } from "../../../../../../__capabilities/content-catalog/server/image-dimensions.mjs";
 
@@ -131,7 +131,7 @@ export function createImmichSource({ client, fetchImageBytes, proxyPath, logger 
       // placard always renders and the date is never printed twice.
       // width/height feed the frontend artLayout aspect-ratio math.
       meta: { title: buildPhotoTitle(people, place, date), artist: formatPhotoDate(date), date: null, width, height },
-      loadImage: async () => Jimp.read(await fetchImageBytes(asset.id)),
+      loadImage: async () => readSmallPicture(await fetchImageBytes(asset.id)),
     };
   }
 

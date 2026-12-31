@@ -6,14 +6,23 @@ export function stationOrigin(value) {
   } catch { return null; }
 }
 
+/** The person's station, or null. A build made for one household brings its address in station.json, which counts until another one is saved. */
+export async function savedStation(browser) {
+  const { station } = await browser.storage.local.get('station');
+  if (station) return stationOrigin(station);
+  const built = await (async () => stationOrigin((await (await fetch(browser.runtime.getURL('station.json'))).json()).station))().catch(() => null);
+  if (built) await browser.storage.local.set({ station: built });
+  return built;
+}
+
 /** The match pattern for the station's own pages. A pattern names no port. */
 export const stationAccess = station => ({ origins: [`https://${new URL(station).hostname}/*`] });
 
 const WINDOW = { width: 440, height: 680 };
 
-/** For a person who does not want the popout: the same screens in one small window at a time. popup.js takes `entry` up from here. */
-export async function openWindow(browser, entry) {
-  await browser.storage.session.set({ popout: entry });
+/** For a person who does not want the popout: the same screens in one small window at a time. popup.js takes `entry` and `carry` up from here. */
+export async function openWindow(browser, entry, carry = null) {
+  await browser.storage.session.set({ popout: entry, carry });
   const { panel } = await browser.storage.session.get('panel');
   if (panel) await browser.windows.remove(panel).catch(() => {}); // already closed by hand
   const over = await browser.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
@@ -25,12 +34,12 @@ export async function openWindow(browser, entry) {
 }
 
 /** The popout under the toolbar button. popup.js picks the path up from here. */
-async function openPopout(browser, url) {
-  if ((await browser.storage.local.get('surface')).surface === 'window') return openWindow(browser, url);
-  await browser.storage.session.set({ popout: url });
+async function openPopout(browser, url, carry) {
+  if ((await browser.storage.local.get('surface')).surface === 'window') return openWindow(browser, url, carry);
+  await browser.storage.session.set({ popout: url, carry });
   try { await browser.action.openPopup(); } catch {
     // No focused browser window to hang it from.
-    await openWindow(browser, url);
+    await openWindow(browser, url, carry);
   }
 }
 
@@ -42,16 +51,19 @@ export function stationContext(browser) {
     /**
      * Answers false, after opening Settings, when no station is saved yet.
      * `panel` opens it in the popout under the toolbar button, so the person keeps their page.
+     * `carry` goes along with it, for what an address cannot hold: at most 9 MB, and only as long as the browser runs.
      */
-    async open(path, { panel = false } = {}) {
-      const station = stationOrigin((await browser.storage.local.get('station')).station);
+    async open(path, { panel = false, carry = null } = {}) {
+      const station = await savedStation(browser);
       if (!station) {
+        // Settings says why it opened.
+        await browser.storage.session?.set({ wanted: true });
         await browser.runtime.openOptionsPage();
         return false;
       }
       const url = new URL(path, station);
       if (url.origin !== station) throw new Error('Path leaves the station');
-      await (panel ? openPopout(browser, url.href) : browser.tabs.create({ url: url.href }));
+      await (panel ? openPopout(browser, url.href, carry) : browser.tabs.create({ url: url.href }));
       return true;
     },
   };

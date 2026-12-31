@@ -1,3 +1,4 @@
+import { observeOutcome } from '../../_lib/api-contract/observeOutcome.mjs';
 import express from 'express';
 import request from 'supertest';
 import { expect, it, vi } from 'vitest';
@@ -35,7 +36,7 @@ it('publishes the health, version and test-control answers with no permission', 
     }
   }
   const app = request(express().use('/api/v1/test', createTestRouter()));
-  for (const method of ['get', 'post', 'put', 'delete']) await app[method]('/api/v1/test/anything').expect(403);
+  for (const method of ['get', 'post', 'put', 'delete']) observeOutcome('platform.test.refused', 'refused', await app[method]('/api/v1/test/anything').expect(403));
   expect(compiled.openApi.paths['/api/v1/test/{splat}'][any]['x-dayside-iam'].variants[''].access).toBe('refused');
 });
 

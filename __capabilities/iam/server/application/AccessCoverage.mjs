@@ -79,6 +79,18 @@ function meet(results) {
   return settle(merged, results[0].type);
 }
 
+// Facts come from a resolved request or a synthetic review, never from the
+// caller's choice of permissions. A general review has no request facts.
+export function operationCoverage({ id, needs, conditions = {} }, results, facts = {}) {
+  const checks = needs.flatMap(action => {
+    const condition = conditions[action];
+    if (condition && facts[condition] === false) return [];
+    if (condition && facts[condition] !== true) return [{ id: action, ...unknown('condition_unverified') }];
+    return [results.get(action) ?? { id: action, ...unknown('not_reviewable') }];
+  });
+  return { id, ...together(checks) };
+}
+
 /** An operation with several requirements is covered only with all of them. */
 export function together(results) {
   const missing = results.filter(row => row.status === 'not_covered');

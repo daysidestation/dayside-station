@@ -52,9 +52,16 @@ export class FilesystemProxyMediaRepository extends IProxyMediaRepository {
     this.#audioStreams = audioStreams;
   }
 
-  async findContentMedia(mediaRef, { stream } = {}) {
+  async findContentMedia(mediaRef, { stream, page, thumbnail } = {}) {
     const adapter = this.#registry.get('files') || this.#registry.get('media');
     if (!adapter) return { kind: 'unconfigured' };
+    if (page !== undefined && /\.cbz$/i.test(mediaRef)) {
+      if (!Number.isSafeInteger(page) || page < 1 || !adapter.readPage) return { kind: 'not_found' };
+      try {
+        const { body, mimeType } = await adapter.readPage(mediaRef, page, thumbnail);
+        return { kind: 'page', body, mimeType };
+      } catch { return { kind: 'not_found' }; }
+    }
     const item = await adapter.getItem(mediaRef);
     const filePath = item?.metadata?.filePath;
     if (!filePath || isPrivateMediaPath(filePath)) return { kind: 'not_found' };

@@ -260,7 +260,8 @@ export function instructRouter({ oversight, assigned, scores, readCourses, readT
     return { runId, revision, action, reason };
   }, decisionFields));
   router.get('/calls', operation(calls, async (service, _, head) => ({
-    places: (await service.places(head)).map(({ id, name, location, answer, kind, busy }) => ({ id, name, location, answer, kind, busy })),
+    places: (await service.places(head)).map(({ id, name, location, answer, kind, busy, people }) => ({ id, name, location, answer, kind, busy,
+      people: people.map(person => ({ id: person.id, name: person.name })) })),
   })));
   router.post('/calls', operation(calls, async (service, input) => {
     const { callId, attemptId, topic, peerId, credential } = await service.start(input);
@@ -270,6 +271,8 @@ export function instructRouter({ oversight, assigned, scores, readCourses, readT
     const { answered, reason } = await service.ring(input);
     return { answered, ...(reason && { reason }) };
   }, ['callId']));
+  router.post('/calls/resume', operation(calls, (service, input) => service.resume(input), ['callId']));
+  router.post('/calls/leaving', operation(calls, (service, input) => service.leaving(input), ['callId', 'credential']));
   router.post('/calls/end', operation(calls, async (service, input) => {
     const { ended } = await service.end(input);
     return { ended };

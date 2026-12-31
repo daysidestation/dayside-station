@@ -1,8 +1,28 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import getLogger from '../../../frontend/src/lib/logging/Logger.js';
 import { useAudioProbe } from '../../../frontend/src/modules/Input/hooks/useAudioProbe.js';
 import { useMediaDevices } from '../../../frontend/src/modules/Input/hooks/useMediaDevices.js';
 import { useNativeAudioBridge } from '../../../frontend/src/modules/Input/hooks/useNativeAudioBridge.js';
 import { useWebcamStream } from '../../../frontend/src/modules/Input/hooks/useWebcamStream.js';
+
+/** After this the people in the call are told that there is no picture. One that comes later is still used. */
+export const CAMERA_LATE_MS = 12_000;
+
+/** One microphone, open while `ready`. */
+function useMicrophone(deviceId, ready) {
+  const [stream, setStream] = useState(null);
+  useEffect(() => {
+    if (!ready || !deviceId) return undefined;
+    let gone = false, opened = null;
+    const stop = () => opened?.getTracks().forEach(track => track.stop());
+    navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId } }, video: false }).then(found => {
+      opened = found;
+      if (gone) stop(); else setStream(found);
+    }).catch(error => getLogger().child({ component: 'useScreenMedia' }).warn('microphone.failed', { error: error.name || error.message }));
+    return () => { gone = true; stop(); setStream(null); };
+  }, [deviceId, ready]);
+  return stream;
+}
 
 /**
  * A household screen's own camera and microphone, from the device's `input` settings. `inputConfig` is undefined until
@@ -48,34 +68,42 @@ export function useScreenMedia(inputConfig) {
     preferredDeviceId: selectedAudioDevice,
   });
 
-  // When probe finds a working device, use it. When bridge is active, disable
-  // getUserMedia audio (video-only) and merge bridge audio separately.
+  // When probe finds a working device, use it. When the bridge is active, its
+  // sound is used and the browser's microphone stays closed.
   const bridgeActive = bridge.status === 'connected';
   const effectiveAudioDevice = bridgeActive ? null : (probe.workingDeviceId || selectedAudioDevice);
 
-  const { videoRef, stream, error: cameraError } = useWebcamStream(selectedVideoDevice, effectiveAudioDevice, {
+  // Beside a bridge the browser's microphone is only a way out, so it waits until the devices are known.
+  const microphone = useMicrophone(effectiveAudioDevice, configLoaded && (!hasBridge || devicesReady));
+
+  const { videoRef, stream, error } = useWebcamStream(selectedVideoDevice, {
     videoResolution: inputConfig?.video_resolution,
     ready: configLoaded && devicesReady,
   });
+  // A camera whose own service is down neither opens nor fails.
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    setLate(false);
+    if (stream || !configLoaded) return undefined;
+    const timer = setTimeout(() => setLate(true), CAMERA_LATE_MS);
+    return () => clearTimeout(timer);
+  }, [configLoaded, stream]);
+  const cameraError = useMemo(() => error ?? (late ? new Error('The camera has not answered') : null), [error, late]);
 
-  // Merge video-only stream with bridge audio for WebRTC.
-  // Apply echoCancellation + noiseSuppression constraints on the bridge
-  // audio track — Chrome's WebRTC encoder may honor these even for
-  // non-getUserMedia tracks, using the speaker output as AEC reference.
+  // Voice and pictures come from two places and join the call as each arrives.
+  const voice = bridgeActive ? bridge.stream : microphone;
   const mergedStream = useMemo(() => {
-    if (!stream) return null;
-    if (!bridgeActive || !bridge.stream) return stream;
-    const ms = new MediaStream(stream.getVideoTracks());
-    bridge.stream.getAudioTracks().forEach(t => {
-      t.applyConstraints({
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      }).catch(() => {});
-      ms.addTrack(t);
+    const tracks = [...voice?.getAudioTracks() ?? [], ...stream?.getVideoTracks() ?? []];
+    return tracks.length ? new MediaStream(tracks) : null;
+  }, [stream, voice]);
+  // Chrome's WebRTC encoder may honor these even for a track that is not from getUserMedia, using the speaker output
+  // as the echo reference.
+  useEffect(() => {
+    if (!bridgeActive) return;
+    bridge.stream?.getAudioTracks().forEach(track => {
+      track.applyConstraints({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }).catch(() => {});
     });
-    return ms;
-  }, [stream, bridgeActive, bridge.stream]);
+  }, [bridgeActive, bridge.stream]);
 
   return { videoRef, stream, mergedStream, bridge, bridgeActive, cameraError };
 }

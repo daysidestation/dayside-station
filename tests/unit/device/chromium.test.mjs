@@ -91,7 +91,7 @@ const compose = profiles => extensionManifest(resolve({ id: 'browser', platform:
 it.each(every)('gives %s alone the same extension, plus only the access it names', profile => {
   const { optional_permissions, content_scripts, ...shell } = compose([profile])
   expect(shell).toEqual({ manifest_version: 3, name: 'Dayside Dispatch', key: DISPATCH_KEY, version: '0.0.2',
-    description: expect.any(String), permissions: ['activeTab', 'alarms', 'contextMenus', ...(profile.startsWith('share/') ? ['scripting'] : []), 'storage'],
+    description: expect.any(String), permissions: ['activeTab', 'alarms', 'contextMenus', ...(profile.startsWith('computer-activity/') ? [] : ['scripting']), 'storage'],
     optional_host_permissions: ['https://*/*', 'http://*/*'], incognito: 'not_allowed',
     icons, action: { default_icon: icons, default_title: 'Dayside Dispatch', default_popup: 'popup.html' }, omnibox: { keyword: 'ds' },
     background: { service_worker: 'shell-worker.js' }, options_page: 'options.html' })
@@ -109,6 +109,17 @@ it('composes every feature in one extension with distinct ids, one button and on
   ].map(async path => (await import('../../../' + path)).default))
   expect(new Set(features.map(f => f.id)).size).toBe(features.length)
   for (const once of ['button', 'typed']) expect(features.filter(f => f[once]).map(f => f.id), once).toEqual(['share'])
+})
+
+it('gives a private build the one station it is for, and every other build none', () => {
+  const of = record => resolve({ id: 'browser', platform: 'chromium', buildable: true, profiles: ['share/share'], include: [], exclude: [], settings: {}, record }, discover('.', 'chromium'), new Map(), [])
+  const mine = of({ station: 'https://station.example:8443' }), none = of({})
+  expect(extensionManifest(mine).host_permissions).toEqual(['https://station.example/*'])
+  expect(extensionManifest(none).host_permissions).toBeUndefined()
+  // The address reaches the package alone, never what is written about the build.
+  expect(JSON.stringify(mine)).not.toContain('station.example')
+  expect(mine.digests.station).toHaveLength(64)
+  for (const station of ['http://station.example', 'https://station.example/share', 'https://u:p@station.example', 7, null]) expect(() => extensionManifest(of({ station })), String(station)).toThrow(/station/)
 })
 
 it('refuses a feature that sets the identity or a file the shell owns', () => {

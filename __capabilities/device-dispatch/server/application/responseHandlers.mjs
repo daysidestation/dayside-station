@@ -209,6 +209,7 @@ export const responseHandlers = {
       }
       const result = await handler({
         learnerId: response.learnerId, location: response.location, target: response.target,
+        ...(deps.scan ? { scan: deps.scan } : {}),
       });
       log('info', 'trigger.learner.dispatched', { ...ctx, status: result?.status ?? null });
       return result ?? { status: 'ok' };

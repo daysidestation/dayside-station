@@ -409,6 +409,10 @@ operations:
     selector: {in: body, name: op, value: read}
     http: &web
       summary: Inspect or update household NFC assignments
+      description: >-
+        With a current household administrator session, use read to list tags or inspect one uid.
+        Map assigns a target and remove clears it. Both changes need the last read revision and
+        permission to read the result in addition to the selected write permission.
       security: [{session: []}]
       requestBody:
         required: true

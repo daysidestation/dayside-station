@@ -94,7 +94,20 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
   });
   const money = new MoneyService({ ledger, market, facts, printer, people, events, logger: log, chores });
   const savings = new SavingsService({ ledger, market, facts, events, logger: log });
-  const intents = new IntentService({ ledger, market, money, savings, people, events, logger: log });
+  // Review services are composed with the admin router after the bank.
+  let admin;
+  const reviewMember = (household, owner) => household === ports.householdId
+    && (configService.getHouseholdUsers(household) ?? []).some(user =>
+      (typeof user === 'string' ? user : user.username ?? user.userId ?? user.id) === owner);
+  const reviewsFor = reviewer => {
+    if (!reviewMember(ports.householdId, reviewer.person)) throw new Error('Reviewer is no longer a household member.');
+    return admin.reviews;
+  };
+  const reviews = {
+    forPeer: reviewer => reviewsFor(reviewer).forPeer(reviewer),
+    peer: (id, reviewer) => reviewsFor(reviewer).peer(id, reviewer),
+  };
+  const intents = new IntentService({ ledger, market, money, savings, people, events, logger: log, reviews });
   // History names a payout by its earn rule's label. The rules arrive late
   // (`bindAdmin({ earnRules })`), so this reads them per call and is empty until then.
   // Its own slot: the admin's `late` is local to createAdmin.
@@ -130,7 +143,6 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
   /* ---- the economy Admin (/api/v1/admin/economy) ---- */
   // A broken Admin must not take the market (or boot) down with it: log it,
   // and the Admin's routes answer 503 ADMIN_UNAVAILABLE.
-  let admin;
   try {
     admin = createAdmin({ configService, store, baseDir, ledger, market, money, intents, bank, jobs, facts, calendar, people, getConfig, terms: () => ports.weekTerms, getMigration: () => migration, timezone, boundaryHour, clock, log });
   } catch (error) {
@@ -138,12 +150,12 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
     admin = { router: createUnavailableAdminRouter(error.message), read: null, settings: null, corrections: null, bind() {} };
   }
 
-  const router = createMarketRouter({ market, money, savings, intents, bank, ledger, jobs, getMigration: () => migration, approverCheck, chores, logger: log });
+  const router = createMarketRouter({ reviewMember, market, money, savings, intents, bank, ledger, jobs, getMigration: () => migration, approverCheck, chores, logger: log });
 
   return {
     store, ledger, market, money, chores, savings, intents, bank, jobs, quotes, getConfig, router, arcadeGrants,
     facts, calendar, people,
-    adminRouter: admin.router, adminRead: admin.read, settings: admin.settings, corrections: admin.corrections,
+    reviews: admin.reviews, adminRouter: admin.router, adminRead: admin.read, settings: admin.settings, corrections: admin.corrections,
     /**
      * Late ports for the Admin: earn rules (economy API), what a learner is
      * owed for a week and the payout (the earnings runtime), and readers of other modules'
@@ -283,13 +295,14 @@ function createAdmin({ configService, terms, store, baseDir, ledger, market, mon
   });
   const earningsWhatIf = ({ week }) => corrections.weekRows({ weeks: [week || studyDayFor(clock())] });
   const noSettings = new Proxy({}, { get: () => () => { throw Object.assign(new Error('economy settings are unavailable'), { code: 'CONFIG_UNREADABLE' }); } });
+  const reviews = resultReviews({ store, terms, preview: () => late.preview, clock,
+    isParent: id => people.isParent(id), changed: source => late.onReview?.(source) });
   const router = createEconomyAdminRouter({
-    reviews: resultReviews({ store, terms, preview: () => late.preview, clock,
-      isParent: id => people.isParent(id), changed: source => late.onReview?.(source) }),
+    reviews,
     settings: settings || noSettings, weekly, corrections, read, earnRules, earningsWhatIf, money, market, intents, ledger, getMigration, logger: adminLog,
   });
   return {
-    router, read, settings, corrections,
+    router, reviews, read, settings, corrections,
     /**
      * ledgerStore() is the store chosen at boot; configuredLedgerStore() what
      * the config says now (they differ until a restart).

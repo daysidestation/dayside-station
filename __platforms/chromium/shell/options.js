@@ -1,8 +1,9 @@
 import { features } from './features.js';
 import { pairingSettings } from './pairing.js';
 import { menuChoice, menusOf, offered, places } from './menus.js';
-import { stationAccess, stationOrigin } from './station.js';
+import { savedStation, stationAccess, stationOrigin } from './station.js';
 
+await savedStation(chrome);
 const saved = await chrome.storage.local.get(['station', 'menu', 'surface']);
 const input = document.querySelector('#station');
 const save = document.querySelector('form button');
@@ -18,6 +19,15 @@ const offerSave = () => {
 input.addEventListener('input', () => { status.textContent = ''; offerSave(); });
 window.addEventListener('beforeunload', event => { if (input.value.trim() !== station) event.preventDefault(); });
 offerSave();
+/** Something was asked of Dispatch before it had a station, and opened this page instead. */
+const explain = async () => {
+  if (station || !(await chrome.storage.session.get('wanted')).wanted) return;
+  await chrome.storage.session.remove('wanted');
+  status.textContent = 'Dispatch needs your station’s address for that. Save it here, then do it again.';
+  input.focus();
+};
+chrome.storage.session.onChanged.addListener(changes => { if (changes.wanted?.newValue) explain(); });
+await explain();
 const { version, version_name: named } = chrome.runtime.getManifest();
 document.querySelector('#version').textContent = 'Version ' + (named ?? version);
 /** The station in what was typed or pasted: a bare name, or any page's address. */

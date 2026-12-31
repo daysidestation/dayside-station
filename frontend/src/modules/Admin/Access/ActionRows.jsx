@@ -16,6 +16,7 @@ const channels = ['http', 'cli', 'job', 'ws'];
 // Only a registered contract guarantees that its ID and variant exclude ~.
 const variantOf = row => {
   if (row.invalid || row.access === 'invalid') return '';
+  if (typeof row.variant === 'string') return row.variant;
   const split = row.id.indexOf('~');
   return split > 0 && split === row.id.lastIndexOf('~') ? row.id.slice(split + 1) : '';
 };
@@ -221,6 +222,20 @@ export function EntryDetail({ entry, map, navigation }) {
       {variantOf(entry) && <strong>{variantOf(entry)}</strong>}
     </div>
     <code>{entry.id}</code>
+    {entry.owner && <p><code>{entry.owner}</code> · <code>{entry.surfaceId}</code> · {API_PAGE.install[entry.installed]}</p>}
+    {entry.reason && <p>{entry.reason}</p>}
+    {entry.selector && <p><code>{entry.selector.in} · {entry.selector.name} = {entry.selector.value}</code></p>}
+    {entry.dispatch && <div>
+      <p>{API_PAGE.authority} <code>{entry.dispatch.authority}</code></p>
+      {entry.dispatch.reference && <>
+        <p>{API_PAGE.input} <code>{entry.dispatch.reference.input}</code></p>
+        <p>{API_PAGE.output} <code>{entry.dispatch.reference.output}</code></p>
+        <p>{API_PAGE.errors} <code>{entry.dispatch.reference.errors}</code></p>
+        {entry.dispatch.reference.source !== entry.dispatch.source && <code>{entry.dispatch.reference.source}</code>}
+      </>}
+      <p>{entry.dispatch.projectionId ? API_PAGE.projection : API_PAGE.effect} <code>{entry.dispatch.projectionId ?? entry.dispatch.effectTarget}</code></p>
+      {entry.dispatch.source && <code>{entry.dispatch.source}</code>}
+    </div>}
     <div className="access-map__details">
       <div>
         <ActionRules {...map} row={row} entry={entry} detail />
@@ -231,7 +246,7 @@ export function EntryDetail({ entry, map, navigation }) {
         <Requirements entry={entry} catalog={catalog} navigation={navigation} primary />
         <Requirements entry={entry} catalog={catalog} navigation={navigation} />
         {entry.unchecked && <p>{API_PAGE.ownProof}</p>}
-        {entry.channel === 'http' && <ul><ExplorerLink row={entry} catalog={map.explorerCatalog} /></ul>}
+        {entry.channel === 'http' && !map.explorer.loading && <ul><ExplorerLink row={entry} catalog={map.explorer.catalog} /></ul>}
       </div>
       <Disclosure item={entry} kind="operation" map={map} />
     </div>

@@ -52,6 +52,15 @@ describe('itemMenuEntries', () => {
     expect(entries.some((e, i) => e.divider && entries[i + 1]?.divider)).toBe(false);
   });
 
+  it('a window of its own is offered on every surface and kind, where there are windows', () => {
+    for (const surface of ['row', 'tile', 'detail', 'queue']) {
+      for (const kind of ['leaf', 'collection', 'show', 'game', 'pages', 'unplayable']) {
+        expect(kinds(itemMenuEntries({ surface, kind, windows: true }))).toContain('openWindow');
+        expect(kinds(itemMenuEntries({ surface, kind }))).not.toContain('openWindow');
+      }
+    }
+  });
+
   it('a game is sent to a screen: nothing queues it or plays it here, on any surface', () => {
     for (const surface of ['row', 'tile']) {
       const entries = itemMenuEntries({ surface, kind: menuItemKind({ game: true }), where: { elsewhere: true, short: 'Den TV', sentence: 'Play on Den TV' }, playingOn: { name: 'Den TV' }, removable: true, quality: true });

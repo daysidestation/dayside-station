@@ -104,7 +104,7 @@ export async function createSchoolReadingRuntime({ schoolLifecycle, rootLogger, 
   return { readingSessions, readingSessionInterceptor };
 }
 
-export async function registerSchoolReadingAction({ readingSessions, deviceServices, homeAutomationAdapters, sendPush = null, learnerDisplayName, screenContentTracker, wakeScreenForBroadcast, schoolLifecycle, eventBus, rootLogger, learnerActions, nfcLocationsForReachability }) {
+export async function registerSchoolReadingAction({ readingSessions, deviceServices, homeAutomationAdapters, sendPush = null, learnerDisplayName, screenContentTracker, wakeScreenForBroadcast, schoolLifecycle, eventBus, rootLogger, learnerActions, nfcLocationsForReachability, displayPowerCheck = null, NodeAsyncScheduler }) {
   let startReadingSession = null;
 if (readingSessions) {
     const { makeReadingSessionHandler } = await import("./learnerCardActions.mjs");
@@ -115,6 +115,10 @@ if (readingSessions) {
       studentName: learnerDisplayName,
       deviceLabel: (id) => deviceServices.deviceService.get(id)?.name ?? null,
     });
+    const { makeReadingScanMeasure } = await import("../application/workflows/MeasureReadingScan.mjs");
+    const actionLogger = rootLogger.child({ module: 'trigger-learner' });
+    const alertAdult = (args) => notifyReadingSessionFailure.execute(args);
+    const scheduler = new NodeAsyncScheduler();
     const readingSessionHandler = makeReadingSessionHandler({
       sessions: readingSessions,
       // D2 — the one question that can refuse a tap: is unrelated content
@@ -135,9 +139,13 @@ if (readingSessions) {
       repeatCheck: (args) => schoolLifecycle.storyTimeLauncher?.repeatCheck?.(args) ?? null,
       // The one story-time failure push. With no HA gateway `notifier` is
       // null and the use case sends nothing, as the inline copy it replaced did.
-      alertAdult: (args) => notifyReadingSessionFailure.execute(args),
+      alertAdult,
+      // From the tag being read to a picture on a lit display.
+      measureScan: makeReadingScanMeasure({
+        displayPower: displayPowerCheck, wait: (ms) => scheduler.wait(ms), alertAdult, logger: actionLogger,
+      }),
       eventBus,
-      logger: rootLogger.child({ module: 'trigger-learner' }),
+      logger: actionLogger,
     });
     learnerActions.register('reading-session', readingSessionHandler);
     startReadingSession = ({ learnerId, origin = 'portal', holdMs = null } = {}) => {

@@ -1,6 +1,7 @@
 // What Dayside Dispatch can do for the share page when the page is built into it (frontend/src/dispatch/app.jsx): read
 // the browser tab a link came from, and keep what cannot be sent yet. On the station's own page there is no host, every
 // question is answered with null, and nothing waits.
+//   carried  what came along with the entry, such as a picture taken from the page
 //   position(url) -> { seconds, length } | null    html(url) -> string | null    playing(url)    settings(url)
 //   keepPlay({ url, target, name, options }) -> what to tell the person, or null when it could not be kept
 let host = null;
@@ -23,6 +24,9 @@ export const pagePosition = url => ask('position', url, ANSWER_MS);
 
 /** The page at `url` as the person sees it, in HTML, or null. */
 export const pageHtml = async url => (await ask('html', url, READ_MS)) || null;
+
+/** What came along with this share and does not fit in an address, or null. */
+export const carriedAlong = () => host?.carried ?? null;
 
 /** A screen has it, so that page can stop playing it. */
 export const pagePlaysOn = url => { host?.playing(url); };

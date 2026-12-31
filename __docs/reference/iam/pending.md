@@ -1,6 +1,6 @@
 # What is pending
 
-Every mounted operation is declared and no enforcement binding is pending ([API contracts](api-contracts.md#verification-at-merge)). The work below is what remains between `warn` and `enforce`, and what the Access view does not do.
+Check [the candidate revision’s evidence](../api/README.md#inventory-and-verification) for missing declarations, unresolved bindings and untested scenarios. This page tracks the remaining rollout decisions and limitations of the Access view.
 
 ## Turning enforcement on
 
@@ -13,9 +13,25 @@ Every mounted operation is declared and no enforcement binding is pending ([API 
 5. The household's owner recorded as the installation's owner, and the member list imported.
 6. Installed acceptance, a release pinned to the tested build, and per-surface cutover.
 
+## Limited access for people outside the household
+
+- **A role gives them nothing.** A household's policy [grants nothing to a caller of another household](permission-matrix.md). Only a [share](../sharing/README.md) opens something to them. No test yet shows an outsider reading what was shared while related records stay hidden.
+- **Rewards cannot be opened from outside.** A page that is not at home, with no valid screen key and no sign-in, is refused ([weekly rewards](api-contracts.md#weekly-rewards)). No sign-in page for that case is planned.
+
+## Kept this way
+
+These are choices, not open work.
+
+| Choice | Effect |
+| --- | --- |
+| Admin, Finance and Instruct keep an entry check of their own | In `off` and `warn` the [live browser policy](browser-policy.md) decides there, beside the saved policy. One saved policy decides every entry only under `enforce`. |
+| Changes reach `main` directly | The role and permission differences are read in the workflow's report after the push. |
+| A release does not wait for the workflow | A failed Architecture run is news to act on. It does not stop a deployment. |
+| An account of another household is not refused at home in `warn` | Its sign-in is ignored, and the page is answered like any other page at home. |
+
 ## What CI measures
 
-The Architecture workflow runs `api-contracts` on every push to `main`. It checks [contract coverage](api-contracts.md#verification-at-merge) and [compares warnings with enforcement](warning-mode.md#what-warnings-cannot-tell-you). The Access view compares the running server's own HTTP routes with the declarations and shows the result as [`unchecked.undeclared`](access-model.md#summary). CI also covers static source changes and the other channels.
+The [Architecture workflow](../../../.github/workflows/architecture.yml) runs `api-contracts` on pushes to `main` unless [paused](api-contracts.md#deployment-settings). It checks [contract coverage](api-contracts.md#verification-at-merge) and [compares warnings with enforcement](warning-mode.md#what-warnings-cannot-tell-you). The Access view compares the running server's own HTTP routes with the declarations and shows the result as [`unchecked.undeclared`](access-model.md#summary). CI also covers static source changes and the other channels.
 
 ## Not measured
 

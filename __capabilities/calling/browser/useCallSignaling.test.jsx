@@ -47,6 +47,13 @@ describe('useCallSignaling reconnect behavior', () => {
     expect(mocks.service.suppressAutoReload).toHaveBeenCalledWith('home-line call');
   });
 
+  it('reports an expired credential when the bus reconnects after station expiry', async () => {
+    const onEvent = vi.fn();
+    renderHook(() => useCallSignaling({ role: 'phone', session, peer: peer(), onEvent }));
+    await act(() => mocks.subscriber({ topic: session.topic, type: 'homeline-authorize-ack', ok: false, code: 'INVALID_CREDENTIAL' }));
+    expect(onEvent).toHaveBeenCalledWith({ type: 'invalid-credential' });
+  });
+
   it('reauthorization status triggers a fresh handshake and permits a new offer', async () => {
     const localPeer = peer();
     renderHook(() => useCallSignaling({ role: 'phone', session, peer: localPeer, onEvent: vi.fn() }));

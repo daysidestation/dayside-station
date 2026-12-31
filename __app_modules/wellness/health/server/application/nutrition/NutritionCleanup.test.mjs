@@ -490,6 +490,24 @@ describe('auditor settings, permissions and history', () => {
         entryVersions: [{ id: entryKey(row), version: row.version ?? 1, date: '2026-09-04' }], choices, evidence: [{ id: 'source', kind: 'capture' }] };
     });
   };
+  it('lets go of the copies a closed question kept, and keeps what an open one needs', async () => {
+    const f = await fixture();
+    const question = (id, status) => ({ id, status, runId: 'old', issueKey: id, version: 1, question: 'How much fish?', choices: [],
+      entryVersions: [{ id: 'fish000001', version: 1, date: '2999-01-01' }], evidence: [{ id: 'source' }], snapshot: { rows: [] }, prepared: { proposal: {}, evidence: [] } });
+    f.store.update('alice', state => {
+      state.settings = { enabled: true, dryRun: true, telegram: false };
+      state.questions = { shut: question('shut', 'dismissed'), open: question('open', 'open') };
+    });
+    const result = { summary: 'No changes', repairs: [], questions: [], evidence: [] };
+    const cleanup = new NutritionCleanup({ ...f, runs: { register: vi.fn(), start: vi.fn(async () => ({ status: 'success', result })) } });
+    await cleanup.request('alice', { manual: true }); await cleanup.settled('alice');
+    const { shut, open } = f.store.load('alice').questions;
+    expect(shut).toMatchObject({ status: 'dismissed', issueKey: 'shut', question: 'How much fish?' });
+    for (const key of ['evidence', 'snapshot', 'prepared']) expect(shut).not.toHaveProperty(key);
+    expect(open.evidence).toEqual([{ id: 'source' }]);
+    expect(open.prepared).toBeDefined();
+    expect(open).not.toHaveProperty('snapshot');
+  });
   it('refuses a chosen answer whose repair the originating run did not permit', async () => {
     const f = await fixture();
     const row = await f.items.findByUuid('alice', 'fish000001');

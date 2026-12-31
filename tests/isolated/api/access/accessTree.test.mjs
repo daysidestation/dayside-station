@@ -162,7 +162,7 @@ describe('the operation tree', () => {
     ] });
     // The one operation of a service comes whole, as a row would.
     expect(outline.groups[0].services[0].item).toEqual({ id: 'finance.refresh', channel: 'http', operation: 'POST /api/v1/finance/refresh', serviceId: 'finance',
-      action: 'finance.refresh', access: 'protected', group: 'money', area: 'finance' });
+      owner: '__app_modules/money/finance', surfaceId: 'http.finance', installed: 'required', variant: '', action: 'finance.refresh', access: 'protected', group: 'money', area: 'finance' });
   });
 
   it('places a UI view by the app its address names, else by the permission it needs, else by its kind', () => {
@@ -199,4 +199,29 @@ describe('the operation tree', () => {
     expect(apis).toBe(summary.counts.apis);
     expect(view.operationTree({ channel: 'spa' }).total).toBe(summary.counts.views);
   });
+});
+
+it('reconciles primary scopes by variant ID across every current channel and page', () => {
+  const declarations = readContractManifests();
+  const view = createAccessModel({ manifests: declarations });
+  const expectedScope = new Map(declarations.flatMap(entry => entry.permissions.map(row => [row.id, row.scope])));
+  const actualScope = new Map(view.permissionTree().permissions.map(row => [row.id, row.scope]));
+  const expected = declarations.flatMap(entry => entry.operations);
+  const actual = [];
+  for (const channel of ['http', 'spa', 'ws', 'cli', 'job']) {
+    const { total } = view.operationTree({ channel });
+    for (let offset = 0; offset < total; offset += 1000) {
+      actual.push(...view.operationTree({ channel, rows: true, offset }).items);
+    }
+  }
+  const idOf = row => row.operationId + (row.variant ? '~' + row.variant : '');
+  expect(actual.map(row => row.id).sort()).toEqual(expected.map(idOf).sort());
+  for (const channel of ['http', 'all']) {
+    for (const scope of ['person', 'household', 'system']) {
+      const inScope = scopes => row => (channel === 'all' || row.channel === channel)
+        && row.access === 'protected' && scopes.get(row.action) === scope;
+      const ids = actual.filter(inScope(actualScope)).map(row => row.id).sort();
+      expect(ids).toEqual(expected.filter(inScope(expectedScope)).map(idOf).sort());
+    }
+  }
 });

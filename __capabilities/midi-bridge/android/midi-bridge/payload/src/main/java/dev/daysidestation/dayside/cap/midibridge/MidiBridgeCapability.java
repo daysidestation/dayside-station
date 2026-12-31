@@ -253,6 +253,8 @@ public final class MidiBridgeCapability implements Capability {
             o.put("ble", bleState);
             o.put("bleUptimeS", st == null ? 0 : st.optLong("connectedSeconds", 0));
             o.put("bleReconnects", st == null ? 0 : st.optInt("reconnects", 0));
+            JSONObject fast = st == null ? null : st.optJSONObject("fastLink");
+            if (fast != null) o.put("fastLink", fast);
             o.put("midiWriteOpen", l != null && l.isMidiWriteOpen());
             o.put("midiInOpen", l != null && l.isMidiPortOpen());
             boolean outVerified = false;

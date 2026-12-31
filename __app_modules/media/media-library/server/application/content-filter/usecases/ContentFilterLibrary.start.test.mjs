@@ -27,7 +27,7 @@ const setup = () => {
   const jobs = { record: vi.fn(async (rk) => records[rk] || null) };
   const logger = { info: vi.fn(), warn: vi.fn() };
   const lib = new ContentFilterLibrary({ contentFilterRepository: repo, jobs, digestOf: async () => 'D', now: () => 0, plex, logger });
-  return { lib, files, records, logger };
+  return { lib, files, records, logger, repo };
 };
 
 describe('ContentFilterLibrary: start a filter', () => {
@@ -66,5 +66,30 @@ describe('ContentFilterLibrary: start a filter', () => {
     lib.invalidate('5');
     const again = (await lib.list({ view: 'active' })).films.find((x) => x.ratingKey === '5');
     expect(again.parts).toBe(1);
+  });
+
+  it('lets other requests in while many films are read', async () => {
+    const { lib, files, repo } = setup();
+    for (let rk = 100; rk < 110; rk++) files.edl[rk] = { title: `Film ${rk}`, source: 'videoskip', cues: [] };
+    const read = repo.getEdl.getMockImplementation();
+    repo.getEdl.mockImplementation(async (rk) => { const end = performance.now() + 30; while (performance.now() < end); return read(rk); });
+    let turns = 0; let open = true;
+    const turn = () => { turns += 1; if (open) setImmediate(turn); };
+    const listing = lib.list();
+    setImmediate(turn);
+    expect((await listing).films).toHaveLength(10);
+    open = false;
+    expect(turns).toBeGreaterThan(3);
+  });
+
+  it('a film started while the list is being read is in the next one', async () => {
+    const { lib, repo } = setup();
+    let go; const held = new Promise((resolve) => { go = resolve; });
+    repo.listEdls.mockImplementationOnce(async () => { await held; return ['7']; });
+    const early = lib.list();
+    await lib.startFilm({ ratingKey: '5' });
+    go();
+    await early;
+    expect((await lib.list()).films.map((f) => f.ratingKey)).toContain('5');
   });
 });

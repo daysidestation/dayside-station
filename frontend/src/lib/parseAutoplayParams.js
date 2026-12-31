@@ -62,6 +62,8 @@ const PASSTHROUGH_KEYS = new Set([
   'brief', 'briefSeconds', 'title',
   // Start-seek (player-support/reviewParams.js reads these from the URL directly).
   'goto', 'start',
+  // The title of a window of its own (/screen/window): its widget opens it, by its kind.
+  'item',
 ]);
 
 const BOOLEAN_CONFIG_KEYS = new Set(['shuffle', 'continuous', 'repeat', 'loop', 'paused']);

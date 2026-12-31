@@ -82,9 +82,22 @@ What the learner has open travels as data ([`view.mjs`](../../../__app_modules/l
 the MusicXML once, in parts, then the bars, hands and cursor each time they change. The teacher's page engraves them with
 the learner's own components.
 
+A video travels the same way: which one, whether it plays, where it is and how fast, at every change and every five
+seconds. The teacher's page plays its own copy of the file, always muted (the learner's room has the sound), and jumps
+when it is more than 0.75 seconds apart. It asks the station for the video's `info`, never `play`, so looking does not
+count as watching. The teacher's play, pause and seek go to the learner's player, and the copy follows. A call that
+starts while a video plays pauses it, and it stays paused after the call until somebody plays it.
+
 The tablet's microphone is opened without echo cancellation, noise suppression or gain control. Asking for them puts
 Android in phone-call sound, which moves the page's sound from the Bluetooth speaker to the tablet's own. Instead the
 microphone is turned down while the teacher's voice is heard (`roomMicrophone.js`).
+
+The teacher's own piano is in the room with the teacher's microphone, and the learner's piano already plays those keys, so
+each note would be heard twice. The teacher's page knows when a key of a MIDI keyboard goes down and holds its microphone
+back while those keys sound (`teacherMicrophone.js`). A sound louder than the keys explain is taken for talking and opens it
+([`voiceOverKeys.mjs`](../../../__app_modules/learning/piano/portable/lesson-call/voiceOverKeys.mjs)). Talking at about the
+level of the playing, or under it, is not told apart and is held back with it. With **Only lights their keys** the microphone stays open,
+because then it is how the learner hears the playing. `piano-tutor.ended` counts both: `keysHeldBack`, `voiceOverKeys`.
 
 #### What a lesson call records
 
@@ -92,6 +105,9 @@ microphone is turned down while the teacher's voice is heard (`roomMicrophone.js
 |---|---|
 | `lesson-call.speaker` | Whether the sound leaves by the Bluetooth speaker, Android's sound mode and the volume. A warning when it does not |
 | `lesson-call.summary` | The learner's and the teacher's notes, how many came back, how many late and the slowest, the voice level |
+| `lesson-call.video-paused` | The call began and paused this video, and where |
+| `lesson-call.video` | What the teacher asked of the video, and whether it was still open (`done`) |
+| `piano-tutor.video-unavailable` | The teacher's page could not show its copy. The controls still work |
 | `lesson-call.score-sent` | The piece sent to the teacher and its size |
 | `lesson-call.voice-blocked`, `piano-tutor.voice-blocked` | The browser refused to play the other end's voice |
 | `piano-tutor.ended` | Notes sent and heard, views received, all three levels |

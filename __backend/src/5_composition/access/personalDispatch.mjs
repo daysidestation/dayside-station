@@ -70,7 +70,7 @@ export function personalBinding(path, policy) {
       return policy.kind === 'command' && route === 'selections/:category' && selectionUser;
     case 'notes':
       // The router also checks the connected account's owner before dispatch.
-      return ['', 'notebooks', 'page', ':id'].includes(route) && sessionUser;
+      return ['', 'notebooks', 'page', 'tidy', 'pictures', 'pictures/title', 'pictures/:id', ':id'].includes(route) && sessionUser;
     case 'media':
       return /^(my-display-tabs(\/undo)?|my-displays(\/:id(\/settings)?)?)$/.test(route) && sessionUser;
     case 'emulator':

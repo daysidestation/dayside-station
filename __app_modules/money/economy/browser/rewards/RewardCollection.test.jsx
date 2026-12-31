@@ -337,3 +337,56 @@ it('leaves a zero out of the shared Silver list', () => {
   expect(screen.queryByLabelText('0 Silver')).toBeNull();
   expect(screen.getByLabelText('5 Silver')).toBeTruthy();
 });
+
+const reviewer = { state: 'signed-in', householdId: 'home', accountId: 'account', personId: 'p-a', sessionId: 'session' };
+const reviewPage = (session, props) => <AccessSessionContext.Provider value={session}>
+  <Host context="fitness" view={{ ...view, actions: ['earnings.history'] }} {...props} />
+</AccessSessionContext.Provider>;
+
+it('refreshes a stale Reflex Ball result before allowing a new decision and never offers self-review', async () => {
+  const result = { id: 'old', activity: 'reflex-ball', learner: 'b', score: 17, unit: 'hits' };
+  DaysideAPI.mockResolvedValueOnce({ reviews: [result, { ...result, learner: 'a', id: 'own', score: 33 }] })
+    .mockRejectedValueOnce({ status: 409, body: { code: 'STALE_PREVIEW' } })
+    .mockResolvedValueOnce({ reviews: [{ ...result, id: 'new', score: 18 }] })
+    .mockResolvedValueOnce({ state: 'disputed' });
+  render(reviewPage(reviewer));
+  expect(await screen.findByText(/17 hits/)).toBeInTheDocument();
+  expect(screen.queryByText(/33 hits/)).toBeNull();
+  expect(DaysideAPI.mock.calls[0][0]).toBe('api/v1/economy/reviews?context=fitness');
+  fireEvent.click(button('Vouch'));
+  expect(await screen.findByText(/18 hits/)).toBeInTheDocument();
+  expect(DaysideAPI).toHaveBeenCalledWith('api/v1/economy/reviews/old', { action: 'vouch', context: 'fitness' }, 'POST');
+  await act(async () => fireEvent.click(button('Ask a parent')));
+  expect(DaysideAPI).toHaveBeenCalledWith('api/v1/economy/reviews/new', { action: 'challenge', context: 'fitness' }, 'POST');
+  expect(screen.queryByText(/18 hits/)).toBeNull();
+});
+
+it('keeps reviews off displays and previous weeks and clears them on sign-out', async () => {
+  const { rerender } = render(reviewPage(null, { identifiedLearnerId: 'a' }));
+  rerender(reviewPage(reviewer, { interaction: 'display' }));
+  rerender(reviewPage(reviewer, { period: 'previous' }));
+  expect(DaysideAPI).not.toHaveBeenCalled();
+  DaysideAPI.mockResolvedValueOnce({ reviews: [{ id: 'rope', activity: 'jump-rope', learner: 'b', score: 62, unit: 'rotations' }] });
+  rerender(reviewPage(reviewer));
+  expect(await screen.findByText(/62 rotations/)).toBeInTheDocument();
+  rerender(reviewPage(null));
+  expect(screen.queryByText('Vouch')).toBeNull();
+});
+
+it('labels a challenged result as disputed', () => {
+  render(<Host view={{ ...view, contests: [{ ...race, review: 'disputed' }] }} />);
+  expect(button(/Cycle race.*Disputed/)).toBeInTheDocument();
+});
+
+it('shows a disqualification on the contest after a parent confirms deadlock', () => {
+  render(<Host view={{ ...view, contests: [{ ...race, review: 'disqualified' }] }} />);
+  expect(button(/Cycle race.*Disqualified/)).toBeInTheDocument();
+});
+
+it('shows read-only results without decision controls', async () => {
+  DaysideAPI.mockResolvedValueOnce({ readOnly: true, reviews: [{ id: 'rope', activity: 'jump-rope', learner: 'b', score: 62, unit: 'rotations' }] });
+  render(reviewPage(reviewer));
+  expect(await screen.findByText(/62 rotations/)).toBeInTheDocument();
+  expect(screen.queryByText('Vouch')).toBeNull();
+  expect(screen.queryByText('Ask a parent')).toBeNull();
+});

@@ -33,7 +33,7 @@ import { expandContractManifest } from '#composition/access/contractManifest.mjs
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { FitnessWebhookService } from './server/application/services/FitnessWebhookService.mjs';
 import { StravaWebhookAdapter } from './server/adapters/strava/StravaWebhookAdapter.mjs';
-import * as contentScope from './server/application/contentScope.mjs';
+import * as contentScope from './portable/contentScope.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const owner = '__app_modules/wellness/fitness';

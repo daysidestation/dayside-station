@@ -202,7 +202,10 @@ export class ComposePresentationUseCase {
 
     let items = [];
 
-    if (isContainerReference && typeof adapter.getList === 'function') {
+    // File folders and other providers can declare containers on the item itself.
+    const item = isContainerReference && typeof adapter.getList === 'function'
+      ? null : await adapter.getItem(id);
+    if ((isContainerReference || item?.itemType === 'container') && typeof adapter.getList === 'function') {
       // Container source: get items from the container
       items = await adapter.getList(id);
 
@@ -215,7 +218,6 @@ export class ComposePresentationUseCase {
       }
     } else {
       // Single item source
-      const item = await adapter.getItem(id);
 
       if (!item) {
         throw new ApplicationError(`Item not found: ${sourceWithoutTrack}`, {

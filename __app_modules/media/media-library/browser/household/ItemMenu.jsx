@@ -23,7 +23,7 @@ import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { ContextMenu } from '@/lib/ui/ContextMenu.jsx';
 import { Sheet } from '@/lib/ui/Sheet.jsx';
 import {
-  IconAdjustments, IconArrowsShuffle, IconCarouselHorizontal, IconCast, IconChevronDown, IconDeviceMobile, IconDeviceRemote, IconDeviceLaptop, IconDotsVertical,
+  IconAdjustments, IconArrowsShuffle, IconCarouselHorizontal, IconAppWindow, IconCast, IconChevronDown, IconDeviceMobile, IconDeviceRemote, IconDeviceLaptop, IconDotsVertical,
   IconEye, IconEyeOff, IconHeart, IconHeartFilled, IconInfoCircle, IconNotebook, IconPlayerPlay, IconPlayerTrackNext, IconPlaylist,
   IconPlaylistAdd, IconPlaylistX, IconRowInsertTop,
 } from '@tabler/icons-react';
@@ -46,6 +46,7 @@ import { holdsGames, isGame } from "../cast/gameTargets.js";
 import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { TopMoreMenu } from '@/lib/ui/TopMore.jsx';
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
+import { useOpenWindow } from '../cast/useOpenWindow.js';
 import { usePutOnDisplay } from '../browse/PutOnDisplay.jsx';
 import "./ItemMenu.scss";
 
@@ -53,7 +54,7 @@ import "./ItemMenu.scss";
 const ENTRY_ICON = {
   read: IconNotebook, readHere: IconNotebook,
   continue: IconPlayerPlay, playNow: IconPlayerPlay, playHere: IconDeviceLaptop, openScreen: IconDeviceRemote, shuffle: IconArrowsShuffle,
-  playNext: IconPlayerTrackNext, playFirst: IconRowInsertTop, playNextFront: IconRowInsertTop, add: IconPlaylistAdd, playOn: IconCast, addOn: IconPlaylist,
+  playNext: IconPlayerTrackNext, playFirst: IconRowInsertTop, playNextFront: IconRowInsertTop, add: IconPlaylistAdd, playOn: IconCast, addOn: IconPlaylist, openWindow: IconAppWindow,
   quality: IconAdjustments, details: IconInfoCircle, favourite: IconHeart, unfavourite: IconHeartFilled, putOnDisplay: IconCarouselHorizontal,
   watched: IconEye, unwatched: IconEyeOff, hide: IconPlaylistX,
 };
@@ -89,7 +90,7 @@ function PlayNextItems({ testId, fire, label }) {
 // In the dropdown, words too long for half a line take the whole of it.
 const wideWord = (label) => String(label ?? '').length > 20;
 const MORE_GROUPS = [
-  { key: 'play', label: null, kinds: ['continue', 'playNow', 'playHere', 'openScreen', 'shuffle', 'playOn'] },
+  { key: 'play', label: null, kinds: ['continue', 'playNow', 'playHere', 'openScreen', 'shuffle', 'playOn', 'openWindow'] },
   { key: 'queue', label: 'Queue', kinds: ['playNext', 'playFirst', 'add', 'addOn'] },
   { key: 'item', label: 'This item', kinds: null },
   { key: 'household', label: 'Household', kinds: ['favourite', 'unfavourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'] },
@@ -167,6 +168,7 @@ export function ItemMenu({
   const collection = isCollection(item);
   const phoneKeeps = usePhoneKeeps();
   const putOnDisplay = usePutOnDisplay();
+  const { offered: windows } = useOpenWindow();
   // A phone has no room beside the row: the menu is a sheet from the bottom.
   const phone = useMediaQuery('(max-width: 767px)', false, { getInitialValueInEffect: false });
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -203,6 +205,7 @@ export function ItemMenu({
     quality: !!quality && supportsQualityOverrides(item),
     keep: phoneKeeps.forItem(item).entries,
     displayable: putOnDisplay.offers(item),
+    windows,
   }), surface);
   const topEntries = entries.filter((entry) => !entry.more);
   const moreEntries = entries.filter((entry) => entry.more)

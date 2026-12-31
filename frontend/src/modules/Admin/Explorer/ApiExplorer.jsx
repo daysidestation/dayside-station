@@ -4,6 +4,7 @@ import { StateMessage } from '../../../lib/ui/states.jsx';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import { useInRouterContext, useLocation } from 'react-router-dom';
 import { copyCurl, sendExample, supportsParameter } from './request.mjs';
+import { docsHandoff, requestedOperation } from './docsHandoff.mjs';
 import { operationsOf } from './operations.mjs';
 import { explorerControl, useExplorerCatalog } from './useExplorerCatalog.js';
 import { exampleValue, requestExample, resolveReference, responseIssues, schemaValidator } from './schema.mjs';
@@ -153,7 +154,8 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
   const document = catalog.openApi;
   const { rows, byId } = useMemo(() => operationsOf(document), [document]);
   const validate = useMemo(() => schemaValidator(document), [document]);
-  const [selected, setSelected] = useState(() => byId.get(wanted) ?? null);
+  const [handoff] = useState(() => wanted === null ? null : docsHandoff(wanted, rows, catalog));
+  const [selected, setSelected] = useState(() => handoff?.status === 'unavailable' ? null : byId.get(wanted) ?? null);
   const [fields, setFields] = useState(() => initialFields(selected).fields);
   const [bodyText, setBodyText] = useState(() => initialFields(selected).body);
   const [exampleSummary, setExampleSummary] = useState('');
@@ -201,6 +203,8 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
   const media = requestBody?.content?.['application/json'];
   const assumptionControl = ['explorer.assumption.issue', 'explorer.assumption.revoke'].includes(operation?.operationId);
   const mutation = !metadata?.effects?.length || metadata.effects.some(effect => effect !== 'read');
+  const linked = selected && selected.id === wanted;
+  const needsConfirmation = mutation || linked;
   const permitted = id => catalog.permissions.some(permission => permission.id === id);
   const canAssume = permitted('explorer.assume');
   const localLock = assumption && (!canAssume || assumption.expired);
@@ -280,7 +284,7 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
     setBodyText(example.value === undefined ? '' : pretty(example.value));
   }
   async function run(kind) {
-    if (!operation || unsupportedInput || busy || pending.current || assumptionPending.current || (kind === 'send' && (assumptionControl || !valid || !credentialsReady || (mutation && confirmed !== signature)))) return;
+    if (!operation || unsupportedInput || busy || pending.current || assumptionPending.current || (kind === 'send' && (assumptionControl || !valid || !credentialsReady || (needsConfirmation && confirmed !== signature)))) return;
     const controller = new AbortController();
     pending.current = controller;
     setBusy(kind);
@@ -351,7 +355,18 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
       <Grid.Col span={{ base: 12, lg: 8 }}><Stack style={{ minWidth: 0 }}>
         <Paper {...panel}><Stack gap="sm">
           <Title order={3}>Request</Title>
-          {missing && <Text role="status">This operation is unavailable.</Text>}
+          {missing && <>
+            <Text role="status">This operation is unavailable.</Text>
+            <Text size="sm">It may be missing or restricted. Choose an available operation from the list.</Text>
+          </>}
+          {linked && <Text size="sm" role="status" style={{ overflowWrap: 'anywhere' }}>
+            {handoff.status === 'mismatch' && (handoff.installed && handoff.published
+              ? 'The documentation covers a different software revision. '
+              : 'This station cannot verify the documentation revision. ')}
+            {handoff.installed && `Installed revision ${handoff.installed}. `}
+            {handoff.href && <a href={handoff.href} referrerPolicy="no-referrer" rel="noreferrer">Open documentation</a>}
+            {!handoff.href && 'Review the installed request schema before sending.'}
+          </Text>}
           {selected?.documentationOnly && <>
             <Text fw={600}>Documentation only. This request cannot be sent from Explorer.</Text>
             <Text>{selected.operation.method} {selected.operation.path}</Text>
@@ -395,10 +410,10 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
             <Text size="sm">Effective caller: {mode === 'assumption' ? assumptionDetails?.subjectId ?? 'Assumption expired' : mode === 'token' ? 'Bearer token subject' : identity.accountId}</Text>
             {errors.length > 0 && <Alert color="yellow" role="alert" title="Request validation">{errors.map(error => <Text key={error} size="sm">{error}</Text>)}</Alert>}
             {assumptionControl && <Text size="sm">Use the Live assumption controls to issue or revoke a handle.</Text>}
-            {mutation && !assumptionControl && <Checkbox label="Confirm this exact request and its effects" checked={confirmed === signature}
+            {needsConfirmation && !assumptionControl && <Checkbox label="Confirm this exact request and its effects" checked={confirmed === signature}
               disabled={!valid || !credentialsReady || !!busy} onChange={event => setConfirmed(event.currentTarget.checked ? signature : null)} />}
             <Group>
-              <Button loading={busy === 'send'} disabled={assumptionControl || !valid || !credentialsReady || !!busy || (mutation && confirmed !== signature)} onClick={() => run('send')}>Send request</Button>
+              <Button loading={busy === 'send'} disabled={assumptionControl || !valid || !credentialsReady || !!busy || (needsConfirmation && confirmed !== signature)} onClick={() => run('send')}>Send request</Button>
               <Button variant="light" disabled={!valid} onClick={copy}>Copy redacted cURL</Button>
             </Group>
             {notice && <Text role="status" size="sm">{notice}</Text>}
@@ -426,7 +441,7 @@ export default function ApiExplorer() {
 }
 
 function Explorer({ search, locationKey }) {
-  const wanted = new URLSearchParams(search).get('operation');
+  const wanted = requestedOperation(search);
   const read = useExplorerCatalog(JSON.stringify([locationKey, wanted]));
   return <ExplorerSession key={read.viewer} read={read} wanted={wanted} />;
 }
@@ -447,7 +462,7 @@ function ExplorerSession({ read, wanted }) {
       : loading ? <Text role="status">Loading authorized operations…</Text> : catalog ? <Workspace key={generation} catalog={catalog} identity={identity} wanted={wanted}
         assumption={assumption} setAssumption={setAssumption} />
       : <Alert color="red" role="alert" title={status === 403 || status === 401 ? 'API Explorer access denied' : 'API Explorer unavailable'}>
-        {status === 404 ? 'The Explorer is unavailable on this installation.' : 'An authorized Explorer session is required.'}
+        {status === 404 ? 'The Explorer is unavailable on this installation.' : !identity ? 'Sign in on this station to use Explorer.' : 'An authorized Explorer session is required.'}
         {requestId && <Text size="xs">Catalog request ID: {requestId}</Text>}
         <Group mt="xs"><Button variant="light" onClick={retry}>Retry</Button></Group>
       </Alert>}

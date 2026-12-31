@@ -4,8 +4,8 @@ import { createCallQuality, SAMPLE_MS } from './callQuality.js';
 import { useCallSignaling } from './useCallSignaling.js';
 import { useWebRTCPeer } from './useWebRTCPeer.js';
 
-/** A live line that stays down this long is over. The station lets its lease go after the same time. */
-export const LINE_LOST_MS = 20_000;
+// Retry at 2, 5 and 10 seconds from the drop, then every 15 seconds.
+const RETRY_DELAYS = [2_000, 3_000, 5_000];
 
 /**
  * One end of a leased call between two open pages: voice, pictures and small messages.
@@ -20,9 +20,9 @@ export const LINE_LOST_MS = 20_000;
  * @param {MediaStreamTrack|null} [call.video]
  * @param {Array<{kind: string, direction: string}>} [call.channels] what the caller offers
  * @param {(message: object) => void} [call.onMessage]
- * @param {(reason: string) => void} [call.onEnd] the other end hung up, or the line was lost
+ * @param {(reason: string) => void} [call.onEnd] the other end hung up, or the station expired the lease
  */
-export function useCallLine({ role, session, audio = null, video = null, channels, onMessage, onEnd }) {
+export function useCallLine({ role, session: suppliedSession, audio = null, video = null, channels, onMessage, onEnd }) {
   const logger = useMemo(() => getLogger().child({ component: 'useCallLine', role }), [role]);
   const base = useWebRTCPeer(null, { data: true });
   const latest = useRef({});
@@ -33,29 +33,36 @@ export function useCallLine({ role, session, audio = null, video = null, channel
     rebuild: revision => { base.reset(); return base.createOffer({ revision, channels: latest.current.channels }); },
   }), [base]);
   const connection = peer.connectionState;
-  const live = connection === 'connected' && peer.dataOpen;
   const wasLive = useRef(null);
-  const liveRef = useRef(live); liveRef.current = live;
-  const rebuilding = useRef(null);
-  useEffect(() => () => clearTimeout(rebuilding.current), [session]);
-  const [ended, setEnded] = useState(null); // the call id that is over
+  const [endedId, setEndedId] = useState(null);
+  const ended = suppliedSession != null && suppliedSession.callId === endedId;
+  const session = ended ? null : suppliedSession;
+  const live = Boolean(session) && connection === 'connected' && peer.dataOpen;
+  // Two terminal events can arrive before React tears down the subscription.
+  const finishing = useRef(null);
   const finish = useCallback(reason => {
-    setEnded(session?.callId ?? null);
+    if (!session || finishing.current === session.callId) return;
+    finishing.current = session.callId;
+    setEndedId(session.callId);
     latest.current.onEnd?.(reason);
   }, [session]);
 
-  const signaling = useCallSignaling({ role, session, peer, onEvent: useCallback(event => {
-    if (event.type === 'hangup') finish(event.reason || 'hangup');
-    // The called page was reloaded: its old connection is gone, and it is ready for a new one.
-    if (event.type === 'tv-waiting' && wasLive.current === session?.callId && !liveRef.current) {
-      const { revisionRef } = signalingRef.current, before = revisionRef.current;
-      clearTimeout(rebuilding.current);
-      rebuilding.current = setTimeout(() => {
-        if (!liveRef.current && revisionRef.current === before) void signalingRef.current.rebuild();
-      }, 1_000);
+  // replaceTrack(null) can leave the receiver live and unmuted. Tell the screen what is actually sent.
+  const [callerMedia, setCallerMedia] = useState({ camera: false, voice: false });
+  const camera = Boolean(video), voice = Boolean(audio);
+  const signaling = useCallSignaling({ role, session, peer, onEvent: event => {
+    if (event.type === 'mute-state' && role === 'tv') {
+      setCallerMedia({ camera: event.camera === true, voice: event.voice === true });
     }
-  }, [finish, session]) });
-  const signalingRef = useRef(signaling); signalingRef.current = signaling;
+    if (event.type === 'tv-waiting') signaling.send('mute-state', { camera, voice });
+    if (event.type === 'invalid-credential') finish('lost');
+    if (event.type === 'hangup') finish(event.reason || 'hangup');
+  } });
+  const { rebuild, send } = signaling;
+
+  useEffect(() => {
+    if (live && role === 'phone') send('mute-state', { camera, voice });
+  }, [camera, live, role, send, voice]);
 
   useEffect(() => { base.onData(message => latest.current.onMessage?.(message)); }, [base]);
 
@@ -69,22 +76,32 @@ export function useCallLine({ role, session, audio = null, video = null, channel
     }
   }, [audio, video, base, connection, logger]);
 
+  const rebuildLine = useCallback(() => {
+    logger.warn('call-line.rebuilding', { callId: session.callId });
+    rebuild().catch(error => logger.warn('call-line.rebuild-failed', { reason: error.message }));
+  }, [logger, rebuild, session]);
+
   useEffect(() => {
     if (!session) return;
-    if (connection === 'connected') signalingRef.current.send('media-verified', {});
-    else if (connection === 'failed' && role === 'phone') {
-      logger.warn('call-line.rebuilding', { callId: session.callId });
-      signalingRef.current.rebuild().catch(error => logger.warn('call-line.rebuild-failed', { reason: error.message }));
-    }
-  }, [connection, logger, role, session]);
+    if (connection === 'connected') send('media-verified', {});
+    if (connection === 'failed' && role === 'phone' && wasLive.current !== session.callId) rebuildLine();
+  }, [connection, rebuildLine, role, send, session]);
 
-  if (live && session) wasLive.current = session.callId;
-  const down = Boolean(session) && !live && wasLive.current === session.callId && ended !== session.callId;
+  // A reload loses local history, even when this lease is already recovering.
+  if (live || session?.wasActive) wasLive.current = session.callId;
+  const down = Boolean(session) && !live && wasLive.current === session.callId;
   useEffect(() => {
-    if (!down) return undefined;
-    const timer = setTimeout(() => finish('lost'), LINE_LOST_MS);
+    // Only the caller offers. A new peer cycles through new/connecting/failed,
+    // so keep one timer across those transitions until the line is live again.
+    if (!down || role !== 'phone') return;
+    let attempt = 0;
+    const retry = () => {
+      rebuildLine();
+      timer = setTimeout(retry, RETRY_DELAYS[++attempt] ?? 15_000);
+    };
+    let timer = setTimeout(retry, RETRY_DELAYS[attempt]);
     return () => clearTimeout(timer);
-  }, [down, finish]);
+  }, [down, rebuildLine, role]);
 
   // One record of how the sound travelled for the whole call, and a warning while it is bad.
   const callId = session?.callId ?? null;
@@ -109,6 +126,6 @@ export function useCallLine({ role, session, audio = null, video = null, channel
     if (!session) base.reset();
   }, [base.reset, session]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const hangUp = useCallback(reason => signalingRef.current.send('hangup', { reason }), []);
-  return { live, reconnecting: down, remoteStream: peer.remoteStream, sendMessage: base.sendData, hangUp };
+  const hangUp = useCallback(reason => send('hangup', { reason }), [send]);
+  return { pcRef: base.pcRef, callerMedia, live, ended, reconnecting: down, remoteStream: session ? peer.remoteStream : null, sendMessage: base.sendData, hangUp };
 }

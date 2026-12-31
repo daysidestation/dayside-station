@@ -25,14 +25,26 @@ const testPorts = ({ now = () => Date.now(), after = () => () => {}, wait = asyn
     newCredential: () => `credential-${++sequence}`,
   },
 });
-const make = (dev = device()) => {
+const make = (dev = device(), logger = { info() {}, warn() {} }) => {
   const wake = { execute: vi.fn(async () => ({ ok: true, coldWake: true, steps: { power: { ok: true } } })) };
   const service = new CallLeaseService({ kinds, deviceService: { get: id => id === 'tv' ? dev : null }, wakeAndLoadService: wake,
-    logger: { info() {}, warn() {} }, ...testPorts() });
+    logger, ...testPorts() });
   return { service, dev, wake };
 };
 
 describe('CallLeaseService', () => {
+  it('does not let a stale ring join or decline the replacement call', async () => {
+    const { service } = make();
+    const reserve = attemptId => service.reserve({ deviceId: 'tv', attemptId, phonePeerId: 'p1', callerId: 'u1' });
+    const first = await reserve('first');
+    await service.end(first.body.callId, 'u1', 'closed');
+    const next = await reserve('next');
+    const asked = { deviceId: 'tv', declaredDeviceId: 'tv', isLocal: true, kind: 'call', callId: first.body.callId };
+    expect(await service.decline(asked)).toEqual({ kind: 'empty' });
+    expect(service.joinActive(asked)).toEqual({ kind: 'empty' });
+    expect(service.joinActive({ ...asked, callId: next.body.callId }).body.callId).toBe(next.body.callId);
+  });
+
   it('atomically reserves one call per device without waking on conflict', async () => {
     const { service, wake } = make();
     const [first, second] = await Promise.all([
@@ -111,6 +123,7 @@ describe('CallLeaseService', () => {
     const { service } = make();
     const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1' });
     const resumed = service.resume(body.callId, 'u1');
+    expect(resumed.body.wasActive).toBe(false);
     expect(resumed.body.phoneCredential).not.toBe(body.phoneCredential);
     expect(service.authorize({ clientId: 'old', topic: body.topic, credential: body.phoneCredential, role: 'phone', peerId: 'p1' }).ok).toBe(false);
   });
@@ -147,6 +160,7 @@ describe('CallLeaseService', () => {
     expect(service.get(body.callId).state).toBe('verifying_media');
     expect(signal('t-socket', 'tv', joined.tvPeerId, 'media-verified', 2, { video: true }).ok).toBe(true);
     expect(service.get(body.callId).state).toBe('active');
+    expect(service.resume(body.callId, 'u1').body.wasActive).toBe(true);
   });
 
   it('strips nested credentials from signaling payloads', async () => {
@@ -193,7 +207,7 @@ describe('CallLeaseService', () => {
       payload: { candidate: 'secret-candidate' } });
     expect(rejected).toMatchObject({ ok: false, code: 'UNEXPECTED_PHASE' });
     expect(info).toHaveBeenCalledWith('homeline.signaling.rejected', expect.objectContaining({
-      callId: body.callId, attemptId: 'a1', deviceId: 'tv', peerRevision: 0,
+      callId: body.callId, attemptId: 'a1', deviceId: 'tv', peerRevision: -1,
       reason: 'UNEXPECTED_PHASE', outcome: 'rejected',
     }));
     expect(JSON.stringify(info.mock.calls)).not.toContain('secret-candidate');
@@ -354,7 +368,8 @@ describe('CallLeaseService', () => {
     let now = 1_000;
     const scheduled = [];
     const dev = device({ getState: vi.fn(async () => ({ power: { state: 'on' }, content: { currentUrl: '/screen/home' } })) });
-    const service = new CallLeaseService({ kinds,
+    const media = { prepare: () => "ready", admit: () => null, revoke: vi.fn(), end: vi.fn() };
+    const service = new CallLeaseService({ kinds, media,
       deviceService: { get: () => dev }, wakeAndLoadService: { execute: vi.fn() },
       logger: { info() {}, warn() {} }, ...testPorts({ now: () => now,
         after: (delay, fn) => { const timer = { fn, delay, unref() {} }; scheduled.push(timer); return () => {}; } }),
@@ -373,6 +388,7 @@ describe('CallLeaseService', () => {
     now += 20_001;
     scheduled.findLast(timer => timer.delay === 20_000).fn();
     await Promise.resolve(); await Promise.resolve();
+    expect(media.end).toHaveBeenCalledWith({ callId: body.callId });
     expect(service.hasActive('tv')).toBe(false);
   });
 
@@ -400,6 +416,13 @@ describe('CallLeaseService', () => {
     now += 15_001; scheduled.at(-1).fn();
     await Promise.resolve(); await Promise.resolve();
     expect(service.hasActive('tv')).toBe(false);
+    expect(send('p', 'phone', 'p1', 'heartbeat', 3)).toEqual({
+      ok: false, code: 'UNAUTHORIZED_SIGNAL',
+      reply: { type: 'hangup', topic: body.topic, callId: body.callId, attemptId: 'a1', payload: { reason: 'lost' } },
+    });
+    expect(send('other', 'phone', 'p1', 'heartbeat', 3).reply).toBeUndefined();
+    expect(send('p', 'phone', 'wrong', 'heartbeat', 3).reply).toBeUndefined();
+    expect(send('p', 'phone', 'p1', 'offer', 3).reply).toBeUndefined();
   });
 
   it('holds the TV volume when the call goes active, feeds TV heartbeats, and releases on end', async () => {
@@ -512,4 +535,248 @@ describe('CallLeaseService', () => {
     expect(ended.body.restoration).toMatchObject({ outcome: 'restored', action: 'power_off' });
     expect(dev.powerOff).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('call messages', () => {
+  async function connected(logger) {
+    const { service } = make(device(), logger);
+    const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a', phonePeerId: 'p', callerId: 'u' });
+    const join = () => service.joinActive({ deviceId: 'tv', declaredDeviceId: 'tv', isLocal: true }).body;
+    const tv = join();
+    const { topic, callId, attemptId } = body;
+    const send = (role, peerId, credential) => {
+      service.authorize({ clientId: role, role, peerId, topic, credential });
+      return (type, payload, sequence, revision, moveId) => service.validateSignal(role, {
+        role, peerId, topic, callId, attemptId, type, payload, sequence, revision, moveId,
+      });
+    };
+    return {
+      phone: send('phone', 'p', body.phoneCredential),
+      screen: send('tv', tv.tvPeerId, tv.tvCredential),
+      join, resume: () => service.resume(callId, 'u').body,
+      end: () => service.end(callId, 'u'),
+    };
+  }
+
+  const open = { do: 'open', item: { opening: 'one', provider: 'book', id: 'b', title: 'Book' } };
+  const report = {
+    number: 2, app: 'fitness', way: 'app', places: { main: true, compact: false }, canShell: true,
+    levels: [{ id: 'audio', label: 'Audio', value: 0 }], answered: true, camera: false, mic: true,
+    cameraFailed: false, voice: true,
+  };
+
+  it('limits the raw envelope before filtering and logs only authenticated rejection metadata', async () => {
+    const logger = { info: vi.fn() };
+    const { phone, screen, resume } = await connected(logger);
+    const secret = 'private'.repeat(5000);
+    expect(screen('report', report).ok).toBe(true);
+    expect(phone('stage.read', { credential: secret }, 0, 999).code).toBe('MESSAGE_TOO_LARGE');
+    expect(phone('stage.change', { ...open, extra: secret })).toMatchObject({
+      ok: false, code: 'MESSAGE_TOO_LARGE', reply: { type: 'stage.now', payload: { number: 0 } },
+    });
+    expect(screen('report', { ...report, number: 3, extra: secret }).code).toBe('MESSAGE_TOO_LARGE');
+    expect(phone('level.set', { id: 'audio', value: 50, extra: secret }).code).toBe('MESSAGE_TOO_LARGE');
+    expect(phone('stage.read', {}, 0, secret).code).toBe('MESSAGE_TOO_LARGE');
+    expect(resume()).toMatchObject({ report, stage: { number: 0 } });
+    const rejections = logger.info.mock.calls.filter(([name]) => name === 'homeline.signaling.rejected');
+    expect(rejections).toHaveLength(5);
+    expect(rejections[0][1]).toMatchObject({ role: 'phone', peerRevision: -1, reason: 'MESSAGE_TOO_LARGE' });
+    expect(JSON.stringify(rejections)).not.toContain('private');
+  });
+
+  it('keeps three turns through negotiation and rejoin without advancing signaling', async () => {
+    const { phone, screen, join, resume } = await connected();
+    expect(screen('waiting', {}, 0, 3).ok).toBe(true);
+    expect(phone('offer', {}, 0, 3).ok).toBe(true);
+    expect(phone('stage.change', open, 99, 99).message).toMatchObject({ type: 'stage.now', payload: { number: 1 } });
+    for (const page of [1, 2, 3]) {
+      expect(phone('stage.change', { do: 'place', opening: 'one', place: { page } }).ok).toBe(true);
+    }
+    expect(screen('answer', {}, 1, 3).ok).toBe(true);
+    expect(phone('heartbeat', {}, 1, 3).ok).toBe(true);
+    expect(phone('heartbeat', {}, 2, 2).code).toBe('STALE_REVISION');
+    const { stage } = join();
+    expect(stage).toMatchObject({ number: 4, place: { page: 3 } });
+    expect(resume().stage).toEqual(stage);
+  });
+
+  it('echoes bounded place IDs on acceptance and refusal without retaining them', async () => {
+    const { phone, screen, resume } = await connected();
+    phone('stage.change', open);
+    const move = { do: 'place', opening: 'one', place: { page: 2 } };
+    expect(phone('stage.change', move, 0, 0, 'first').message).toMatchObject({ moveId: 'first' });
+    expect(screen('stage.change', move, 0, 0, 'second').reply).toMatchObject({ moveId: 'second' });
+    expect(phone('stage.change', move, 0, 0, 'x'.repeat(65)).message).not.toHaveProperty('moveId');
+    expect(phone('stage.read', {}, 0, 0, 'other').reply).not.toHaveProperty('moveId');
+    expect(resume().stage).not.toHaveProperty('moveId');
+  });
+
+  it('answers reads and refusals directly and bars reuse after closing', async () => {
+    const { phone, screen, end } = await connected();
+    const read = screen('stage.read');
+    expect(read.reply).toMatchObject({ type: 'stage.now', payload: { number: 0 } });
+    expect(read.message).toBeUndefined();
+    expect(screen('stage.change', open)).toMatchObject({ ok: false, code: 'NOT_YOURS', reply: read.reply });
+    expect(phone('stage.change', { ...open, item: { ...open.item, data: { text: 'x'.repeat(16001) } } }))
+      .toMatchObject({ ok: false, code: 'INVALID_ITEM', reply: read.reply });
+    phone('stage.change', open);
+    expect(screen('stage.change', { do: 'place', opening: 'one', place: { page: 1 } }))
+      .toMatchObject({ ok: false, code: 'NOT_LEADING', reply: { payload: { number: 1 } } });
+    phone('stage.change', { do: 'close', opening: 'one' });
+    expect(phone('stage.change', open)).toMatchObject({ ok: false, reply: { payload: { number: 2, item: null } } });
+    expect(phone('stage.now', {}).ok).toBe(false);
+    await end();
+    expect(phone('stage.read').code).toBe('UNAUTHORIZED_SIGNAL');
+  });
+
+  it('keeps only the latest valid called report and accepts levels only for its sources', async () => {
+    const { phone, screen, join, resume } = await connected();
+    const level = { id: 'audio', value: 100 };
+    expect(phone('level.set', level).ok).toBe(false);
+    expect(phone('report', report).ok).toBe(false);
+    expect(screen('report', report).message.payload).toEqual(report);
+    expect(screen('level.set', level).ok).toBe(false);
+    expect(phone('level.set', level).message.payload).toEqual(level);
+    for (const change of [
+      { number: 1 }, { number: 2 }, { number: 3, app: 'x'.repeat(301) },
+      { number: 3, levels: Array(9).fill(report.levels[0]) },
+      { number: 3, levels: [{ ...report.levels[0], value: -1 }] },
+      { number: 3, levels: [{ ...report.levels[0], label: 'x'.repeat(301) }] },
+      { number: 3, camera: 1 }, { number: 3, way: 'other' },
+    ]) expect(screen('report', { ...report, ...change }).ok).toBe(false);
+    for (const value of [-1, 101, '50', NaN]) expect(phone('level.set', { ...level, value }).ok).toBe(false);
+    expect(phone('level.set', { ...level, id: 'other' }).ok).toBe(false);
+    expect(join().report).toEqual(report);
+    expect(resume().report).toEqual(report);
+  });
+});
+
+describe('call media', () => {
+  const request = { deviceId: 'tv', attemptId: 'a1', callerId: 'u1', phonePeerId: 'p1' };
+  const setup = (ports = testPorts()) => {
+    const media = {
+      prepare: vi.fn(() => 'ready'),
+      admit: vi.fn((call, end) => ({ access: end.role })),
+      revoke: vi.fn(() => 'revoked'),
+      end: vi.fn(() => 'ended'),
+    };
+    const dev = device();
+    const service = new CallLeaseService({ kinds, media, deviceService: { get: () => dev },
+      logger: { info() {}, warn() {} }, ...ports });
+    return { service, media, dev };
+  };
+
+  it('admits each page, revokes replaced pages and closes once', async () => {
+    const { service, media } = setup();
+    const { body } = await service.reserve(request);
+    const call = { callId: body.callId };
+    expect(media.prepare).toHaveBeenCalledWith(call);
+    expect(body.access).toBe('phone');
+    const join = () => service.joinActive({ deviceId: 'tv', declaredDeviceId: 'tv', isLocal: true }).body;
+    const first = join();
+    expect(first.access).toBe('tv');
+    join();
+    expect(service.resume(body.callId, 'u1').body.access).toBe('phone');
+    expect(media.revoke.mock.calls).toEqual([
+      [call, { role: 'tv', peerId: first.tvPeerId }],
+      [call, { role: 'phone', peerId: 'p1' }],
+    ]);
+    await service.end(body.callId, 'u1');
+    await service.end(body.callId, 'u1');
+    expect(media.end.mock.calls).toEqual([[call]]);
+  });
+
+  it('closes media on setup expiry', async () => {
+    let expire;
+    const { service, media } = setup(testPorts({ after: (_, callback) => {
+      expire = callback;
+      return () => {};
+    } }));
+    const { body } = await service.reserve(request);
+    expire();
+    expect(media.end).toHaveBeenCalledWith({ callId: body.callId });
+  });
+
+  it('ends a failed preparation before admitting anyone or changing the screen', async () => {
+    const { service, media, dev } = setup();
+    media.prepare.mockRejectedValueOnce(Object.assign(new Error(), { code: 'UNAVAILABLE' }));
+    const result = await service.reserve(request);
+    expect(result).toMatchObject({ kind: 'failed', body: { state: 'ended', code: 'UNAVAILABLE' } });
+    expect(media.end).toHaveBeenCalledOnce();
+    expect(media.admit).not.toHaveBeenCalled();
+    expect(dev.loadContent).not.toHaveBeenCalled();
+    expect((await service.reserve(request)).kind).toBe('ok');
+  });
+});
+
+it('gives a departing caller eight seconds, ignoring old credentials and notifying the screen before revocation', async () => {
+  vi.useFakeTimers();
+  try {
+    const notify = vi.fn();
+    const service = new CallLeaseService({ kinds, deviceService: { get: () => device() }, notify, logger: {},
+      ...testPorts({ after: (ms, run) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); } }) });
+    const { body: { callId, phoneCredential, topic } } = await service.reserve({ deviceId: 'tv', attemptId: 'a', phonePeerId: 'p', callerId: 'owner' });
+    expect(service.resume(callId, 'other').kind).toBe('not_found');
+    expect(service.leaving(callId, 'other', phoneCredential).kind).toBe('not_found');
+    expect(service.leaving(callId, 'owner', phoneCredential).kind).toBe('ok');
+    await vi.advanceTimersByTimeAsync(7999);
+    const resumed = service.resume(callId, 'owner').body;
+    expect(service.authorize({ clientId: 'new', topic, role: 'phone', peerId: 'p', credential: resumed.phoneCredential }).ok).toBe(true);
+    expect(service.leaving(callId, 'owner', phoneCredential).kind).toBe('not_found');
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(service.hasActive('tv')).toBe(true);
+    service.leaving(callId, 'owner', resumed.phoneCredential);
+    await vi.advanceTimersByTimeAsync(7999);
+    expect(service.hasActive('tv')).toBe(true);
+    service.leaving(callId, 'owner', resumed.phoneCredential);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(service.hasActive('tv')).toBe(false);
+    expect(notify).toHaveBeenCalledWith({ topic, callId, attemptId: 'a', type: 'hangup', payload: { reason: 'left' } });
+  } finally { vi.useRealTimers(); }
+});
+
+it('accepts a new screen peer after the caller resumed with a higher revision', async () => {
+  const { service } = make();
+  const { body: { callId, topic } } = await service.reserve({ deviceId: 'tv', attemptId: 'a', phonePeerId: 'p', callerId: 'owner' });
+  const { peerRevision } = service.resume(callId, 'owner').body;
+  const waiting = revision => {
+    const { tvPeerId: peerId, tvCredential: credential } = service.joinActive({ deviceId: 'tv', declaredDeviceId: 'tv', isLocal: true }).body;
+    service.authorize({ clientId: peerId, role: 'tv', topic, peerId, credential });
+    return service.validateSignal(peerId, { callId, topic, attemptId: 'a', role: 'tv', peerId, type: 'waiting', sequence: 0, revision });
+  };
+  expect(waiting(peerRevision).ok).toBe(true);
+  expect(waiting(0).ok).toBe(true);
+});
+
+it('keeps the departure deadline across pending resumes until a replacement caller authorizes', async () => {
+  vi.useFakeTimers();
+  try {
+    const service = new CallLeaseService({ kinds, deviceService: { get: () => device() }, logger: {},
+      ...testPorts({ after: (ms, run) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); } }) });
+    const { body: { callId, phoneCredential, topic } } = await service.reserve({ deviceId: 'tv', attemptId: 'a', phonePeerId: 'p', callerId: 'owner' });
+    service.leaving(callId, 'owner', phoneCredential);
+    await vi.advanceTimersByTimeAsync(4000);
+    const { body: resumed } = service.resume(callId, 'owner');
+    service.resume(callId, 'owner');
+    expect(service.authorize({ clientId: 'old', topic, role: 'phone', peerId: 'p', credential: resumed.phoneCredential }).ok).toBe(false);
+    const { body: screen } = service.joinActive({ deviceId: 'tv', declaredDeviceId: 'tv', isLocal: true });
+    expect(service.authorize({ clientId: 'screen', topic, role: 'tv', peerId: screen.tvPeerId, credential: screen.tvCredential }).ok).toBe(true);
+    await vi.advanceTimersByTimeAsync(3999);
+    expect(service.hasActive('tv')).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(service.hasActive('tv')).toBe(false);
+  } finally { vi.useRealTimers(); }
+});
+
+it('bounds an unanswered resume even when the prior departure arrives late', async () => {
+  vi.useFakeTimers();
+  try {
+    const service = new CallLeaseService({ kinds, deviceService: { get: () => device() }, logger: {},
+      ...testPorts({ after: (ms, run) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); } }) });
+    const { body: { callId, phoneCredential } } = await service.reserve({ deviceId: 'tv', attemptId: 'a', phonePeerId: 'p', callerId: 'owner' });
+    service.resume(callId, 'owner');
+    expect(service.leaving(callId, 'owner', phoneCredential).kind).toBe('not_found');
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(service.hasActive('tv')).toBe(false);
+  } finally { vi.useRealTimers(); }
 });

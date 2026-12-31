@@ -211,10 +211,12 @@ const RECLAIMABLE_CLOSE_REASONS = new Set([
  *   NOT a content load: the reading widget is already mounted on that screen,
  *   and reloading the page would drop the WebSocket that carries the
  *   presentation request this tap produced.
- * @returns {(args: {learnerId: string, location?: string, target?: string}) => Promise<object>}
+ * @param {Function} [deps.measureScan] - `makeReadingScanMeasure`: reports when
+ *   the card's picture could be seen. Absent, nothing is measured.
+ * @returns {(args: {learnerId: string, location?: string, target?: string, scan?: {at: number, source: string}}) => Promise<object>}
  */
 export function makeReadingSessionHandler({
-  sessions, isPlaying = null, wakeScreen = null, alertAdult = null, realtime = null,
+  sessions, isPlaying = null, wakeScreen = null, alertAdult = null, realtime = null, measureScan = null,
   studyDay = () => null,
   // Optional `({userId, contentId}) => {refuse, lastReadOn, today, noRepeatDays}`;
   // an adopted story is credited, so a recently-read one is not adopted.
@@ -253,7 +255,7 @@ export function makeReadingSessionHandler({
     }
   };
 
-  return async ({ learnerId, location, target = null, origin = null, holdMs = null } = {}) => {
+  return async ({ learnerId, location, target = null, origin = null, holdMs = null, scan = null } = {}) => {
     if (!location) {
       // A reader with no location cannot own a session, and a session with no
       // reader has no screen to render on. Named, not silently ignored.
@@ -262,6 +264,11 @@ export function makeReadingSessionHandler({
     }
 
     const existing = sessions.current(location);
+    // A handoff is not a scan: nobody is at the reader waiting for a picture.
+    const measure = origin === 'handoff' ? null : measureScan?.({ learnerId, location, target, scan }) ?? null;
+    const painted = (sessionId) => {
+      void measure?.acknowledged({ sessionId, isOpen: () => sessions.current(location)?.sessionId === sessionId });
+    };
 
     // A HANDOFF IS AN OFFER, NEVER A TAKEOVER. The study sent this child to
     // the reader and nobody is standing at it yet, so nothing here may seize a
@@ -437,6 +444,11 @@ export function makeReadingSessionHandler({
       }
     }
 
+    // The learner's own card at their own session is activity, whatever the card
+    // is answered below. Without this the replay of the launch card looked like
+    // a fresh start and the session still timed out on the old deadline.
+    if (existing && existing.learnerId === learnerId) sessions.touch?.(location);
+
     // A card while a book waits on deck re-scopes THAT book to this child —
     // the playing story keeps its own attribution (D4) — and is not a refusal.
     if (existing && existing.onDeck && typeof sessions.rescopeOnDeck === 'function') {
@@ -494,6 +506,7 @@ export function makeReadingSessionHandler({
               location, learnerId, sessionId: presentation.sessionId,
               presentationId: presentation.presentationId, attempt,
             });
+            painted(sessions.current(location)?.sessionId ?? presentation.sessionId);
             return;
           }
           if (attempt < maxDeliveryAttempts) sessions.reannounce(location, presentation.presentationId);
@@ -502,7 +515,8 @@ export function makeReadingSessionHandler({
         // rollback. Only alert when this exact candidate was still pending and
         // therefore really was rolled back.
         const rollback = sessions.rollbackPresentation(location, presentation.presentationId);
-        if (!rollback) return;
+        if (!rollback) { void measure?.closed({ sessionId: presentation.sessionId }); return; }
+        void measure?.never({ sessionId: presentation.sessionId });
         try {
           await alertAdult?.({
             location, target, learnerId, sessionId: presentation.sessionId,
@@ -587,6 +601,7 @@ export function makeReadingSessionHandler({
               location, sessionId: presentation.sessionId,
               presentationId: presentation.presentationId, attempt, extended,
             });
+            painted(presentation.sessionId);
             return;
           }
           if (attempt === attempts) {
@@ -629,7 +644,8 @@ export function makeReadingSessionHandler({
         if (current?.pendingPresentation?.presentationId === presentation.presentationId) {
           closed = sessions.close(location, { reason: 'presentation-unacknowledged' });
         }
-        if (!closed) return;
+        if (!closed) { void measure?.closed({ sessionId: presentation.sessionId }); return; }
+        void measure?.never({ sessionId: presentation.sessionId });
         try { await alertAdult?.({ location, target, learnerId, sessionId: presentation.sessionId }); } catch (err) {
           log('warn', 'school.reading.delivery-alert-failed', { location, error: err?.message ?? String(err) });
         }

@@ -1,5 +1,7 @@
 # Identity and access management
 
+See the [API contributor reference](../api/README.md) for permission design, tested examples and the exit checklist.
+
 An installation runs in one of three [access modes](access-mode.md):
 
 | Mode | A request the access rules would refuse |
@@ -8,11 +10,11 @@ An installation runs in one of three [access modes](access-mode.md):
 | `warn` | [Nobody at home is refused](warning-mode.md#who-may-refuse) for who they are. Afterwards the access rules judge it, and a [warning](warning-mode.md) says what they would have refused, and for whom. |
 | `enforce` | Refused. |
 
-`off` and `warn` are switched from Admin or the command line and take effect without a restart. `enforce` is entered only through the [activation procedure](../../runbooks/identity-access-rollout.md), a separate decision for each household. In every mode the [live browser policy](browser-policy.md), where it is on, keeps Admin, Finance, the sessions list and invitation creation to administrators.
+`off` and `warn` are switched from Admin or the command line and take effect without a restart. `enforce` is entered only through the [activation procedure](../../runbooks/identity-access-rollout.md), a separate decision for each household. In every mode the [live browser policy](browser-policy.md), where it is on, keeps Admin, Finance, Instruct, the sessions list and invitation creation to administrators.
 
 Open **Admin → Access → Actions** (`/admin/access/actions`) to find a permission, API or page. Choose a role to see its sources or select a person, screen or service under **Looking at** to check the saved policy. In Warn, existing checks decide requests. See the [household guide](household-guide.md), [access model](access-model.md#actions-in-admin) and [permission matrix](permission-matrix.md).
 
-On every push to `main`, the [Architecture workflow](../../../.github/workflows/architecture.yml) checks all mounted operations against their owners' `api.contract.yml` files and compares warning decisions with enforcement. For current counts and differences, open that run's `api-contract-coverage` artifact. [API contracts](api-contracts.md#verification-at-merge) records the initial measurement, and [what is pending](pending.md) lists what stands between `warn` and `enforce`.
+For installed operations and grants, open [Actions in Admin](access-model.md#actions-in-admin). For a specific commit, use the [API verification reports](../api/README.md#inventory-and-verification). Review [what is pending](pending.md) before moving from `warn` to `enforce`.
 
 ## Household model
 
@@ -85,7 +87,8 @@ The rules:
 
 Contracts, tests and operations:
 
-- [API contracts and rollout](api-contracts.md) covers runtime and CI switches, demo constraints, the latest inventory and the contributor checklist.
+- [How IAM enforces API contracts](api-contracts.md) covers activation, proof, rollout and Explorer access.
+- [API contracts for contributors](../api/README.md) covers owner declarations, publication decisions and the [exit checklist](../api/README.md#exit-checklist).
 - [Test-harness roles](test-harness.md) cover personas, time travel and planted states in installations made of invented data.
 - [Decision observability](../../runbooks/iam-observability.md) traces a request from authorization to outcome.
 - [Candidate checks](../../runbooks/iam-observability.md#collect-evidence-for-a-candidate) collect contract, upgrade, revocation and recovery results for one installed build.

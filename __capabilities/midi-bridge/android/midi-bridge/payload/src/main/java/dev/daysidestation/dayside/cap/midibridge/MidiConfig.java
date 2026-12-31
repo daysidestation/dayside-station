@@ -26,6 +26,8 @@ final class MidiConfig {
         s.declare("midi.reconnectDelayMs", SettingsRegistry.Type.INTEGER, 3000, SettingsRegistry.range(250, 600000));
         // An explicit disconnect survives watchdog ticks, setting changes and payload swaps.
         s.declare("midi.enabled", SettingsRegistry.Type.BOOLEAN, true);
+        // Ask Android for its short connection interval. It takes more of the radio, which a Bluetooth speaker shares.
+        s.declare("midi.fastLink", SettingsRegistry.Type.BOOLEAN, true);
     }
 
     String midiServiceUuid() { return (String) s.get("midi.serviceUuid"); }
@@ -33,6 +35,7 @@ final class MidiConfig {
     String targetName() { return (String) s.get("midi.targetName"); }
     int scanTimeoutMs() { return (Integer) s.get("midi.scanTimeoutMs"); }
     int reconnectDelayMs() { return (Integer) s.get("midi.reconnectDelayMs"); }
+    boolean fastLink() { return (Boolean) s.get("midi.fastLink"); }
     boolean bluetoothMidiEnabled() { return (Boolean) s.get("midi.enabled"); }
 
     Set<String> blocklistMacs() {

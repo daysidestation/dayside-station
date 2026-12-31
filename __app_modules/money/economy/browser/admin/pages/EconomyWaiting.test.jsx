@@ -3,7 +3,7 @@ import { screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 
 const api = vi.hoisted(() => ({
   overview: vi.fn(),
-  waiting: { decide: vi.fn(), redeem: vi.fn(), cashIn: vi.fn(), familyTime: vi.fn(), switches: vi.fn() },
+  waiting: { deadlock: vi.fn(), decide: vi.fn(), redeem: vi.fn(), cashIn: vi.fn(), familyTime: vi.fn(), switches: vi.fn() },
 }));
 vi.mock('../economyAdminApi.js', () => ({ economyAdminApi: api }));
 vi.mock('@/lib/logging/Logger.js', () => ({ default: () => ({ child: () => ({ info() {}, debug() {}, warn() {}, error() {} }) }) }));
@@ -127,4 +127,21 @@ describe('EconomyWaiting', () => {
     fireEvent.click(screen.getByLabelText('Spending paused'));
     await waitFor(() => expect(api.waiting.switches).toHaveBeenCalledWith({ spending_paused: true }));
   });
+});
+
+it('requires named confirmation before disqualifying both Gem participants and keeps Pearl disputes separate', async () => {
+  const item = { kind: 'result', person: 'kid-one', reviewer: 'kid-two', state: 'disputed', score: 17, week: '2026-11-23' };
+  api.overview.mockResolvedValueOnce({ ok: true, value: { ...OVERVIEW, approvals: [
+    { ...item, id: 'gem', title: 'Reflex Ball', participants: ['kid-one', 'kid-two'] },
+    { ...item, id: 'pearl', title: 'Jump rope' },
+  ] } });
+  api.waiting.deadlock.mockResolvedValueOnce({ ok: true });
+  renderPage(<EconomyWaiting />);
+  expect(await screen.findAllByText(/Disputed by Kid Two/)).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Declare deadlock' }));
+  expect(api.waiting.deadlock).not.toHaveBeenCalled();
+  expect(await screen.findByRole('dialog')).toHaveTextContent(/Kid One and Kid Two.*Reflex Ball.*Nov 23/);
+  fireEvent.click(screen.getByRole('button', { name: 'Disqualify both' }));
+  await waitFor(() => expect(api.waiting.deadlock).toHaveBeenCalledWith('gem', ['kid-one', 'kid-two'], null));
+  await waitFor(() => expect(api.overview).toHaveBeenCalledTimes(2));
 });

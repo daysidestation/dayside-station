@@ -28,6 +28,7 @@ export const MENU_LABELS = Object.freeze({
   showBrieflyOn: 'Show briefly on…',
   more: 'More',
   addOn: 'Add on…',
+  openWindow: 'Open in a new window',
   quality: 'Quality…',
   details: 'Open detail',
   openScreen: (name) => `Open ${name}`,
@@ -80,23 +81,23 @@ export function menuItemKind({ collection = false, show = false, reading = null,
 // condition fails are dropped (below), so one row serves every kind.
 const SURFACES = Object.freeze({
   // A search or Browse result row's ⋯ (the row itself only ever opens).
-  row: ['continue', 'openScreen', 'playNow', 'playHere', 'shuffle', 'playNext', 'playFirst', 'add', 'playOn', 'addOn', '|', 'details', 'quality', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'],
+  row: ['continue', 'openScreen', 'playNow', 'playHere', 'shuffle', 'playNext', 'playFirst', 'add', 'playOn', 'addOn', 'openWindow', '|', 'details', 'quality', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'],
   // A tile, Played earlier row or Now-on card (household/ItemMenu.jsx).
-  tile: ['continue', 'openScreen', 'playNow', 'playHere', 'shuffle', 'playNext', 'playFirst', 'add', 'playOn', 'addOn', 'quality', 'details', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'],
+  tile: ['continue', 'openScreen', 'playNow', 'playHere', 'shuffle', 'playNext', 'playFirst', 'add', 'playOn', 'addOn', 'openWindow', 'quality', 'details', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'],
   // Any title where it is drawn: a right-click, a press and hold, the menu key (household/TitleMenu.jsx).
-  title: ['continue', 'openScreen', 'playNow', 'playHere', 'shuffle', 'playNext', 'playFirst', 'add', 'playOn', 'addOn', 'quality', 'details', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'],
+  title: ['continue', 'openScreen', 'playNow', 'playHere', 'shuffle', 'playNext', 'playFirst', 'add', 'playOn', 'addOn', 'openWindow', 'quality', 'details', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched', 'hide'],
   // The info view's More ⋯ (owner ruling 2026-11-26): row 1 there is PLAY,
   // Play here and Play on…, so More holds everything else — the queue verbs
   // (named for the screen they go to; this replaces the old caption line),
   // Show briefly on…, Quality…, then the household verbs.
-  detail: ['fromStart', 'fromEarlier', 'shuffleOn', 'playNext', 'playFirst', 'add', 'addOn', '|', 'showBriefly', '|', 'quality', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched'],
+  detail: ['fromStart', 'fromEarlier', 'shuffleOn', 'playNext', 'playFirst', 'add', 'addOn', '|', 'openWindow', 'showBriefly', '|', 'quality', '|', 'keep', '|', 'favourite', 'putOnDisplay', 'watched', 'unwatched'],
   // A queue row's ⋯ on Now Playing / a Remote (ruling 2026-11-27): the row
   // itself opens the info view, so the queue edits live here.
-  queue: ['jump', 'moveUp', 'moveDown', 'remove', '|', 'details'],
+  queue: ['jump', 'moveUp', 'moveDown', 'remove', '|', 'openWindow', 'details'],
 });
 
 // Something to read, and a game, is never played here or queued, on any surface. A game has the one way its page has.
-const ONLY_OPENED = Object.freeze(['read', 'readHere', 'game', 'openScreen', 'playOn', 'details', '|', 'favourite', 'putOnDisplay', 'hide']);
+const ONLY_OPENED = Object.freeze(['read', 'readHere', 'game', 'openScreen', 'playOn', 'openWindow', 'details', '|', 'favourite', 'putOnDisplay', 'hide']);
 
 /**
  * The entries of one item menu.
@@ -114,6 +115,7 @@ const ONLY_OPENED = Object.freeze(['read', 'readHere', 'game', 'openScreen', 'pl
  * @param {boolean} [p.quality] the item takes quality overrides
  * @param {boolean} [p.displayable] this person may put it on display (browse/PutOnDisplay.jsx)
  * @param {{ verb: string, onScreen: string }} [p.verbs] the item's own (shared/itemVerbs.js)
+ * @param {boolean} [p.windows] this device has windows (cast/useOpenWindow.js)
  * @param {boolean} [p.household] offer the household verbs at all (favourite, watched, hide)
  * @param {boolean} [p.shuffle] false for a collection that plays in its own order (kind-labels offersShuffle)
  * @param {boolean} [p.resumable] PLAY resumes a saved spot: More offers From the start
@@ -126,7 +128,7 @@ const ONLY_OPENED = Object.freeze(['read', 'readHere', 'game', 'openScreen', 'pl
 export function itemMenuEntries({
   surface, kind = 'leaf', where = {}, playingOn = null, continueLabel = null,
   favourite = false, watched = null, removable = false, quality = false, household = true, keep = [], resumable = false,
-  queue = null, shuffle = true, displayable = false, earlier = null, verbs = ITEM_VERBS.unknown,
+  queue = null, shuffle = true, displayable = false, windows = false, earlier = null, verbs = ITEM_VERBS.unknown,
 }) {
   const onlyOpened = ['pages', 'unplayable', 'game'].includes(kind);
   const order = onlyOpened ? ONLY_OPENED : SURFACES[surface];
@@ -158,6 +160,7 @@ export function itemMenuEntries({
     add: { kind: 'add', label: MENU_LABELS.add(on) },
     playOn: { kind: 'playOn', label: MENU_LABELS.playOn((kind === 'show' ? ITEM_VERBS.photos : kind === 'pages' ? ITEM_VERBS.reading : verbs).onScreen) },
     addOn: { kind: 'addOn', label: MENU_LABELS.addOn },
+    openWindow: windows ? { kind: 'openWindow', label: MENU_LABELS.openWindow } : null,
     showBriefly: { kind: 'showBrieflyOn', label: MENU_LABELS.showBrieflyOn },
     quality: quality ? { kind: 'quality', label: MENU_LABELS.quality } : null,
     details: { kind: 'details', label: MENU_LABELS.details },

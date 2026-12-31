@@ -33,14 +33,20 @@ describe('createStallProfile', () => {
     await new Promise((resolve) => { setTimeout(resolve, 150); });
     (function holdsTheLoop() { const until = Date.now() + 700; while (Date.now() < until) JSON.stringify([until]); })();
     await new Promise((resolve) => { setTimeout(resolve, 150); });
-    // Too soon after the last read: kept for the next call, which had no pause of its own.
+    // Too soon after the start: kept for the next call, which had no pause of its own.
     expect(profile.take({ stalled: true })).toBeNull();
-    clock = 5 * 60_000;
+    clock = 60_000;
     const stall = profile.take({ stalled: false });
     expect(stall.ms).toBeGreaterThan(400);
     expect(stall.ms).toBeLessThan(1100);
     expect(stall.itself.join()).toMatch(/holdsTheLoop/);
     expect(stall.itself.join()).not.toMatch(/idle/);
+    // Reading costs the process time, so after the first the next waits longer.
+    clock += 4 * 60_000;
+    expect(profile.take({ stalled: true })).toBeNull();
+    clock += 60_000;
+    await new Promise((resolve) => { setTimeout(resolve, 150); });
+    expect(profile.take({ stalled: false })).not.toBeNull();
   });
 });
 

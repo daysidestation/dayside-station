@@ -246,6 +246,10 @@ Chrome to the write path.
   `via`, and off the tablet `conn`/`state`), `midi.webmidi-skipped`, `midi.webmidi-released`,
   `midi.statechange`. Discriminate the kiosk
   from dev clients by UA (SM-T590), not the proxy IP.
+- **Is the link slow?** How often the two radios meet is settled at each connection, and it sets the delay until the
+  next one: compare `loopRttMs` before and after a reconnect. The app asks for a short interval on every connection
+  (`midi.fastLink`), and the heartbeat's `fastLink` says what was granted: `asked`, `intervalMs`, `latency`. Turn the
+  setting off if the Bluetooth speaker, which shares the radio, starts to drop out.
 - **Is playback on time?** `dd status` → `timing`: `outLate` (how late the app fired the
   page's scheduled notes, last minute), `echoRtt` (send to echo, the whole OUT and IN round
   trip), `seq` and `recorder`. The heartbeat carries `timing` too. Every play logs

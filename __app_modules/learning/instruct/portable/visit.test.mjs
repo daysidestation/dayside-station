@@ -57,11 +57,25 @@ describe('visit messages', () => {
     const shared = { type: 'shared', shared: move(open, 'teacher', 'k1', { page: 9 }), camera: true };
     expect(readVisitMessage(JSON.parse(JSON.stringify(shared)))).toEqual(shared);
     expect(readVisitMessage({ type: 'shared', shared: nothingOpen })).toEqual({ type: 'shared', shared: nothingOpen, camera: false });
-    expect(readVisitMessage({ type: 'here', answered: true, voice: 40 })).toEqual({ type: 'here', answered: true, camera: false, mic: false, voice: 40 });
+    expect(readVisitMessage({ type: 'here', answered: true, voice: 40 })).toEqual({ type: 'here', answered: true, camera: false, mic: false, cameraFailed: false, voice: 40 });
     expect(readVisitMessage({ type: 'ask', layout: 'full', at: 1 })).toEqual({ type: 'ask', layout: 'full' });
   });
   it('drop what they do not know', () => {
     for (const raw of [null, {}, { type: 'set', voice: 101 }, { type: 'ask' }, { type: 'shared', shared: { activity: { kind: 'game', id: 'x', title: 'x', key: 'k' } } }])
       expect(readVisitMessage(raw)).toBeNull();
   });
+});
+
+it('checks provider data and places on either end of a station stage', () => {
+  const { stageItem, readStage } = visitRules(activities);
+  const item = stageItem({ kind: 'sample.steps', id: 'steps', title: 'Steps', plan: { steps: 3, ignore: true } }, 'new');
+  expect(item).toEqual({ provider: 'sample.steps', id: 'steps', title: 'Steps', opening: 'new', data: { steps: 3 } });
+  const stage = { item, place: { left: 1 }, lead: 'called', size: 'away' };
+  expect(readStage(stage)).toEqual({
+    activity: { kind: 'sample.steps', id: 'steps', title: 'Steps', key: 'new', plan: { steps: 3 } },
+    at: { left: 1 }, lead: 'learner', layout: 'faces',
+  });
+  expect(readStage({ ...stage, place: { left: 4 } }).at).toEqual({ left: 3 });
+  expect(readStage({ ...stage, item: { ...item, data: {} } })).toEqual(nothingOpen);
+  expect(readStage({ ...stage, item: { ...item, provider: 'gone' } })).toEqual(nothingOpen);
 });

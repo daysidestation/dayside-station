@@ -1,7 +1,7 @@
 import { FitnessTransportIncidentService } from '../application/services/FitnessTransportIncidentService.mjs';
 import moment from 'moment-timezone';
 import { PlaybackBudgetService } from '../application/PlaybackBudgetService.mjs';
-import { filterMenuItems, filterLaunchableShows } from '../application/contentScope.mjs';
+import { filterMenuItems, filterLaunchableShows } from '../../portable/contentScope.mjs';
 import { YamlPlaybackBudgetStore } from '../adapters/persistence/YamlPlaybackBudgetStore.mjs';
 import { createFitnessPlaybackBudgetsRouter } from '../api/fitnessPlaybackBudgets.mjs';
 import { composeRewardEpisodes } from './rewardEpisodes.mjs';

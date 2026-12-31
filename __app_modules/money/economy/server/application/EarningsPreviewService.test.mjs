@@ -250,6 +250,30 @@ describe('EarningsPreviewService.preview fresh', () => {
     await service.preview({ learnerId: 'learner-a', fresh: true });
     expect(reads).toBe(2);
   });
+
+  it('shares pending fresh reads and refreshes completed evidence', async () => {
+    let reads = 0;
+    let finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    const service = new EarningsPreviewService({
+      rules: { get: async () => validateRuleset({ revision: 1, rules: [{ id: 'ad', kind: 'activity-days', match: { activity: 'piano-practice' }, reward: 1 }] }) },
+      schoolEvidence: { async schoolWeek() { return { sectionDays: [], days: [], week: { weekId: '2026-09-21', state: 'open', open: true }, units: [] }; } },
+      ringEvidence: { async standings({ learnerIds }) { return learnerIds.map((learnerId) => ({ learnerId, rings: 0 })); } },
+      achievementEvidence: { async week() { reads += 1; return pending; } },
+      learners: async () => [{ id: 'learner-a', name: 'Learner A' }],
+      clock: () => new Date('2026-09-26T17:00:00.000Z'),
+      timezone: TZ,
+      logger: silent,
+    });
+    const preview = () => service.preview({ learnerId: 'learner-a', fresh: true });
+    const requests = [preview(), preview(), service.preview({ learnerId: 'learner-a' })];
+    await new Promise(resolve => setImmediate(resolve));
+    finish({});
+    await Promise.all(requests);
+    expect(reads).toBe(1);
+    await preview();
+    expect(reads).toBe(2);
+  });
 });
 
 describe('EarningsPreviewService: recorded contest winners', () => {
@@ -366,18 +390,23 @@ it('reviews a Saturday ring result through Sunday and pays only approved evidenc
     rules: { get: async () => rules }, reviewDecisions: () => reviews,
     weekTerms: { earningsFor: async () => ({ rules }), closeMs: () => cutoff },
     schoolEvidence: { schoolWeek: async () => ({ sectionDays: [], days: [], week: null, units: [] }) },
-    ringEvidence: { standings: async () => [{ learnerId: 'kid-a', rings: 12 }, { learnerId: 'kid-b', rings: 16 }] },
-    learners: async () => [{ id: 'kid-a' }, { id: 'kid-b' }], clock: () => new Date(now), timezone: TZ, logger: silent,
+    ringEvidence: { standings: async () => [{ learnerId: 'kid-a', rings: 12 }, { learnerId: 'kid-b', rings: 16 }, { learnerId: 'kid-c', rings: 9 }] },
+    learners: async () => [{ id: 'kid-a' }, { id: 'kid-b' }, { id: 'kid-c' }], clock: () => new Date(now), timezone: TZ, logger: silent,
   });
   const read = async () => (await preview.roster({ week, fresh: true })).learners.map(row => row.lines[0]);
-  const [held] = await read();
+  const [held, disputed, runnerUp] = await read();
   expect(held.review.state).toBe('pending');
   expect(JSON.stringify(held)).not.toContain(held.review.key);
   reviews[held.review.key] = { state: 'approved' };
   expect((await read())[0]).toMatchObject({ leader: true, status: 'pending' });
+  reviews[runnerUp.review.key] = { state: 'approved' };
+  reviews[disputed.review.key] = { state: 'disputed', reviewer: 'kid-a' };
   now = cutoff;
   const [won, expired] = await read();
   expect(won).toMatchObject({ status: 'earned', amount: { gems: 1 } });
   expect(expired.review.state).toBe('expired');
   expect(expired.amount.gems).toBe(0);
+  reviews[disputed.review.key] = { ...disputed.review, state: 'disqualified', participants: ['kid-b', 'kid-a'] };
+  const after = await read();
+  expect(after.map(line => line.amount.gems)).toEqual([0, 0, 1]);
 });

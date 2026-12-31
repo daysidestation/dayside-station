@@ -5,8 +5,13 @@
  */
 import { isDeepStrictEqual } from 'node:util';
 
+import { assemblyInventory, operationKey as mountKey } from '#composition/access/operationInventory.mjs';
+
 export const operationKey = row => JSON.stringify([row.channel, row.operation, row.variant ?? '']);
-const keysOf = report => [...new Set(report.mounted.map(operationKey))].sort();
+export { assemblyInventory };
+
+const keysOf = report => report.mounted.length
+  ? assemblyInventory(report).rows.filter(row => row.observed).map(mountKey).sort() : [];
 
 // The native routes are mounted in all three boots. A receipt changes which
 // contracts are registered for them. Compare before the union loses selectors.
@@ -58,6 +63,7 @@ export function joinAssemblies({ disabled, starter, reviewed, configured, single
   const both = field => [...(configured.registrations[field] ?? []), ...(single.registrations[field] ?? [])];
   return {
     ...configured,
+    captures: { disabled, starter, reviewed, configured, single },
     mounted: [...configured.mounted, ...single.mounted],
     opaque: [...configured.opaque, ...single.opaque],
     registrations: { ...configured.registrations, actions, surfaces: both('surfaces'), contracts: both('contracts') },
@@ -70,7 +76,7 @@ export function joinAssemblies({ disabled, starter, reviewed, configured, single
 export function withAssemblies(rows, assemblies) {
   if (!assemblies) return rows;
   const sets = Object.entries(assemblies).map(([name, keys]) => [name, new Set(keys)]);
-  return rows.map(row => ({ ...row, assemblies: sets.filter(([, keys]) => keys.has(operationKey(row))).map(([name]) => name) }));
+  return rows.map(row => ({ ...row, assemblies: sets.filter(([, keys]) => keys.has(mountKey(row))).map(([name]) => name) }));
 }
 
 /** Distinct totals. Each counts something else, so none of them can stand in for another. */

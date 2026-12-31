@@ -9,11 +9,11 @@
     figure { margin: 0; display: grid; gap: var(--ds-space-sm); min-width: 0; }
     figcaption { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ds-space-md); font-size: var(--ds-type-detail); strong { margin-inline-end: auto; } }
     .lesson-keys { height: clamp(5rem, 14vh, 11rem); }
-    .call-face { width: 16rem; aspect-ratio: 16 / 9; object-fit: cover; }
+    .call-video { width: 16rem; aspect-ratio: 16 / 9; object-fit: cover; }
   }
 }
 .lesson-keys { width: 100%; min-width: 0; }
-.call-face { max-width: 100%; border-radius: var(--ds-space-sm); &[data-mirrored] { transform: scaleX(-1); } }
+.call-video { max-width: 100%; border-radius: var(--ds-space-sm); }
 
 // What the learner has open, on paper as they see it.
 .student-view {
@@ -23,4 +23,11 @@
   &__drill, &__page { background: #f5f5f3; color: #111; border-radius: var(--ds-space-sm); min-width: 0; }
   &__drill { height: clamp(12rem, 34vh, 22rem); padding: var(--ds-space-sm); }
   &__page { max-height: clamp(14rem, 42vh, 28rem); overflow: auto; }
+}
+
+// Their video, muted here, with the controls that move it for them.
+.student-video {
+  display: grid; gap: var(--ds-space-sm); min-width: 0;
+  video { width: 100%; max-height: clamp(14rem, 46vh, 34rem); object-fit: contain; border-radius: var(--ds-space-sm); }
+  &__controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-sm); font-variant-numeric: tabular-nums; input { flex: 1 1 12rem; min-width: 8rem; } }
 }

@@ -16,7 +16,8 @@ const video = 'https://youtu.be/amlOe66kYTw?t=62&x=a%2Bb#part'
 
 // Each step opens a real extension tab, which can pass 5 s on a busy machine.
 const expect = assert.configure({ timeout: 15000 })
-let server, origin, sent = [], kept = [], asked = []
+let server, origin, sent = [], kept = [], asked = [], pictures = [], headline = null
+let tidied = [], tidy = { title: null, body: null }
 // `down`: the station does not answer. `cookie`: whether the browser is signed in to it. `stationKey`: the paired client's.
 let down = false, cookie = true, stationKey = null
 const signedIn = req => cookie || req.headers.authorization === 'Bearer owner-token'
@@ -76,6 +77,9 @@ test.beforeAll(async () => {
           ? json(200, { user: 'pat', renewed: true, token: 'owner-token' }) : json(401, {})
         if (req.url.endsWith('/auth/context')) return json(200, { user: signedIn(req) ? { sub: 'pat' } : null })
         if (!signedIn(req)) return json(401, {})
+        if (req.url === '/api/v1/notes/tidy') { tidied.push(data.text); return json(200, tidy) }
+        if (req.url === '/api/v1/notes/pictures/title') return json(200, { title: headline })
+        if (req.url === '/api/v1/notes/pictures') { pictures.push(data); return json(201, { id: data.id, type: 'image/png' }) }
         if (req.url === '/api/v1/notes') { if (!kept.some(({ id }) => id === data.id)) kept.push(data); return json(201, { id: data.id }) }
         return json(200, answers[req.url] ?? { sessions: [] })
       })
@@ -124,9 +128,9 @@ async function station(context) {
 }
 
 /** One build of the extension, unpacked. Chrome's own question cannot be answered from a test, so it has the access it asks for. */
-async function unpack(profiles, info, { asks = false } = {}) {
+async function unpack(profiles, info, { asks = false, station } = {}) {
   const m = resolve({ id: 'browser', platform: 'chromium', variant: 'extension', buildable: true,
-    profiles, include: [], exclude: [], settings: {} }, discover('.', 'chromium'), new Map(), [])
+    profiles, include: [], exclude: [], settings: {}, ...(station && { record: { station } }) }, discover('.', 'chromium'), new Map(), [])
   const artifact = await build(m, registry.get('chromium').adapter, info.outputPath('out'))
   const folder = info.outputPath('unpacked')
   execFileSync('unzip', ['-q', artifact.path, '-d', folder])
@@ -135,12 +139,12 @@ async function unpack(profiles, info, { asks = false } = {}) {
   return { folder, manifest }
 }
 
-async function browse(folder) {
+async function browse(folder, { ready = false } = {}) {
   const context = await chromium.launchPersistentContext('', { channel: 'chromium', ignoreHTTPSErrors: true,
     args: ['--ignore-certificate-errors', '--allow-insecure-localhost', '--disable-extensions-except=' + folder, '--load-extension=' + folder] })
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
   // A fresh extension opens its Settings by itself, over whatever tab is in front.
-  await expect.poll(() => context.pages().some(page => page.url().endsWith('/options.html')), { timeout: 45_000 }).toBe(true)
+  if (!ready) await expect.poll(() => context.pages().some(page => page.url().endsWith('/options.html')), { timeout: 45_000 }).toBe(true)
   const base = new URL('.', worker.url()).href
   // The browser makes the id the station knows, wherever the files lie.
   expect(base).toBe(extensionOrigin(createHash('sha256').update(Buffer.from(DISPATCH_KEY, 'base64')).digest('hex')) + '/')
@@ -174,6 +178,9 @@ for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', as
     const form = context.pages().find(page => page.url().endsWith('/options.html'))
     await form.waitForLoadState()
     await expect(form.getByLabel('Station address')).toHaveValue('')
+    // Asked for something before it has a station, it says what is missing.
+    await worker.evaluate(() => chrome.contextMenus.onClicked.dispatch({ menuItemId: 'share/send', selectionText: 'Early', pageUrl: 'https://example.org' }))
+    await expect(form.getByText('Dispatch needs your station')).toBeVisible()
     await worker.evaluate(station => chrome.storage.local.set({ station, surface: 'window' }), origin)
     // Native Chrome menus live outside the page. Dispatch through Chromium's
     // registered event objects in the real extension service worker.
@@ -248,7 +255,7 @@ test('one extension carries every feature, and the build decides which', async (
     // Typed and entered: it is a note already, whatever it is about.
     await expect(typed.getByRole('status')).toHaveText('Saved to your notes.')
     await expect(typed.getByText('Two eggs and toast')).toBeVisible()
-    await expect(typed.getByRole('link', { name: 'Open Notes' })).toHaveAttribute('href', origin + '/notes')
+    await expect(typed.getByRole('link', { name: 'Open note' })).toHaveAttribute('href', new RegExp('^' + origin + '/notes/[A-Za-z0-9_-]{10}$'))
     expect(kept.map(({ body }) => body)).toEqual(['Two eggs and toast'])
     await typed.setViewportSize({ width: 440, height: 500 })
     await typed.screenshot({ path: info.outputPath('typed.png') })
@@ -424,13 +431,29 @@ test('the button keeps the page as its article, and selected words as a note fro
     await expect(popout.getByText('Saved to your notes.')).toBeVisible()
     expect(kept).toEqual([{ id: assert.any(String), title: 'How bees dance', notebookId: 'inbox', sourceUrl: address, body: assert.stringMatching(/^(?!.*Shop)[^]*Part 0\.[^]*Part 5\./) }])
 
-    await site.evaluate(() => getSelection().selectAllChildren(document.querySelector('#p2')))
+    tidy = { title: 'How a forager shows the way', body: '**Part 2.** A forager that has found flowers comes home.' }
+    await site.evaluate(() => getSelection().setBaseAndExtent(document.querySelector('#p2'), 0, document.querySelector('#p3'), 1))
     const words = await press()
-    await expect(note(words)).toHaveValue(/^Part 2\. A forager/)
-    await expect(words.getByText('From 127.0.0.1')).toBeVisible()
-    await save(words).click()
+    await expect(words.getByRole('textbox', { name: 'Title' })).toHaveValue('How a forager shows the way')
+    await expect(words.getByRole('region', { name: 'Note' }).locator('strong')).toHaveText('Part 2.')
+    await expect(words.getByText('127.0.0.1')).toBeVisible()
+    // It is asked with the lines as they stand in the page.
+    expect(tidied.at(-1)).toMatch(/^Part 2\. .*comb\.\n+Part 3\. .*comb\.$/)
+    await words.screenshot({ path: info.outputPath('popout-text.png') })
+    expect(await words.evaluate(() => { const page = document.querySelector('.share-page'); return page.scrollHeight - page.clientHeight })).toBeLessThanOrEqual(0)
+    await words.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(words.getByText('Saved to your notes.')).toBeVisible()
-    expect(kept[1]).toMatchObject({ sourceUrl: address, body: assert.stringMatching(/^Part 2\. .*comb\.$/) })
+    expect(kept[1]).toMatchObject({ title: tidy.title, body: tidy.body, sourceUrl: address })
+    await expect(words.getByRole('link', { name: 'Open note' })).toHaveAttribute('href', new RegExp('/notes/' + Buffer.from(kept[1].id, 'hex').toString('base64url').slice(0, 10) + '$'))
+
+    // As it was copied, line for line, with a title of the person's own.
+    const other = await press()
+    await expect(other.getByRole('textbox', { name: 'Title' })).toHaveValue(tidy.title)
+    await other.getByText('As copied', { exact: true }).click()
+    await other.getByRole('textbox', { name: 'Title' }).fill('Bees')
+    await other.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(other.getByText('Saved to your notes.')).toBeVisible()
+    expect(kept[2]).toMatchObject({ title: 'Bees', body: assert.stringMatching(/^Part 2\. .*comb\.\s+Part 3\. .*comb\.$/) })
 
     // The same page as a bookmark, in another notebook, with a word about it.
     await site.evaluate(() => getSelection().removeAllRanges())
@@ -445,10 +468,102 @@ test('the button keeps the page as its article, and selected words as a note fro
     expect(await mark.evaluate(() => { const page = document.querySelector('.share-page'); return page.scrollHeight - page.clientHeight })).toBeLessThanOrEqual(0)
     await mark.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(mark.getByText('Saved to your notes.')).toBeVisible()
-    expect(kept[2]).toEqual({ id: assert.any(String), title: 'How bees dance', notebookId: 'reading', sourceUrl: address, body: assert.stringMatching(/^For the lesson\n\n---\n\nPart 0\. [^\n]*\n\n<https:.*\/bees>$/) })
+    expect(kept[3]).toEqual({ id: assert.any(String), title: 'How bees dance', notebookId: 'reading', sourceUrl: address, body: assert.stringMatching(/^For the lesson\n\n---\n\nPart 0\. [^\n]*\n\n<https:.*\/bees>$/) })
   } finally {
     await context.close()
     paper.close()
+  }
+})
+
+test('a picture that was right-clicked is kept in a note, whatever its page does to hold on to it', async ({}, info) => {
+  const { folder } = await unpack(['share/share', 'notes/capture'], info, { station: origin })
+  // A right-click gives access to its tab, which no test can press: this has the same access from the start.
+  const manifest = JSON.parse(readFileSync(folder + '/manifest.json'))
+  writeFileSync(folder + '/manifest.json', JSON.stringify({ ...manifest, host_permissions: ['https://127.0.0.1/*', '<all_urls>'] }))
+  const drawing = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="420"><rect width="300" height="420" fill="#1d4e5f"/><text x="30" y="80" fill="#fff" font-size="28">Open house</text></svg>'
+  const site = createServer({ key: server.key, cert: server.cert }, (req, res) => {
+    if (req.url === '/guarded.svg' && req.headers['sec-fetch-dest'] !== 'image') { res.writeHead(403); return res.end() }
+    if (req.url.endsWith('.svg')) { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); return res.end(drawing) }
+    res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Security-Policy': "require-trusted-types-for 'script'; default-src 'self' 'unsafe-inline'; img-src 'self' https://localhost:* blob: data:" })
+    // As a chat does: its address is given up as soon as the picture is there, and is of use to nobody else.
+    res.end(`<!doctype html><title>Messages</title><body style="margin:20px"><svg width="20" height="20"><path d="M0 0h9v9z"/></svg><div id="host"></div><p id="said">Two eggs<br>One lemon</p><img id="plain" src="/drawing.svg" alt="Image"><script>
+      const image = new Image(); image.id = 'chat'; image.alt = 'You are invited to an open house'
+      host.attachShadow({ mode: 'open' }).append(image)
+      const canvas = document.createElement('canvas'); canvas.width = 300; canvas.height = 420
+      const brush = canvas.getContext('2d'); brush.fillStyle = '#c5cdd0'; brush.fillRect(0, 0, 300, 420); brush.fillStyle = '#0b3d4a'; brush.font = '28px sans-serif'; brush.fillText('OPEN HOUSE', 50, 120); brush.fillText('8 JAN', 100, 240)
+      canvas.toBlob(blob => { image.onload = () => { URL.revokeObjectURL(image.src); document.body.dataset.ready = 1 }; image.src = URL.createObjectURL(blob) })
+    </script>`)
+  })
+  await new Promise(done => site.listen(0, '127.0.0.1', done))
+  const address = 'https://127.0.0.1:' + site.address().port + '/chat'
+  // It is made for one station, so nobody has to type an address first.
+  const { context, worker, base } = await browse(folder, { ready: true })
+  try {
+    kept = []; pictures = []; down = false; cookie = true; headline = 'Miller Open House 8 Jan 4:30pm'
+    await worker.evaluate(() => chrome.storage.local.set({ surface: 'window' }))
+    const page = await context.newPage()
+    await page.goto(address)
+    await page.locator('body[data-ready]').waitFor()
+    const press = async (srcUrl, more = {}) => {
+      const opened = context.waitForEvent('page', { predicate: one => one.url().startsWith(base + 'popup.html') })
+      await worker.evaluate(async ([address, srcUrl, more]) => {
+        const [tab] = await chrome.tabs.query({ url: address })
+        await chrome.windows.update(tab.windowId, { focused: true })
+        chrome.contextMenus.onClicked.dispatch({ menuItemId: 'notes/picture', mediaType: 'image', srcUrl, pageUrl: address, frameId: 0, ...more }, tab)
+      }, [address, srcUrl, more])
+      const popout = await opened
+      await popout.setViewportSize({ width: 440, height: 500 })
+      return popout
+    }
+    const title = popout => popout.getByRole('textbox', { name: 'Title' })
+    // Chrome's menu gives selected words on one line; the note gets them as they stand.
+    tidy = { title: 'Shopping', body: null }
+    await page.evaluate(() => getSelection().selectAllChildren(document.querySelector('#said')))
+    const words = await press(undefined, { menuItemId: 'notes/text', mediaType: undefined, selectionText: 'Two eggs One lemon' })
+    await expect(title(words)).toHaveValue('Shopping')
+    expect(tidied.at(-1)).toBe('Two eggs\nOne lemon')
+    await words.close()
+    const chat = await press(await page.evaluate(() => host.shadowRoot.querySelector('img').src))
+    await expect(title(chat)).toHaveValue('Miller Open House 8 Jan 4:30pm')
+    await expect.poll(() => chat.getByRole('img', { name: 'You are invited' }).evaluate(image => [image.naturalWidth, image.naturalHeight])).toEqual([300, 420])
+    // Only a note takes a picture, so there is nothing to choose between.
+    await expect(chat.getByRole('tab')).toHaveCount(1)
+    await chat.getByRole('textbox', { name: 'Comment' }).fill('RSVP by Friday')
+    await chat.screenshot({ path: info.outputPath('popout-picture.png') })
+    expect(await chat.evaluate(() => { const page = document.querySelector('.share-page'); return page.scrollHeight - page.clientHeight })).toBeLessThanOrEqual(0)
+    expect(pictures).toEqual([])
+    await save(chat).click()
+    await expect(chat.getByText('Saved to your notes.')).toBeVisible()
+    const [{ id, data }] = pictures
+    expect(Buffer.from(data, 'base64').subarray(1, 4).toString()).toBe('PNG')
+    expect(kept).toEqual([{ id: assert.any(String), title: 'Miller Open House 8 Jan 4:30pm', notebookId: 'inbox', sourceUrl: address, body: `![Miller Open House 8 Jan 4:30pm](:/${id})\n\nRSVP by Friday` }])
+    await chat.close()
+
+    headline = null
+    // A drawing is kept as pixels. One word says nothing, so the page names it.
+    const drawn = await press(address.replace('chat', 'drawing.svg'))
+    await expect(title(drawn)).toHaveValue('Messages')
+    await save(drawn).click()
+    await expect(drawn.getByText('Saved to your notes.')).toBeVisible()
+    expect(Buffer.from(pictures[1].data, 'base64').subarray(1, 4).toString()).toBe('PNG')
+    await drawn.close()
+
+    // One that is nowhere to be found.
+    const gone = await press('blob:https://chat.example/gone')
+    await expect(gone.getByRole('alert')).toContainText('could not be taken')
+    await gone.close()
+
+    // Another site's picture, which that site gives to nothing but a page that shows it: it is taken as it is shown.
+    await page.bringToFront()
+    const guarded = address.replace('127.0.0.1', 'localhost').replace('chat', 'guarded.svg')
+    await page.evaluate(src => new Promise(done => { const next = new Image(); next.id = 'plain'; next.onload = done; next.src = src; document.querySelector('#plain').replaceWith(next) }), guarded)
+    const shown = await press(guarded)
+    await expect(shown.getByText('saved as it was shown')).toBeVisible()
+    expect(await shown.getByRole('img', { name: 'The picture to save' }).evaluate(image => image.naturalWidth / image.naturalHeight)).toBeCloseTo(300 / 420, 1)
+    await shown.screenshot({ path: info.outputPath('popout-picture-shown.png') })
+  } finally {
+    await context.close()
+    site.close()
   }
 })
 

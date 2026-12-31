@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { IconArrowsExchange, IconMaximize, IconMicrophone, IconMicrophoneOff, IconPhoneOff, IconVideo, IconVideoOff, IconX } from '@tabler/icons-react';
 import { Button } from '@/lib/ui';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { Face, Level, useCaller, useLevel, Voice } from '../../../../../__capabilities/calling/browser/public.mjs';
-import { arrange, closeActivity, handOver, nothingOpen, visitRules } from '../../portable/visit.mjs';
+import { CallVideo, Level, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
+import { CallMediaElements, CallSession, useCall, useCallReport } from '../../../../../__capabilities/calling/browser/session.mjs';
+import { useVisitStage } from './useVisitStage.js';
 import { Lineup } from './Lineup.jsx';
 import { layoutNames, Material } from './Material.jsx';
 import './visit.scss';
 
-const CHANNELS = [{ kind: 'audio', direction: 'sendrecv' }, { kind: 'video', direction: 'sendrecv' }];
 /** A television can be some time opening its page. */
 const CONNECT_WITHIN_MS = 60_000;
 const ANSWER_WITHIN_MS = 60_000;
@@ -22,28 +22,32 @@ const endings = {
 /** The instructor's end of a visit to a screen in the house. It holds the shared copy of what is open there. */
 export function Visit({ place, calls, activities, lineup, onDone, onDenied }) {
   const logger = useMemo(() => getLogger().child({ component: 'visit', deviceId: place.id }), [place.id]);
-  const { move, openActivity, readVisitMessage } = useMemo(() => visitRules(activities), [activities]);
-  const [shared, setShared] = useState(nothingOpen);
-  const [there, setThere] = useState({ answered: false, camera: false, mic: false, voice: null });
-  const [moved, setMoved] = useState(null); // how loud the instructor just asked to be there; the screen keeps the level
-  const [hear, setHear] = useLevel('instruct.visit.hear');
   const count = useRef({ opened: 0, moves: 0 });
-  const stage = useRef(null);
-  const caller = useCaller({ place, calls, channels: CHANNELS, camera: true, connectWithinMs: CONNECT_WITHIN_MS, onDenied,
-    onDone: reason => {
-      logger.info('visit.ended', { callId: caller.callId, ...count.current, hear, voiceThere: there.voice, answered: there.answered });
-      onDone(reason?.error ?? (Object.hasOwn(endings, reason) ? endings[reason] : 'The screen could not be opened. Check that it is on, and try again.'));
-    },
-    onMessage: useCallback(raw => {
-      const heard = readVisitMessage(raw);
-      if (heard?.type === 'here') setThere(heard);
-      if (heard?.type === 'ask') setShared(now => (heard.layout ? arrange(now, heard.layout) : move(now, 'learner', heard.key, heard.at)));
-    }, [move, readVisitMessage]) });
-  const { live, sendMessage, camera, microphone, muted, finish } = caller;
-  const talking = live && there.answered;
+  const done = reason => {
+    logger.info('visit.ended', count.current);
+    onDone(reason?.error ?? (Object.hasOwn(endings, reason) ? endings[reason] : 'The screen could not be opened. Check that it is on, and try again.'));
+  };
+  return <CallSession end="caller" place={place} calls={calls} connectWithinMs={CONNECT_WITHIN_MS} onDenied={onDenied} onDone={done}>
+    <VisitRoom place={place} activities={activities} lineup={lineup} logger={logger} count={count} />
+  </CallSession>;
+}
 
+function VisitRoom({ place, activities, lineup, logger, count }) {
+  const caller = useCall();
+  const { live, camera, microphone, muted, finish, switchCamera } = caller;
+  const { report, setLevel } = useCallReport();
+  const there = report ?? {};
+  const talking = live && there.answered;
   const withCamera = Boolean(camera);
-  useEffect(() => { if (live) sendMessage({ type: 'shared', shared, camera: withCamera }); }, [live, sendMessage, shared, withCamera]);
+  const autoCamera = useRef(!caller.resumed);
+  useEffect(() => {
+    if (!there.answered || !autoCamera.current) return;
+    autoCamera.current = false;
+    void switchCamera();
+  }, [there.answered, switchCamera]);
+  const [moved, setMoved] = useState(null);
+  const [hear, setHear] = useLevel('instruct.visit.hear');
+  const stage = useRef(null);
   useEffect(() => {
     if (!live || there.answered) return undefined;
     const timer = setTimeout(() => finish('no_answer'), ANSWER_WITHIN_MS);
@@ -55,19 +59,20 @@ export function Visit({ place, calls, activities, lineup, onDone, onDenied }) {
     return () => clearTimeout(timer);
   }, [moved]);
 
-  const { activity, at, lead, layout } = shared;
+  const { activity, at, lead, layout, show, handOver, close, open: start, go: move } = useVisitStage(activities);
   const open = item => {
+    if (!start(item)) return;
     count.current.opened += 1;
     logger.info('visit.activity-opened', { callId: caller.callId, kind: item.kind, contentId: item.id });
-    setShared(now => openActivity(now, item, crypto.randomUUID()));
   };
-  const go = next => { count.current.moves += 1; setShared(now => move(now, 'teacher', activity.key, next)); };
+  const go = next => { count.current.moves += 1; move(next); };
   const offered = activity && activities.get(activity.kind), words = offered?.words;
   // What was done stays with the item, also when the call ends by itself.
   const did = offered?.summary?.(at, activity) ?? '';
   const { note } = lineup, openId = activity?.id;
   useEffect(() => { if (did) note(openId, did); }, [did, note, openId]);
-  const voiceThere = moved ?? there.voice;
+  const voiceThere = moved ?? there.levels?.find(source => source.id === 'voice')?.value ?? null;
+  Object.assign(count.current, { callId: caller.callId, hear, voiceThere, answered: Boolean(there.answered) });
 
   return <section className="visit" aria-label={'Visit to ' + place.name}>
     <header>
@@ -75,10 +80,10 @@ export function Visit({ place, calls, activities, lineup, onDone, onDenied }) {
       <span role="status">{caller.reconnecting ? 'Reconnecting' : talking ? 'On the line' : live ? 'Ringing. Someone there must press Answer' : caller.answered ? 'Connecting' : 'Opening the screen'}</span>
       <Level label="Their sound here" value={hear} onChange={setHear} />
       <Level label="Your voice there" value={voiceThere ?? 100} disabled={!talking || voiceThere === null}
-        onChange={voice => { setMoved(voice); sendMessage({ type: 'set', voice }); }} />
-      <Button variant="secondary" density="compact" aria-pressed={muted} disabled={!microphone} onClick={() => caller.setMuted(now => !now)}>
+        onChange={voice => { setMoved(voice); setLevel('voice', voice); }} />
+      <Button variant="secondary" density="compact" aria-pressed={muted} disabled={!caller.canSwitchMicrophone} onClick={caller.switchMicrophone}>
         {microphone && !muted ? <IconMicrophone aria-hidden="true" size={18} /> : <IconMicrophoneOff aria-hidden="true" size={18} />} {muted ? 'Unmute' : 'Mute'}</Button>
-      <Button variant="secondary" density="compact" aria-pressed={withCamera} onClick={caller.switchCamera}>
+      <Button variant="secondary" density="compact" aria-pressed={withCamera} disabled={!there.answered} onClick={switchCamera}>
         {withCamera ? <IconVideoOff aria-hidden="true" size={18} /> : <IconVideo aria-hidden="true" size={18} />} {withCamera ? 'Stop camera' : 'Show my face'}</Button>
       <Button tone="danger" variant="secondary" density="compact" onClick={() => finish('left')}><IconPhoneOff aria-hidden="true" size={18} /> End</Button>
     </header>
@@ -89,21 +94,21 @@ export function Visit({ place, calls, activities, lineup, onDone, onDenied }) {
         <div className="visit__controls">
           <strong>{activity.title}</strong>
           <span role="group" aria-label="On their screen"><small>Their screen</small>{Object.entries(layoutNames(offered)).map(([key, label]) =>
-            <Button key={key} density="compact" variant="secondary" aria-pressed={layout === key} onClick={() => setShared(now => arrange(now, key))}>{label}</Button>)}</span>
-          <Button density="compact" variant="secondary" aria-pressed={lead === 'learner'} onClick={() => setShared(now => handOver(now, lead === 'teacher' ? 'learner' : 'teacher'))}>
+            <Button key={key} density="compact" variant="secondary" aria-pressed={layout === key} onClick={() => show(key)}>{label}</Button>)}</span>
+          <Button density="compact" variant="secondary" aria-pressed={lead === 'learner'} onClick={handOver}>
             <IconArrowsExchange aria-hidden="true" size={18} /> {lead === 'teacher' ? words.give : words.take}</Button>
           <Button density="compact" variant="secondary" aria-label="Full screen" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : stage.current.requestFullscreen()).catch(() => {})}>
             <IconMaximize aria-hidden="true" size={18} /></Button>
-          <Button density="compact" variant="secondary" onClick={() => setShared(closeActivity())}><IconX aria-hidden="true" size={18} /> {words.close}</Button>
+          <Button density="compact" variant="secondary" onClick={close}><IconX aria-hidden="true" size={18} /> {words.close}</Button>
         </div>
       </div>}
       <div className="visit__faces">
-        <figure><Face stream={there.camera ? caller.remoteStream : null} label={'Camera in ' + place.name} />
-          <figcaption>{place.name}{talking && !there.camera && ' · camera off'}{talking && !there.mic && ' · microphone off'}</figcaption></figure>
-        {camera && <figure><Face stream={camera} label="Your camera" mirrored /><figcaption>You</figcaption></figure>}
+        <figure><CallVideo stream={there.camera ? caller.remoteStream : null} label={'Camera in ' + place.name} />
+          <figcaption>{place.name}{talking && !there.camera && (there.cameraFailed ? ' · the camera did not open' : ' · camera off')}{talking && !there.mic && ' · microphone off'}</figcaption></figure>
+        {camera && <figure><CallVideo stream={camera} label="Your camera" mirrored /><figcaption>You</figcaption></figure>}
       </div>
       <Lineup activities={activities} lineup={lineup} openId={openId} onOpen={open} />
     </div>
-    <Voice stream={caller.remoteStream} level={hear} onBlocked={() => logger.warn('visit.voice-blocked', { callId: caller.callId })} />
+    {there.answered && <CallMediaElements level={hear} onBlocked={() => logger.warn('visit.voice-blocked', { callId: caller.callId })} />}
   </section>;
 }

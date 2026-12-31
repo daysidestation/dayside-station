@@ -41,6 +41,32 @@ function event(householdRevision, ordinal = 0, extras = {}) {
   };
 }
 
+it('keeps query results detached from shared commit rows', async () => {
+  const { engine } = memoryEngine();
+  const row = Object.freeze({ nested: { value: 1 } });
+  await engine.commit('home', 0, projection(1, { assertions: [row] }), []);
+  row.nested.value = 2;
+  const query = await engine.loadProjection('home');
+  query.assertions[0].nested.value = 3;
+  const shared = await engine.loadForCommit('home');
+  expect(shared.assertions[0].nested.value).toBe(1);
+  expect(Object.isFrozen(shared.assertions[0].nested)).toBe(true);
+  await engine.commit('home', 1, { ...shared, householdRevision: 2 }, []);
+  expect((await engine.loadForCommit('home')).assertions[0]).toBe(shared.assertions[0]);
+});
+
+it('discards a failed shared commit and reloads the durable revision', async () => {
+  const { engine, failSave } = memoryEngine();
+  await engine.commit('home', 0, projection(1), []);
+  const before = await engine.loadForCommit('home');
+  failSave(true);
+  await expect(engine.commit('home', 1, { ...before, householdRevision: 2 }, [])).rejects.toThrow();
+  const restored = await engine.loadForCommit('home');
+  expect(restored).toEqual(before);
+  expect(restored).not.toBe(before);
+  expect(before.householdRevision).toBe(1);
+});
+
 describe('State Gates durable-state verification matrix', () => {
   it('serializes concurrent household commits through compare-and-swap', async () => {
     const { engine } = memoryEngine();

@@ -30,6 +30,7 @@ experiences:
     launch:
       data: self
       key: visit
+      call: true
       order: 1
       param:
         name: device

@@ -9,7 +9,7 @@ const run = vi.hoisted(() => vi.fn());
 const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), pop: vi.fn(), goToArea: vi.fn(), nameEntry: vi.fn(), backDestination: 'Films' }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({ ...(await original()), DaysideAPI: api }));
 vi.mock('../shell/NavProvider.jsx', () => ({ useNav: () => nav }));
-vi.mock('../household/useItemVerbs.jsx', () => ({ useItemVerbs: () => ({ run }), isCollection: ({ type }) => type === 'album' }));
+vi.mock('../household/useItemVerbs.jsx', () => ({ useItemVerbs: () => ({ run }), isCollection: ({ type, itemType }) => type === 'album' || itemType === 'container' }));
 
 import { peekApiResource, pollApiResources, primeApiResource, resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
@@ -126,6 +126,19 @@ describe('the tabs', () => {
 });
 
 describe('what is opened', () => {
+  it('plays from a separate button and opens local series as collections', async () => {
+    answers({ any: page('one', { displays: [{ id: 'test', name: 'Watch', total: 2, titles: [
+      title(1, { id: 'files:video/series', type: 'directory', title: 'Series' }),
+      title(2, { id: 'files:video/series/01-first-lesson.mp4', type: 'video', title: '01-first-lesson' }),
+    ] }] }) });
+    render(inHome(<DisplaysView />));
+    fireEvent.click(await screen.findByRole('button', { name: 'Play First Lesson' }));
+    expect(run).toHaveBeenCalledWith('playNow', expect.objectContaining({ id: 'files:video/series/01-first-lesson.mp4' }), { via: 'display' });
+    expect(screen.queryByRole('button', { name: 'Play Series' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Series' }));
+    expect(run).toHaveBeenLastCalledWith('open', expect.objectContaining({ itemType: 'container' }), { via: 'display' });
+  });
+
   it('a heading opens the shelf; a cover opens the title’s page and never plays', async () => {
     render(inHome(<DisplaysView />));
     fireEvent.click(await screen.findByRole('button', { name: 'Shelf of one 2 titles' }));

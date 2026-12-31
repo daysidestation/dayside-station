@@ -24,17 +24,47 @@ export async function readNotebooks() {
   return response.ok ? (await response.json()).notebooks ?? [] : null;
 }
 
-const firstLine = text => Array.from(text.split(/[\r\n]+/).map(line => line.trim()).find(Boolean)).slice(0, 120).join('');
+/** The ID a note gets from the attempt that sends it. */
+export const noteIdOf = attempt => attempt.replaceAll('-', '').toLowerCase();
+
+export const firstLine = text => Array.from(text.split(/[\r\n]+/).map(line => line.trim()).find(Boolean)).slice(0, 120).join('');
+
+/**
+ * Keeps a picture, `{ id, data }` with a data URL, for a note that names it. Why it was refused, or null. The same `id` again keeps it once.
+ */
+async function deliverPicture({ id, data }) {
+  const response = await post('/pictures', { id, data: data.slice(data.indexOf(',') + 1) });
+  if (response.status === 415) return 'Your station cannot keep this kind of picture.';
+  if (!response.ok) throw failed(response);
+  return null;
+}
+
+/** A headline the station reads in a picture that is not kept yet, a data URL. Null when it has none. */
+export async function suggestTitle(data, signal) {
+  const response = await daysideApiResponse('/api/v1/notes/pictures/title', { method: 'POST', data: { data: data.slice(data.indexOf(',') + 1) }, signal });
+  return response.ok ? (await response.json()).title ?? null : null;
+}
+
+/** A title for these words and the same words laid out in Markdown, `{ title, body }`. Each is null when there is none.
+ * With `markdown`, they are Markdown already. */
+export async function tidyWords(text, { markdown = false, signal } = {}) {
+  const response = await daysideApiResponse('/api/v1/notes/tidy', { method: 'POST', data: { text, markdown }, signal, reads: true });
+  return response.ok ? response.json() : { title: null, body: null };
+}
 
 /**
  * Files one note, in `notebookId` or else the Inbox: words, with the page they came from, or an article that already has its title.
+ * A `picture` goes before the note whose body names it.
  * The same `id` is one note, so it can be sent again whenever the answer was not heard. Answers why it was
  * refused, or null. It draws nothing, so it also runs where there is no page.
  */
-export async function deliverNote({ text, source, title = firstLine(text), body = text, sourceUrl = source, notebookId: chosen }, id) {
+export async function deliverNote({ text, source, title = firstLine(text), body = text, sourceUrl = source, notebookId: chosen, picture }, id) {
   const { id: notebookId, refusal } = chosen ? { id: chosen } : await inbox();
   if (refusal) return refusal;
-  const response = await post('', { id: id.replaceAll('-', '').toLowerCase(), title, body, notebookId, ...(sourceUrl && { sourceUrl }) });
+  // First, so that no note ever names a picture that is not there.
+  const unkept = picture && await deliverPicture(picture);
+  if (unkept) return unkept;
+  const response = await post('', { id: noteIdOf(id), title, body, notebookId, ...(sourceUrl && { sourceUrl }) });
   // 409: it arrived before, and the person has changed it since.
   if (!response.ok && response.status !== 409) throw failed(response);
   return null;

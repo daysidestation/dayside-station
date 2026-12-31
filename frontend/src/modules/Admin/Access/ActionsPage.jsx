@@ -17,7 +17,8 @@ import { ActionRows, EntryDetail, useRecords } from './ActionRows.jsx';
 import { roleOrder } from './ActionRules.jsx';
 import { nextByInitial } from './treeKeys.js';
 import { useActionCatalog } from './useActionCatalog.js';
-import { ACTIONS, COMMON, INDEX, KIND, MODE, ROLE_EDIT, TREE, capital } from './words.js';
+import { ActionReview } from './ActionReview.jsx';
+import { CATALOG_REVIEW, ACTIONS, COMMON, INDEX, KIND, MODE, ROLE_EDIT, TREE, capital } from './words.js';
 import './ActionMap.scss';
 
 const principals = ['person', 'screen', 'service'];
@@ -637,7 +638,7 @@ function ActionsMap({ renderRole, renderMark, roleName, location, route }) {
   // One verified catalog serves the current HTTP detail across method and
   // path changes. Leaving that detail ends the read and drops its result.
   const httpDetail = !blocked && !listing && !missing && entry?.channel === 'http';
-  map.explorerCatalog = useExplorerCatalog(null, httpDetail).catalog;
+  map.explorer = useExplorerCatalog(null, httpDetail);
   const inline = wide && !missing && entry && active?.rows.some(row => row === entry
     || (!row.channel && row.id === state.permission && filtered.matchingUses.has(entry)
       && (catalog.uses.get(row.id).includes(entry) || catalog.alsoNeededFor.get(row.id).includes(entry))));
@@ -681,6 +682,7 @@ function ActionsMap({ renderRole, renderMark, roleName, location, route }) {
     {map.readers}
     {model && !blocked && <div className="access-map__mode" data-mode={model.mode}>{MODE.means[model.mode] ?? MODE.unread}</div>}
     {map.incomplete && <div className="access-map__problem" role="alert">
+      {!catalog && (map.unavailable ? CATALOG_REVIEW.unavailable : CATALOG_REVIEW.partial)}{' '}
       {catalog ? ACTIONS.unknown : ACTIONS.incomplete}<UnstyledButton unstyled onClick={map.retry}>{COMMON.retry}</UnstyledButton>
     </div>}
     {!blocked && !catalog && map.pending && <p role="status">{ACTIONS.loading}</p>}
@@ -690,6 +692,7 @@ function ActionsMap({ renderRole, renderMark, roleName, location, route }) {
     {renderRole?.({ state, catalog, model: blocked ? null : model, navigate, blocked })}
     <ActionRoles roles={roles} map={map} change={change}>
       {mark => catalog && <>
+      {!entry && !missing && selection.kind === 'everyone' && <ActionReview catalog={catalog} model={model} active={active} retry={map.retry} />}
       {missing && <p role="alert">{ACTIONS.missing} <UnstyledButton unstyled type="button" onClick={() => change(noDetail)}>{ACTIONS.back}</UnstyledButton></p>}
       {!missing && entry && !inline && <EntryDetail key={entry.id} entry={entry} navigation={navigation} map={map} />}
       {!missing && (!entry || wide) && groups.length > 0 && <GroupList map={map} groups={groups} active={active} wide={wide} change={change}

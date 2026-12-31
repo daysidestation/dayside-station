@@ -1,3 +1,4 @@
+import { observeOutcome } from '../../../tests/_lib/api-contract/observeOutcome.mjs';
 import { settlementPlan } from './server/application/settlementPlan.mjs';
 import express from 'express';
 import request from 'supertest';
@@ -16,6 +17,7 @@ import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.m
 import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
 import { verifyRegisteredOwnerContract } from '../../../tests/_lib/api-contract/verifyOwnerContract.mjs';
 import { createRewardEvents } from './server/application/rewardEvents.mjs';
+import { createEconomyRouter } from './server/api/economy.mjs';
 import { createEconomyApi } from './server/composition/economyApi.mjs';
 import { createEarningsRouter } from './server/api/earnings.mjs';
 import { EarningsPreviewService } from './server/application/EarningsPreviewService.mjs';
@@ -35,7 +37,7 @@ const admin = '/api/v1/admin/economy';
 const earnings = '/api/v1/earnings';
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 
-async function fixture({ weekly = false, teacher = false, journal = false, cashOut = false, chores = null, timezone = 'UTC' } = {}) {
+async function fixture({ withoutReviews = false, weekly = false, teacher = false, journal = false, cashOut = false, chores = null, timezone = 'UTC' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'economy-contract-'));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'config.yml');
@@ -89,7 +91,7 @@ async function fixture({ weekly = false, teacher = false, journal = false, cashO
       api = createEconomyApi({ configService, clock: () => now, timezone, logger });
       rt = api.market;
       onTestFinished(() => rt.stop());
-      rt.bind({ userService: { getProfile: configService.getUserProfile }, listUsers: () => members.map(m => m.storageKey), ...(cashOut && { printerRegistry }) });
+      rt.bind({ householdId: 'home', userService: { getProfile: configService.getUserProfile }, listUsers: () => members.map(m => m.storageKey), ...(cashOut && { printerRegistry }) });
       const preview = new EarningsPreviewService({
         rules: api.earnRulesService, weekTerms: api.weekTerms, schoolEvidence: { schoolWeek: async ({ week, learnerId }) => ({
           sectionDays: [{ day: week.from, subject: 'language', state: 'served', reason: null, timeliness: 'on-time' }],
@@ -111,7 +113,7 @@ async function fixture({ weekly = false, teacher = false, journal = false, cashO
         req.householdId = 'home';
         const member = members.find(m => m.accountId === actor);
         if (member) {
-          if (signed) req.user = { sub: member.personId, hid: 'home', roles: member.roles };
+          if (signed) req.user = { sid: 'session', sub: member.personId, hid: 'home', roles: member.roles };
           req.authIdentity = { householdId: 'home', membership: membership ? member : null, actor: { kind: 'account', id: member.accountId },
             session: { id: 'session' }, evidence: [{ kind: 'session', ref: 'session', expiresAt: 100 }] };
         }
@@ -121,7 +123,11 @@ async function fixture({ weekly = false, teacher = false, journal = false, cashO
         grants: sharedScreen.sharedScreenGrants('panel', [{ id: 'school', act: false }, { id: 'fitness', act: false }]) };
       const station = roomAccess({ sharedScreen, registry: { verifyStation: () => panel }, installationHousehold: 'home', scopedAuth: runtime });
       app.use('/api/v1', (req, res, next) => req.authIdentity ? next() : station(req, res, next));
-      app.use(economy, api.router);
+      if (withoutReviews) {
+        const router = createEconomyRouter({ economyService: api.economyService, bankService: api.bankService, logger });
+        router.use('/market', rt.router);
+        app.use(economy, router);
+      } else app.use(economy, api.router);
       app.use(admin, rt.adminRouter);
       app.use(earnings, createEarningsRouter({ earningsPreview: preview, earnRules: api.earnRulesService, workoutEarnings, rewardsBoard, logger }));
       return app;
@@ -133,12 +139,12 @@ async function fixture({ weekly = false, teacher = false, journal = false, cashO
         scope: descriptor.scope === 'person' ? 'self' : 'household', grantee: { kind: 'account', id: member.accountId } });
     }
   }
-  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, owned: row => row.sourceOwner === owner, count: 120 });
-  expect(compiled.permissions).toHaveLength(28);
+  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, owned: row => row.sourceOwner === owner, count: 124 });
+  expect(compiled.permissions).toHaveLength(30);
   expect(compiled.permissions.filter(p => p.defaultRoles.length).map(p => p.id).sort())
     .toEqual(['earnings.rules.read', 'economy.market.status.read']);
   const call = request(capture.result);
-  const invoke = async (method, path, template = path.split('?')[0], body, status = 200) => {
+  const invoke = async (method, path, template = path.split('?')[0], body, status = 200, scenario) => {
     const req = call[method](path);
     if (body !== undefined) req.send(body);
     const res = await req.expect(status);
@@ -153,6 +159,10 @@ async function fixture({ weekly = false, teacher = false, journal = false, cashO
       const schema = op.responses[status].content['application/json'].schema;
       expect(validateApiPayload(schema, res.body, document), method + ' ' + path).toEqual([]);
       expect(validateApiPayload(schema, false, document)).not.toEqual([]);
+    }
+    if (scenario) {
+      if (method === 'head') expect(res.text).toBeUndefined();
+      observeOutcome(op.operationId, scenario, res);
     }
     return res.body;
   };
@@ -679,8 +689,8 @@ it('rejects stale drafts and preserves this week across Admin publication and ro
   const activeBefore = await f.api.weekTerms.forWeek(week);
   const draw = await f.invoke('get', drawPath);
   expect(draw.contests).toEqual(activeBefore.draw);
-  expect(draw.contests).toHaveLength(13);
-  expect(draw.exposure).toEqual({ gemGold: 35, pearlGold: 20 });
+  expect(draw.contests).toHaveLength(14);
+  expect(draw.exposure).toEqual({ gemGold: 36, pearlGold: 20 });
   await f.call.get(drawPath + '?week=2026-12-29').expect(400);
   await f.call.get(settlement + '?week=2026-02-30').expect(400);
   await f.call.head(drawPath).expect(200);
@@ -728,7 +738,7 @@ it('rejects stale drafts and preserves this week across Admin publication and ro
   await f.invoke('put', ratePath, ratePath, { ...rate, baseRevision: changed.revision, silverToGold: null });
   expect((await f.api.weekTerms.forWeek(next)).silverToGold).toBe(0.1);
   await f.invoke('put', rulesPath, rulesPath, { doc: { ...ruleset, baseRevision: published.revision, effectiveFrom: next } });
-  expect((await f.api.weekTerms.forWeek(next)).draw).toHaveLength(13);
+  expect((await f.api.weekTerms.forWeek(next)).draw).toHaveLength(14);
   f.grants.push({ id: 'deny.weekly', action: 'admin.economy.write', effect: 'deny', scope: 'household', grantee: { kind: 'account', id: 'parent' } });
   await f.call.get(drawPath).expect(200);
   await f.call.get(settlement).expect(200);
@@ -746,16 +756,16 @@ it('keeps legacy draws intact through the household Monday and refuses unguarded
   const rules = ruleset.rules.filter(r => r.id !== 'gem-most-rings');
   await f.call.put(path).send({ doc: { rules } }).expect(400);
   await f.invoke('put', path, path, { doc: { rules, effectiveFrom: nextMonday, baseRevision: 0, users: { kid: { multiplier: 2 } } } });
-  expect((await f.api.weekTerms.earningsFor('2026-12-28')).draw).toHaveLength(13);
+  expect((await f.api.weekTerms.earningsFor('2026-12-28')).draw).toHaveLength(14);
   expect((await f.api.earnRulesService.get()).users).toEqual({});
   const history = await f.invoke('get', path + '/history');
   expect(history.find(r => r.revision === 0)).toEqual(ruleset);
   await f.call.get(admin + '/settlement/preview').expect(409);
   f.advance(60000);
-  expect((await f.api.weekTerms.earningsFor('2027-01-04')).draw).toHaveLength(12);
+  expect((await f.api.weekTerms.earningsFor('2027-01-04')).draw).toHaveLength(13);
   expect((await f.api.earnRulesService.get()).users.kid.multiplier).toBe(2);
   expect((await f.api.weekTerms.rulesFor(null)).revision).toBe(1);
-  expect((await f.api.weekTerms.earningsFor('2026-12-28')).draw).toHaveLength(13);
+  expect((await f.api.weekTerms.earningsFor('2026-12-28')).draw).toHaveLength(14);
 });
 
 it('projects the same late and off-roster Silver as the approved close without writing', async () => {
@@ -788,4 +798,73 @@ it('projects the same late and off-roster Silver as the approved close without w
     const micros = silver.filter(row => row.beneficiary === id).reduce((sum, row) => sum + row.creditMicros, 0);
     expect((await economy.peekBalance(id)).gold).toBe(micros / 1e6);
   }
+});
+
+it('shares the disputed result across the signed peer and parent routes', async () => {
+  const f = await fixture();
+  const week = '2026-11-23';
+  const review = { key: 'original', person: 'other', week, ruleId: 'reflex', score: 17, state: 'pending' };
+  const line = { review, kind: 'activity-contest', match: { activity: 'reflex-streak' }, evidence: [{ score: 17, unit: 'hits' }] };
+  f.rt.bind({ weekTerms: { currentWeek: () => week, closeMs: () => Date.parse('2026-11-30'),
+    earningsFor: async () => ({ rules: { rules: [{ id: 'reflex', kind: line.kind, requiresApproval: true }] } }) } });
+  f.rt.bindAdmin({ earningsPreview: { roster: async () => ({ learners: [{ learnerId: 'other', lines: [line] }] }) } });
+  const path = economy + '/reviews';
+  const list = async (client, scenario, status) => {
+    const url = path + '?context=fitness';
+    await client.invoke('head', url, path, undefined, status, scenario);
+    return client.invoke('get', url, path, undefined, status, scenario);
+  };
+  expect(await f.invoke('get', path + '?context=piano')).toEqual({ reviews: [] });
+  const { reviews } = await list(f, 'positive', 200);
+  expect(reviews).toMatchObject([{ learner: 'other', score: 17 }]);
+  const [{ id }] = reviews;
+  const decide = (client, context, status, scenario) => client.invoke('post', path + '/' + id, path + '/{id}',
+    { context, action: 'challenge' }, status, scenario);
+  const resolve = (status, scenario) => f.invoke('post', admin + '/waiting/results/' + id + '/deadlock',
+    admin + '/waiting/results/{id}/deadlock', { participants: ['other', 'kid'] }, status, scenario);
+  f.actor(null);
+  await list(f, 'invalid-context', 401);
+  await decide(f, 'fitness', 401, 'invalid-context');
+  await resolve(401, 'invalid-context');
+  f.actor('kid');
+  f.membership(false);
+  await list(f, 'denied', 403);
+  f.membership(true);
+  await decide(f, 'piano', 409);
+  f.actor('other');
+  await decide(f, 'fitness', 403, 'denied');
+  f.actor('kid');
+  expect(await decide(f, 'fitness', 200, 'positive')).toEqual({ state: 'disputed' });
+  review.state = 'disputed';
+  await resolve(403, 'denied');
+  f.actor('parent');
+  vi.spyOn(f.rt.reviews, 'deadlock').mockRejectedValueOnce(Object.assign(new Error('Unavailable'), { code: 'ADMIN_UNAVAILABLE' }));
+  expect(await resolve(503, 'unavailable')).toMatchObject({ code: 'ADMIN_UNAVAILABLE' });
+  expect(await resolve(200, 'positive')).toMatchObject({ state: 'disqualified' });
+
+  const offline = await fixture({ withoutReviews: true });
+  await list(offline, 'unavailable', 503);
+  await decide(offline, 'fitness', 503, 'unavailable');
+});
+
+it('confirms each child review step with the matching fingerprint through the Bank', async () => {
+  const f = await fixture();
+  const week = '2026-11-23';
+  const review = { key: 'original', person: 'other', week, ruleId: 'reflex', score: 17, state: 'pending' };
+  const line = { review, kind: 'activity-contest', match: { activity: 'reflex-streak' }, evidence: [{ score: 17, unit: 'hits' }] };
+  f.rt.bind({ weekTerms: { currentWeek: () => week, closeMs: () => Date.parse('2026-11-30'),
+    earningsFor: async () => ({ rules: { rules: [{ id: 'reflex', kind: line.kind, requiresApproval: true }] } }) } });
+  f.rt.bindAdmin({ earningsPreview: { roster: async () => ({ learners: [{ learnerId: 'other', lines: [line] }] }) } });
+  const open = (action, details) => f.invoke('post', market + '/intents', market + '/intents',
+    { owner: 'kid', action, details: { context: 'earnings', ...details }, offer: null, currency: null });
+  const poll = intent => f.invoke('get', market + '/intents/' + intent.id, market + '/intents/{id}');
+  const list = await open('review-list');
+  expect((await poll(list)).result).toBeUndefined();
+  await f.rt.intents.scan(list.id, { person: 'kid' });
+  const { result: { reviews: [{ id }] } } = await poll(list);
+  const decision = await open('review-result', { id, action: 'vouch' });
+  await f.rt.intents.scan(decision.id, { person: 'other' });
+  expect((await poll(decision)).state).toBe('open');
+  await f.rt.intents.scan(decision.id, { person: 'kid' });
+  expect(await poll(decision)).toMatchObject({ state: 'done', result: { state: 'approved' } });
 });

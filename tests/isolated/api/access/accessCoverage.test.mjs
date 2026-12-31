@@ -37,7 +37,7 @@ const operations = [entry('tag.map', 'POST /tag', 'nfc.tags.map', { additionalAc
     { additionalActions: ['nfc.tags.read'], additionalActionConditions: { 'nfc.tags.read': 'tag_lookup' } }),
   entry('tag.read', 'GET /tag', 'nfc.tags.read'), entry('tag.list', 'GET /tags', 'nfc.tags.read'), entry('open', 'GET /open', null, { access: 'public' }),
   entry('page', '/tags', 'nfc.tags.read', { channel: 'spa' })];
-let root, runtime, app, targets, screens, workloads, identity, seen, rosterDown;
+let facts, root, runtime, app, targets, screens, workloads, identity, seen, rosterDown;
 const people = { ola: ['owner', 'admin'], ada: ['admin'], pat: ['member'], sam: ['member'] };
 const grant = (id, action, effect, grantee, extra = {}) => ({ id, action, scope: 'household', effect, mandatory: false, grantee, ...extra });
 const change = fields => runtime.policies.activate(householdId, runtime.policies.read(householdId).revision, { ...runtime.policies.read(householdId), ...fields });
@@ -80,10 +80,11 @@ beforeEach(() => {
     enrolledWorkloads: () => workloads, targetVersion: () => workloads,
     workloadTargets: async (_identity, role, subject) => workloads.filter(row => row.id === subject.id).flatMap(row => row.grants)
       .filter(row => row.action === role.permissions[0].id).map(row => ({ ...row.resource, householdId, label: 'Phone ' + row.resource.id })) });
+  facts = {};
   seen = 0;
   app = express().use(createAccessModelRouter({
     authorize: async () => ({ allowed: true }),
-    coverage: (_req, question) => { seen += 1; return administration.coverage(identity, question); },
+    coverage: (_req, question) => { seen += 1; return administration.coverage(identity, { ...question, facts }); },
     model: async () => createAccessModel({ manifests: [{ owner: 'fixture', permissions: leaves, operations }], policy: runtime.policies.read(householdId),
       roster: rosterDown ? null : runtime.directory.snapshot(householdId), screens, reasons: { ...(rosterDown ? { people: 'member_list_unreadable' } : {}), ...(screens ? {} : { screens: 'pairing_records_unreadable' }) },
       services: [{ id: 'upkeep', name: 'Upkeep', calls: [{ entry: 'GET /tags when due', operation: 'GET /tags', conditional: true }] }] }),
@@ -98,8 +99,16 @@ describe('one person', () => {
       const answer = await ask(path);
       expect(of(answer, 'nfc.taps.submit').status).toBe(status);
       expect(of(answer, 'nfc.tags.read').status).toBe('not_covered');
-      expect(of(answer, 'nfc.taps')).toEqual({});
+      expect(of(answer, 'nfc.taps')).toEqual(status === 'not_covered' ? {} : {
+        status: 'unknown', reason: 'condition_unverified',
+      });
     }
+    facts = { tag_lookup: true };
+    expect(of(await ask(phone('A')), 'nfc.taps')).toEqual({ status: 'not_covered', missing: ['nfc.tags.read'] });
+    facts = { tag_lookup: false };
+    const ordinary = await ask(phone('A'));
+    expect(of(ordinary, 'nfc.taps.submit')).toEqual({ status: 'covered' });
+    expect(of(ordinary, 'nfc.taps')).toEqual({}); // No override of the primary answer.
     expect(of(await ask(phone('A')), 'tag.map')).toEqual({ status: 'not_covered', missing: ['nfc.tags.read'] });
     rosterDown = true;
     expect(of(await ask(phone('A')), 'nfc.taps.submit').status).toBe('unknown');
@@ -260,6 +269,11 @@ describe('what could not be read', () => {
   it('a viewer who may not review gets unknown, not an empty answer', async () => {
     identity = { ...identity, membership: runtime.directory.member(householdId, 'pat'), actor: { kind: 'account', id: 'pat' } };
     allUnknown(await ask('/person/ola'), 'review_not_allowed');
+    facts = { tag_lookup: true };
+    const hidden = await ask(phone('A'));
+    allUnknown(hidden, 'review_not_allowed');
+    expect(hidden.operations).toEqual([]);
+    expect(hidden.target).toEqual({ ...A, verified: false });
   });
 
   it('unreadable pairings leave a screen unknown, not closed', async () => {

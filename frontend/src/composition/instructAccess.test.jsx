@@ -91,7 +91,7 @@ it('opens Instruct for the household administrator with a piano to call and a le
   cleanup();
   const plain = fetch.getMockImplementation();
   fetch.mockImplementation(async url => (String(url).endsWith('/instruct/calls')
-    ? Response.json({ places: [{ id: 'den', name: 'Den Piano', location: 'Den', answer: 'ask', kind: 'piano', busy: false }] })
+    ? Response.json({ places: [{ id: 'den', name: 'Den Piano', location: 'Den', answer: 'ask', kind: 'piano', busy: false, people: [] }] })
     : String(url).endsWith('/instruct/sessions') ? (asked.push(String(url)), Response.json({ sessions: [] })) : plain(url)));
   mount('/instruct?view=live', administrator, 'instruct', <Instruct />);
   expect(await screen.findByText('Den Piano', {}, { timeout: 10_000 })).toBeTruthy();

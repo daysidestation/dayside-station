@@ -14,7 +14,7 @@ import { createDisplayRouter } from '../../../../__capabilities/content-catalog/
 import { ContentAccessService } from '../../../../__capabilities/content-catalog/server/application/ContentAccessService.mjs';
 import { createFitnessPlayableModule } from '../../../../__app_modules/wellness/fitness/server/composition/fitnessApi.mjs';
 import { createFitnessRouter } from '../../../../__app_modules/wellness/fitness/server/api/fitness.mjs';
-import * as contentScope from '../../../../__app_modules/wellness/fitness/server/application/contentScope.mjs';
+import * as contentScope from '../../../../__app_modules/wellness/fitness/portable/contentScope.mjs';
 import { FitnessContentService } from '../../../../__app_modules/wellness/fitness/server/application/services/FitnessContentService.mjs';
 import { DiscoveryStrategy } from '../../../../__app_modules/wellness/fitness/server/application/suggestions/DiscoveryStrategy.mjs';
 import { presentPublicResources } from '#api/v1/presenters/publicResourceRefs.mjs';

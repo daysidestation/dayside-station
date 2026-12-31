@@ -136,7 +136,7 @@ const Shape = () => (
 export function DisplaySettings({ visit, display, all, edits, wide, run: save, as: Heading = 'h2', beside = null }) {
   const [full, setFull] = useState(false);
   const { settings, take, outcome, error, refreshFailed, retry } = useDisplaySettings(visit, display.id, { edits, full });
-  const openTitle = useOpenTitle();
+  const { openTitle } = useOpenTitle();
   const run = (edit, then) => save({ ...edit, take }, then);
   const { name } = settings ?? display;
   useEffect(() => { visit.keepName(display.id, name); }, [display.id, name, visit]);

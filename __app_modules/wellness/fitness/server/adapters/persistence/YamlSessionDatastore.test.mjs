@@ -181,3 +181,31 @@ test('coaching writes only an absent native session and refuses damaged or unrea
   ensureDir(store.getStoragePaths(unreadable, 'home').sessionFilePath + '.yml');
   assert.throws(() => store.readCoached(unreadable, 'home'), /Workout read failed/);
 });
+
+test('a range read cannot restore a day invalidated by an in-place session edit', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'fitness-index-'));
+  const store = new YamlSessionDatastore({
+    mediaRoot: path.join(root, 'media'),
+    configService: { getHouseholdPath: (rel) => path.join(root, rel) },
+  });
+  const day = '2026-11-16';
+  const session = {
+    sessionId: '20261116120000', startTime: Date.parse('2026-11-16T12:00:00Z'),
+    durationMs: 1800000, strava: { name: 'Ride' }, participants: { 'kid-a': {} }, timeline: { series: {}, events: [] },
+  };
+  try {
+    await store.save(session, 'home');
+    const readDay = store.findByDate.bind(store);
+    store.findByDate = async (...args) => {
+      const rows = await readDay(...args);
+      store.findByDate = readDay;
+      await store.save({ ...session, durationMs: 2400000 }, 'home');
+      return rows;
+    };
+    const list = () => store.findInRange(day, day, 'home');
+    assert.equal((await list())[0].durationMs, 1800000);
+    assert.equal((await list())[0].durationMs, 2400000);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

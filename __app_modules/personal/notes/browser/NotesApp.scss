@@ -364,6 +364,7 @@
     h3 { font-size: var(--ds-type-heading); }
     h4, h5, h6 { font-size: var(--ds-type-detail); }
     img { max-inline-size: 100%; block-size: auto; }
+    .notes-reader__no-picture { color: var(--ds-text-mid); font-size: var(--ds-type-detail); }
     pre { overflow-x: auto; }
     code { font-family: var(--ds-font-mono); font-size: var(--ds-type-detail); }
     a { color: var(--ds-accent); }

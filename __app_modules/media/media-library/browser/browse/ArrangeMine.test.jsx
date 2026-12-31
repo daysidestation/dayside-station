@@ -308,7 +308,7 @@ describe('On display', () => {
     const said = vi.spyOn(mediaLog, 'displayTitleOpened');
     api.mockImplementation(async (path) => theirs(tabOf(path)));
     render(inHome(MINE, <DisplaysView tab="one" />));
-    for (const [shelf, name] of [['Shelf A', /Title a/], ['Own X', /Title ox/]]) fireEvent.click(within(await screen.findByRole('region', { name: shelf })).getByRole('button', { name }));
+    for (const [shelf, name] of [['Shelf A', /^Title a/], ['Own X', /^Title ox/]]) fireEvent.click(within(await screen.findByRole('region', { name: shelf })).getByRole('button', { name }));
     expect(said.mock.calls.map(([data]) => [data.display, data.contentId])).toEqual([['a', 'plex:a'], ['~x', undefined]]);
   });
 

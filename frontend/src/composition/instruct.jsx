@@ -67,7 +67,8 @@ const api = {
     places: signal => read('calls', signal),
     start: input => submit('calls', input),
     ring: input => submit('calls/ring', input),
-    // A closed tab still ends its call.
+    resume: (input, signal) => submit('calls/resume', input, signal),
+    leaving: input => submit('calls/leaving', input, undefined, true),
     end: input => submit('calls/end', input, undefined, true),
   },
   checkAccess: signal => read('courses', signal, 'HEAD'),

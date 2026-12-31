@@ -138,7 +138,7 @@ test('a cover opens the title and plays nothing', async ({ page, baseURL }) => {
   const asked = [];
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
   await open(page, baseURL, SIZES[0]);
-  await page.getByTestId('display-shelf-winter').getByRole('listitem').first().getByRole('button').click();
+  await page.getByTestId('display-shelf-winter').getByRole('button', { name: 'Sample 1 1', exact: true }).click();
   await expect(page).toHaveURL(/\/library\/item\//);
   expect(asked.filter((path) => /^\/api\/.*\/(play|queue|load)\b/.test(path))).toEqual([]);
 });

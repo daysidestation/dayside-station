@@ -126,6 +126,7 @@ test('at the edge of the window the whole menu is inside it, also with More open
   await page.mouse.click(box.x + box.width - 4, 880, { button: 'right' });
   if (!await menu(page).count()) await page.mouse.click(box.x + box.width - 4, box.y + box.height - 4, { button: 'right' });
   await entries(page).last().click();
+  await expect(menu(page).getByRole('menuitem', { name: 'Open in a new window' })).toBeVisible();
   const at = await menu(page).boundingBox();
   expect(at.x).toBeGreaterThanOrEqual(0);
   expect(at.y).toBeGreaterThanOrEqual(0);

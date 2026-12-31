@@ -25,8 +25,11 @@ export class LessonCalls {
         await allow('instruct.calls.read');
         if (head || !this.lessonCalls) return [];
         const service = this.lessonCalls.line();
-        return this.lessonCalls.places().filter(place => place.answer !== 'off')
-          .map(({ id, name, location, answer, kind }) => ({ id, name, location, answer, kind, busy: service?.hasActive(id) === true }));
+        const there = async id => Promise.all((this.lessonCalls.peopleAt?.(id) ?? [])
+          .map(async person => ({ id: person.id, name: person.name ?? await this.instructorName?.(person.id) ?? null })));
+        return Promise.all(this.lessonCalls.places().filter(place => place.answer !== 'off')
+          .map(async ({ id, name, location, answer, kind }) => ({ id, name, location, answer, kind, busy: service?.hasActive(id) === true,
+            people: await there(id) })));
       },
       start: async ({ deviceId, attemptId, peerId }) => {
         await allow('instruct.calls.write');
@@ -35,13 +38,28 @@ export class LessonCalls {
         const place = this.lessonCalls.places().find(row => row.id === deviceId && row.answer !== 'off');
         if (!place) fail('call_unavailable', 'This place does not take calls.');
         const { membership } = ctx.identity;
-        const name = await this.instructorName?.(membership.storageKey ?? membership.personId) || membership.personId || 'Your teacher';
+        const person = membership.storageKey ?? membership.personId ?? null;
+        const name = await this.instructorName?.(person) || membership.personId || 'Your teacher';
         const result = await service.reserve({ deviceId, attemptId, phonePeerId: peerId, kind: CALLS[place.kind], callerId: caller(),
-          detail: { name, answer: place.answer } });
+          detail: { name, person, answer: place.answer } });
         if (result.kind === 'busy') fail('call_busy', 'This place is already in a call.');
         if (result.kind !== 'ok') fail('call_unavailable', 'This place cannot be reached.');
         const { callId, topic, phoneCredential } = result.body;
         return { callId, attemptId, topic, peerId, credential: phoneCredential };
+      },
+      resume: async ({ callId }) => {
+        await allow('instruct.calls.write');
+        if (!text(callId)) fail('invalid_program', 'Choose a call.');
+        const { kind, body } = line().resume(callId, caller());
+        if (kind !== 'ok') fail('call_unavailable', 'This call is unavailable.');
+        const { attemptId, deviceId, topic, phonePeerId, phoneCredential, peerRevision, wasActive, stage, report } = body;
+        return { callId, attemptId, deviceId, topic, peerId: phonePeerId, credential: phoneCredential, peerRevision, wasActive, stage, report };
+      },
+      leaving: async ({ callId, credential }) => {
+        await allow('instruct.calls.write');
+        if (!text(callId) || !text(credential)) fail('invalid_program', 'Choose a call.');
+        if (line().leaving(callId, caller(), credential).kind !== 'ok') fail('call_unavailable', 'This call is unavailable.');
+        return { leaving: true };
       },
       ring: async ({ callId }) => {
         await allow('instruct.calls.write');

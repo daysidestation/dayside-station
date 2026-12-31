@@ -13,7 +13,9 @@ shell, including bookmarked records, study days, return links and fragments.
 ## Visit a place in the house
 
 **Lessons** opens with every place that takes a call: pianos, and household screens with a camera. Press **Call**
-beside one. A piano opens [its own lesson](#call-a-piano). A screen opens a visit, which is a video call that you can
+beside one. Before you call, each place shows what is open on its screen, how far in it is and who is using it. The
+first two are the place's [DeviceSnapshot](../devices/device-snapshot.md). Who is there is added for instructors only,
+from the person chosen on that screen; a guest is not named. A piano opens [its own lesson](#call-a-piano). A screen opens a visit, which is a video call that you can
 do things together in. Any place takes any of them.
 
 - A screen set to `drop-in` opens at once with its camera and microphone on. One set to `ask` rings with both off until
@@ -65,7 +67,8 @@ already has open:
 | `drop-in` | Opens by itself, with the camera and microphone on |
 | `off` | The screen is not offered |
 
-The screen opens at its everyday volume (`default_volume`, where the device has one). A book or set list can be opened
+The screen opens at its everyday volume (`default_volume`, where the device has one). A television that
+was just turned on takes it a few seconds later. An item from the lineup can be opened
 before anyone answers; it is there when they do. The instructor's own sliders set how loud each voice is on top of that.
 
 ## Call a piano

@@ -202,6 +202,8 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     expect(model.unchecked.undeclaredRoutes).toHaveLength(Math.min(100, model.unchecked.undeclared));
     expect(model.unchecked.undeclaredRoutes).toContainEqual({
       id: null, method: 'ACL', path: '/api/v1/proxy/plex{/*splat}',
+      selectorCount: 1,
+      selectors: [{ id: null, owner: '__backend', surfaceId: 'unattributed-http', variant: '' }],
     });
     expect(model.counts.views).toBeGreaterThan(100);
     expect(model.counts.apis).toBeGreaterThan(1000);

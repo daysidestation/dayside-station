@@ -477,3 +477,16 @@ it('keeps record sessions in an example that says they are data, and still redac
   expect(examples.ordinary.value).toMatchObject({ sessionId: '[redacted]', session: {} });
   expect(JSON.stringify(compiled.openApi)).not.toContain('canary');
 });
+
+it('publishes only the synthetic station identifier and redacts other credential examples', () => {
+  const declaration = manifest();
+  for (const row of declaration.operations) {
+    row.http.requestBody.content['application/json'].example = {
+      credentialId: 'fixture-station', nested: { credentialId: 'fixture-station-other' }, credential: 'fixture-station',
+    };
+  }
+  const compiled = compileContracts({ catalog: catalogWithParent(), manifests: [declaration], rows, resolvers });
+  expect(compiled.issues).toEqual([]);
+  expect(compiled.openApi.paths['/api/v1/device/{deviceId}/nfc/admin'].post.requestBody.content['application/json'].example)
+    .toEqual({ credentialId: 'fixture-station', nested: { credentialId: '[redacted]' }, credential: '[redacted]' });
+});

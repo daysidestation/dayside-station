@@ -36,6 +36,7 @@ export function subscribeToStorageKey(key, listener, getStorage = () => localSto
     try { storage = getStorage(); } catch { return; }
     if (storage && event.storageArea === storage) listener();
   };
+  if (typeof window === 'undefined') return () => {}; // read outside a page: nothing to hear
   window.addEventListener('storage', onStorage);
   return () => window.removeEventListener('storage', onStorage);
 }

@@ -12,7 +12,7 @@ import { CallLeaseService } from '../../../__capabilities/calling/server/applica
 import { createHomelineRouter } from '../../../__app_modules/household/homeline/server/api/homeline.mjs'
 import { pageVisitKind, visitCallKind } from '../../../__app_modules/learning/instruct/server/application/visits.mjs'
 
-let server, origin, browser, lease, context, tv, answer
+let latestReport, stageNumber, holdResume, server, origin, browser, lease, context, tv, answer, blockIce, blockHeartbeat
 const sockets = new Map()
 const svg = (n, wide) => `<svg xmlns="http://www.w3.org/2000/svg" width="${wide}" height="1500" viewBox="0 0 1000 1500"><rect width="1000" height="1500" fill="hsl(${n * 40} 60% 80%)"/><text x="500" y="850" font-size="400" text-anchor="middle">${n}</text></svg>`
 
@@ -28,20 +28,47 @@ test.beforeAll(async () => {
       import VisitPlace from './src/composition/visitScreen.jsx'
       import { visitActivities } from './src/composition/visitActivities.js'
       import { VisitDoor } from '../__app_modules/learning/instruct/browser/visit-door.mjs'
+      import bus from './src/services/WebSocketService.js'
+      window.dropSocket = () => bus.disconnect()
+      window.restoreSocket = () => bus.connect()
+      window.socketReady = () => bus.getStatus().connected
+      import { useDirectMedia } from '../__capabilities/calling/browser/session/useDirectMedia.js'
+      import { useCallMessages } from '../__capabilities/calling/browser/session/useCallMessages.js'
+      function Session({ session, end, stream }) {
+        const media = useDirectMedia({ session, end, onEnd: reason => { window.ended = reason } })
+        const messages = useCallMessages({ session, end })
+        React.useEffect(() => {
+          media.put('voice', stream.getAudioTracks()[0])
+          media.put('camera', stream.getVideoTracks()[0])
+          return media.listenDirect(message => { window.received = message })
+        }, [media.put, media.listenDirect])
+        React.useEffect(() => {
+          const track = media.theirs.camera
+          document.querySelector('video').srcObject = track ? new MediaStream([track]) : null
+        }, [media.theirs.camera])
+        window.call = { media, messages }
+        return <video autoPlay muted />
+      }
+      window.startSession = async (session, end) => {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true })
+        const root = createRoot(document.getElementById('app'))
+        window.stopSession = () => { root.unmount(); stream.getTracks().forEach(track => track.stop()) }
+        root.render(<Session session={session} end={end} stream={stream} />)
+      }
       const post = path => input => fetch('/lesson/' + path, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }).then(r => r.json())
-      const calls = { start: post('start'), ring: post('ring'), end: post('end'), Tutor: () => null,
-        places: async () => ({ places: [{ id: 'den-tv', name: 'Den TV', location: 'Den', answer: 'ask', kind: 'screen', busy: false }, { id: 'gym', name: 'Gym', location: 'Garage', answer: 'ask', kind: 'page', busy: false }] }) }
+      const calls = { start: post('start'), resume: post('resume'), leaving: post('leaving'), ring: post('ring'), end: post('end'), Tutor: () => null,
+        places: async () => ({ places: [{ id: 'den-tv', name: 'Den TV', location: 'Den', answer: 'ask', kind: 'screen', busy: false, people: [] }, { id: 'gym', name: 'Gym', location: 'Garage', answer: 'ask', kind: 'page', busy: false, people: [] }] }) }
       const screen = location.pathname === '/den-tv'
       if (screen) window.__DAYSIDE_DEVICE_ID = 'den-tv'
       const gym = location.pathname === '/gym'
       function Screen() { const [open, setOpen] = useState(true); return open ? <VisitPlace device="den-tv" clear={() => setOpen(false)} /> : <p>Den TV menu</p> }
-      createRoot(document.getElementById('app')).render(<MantineProvider>{gym ? <main style={{ minHeight: '100vh', background: '#234', color: '#fff' }}><h1>Gym page</h1><VisitDoor activities={visitActivities} deviceId="gym" /></main> : screen ? <Screen />
+      if (location.pathname !== '/session') createRoot(document.getElementById('app')).render(<MantineProvider>{gym ? <main style={{ minHeight: '100vh', background: '#234', color: '#fff' }}><h1>Gym page</h1><VisitDoor activities={visitActivities} deviceId="gym" /></main> : screen ? <React.StrictMode><Screen /></React.StrictMode>
         : <MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls, visitActivities }} /></MemoryRouter>}</MantineProvider>)
     ` },
     alias: { '@shared-contracts': absolute('shared/contracts'), '@shared-interaction': absolute('shared/interaction'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
       'react-dom': absolute('frontend/node_modules/react-dom'), '@mantine': absolute('frontend/node_modules/@mantine') },
     nodePaths: [absolute('frontend/node_modules')],
-    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"development"' },
     loader: { '.js': 'jsx', '.svg': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.mp3': 'dataurl', '.png': 'dataurl' }, plugins: [viteQueries(), sassPlugin()],
     jsx: 'automatic', write: false, bundle: true, minify: true, outdir: '/out',
   })
@@ -52,13 +79,19 @@ test.beforeAll(async () => {
   app.get('/app.css', (_req, res) => res.type('css').send(file('.css')))
   app.post('/lesson/start', async (req, res) => {
     const { deviceId, attemptId, peerId } = req.body
-    const { kind, body } = await lease.reserve({ deviceId, attemptId, phonePeerId: peerId, kind: deviceId === 'gym' ? 'page-visit' : 'visit', callerId: 'teacher', detail: { name: 'Jordan', answer } })
+    const { kind, body } = await lease.reserve({ deviceId, attemptId, phonePeerId: peerId, kind: deviceId === 'gym' ? 'page-visit' : 'visit', callerId: 'teacher', detail: { name: 'Jordan', person: 'jordan', answer } })
     res.json(kind === 'ok' ? { callId: body.callId, attemptId, topic: body.topic, peerId, credential: body.phoneCredential } : { error: 'Busy' })
   })
   app.post('/lesson/ring', async (req, res) => {
     const { kind, body } = await lease.wake(req.body.callId, 'teacher')
     res.json(kind === 'ok' ? { answered: true } : { answered: false, reason: body?.error })
   })
+  app.post('/lesson/resume', async (req, res) => {
+    const { body } = lease.resume(req.body.callId, 'teacher')
+    if (holdResume) await holdResume()
+    res.json(body ? { ...body, peerId: body.phonePeerId, credential: body.phoneCredential } : { error: 'Ended' })
+  })
+  app.post('/lesson/leaving', (req, res) => res.json(lease.leaving(req.body.callId, 'teacher', req.body.credential)))
   app.post('/lesson/end', async (req, res) => { await lease.end(req.body.callId, 'teacher', 'instructor_left'); res.json({ ended: true }) })
   app.use('/api/v1/homeline', (req, res, next) => createHomelineRouter({ leaseService: lease })(req, res, next))
   app.get('/api/v1/content/manifest/komga/B1', (_req, res) => res.json({ contentId: 'komga:B1', title: 'Issue 1', totalPages: 8, readingDirection: 'ltr', credits: [],
@@ -67,6 +100,7 @@ test.beforeAll(async () => {
   app.get('/api/v1/content/query/search', (_req, res) => res.json({ items: [issue, { id: 'komga:series:S', title: 'Sample Comics', itemType: 'container' }] }))
   app.get('/api/v1/list/komga/series:S', (_req, res) => res.json({ items: [issue] }))
   app.get('/api/v1/page/:n', (req, res) => res.type('svg').send(svg(Number(req.params.n), 1000)))
+  app.get('/api/v1/static/img/users/:id', (_req, res) => res.type('svg').send('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" width="512" height="512"><rect width="9" height="9" fill="#7ab"/><circle cx="4.5" cy="3.5" r="2" fill="#fff"/><circle cx="4.5" cy="9" r="3.5" fill="#fff"/></svg>'))
   app.use('/api', (_req, res) => res.json({}))
   app.get(/.*/, (_req, res) => res.type('html').send('<!doctype html><link rel=stylesheet href=/app.css><body style="margin:0"><div id=app></div><script src=/app.js></script>'))
   server = createServer(app)
@@ -81,8 +115,12 @@ test.beforeAll(async () => {
       }
       if (message.type === 'bus_command' || message.action === 'subscribe') return
       if (!String(message.topic).startsWith('homeline-call:')) return
+      if (blockHeartbeat && message.type === 'heartbeat') return
       const checked = lease.validateSignal(id, message)
-      if (!checked.ok) return
+      if (checked.ok && checked.message?.type === 'report') latestReport = checked.message.payload
+      if (checked.ok && checked.message?.type === 'stage.now') stageNumber = checked.message.payload.number
+      if (checked.reply) return socket.send(JSON.stringify(checked.reply))
+      if (!checked.ok || (blockIce && message.type === 'candidate')) return
       for (const [other, to] of sockets) if (lease.canSubscribe(other, message.topic)) to.send(JSON.stringify(checked.message))
     })
   })
@@ -93,15 +131,25 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await browser?.close(); server?.closeAllConnections(); server?.close() })
 
 test.beforeEach(async () => {
-  answer = 'ask'; tv = null
+  latestReport = null; stageNumber = 0; holdResume = null; answer = 'ask'; tv = null; blockIce = false; blockHeartbeat = false
   context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
   await context.addInitScript(() => {
     const media = navigator.mediaDevices, open = media.getUserMedia.bind(media)
     window.opened = 0
-    media.getUserMedia = wanted => { window.opened += 1; return open(wanted) }
+    window.cameras = 0
+    media.getUserMedia = wanted => {
+      window.opened += 1
+      if (wanted.video) window.cameras += 1
+      return open(wanted)
+    }
+    window.directMessages = 0
+    const send = RTCDataChannel.prototype.send
+    RTCDataChannel.prototype.send = function (data) { window.directMessages += 1; return send.call(this, data) }
   })
   const device = { getState: async () => ({ power: 'on', content: null }) }
-  lease = new CallLeaseService({ kinds: { visit: visitCallKind, 'page-visit': pageVisitKind({ wait: ms => new Promise(done => setTimeout(done, ms)), wakeScreen: async () => {},
+  lease = new CallLeaseService({ notify: message => {
+    for (const [id, socket] of sockets) if (lease.canSubscribe(id, message.topic)) socket.send(JSON.stringify(message))
+  }, kinds: { visit: visitCallKind, 'page-visit': pageVisitKind({ wait: ms => new Promise(done => setTimeout(done, ms)), wakeScreen: async () => {},
     announce: (id, message) => { for (const socket of sockets.values()) socket.send(JSON.stringify({ topic: `homeline:${id}`, ...message })) } }) }, deviceService: { get: id => (['den-tv', 'gym'].includes(id) ? device : null) },
     wakeAndLoadService: { execute: async (_id, query) => { expect(query).toEqual({ open: 'visit/den-tv' }); tv = await context.newPage(); await tv.goto(origin + '/den-tv'); return { ok: true } } },
     logger: { info() {}, warn() {} }, clock: { now: () => Date.now() },
@@ -126,10 +174,15 @@ const shown = page => page.getByTestId('document-reader-spread').getByRole('img'
 const moving = (page, label) => page.getByLabel(label, { exact: true }).evaluate(async video => { const from = video.currentTime; await new Promise(done => setTimeout(done, 700)); return video.videoWidth > 0 && video.currentTime > from })
 
 test('it rings with the camera off, then both see each other, and read a book together', async ({}, info) => {
+  const joins = []
+  context.on('request', request => { if (request.url().endsWith('/join-active')) joins.push(request) })
   const teacher = await visit()
   await expect(tv.getByRole('alertdialog', { name: 'Jordan is calling' })).toBeVisible({ timeout: 20000 })
+  expect(joins).toHaveLength(1)
   await expect(teacher.getByText('Ringing. Someone there must press Answer')).toBeVisible({ timeout: 20000 })
   expect(await tv.evaluate(() => window.opened)).toBe(0)
+  for (const page of [teacher, tv]) expect(await page.evaluate(() => window.cameras)).toBe(0)
+  await expect(teacher.getByRole('button', { name: 'Show my face' })).toBeDisabled()
   await expect(teacher.getByRole('button', { name: 'Read', exact: true })).toBeEnabled()
   await tv.screenshot({ path: info.outputPath('ring.png') })
   // Answer has the focus: a television remote needs one press.
@@ -139,6 +192,16 @@ test('it rings with the camera off, then both see each other, and read a book to
   await expect.poll(() => moving(tv, 'Jordan'), { timeout: 20000 }).toBe(true)
   await teacher.screenshot({ path: info.outputPath('teacher-faces.png') })
   await tv.screenshot({ path: info.outputPath('faces.png') })
+  // Without a picture the teacher's portrait takes its place, not the browser's own play button.
+  const portrait = tv.locator('.call-video').first().getByRole('img', { includeHidden: true })
+  await expect(portrait).toHaveCount(0)
+  await teacher.getByRole('button', { name: 'Stop camera' }).click()
+  await expect(portrait).toHaveAttribute('src', /users\/jordan/)
+  await expect(tv.getByLabel('Jordan', { exact: true })).toBeHidden()
+  await tv.screenshot({ path: info.outputPath('no-camera.png') })
+  await teacher.getByRole('button', { name: 'Show my face' }).click()
+  await expect.poll(() => moving(tv, 'Jordan'), { timeout: 20000 }).toBe(true)
+  await expect(portrait).toHaveCount(0)
 
   await teacher.getByRole('button', { name: 'Read', exact: true }).click()
   for (const page of [teacher, tv]) await expect(shown(page).first()).toHaveAttribute('alt', 'Page 1', { timeout: 20000 })
@@ -170,6 +233,8 @@ test('it rings with the camera off, then both see each other, and read a book to
   await teacher.getByLabel('Your voice there').fill('50')
   await expect(tv.getByLabel('Jordan’s voice')).toHaveValue('50')
 
+  for (const page of [teacher, tv]) expect(await page.evaluate(() => window.directMessages)).toBe(0)
+
   // A reload goes on without asking again, at the same page.
   const page = await at(teacher)
   await tv.reload()
@@ -180,6 +245,24 @@ test('it rings with the camera off, then both see each other, and read a book to
   await teacher.getByRole('button', { name: 'End', exact: true }).click()
   await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 20000 })
   await expect(teacher.getByRole('heading', { name: 'Drop in' })).toBeVisible()
+  expect(await teacher.evaluate(() => sessionStorage.getItem('calling.caller.callId'))).toBeNull()
+})
+
+test('a caller socket reconnect restores camera and voice status while WebRTC stays up', async () => {
+  answer = 'drop-in'
+  const teacher = await visit()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  await expect(tv.locator('.call-video').first()).toHaveAttribute('data-showing', 'true', { timeout: 20000 })
+  await expect.poll(() => latestReport?.voice).toBe(true)
+  await teacher.evaluate(() => window.dropSocket())
+  await teacher.getByRole('button', { name: 'Stop camera' }).click()
+  await teacher.getByRole('button', { name: 'Mute', exact: true }).click()
+  await expect(teacher.getByText('On the line')).toBeVisible()
+  expect(latestReport.voice).toBe(true)
+  await teacher.evaluate(() => window.restoreSocket())
+  await expect(tv.locator('.call-video').first().getByRole('img', { includeHidden: true })).toHaveCount(1)
+  await expect.poll(() => latestReport.voice).toBe(false)
+  await expect(teacher.getByText('On the line')).toBeVisible()
 })
 
 test('they can say not now, or leave', async () => {
@@ -264,4 +347,181 @@ test('it drops in without a ring, and one activity follows another in the same v
   await expect(teacher.getByRole('timer')).toHaveText(await tv.getByRole('timer').textContent())
   await teacher.getByRole('button', { name: 'Close timer' }).click()
   await expect(tv.getByRole('timer')).toHaveCount(0)
+})
+
+test('a page turn outlives a 30 second media outage and both cameras recover', async () => {
+  const { body } = await lease.reserve({ deviceId: 'den-tv', attemptId: 'attempt', phonePeerId: 'phone', kind: 'visit', callerId: 'teacher' })
+  const { tvCredential, tvPeerId } = lease.joinActive({ deviceId: 'den-tv', declaredDeviceId: 'den-tv', isLocal: true }).body
+  const { callId, topic, attemptId } = body
+  await context.addInitScript(() => {
+    window.peers = []
+    window.RTCPeerConnection = class extends RTCPeerConnection {
+      constructor(options) { super(options); window.peers.push(this) }
+    }
+  })
+  const start = async (end, credential, peerId) => {
+    const page = await context.newPage()
+    await page.goto(origin + '/session')
+    await page.evaluate(({ session, end }) => window.startSession(session, end), { session: { callId, topic, attemptId, credential, peerId }, end })
+    return page
+  }
+  const caller = await start('caller', body.phoneCredential, 'phone')
+  const called = await start('called', tvCredential, tvPeerId)
+  const pages = [caller, called]
+  const state = page => page.evaluate(() => window.ended || window.call?.media.state)
+  const connected = async page => {
+    await expect.poll(() => state(page), { timeout: 20000 }).toBe('live')
+    await expect.poll(() => page.evaluate(async () => {
+      const video = document.querySelector('video')
+      const before = video.getVideoPlaybackQuality().totalVideoFrames
+      await new Promise(done => setTimeout(done, 500))
+      return !window.call.media.theirs.voice.muted && video.videoWidth > 0 && video.getVideoPlaybackQuality().totalVideoFrames > before
+    })).toBe(true)
+  }
+  await Promise.all(pages.map(connected))
+  expect(lease.get(callId).state).toBe('active')
+  await caller.evaluate(() => window.call.messages.change({ do: 'open', item: { opening: 'book', provider: 'reader', id: 'issue', title: 'Issue' } }))
+  await expect.poll(() => called.evaluate(() => window.call.messages.stage.item?.opening)).toBe('book')
+  blockIce = true
+  await Promise.all(pages.map(page => page.evaluate(() => window.peers.at(-1).close())))
+  for (const page of pages) await expect.poll(() => state(page)).toBe('reconnecting')
+  await caller.waitForTimeout(30000)
+  for (const page of pages) expect(await state(page)).toBe('reconnecting')
+  expect(lease.hasActive('den-tv')).toBe(true)
+  await caller.evaluate(() => window.call.messages.change({ do: 'place', opening: 'book', place: { page: 3 } }))
+  await expect.poll(() => called.evaluate(() => window.call.messages.stage.place?.page)).toBe(3)
+  blockIce = false
+  await Promise.all(pages.map(connected))
+  expect(lease.get(callId).state).toBe('active')
+  await caller.evaluate(() => window.call.media.sendDirect({ note: 1 }))
+  await expect.poll(() => called.evaluate(() => window.received)).toEqual({ note: 1 })
+  await called.close()
+  await expect.poll(() => state(caller), { timeout: 30000 }).toBe('lost')
+  expect(lease.hasActive('den-tv')).toBe(false)
+  await expect.poll(() => caller.evaluate(() => window.call.media.state)).toBe('idle')
+  expect(await caller.evaluate(() => window.peers.every(peer => peer.connectionState === 'closed'))).toBe(true)
+  await caller.evaluate(() => window.stopSession())
+})
+
+test('the caller reloads on the page the called reader reached and closing the tab releases the screen', async () => {
+  answer = 'drop-in'
+  const teacher = await visit()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  const callId = await teacher.evaluate(() => sessionStorage.getItem('calling.caller.callId'))
+  await teacher.getByRole('button', { name: 'Read', exact: true }).click()
+  await expect(shown(tv).first()).toHaveAttribute('alt', 'Page 1')
+  await teacher.getByRole('button', { name: 'Let them turn pages' }).click()
+  await expect(tv.getByText('You turn the pages')).toBeVisible()
+  await tv.keyboard.press('PageDown')
+  await expect(shown(tv).first()).not.toHaveAttribute('alt', 'Page 1')
+  const page = await shown(tv).first().getAttribute('alt')
+  await expect(shown(teacher).first()).toHaveAttribute('alt', page)
+  // The resume snapshot predates authorization. Turn one more page in that gap.
+  let release
+  const pending = new Promise(resolve => { release = resolve })
+  const received = new Promise(resolve => { holdResume = () => { resolve(); return pending } })
+  try {
+    await teacher.reload()
+    await received
+    await teacher.evaluate(() => window.restoreSocket())
+    await teacher.waitForFunction(() => window.socketReady())
+    const snapshot = stageNumber
+    await tv.keyboard.press('PageDown')
+    await expect.poll(() => stageNumber).toBeGreaterThan(snapshot)
+    await expect(shown(tv).first()).not.toHaveAttribute('alt', page)
+  } finally { release() }
+  const latest = await shown(tv).first().getAttribute('alt')
+  await expect(shown(teacher).first()).toHaveAttribute('alt', latest, { timeout: 10000 })
+  await expect(teacher.getByRole('button', { name: 'Take back the pages' })).toBeVisible()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  await expect.poll(() => lease.get(callId).state).toBe('active')
+  blockHeartbeat = true
+  const closed = Date.now()
+  await teacher.close()
+  expect(lease.hasActive('den-tv')).toBe(true)
+  await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 10000 - (Date.now() - closed) })
+  expect(lease.hasActive('den-tv')).toBe(false)
+})
+
+test('a caller who reloads during an outage keeps the visit beyond the setup deadline', async () => {
+  answer = 'drop-in'
+  const teacher = await visit()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  const callId = await teacher.evaluate(() => sessionStorage.getItem('calling.caller.callId'))
+  await expect.poll(() => lease.get(callId).state).toBe('active')
+  blockIce = true
+  await teacher.reload()
+  await expect(teacher.getByText('Reconnecting', { exact: true })).toBeVisible({ timeout: 10000 })
+  await teacher.waitForTimeout(61000)
+  await expect(teacher.getByText('Reconnecting', { exact: true })).toBeVisible()
+  expect(lease.hasActive('den-tv')).toBe(true)
+  blockIce = false
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 25000 })
+  await expect.poll(() => moving(teacher, 'Camera in Den TV'), { timeout: 10000 }).toBe(true)
+  await teacher.getByRole('button', { name: 'End', exact: true }).click()
+  await expect(tv.getByText('Den TV menu')).toBeVisible()
+})
+
+test('closing the tab while the station holds the resume response releases the screen', async () => {
+  answer = 'drop-in'
+  const teacher = await visit()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  let release
+  const pending = new Promise(resolve => { release = resolve })
+  const received = new Promise(resolve => { holdResume = () => { resolve(); return pending } })
+  try {
+    await teacher.reload()
+    await received
+    expect(lease.hasActive('den-tv')).toBe(true)
+    const closed = Date.now()
+    await teacher.close()
+    await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 10000 - (Date.now() - closed) })
+    expect(lease.hasActive('den-tv')).toBe(false)
+  } finally { release() }
+})
+
+test('a muted caller who stopped the camera resumes without opening either device', async () => {
+  answer = 'drop-in'
+  const teacher = await visit()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  await teacher.getByRole('button', { name: 'Mute', exact: true }).click()
+  await teacher.getByRole('button', { name: 'Stop camera' }).click()
+  await teacher.reload()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  expect(await teacher.evaluate(() => window.opened)).toBe(0)
+  await expect.poll(() => latestReport.voice).toBe(false)
+  await teacher.getByRole('button', { name: 'Unmute', exact: true }).click()
+  await expect.poll(() => latestReport.voice).toBe(true)
+  expect(await teacher.evaluate(() => window.cameras)).toBe(0)
+  await teacher.getByRole('button', { name: 'Show my face' }).click()
+  await expect(tv.locator('.call-video').first()).toHaveAttribute('data-showing', 'true', { timeout: 20000 })
+  await teacher.getByRole('button', { name: 'End', exact: true }).click()
+})
+
+test('going back and restoring a cached caller both resume the call and End still works', async () => {
+  answer = 'drop-in'
+  const teacher = await visit()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  const resume = () => teacher.waitForResponse(response => response.url().endsWith('/lesson/resume'), { timeout: 8000 })
+  await teacher.goto(origin + '/session')
+  await Promise.all([resume(), teacher.goBack()])
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 8000 })
+  await teacher.getByRole('button', { name: 'Unmute', exact: true }).click()
+  await teacher.getByRole('button', { name: 'Show my face' }).click()
+  await expect(teacher.getByRole('button', { name: 'Stop camera' })).toBeVisible()
+  const opened = await teacher.evaluate(() => window.opened)
+  // Chromium can evict a WebRTC page on navigation. Also exercise an in-place
+  // restore with the persisted lifecycle events, without a new document.
+  await Promise.all([resume(), teacher.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+  })])
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 8000 })
+  expect(await teacher.evaluate(() => window.opened)).toBe(opened)
+  await expect(teacher.getByRole('button', { name: 'Unmute', exact: true })).toBeEnabled()
+  await expect(teacher.getByRole('button', { name: 'Show my face' })).toBeEnabled()
+  await teacher.getByRole('button', { name: 'End', exact: true }).click()
+  await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 2000 })
+  await expect(teacher.getByRole('heading', { name: 'Drop in' })).toBeVisible()
+  expect(lease.hasActive('den-tv')).toBe(false)
 })

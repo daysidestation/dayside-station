@@ -4,7 +4,8 @@ import crypto from 'crypto';
 import { parseFile } from 'music-metadata';
 import { resolveFileAudioSource } from './FileAudioRendition.mjs';
 import { ListableItem } from "../../../../../../__capabilities/content-catalog/server/items.mjs";
-import { PlayableItem } from "../../../../../../__capabilities/content-catalog/server/items.mjs";
+import { CbzLibrary, cbzPageUrl } from './CbzLibrary.mjs';
+import { ReadableItem, PlayableItem } from "../../../../../../__capabilities/content-catalog/server/items.mjs";
 import { ItemSelectionService } from "../../../../../../__capabilities/content-catalog/server/domain/services/ItemSelectionService.mjs";
 import { wholeMediaTimeline } from "../../../../../../__capabilities/content-catalog/server/items.mjs";
 import { isPrivateMediaPath } from '#system/utils/privateMediaPath.mjs';
@@ -75,7 +76,7 @@ const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.gif', '.svg', '.webp'];
 // streamed by the same generic file machinery as A/V — they just carry a
 // non-playable mediaType so the frontend picks the right viewer.
 const NOTATION_EXTS = ['.musicxml', '.mxl'];
-const DOC_EXTS = ['.pdf'];
+const DOC_EXTS = ['.pdf', '.cbz'];
 // Image extensions honored as a same-basename sidecar poster for a notation/document
 // file (e.g. fur-elise.jpg next to fur-elise.musicxml). Order = preference: a
 // curated raster scan wins over a generated `.svg` poster (the sheet music admin
@@ -126,6 +127,7 @@ export class FileAdapter extends IContentSource {
       });
     }
     this.mediaBasePath = config.mediaBasePath;
+    this.comics = new CbzLibrary(this.mediaBasePath);
     this.mediaProgressMemory = config.mediaProgressMemory || null;
     this.configService = config.configService || null;
     this.dataPath = config.dataPath || null;
@@ -570,6 +572,15 @@ export class FileAdapter extends IContentSource {
     return { roots: [this.mediaBasePath], paths: paths.filter(candidate => !isPrivateMediaPath(candidate)) };
   }
 
+  async getPageManifest(id) {
+    const key = id.replace(/^(files|media|local):/, '');
+    return /\.cbz$/i.test(key) ? this.comics.manifest(key) : null;
+  }
+
+  async readPage(id, number, thumbnail) {
+    return this.comics.page(id.replace(/^(files|media|local):/, ''), number, thumbnail);
+  }
+
   async _readItem(id) {
     // Strip source prefix if present (supports media: and local:)
     const localId = id.replace(/^(files|media|local):/, '');
@@ -671,6 +682,16 @@ export class FileAdapter extends IContentSource {
       }
 
       const ext = path.extname(resolved.path).toLowerCase();
+      if (ext === '.cbz') {
+        const { title, totalPages, cover } = await this.comics.describe(localId);
+        return new ReadableItem({
+          id: 'files:' + localId, source: 'files', title, totalPages, thumbnail: cover,
+          contentType: 'paged', format: 'cbz', mediaType: 'document', resumable: true,
+          manifestUrl: '/api/v1/content/manifest/files/' + localId.split('/').map(encodeURIComponent).join('/'),
+          _getPageUrl: offset => cbzPageUrl(localId, offset + 1),
+          metadata: { contentFormat: 'readable_paged', type: 'document' },
+        });
+      }
       const mediaType = this.getMediaType(ext);
 
       // Load media progress for resume position (canonical format after P0 migration)
@@ -721,21 +742,26 @@ export class FileAdapter extends IContentSource {
       // thumbnail/imageUrl presence — the one media type reported as not
       // displayable. Rows rendered no artwork and `action: Display` previewed
       // an empty <img>, while a video file was happily marked displayable.
-      let thumbnail = mediaType === 'video'
-        ? `/api/v1/local/thumbnail/${encodeURIComponent(relativeMediaPath)}`
-        : mediaType === 'audio'
-          ? `/api/v1/local-content/cover/${encodeURIComponent(localId)}`
-          : mediaType === 'image'
-            ? `/api/v1/local/thumbnail/${encodeURIComponent(relativeMediaPath)}`
-            : null;
-
-      // Notation / document files have no inherent thumbnail — honor a same-basename
-      // image sidecar (e.g. fur-elise.jpg next to fur-elise.musicxml) as the poster.
-      if (!thumbnail && (mediaType === 'notation' || mediaType === 'document')) {
-        const sidecarLocalId = this._sidecarImageLocalId(resolved.path, localId);
-        if (sidecarLocalId) {
-          thumbnail = `/api/v1/proxy/media/stream/${encodeURIComponent(sidecarLocalId)}`;
-        }
+      // Portrait posters mirror video paths under media/img/posters.
+      const posterPath = mediaType === 'video'
+        ? path.join('posters', relativeMediaPath).split(path.sep).join('/')
+        : null;
+      const poster = posterPath && this._sidecarImageLocalId(
+        path.join(this.mediaBasePath, 'img', posterPath), posterPath
+      );
+      // A portrait poster takes priority over an episode still or a generated frame.
+      const sidecar = !poster && ['video', 'notation', 'document'].includes(mediaType)
+        ? this._sidecarImageLocalId(resolved.path, localId)
+        : null;
+      let thumbnail = null;
+      if (poster) {
+        thumbnail = '/api/v1/static/img/' + poster.split('/').map(encodeURIComponent).join('/');
+      } else if (sidecar) {
+        thumbnail = `/api/v1/proxy/media/stream/${encodeURIComponent(sidecar)}`;
+      } else if (mediaType === 'video' || mediaType === 'image') {
+        thumbnail = `/api/v1/local/thumbnail/${encodeURIComponent(relativeMediaPath)}`;
+      } else if (mediaType === 'audio') {
+        thumbnail = `/api/v1/local-content/cover/${encodeURIComponent(localId)}`;
       }
 
       // Use ID3 title if available, otherwise filename
@@ -761,6 +787,7 @@ export class FileAdapter extends IContentSource {
         resumePosition,
         metadata: {
           ...audioMetadata,
+          ...(poster ? { artShape: 'tall' } : {}),
           type: mediaType,
           filePath: resolved.path,
           fileSize: stats.size,
@@ -815,12 +842,12 @@ export class FileAdapter extends IContentSource {
       // In a folder of nothing but pictures, "cover.jpg" is one of the pictures.
       const onlyPictures = entries.every(entry => entry.startsWith('.') || IMAGE_EXTS.includes(path.extname(entry).toLowerCase()));
 
-      // Basenames of notation/document files in this directory — a same-basename
+      // Basenames of video, notation and document files in this directory — a same-basename
       // image is treated as that file's sidecar poster, not a standalone tile.
       const sidecarOwners = new Set();
       for (const entry of entries) {
         const ext = path.extname(entry).toLowerCase();
-        if (NOTATION_EXTS.includes(ext) || DOC_EXTS.includes(ext)) {
+        if (VIDEO_EXTS.includes(ext) || NOTATION_EXTS.includes(ext) || DOC_EXTS.includes(ext)) {
           sidecarOwners.add(path.basename(entry, path.extname(entry)));
         }
       }
@@ -830,7 +857,7 @@ export class FileAdapter extends IContentSource {
         if (!onlyPictures && FOLDER_COVER.test(entry)) continue;
 
         const entryExt = path.extname(entry).toLowerCase();
-        // Skip an image that is a sidecar poster for a sibling notation/document file
+        // Skip an image that is a sidecar poster for a sibling video, notation or document file
         // (it surfaces as that file's thumbnail, not as its own tile).
         if (SIDECAR_IMAGE_EXTS.includes(entryExt) && sidecarOwners.has(path.basename(entry, path.extname(entry)))) {
           continue;

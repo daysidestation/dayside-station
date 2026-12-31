@@ -113,6 +113,7 @@ const HOUSEHOLD_COPY = {
   hide: { running: t => `Removing ${t} from the household list…`, done: t => `Removed ${t} from the household list`, failed: t => `Couldn't remove ${t} from the household list` },
   watched: { running: t => `Marking ${t} watched…`, done: t => `Marked ${t} watched`, failed: t => `Couldn't mark ${t} watched` },
   unwatched: { running: t => `Marking ${t} unwatched…`, done: t => `Marked ${t} unwatched`, failed: t => `Couldn't mark ${t} unwatched` },
+  openWindow: { done: t => `Opened ${t} in a new window`, failed: t => `Couldn't open ${t} in a new window` },
   moveHere: { running: t => `Moving ${t} here…`, done: (t, _at, d) => `Moved ${t} here${d?.command?.sourceName ? ` from ${d.command.sourceName}` : ''}`, failed: t => `Couldn't move ${t} here` },
   startOver: { done: (t, at) => `Started ${t} over ${at}`, failed: (t, at) => `Couldn't start ${t} over ${at}` },
   // Keep on Phone (lifecycle spec §3.2): the request, not the download — the item

@@ -40,11 +40,21 @@ export const API_LIST_LIMIT = 100;
 export const SUMMARY_DETAIL_LIMIT = 16_384;
 
 /** Only a registered HTTP pattern. An optional path parameter can end in '?'. */
-export function httpApi(route, id) {
-  if (typeof route !== 'string' || route.length > 512) return null;
+export function registeredHttpPattern(route, id) {
+  if (typeof route !== 'string' || /[\x00-\x1f\x7f]/.test(route)) return null;
   const match = /^([A-Z][A-Z-]{0,15}|\*) (\/[^\s#]*)$/.exec(route);
-  if (!match || /\?(?!\/|$)/.test(match[2])) return null;
-  return { id: operationLabel(id), method: match[1], path: match[2] };
+  if (!match) return null;
+  const path = match[2];
+  // A slash can start a query value. Only a whole :name? segment
+  // represents an optional parameter in legacy route patterns.
+  if (path.includes('?') && (/[=&]/.test(path)
+    || path.split('/').some(segment => segment.includes('?') && !/^:[A-Za-z_]\w*\?$/.test(segment)))) return null;
+  return { id: operationLabel(id), method: match[1], path };
+}
+
+/** Warnings has a separate size limit for log and summary labels. */
+export function httpApi(route, id) {
+  return typeof route === 'string' && route.length <= 512 ? registeredHttpPattern(route, id) : null;
 }
 
 export class AccessWarnings {
