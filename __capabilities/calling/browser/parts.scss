@@ -2,7 +2,7 @@
   display: inline-flex; align-items: center; gap: .6rem; white-space: nowrap;
   input { width: 8rem; accent-color: hsl(200 90% 50%); cursor: pointer; }
 }
-.call-face {
+.call-video {
   position: relative; display: block; max-width: 100%; overflow: hidden;
   video { display: block; width: 100%; height: 100%; object-fit: inherit; visibility: hidden; }
   &[data-showing] video { visibility: visible; }

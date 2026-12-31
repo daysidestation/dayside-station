@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { IconArrowsMaximize, IconArrowsMinimize, IconMicrophone, IconMicrophoneOff, IconPhone, IconPhoneOff } from '@tabler/icons-react';
 import { CallMediaElements, CallSession, OpenPageCalls, useCall } from '../../../../../__capabilities/calling/browser/session.mjs';
-import { Face, Level, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
+import { CallVideo, Level, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { fromMidi, readMessage } from '../../portable/lesson-call/messages.mjs';
@@ -222,7 +222,7 @@ function Lesson({ deviceId, rejoin, logger }) {
         {small ? <IconArrowsMaximize aria-hidden="true" /> : <IconArrowsMinimize aria-hidden="true" />}{small ? 'Larger' : 'Smaller'}</button>
       <button type="button" className="lesson-call__leave" onClick={() => leave()}><IconPhoneOff aria-hidden="true" />Leave</button>
     </header>
-    {teacher.camera && live && <Face stream={line.remoteStream} label={name} />}
+    {teacher.camera && live && <CallVideo stream={line.remoteStream} label={name} />}
     <figure><figcaption><Player player="teacher">{name}</Player></figcaption><Keys player="teacher" board={theirs} label={`${name}'s keyboard`} /></figure>
     {!small && <figure><figcaption><Player player="student">You</Player></figcaption><Keys player="student" board={mine} label="Your keyboard" /></figure>}
     <CallMediaElements level={voice} onBlocked={() => logger.warn('lesson-call.voice-blocked', { callId })} />

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { IconArrowsExchange, IconMaximize, IconMicrophone, IconMicrophoneOff, IconPhoneOff, IconVideo, IconVideoOff, IconX } from '@tabler/icons-react';
 import { Button } from '@/lib/ui';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { Face, Level, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
+import { CallVideo, Level, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
 import { CallMediaElements, CallSession, useCall, useCallReport } from '../../../../../__capabilities/calling/browser/session.mjs';
 import { useVisitStage } from './useVisitStage.js';
 import { Lineup } from './Lineup.jsx';
@@ -103,9 +103,9 @@ function VisitRoom({ place, activities, lineup, logger, count }) {
         </div>
       </div>}
       <div className="visit__faces">
-        <figure><Face stream={there.camera ? caller.remoteStream : null} label={'Camera in ' + place.name} />
+        <figure><CallVideo stream={there.camera ? caller.remoteStream : null} label={'Camera in ' + place.name} />
           <figcaption>{place.name}{talking && !there.camera && (there.cameraFailed ? ' · the camera did not open' : ' · camera off')}{talking && !there.mic && ' · microphone off'}</figcaption></figure>
-        {camera && <figure><Face stream={camera} label="Your camera" mirrored /><figcaption>You</figcaption></figure>}
+        {camera && <figure><CallVideo stream={camera} label="Your camera" mirrored /><figcaption>You</figcaption></figure>}
       </div>
       <Lineup activities={activities} lineup={lineup} openId={openId} onOpen={open} />
     </div>

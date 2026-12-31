@@ -1,5 +1,5 @@
 // A call between two pages of this house: the connection, its signalling and what each end needs around it.
-export { Face, Level, useLevel, Voice } from './parts.jsx';
+export { CallVideo, Level, useLevel, Voice } from './parts.jsx';
 export { savedCallId, forgetCall } from './session/useCaller.js';
 export { useCallSignaling } from './useCallSignaling.js';
 export { useConversationPeer } from './useConversationPeer.js';

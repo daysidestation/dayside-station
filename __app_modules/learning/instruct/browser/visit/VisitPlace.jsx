@@ -4,7 +4,7 @@ import ProfileAvatar from '@/lib/identity/ProfileAvatar.jsx';
 import { getDeviceId } from '../../../../../frontend/src/lib/deviceIdentity.js';
 import { useDeviceConfig } from '../../../../../frontend/src/lib/hooks/useDeviceConfig.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { Face, Level, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
+import { CallVideo, Level, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
 import { CallMediaElements, CallSession, useCall, useCallReport } from '../../../../../__capabilities/calling/browser/session.mjs';
 import { useEchoReference, useScreenMedia } from '../../../../../__capabilities/calling/browser/screen-media.mjs';
 import { LAYOUTS } from '../../portable/visit.mjs';
@@ -114,8 +114,8 @@ function VisitScreen({ activities, settingsOf, overPage, logger }) {
   return <div className="visit-screen" data-over={overPage ? '' : undefined} ref={root} data-small={small || undefined} data-layout={activity ? layout : 'faces'} data-awake={!hides || awake || undefined}>
     {activity && layout !== 'faces' && <Material offered={offered} activity={activity} at={at} leading={leading} onMove={go} />}
     <div className="visit-screen__faces">
-      <figure><Face stream={theirCamera ? line.remoteStream : null} label={name}>{portrait}</Face><figcaption>{name}</figcaption></figure>
-      <figure><Face stream={media.stream} label="Your camera" mirrored /><figcaption>You</figcaption></figure>
+      <figure><CallVideo stream={theirCamera ? line.remoteStream : null} label={name}>{portrait}</CallVideo><figcaption>{name}</figcaption></figure>
+      <figure><CallVideo stream={media.stream} label="Your camera" mirrored /><figcaption>You</figcaption></figure>
     </div>
     <footer>
       <strong>{name}</strong>

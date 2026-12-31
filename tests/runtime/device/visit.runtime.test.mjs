@@ -191,7 +191,7 @@ test('it rings with the camera off, then both see each other, and read a book to
   await teacher.screenshot({ path: info.outputPath('teacher-faces.png') })
   await tv.screenshot({ path: info.outputPath('faces.png') })
   // Without a picture the teacher's portrait takes its place, not the browser's own play button.
-  const portrait = tv.locator('.call-face').first().getByRole('img', { includeHidden: true })
+  const portrait = tv.locator('.call-video').first().getByRole('img', { includeHidden: true })
   await expect(portrait).toHaveCount(0)
   await teacher.getByRole('button', { name: 'Stop camera' }).click()
   await expect(portrait).toHaveAttribute('src', /users\/jordan/)
@@ -250,7 +250,7 @@ test('a caller socket reconnect restores camera and voice status while WebRTC st
   answer = 'drop-in'
   const teacher = await visit()
   await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
-  await expect(tv.locator('.call-face').first()).toHaveAttribute('data-showing', 'true', { timeout: 20000 })
+  await expect(tv.locator('.call-video').first()).toHaveAttribute('data-showing', 'true', { timeout: 20000 })
   await expect.poll(() => latestReport?.voice).toBe(true)
   await teacher.evaluate(() => window.dropSocket())
   await teacher.getByRole('button', { name: 'Stop camera' }).click()
@@ -258,7 +258,7 @@ test('a caller socket reconnect restores camera and voice status while WebRTC st
   await expect(teacher.getByText('On the line')).toBeVisible()
   expect(latestReport.voice).toBe(true)
   await teacher.evaluate(() => window.restoreSocket())
-  await expect(tv.locator('.call-face').first().getByRole('img', { includeHidden: true })).toHaveCount(1)
+  await expect(tv.locator('.call-video').first().getByRole('img', { includeHidden: true })).toHaveCount(1)
   await expect.poll(() => latestReport.voice).toBe(false)
   await expect(teacher.getByText('On the line')).toBeVisible()
 })

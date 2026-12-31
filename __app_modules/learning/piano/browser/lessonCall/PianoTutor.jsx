@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconMicrophone, IconMicrophoneOff, IconPhoneOff, IconVideo, IconVideoOff, IconVolume, IconVolumeOff } from '@tabler/icons-react';
 import { Button } from '@/lib/ui';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { Face, Level, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
+import { CallVideo, Level, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
 import { CallMediaElements, CallSession, useCall } from '../../../../../__capabilities/calling/browser/session.mjs';
 import { fromMidi, readMessage } from '../../portable/lesson-call/messages.mjs';
 import { createScoreReader } from '../../portable/lesson-call/view.mjs';
@@ -146,7 +146,7 @@ function Tutor({ place, voice, count, levels, logger }) {
       <Keys player="teacher" board={mine} label="Your keys" onNoteOn={(note, velocity) => play({ type: 'note', note, velocity })}
         onNoteOff={note => play({ type: 'note', note, velocity: 0 })} />
     </figure>
-    {camera && <Face stream={camera} label="Your camera" mirrored />}
+    {camera && <CallVideo stream={camera} label="Your camera" mirrored />}
     <CallMediaElements level={hear} onBlocked={() => logger.warn('piano-tutor.voice-blocked', { callId: caller.callId })} />
   </section>;
 }
