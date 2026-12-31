@@ -80,6 +80,45 @@ describe('useCallSignaling reconnect behavior', () => {
     expect(offers[1].sequence).toBeGreaterThan(offers[0].sequence);
   });
 
+  it('gives an answer only to the offer that it names when two cross', async () => {
+    const onEvent = vi.fn(), made = [];
+    const localPeer = peer({ createOffer: vi.fn(() => new Promise((yes, no) => { made.push({ yes, no }); })) });
+    renderHook(() => useCallSignaling({ role: 'phone', session, peer: localPeer, onEvent }));
+    const offers = () => mocks.sent.filter(message => message.type === 'offer');
+    const named = offerId => mocks.subscriber({ ...session, role: 'tv', type: 'answer', revision: 0, payload: { offerId, description: { type: 'answer' } } });
+    await act(async () => { const first = waiting(); made[0].yes({ type: 'offer' }); await first; });
+    await act(async () => { const second = waiting(); made[1].yes({ type: 'offer' }); await second; });
+    const [one, two] = offers().map(message => message.payload.offerId);
+    expect(one).not.toBe(two);
+    await act(async () => { await named(one); });
+    expect(localPeer.handleAnswer).not.toHaveBeenCalled();
+    await act(async () => { await named(two); });
+    expect(localPeer.handleAnswer).toHaveBeenCalledTimes(1);
+    expect(onEvent).toHaveBeenCalledWith({ type: 'answered' });
+  });
+
+  it('forgets an offer that a newer one replaced while it was made, also when it fails', async () => {
+    const onEvent = vi.fn(), made = [];
+    const localPeer = peer({ createOffer: vi.fn(() => new Promise((yes, no) => { made.push({ yes, no }); })) });
+    renderHook(() => useCallSignaling({ role: 'phone', session, peer: localPeer, onEvent }));
+    await act(async () => {
+      const all = [waiting(), waiting(), waiting()];
+      made[0].yes({ type: 'offer' }); made[1].no(new Error('closed')); made[2].yes({ type: 'offer' });
+      await Promise.all(all);
+    });
+    expect(mocks.sent.filter(message => message.type === 'offer')).toHaveLength(1);
+    expect(onEvent).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+  });
+
+  it('answers only the newest offer, by its name', async () => {
+    const made = [];
+    const localPeer = peer({ handleOffer: vi.fn(() => new Promise(yes => { made.push(yes); })) });
+    renderHook(() => useCallSignaling({ role: 'tv', session, peer: localPeer, onEvent: vi.fn() }));
+    const offer = offerId => mocks.subscriber({ ...session, role: 'phone', type: 'offer', revision: 0, payload: { offerId, description: {} } });
+    await act(async () => { const all = [offer('one'), offer('two')]; made[0](undefined); made[1]({ type: 'answer' }); await Promise.all(all); });
+    expect(mocks.sent.filter(message => message.type === 'answer').map(message => message.payload)).toEqual([{ offerId: 'two', description: { type: 'answer' } }]);
+  });
+
   it('drops an offer that resolves after leaving the call', async () => {
     let resolve;
     const localPeer = peer({ createOffer: vi.fn(() => new Promise(yes => { resolve = yes; })) });

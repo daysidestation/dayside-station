@@ -24,6 +24,8 @@ const sentencesOf = text => text.split(/(?<=[.!?…]["'”’)]?)\s+/u);
  * `Message from Ann, Hello, Monday, 7:25 PM. Hello`. Answers the parts between the repetitions, or null where there are not two.
  */
 function messagesIn(text) {
+  // Without two times of day there are no two messages, and a long text need not be compared with itself.
+  if ((text.match(/\d:\d\d/g) ?? []).length < 2) return null;
   const words = [...text.matchAll(/[\p{L}\p{N}]+(?:[':.’][\p{L}\p{N}]+)*/gu)].map(({ 0: word, index }) => ({ word: word.toLowerCase(), from: index, to: index + word.length }));
   const parts = [];
   let done = 0;
@@ -61,6 +63,9 @@ function chat({ parts, after }, escaped) {
   const left = after.trim();
   return [...lines, ...(left && !/^.{0,12}\d:\d\d.{0,4}$/s.test(left) ? [escaped(left.replace(/\s*\n\s*/g, ' '))] : [])].join('\n\n');
 }
+
+/** Whether a text is messages that the page says twice. */
+export const isChat = text => messagesIn(text) !== null;
 
 /**
  * What there is to decide about a text: `{ markdown }` when it is nothing, else `{ lines, breaks }`. `lines` are asked for their

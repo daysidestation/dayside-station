@@ -26,9 +26,12 @@ test.beforeAll(async () => {
       import { MemoryRouter } from 'react-router-dom'
       import InstructApp from '../__app_modules/learning/instruct/browser/InstructApp.jsx'
       import VisitPlace from './src/composition/visitScreen.jsx'
-      import { visitActivities } from './src/composition/visitActivities.js'
+      import { stageProviders } from './src/composition/stageProviders.js'
       import { VisitDoor } from '../__app_modules/learning/instruct/browser/visit-door.mjs'
       import bus from './src/services/WebSocketService.js'
+      window.installBrokenPicker = () => stageProviders.set('test.broken', {
+        label: 'Broken picker', icon: () => null, Picker() { throw new Error('Picker failed') },
+      })
       window.dropSocket = () => bus.disconnect()
       window.restoreSocket = () => bus.connect()
       window.socketReady = () => bus.getStatus().connected
@@ -62,8 +65,8 @@ test.beforeAll(async () => {
       if (screen) window.__DAYSIDE_DEVICE_ID = 'den-tv'
       const gym = location.pathname === '/gym'
       function Screen() { const [open, setOpen] = useState(true); return open ? <VisitPlace device="den-tv" clear={() => setOpen(false)} /> : <p>Den TV menu</p> }
-      if (location.pathname !== '/session') createRoot(document.getElementById('app')).render(<MantineProvider>{gym ? <main style={{ minHeight: '100vh', background: '#234', color: '#fff' }}><h1>Gym page</h1><VisitDoor activities={visitActivities} deviceId="gym" /></main> : screen ? <React.StrictMode><Screen /></React.StrictMode>
-        : <MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls, visitActivities }} /></MemoryRouter>}</MantineProvider>)
+      if (location.pathname !== '/session') createRoot(document.getElementById('app')).render(<MantineProvider>{gym ? <main style={{ minHeight: '100vh', background: '#234', color: '#fff' }}><h1>Gym page</h1><VisitDoor activities={stageProviders} deviceId="gym" /></main> : screen ? <React.StrictMode><Screen /></React.StrictMode>
+        : <MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls, stageProviders }} /></MemoryRouter>}</MantineProvider>)
     ` },
     alias: { '@shared-contracts': absolute('shared/contracts'), '@shared-interaction': absolute('shared/interaction'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
       'react-dom': absolute('frontend/node_modules/react-dom'), '@mantine': absolute('frontend/node_modules/@mantine') },
@@ -222,6 +225,19 @@ test('it rings with the camera off, then both see each other, and read a book to
   await tv.keyboard.press('PageDown'); await tv.keyboard.press('PageDown')
   await expect.poll(async () => (await shown(teacher).evaluateAll(all => all.map(img => img.alt))).includes(await at(tv))).toBe(true)
   expect(await at(teacher)).not.toBe(before)
+  // Faces puts the reader away while keeping the same copy open. Its shortcuts yield to the screen.
+  const reader = await tv.locator('.visit-book').elementHandle()
+  const pageBeforeHiding = await at(teacher)
+  await teacher.getByRole('button', { name: 'Faces', exact: true }).click()
+  await expect(tv.locator('.visit-screen')).toHaveAttribute('data-layout', 'faces')
+  expect(await reader.evaluate(node => node.isConnected && Boolean(node.closest('[inert]')))).toBe(true)
+  await tv.keyboard.press('PageDown')
+  await tv.keyboard.press('ArrowRight')
+  await expect(tv.locator('footer button:focus')).toHaveCount(1)
+  await teacher.getByRole('button', { name: 'Book and faces' }).click()
+  await expect(tv.locator('.visit-book')).toBeVisible()
+  expect(await reader.evaluate(node => node === document.querySelector('.visit-book'))).toBe(true)
+  expect(await at(teacher)).toBe(pageBeforeHiding)
   await teacher.getByRole('button', { name: 'Take back the pages' }).click()
 
   // Either end changes how the screen is laid out.
@@ -246,6 +262,24 @@ test('it rings with the camera off, then both see each other, and read a book to
   await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 20000 })
   await expect(teacher.getByRole('heading', { name: 'Drop in' })).toBeVisible()
   expect(await teacher.evaluate(() => sessionStorage.getItem('calling.caller.callId'))).toBeNull()
+})
+
+test('a broken picker leaves both cameras, the back button and the call controls usable', async () => {
+  answer = 'drop-in'
+  const teacher = await visit()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  await expect.poll(() => moving(teacher, 'Camera in Den TV'), { timeout: 20000 }).toBe(true)
+  await teacher.evaluate(() => { window.installBrokenPicker() })
+  await teacher.getByRole('button', { name: 'Read together' }).click()
+  await teacher.getByRole('button', { name: 'Broken picker' }).click()
+  await expect(teacher.locator('.visit-picker').getByRole('alert')).toBeVisible()
+  await expect.poll(() => moving(teacher, 'Camera in Den TV')).toBe(true)
+  await expect.poll(() => moving(teacher, 'Your camera')).toBe(true)
+  await teacher.getByRole('button', { name: 'Broken picker' }).click()
+  await teacher.getByRole('button', { name: /^Count down/ }).click()
+  await expect(teacher.getByRole('button', { name: '2 minutes', exact: true })).toBeVisible()
+  await teacher.getByRole('button', { name: 'End', exact: true }).click()
+  await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 20000 })
 })
 
 test('a caller socket reconnect restores camera and voice status while WebRTC stays up', async () => {
@@ -320,6 +354,11 @@ test('a coach counts a workout on a page that stays open', async ({}, info) => {
   await gym.screenshot({ path: info.outputPath('gym-small.png') })
   await gym.reload()
   await expect(gym.getByRole('heading', { name: 'Row' })).toBeVisible({ timeout: 30000 })
+  await coach.reload()
+  await expect(coach.getByRole('heading', { name: 'Row' })).toBeVisible({ timeout: 30000 })
+  await expect(coach.getByText('Done: Goblet squat 3, 2')).toBeVisible()
+  await gym.getByRole('button', { name: 'Count one' }).click()
+  await expect(reps(coach)).toHaveAttribute('aria-label', '1 of 12 repetitions')
   await coach.getByRole('button', { name: 'End', exact: true }).click()
   await expect(gym.locator('.visit-screen')).toHaveCount(0, { timeout: 20000 })
   await expect(coach.getByText('Done: Goblet squat 3, 2')).toBeVisible()
@@ -524,4 +563,145 @@ test('going back and restoring a cached caller both resume the call and End stil
   await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 2000 })
   await expect(teacher.getByRole('heading', { name: 'Drop in' })).toBeVisible()
   expect(lease.hasActive('den-tv')).toBe(false)
+})
+
+const choose = async teacher => {
+  if (!await teacher.getByRole('button', { name: 'Choose what to share' }).isVisible()) await teacher.getByRole('button', { name: /^Share my screen/ }).click()
+  await teacher.getByRole('button', { name: 'Choose what to share' }).click()
+}
+async function dropIn() {
+  answer = 'drop-in'
+  const teacher = await visit()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  await expect.poll(() => moving(tv, 'Jordan'), { timeout: 20000 }).toBe(true)
+  await teacher.getByRole('button', { name: 'Read together' }).click()
+  // Keep what the page captures, so that a test can see it let go.
+  await teacher.evaluate(() => {
+    const media = navigator.mediaDevices, open = media.getDisplayMedia.bind(media)
+    media.getDisplayMedia = async wanted => { window.captured = await open(wanted); return window.captured }
+  })
+  return teacher
+}
+const filming = teacher => teacher.evaluate(() => window.captured.getTracks().some(track => track.readyState === 'live'))
+
+test('a shared screen moves beside both faces, goes on while hidden, and stopping it leaves the call', async ({}, info) => {
+  const teacher = await dropIn()
+  await choose(teacher)
+  await expect.poll(() => moving(tv, 'Shared screen'), { timeout: 20000 }).toBe(true)
+  await expect.poll(() => moving(tv, 'Jordan')).toBe(true)
+  await expect.poll(() => moving(teacher, 'Camera in Den TV')).toBe(true)
+  await expect(teacher.getByText('They see this')).toBeVisible()
+  // Its sound is a level that the screen reports, takes from the caller and does not save.
+  const saved = await tv.evaluate(() => JSON.stringify(localStorage))
+  const loudness = teacher.getByLabel('Shared screen', { exact: true }).and(teacher.locator('input'))
+  await expect(loudness).toBeEnabled()
+  await loudness.fill('30')
+  await expect.poll(() => latestReport.levels.find(level => level.label === 'Shared screen')?.value).toBe(30)
+  await expect.poll(() => tv.getByLabel('Shared screen').evaluate(video => video.volume)).toBeLessThan(0.2)
+  expect(await tv.evaluate(() => JSON.stringify(localStorage))).toBe(saved)
+  // Nobody leads it, and it is not kept for another day.
+  await expect(teacher.getByRole('button', { name: /Take back|Let them/ })).toHaveCount(0)
+  expect(await teacher.evaluate(() => localStorage.getItem('instruct.visit.lineup'))).not.toContain('homeline.screen')
+  await teacher.screenshot({ path: info.outputPath('teacher-sharing.png') })
+  await tv.screenshot({ path: info.outputPath('tv-sharing.png') })
+
+  // A second share is refused while this one is open, and lets its own capture go.
+  const first = await teacher.evaluateHandle(() => window.captured)
+  await choose(teacher)
+  await expect(teacher.getByRole('alert')).toContainText('already shared')
+  expect(await filming(teacher)).toBe(false)
+  expect(await first.evaluate(stream => stream.getVideoTracks()[0].readyState)).toBe('live')
+
+  const video = await tv.getByLabel('Shared screen').elementHandle()
+  await teacher.getByRole('button', { name: 'Faces', exact: true }).click()
+  await expect(tv.getByLabel('Shared screen')).toBeHidden()
+  const hidden = await video.evaluate(node => node.currentTime)
+  await expect.poll(() => video.evaluate(node => node.currentTime), { timeout: 20000 }).toBeGreaterThan(hidden)
+  await teacher.getByRole('button', { name: 'Screen and faces' }).click()
+  await expect.poll(() => moving(tv, 'Shared screen')).toBe(true)
+  expect(await video.evaluate(node => node === document.querySelector('[aria-label="Shared screen"]'))).toBe(true)
+
+  await teacher.getByRole('button', { name: 'Stop sharing' }).click()
+  await expect(tv.getByLabel('Shared screen')).toHaveCount(0)
+  await expect.poll(() => first.evaluate(stream => stream.getVideoTracks()[0].readyState)).toBe('ended')
+  await expect.poll(() => moving(tv, 'Jordan')).toBe(true)
+  await expect(teacher.getByText('On the line')).toBeVisible()
+  expect(lease.hasActive('den-tv')).toBe(true)
+})
+
+test('a screen is not offered while it rings, and stopping lets the capture go also when the station is away', async () => {
+  const teacher = await visit()
+  await expect(tv.getByRole('button', { name: 'Answer' })).toBeVisible({ timeout: 20000 })
+  await teacher.getByRole('button', { name: 'Read together' }).click()
+  await expect(teacher.getByRole('button', { name: /^Count down/ })).toBeVisible()
+  await expect(teacher.getByRole('button', { name: /^Share my screen/ })).toHaveCount(0)
+  await tv.getByRole('button', { name: 'Answer' }).click()
+  await teacher.evaluate(() => {
+    const media = navigator.mediaDevices, open = media.getDisplayMedia.bind(media)
+    media.getDisplayMedia = async wanted => { window.captured = await open(wanted); return window.captured }
+  })
+  await choose(teacher)
+  await expect.poll(() => moving(tv, 'Shared screen'), { timeout: 20000 }).toBe(true)
+  await context.setOffline(true)
+  await teacher.evaluate(() => window.dropSocket())
+  await teacher.getByRole('button', { name: 'Stop sharing' }).click()
+  await expect.poll(() => filming(teacher)).toBe(false)
+  await context.setOffline(false)
+  await teacher.evaluate(() => window.restoreSocket())
+  await expect(tv.getByLabel('Shared screen')).toHaveCount(0, { timeout: 20000 })
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+
+  // Leaving the picker while the station still thinks about it ends the capture at once, and nothing opens.
+  let answerShare
+  await context.route(/\/share$/, async route => { await new Promise(done => { answerShare = done }); await route.continue() })
+  await choose(teacher)
+  await expect.poll(() => Boolean(answerShare)).toBe(true)
+  expect(await filming(teacher)).toBe(true)
+  await teacher.getByRole('button', { name: 'Share my screen' }).click()
+  await expect.poll(() => filming(teacher)).toBe(false)
+  const ended = teacher.waitForResponse(/\/share\/end$/)
+  answerShare()
+  expect((await ended).status()).toBe(200)
+  await context.unroute(/\/share$/)
+  await choose(teacher)
+  await expect.poll(() => moving(tv, 'Shared screen'), { timeout: 20000 }).toBe(true)
+})
+
+test('the browser’s own stop closes only the stage, and a cancelled choice opens nothing', async () => {
+  const teacher = await dropIn()
+  const asked = []
+  context.on('request', request => { if (request.url().includes('/share')) asked.push(request.url()) })
+  await teacher.evaluate(() => {
+    const media = navigator.mediaDevices, open = media.getDisplayMedia
+    media.getDisplayMedia = async () => { media.getDisplayMedia = open; throw new DOMException('Permission denied', 'NotAllowedError') }
+  })
+  await choose(teacher)
+  await expect(teacher.getByText('this computer is giving it no pictures')).toBeVisible()
+  expect(asked).toEqual([])
+  await expect(teacher.getByRole('button', { name: 'Choose what to share' })).toBeEnabled()
+
+  await choose(teacher)
+  await expect.poll(() => moving(tv, 'Shared screen'), { timeout: 20000 }).toBe(true)
+  await teacher.evaluate(() => { const [track] = window.captured.getVideoTracks(); track.stop(); track.dispatchEvent(new Event('ended')) })
+  await expect(tv.getByLabel('Shared screen')).toHaveCount(0)
+  await expect.poll(() => filming(teacher)).toBe(false)
+  await expect(teacher.getByText('On the line')).toBeVisible()
+})
+
+test('ending the call ends the share, and so does a reload of the caller', async () => {
+  const teacher = await dropIn()
+  await choose(teacher)
+  await expect.poll(() => moving(tv, 'Shared screen'), { timeout: 20000 }).toBe(true)
+  await teacher.reload()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  await expect(tv.getByLabel('Shared screen')).toHaveCount(0)
+  await teacher.evaluate(() => {
+    const media = navigator.mediaDevices, open = media.getDisplayMedia.bind(media)
+    media.getDisplayMedia = async wanted => { window.captured = await open(wanted); return window.captured }
+  })
+  await choose(teacher)
+  await expect.poll(() => moving(tv, 'Shared screen'), { timeout: 20000 }).toBe(true)
+  await teacher.getByRole('button', { name: 'End', exact: true }).click()
+  await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 20000 })
+  await expect.poll(() => filming(teacher)).toBe(false)
 })

@@ -1,17 +1,14 @@
+import { acceptSignal, signalingState, CALL_MESSAGE_MAX } from '../../portable/signaling.mjs';
+import { AttachedShares } from './AttachedShares.mjs';
 import { validateCallMedia } from './ports/CallMedia.mjs';
 import { emptyStage } from '../../portable/stageLedger.mjs';
 import { callMessages } from './callMessages.mjs';
 import { HOMELINE_CALL_TOPIC, HOMELINE_CALL_TOPIC_PREFIX } from '#shared/contracts/media/topics.mjs';
 
-const CALL_MESSAGE_MAX = 32 * 1024;
 export const CALL_SETUP_TTL_MS = 180_000;
 export const CALL_HEARTBEAT_STALE_MS = 20_000;
 
 const TERMINAL = new Set(['ended', 'expired']);
-const SIGNAL_BY_ROLE = {
-  phone: new Set(['ready', 'offer', 'candidate', 'mute-state', 'media-retry', 'hangup', 'heartbeat', 'media-verified']),
-  tv: new Set(['waiting', 'answer', 'candidate', 'mute-state', 'media-retry', 'hangup', 'heartbeat', 'media-verified']),
-};
 const SECRET_FIELDS = new Set(['credential', 'phoneCredential', 'tvCredential']);
 function stripSecrets(value) {
   if (Array.isArray(value)) return value.map(stripSecrets);
@@ -55,7 +52,7 @@ const publicLease = lease => ({
  */
 export class CallLeaseService {
   /** @type {import('./ports/CallMedia.mjs').CallMedia} */
-  #media; #notify;
+  #media; #notify; #shares;
   #devices; #wake; #logger; #clock; #scheduler; #identityIssuer; #volumeHold; #deviceOf; #kinds;
   #byCall = new Map(); #byDevice = new Map(); #credentials = new Map(); #restoring = new Map();
 
@@ -67,6 +64,7 @@ export class CallLeaseService {
     if (media) validateCallMedia(media);
     this.#media = media;
     this.#notify = notify;
+    this.#shares = new AttachedShares({ identityIssuer, notify, logger });
     this.#kinds = kinds;
     this.#devices = deviceService;
     this.#wake = wakeAndLoadService;
@@ -116,11 +114,9 @@ export class CallLeaseService {
       createdAt: now, expiresAt: now + CALL_SETUP_TTL_MS, hardRecoveryUsed: false,
       softRecoveryUsed: false, wakeUsed: false, hardExtensionUsed: false,
       callTurnedDeviceOn: false, participants: new Map(), timer: null,
-      sequence: new Map(), revision: new Map(), phase: 'setup', restoration: null,
+      ...signalingState(), restoration: null,
       stage: emptyStage, openings: new Set(), report: null,
-      heartbeatTimer: null, wasActive: false,
-      signals: { phoneReady: false, tvWaiting: false, offerRevision: null,
-        answerRevision: null, mediaVerified: new Set() },
+      heartbeatTimer: null,
     };
     this.#byCall.set(callId, lease);
     this.#byDevice.set(deviceId, callId);
@@ -146,6 +142,38 @@ export class CallLeaseService {
     const admission = this.#media?.admit({ callId }, { role: 'phone', peerId: phonePeerId });
     this.#event('lease.created', lease, { outcome: 'reserved' });
     return { kind: 'ok', body: { ...publicLease(lease), ...admission, phonePeerId, phoneCredential } };
+  }
+
+  attach(callId, callerId) {
+    const lease = this.#owned(callId, callerId);
+    if (!lease || lease.kind === 'screen' || this.#activeForDevice(lease.deviceId) !== lease) return { kind: 'not_found' };
+    return this.#shares.attach(lease);
+  }
+
+  // A Home Line room can host calls placed by other apps. Only the current
+  // parent credential identifies the app's owner and which end is asking.
+  #parentFor(callId, credential, role) {
+    const record = this.#credentials.get(credential);
+    if (!record || record.callId !== callId || record.departing || (role && record.role !== role)) return null;
+    const lease = this.#byCall.get(callId);
+    return lease && this.#activeForDevice(lease.deviceId) === lease ? lease : null;
+  }
+
+  startShare(callId, credential) {
+    const lease = this.#parentFor(callId, credential, 'phone');
+    return lease ? this.attach(callId, lease.callerId) : { kind: 'not_found' };
+  }
+
+  joinShare(callId, shareId, credential) {
+    const lease = this.#parentFor(callId, credential, 'tv');
+    return lease ? this.#shares.join(lease, shareId) : { kind: 'not_found' };
+  }
+
+  stopShare(callId, shareId, credential) {
+    const lease = this.#parentFor(callId, credential);
+    if (!lease || typeof shareId !== 'string' || !shareId) return { kind: 'not_found' };
+    this.#shares.close(lease, shareId);
+    return { kind: 'ok', body: { ok: true } };
   }
 
   async wake(callId, callerId) {
@@ -224,6 +252,7 @@ export class CallLeaseService {
     const record = this.#credentials.get(credential);
     if (!lease || record?.role !== 'phone' || record.callId !== callId) return { kind: 'not_found' };
     record.departing = true;
+    this.#shares.close(lease);
     this.#awaitCaller(lease);
     return { kind: 'ok' };
   }
@@ -361,6 +390,7 @@ export class CallLeaseService {
   }
 
   authorize({ clientId, topic, credential, role, peerId }) {
+    if (this.#shares.has(topic)) return this.#shares.authorize({ clientId, topic, credential, role, peerId });
     const record = this.#credentials.get(credential);
     if (!record || record.revoked) return { ok: false, code: 'INVALID_CREDENTIAL' };
     const lease = this.#byCall.get(record.callId);
@@ -380,6 +410,7 @@ export class CallLeaseService {
   }
 
   canSubscribe(clientId, topic) {
+    if (this.#shares.has(topic)) return this.#shares.canSubscribe(clientId, topic);
     if (!String(topic).startsWith(HOMELINE_CALL_TOPIC_PREFIX)) return true;
     return [...this.#credentials.values()].some(record => !record.revoked && record.clientId === clientId
       && this.#byCall.get(record.callId)?.topic === topic);
@@ -387,6 +418,10 @@ export class CallLeaseService {
 
   validateSignal(clientId, message) {
     if (!String(message?.topic).startsWith(HOMELINE_CALL_TOPIC_PREFIX)) return { ok: true, message };
+    if (this.#shares.has(message.topic)) {
+      const result = this.#shares.signal(clientId, message);
+      return result.ok ? { ok: true, message: stripSecrets(message) } : result;
+    }
     const record = [...this.#credentials.values()].find(item => !item.revoked && item.clientId === clientId
       && item.callId === message.callId && item.role === message.role && item.peerId === message.peerId);
     const lease = record && this.#byCall.get(record.callId);
@@ -419,58 +454,32 @@ export class CallLeaseService {
       || message.attemptId !== lease.attemptId) return reject('UNAUTHORIZED_SIGNAL');
     if (['stage.change', 'stage.read', 'report', 'level.set'].includes(message.type)) {
       const oversized = JSON.stringify(message).length > CALL_MESSAGE_MAX;
+      const previous = lease.stage.item;
       const result = callMessages(lease, record, message.type, oversized ? null : stripSecrets(message.payload), oversized, message.moveId);
       if (!result.ok) reject(result.code);
+      else if (previous && previous.opening !== lease.stage.item?.opening && previous.opening === previous.id) {
+        this.#shares.close(lease, previous.opening);
+      }
       return result;
     }
-    if (!SIGNAL_BY_ROLE[message.role]?.has(message.type)) return reject('UNEXPECTED_SIGNAL');
-    const revision = Number(message.revision);
-    const sequence = Number(message.sequence);
-    if (!Number.isInteger(revision) || revision < 0 || !Number.isInteger(sequence) || sequence < 0) {
-      return reject('INVALID_SIGNAL');
-    }
-    const key = `${message.role}:${revision}`;
-    const last = lease.sequence.get(key) ?? -1;
-    if (sequence <= last) return reject('STALE_SIGNAL');
-    const currentRevision = lease.revision.get(message.role) ?? revision;
-    if (revision < currentRevision) return reject('STALE_REVISION');
-    const phaseError = this.#validatePhase(lease, message, revision);
-    if (phaseError) return reject(phaseError);
-    lease.revision.set(message.role, revision);
-    lease.sequence.set(key, sequence);
+    const error = acceptSignal(lease, message);
+    if (error) return reject(error);
+    if (message.type === 'hangup') this.#shares.close(lease);
     lease.participants.set(message.role, { clientId, peerId: message.peerId, lastSeenAt: this.#clock.now() });
     if (message.type === 'heartbeat') this.#refreshActiveState(lease);
     if (message.role === 'tv' && message.type === 'heartbeat') {
       this.#volumeHold?.heartbeat({ deviceId: lease.deviceId, callId: lease.callId });
     }
-    if (message.type === 'ready') lease.signals.phoneReady = true;
-    if (message.type === 'waiting') lease.signals.tvWaiting = true;
-    if (message.type === 'offer') {
-      lease.phase = lease.wasActive ? 'reconnecting' : 'negotiating';
-      lease.state = lease.phase;
-      lease.signals.offerRevision = revision;
-      lease.signals.answerRevision = null;
-      lease.signals.mediaVerified = new Set();
-    }
-    if (message.type === 'answer') {
-      lease.phase = 'verifying_media';
-      lease.state = 'verifying_media';
-      lease.signals.answerRevision = revision;
-    }
-    if (message.type === 'media-verified') {
-      lease.signals.mediaVerified.add(message.role);
-      if (lease.signals.mediaVerified.size === 2) {
-        lease.phase = 'active'; lease.state = 'active'; lease.wasActive = true;
-        lease.timer?.(); this.#armParticipantStale(lease);
-        // Duck the TV once both ends hear each other. Idempotent per call, so a
-        // reconnect that re-verifies media keeps the first pre-call reading.
-        if (this.#kinds[lease.kind].holdsVolume) void this.#volumeHold?.hold({ deviceId: lease.deviceId, callId: lease.callId });
-      }
+    if (message.type === 'media-verified' && lease.phase === 'active') {
+      lease.timer?.(); this.#armParticipantStale(lease);
+      // Duck the TV once both ends hear each other. Idempotent per call, so a
+      // reconnect that re-verifies media keeps the first pre-call reading.
+      if (this.#kinds[lease.kind].holdsVolume) void this.#volumeHold?.hold({ deviceId: lease.deviceId, callId: lease.callId });
     }
     if (!['candidate', 'heartbeat'].includes(message.type)) {
       this.#event(`signaling.${message.type}`, lease, {
         role: message.role,
-        peerRevision: revision,
+        peerRevision: lease.revision.get(message.role),
         outcome: 'accepted',
       });
     }
@@ -478,6 +487,7 @@ export class CallLeaseService {
   }
 
   disconnect(clientId) {
+    this.#shares.disconnect(clientId);
     for (const record of this.#credentials.values()) if (record.clientId === clientId) record.clientId = null;
   }
 
@@ -503,12 +513,14 @@ export class CallLeaseService {
   #revokeRole(lease, role) {
     for (const [token, item] of this.#credentials) {
       if (item.callId === lease.callId && item.role === role) {
+        this.#shares.close(lease);
         this.#credentials.delete(token);
         this.#media?.revoke({ callId: lease.callId }, { role, peerId: item.peerId });
       }
     }
   }
   #revokeLease(lease) {
+    this.#shares.close(lease);
     lease.departure?.();
     if (!lease.preparation) this.#media?.end({ callId: lease.callId });
     lease.stage = null;
@@ -517,25 +529,6 @@ export class CallLeaseService {
     for (const [token, item] of this.#credentials) {
       if (item.callId === lease.callId) this.#credentials.delete(token);
     }
-  }
-  #validatePhase(lease, message, revision) {
-    const { type, role } = message;
-    if (['heartbeat', 'hangup', 'mute-state', 'media-retry', 'ready', 'waiting'].includes(type)) return null;
-    if (type === 'offer') {
-      return role === 'phone' && lease.signals.tvWaiting ? null : 'UNEXPECTED_PHASE';
-    }
-    if (type === 'answer') {
-      return role === 'tv' && lease.signals.offerRevision === revision ? null : 'UNEXPECTED_PHASE';
-    }
-    if (type === 'candidate') {
-      return ['negotiating', 'verifying_media', 'reconnecting', 'active'].includes(lease.phase)
-        ? null : 'UNEXPECTED_PHASE';
-    }
-    if (type === 'media-verified') {
-      return ['verifying_media', 'reconnecting', 'active'].includes(lease.phase)
-        && lease.signals.answerRevision === revision ? null : 'UNEXPECTED_PHASE';
-    }
-    return 'UNEXPECTED_PHASE';
   }
   #armExpiry(lease) {
     lease.timer?.();

@@ -15,7 +15,7 @@ export class NotesService {
   #making = new Map();
 
   /** `openPage(url)` answers a public page as `{ html }`. `titlePicture({ type, data })` a headline for it, or null.
-   * `tidyText(text, { written })` answers `{ title, body }`, each null where there is none. */
+   * `tidyText(text, { written, only })` answers `{ title, body }`, each null where there is none. */
   constructor({ repository, openPage = async () => { throw new PageUnreadable(); }, titlePicture = async () => null, tidyText = async () => ({ title: null, body: null }) }) {
     if (!repository) throw new Error('NotesService requires a repository');
     this.#notes = repository;
@@ -96,11 +96,12 @@ export class NotesService {
   }
 
   /** `{ title, body }` for words that are not kept yet: a title, and the same words laid out in Markdown. With `markdown`, they are
-   * Markdown already and keep their marks. Nothing is kept here. */
-  async tidy({ text, markdown = false } = {}) {
+   * Markdown already and keep their marks. `only`: 'title' or 'layout', for one of the two. Nothing is kept here. */
+  async tidy({ text, markdown = false, only = null } = {}) {
     if (typeof text !== 'string' || !text.trim() || text.length > MAX_TIDY) throw new InvalidNote(`Between 1 and ${MAX_TIDY} characters are required`);
     if (typeof markdown !== 'boolean') throw new InvalidNote('Whether the text is Markdown is true or false');
-    return this.#tidyText(text.trim(), { written: markdown });
+    if (only !== null && !['title', 'layout'].includes(only)) throw new InvalidNote('Only the title or only the layout can be asked for');
+    return this.#tidyText(text.trim(), { written: markdown, only });
   }
 
   /** `{ type, data }`. What it is comes from its bytes, whatever the store says. */

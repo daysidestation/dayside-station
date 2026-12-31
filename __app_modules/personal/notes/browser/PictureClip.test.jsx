@@ -68,7 +68,7 @@ it('takes the headline the station reads in it, also when Save is pressed first'
   answer();
   await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
   expect(onSave.mock.calls[0][0]).toMatchObject({ title: 'Miller Open House 8 Jan 4:30pm', body: expect.stringMatching(/^!\[Miller Open House 8 Jan 4:30pm\]/) });
-  expect(screen.getByRole('textbox', { name: 'Title' }).value).toBe('Miller Open House 8 Jan 4:30pm');
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Title' }).value).toBe('Miller Open House 8 Jan 4:30pm'));
 });
 
 it('leaves a title alone that the person typed, and does not wait for another', async () => {

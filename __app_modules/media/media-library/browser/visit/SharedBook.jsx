@@ -6,7 +6,7 @@ import { DocumentReader } from '../../../../../__capabilities/playback/browser/r
  * One end's copy of the book both are reading. Whoever leads turns the pages; the other end's follows and ignores its
  * own keys and touches. A wide screen can show two pages where a tall one shows one: each shows the page agreed on.
  */
-export function SharedBook({ activity, at: { page }, leading, onMove }) {
+export function SharedBook({ item, place: { page }, leading, onMove }) {
   const control = useRef(null);
   const latest = useRef({}); latest.current = { page, leading, onMove };
   const pages = useRef([]); // what this end shows now
@@ -21,7 +21,7 @@ export function SharedBook({ activity, at: { page }, leading, onMove }) {
     else if (turned && !place.pages.includes(latest.current.page)) latest.current.onMove({ page: place.page });
   }, [settle]);
   return <div className="visit-book" inert={leading ? undefined : ''}>
-    <DocumentReader key={activity.key} contentId={activity.id} manifestUrl={'/api/v1/content/manifest/' + activity.id.replace(':', '/')}
+    <DocumentReader key={item.opening} contentId={item.id} manifestUrl={'/api/v1/content/manifest/' + item.id.replace(':', '/')}
       page={page} controlRef={control} onPlace={onPlace} following={!leading} referenceOnly />
   </div>;
 }

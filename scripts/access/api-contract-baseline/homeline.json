@@ -6,6 +6,9 @@
     "defaultRoles": [],
     "operations": [
       {"surfaceId":"http.homeline","channel":"http","operation":"POST /api/v1/homeline/calls","variant":"","operationId":"homeline.call.post"},
+      {"surfaceId":"http.homeline","channel":"http","operation":"POST /api/v1/homeline/calls/:callId/share","variant":"","operationId":"homeline.share.start"},
+      {"surfaceId":"http.homeline","channel":"http","operation":"POST /api/v1/homeline/calls/:callId/share/join","variant":"","operationId":"homeline.share.join"},
+      {"surfaceId":"http.homeline","channel":"http","operation":"POST /api/v1/homeline/calls/:callId/share/end","variant":"","operationId":"homeline.share.end"},
       {"surfaceId":"http.homeline","channel":"http","operation":"POST /api/v1/homeline/calls/:callId/wake","variant":"","operationId":"homeline.wake.post"},
       {"surfaceId":"http.homeline","channel":"http","operation":"POST /api/v1/homeline/devices/:deviceId/join-active","variant":"","operationId":"homeline.join.post"},
       {"surfaceId":"http.homeline","channel":"http","operation":"POST /api/v1/homeline/calls/:callId/resume","variant":"","operationId":"homeline.resume.post"},

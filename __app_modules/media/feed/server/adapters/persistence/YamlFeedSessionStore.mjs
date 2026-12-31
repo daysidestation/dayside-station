@@ -1,7 +1,13 @@
 import path from 'node:path';
 import { deleteFile, fileExists, getStats, listEntries } from '#system/utils/FileIO.mjs';
+import { safeSegment } from '#system/utils/safePathSegment.mjs';
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+
+// Session ids come back from the client; only a plain name may address a file.
+const sessionPath = (sessionId) => {
+  try { return `feed/sessions/${safeSegment(sessionId)}`; } catch { return null; }
+};
 
 export class YamlFeedSessionStore {
   #dataService;
@@ -13,15 +19,19 @@ export class YamlFeedSessionStore {
 
   load(username, sessionId) {
     this.#prune(username);
-    const value = this.#dataService.user.read(`feed/sessions/${sessionId}`, username);
+    const address = sessionPath(sessionId);
+    if (!address) return null;
+    const value = this.#dataService.user.read(address, username);
     if (!value || Date.now() - new Date(value.updatedAt || value.createdAt || 0).getTime() > SESSION_TTL_MS) return null;
     return value;
   }
 
   save(username, sessionId, snapshot) {
     this.#prune(username);
-    const previous = this.#dataService.user.read(`feed/sessions/${sessionId}`, username);
-    return this.#dataService.user.write(`feed/sessions/${sessionId}`, {
+    const address = sessionPath(sessionId);
+    if (!address) return false;
+    const previous = this.#dataService.user.read(address, username);
+    return this.#dataService.user.write(address, {
       version: 1,
       createdAt: previous?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),

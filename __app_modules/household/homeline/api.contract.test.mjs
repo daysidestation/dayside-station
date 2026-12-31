@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { observeOutcome } from '../../../tests/_lib/api-contract/observeOutcome.mjs';
 import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mjs';
 import { createHomelineRouter } from './server/api/homeline.mjs';
 import { homelineCallKinds } from './server/composition.mjs';
@@ -32,9 +33,10 @@ async function exercise(fixture, calls, reached, accountFor = () => 'member') {
   expect(all.map(call => call.op).sort()).toEqual(compiled.operations.map(row => row.operation).sort());
   const action = call => compiled.operations.find(row => row.operation === call.op).action;
   const actions = [...new Set(all.map(action))];
+  const observe = (call, scenario, response) => call.evidence ? observeOutcome(call.evidence, scenario, response) : response;
   for (const call of all) {
-    expect((await send(as, null, call)).status, 'signed out ' + call.op).toBe(401);
-    expect((await send(as, accountFor(action(call)), call)).status, 'no grant ' + call.op).toBe(403);
+    expect(observe(call, 'invalid-context', await send(as, null, call)).status, 'signed out ' + call.op).toBe(401);
+    expect(observe(call, 'denied', await send(as, accountFor(action(call)), call)).status, 'no grant ' + call.op).toBe(403);
   }
   for (const held of actions) {
     grant(held, accountFor(held));
@@ -43,7 +45,10 @@ async function exercise(fixture, calls, reached, accountFor = () => 'member') {
   }
   expect(reached()).toBe(0);
   for (const held of actions) grant(held, accountFor(held));
-  for (const call of all) await answer(fixture, call, accountFor(action(call)));
+  for (const call of all) {
+    const response = observe(call, 'positive', await answer(fixture, call, accountFor(action(call))));
+    call.received?.(response.body);
+  }
   const before = reached();
   expect(before).toBeGreaterThan(0);
   state.current = false;
@@ -64,16 +69,59 @@ it('places and controls video calls only for a caller holding the household gran
     identityIssuer: { newCallId: () => 'call-' + ++number, newDispatchId: next('dispatch'), newTvPeerId: next('tv'), newCredential: next('credential') } });
   let reached = 0;
   const watched = new Proxy(leaseService, { get: (target, name) => (...args) => { reached += 1; return target[name](...args); } });
-  const fixture = await routerFixture({ owner: '__app_modules/household/homeline', count: 6, owned: () => true, mount: app => {
+  const fixture = await routerFixture({ owner: '__app_modules/household/homeline', count: 9, owned: () => true, mount: app => {
     app.use((req, _res, following) => { req.isLocal = home; following(); });
     app.use('/api/v1/homeline', createHomelineRouter({ leaseService: watched, canCall: () => mayCall, logger }));
   } });
   const at = (id, verb, extra = {}) => ({ op: `POST ${one}/${verb}`, url: `${calls}/${id}/${verb}`, ...extra });
   const place = { op: `POST ${calls}`, body: { deviceId: 'den-tv', attemptId: 'attempt-1', phonePeerId: 'phone-1' }, status: 201 };
   const enter = { op: `POST ${join}`, url: '/api/v1/homeline/devices/den-tv/join-active', set: { 'X-Dayside-Device': 'fleet:den-tv' } };
-  await exercise(fixture, [place, at('call-1', 'wake'), enter, at('call-1', 'resume'), at('call-1', 'recover', { body: { level: 'soft' } }), at('call-1', 'end', { body: { reason: 'hangup' } })], () => reached);
+  const share = (id, verb, body, status = 200) => at(id, 'share' + (verb === 'start' ? '' : '/' + verb),
+    { body, status, evidence: 'homeline.share.' + verb });
+  const sender = {}, viewer = {};
+  await exercise(fixture, [
+    { ...place, received: body => { sender.credential = body.phoneCredential; } },
+    at('call-1', 'wake'),
+    { ...enter, received: body => { viewer.credential = body.tvCredential; } },
+    { ...share('call-1', 'start', sender, 201), received: body => { viewer.shareId = body.callId; } },
+    share('call-1', 'join', viewer), share('call-1', 'end', viewer),
+    at('call-1', 'resume'), at('call-1', 'recover', { body: { level: 'soft' } }), at('call-1', 'end', { body: { reason: 'hangup' } }),
+  ], () => reached);
   expect(wake).toHaveBeenCalledOnce();
   expect(tv.powerOff).toHaveBeenCalledOnce();
+
+  // The parent was placed through another application and carries its namespaced owner.
+  const visit = (await leaseService.reserve({ ...place.body, callerId: 'instructor:member' })).body;
+  const { tvCredential } = (await answer(fixture, enter)).body;
+  const start = (credential, status = 201) => share(visit.callId, 'start', { credential, callerId: 'instructor:member' }, status);
+  await answer(fixture, start(undefined, 400));
+  await answer(fixture, start(tvCredential, 404));
+  await answer(fixture, start(sender.credential, 404));
+  mayCall = false;
+  await answer(fixture, start(visit.phoneCredential, 403));
+  mayCall = true;
+  const phone = (await answer(fixture, start(visit.phoneCredential))).body;
+  expect(phone.callId).not.toBe(visit.callId);
+  const line = { topic: visit.topic, role: 'phone', peerId: visit.phonePeerId };
+  expect(leaseService.authorize({ ...line, clientId: 'page', credential: visit.phoneCredential }).ok).toBe(true);
+  expect(leaseService.validateSignal('page', { ...line, callId: visit.callId, attemptId: visit.attemptId, type: 'stage.change',
+    payload: { do: 'open', item: { provider: 'display', opening: phone.callId, id: phone.callId, title: 'My tab' } } }).ok).toBe(true);
+  expect((await answer(fixture, start(visit.phoneCredential, 409))).body.code).toBe('SHARE_OPEN');
+  const shareId = phone.callId;
+  const child = (verb, credential, status = 200) => share(visit.callId, verb, { credential, shareId }, status);
+  for (const verb of ['join', 'end']) {
+    await answer(fixture, share(visit.callId, verb, { credential: tvCredential }, 400));
+    await answer(fixture, child(verb, phone.credential, 404));
+  }
+  await answer(fixture, child('join', visit.phoneCredential, 404));
+  const receiver = (await answer(fixture, child('join', tvCredential))).body;
+  expect(receiver.topic).toBe(phone.topic);
+  expect(JSON.stringify(receiver)).not.toContain(phone.credential);
+  expect(JSON.stringify(phone)).not.toContain(receiver.credential);
+  await answer(fixture, child('end', visit.phoneCredential));
+  await answer(fixture, child('end', tvCredential));
+  await answer(fixture, child('join', tvCredential, 404));
+  await leaseService.end(visit.callId, 'instructor:member');
 
   await answer(fixture, { ...enter, status: 204 });
   await answer(fixture, { ...enter, set: { 'X-Dayside-Device': 'fleet:hall-tv' }, status: 403 });

@@ -6,7 +6,7 @@ import { HeldPage } from '../modules/Auth/heldRoute.jsx';
 import { AccessSessionContext } from '../modules/Auth/useAccessSession.js';
 import { createSchoolProvider } from '../../../__app_modules/learning/school/browser/instruction.mjs';
 import { InstructApp, activityProtocol, lessonProtocol, participantProtocol, mediaProtocol, NativeAssignments } from '../../../__app_modules/learning/instruct/browser/InstructApp.jsx';
-import { visitActivities } from './visitActivities.js';
+import { stageProviders } from './stageProviders.js';
 import WorkspaceShape from '../../../__app_modules/learning/school/browser/teacher-shape.mjs';
 
 const Tutor = lazy(() => import('../../../__app_modules/learning/piano/browser/lesson-call.mjs').then(({ PianoTutor }) => ({ default: PianoTutor })));
@@ -61,7 +61,7 @@ const api = {
   assignments: (participantId, signal) => read('assignments?' + new URLSearchParams({ participantId }), signal),
   enrollmentAction: (operation, input, signal) => submit('enrollments/' + operation, input, signal),
   courses: signal => read('courses', signal),
-  visitActivities,
+  stageProviders,
   calls: {
     Tutor,
     places: signal => read('calls', signal),

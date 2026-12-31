@@ -13,7 +13,7 @@ export function SetListPicker({ onPick }) {
     setProblem(!plan);
     if (!plan) return;
     onPick({ id: 'sets:' + crypto.randomUUID(), title: plan.map(row => row.name).join(', ').slice(0, 120),
-      from: plan.map(row => `${row.sets}×${row.reps}`).join(', '), plan });
+      from: plan.map(row => `${row.sets}×${row.reps}`).join(', '), data: plan });
     setText('');
   };
   return <form onSubmit={add}>

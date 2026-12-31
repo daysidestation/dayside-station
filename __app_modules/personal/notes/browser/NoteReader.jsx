@@ -58,7 +58,7 @@ function CopyLink({ address }) {
 export default function NoteReader({
   draft, onDraftChange, onSave, onCancel, busy, opening, detailError, onRetry, note, actionError,
   notebookOptions, notebookName, sourceHref, onEdit, onTrash, empty, onCreateInbox, creatingInbox, inboxError, filed = true,
-  onBack = null, onTidy, address,
+  onBack = null, onTidy, tidying = false, address,
 }) {
   const reasonId = useId();
   const editorId = useId();
@@ -73,7 +73,7 @@ export default function NoteReader({
         <div className="notes-reader__tools">
           {filed && !notebookOptions.length && <Button variant="secondary" density="compact" className="notes-reader__icon-action"
             busy={creatingInbox} onClick={onCreateInbox}><UiIcon name="plus" />Create Inbox</Button>}
-          {draft.body.trim() && <Button variant="secondary" density="compact" busy={busy} onClick={onTidy}
+          {draft.body.trim() && <Button variant="secondary" density="compact" busy={busy || tidying} onClick={onTidy}
             title="Find a title and lay the text out. Nothing is saved until you press Save.">Tidy up</Button>}
           <Button variant="secondary" density="compact" busy={busy} onClick={onCancel}>Cancel</Button>
           <Button type="submit" density="compact" busy={busy} disabled={!!reason}

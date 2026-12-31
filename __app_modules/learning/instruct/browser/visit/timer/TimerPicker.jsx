@@ -7,7 +7,7 @@ const minutes = value => `${value} ${value === 1 ? 'minute' : 'minutes'}`;
 
 export function TimerPicker({ picked, onPick }) {
   const [own, setOwn] = useState('');
-  const item = value => ({ id: 'timer:' + value, title: minutes(value), plan: { seconds: Math.round(value * 60) } });
+  const item = value => ({ id: 'timer:' + value, title: minutes(value), data: { seconds: Math.round(value * 60) } });
   const wanted = Number(own), fits = wanted > 0 && wanted <= 180 && Math.round(wanted * 60) >= 1;
   return <form onSubmit={event => { event.preventDefault(); if (fits) { onPick(item(wanted)); setOwn(''); } }}>
     <div role="group" aria-label="Minutes">{READY.map(value =>

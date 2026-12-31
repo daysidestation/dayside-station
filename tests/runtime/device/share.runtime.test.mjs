@@ -403,7 +403,7 @@ test('the button keeps the page as its article, and selected words as a note fro
   const paper = createServer({ key: server.key, cert: server.cert }, (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html' })
     res.end(`<!doctype html><title>How bees dance</title><nav>Shop</nav><article></article><script>document.querySelector('article').innerHTML = '<h1>How bees dance</h1>' +
-      Array.from({ length: 6 }, (_, n) => '<p id="p' + n + '">Part ' + n + '. A forager that has found flowers comes home and shows the others where they are, by the angle and the length of her run across the comb.</p>').join('')</script>`)
+      Array.from({ length: 6 }, (_, n) => '<p id="p' + n + '">Part ' + n + '. A forager that has found flowers comes home and shows the others where they are, by the angle and the length of her run across the <a href="/comb">comb</a>.</p>').join('')</script>`)
   })
   await new Promise(done => paper.listen(0, '127.0.0.1', done))
   const address = 'https://127.0.0.1:' + paper.address().port + '/bees'
@@ -432,11 +432,12 @@ test('the button keeps the page as its article, and selected words as a note fro
     await expect(popout.getByText('Saved to your notes.')).toBeVisible()
     expect(kept).toEqual([{ id: assert.any(String), title: 'How bees dance', notebookId: 'inbox', sourceUrl: address, body: assert.stringMatching(/^(?!.*Shop)[^]*Part 0\.[^]*Part 5\./) }])
 
-    tidy = { title: 'How a forager shows the way', body: '**Part 2.** A forager that has found flowers comes home.' }
-    await site.evaluate(() => getSelection().setBaseAndExtent(document.querySelector('#p2'), 0, document.querySelector('#p3'), 1))
+    tidy = { title: 'How a forager shows the way', body: 'Not asked for' }
+    await site.evaluate(() => getSelection().setBaseAndExtent(document.querySelector('#p2'), 0, document.querySelector('#p3'), 3))
     const words = await press()
     await expect(words.getByRole('textbox', { name: 'Title' })).toHaveValue('How a forager shows the way')
-    await expect(words.getByRole('region', { name: 'Note' }).locator('strong')).toHaveText('Part 2.')
+    // Laid out here, from the part of the page they stand in: its links stay.
+    await expect(words.getByRole('region', { name: 'Note' }).locator('.article-clip__link')).toHaveText(['comb', 'comb'])
     await expect(words.getByText('127.0.0.1')).toBeVisible()
     // It is asked with the lines as they stand in the page.
     expect(tidied.at(-1)).toMatch(/^Part 2\. .*comb\.\n+Part 3\. .*comb\.$/)
@@ -444,7 +445,7 @@ test('the button keeps the page as its article, and selected words as a note fro
     expect(await words.evaluate(() => { const page = document.querySelector('.share-page'); return page.scrollHeight - page.clientHeight })).toBeLessThanOrEqual(0)
     await words.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(words.getByText('Saved to your notes.')).toBeVisible()
-    expect(kept[1]).toMatchObject({ title: tidy.title, body: tidy.body, sourceUrl: address })
+    expect(kept[1]).toMatchObject({ title: tidy.title, sourceUrl: address, body: assert.stringMatching(/^Part 2\. .* the \[comb\]\(https:\/\/127\.0\.0\.1:\d+\/comb\)\.\n\nPart 3\. .*\/comb\)\.$/) })
     await expect(words.getByRole('link', { name: 'Open note', exact: true })).toHaveAttribute('href', new RegExp('/notes/' + Buffer.from(kept[1].id, 'hex').toString('base64url').slice(0, 10) + '$'))
 
     // As it was copied, line for line, with a title of the person's own.

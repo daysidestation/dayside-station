@@ -45,12 +45,17 @@ export async function suggestTitle(data, signal) {
   return response.ok ? (await response.json()).title ?? null : null;
 }
 
-/** A title for these words and the same words laid out in Markdown, `{ title, body }`. Each is null when there is none.
- * With `markdown`, they are Markdown already. */
-export async function tidyWords(text, { markdown = false, signal } = {}) {
-  const response = await daysideApiResponse('/api/v1/notes/tidy', { method: 'POST', data: { text, markdown }, signal, reads: true });
-  return response.ok ? response.json() : { title: null, body: null };
-}
+const TITLED_FROM = 6000;
+const askTidy = async (data, signal) => {
+  const response = await daysideApiResponse('/api/v1/notes/tidy', { method: 'POST', data, signal, reads: true });
+  return response.ok ? response.json() : {};
+};
+
+/** A title the station finds for these words, or null. Their beginning is enough for it. */
+export const askTitle = async (text, signal) => (await askTidy({ text: text.slice(0, TITLED_FROM), only: 'title' }, signal)).title ?? null;
+
+/** The same words in Markdown, for lines that no rule here can place (layOut.js), or null. With `markdown`, they are Markdown already. */
+export const askLayout = async (text, { markdown = false, signal } = {}) => (await askTidy({ text, markdown, only: 'layout' }, signal)).body ?? null;
 
 /**
  * Files one note, in `notebookId` or else the Inbox: words, with the page they came from, or an article that already has its title.

@@ -11,7 +11,8 @@ import { phoneNotSignedIn, phoneRefusedWords } from '@/lib/phoneSignIn.js';
 import NotebookRail, { NotebookSelect } from './NotebookRail.jsx';
 import NoteList from './NoteList.jsx';
 import { noteKey } from '../shared/noteKey.mjs';
-import { tidyWords } from './deliver.js';
+import { askLayout, askTitle } from './deliver.js';
+import { layOut } from './layOut.js';
 import NoteReader, { ReaderMessage } from './NoteReader.jsx';
 import './NotesApp.scss';
 
@@ -69,6 +70,8 @@ export default function NotesApp() {
   const [folder, setFolder] = useState('');
   const [note, setNote] = useState(null);
   const [draft, setDraft] = useState(null);
+  const [tidying, setTidying] = useState(false);
+  const asking = useRef(null);
   const [loadIssue, setLoadIssue] = useState(null);
   const [detailError, setDetailError] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -159,6 +162,10 @@ export default function NotesApp() {
   }, [query, revision]);
 
   useEffect(() => () => readRequest.current?.abort(), []);
+
+  // What was asked about a draft is of no use once it is saved or left.
+  const writing = Boolean(draft);
+  useEffect(() => () => { asking.current?.abort(); setTidying(false); }, [writing]);
 
   const dirty = draft && Object.keys(draft).some(key => draft[key] !== originalDraft.current?.[key]);
   useEffect(() => {
@@ -290,21 +297,28 @@ export default function NotesApp() {
     }
   }
 
-  /** The words being written, laid out and with a title, for the person to look at before they save. */
+  /**
+   * The words being written, laid out at once, for the person to look at before they save. A title and the layout of lines that no
+   * rule can place follow from the station, each only while the person has not changed what it would replace.
+   */
   async function tidy() {
-    if (busy) return;
-    setBusy(true);
+    if (busy || tidying) return;
+    const { title, body } = draft, about = originalDraft.current, controller = new AbortController();
+    const change = (field, was, value) => setDraft(current => (current && !controller.signal.aborted && originalDraft.current === about && current[field] === was ? { ...current, [field]: value } : current));
+    asking.current = controller;
+    setTidying(true);
     setActionError(null);
-    try {
-      const { title, body } = await tidyWords(draft.body, { markdown: true });
-      logger().info('notes.tidied', { titled: Boolean(title), tidied: Boolean(body) });
-      if (title || body) setDraft(current => ({ ...current, ...(title && { title }), ...(body && { body }) }));
-      if (!body) setActionError({ message: title ? 'The note got a title, but its text stays as it is.' : "This note couldn't be tidied. Nothing changed." });
-    } catch {
-      setActionError({ message: "This note couldn't be tidied. Nothing changed." });
-    } finally {
-      setBusy(false);
-    }
+    const laid = await layOut(body, { written: true }).catch(() => ({ body, how: 'none', sure: false }));
+    change('body', body, laid.body);
+    const [named, placed] = await Promise.all([
+      askTitle(body, controller.signal).catch(() => null).then(found => { if (found) change('title', title, found); return found; }),
+      laid.sure ? null : askLayout(body, { markdown: true, signal: controller.signal }).catch(() => null).then(found => { if (found) change('body', laid.body, found); return found; }),
+    ]);
+    if (controller.signal.aborted) return;
+    setTidying(false);
+    const changed = (placed ?? laid.body) !== body;
+    logger().info('notes.tidied', { how: laid.how, asked: !laid.sure, placed: Boolean(placed), titled: Boolean(named), changed });
+    if (!named) setActionError({ message: changed ? 'The text is tidied, but no title was found for it.' : "This note couldn't be tidied. Nothing changed." });
   }
 
   async function trash() {
@@ -441,6 +455,7 @@ export default function NotesApp() {
         editDraft({ title: note.title ?? '', body: note.body ?? '', notebookId: filed ? note.notebookId ?? '' : null });
       }}
       onTidy={tidy}
+      tidying={tidying}
       address={note ? `${window.location.origin}/notes/${noteKey(note.id)}` : null}
       onTrash={trash}
       empty={empty} />}

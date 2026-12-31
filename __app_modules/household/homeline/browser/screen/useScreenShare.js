@@ -8,12 +8,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { useCallSignaling, useDisplayPicker, useWebRTCPeer } from '../../../../../__capabilities/calling/browser/public.mjs';
+import { useDisplayPicker, useShareOut } from '../../../../../__capabilities/calling/browser/public.mjs';
+import { captureProblem } from './captureProblem.js';
 
 /** A TV that was off takes a while to start. */
 export const OPEN_TIMEOUT_MS = 75_000;
-/** A home network carries this easily; Chrome's own limit blurs moving pictures. */
-const MAX_BITRATE = 12_000_000;
 const problemOf = error => ({
   409: 'That screen is already in use. Stop what is being shared or the call on it, then try again.',
   401: 'Screen sharing works on the home network.',
@@ -30,10 +29,8 @@ export function useScreenShare() {
   const [returned, setReturned] = useState({ returned: 0, blocked: false });
   const [stream, setStream] = useState(null);
   const [session, setSession] = useState(null);
-  const peer = useWebRTCPeer(stream);
   const run = useRef(null); // { stream, callId, ended }: what this share holds, so that it can always be let go
-  const signalingRef = useRef(null);
-  const peerRef = useRef(peer); peerRef.current = peer;
+  const shareRef = useRef(null);
 
   const finish = useCallback((reason, problem = null) => {
     const current = run.current;
@@ -41,12 +38,12 @@ export function useScreenShare() {
     current.ended = true;
     current.stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });
     if (current.callId) {
-      signalingRef.current?.send('hangup', { reason });
+      shareRef.current?.hangUp(reason);
       DaysideAPI(`api/v1/homeline/calls/${current.callId}/end`, { reason }, 'POST', { keepalive: true })
         .catch(error => logger.warn('screen-share.end-failed', { callId: current.callId, reason: error.message }));
     }
     logger.info('screen-share.ended', { callId: current.callId ?? null, reason });
-    peerRef.current.reset();
+    shareRef.current?.reset();
     setSession(null);
     setStream(null);
     setState(old => ({ ...old, phase: problem ? 'failed' : 'idle', problem, ended: true }));
@@ -57,8 +54,19 @@ export function useScreenShare() {
     else if (event.type === 'hangup') finish('closed_on_screen');
     else if (event.type === 'error') finish('signaling_failed', problemOf());
   }, [finish]);
-  const signaling = useCallSignaling({ role: 'phone', session, peer, onEvent });
-  signalingRef.current = signaling;
+  const rebuilt = useRef(null);
+  const lost = () => finish('lost', 'The connection to the screen was lost. Both must be on the home network.');
+  const share = useShareOut({
+    session, stream, onEvent,
+    onLive() { rebuilt.current = null; setState(old => ({ ...old, phase: 'live' })); },
+    onFailed() {
+      if (rebuilt.current === session.callId) { lost(); return; }
+      rebuilt.current = session.callId;
+      setState(old => ({ ...old, phase: 'opening' }));
+      share.rebuild().catch(lost);
+    },
+  });
+  shareRef.current = share;
 
   /** From a press: Chrome opens its picker only for one. */
   const start = useCallback(async (target) => {
@@ -71,14 +79,10 @@ export function useScreenShare() {
     } catch (error) {
       if (current.ended) return;
       current.ended = true;
-      // Cancel is NotAllowedError. AbortError is the computer not starting the picture that was picked.
-      // Chrome names the system when the computer's own setting refused it.
-      const blocked = error.name === 'NotAllowedError' && /by system/i.test(error.message);
-      const declined = error.name === 'NotAllowedError' && !blocked;
+      const { blocked, problem } = captureProblem(error);
       setReturned(old => ({ returned: old.returned + 1, blocked }));
       logger.info('screen-share.not-captured', { reason: error.name, message: error.message });
-      setState({ phase: declined ? 'idle' : 'failed', target, sound: false,
-        problem: declined ? null : blocked ? 'This computer does not let Chrome record the screen.' : 'This computer did not start capturing what you picked. Try a Chrome tab, or restart the computer to share a whole screen.' });
+      setState({ phase: problem ? 'failed' : 'idle', target, sound: false, problem });
       return;
     }
     const [picture] = current.stream.getVideoTracks();
@@ -111,31 +115,6 @@ export function useScreenShare() {
     const timer = setTimeout(() => finish('timed_out', 'The screen did not answer. Check that it is on and showing its home page, then try again.'), OPEN_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [finish, state.phase]);
-
-  const rebuilt = useRef(null);
-  const connection = peer.connectionState;
-  useEffect(() => {
-    if (!session) return;
-    if (connection === 'connected') {
-      signalingRef.current.send('media-verified', { video: true });
-      for (const sender of peerRef.current.pcRef.current?.getSenders() ?? []) {
-        if (sender.track?.kind !== 'video') continue;
-        const parameters = sender.getParameters();
-        if (!parameters.encodings?.length) continue;
-        parameters.encodings[0].maxBitrate = MAX_BITRATE;
-        // Text must stay readable: a busy computer sends fewer pictures, never smaller ones.
-        parameters.degradationPreference = 'maintain-resolution';
-        sender.setParameters(parameters).catch(error => logger.warn('screen-share.bitrate', { reason: error.message }));
-      }
-      rebuilt.current = null;
-      setState(old => ({ ...old, phase: 'live' }));
-    } else if (connection === 'failed') {
-      if (rebuilt.current === session.callId) { finish('lost', 'The connection to the screen was lost. Both must be on the home network.'); return; }
-      rebuilt.current = session.callId;
-      setState(old => ({ ...old, phase: 'opening' }));
-      signalingRef.current.rebuild().catch(() => finish('lost', 'The connection to the screen was lost. Both must be on the home network.'));
-    }
-  }, [connection, finish, logger, session]);
 
   // Closing the window ends the share, so the screen goes back to what it had.
   useEffect(() => {

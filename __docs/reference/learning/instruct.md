@@ -40,6 +40,7 @@ Another item can be opened at any time in the same visit.
 | **Read together** | A comic or picture book from the Library. **Look inside** opens a series | Turns pages with the arrow keys or by pressing a side |
 | **Coach sets** | One exercise on each line, such as `Squat 3x10` | Counts with the green button, the space bar or `+`; `-` takes one off. **Set done** or Enter closes the set and starts the rest clock. Press an exercise to change the order |
 | **Count down** | A number of minutes | Starts, pauses and resets the timer |
+| **Share my screen** | A tab, a window or the whole screen, asked for by the browser | Nobody. **Stop sharing** closes it, and so does the browser's own button. Offered only during a visit, and not kept in the lineup |
 
 A shared book is not counted in anyone's reading history. The counts of a set list stay under it in this browser and are
 not added to a Fitness session.
@@ -51,8 +52,8 @@ so a ride or a video stays in view. An emergency lockdown covers the visit.
 
 Instruct and the visit pages know no activity by name. Each one is an object written in the app that owns its material:
 how it is offered, how an item is picked, how each end draws it and what a valid place in it is.
-[`visit.mjs`](../../../__app_modules/learning/instruct/portable/visit.mjs) describes the shape. Add it to the list in
-[`visitActivities.js`](../../../frontend/src/composition/visitActivities.js); both ends load that list, and a test checks
+[`providers.mjs`](../../../__capabilities/calling/portable/providers.mjs) describes the shape. Add it to the list in
+[`stageProviders.js`](../../../frontend/src/composition/stageProviders.js); both ends load that list, and a test checks
 every entry in it.
 
 ### Offer a screen

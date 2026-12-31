@@ -27,7 +27,6 @@ import { WikipediaService } from '#apps/reference/WikipediaService.mjs';
 import { createWikipediaRouter } from '#api/v1/routers/wikipedia.mjs';
 import { createNotesRouter } from '#api/v1/routers/notes.mjs';
 import { createNotes } from '../../../__app_modules/personal/notes/server/composition.mjs';
-import { noteKey } from '../../../__app_modules/personal/notes/shared/noteKey.mjs';
 import { PageUnreadable } from '../../../__app_modules/personal/notes/server/domain/Note.mjs';
 import { backendArea, logger, serviceFixture } from './backendContractFixture.mjs';
 
@@ -235,8 +234,6 @@ it('opens notes only to the person they belong to', async () => {
     observeOutcome('notes.picture.title.post', scenario, named);
     const tidied = await call(account, 'post', base + '/tidy', { build: send({ text: 'Two eggs' }), status: status ?? 200 });
     observeOutcome('notes.tidy.post', scenario, tidied);
-    // The page of one note shows what this read gives it, and has no refusal of its own.
-    if (scenario !== 'unavailable') observeOutcome('browser.notes.note', scenario, await call(account, 'get', one, { at: `${base}/${noteKey(id)}`, status: status ?? 200 }));
     if (scenario === 'positive') {
       expect(saved.body).toEqual({ id, type: 'image/png' });
       expect(read.body).toEqual(picture);
@@ -252,6 +249,8 @@ it('opens notes only to the person they belong to', async () => {
   await allowed('member', 'post', base + '/pictures', { build: send({ id: 'no', data: picture.toString('base64') }), status: 400 });
   await allowed('member', 'post', base + '/pictures', { build: send({ id, data: 'PHN2Zy8+' }), status: 415 });
   await allowed('member', 'post', base + '/tidy', { build: send({ text: ' ' }), status: 400 });
+  await allowed('member', 'post', base + '/tidy', { build: send({ text: 'Two eggs', only: 'title' }) });
+  await allowed('member', 'post', base + '/tidy', { build: send({ text: 'Two eggs', only: 'body' }), status: 400 });
   await allowed('member', 'post', base + '/pictures/title', { build: send({ data: 'PHN2Zy8+' }), status: 415 });
   await allowed('member', 'get', shown, { at: base + '/pictures/no', status: 400 });
   await allowed('member', 'delete', one, { at });

@@ -404,8 +404,6 @@ export function compileInventory(inventory) {
 }
 
 const registeredTests = {
-  // The page of one note is declared by the frontend; the read it makes proves who may open it.
-  'frontend': ['tests/isolated/composition/backendContract.household.test.mjs'],
   '__app_modules/household/homebot': ['tests/isolated/api/access/intakeDispatch.test.mjs'],
   '__app_modules/household/supervision': ['__app_modules/household/supervision/api.contract.installed.test.mjs'],
   '__app_modules/learning/school': ['__app_modules/learning/school/api.contract.installed.test.mjs'],
