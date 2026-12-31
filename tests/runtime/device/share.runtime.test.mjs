@@ -255,7 +255,7 @@ test('one extension carries every feature, and the build decides which', async (
     // Typed and entered: it is a note already, whatever it is about.
     await expect(typed.getByRole('status')).toHaveText('Saved to your notes.')
     await expect(typed.getByText('Two eggs and toast')).toBeVisible()
-    await expect(typed.getByRole('link', { name: 'Open note' })).toHaveAttribute('href', new RegExp('^' + origin + '/notes/[A-Za-z0-9_-]{10}$'))
+    await expect(typed.getByRole('link', { name: 'Open note', exact: true })).toHaveAttribute('href', new RegExp('^' + origin + '/notes/[A-Za-z0-9_-]{10}$'))
     expect(kept.map(({ body }) => body)).toEqual(['Two eggs and toast'])
     await typed.setViewportSize({ width: 440, height: 500 })
     await typed.screenshot({ path: info.outputPath('typed.png') })
@@ -424,6 +424,7 @@ test('the button keeps the page as its article, and selected words as a note fro
     }
     const popout = await press()
     await expect(popout.getByRole('region', { name: 'Article' })).toContainText('Part 5.')
+    await expect(popout.getByRole('link', { name: 'Open Notes' })).toHaveAttribute('href', origin + '/notes')
     await expect(popout.getByRole('tab', { selected: true })).toHaveText('Note')
     await popout.screenshot({ path: info.outputPath('popout-article.png') })
     expect(kept).toEqual([])
@@ -444,7 +445,7 @@ test('the button keeps the page as its article, and selected words as a note fro
     await words.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(words.getByText('Saved to your notes.')).toBeVisible()
     expect(kept[1]).toMatchObject({ title: tidy.title, body: tidy.body, sourceUrl: address })
-    await expect(words.getByRole('link', { name: 'Open note' })).toHaveAttribute('href', new RegExp('/notes/' + Buffer.from(kept[1].id, 'hex').toString('base64url').slice(0, 10) + '$'))
+    await expect(words.getByRole('link', { name: 'Open note', exact: true })).toHaveAttribute('href', new RegExp('/notes/' + Buffer.from(kept[1].id, 'hex').toString('base64url').slice(0, 10) + '$'))
 
     // As it was copied, line for line, with a title of the person's own.
     const other = await press()

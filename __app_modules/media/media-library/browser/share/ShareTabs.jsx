@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { Button, Group, Stack, Tabs, Text, Textarea } from '@mantine/core';
+import { ActionIcon, Button, Group, Stack, Tabs, Text, Textarea } from '@mantine/core';
 import { IconDeviceTv, IconExternalLink, IconLink } from '@tabler/icons-react';
 import { getToken } from '@/lib/auth.js';
 import { inPhoneApp } from '@/lib/daysideKiosk.js';
@@ -170,7 +170,11 @@ export function ShareTabs({ proposal, destinations: all, onSent, onPick }) {
             <Text size="sm" c="dimmed" role={deciding || (inVain && !linkFree) ? 'status' : undefined}>
               {proposal.now && state === 'saving' ? 'Saving to your notes…' : deciding ? 'Choosing where this goes…' : inVain && !linkFree && !proposal.sent ? 'Nothing at this link plays on a screen. You can keep it here instead.'
                 : 'Enter to save, Shift+Enter for a new line'}</Text>
-            <Button style={{ flexShrink: 0 }} loading={state === 'saving'} disabled={!text.trim() || deciding} onClick={saveWords}>Save</Button>
+            <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
+              {destination.app && <ActionIcon component="a" variant="subtle" color="gray" size={36} aria-label={destination.app.label} title={destination.app.label}
+                href={stationOrigin() + destination.app.path} target="_blank" rel="noopener"><IconExternalLink size={18} stroke={1.75} /></ActionIcon>}
+              <Button loading={state === 'saving'} disabled={!text.trim() || deciding} onClick={saveWords}>Save</Button>
+            </Group>
           </Group>
         </Stack>}
     </Tabs.Panel>
