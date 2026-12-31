@@ -239,4 +239,14 @@ describe('parent writes accept only what they name', () => {
     expect(t.ledger.store.readState('overrides') ?? {}).toEqual({});
     await t.http.post('/m/parent/free-grant').send(good).expect(200);
   });
+  it('stores only household switches, as true or false', async () => {
+    const t = app();
+    const parentIntentId = await parent(t);
+    for (const bad of [{ note: 'x' }, { spending_paused: 'false' }, {}]) {
+      await t.http.post('/m/parent/switches').send({ parentIntentId, ...bad }).expect(400);
+    }
+    const ok = await t.http.post('/m/parent/switches').send({ parentIntentId, travel: true }).expect(200);
+    expect(ok.body.travel).toBe(true);
+    expect(ok.body.note).toBeUndefined();
+  });
 });
