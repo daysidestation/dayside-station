@@ -12393,7 +12393,40 @@ operationGroups:
           - *ref_26
           - {$ref: '#/components/parameters/SchoolPathActionRequired'}
         responses:
-          '200': {description: 'Teacher lesson exchange accepts workbook, read, command, draft, review, adopt or start actions.', content: *ref_383}
+          '200':
+            description: 'The result of the step. Its shape depends on the action.'
+            content:
+              application/json:
+                schema:
+                  type: object
+                  properties:
+                    issues: {type: array, items: {type: string}, description: 'Workbook and review: steps left out or changed.'}
+                    revision: {type: [integer, string], description: 'Workbook: content revision of the course. Draft and review: lesson revision. Read, command and start: room control revision.'}
+                    items: {type: array, description: 'Workbook only.', items: {type: object, properties: {id: {type: string}, prompt: {type: string}}}}
+                    id: {type: string, description: 'Draft: lesson id. Read, command and start: room id.'}
+                    objective: {type: string}
+                    source: {type: object, properties: {courseId: {type: string}, revision: {type: string}, sequence: {type: array, items: {type: string}}}}
+                    beats: {type: array, items: {type: object}}
+                    author: {type: string}
+                    authorId: {type: string}
+                    saved: {type: [object, 'null'], description: 'Review and adopt: the adopted mapping.', properties: {learnerId: {type: string}, courseId: {type: string}, lessonId: {type: string}, revision: {type: integer}, mappingVersion: {type: integer}, rules: {type: array, items: {type: object, properties: {beatId: {type: string}, skill: {type: string}}}}}}
+                    removed: {type: array, items: {type: string}}
+                    changed: {type: array, items: {type: string}}
+                    questions: {type: array, items: {type: object, properties: {id: {type: string}, prompt: {type: string}, options: {type: array, items: {type: string}}, answerKey: {type: integer}, eligible: {type: boolean}}}}
+                    ended: {type: boolean}
+                    index: {type: integer}
+                    total: {type: integer}
+                    mode: {type: string}
+                    beat: {type: object}
+                    poll: {type: [object, 'null']}
+                    roster: {type: object}
+                    references: {type: array, items: {type: object}}
+                    referenceId: {type: [string, 'null']}
+                    fixedRoster: {type: boolean}
+                    deviceId: {type: string}
+                examples:
+                  workbook: {value: {issues: [], revision: sample-course-revision, items: [{id: lesson-1/step-1/item-1, prompt: Choose the greeting.}]}}
+                  review: {value: {revision: 1, saved: null, removed: [], changed: [], issues: [], questions: [{id: lesson-1/step-1/item-1, prompt: Choose the greeting., options: [Goodbye, Hello], answerKey: 1, eligible: true}]}}
           '400': {"description":"A value is missing or not valid.","content":{"text/plain":{"schema":{"type":"string"},"examples":{"sample":{"value":"Bad Request"}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -12402,12 +12435,37 @@ operationGroups:
         security: *ref_15
         requestBody:
           required: true
-          content: {application/json: {schema: {type: object, properties: {lessonId: *ref_0, id: *ref_0, command: {type: object, properties: {type: *ref_0}}, revision: *ref_31, bindings: *ref_189, mappingVersion: *ref_31, rules: *ref_183}}, examples: {sample: {value: {lessonId: lesson-1, id: document-1, command: {type: review}, revision: 1, bindings: *ref_68, mappingVersion: 1}}}}}
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  lessonId: {type: string, description: 'Required for draft, review, adopt and start.'}
+                  id: {type: string, description: 'Room id for read and command.'}
+                  command:
+                    type: object
+                    properties:
+                      type: {type: string, enum: [open, close, vote, reveal, next, end, reference, return]}
+                      commandId: {type: string}
+                      revision: {type: integer}
+                      pollId: {type: string}
+                      referenceId: {type: string}
+                      choice: {type: integer}
+                      deviceId: {type: string}
+                  sequence: {type: array, items: {type: string}, description: 'Draft: workbook item ids in order.'}
+                  revision: {type: [integer, string], description: 'Draft: the workbook revision. Adopt and start: the lesson revision.'}
+                  rules: {type: array, description: 'Adopt only.', items: {type: object, properties: {beatId: {type: string}, skill: {type: string}}}}
+                  mappingVersion: {type: integer, description: 'Start only.'}
+                  bindings: {type: object, description: 'Start only, optional. Maps gamepad ids to learner ids.', additionalProperties: {type: string}}
+              examples:
+                draft: {value: {lessonId: lesson-1, revision: sample-course-revision, sequence: [lesson-1/step-1/item-1]}}
+                adopt: {value: {lessonId: lesson-1, revision: 1, rules: [{beatId: lesson-1/step-1/item-1, skill: greetings}]}}
+                command: {value: {id: room-1, command: {type: open, commandId: command-1, revision: 0}}}
       documentation:
         resource: guided-lesson
         group: School
-        title: Prepare a guided lesson
-        summary: Run one authoring step for a learner's lesson, such as draft, review, adopt or start. It needs a signed-in teacher of this household. An unknown action returns 404. Requires the household school.teacher.write grant and the adult admin gate.
+        title: Run a lesson exchange step
+        summary: Run one teacher step for a learner's assigned course. Workbook and review only read; draft saves a new lesson draft; adopt saves which questions count for a skill; start opens a live room; command drives it, and closing a graded poll records learning evidence. It needs a signed-in teacher of this household. A learner without the course, or an unknown room, returns 403; a stale selection, revision or mapping returns 409. Requires the household school.teacher.write grant and the adult admin gate.
       publication:
         visibility: withheld
         reason: List each action's body and reply and verify them on a disposable course.
