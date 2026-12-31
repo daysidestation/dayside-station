@@ -98,6 +98,8 @@ function Tutor({ place, voice, count, levels, logger }) {
   }, [moved]);
 
   const withCamera = Boolean(camera), withVoice = Boolean(microphone) && !muted;
+  // A resumed lease may still be ringing. The piano connects only after answering.
+  const canStartCamera = caller.answered && live;
   useEffect(() => {
     if (live) sendDirect({ type: 'state', held: mine.held(), camera: withCamera, mic: withVoice, sounding });
     else theirs.clear();
@@ -120,7 +122,7 @@ function Tutor({ place, voice, count, levels, logger }) {
       <span role="status">{live ? 'On the line' : caller.reconnecting ? 'Reconnecting' : caller.answered ? 'Connecting' : 'Calling'}</span>
       <Button variant="secondary" density="compact" aria-pressed={muted} disabled={!microphone} onClick={() => caller.setMuted(now => !now)}>
         {withVoice ? <IconMicrophone aria-hidden="true" size={18} /> : <IconMicrophoneOff aria-hidden="true" size={18} />} {muted ? 'Unmute' : 'Mute'}</Button>
-      <Button variant="secondary" density="compact" aria-pressed={withCamera} onClick={caller.switchCamera}>
+      <Button variant="secondary" density="compact" aria-pressed={withCamera} disabled={!withCamera && !canStartCamera} onClick={caller.switchCamera}>
         {withCamera ? <IconVideoOff aria-hidden="true" size={18} /> : <IconVideo aria-hidden="true" size={18} />} {withCamera ? 'Stop camera' : 'Show my face'}</Button>
       <Button tone="danger" variant="secondary" density="compact" onClick={() => caller.leave()}><IconPhoneOff aria-hidden="true" size={18} /> End call</Button>
     </header>

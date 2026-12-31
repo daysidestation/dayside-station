@@ -12,7 +12,7 @@ import { CallLeaseService } from '../../../__capabilities/calling/server/applica
 import { createHomelineRouter } from '../../../__app_modules/household/homeline/server/api/homeline.mjs'
 import { pageVisitKind, visitCallKind } from '../../../__app_modules/learning/instruct/server/application/visits.mjs'
 
-let holdResume, server, origin, browser, lease, context, tv, answer, blockIce, blockHeartbeat
+let latestReport, holdResume, server, origin, browser, lease, context, tv, answer, blockIce, blockHeartbeat
 const sockets = new Map()
 const svg = (n, wide) => `<svg xmlns="http://www.w3.org/2000/svg" width="${wide}" height="1500" viewBox="0 0 1000 1500"><rect width="1000" height="1500" fill="hsl(${n * 40} 60% 80%)"/><text x="500" y="850" font-size="400" text-anchor="middle">${n}</text></svg>`
 
@@ -28,6 +28,9 @@ test.beforeAll(async () => {
       import VisitPlace from './src/composition/visitScreen.jsx'
       import { visitActivities } from './src/composition/visitActivities.js'
       import { VisitDoor } from '../__app_modules/learning/instruct/browser/visit-door.mjs'
+      import bus from './src/services/WebSocketService.js'
+      window.dropSocket = () => bus.disconnect()
+      window.restoreSocket = () => bus.connect()
       import { useDirectMedia } from '../__capabilities/calling/browser/session/useDirectMedia.js'
       import { useCallMessages } from '../__capabilities/calling/browser/session/useCallMessages.js'
       function Session({ session, end, stream }) {
@@ -113,6 +116,7 @@ test.beforeAll(async () => {
       if (!String(message.topic).startsWith('homeline-call:')) return
       if (blockHeartbeat && message.type === 'heartbeat') return
       const checked = lease.validateSignal(id, message)
+      if (checked.ok && checked.message?.type === 'report') latestReport = checked.message.payload
       if (checked.reply) return socket.send(JSON.stringify(checked.reply))
       if (!checked.ok || (blockIce && message.type === 'candidate')) return
       for (const [other, to] of sockets) if (lease.canSubscribe(other, message.topic)) to.send(JSON.stringify(checked.message))
@@ -125,7 +129,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await browser?.close(); server?.closeAllConnections(); server?.close() })
 
 test.beforeEach(async () => {
-  holdResume = null; answer = 'ask'; tv = null; blockIce = false; blockHeartbeat = false
+  latestReport = null; holdResume = null; answer = 'ask'; tv = null; blockIce = false; blockHeartbeat = false
   context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
   await context.addInitScript(() => {
     const media = navigator.mediaDevices, open = media.getUserMedia.bind(media)
@@ -240,6 +244,23 @@ test('it rings with the camera off, then both see each other, and read a book to
   await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 20000 })
   await expect(teacher.getByRole('heading', { name: 'Drop in' })).toBeVisible()
   expect(await teacher.evaluate(() => sessionStorage.getItem('calling.caller.callId'))).toBeNull()
+})
+
+test('a caller socket reconnect restores camera and voice status while WebRTC stays up', async () => {
+  answer = 'drop-in'
+  const teacher = await visit()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  await expect(tv.locator('.call-face').first()).toHaveAttribute('data-showing', 'true', { timeout: 20000 })
+  await expect.poll(() => latestReport?.voice).toBe(true)
+  await teacher.evaluate(() => window.dropSocket())
+  await teacher.getByRole('button', { name: 'Stop camera' }).click()
+  await teacher.getByRole('button', { name: 'Mute', exact: true }).click()
+  await expect(teacher.getByText('On the line')).toBeVisible()
+  expect(latestReport.voice).toBe(true)
+  await teacher.evaluate(() => window.restoreSocket())
+  await expect(tv.locator('.call-face').first().getByRole('img', { includeHidden: true })).toHaveCount(1)
+  await expect.poll(() => latestReport.voice).toBe(false)
+  await expect(teacher.getByText('On the line')).toBeVisible()
 })
 
 test('they can say not now, or leave', async () => {
