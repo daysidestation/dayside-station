@@ -28,6 +28,12 @@ function makeService() {
 const FULL = { bat: 4012, rssi: -61, wake: 'timer', up: 1840, heap: 210000, psram: 5300000, rst: 4 };
 
 describe('EinkPanelService telemetry', () => {
+  it('stores nothing for a panel that is not configured', () => {
+    const { svc, store } = makeService();
+    expect(svc.recordTelemetry('unknown', FULL)).toBe(null);
+    expect(store).toEqual({});
+  });
+
   it('reads only a panel id, never a path', () => {
     const read = [];
     const panels = new DataServiceEinkPanelStore({ dataService: { household: { read: (p) => { read.push(p); return {}; } } } });
