@@ -44,7 +44,10 @@ test('requires explicit exclusions and rejects inconsistent ownership on shared 
 });
 
 test("drops hidden siblings from shared NFC schemas", async () => {
-  expect(JSON.stringify(project(mixedNfc, ['nfc.household~read']))).not.toMatch(/PRIVATE_CANARY|nfc\.household~map|contentId/)
+  const [row] = project(mixedNfc, ['nfc.household~read'])
+  expect(JSON.stringify(row)).not.toMatch(/PRIVATE_CANARY|nfc\.household~map/)
+  // A saved assignment's contentId is a reply field; the request must not take one.
+  expect(JSON.stringify(row.http.requestBody)).not.toMatch(/contentId|revision/)
 })
 
 test('keeps the protected POST, its read example, success and authentication response', () => {
@@ -57,7 +60,8 @@ test('keeps the protected POST, its read example, success and authentication res
     access: 'protected', action: 'nfc.household.read', selector: { value: 'read' },
     http: { security: [{ session: [] }], responses: { 401: { description: 'Session required' } } } });
   expect(JSON.stringify(row)).not.toContain('x-variants');
-  expect(request(row).schema.properties).toEqual({ op: { const: 'read' }, uid: { type: 'string' } });
+  expect(request(row).schema.properties).toEqual({ op: { const: 'read' },
+    uid: { type: 'string', description: expect.stringMatching(/UID/) } });
   expect(Object.keys(request(row).examples)).toEqual(['read', 'detail']);
   expect(response(row).examples.list.value.status).toBe('listed');
   expect(JSON.stringify(row)).not.toMatch(/\b(map|remove)\b/i);
@@ -198,4 +202,25 @@ test.each(['access_token', 'api_key', 'token', 'Refresh-Token'])('rejects a nest
   body.schema.anyOf[0].properties.tags.items.properties[name] = { type: 'string' };
   body.examples.list.value.tags[0][name] = 'PRIVATE_CANARY';
   expect(() => project(rows, [read])).toThrow(/credential/i);
+});
+
+test('passes reviewed field descriptions through and no other schema annotation', () => {
+  const rows = fixture([map, read]);
+  Object.assign(request(rows[0]).schema.oneOf[0].properties.uid,
+    { default: 'PRIVATE_CANARY', title: 'PRIVATE_CANARY', $comment: 'PRIVATE_CANARY', 'x-note': 'PRIVATE_CANARY' });
+  const [write, readOnly] = project(rows, [map, read]);
+  expect(request(readOnly).schema.properties.uid.description).toMatch(/UID/);
+  expect(request(write).schema.description).toMatch(/exactly one/);
+  expect(request(write).schema.properties.revision.description).toMatch(/fresh detail/);
+  expect(JSON.stringify([write, readOnly])).not.toContain('PRIVATE_CANARY');
+});
+
+test.each([
+  ['a hidden sibling', 'Use map instead', /excluded variant/i],
+  ['a credential', 'Send Bearer PRIVATE_CANARY', /sensitive/i],
+  ['a non-string', { secret: 'PRIVATE_CANARY' }, /unsafe/i],
+])('rejects a field description carrying %s', (_, description, error) => {
+  const rows = fixture();
+  request(rows[0]).schema.oneOf[0].properties.uid.description = description;
+  expect(() => project(rows, [read])).toThrow(error);
 });

@@ -79,6 +79,13 @@ function schemaFor(root, selector) {
     const child = value => visit(value, depth + 1);
     const result = pick(node, constraints);
     for (const [key, value] of entries(node)) {
+      // Field descriptions are owner-written reference prose. project() scans
+      // them with the other public strings. Other annotations stay private.
+      if (key === 'description') {
+        check(typeof value === 'string');
+        result.description = value;
+        continue;
+      }
       if (annotations.includes(key) || key.startsWith('x-')) continue;
       if (key === 'properties') {
         result.properties = Object.fromEntries(entries(value).map(([name, field]) => [name, child(field)]));

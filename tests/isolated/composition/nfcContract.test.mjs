@@ -30,7 +30,7 @@ import { checkSurfaceCoverage } from '#composition/access/surfaceCatalog.mjs';
 import { createPhoneNfcTagAdmin, createPhoneNfcTapIngress } from '../../../__capabilities/device-dispatch/server/composition/phoneNfcTaps.mjs';
 import { createDeviceTrustModule } from '../../../__capabilities/device-trust/server/public.mjs';
 import { MemoryKeyStore } from '../../../__capabilities/device-trust/server/application/usecases/fixtures/testPorts.mjs';
-import { NOW, bioKey, build, signedAdminProof } from './phoneNfcFixtures.mjs';
+import { NOW, bioKey, build, signedAdminProof, sampleNfcHousehold } from './phoneNfcFixtures.mjs';
 
 // Each case walks real files or compiles the contract: on a busy host that can exceed the default limit.
 vi.setConfig({ testTimeout: 120_000 });
@@ -475,7 +475,7 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   // Rehearse both guides with their wire examples on a separate, single-tag seed.
   const pilot = build({ files: { 'triggers/bindings/nfc/books': {}, 'triggers/bindings/nfc/stickers': {} } });
   const { manager } = createPhoneNfcTagAdmin({ householdId: 'home', tags: pilot.repo,
-    deviceConfigOf: () => null, describeContent, deviceProofs, logger });
+    deviceConfigOf: () => null, ...sampleNfcHousehold(), deviceProofs, logger });
   const pilotRuntime = createAccessFoundation({ configService, dataService, contractRegistry: choose(false) });
   pilotRuntime.routes = runtime.routes;
   pilotRuntime.eligibilityConflicts = runtime.eligibilityConflicts;

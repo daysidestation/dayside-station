@@ -12,6 +12,8 @@ import { iamGraph } from './iam.mjs';
 import { compileDocs } from './compile.mjs';
 import { validateStandards } from './standards.mjs';
 import { previewPilot } from './pilot.mjs';
+import { NfcTagManager } from '../../../__capabilities/device-dispatch/server/application/NfcTagManager.mjs';
+import { build, sampleNfcHousehold } from '../../../tests/isolated/composition/phoneNfcFixtures.mjs';
 import { auditPages, guideTargets } from '../../../tools/scripts/audit-doc-links.mjs';
 
 const read = path => readFileSync(path, 'utf8');
@@ -101,4 +103,52 @@ test('resolved assignment explains denial and conflict recovery', () => {
 test('a conflict warning alone fails recovery verification', () => {
   const incomplete = guides[0].body.split('Read the same UID again')[0];
   expect(() => checkRecovery(incomplete)).toThrow();
+});
+
+// Every field the service returns, checked against the documented schema and examples.
+const admin = { householdId: 'home', canRead: true, canMap: true, canRemove: true };
+function service(tags = {}) {
+  const { repo } = build({ files: { 'triggers/bindings/nfc/books': {}, 'triggers/bindings/nfc/stickers': {}, ...tags } });
+  return new NfcTagManager({ tags: repo, householdId: 'home', ...sampleNfcHousehold() });
+}
+const reply = async (manager, command, context = admin) =>
+  JSON.parse(JSON.stringify(await manager.handle(context, command)));
+function undeclared(value, schema, path = '$') {
+  if (Array.isArray(value)) return value.flatMap(item => undeclared(item, schema.items, path + '[]'));
+  if (!value || typeof value !== 'object') return [];
+  if (!schema?.properties) return [path];
+  return Object.entries(value).flatMap(([key, item]) => Object.hasOwn(schema.properties, key)
+    ? undeclared(item, schema.properties[key], path + '.' + key) : [path + '.' + key]);
+}
+// Assignment relates to inspection, so the two are selected together.
+const operation = variant => project(rows, ['nfc.household~read', 'nfc.household~map'])
+  .find(row => row.variant === variant).http;
+const okOf = variant => operation(variant).responses[200].content['application/json'];
+const inputOf = (variant, name) => operation(variant).requestBody.content['application/json'].examples[name].value;
+
+test('documented examples are the complete service replies', async () => {
+  const manager = service();
+  const examples = okOf('read').examples;
+  expect(await reply(manager, inputOf('read', 'read'))).toStrictEqual(examples.list.value);
+  expect(await reply(manager, inputOf('read', 'detail'))).toStrictEqual(examples.detail.value);
+  expect(await reply(manager, inputOf('map', 'map'))).toStrictEqual(okOf('map').examples.mapped.value);
+});
+
+test.each([
+  ['content', { plex: 111 }, admin],
+  ['person', { school_learner: 'sample-person' }, admin],
+  ['trigger', { phone_action: true, action: 'clear', target: 'screen-1' }, admin],
+  ['protected trigger', { action: 'scene', scene: 'sample' }, admin],
+  ['ambience without write access', { phone_action: true, action: 'ambience', target: 'sample-room', level: 'ambient' },
+    { ...admin, canMap: false }],
+])('the schema declares every field of a %s reply', async (_, tag, context) => {
+  const manager = service({ 'triggers/bindings/nfc/unsorted': { '04cc': tag } });
+  const [list, detail] = okOf('read').schema.anyOf;
+  const listed = await reply(manager, { op: 'read' }, context);
+  const shown = await reply(manager, { op: 'read', uid: '04cc' }, context);
+  expect(undeclared(listed, list)).toEqual([]);
+  expect(undeclared(shown, detail)).toEqual([]);
+  for (const [value, schema] of [[listed.tags[0], list.properties.tags.items], [shown.admin, detail.properties.admin]]) {
+    expect(Object.keys(value)).toEqual(expect.arrayContaining(schema.required));
+  }
 });

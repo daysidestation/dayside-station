@@ -189,8 +189,11 @@ test('keeps excluded variants out of every surface', () => {
   mixed[1].publication = { visibility: 'internal', reason: 'PRIVATE_CANARY' };
   mixed[0].http.requestBody.content['application/json'].examples.map.value.contentId = 'PRIVATE_CANARY';
   const projected = project(mixed, [read]);
-  expect(JSON.stringify(compileDocs(projected, graphFor(projected), guides.filter(guide => guide.id === 'guide.inspect-tags'))))
-    .not.toMatch(/PRIVATE_CANARY|contentId|nfc\.household~map/);
+  const payload = compileDocs(projected, graphFor(projected), guides.filter(guide => guide.id === 'guide.inspect-tags'));
+  expect(JSON.stringify(payload)).not.toMatch(/PRIVATE_CANARY|nfc\.household~map/);
+  // A saved assignment's contentId is a reply field; the request must not take one.
+  const { requestBody } = payload.openapi.paths['/api/v1/admin/household/nfc'].post;
+  expect(JSON.stringify(requestBody)).not.toMatch(/contentId|revision/);
 });
 
 test('distinguishes same-named parameter examples per variant after serialization', () => {

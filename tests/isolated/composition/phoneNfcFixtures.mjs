@@ -14,6 +14,20 @@ export const bioKey = new DeviceKey({
   enrolledAt: '2026-12-08T17:00:00.000Z', confirmedAt: '2026-12-08T17:01:00.000Z', confirmedBy: 'user_1',
 });
 
+// The invented household behind the documented NFC reply examples.
+export function sampleNfcHousehold() {
+  const used = { eventId: 'sample-event', reader: 'desk', kind: 'unmapped', outcome: 'previewed', atMs: 1767000000000 };
+  return {
+    userService: { getHouseholdRoster: () => [{ id: 'sample-person', name: 'Alex Example' }] },
+    triggerConfig: { nfc: { locations: { desk: { learner_action: 'agenda' } } } },
+    nfcUsage: { usageFor: () => ({ lastUsedAtMs: used.atMs, lastReader: used.reader, events: [{ ...used }] }) },
+    targetAllowed: () => true,
+    ambienceOptions: async () => [{ id: 'sample-room', label: 'Sample room',
+      levels: [{ id: 'ambient', themes: [{ id: 'sample-theme', label: 'Sample theme' }] }] }],
+    describeContent: async () => ({ title: 'Sample song', credit: 'Sample artist', thumb: '/api/v1/static/img/sample-song' }),
+  };
+}
+
 export function build({ admin = { nfc_admin: true }, files } = {}) {
   const disk = {
     'triggers/sources': {
