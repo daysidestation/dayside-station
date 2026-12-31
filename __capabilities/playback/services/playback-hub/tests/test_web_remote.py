@@ -8,11 +8,14 @@ on a temp socket to prove the real IPC path.
 
 Run: python3 tests/test_web_remote.py
 """
+import io
 import os
+import queue
 import subprocess
 import sys
 import tempfile
 import time
+import types
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -377,13 +380,34 @@ with tempfile.TemporaryDirectory() as td:
     check(t.last()[1] == 400, f"empty start -> 400 {t.last()}")
 
     # features
-    check(set(web.HUB_FEATURES) == {"shuffle", "start", "skip_reasons", "fast_play", "intake", "intake_events", "watchlist", "dispatch_confirmation", "repeat", "prewarm", "live_shuffle"}, "features listed")
+    # GET /api/events: hello, then one `slot` for each change, until the client goes away
+    class Gone(io.BytesIO):
+        def flush(self):
+            if self.getvalue().count(b"event: slot") == 2:
+                raise BrokenPipeError
+    waiting = queue.Queue()
+    waiting.put(5)
+    waiting.put(2)
+    left = []
+    real, web.PLAYER_EVENTS = web.PLAYER_EVENTS, types.SimpleNamespace(subscribe=lambda: waiting, unsubscribe=left.append)
+    h = web.Handler.__new__(web.Handler)
+    h.wfile = Gone()
+    h.send_response = h.send_header = lambda *a: None
+    h.end_headers = lambda: None
+    h._player_events()
+    web.PLAYER_EVENTS = real
+    said = h.wfile.getvalue().decode()
+    check(said.startswith("event: hello\n"), f"hello first {said!r}")
+    check('event: slot\ndata: {"slot": 5}' in said and 'data: {"slot": 2}' in said, f"slots told {said!r}")
+    check(left == [waiting], "a gone client is let go")
+
+    check(set(web.HUB_FEATURES) == {"shuffle", "start", "skip_reasons", "fast_play", "intake", "intake_events", "watchlist", "dispatch_confirmation", "repeat", "prewarm", "live_shuffle", "events"}, "features listed")
     h = web.Handler.__new__(web.Handler)
     got = []
     h._json = lambda d, status=200: got.append((d, status))
     h.path = "/api/features"
     h.do_GET()
-    check(got == [({"features": ["shuffle", "start", "skip_reasons", "fast_play", "intake", "intake_events", "watchlist", "dispatch_confirmation", "repeat", "prewarm", "live_shuffle"]}, 200)], f"GET /api/features {got}")
+    check(got == [({"features": ["shuffle", "start", "skip_reasons", "fast_play", "intake", "intake_events", "watchlist", "dispatch_confirmation", "repeat", "prewarm", "live_shuffle", "events"]}, 200)], f"GET /api/features {got}")
 
     # /api/fix (slot_link stubbed)
     saved_sl = (web.slot_link.load_devices, web.slot_link.open_bluez, web.slot_link.fix_slot,

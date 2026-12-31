@@ -334,6 +334,7 @@ def route(method, path):
     h._intake_stream = lambda iid: seen.append(("stream", iid))
     h._intake_command = lambda iid: seen.append(("command", iid))
     h._intake_events = lambda: seen.append(("events",))
+    h._player_events = lambda: seen.append(("player events",))
     h.send_error = lambda code, *a: seen.append(("error", code))
     getattr(h, method)()
     return seen
@@ -342,6 +343,7 @@ def route(method, path):
 check(route("do_GET", "/api/intake") == [("list",)], "GET /api/intake -> list")
 check(route("do_GET", "/api/intake/events") == [("events",)], "GET events route")
 check(route("do_GET", "/api/intake/events/state") == [("state", "events")], "4-segment routes unchanged by the events route")
+check(route("do_GET", "/api/events") == [("player events",)], "GET player events route")
 check(route("do_POST", "/api/intake/events") == [("error", 404)], "POST events -> 404")
 check(route("do_GET", "/api/intake/kc-s24/state") == [("state", "kc-s24")], "GET state route")
 check(route("do_GET", "/api/intake/kc-s24/stream.mp3?t=1") == [("stream", "kc-s24")], "GET stream route")
