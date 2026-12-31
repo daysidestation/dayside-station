@@ -22,28 +22,26 @@ export function useCallMessages({ session, end }) {
     if (!session) return;
     reportNumber.current = session.report?.number ?? 0;
     let readPending = false;
-    let awaitingRead = false;
     const stopStatus = bus.onStatusChange(({ connected }) => {
-      if (!connected) readPending = true;
+      if (connected) return;
+      readPending = true;
+      setState(current => current.move ? { ...current, move: null } : current);
     });
     const unsubscribe = bus.subscribe(session.topic, message => {
       // Signaling owns authorization. Wait for its acknowledgment before reading.
       if (message.type === 'homeline-authorize-ack' && message.ok && readPending) {
-        awaitingRead = send('stage.read', {});
-        readPending = !awaitingRead;
+        readPending = !send('stage.read', {});
       }
       if (message.callId !== session.callId || message.attemptId !== session.attemptId) return;
       const { type, payload } = message;
       if (type === 'stage.now') {
-        const readReply = awaitingRead && !message.moveId;
-        if (readReply) awaitingRead = false;
         setState(current => {
-          if (payload.number < current.stage.number) return current;
           const stage = newerStage(current.stage, payload);
-          // A matching refusal can carry the same number. An untagged read resynchronizes the stage.
-          const keepMove = current.move && !readReply && message.moveId !== current.move.id
+          // A late reply can settle its move even when its stage is already obsolete.
+          const keepMove = current.move && message.moveId !== current.move.id
             && stage.lead === end && stage.item?.opening === current.move.opening;
-          return { ...current, stage, move: keepMove ? current.move : null };
+          const move = keepMove ? current.move : null;
+          return stage === current.stage && move === current.move ? current : { ...current, stage, move };
         });
       }
       if (type === 'report') {

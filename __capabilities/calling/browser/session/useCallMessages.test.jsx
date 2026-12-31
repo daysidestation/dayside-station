@@ -33,14 +33,14 @@ beforeEach(() => {
 it('shows a leading move immediately and rolls back an equal refusal without accepting older copies', () => {
   const { result } = renderHook(() => useCallMessages({ session, end: 'caller' }));
   const move = { do: 'place', opening: 'one', place: { page: 3 } };
-  const answer = payload => act(() => receive({ ...session, type: 'stage.now', payload, moveId }));
+  const answer = (payload, id = moveId) => act(() => receive({ ...session, type: 'stage.now', payload, moveId: id }));
   act(() => result.current.change(move));
   const { moveId } = bus.sendEphemeral.mock.calls[0][0];
   expect(result.current.stage.place).toEqual(move.place);
   expect(bus.sendEphemeral).toHaveBeenCalledWith(expect.objectContaining({
     role: 'phone', type: 'stage.change', payload: move,
   }));
-  answer({ ...session.stage, number: 3 });
+  answer({ ...session.stage, number: 3 }, 'previous');
   expect(result.current.stage.place).toEqual(move.place);
   answer(session.stage);
   expect(result.current.stage).toBe(session.stage);
@@ -106,7 +106,7 @@ it('keeps the latest preview until its own reply or a change of authority', () =
   expect(result.current.stage.place).toEqual({ page: 1 });
 });
 
-it('retries a rejected reconnect read and settles the preview on the read reply', () => {
+it('retries a rejected reconnect read only until it sends successfully', () => {
   const { result } = renderHook(() => useCallMessages({ session, end: 'caller' }));
   act(() => result.current.change({ do: 'place', opening: 'one', place: { page: 1 } }));
   bus.sendEphemeral.mockReturnValueOnce(false);
@@ -121,4 +121,30 @@ it('retries a rejected reconnect read and settles the preview on the read reply'
   expect(bus.sendEphemeral).toHaveBeenCalledTimes(3);
   act(() => receive({ ...session, type: 'stage.now', payload: session.stage }));
   expect(result.current.stage).toBe(session.stage);
+});
+
+it('drops a lost move on disconnect and preserves a fresh move across the read reply', () => {
+  const { result } = renderHook(() => useCallMessages({ session, end: 'caller' }));
+  const move = page => act(() => result.current.change({ do: 'place', opening: 'one', place: { page } }));
+  move(1);
+  act(() => status(false));
+  expect(result.current.stage).toBe(session.stage);
+  act(() => {
+    status(true);
+    receive({ topic: session.topic, type: 'homeline-authorize-ack', ok: true });
+  });
+  move(2);
+  act(() => receive({ ...session, type: 'stage.now', payload: session.stage }));
+  expect(result.current.stage.place).toEqual({ page: 2 });
+});
+
+it('settles a matching late reply while keeping the newer authoritative stage', () => {
+  const { result } = renderHook(() => useCallMessages({ session, end: 'caller' }));
+  act(() => result.current.change({ do: 'place', opening: 'one', place: { page: 2 } }));
+  const { moveId } = bus.sendEphemeral.mock.calls[0][0];
+  const newer = { ...session.stage, number: 6, size: 'full', place: { page: 1 } };
+  act(() => receive({ ...session, type: 'stage.now', payload: newer }));
+  expect(result.current.stage.place).toEqual({ page: 2 });
+  act(() => receive({ ...session, type: 'stage.now', payload: session.stage, moveId }));
+  expect(result.current.stage).toBe(newer);
 });
