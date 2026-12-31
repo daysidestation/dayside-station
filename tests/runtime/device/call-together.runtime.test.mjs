@@ -20,16 +20,22 @@ test.beforeAll(async () => {
       import { MantineProvider } from '@mantine/core'
       import { MemoryRouter, Route, Routes } from 'react-router-dom'
       import InstructApp from '../__app_modules/learning/instruct/browser/InstructApp.jsx'
-      import CallScreen from './src/composition/callScreen.jsx'
+      import CallShell from '../__capabilities/calling/browser/shell.mjs'
       import KidPage from './src/composition/tablet/KidPage.jsx'
-      import { stageProviders } from './src/composition/stageProviders.js'
+      import { stageProviders as ours } from './src/composition/stageProviders.js'
+      // Something nobody here has heard of. It is named in this list only.
+      const tally = { label: 'Keep a tally', about: 'A made-up one', icon: () => null, start: () => ({ n: 0 }), readPlace: raw => (Number.isInteger(raw?.n) ? { n: raw.n } : null),
+        words: { name: 'Tally', start: 'Count', give: 'Let them count', take: 'Count myself', leading: 'counting', close: 'Close tally' },
+        Picker: ({ onPick }) => <button type="button" onClick={() => onPick({ id: 'birds', title: 'Birds' })}>Add Birds</button>,
+        View: ({ place, leading, onMove }) => <button type="button" disabled={!leading} onClick={() => onMove({ n: place.n + 1 })}>{'Birds: ' + place.n}</button> }
+      const stageProviders = new Map([...ours, ['sample.tally', tally]])
       const post = ${POST_JS}
       const place = (id, name, kind) => ({ id, name, location: 'Den', answer: 'ask', kind, busy: false, people: [] })
       const calls = { start: post('start'), resume: post('resume'), leaving: post('leaving'), ring: post('ring'), end: post('end'), Tutor: () => null,
         places: async () => ({ places: [place('den-tv', 'Den TV', 'screen'), place('tablet', 'Tablet', 'page')] }) }
       const at = location.pathname
       if (at === '/den-tv') window.__DAYSIDE_DEVICE_ID = 'den-tv'
-      function Screen() { const [open, setOpen] = useState(true); return open ? <CallScreen device="den-tv" clear={() => setOpen(false)} /> : <p>Den TV menu</p> }
+      function Screen() { const [open, setOpen] = useState(true); return open ? <CallShell providers={stageProviders} device="den-tv" clear={() => setOpen(false)} /> : <p>Den TV menu</p> }
       createRoot(document.getElementById('app')).render(<MantineProvider>{at === '/den-tv' ? <Screen />
         : at === '/tablet' ? <MemoryRouter initialEntries={['/kid/robin']}><Routes><Route path="/kid/:userId" element={<KidPage />} /></Routes></MemoryRouter>
         : <MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls, stageProviders }} /></MemoryRouter>}</MantineProvider>)
@@ -139,6 +145,35 @@ test('a caller sits at the partner’s place, and the game on the tablet goes on
   await seat.getByRole('button', { name: 'Leave the call' }).click()
   await expect(seat).toHaveCount(0)
   await stands(tablet, 'e5', 'bP')
+})
+
+test('a made-up provider works, and nothing goes on after the call', async () => {
+  await context.addInitScript(() => {
+    const made = window.made = { tracks: [], peers: [], timers: new Set() }
+    const media = navigator.mediaDevices, open = media.getUserMedia.bind(media), Peer = window.RTCPeerConnection
+    media.getUserMedia = async wanted => { const stream = await open(wanted); made.tracks.push(...stream.getTracks()); return stream }
+    window.RTCPeerConnection = class extends Peer { constructor(config) { super(config); made.peers.push(this) } }
+    const start = window.setInterval.bind(window), stop = window.clearInterval.bind(window)
+    window.setInterval = (run, ms, ...rest) => { const id = start(run, ms, ...rest); made.timers.add(id); return id }
+    window.clearInterval = id => { made.timers.delete(id); stop(id) }
+  })
+  const teacher = await caller(/^Keep a tally/)
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 30000 })
+  await teacher.getByRole('button', { name: 'Add Birds' }).click()
+  await teacher.getByRole('button', { name: 'Count', exact: true }).click()
+  await teacher.getByRole('button', { name: 'Birds: 0' }).click()
+  await expect(tv.getByRole('button', { name: 'Birds: 1' })).toBeDisabled()
+  await teacher.getByRole('button', { name: 'Let them count' }).click()
+  await tv.getByRole('button', { name: 'Birds: 1' }).click()
+  await expect(teacher.getByRole('button', { name: 'Birds: 2' })).toBeDisabled()
+
+  await teacher.getByRole('button', { name: 'End', exact: true }).click()
+  await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 20000 })
+  const left = page => page.evaluate(() => ({ live: window.made.tracks.filter(track => track.readyState === 'live').length, open: window.made.peers.filter(peer => peer.connectionState !== 'closed').length, used: window.made.tracks.length > 0 && window.made.peers.length > 0 }))
+  for (const page of [teacher, tv]) await expect.poll(() => left(page), { timeout: 10000 }).toEqual({ live: 0, open: 0, used: true })
+  // The page's own go on: each looks after its line to the station, and the teacher's asks for the list of lessons.
+  await expect.poll(() => teacher.evaluate(() => window.made.timers.size)).toBeLessThanOrEqual(2)
+  await expect.poll(() => tv.evaluate(() => window.made.timers.size)).toBeLessThanOrEqual(1)
 })
 
 const film = page => page.locator('.visit-video video').first()

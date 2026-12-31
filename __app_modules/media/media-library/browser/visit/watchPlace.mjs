@@ -19,11 +19,15 @@ export function readWatchPlace(raw) {
     ? { playing, position, at } : null;
 }
 
+/** So many places tell how the clocks differ. Older ones are forgotten, because a device may correct its clock. */
+const HEARD = 8;
 /**
- * How far this clock is ahead of the leader's, from a place that has just arrived. Each is as old as its journey, so the
- * youngest one seen tells the most.
+ * What this end has heard of the leader's clock, with a place that has just arrived. Each is as old as its journey, so
+ * the youngest one tells the most.
  */
-export const clockGap = (before, { at }, now) => Math.min(before ?? Infinity, now - at);
+export const hearClock = (heard, { at }, now) => [...heard, now - at].slice(-HEARD);
+/** How far this clock is ahead of the leader's, or null before anything arrived. */
+export const clockGap = heard => (heard.length ? Math.min(...heard) : null);
 
 /** The place found on opening the page may be old. It can only show that this clock is behind. */
 export const guessGap = ({ at }, now) => (at ? Math.min(0, now - at) : 0);
@@ -33,6 +37,9 @@ export function whereNow({ playing, position, at }, { now, gap = 0, duration }) 
   const there = playing ? position + Math.max(0, now - gap - at) / 1000 : position;
   return Number.isFinite(duration) && duration > 0 ? Math.min(there, Math.max(0, duration - END_S)) : there;
 }
+
+/** This copy moved ahead further than time did, and nobody here asked for it: a content filter skipped a scene. */
+export const skippedAhead = (before, here, now) => here - before.here > Math.max(0, now - before.at) / 1000 + APART_S;
 
 /** What a jump lost while the copy filled again, for the next one. */
 export const nextLag = (lag, behind) => Math.max(0, Math.min(MOST_LAG_S, lag + behind));

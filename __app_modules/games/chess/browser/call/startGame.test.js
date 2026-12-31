@@ -30,6 +30,12 @@ it('comes back to the game that was put away, and takes an offer made at the pia
   expect(await start(robin)).toMatchObject({ joined: true, game: { id: offer.id } });
 });
 
+it('comes back to a game that the caller offered', async () => {
+  const { id } = await service.offer({ host: coach });
+  await service.join(id, { player: alex });
+  expect(await start(alex)).toMatchObject({ joined: false, game: { id } });
+});
+
 it('leaves a game with somebody else alone', async () => {
   const { id } = await service.offer({ host: alex });
   await service.join(id, { player: robin });

@@ -114,7 +114,12 @@ function Room({ place, providers, children, logger, count, faces: seen }) {
   const controls = useStageControls(providers);
   const { item, place: at, provider, opening, lead, handOver, close } = controls;
   const words = provider?.words;
+  const [noRoom, setNoRoom] = useState(false);
   const open = picked => {
+    // An app that keeps its place, such as a game under way, may have no room for this. It would play there unseen.
+    const fits = there.canShell !== false || there.places?.main || (there.places?.compact && providers.get(picked.provider)?.compact);
+    setNoRoom(!fits);
+    if (!fits) return false;
     if (!controls.open(picked)) return false;
     count.current.opened += 1;
     logger.info('call-console.opened', { callId: caller.callId, provider: picked.provider, contentId: picked.id });
@@ -143,6 +148,7 @@ function Room({ place, providers, children, logger, count, faces: seen }) {
       <Button tone="danger" variant="secondary" density="compact" onClick={() => finish('left')}><IconPhoneOff aria-hidden="true" size={18} /> End</Button>
     </header>
     {caller.problem && <p role="alert">{caller.problem}</p>}
+    {noRoom && there.canShell === false && <p role="alert">{wayNames(there.app ?? 'app').app}, that screen has no room for this now.</p>}
     <div className="call-console__room" data-open={opening ? '' : undefined}>
       {(opening || seen) && <div className="call-console__main" ref={frame}>
         {opening ? <>

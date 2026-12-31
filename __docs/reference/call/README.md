@@ -211,7 +211,8 @@ The app inside says what it can do, and draws the call itself:
 - `useCallCovers()` says that an answered call lies over the whole app, for an app with something that should wait.
 
 The app and the call never mount each other again. The caller asks for the app or the full call. The page does what it
-has room for and reports it: without an app, or without a place for what is open, it is the full call. The voice, the
+has room for and reports it: without an app, or without a place for what is open, it is the full call. Where the app
+forbids the full call and has no place either, as beside a chess game, the caller's page says so and opens nothing. The voice, the
 microphone and the camera belong to neither, so nothing stops when the call moves. What plays by itself on the page dips
 while the caller speaks, and an instrument that someone plays there does not ([`useDuckWhile`](../../../__capabilities/audio-mix/browser/runtime/useDuckWhile.js)).
 
@@ -258,7 +259,9 @@ and it dips too while the called person talks.
 [`useWatchTogether.js`](../../../__app_modules/media/media-library/browser/visit/useWatchTogether.js) keeps two copies in
 step. Each end plays its own through the shared Player, as an auxiliary one, so nobody's progress changes. Whoever leads
 writes `{ playing, position, at }` on each press and every four seconds. The other end jumps when it is more than 0.75
-seconds off, and learns how long a jump takes on its stream. `at` is on the leader's clock. How far the two clocks are
+seconds off, and learns how long a jump takes on its stream. A leader whose stream stalls says nothing until it moves again,
+so nobody is pulled back meanwhile. The content filter works at each end: a skipped scene stays skipped, and a card holds
+the picture. An auxiliary Player shows no opening scene. `at` is on the leader's clock. How far the two clocks are
 apart is measured from the places that arrive, so a device with a wrong clock is in step after the first one. The video
 stops just short of its end, because a Player that ends puts it away.
 
@@ -278,7 +281,7 @@ ends. The share's id is also its item's opening. One that never reached the stag
 | `call-session.microphone-failed`, `call-session.camera-failed`, `call-session.media-failed` | A device did not open, at the caller's or the called end |
 | `call-stage.provider-failed` | Something on the stage broke. The call went on without it |
 | `watch-together.opened`, `watch-together.closed` | One end's copy of a video |
-| `call-shell.joined`, `call-shell.answered`, `call-shell.ended` | The screen's end, with the reason it ended |
+| `call-shell.ended` | The screen's end, with the reason it ended |
 | `call-shell.voice-blocked` | The browser refused to play the voice |
 
 ## Calls from the Mac app

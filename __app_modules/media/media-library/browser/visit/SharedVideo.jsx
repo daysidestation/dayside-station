@@ -12,16 +12,15 @@ const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(second
  * progress for anybody, and takes no commands meant for the screen's own player.
  */
 export function SharedVideo({ item, place, leading, onMove }) {
-  const { player, onMediaRef, startAt, ready, now, duration, toggle, seek, step } = useWatchTogether({ item, place, leading, onMove });
+  const { player, onMediaRef, onError, failed, startAt, ready, now, duration, toggle, seek, step } = useWatchTogether({ item, place, leading, onMove });
   const [seconds] = useState(startAt);
   const play = useMemo(() => ({ contentId: item.id, resume: false, seconds }), [item.id, seconds]);
-  const [failed, setFailed] = useState(false);
   const [dragged, setDragged] = useState(null);
   const shown = dragged ?? now;
   const drop = () => { if (dragged !== null) { seek(dragged); setDragged(null); } };
   return <div className="visit-video">
     <div className="visit-video__picture" inert="">
-      <Player auxiliary ref={player} play={play} playerType="video" ignoreKeys onMediaRef={onMediaRef} onError={() => setFailed(true)} />
+      <Player auxiliary ref={player} play={play} playerType="video" ignoreKeys onMediaRef={onMediaRef} onError={onError} />
     </div>
     {failed && <p role="alert">This video does not play here.</p>}
     <div className="visit-video__line">

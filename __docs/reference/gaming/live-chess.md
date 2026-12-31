@@ -8,7 +8,7 @@ screens follow it.
 
 - **The piano offers, the tablet joins.** The Games picker has *Chess with a friend*
   (`chess-live`) beside *Piano Chess* (against the computer, unchanged). There is no chess on
-  the tablet without an offer from the piano: no solo play.
+  the tablet without an offer from the piano: no solo play. The one exception is [a call](#in-a-call).
 - **What it counts toward:** game time (the game budget) and the match gate (the board-game
   day), never the chess ladder, the chess archive or the resume slot.
 - **Colours:** the piano child plays White in the first game of a pair; each rematch within the

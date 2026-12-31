@@ -1,6 +1,6 @@
 // The stage it lies on is dark, and gives it its ink.
 .visit-video {
-  height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto;
+  position: relative; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto;
   &__picture { position: relative; min-height: 0; overflow: hidden; }
   > p { position: absolute; inset: 40% 0 auto; margin: 0; text-align: center; }
   &__line { display: flex; align-items: center; justify-content: center; gap: .5rem; padding: .4rem .75rem; font-size: 1.1rem; font-variant-numeric: tabular-nums;

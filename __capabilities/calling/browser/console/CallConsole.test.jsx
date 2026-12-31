@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createContext } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 const now = vi.hoisted(() => ({}));
 vi.mock('@/lib/ui', () => ({ Button: ({ tone, variant, density, ...props }) => <button type="button" {...props} /> }));
@@ -50,6 +50,19 @@ it('offers the app or the full call only while the screen can do both, and shows
   rerender(show());
   expect(where()).toBeNull();
   expect(pressed('Side by side')).toBe('true');
+});
+
+it('opens only what the other screen has room for, and says so', () => {
+  now.report.report = report({ app: 'chess', way: 'app', places: { main: false, compact: true }, canShell: false });
+  const children = vi.fn(() => null);
+  const small = new Map([...providers, ['timer', { ...providers.get('book'), compact: true }]]);
+  render(<CallConsole place={{ id: 'gym', name: 'Gym' }} calls={{}} providers={small} onDone={() => {}}>{children}</CallConsole>);
+  const open = item => { let sent; act(() => { sent = children.mock.lastCall[0].open(item); }); return sent; };
+  expect(open({ provider: 'book', id: 'x', title: 'X' })).toBe(false);
+  expect(now.stage.change).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert').textContent).toBe('In Chess, that screen has no room for this now.');
+  expect(open({ provider: 'timer', id: 'x', title: 'X' })).toBe(true);
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 it('hands what is open, and the way to open more, to what it is given', () => {

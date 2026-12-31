@@ -5,6 +5,7 @@ import PropTypes from 'prop-types';
 import AppContainer from '../../../../../frontend/src/modules/AppContainer/AppContainer.jsx';
 import { getRenderer, isMediaFormat } from '../lib/registry.js';
 import { fetchMediaInfo } from '../lib/api.js';
+import { useIsAuxiliaryPlayer } from '../lib/auxiliaryPlayerContext.js';
 import { playbackLog, setPlexSessionIdentity } from '../lib/playbackLogger.js';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { browserPreference } from '../../../../../frontend/src/lib/browserPreference.js';
@@ -36,6 +37,7 @@ const INFO_RETRY_MAX_MS = 10 * 60_000;
  * Routes to appropriate player based on media type
  */
 export function SinglePlayer(props = {}) {
+  const auxiliary = useIsAuxiliaryPlayer();
   const {
     onResolvedMeta,
     onPlaybackMetrics,
@@ -280,7 +282,8 @@ export function SinglePlayer(props = {}) {
     : effectiveContentId;
   // Any video title may have an intro; the installed app decides which do
   // (its hook answers null for the rest). `isPlex` tells it a Plex rating key.
-  const introEligible = introForVideo && Boolean(introContentId);
+  // An auxiliary Player is not a sitting that opens with a scene: a brief, or a copy that a call keeps in step.
+  const introEligible = introForVideo && !auxiliary && Boolean(introContentId);
   // `share`: the share this item came from (`item.share`, or a direct play's own shareJob; shareRef.mjs):
   // the intro follows its job.
   const itemShare = shareOfItem(play);

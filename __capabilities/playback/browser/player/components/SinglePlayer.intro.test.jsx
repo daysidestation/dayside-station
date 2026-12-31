@@ -3,6 +3,7 @@ import { render, screen, act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SinglePlayer } from './SinglePlayer.jsx';
 import { fetchMediaInfo } from '../lib/api.js';
+import { AuxiliaryPlayerContext } from '../lib/auxiliaryPlayerContext.js';
 import { isIntroCovering, setIntroCovering } from '../../player-support/introCover.js';
 
 /**
@@ -59,6 +60,14 @@ describe('SinglePlayer intro from the play request', () => {
     fetchMediaInfo.mockReturnValue(info.promise);
   });
   afterEach(() => { setIntroCovering(false, 'gate'); setIntroCovering(false, 'host'); setIntroCovering(false, 'frame'); });
+
+  it('has none in an auxiliary Player', async () => {
+    render(<AuxiliaryPlayerContext.Provider value><SinglePlayer contentId="plex:662169" clear={vi.fn()} advance={vi.fn()} /></AuxiliaryPlayerContext.Provider>);
+    await act(async () => { info.resolve(PLAY_INFO); });
+    expect(screen.getByTestId('video')).toBeTruthy();
+    expect(screen.queryByTestId('scene')).toBeNull();
+    expect(introState.calls.every(args => !args?.media)).toBe(true);
+  });
 
   // The frame slot (content-playback.md): a picture inset inside a margin the app draws.
   describe('an intro with a frame', () => {

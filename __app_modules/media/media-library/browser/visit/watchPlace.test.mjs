@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockGap, guessGap, nextLag, readWatchPlace, whereNow } from './watchPlace.mjs';
+import { clockGap, guessGap, hearClock, nextLag, readWatchPlace, skippedAhead, whereNow } from './watchPlace.mjs';
 
 describe('a place in a video', () => {
   it('takes only a whole one from outside', () => {
@@ -17,15 +17,28 @@ describe('a place in a video', () => {
   it('allows for a clock that is wrong at either end', () => {
     const place = { playing: true, position: 10, at: 100_000 };
     // This clock is 8 s ahead, and the word took 200 ms.
-    const ahead = clockGap(null, place, 108_200);
-    expect(whereNow(place, { now: 108_200, gap: ahead })).toBe(10);
-    expect(clockGap(ahead, { ...place, at: 105_000 }, 113_050)).toBe(8_050);
+    expect(clockGap([])).toBeNull();
+    let heard = hearClock([], place, 108_200);
+    expect(whereNow(place, { now: 108_200, gap: clockGap(heard) })).toBe(10);
+    heard = hearClock(heard, { ...place, at: 105_000 }, 113_050);
+    expect(clockGap(heard)).toBe(8_050);
     // A late word does not spoil what is known.
-    expect(clockGap(8_050, { ...place, at: 110_000 }, 121_000)).toBe(8_050);
+    heard = hearClock(heard, { ...place, at: 110_000 }, 121_000);
+    expect(clockGap(heard)).toBe(8_050);
+    // A clock that is put right is believed after some more words.
+    for (let n = 0; n < 8; n += 1) heard = hearClock(heard, { ...place, at: 200_000 + n }, 240_000 + n);
+    expect(clockGap(heard)).toBe(40_000);
     // Found on opening the page: old, or from a clock that is ahead.
     expect(guessGap(place, 130_000)).toBe(0);
     expect(guessGap(place, 95_000)).toBe(-5_000);
     expect(guessGap({ ...place, at: 0 }, 95_000)).toBe(0);
+  });
+  it('tells a skipped scene from time going by', () => {
+    const before = { here: 10, at: 1_000 };
+    expect(skippedAhead(before, 10.3, 1_250)).toBe(false);
+    expect(skippedAhead(before, 14, 5_000)).toBe(false);
+    expect(skippedAhead(before, 5, 1_250)).toBe(false);
+    expect(skippedAhead(before, 40, 1_250)).toBe(true);
   });
   it('learns how long a jump takes', () => {
     expect(nextLag(0, 2)).toBe(2);

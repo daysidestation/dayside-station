@@ -10,7 +10,7 @@ export async function startGame(api, { person, caller }) {
   if (!Array.isArray(games)) return failed;
   const theirs = games.find(game => game.state !== 'ended' && [game.host?.id, game.guest?.id].includes(person.id));
   if (theirs?.state === 'playing') {
-    if (theirs.host.id === person.id && theirs.guest.id === caller.id) return { game: theirs, joined: false };
+    if ([theirs.host.id, theirs.guest.id].includes(caller.id)) return { game: theirs, joined: false };
     const other = theirs.host.id === person.id ? theirs.guest : theirs.host;
     return { problem: `${person.name} is already playing against ${other.name}.` };
   }
