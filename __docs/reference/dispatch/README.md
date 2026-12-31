@@ -29,7 +29,10 @@ You need Node, zip and unzip, and the web app's packages (`npm ci --prefix front
    id: study-chrome
    platform: chromium
    profiles: [share/youtube, notes/capture, computer-activity/browser]
+   station: https://dayside.example.org   # optional: this build knows its station and never asks
    ```
+
+   With `station:`, the address and the access to it are in the package, so keep that build to your household. Settings can still change it.
 
 2. Build it from the repository root. `OUT` is a private output directory, also outside Git.
 
@@ -40,7 +43,7 @@ You need Node, zip and unzip, and the web app's packages (`npm ci --prefix front
 3. Find the build through the target's `current.json` under `OUT`. Compare the SHA-256 of `extension.zip` with the printed digest,
    and extract it to an empty folder that can stay where it is.
 4. Open `chrome://extensions`, turn on **Developer mode**, press **Load unpacked** and choose the folder.
-5. In Dispatch's Settings, enter the `https` address you open your station at. Chrome asks once to allow that address.
+5. Without `station:` in the record, enter in Dispatch's Settings the `https` address you open your station at. Chrome asks once to allow that address.
 6. Reload any YouTube tab that was already open.
 
 | Profile | Adds |
@@ -70,7 +73,7 @@ Paired, it signs in by itself, and as the person when its device on the station 
 - **From the computer that installed it:** give it a `chrome` row in the [fleet file](../core/prepared-builds.md#how-to-prepare-one),
   run `tools/cli/pair-screens.cli.mjs`, and press the Dispatch button within ten minutes.
 
-The private key is made in the browser and cannot be read out of it. A build holds no key and no address.
+The private key is made in the browser and cannot be read out of it. A build holds no key, and no address unless its record names a `station:`.
 
 Every build has the same extension id, made from the public key in its manifest, and the station lets that one id pair. A copy that was
 loaded before Dispatch had this key keeps the id of its folder, even after its files are replaced. Remove it and load the folder

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import { DS_TOKENS } from '../../../frontend/src/lib/theme/tokens.mjs'
 import { menuItems, menusOf } from './menus.js'
-import { stationAccess, stationContext, stationOrigin } from './station.js'
+import { savedStation, stationAccess, stationContext, stationOrigin } from './station.js'
 import notes from '../../../__app_modules/personal/notes/chromium/capture/index.js'
 import share, { openShare } from '../../../__app_modules/household/share/chromium/share/index.js'
 import youtube from '../../../__app_modules/household/share/chromium/youtube/youtube-worker.js'
@@ -140,6 +140,26 @@ it('opens only station paths, and asks for a station when there is none', async 
   expect(browser.tabs.create).toHaveBeenCalledWith({ url: 'https://station.test/notes' })
   await expect(context.open('//evil.test/x')).rejects.toThrow(/leaves/)
   expect(['http://a.test', 'https://u:p@a.test', 'https://a.test/x', 'nope'].map(stationOrigin)).toEqual([null, null, null, null])
+})
+
+it('knows its station from the build until another one is saved', async () => {
+  const kept = {}
+  const browser = { storage: { local: { get: async () => ({ ...kept }), set: async more => { Object.assign(kept, more) } } }, runtime: { getURL: path => 'chrome-extension://us/' + path } }
+  const built = vi.fn(async () => Response.json({ station: 'https://station.test' }))
+  vi.stubGlobal('fetch', built)
+  try {
+    expect(await savedStation(browser)).toBe('https://station.test')
+    expect(kept).toEqual({ station: 'https://station.test' })
+    kept.station = 'https://other.test'
+    expect(await savedStation(browser)).toBe('https://other.test')
+    expect(built).toHaveBeenCalledOnce()
+    delete kept.station
+    for (const none of [async () => { throw new Error('No such file') }, async () => Response.json({ station: 'http://plain.test' })]) {
+      built.mockImplementation(none)
+      expect(await savedStation(browser)).toBeNull()
+    }
+    expect(kept).toEqual({})
+  } finally { vi.unstubAllGlobals() }
 })
 
 it('wears the house colours', () => {

@@ -2,7 +2,7 @@
 // right-click menu left in `popout`. Everything it draws is in this package. Only data comes from the station.
 import { startApp } from './app.js';
 import { features } from './features.js';
-import { openWindow, stationAccess, stationOrigin } from './station.js';
+import { openWindow, savedStation, stationAccess } from './station.js';
 
 const inWindow = location.hash === '#window';
 document.body.classList.toggle('window', inWindow);
@@ -70,10 +70,10 @@ const settings = async () => { await chrome.runtime.openOptionsPage(); window.cl
 async function start() {
   // Nothing waits for this: on a busy computer reading that one file can take seconds.
   reloading().catch(() => {});
-  const { station: saved, surface } = await chrome.storage.local.get(['station', 'surface']);
+  const station = await savedStation(chrome);
+  const { surface } = await chrome.storage.local.get('surface');
   const { popout, carry = null } = await chrome.storage.session.get(['popout', 'carry']);
   await chrome.storage.session.remove(['popout', 'carry']);
-  const station = stationOrigin(saved);
   if (!station) return settings();
   const from = await currentTab();
   const entry = popout ?? await fromTab(from, station);

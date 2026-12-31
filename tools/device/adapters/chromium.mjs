@@ -22,7 +22,7 @@ function compose(manifest, root) {
     const owner = id.slice(0, id.lastIndexOf('/')).replace(/^app\//, '__app_modules/').replace(/^capability\//, '__capabilities/')
     if (entry !== owner + '/chromium/' + module + '/index.js') throw new Error('Unexpected extension module')
   }
-  return chromiumPackage(registration, path => readFileSync(join(root, checkedEntry(root, path))))
+  return chromiumPackage(registration, path => readFileSync(join(root, checkedEntry(root, path))), manifest.station)
 }
 
 /**

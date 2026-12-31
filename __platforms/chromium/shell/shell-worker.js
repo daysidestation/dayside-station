@@ -1,7 +1,7 @@
 import { pairWithInstaller, startWorker } from './background.js';
 import { features } from './features.js';
 import { menuItems, menusOf } from './menus.js';
-import { stationContext, stationOrigin } from './station.js';
+import { savedStation, stationContext } from './station.js';
 
 const context = stationContext(chrome);
 const typed = features.find(f => f.typed)?.typed;
@@ -18,7 +18,7 @@ const buildMenus = () => built = built.catch(() => {}).then(async () => {
 chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.menu) buildMenus(); });
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await buildMenus();
-  if (reason === 'install') chrome.runtime.openOptionsPage();
+  if (reason === 'install' && !await savedStation(chrome)) chrome.runtime.openOptionsPage();
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => menus.get(info.menuItemId)?.run({
   title: tab?.title, url: info.pageUrl, link: info.linkUrl, selection: info.selectionText, tab: tab?.id,
@@ -37,7 +37,7 @@ chrome.omnibox.onInputEntered.addListener(async input => {
 // reloads the extension (options.js).
 let working = null;
 const work = async run => {
-  const station = stationOrigin((await chrome.storage.local.get('station')).station);
+  const station = await savedStation(chrome);
   if (!station) return undefined;
   return run(working ??= startWorker(chrome, station));
 };

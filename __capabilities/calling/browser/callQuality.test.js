@@ -15,3 +15,12 @@ it('says when a call turns bad and when it is well again, once each', () => {
   expect(quality.sample(stats({ packets: 1800, lost: 200, energy: 0.5 }))).toMatchObject({ state: 'nothing-received' });
   expect(quality.summary()).toMatchObject({ samples: 5, poor: 3, heard: true, spoken: false, worstLossPct: 20, worstRttMs: 20, worstJitterMs: 4 });
 });
+
+it('says how many pictures came in and went out, also after the connection was made again', () => {
+  const quality = createCallQuality();
+  const pictures = (framesDecoded, framesSent) => new Map([['v', { type: 'inbound-rtp', kind: 'video', framesDecoded }], ['o', { type: 'outbound-rtp', kind: 'video', framesSent }]]);
+  expect(quality.summary()).toMatchObject({ picturesIn: 0, picturesOut: 0 });
+  quality.sample(pictures(300, 280));
+  quality.sample(pictures(20, 10));
+  expect(quality.summary()).toMatchObject({ picturesIn: 300, picturesOut: 280 });
+});
