@@ -301,7 +301,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
             {((shown?.thumbnail && !isVideo) || !expanded) && (
               <div className="np-head">
                 {shown?.thumbnail && !isVideo && (
-                  <ArtFrame alone item={shown} iconSize={40} className="np-art" testId="np-art" imgTestId="np-meta-art" />
+                  <ArtFrame alone steady item={shown} iconSize={40} className="np-art" testId="np-art" imgTestId="np-meta-art" />
                 )}
                 {lastLoading && <span className="np-last-art" aria-hidden><PeekLastArtShape className="np-art np-art--last" /></span>}
                 {lastHere?.thumbnail && (

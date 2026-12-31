@@ -1308,7 +1308,7 @@ item, or until the command's budget (`PlayBudget.SCREEN_MS` + 1 s) runs out; a r
 in the status line. A Move (the bottom row's WHERE) holds that frame by its own rule instead: see **A Move in
 progress**. The queue's notice on Now playing (`QueueSnackbar`) is the app's one Notice
 ([design system](design-system.md)), and a new source that replaced the item just handed to a
-screen offers no Undo. Shuffle on a hub speaker (`config.locked` has `shuffle`) stays dimmed,
+screen offers no Undo. Shuffle on a hub speaker whose hub cannot reorder what plays (`config.locked` has `shuffle`) stays dimmed,
 and a tap says why in the status line: the hub cannot reshuffle what it plays; start the
 playlist again with Shuffle.
 

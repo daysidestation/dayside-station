@@ -88,7 +88,7 @@ describe('HttpPlaybackHubAdapter.playback', () => {
 
   it('refuses an unknown action or slot before sending', async () => {
     const http = client(() => ({ status: 200, body: {} }));
-    await expect(adapterWith(http).playback(5, 'shuffle')).rejects.toMatchObject({ code: 'INVALID_ACTION' });
+    await expect(adapterWith(http).playback(5, 'dance')).rejects.toMatchObject({ code: 'INVALID_ACTION' });
     await expect(adapterWith(http).playback(0, 'play')).rejects.toMatchObject({ code: 'INVALID_SLOT' });
     expect(http.calls).toHaveLength(0);
   });
