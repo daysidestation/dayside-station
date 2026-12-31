@@ -28,6 +28,7 @@ operations:
   http:
     description: "See whether sorting is on for the member."
     security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"personId","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"A child to read instead of yourself; refused unless you are their guardian"}]
     responses: {"200":{"description":"Whether it is on","content":{"application/json":{"schema":{"type":"object","properties":{"username":{"type":"string"},"enrolled":{"type":"boolean"},"mode":{"type":"string"}},"required":["username","enrolled","mode"]},"examples":{"sample":{"value":{"username":"reader","enrolled":true,"mode":"live"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"This member is not known here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"Unknown user: reader"}}}}}}}
 - surfaceId: http.triage
   channel: http
@@ -44,6 +45,7 @@ operations:
   http:
     description: "See whether sorting is on for the member."
     security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"personId","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"A child to read instead of yourself; refused unless you are their guardian"}]
     responses: {"200":{"description":"Whether it is on"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"This member is not known here"}}
 - surfaceId: http.triage
   channel: http
@@ -60,6 +62,7 @@ operations:
   http:
     description: "Count what is waiting for the member and what was done for them."
     security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"personId","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"A child to read instead of yourself; refused unless you are their guardian"}]
     responses: {"200":{"description":"The counts","content":{"application/json":{"schema":{"type":"object","properties":{"enrolled":{"type":"boolean"},"mode":{"type":"string"},"mailbox":{"anyOf":[{"type":"string"},{"type":"null"}]},"lastPassAt":{"anyOf":[{"type":"number"},{"type":"null"}]},"preDone":{"$ref":"#/components/schemas/TriagePreDone"},"mailboxName":{"anyOf":[{"type":"string"},{"type":"null"}]},"open":{"type":"object","properties":{"unsure":{"type":"integer"},"reply":{"type":"integer"},"todo":{"type":"integer"}},"required":["unsure","reply","todo"]},"wouldHave":{"type":"object","properties":{"archived":{"type":"integer"},"closed":{"type":"integer"}},"required":["archived","closed"]},"draftsReady":{"type":"integer"}},"required":["enrolled","mode","mailbox","lastPassAt","preDone","mailboxName","open","wouldHave","draftsReady"]},"examples":{"sample":{"value":{"enrolled":true,"mode":"live","mailbox":"ok","lastPassAt":1,"preDone":{"archived":1,"closed":0,"kept":0},"mailboxName":null,"open":{"unsure":1,"reply":0,"todo":0},"wouldHave":{"archived":0,"closed":0},"draftsReady":0}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"This member is not known here","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"Unknown user: reader"}}}}}},"500":{"description":"It could not be done","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_summary_failed"}}}}}},"503":{"description":"Sorting is not set up","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TriageError"},"examples":{"sample":{"value":{"error":"triage_unavailable"}}}}}}}
 - surfaceId: http.triage
   channel: http
@@ -76,6 +79,7 @@ operations:
   http:
     description: "Count what is waiting for the member and what was done for them."
     security: [{"session":[]},{"sessionCookie":[]}]
+    parameters: [{"name":"personId","in":"query","required":false,"schema":{"type":"string"},"example":"reader","description":"A child to read instead of yourself; refused unless you are their guardian"}]
     responses: {"200":{"description":"The counts"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current grant refused, or the list belongs to another person"},"404":{"description":"This member is not known here"},"500":{"description":"It could not be done"},"503":{"description":"Sorting is not set up"}}
 - surfaceId: http.triage
   channel: http
