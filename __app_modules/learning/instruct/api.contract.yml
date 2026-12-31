@@ -332,6 +332,10 @@ operations:
   action: instruct.today.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.today.read.response}
+  documentation: {"resource": "today", "group": "Instruct", "title": "See today’s learner status", "summary": "View each learner’s School completion state, stuck lessons, pending reviews and today’s appointments for the current study day. Requires an adult owner or administrator session with the instruct.today.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the nullable counts and appointments against a configured School installation."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
   http:
     description: View School completion for the current study day.
     security: [{session: []}, {sessionCookie: []}]
@@ -396,6 +400,10 @@ operations:
   action: instruct.today.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.today.read.response}
+  documentation: {"resource": "today", "group": "Instruct", "title": "Check today’s status", "summary": "Check the status of today’s School overview without receiving it. The server still builds the overview, so School failures return 500. Requires an adult owner or administrator session with the instruct.today.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: Check access to the current School study day.
     security: [{session: []}, {sessionCookie: []}]
@@ -1867,6 +1875,10 @@ operations:
   action: instruct.sessions.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.sessions.read.response}
+  documentation: {"resource": "sessions", "group": "Instruct", "title": "List unfinished lessons", "summary": "Find lessons that are ready, active or paused and that you may access, to resume or observe them. Requires an adult owner or administrator session with the instruct.sessions.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify assigned and manual lessons with disposable sessions."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
   http:
     description: Resume or observe an unfinished lesson.
     security: [{session: []}, {sessionCookie: []}]
@@ -1911,6 +1923,10 @@ operations:
   action: instruct.sessions.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.sessions.read.response}
+  documentation: {"resource": "sessions", "group": "Instruct", "title": "Check lesson list access", "summary": "Check that you may list unfinished lessons, without reading them. Requires an adult owner or administrator session with the instruct.sessions.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: Verify lesson access.
     security: [{session: []}, {sessionCookie: []}]
@@ -1928,6 +1944,10 @@ operations:
   action: instruct.sessions.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.sessions.write}
+  documentation: {"resource": "sessions", "group": "Instruct", "title": "Prepare a lesson", "summary": "Create a ready lesson from typed instructions, or from an assignment, which is also launched and frozen. Set participant true to open your own supervised assignment. Send from the same origin. Requires an adult owner or administrator session with the instruct.sessions.write grant. Lesson read access, or assignment read access for your own, is also required."}
+  publication: {"visibility": "withheld", "reason": "Verify manual and assigned preparation, and refusals, with disposable data."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Freeze a manual lesson or launch an authorized assignment.
     security: [{session: []}, {sessionCookie: []}]
@@ -1969,7 +1989,7 @@ operations:
                 value: {sessionId: sample}
       '400': {description: Invalid request}
       '401': {description: Current session required}
-      '403': {description: Household administrator access required}
+      '403': {description: Household administrator access and same origin required}
       '409': {description: Assignment changed or already in use}
       '422': {description: Activity unavailable}
       '500': {description: Session unavailable}
@@ -2050,6 +2070,10 @@ operations:
   action: instruct.scores.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.scores.write}
+  documentation: {"resource": "scores", "group": "Instruct", "title": "Upload a lesson score", "summary": "Add one MusicXML or compressed MusicXML file, up to 32 MiB, to an allowed library folder. Send multipart form data from the same origin. Requires an adult owner or administrator session with the instruct.scores.write grant. Score, library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Verify accepted and refused files with a disposable score library."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The upload needs a real score file and writes to the library."}
   http:
     description: Add one MusicXML file to an allowed folder through Piano.
     security: [{session: []}, {sessionCookie: []}]
