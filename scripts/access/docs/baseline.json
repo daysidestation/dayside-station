@@ -1,21 +1,5 @@
 [
   {
-    "owner": "__app_modules/games/party-games",
-    "dimensions": [
-      "documentation",
-      "publication",
-      "sandbox",
-      "stability"
-    ],
-    "ids": [
-      "gaming.sessions.sessionId.effects.head",
-      "gaming.sessions.sessionId.get",
-      "gaming.sessions.sessionId.head",
-      "gaming.sessions.sessionId.host-packet.print.post",
-      "gaming.sessions.sessionId.restart.post"
-    ]
-  },
-  {
     "owner": "__app_modules/household/agenda",
     "dimensions": [
       "documentation",
