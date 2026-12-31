@@ -8,7 +8,6 @@ vi.mock('../session/CallSession.jsx', () => ({ Call: createContext(null), Report
 vi.mock('../session/CallMediaElements.jsx', () => ({ CallMediaElements: () => (now.call.answered ? <audio data-testid="voice" /> : null) }));
 vi.mock('../session/useSpeaking.js', () => ({ useSpeaking: () => now.speaking, SpeechSource: createContext(null) }));
 vi.mock('../stage/CallStage.jsx', () => ({ CallStage: ({ active, className }) => (active ? <div data-testid="stage" className={className}><button type="button">In the book</button></div> : null), useCallStage: () => now.stage, Stage: createContext(null) }));
-vi.mock('./ScreenMedia.jsx', () => ({ ScreenMedia: () => null }));
 vi.mock('@/lib/identity/ProfileAvatar.jsx', () => ({ default: ({ name }) => <img alt={'Portrait of ' + name} /> }));
 import CallShell, { JoinedCall } from './CallShell.jsx';
 
@@ -18,7 +17,7 @@ const open = more => { Object.assign(now.stage, { item: { provider: 'book', open
 beforeEach(() => {
   sessionStorage.clear();
   now.speaking = false;
-  now.call = { session: { callId: 'c', detail: { name: 'Jordan', person: 'jordan' } }, answered: true, live: true, put: vi.fn(), callerMedia: { camera: false, voice: true },
+  now.call = { session: { callId: 'c', detail: { name: 'Jordan', person: 'jordan' } }, answered: true, live: true, capture: { voice: {}, camera: null, problem: null }, micOn: true, setMicOn: vi.fn(), callerMedia: { camera: false, voice: true },
     answer: vi.fn(), refuse: vi.fn(), leave: vi.fn(), remoteStream: null };
   now.report = { sendReport: vi.fn(), listenLevel: () => () => {} };
   now.stage = { stage: { item: null, size: 'beside', layout: 'side-by-side', lead: 'caller' }, item: null, place: null, change: vi.fn(), move: vi.fn() };
@@ -132,18 +131,6 @@ it('does not take the keys from someone who is using the page when it rings', ()
   screen.getByLabelText('Page').blur();
   act(() => { vi.advanceTimersByTime(1_500); });
   expect(document.activeElement).toBe(answer);
-});
-
-it('stays muted after a reload, for this call only', () => {
-  const { unmount } = show();
-  fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
-  unmount();
-  const again = show();
-  expect(screen.getByRole('button', { name: 'Unmute' })).toBeTruthy();
-  again.unmount();
-  now.call = { ...now.call, session: { ...now.call.session, callId: 'next' } };
-  show();
-  expect(screen.getByRole('button', { name: 'Mute' })).toBeTruthy();
 });
 
 it('says why a call ended, unless someone here ended it', () => {

@@ -5,12 +5,10 @@ import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { resolve as absolute } from 'node:path'
 import { test, expect, chromium } from '@playwright/test'
-import { build as bundle } from 'esbuild'
-import { sassPlugin, viteQueries } from './sassText.mjs'
 import express from 'express'
-import { WebSocketServer } from 'ws'
 import { CallLeaseService } from '../../../__capabilities/calling/server/application/CallLeaseService.mjs'
 import { createHomelineRouter } from '../../../__app_modules/household/homeline/server/api/homeline.mjs'
+import { BROWSER_ARGS, bundlePages, lessonRoutes, PAGE, POST_JS, serveCallBus } from './callStation.mjs'
 import { createPianoLessonCalls } from '../../../__app_modules/learning/piano/server/composition/lesson-calls.mjs'
 
 let server, origin, browser, lease, settings, woken
@@ -18,8 +16,7 @@ const sockets = new Map()
 const asked = []
 
 test.beforeAll(async () => {
-  const { outputFiles } = await bundle({
-    stdin: { resolveDir: absolute('frontend'), loader: 'jsx', contents: `
+  const file = await bundlePages(`
       import '@mantine/core/styles.css'
       import React, { useEffect, useState } from 'react'
       import { createRoot } from 'react-dom/client'
@@ -29,7 +26,7 @@ test.beforeAll(async () => {
       import { MantineProvider } from '@mantine/core'
       import { MemoryRouter } from 'react-router-dom'
       import InstructApp from '../__app_modules/learning/instruct/browser/InstructApp.jsx'
-      const post = path => input => fetch('/lesson/' + path, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }).then(r => r.json())
+      const post = ${POST_JS}
       const calls = { start: post('start'), resume: post('resume'), ring: post('ring'), leaving: post('leaving'), end: post('end') }
       import { useStudentVideo, useStudentView } from '../__app_modules/learning/piano/browser/studentView.js'
       const bar = (n, notes) => '<measure number="' + n + '">' + (n === 1 ? '<attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>' : '')
@@ -58,34 +55,12 @@ test.beforeAll(async () => {
             <PianoLessonCall deviceId="den-tablet"><Heard /><Open /><Film /></PianoLessonCall></div></PianoMidiProvider>
         : <MantineProvider><MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls: { ...calls, Tutor: PianoTutor,
             places: async () => ({ places: [{ id: 'den-tablet', name: 'Den Piano', location: 'Den', answer: 'ask', kind: 'piano', busy: false, people: [{ id: 'learner-1', name: 'Alex' }] }] }) } }} /></MemoryRouter></MantineProvider>)
-    ` },
-    alias: { '@shared-contracts': absolute('shared/contracts'), '@shared-interaction': absolute('shared/interaction'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
-      'react-dom': absolute('frontend/node_modules/react-dom'), '@mantine': absolute('frontend/node_modules/@mantine') },
-    nodePaths: [absolute('frontend/node_modules')],
-    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
-    loader: { '.js': 'jsx', '.svg': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.mp3': 'dataurl', '.png': 'dataurl' }, plugins: [viteQueries(), sassPlugin()],
-    jsx: 'automatic', write: false, bundle: true, minify: true, outdir: '/out',
-  })
-  const file = end => outputFiles.find(f => f.path.endsWith(end))?.text ?? ''
+    `)
   const app = express()
   app.use(express.json(), (req, _res, next) => { req.isLocal = true; next() })
   app.get('/app.js', (_req, res) => res.type('js').send(file('.js')))
   app.get('/app.css', (_req, res) => res.type('css').send(file('.css')))
-  app.post('/lesson/start', async (req, res) => {
-    const { deviceId, attemptId, peerId } = req.body
-    const { kind, body } = await lease.reserve({ deviceId, attemptId, phonePeerId: peerId, kind: 'lesson', callerId: 'teacher', detail: { name: 'Jordan', answer: settings.lessonCalls } })
-    res.json(kind === 'ok' ? { callId: body.callId, attemptId, topic: body.topic, peerId, credential: body.phoneCredential } : { error: 'Busy' })
-  })
-  app.post('/lesson/ring', async (req, res) => {
-    const { kind, body } = await lease.wake(req.body.callId, 'teacher')
-    res.json(kind === 'ok' ? { answered: true } : { answered: false, reason: body?.declined ? 'declined' : body?.error })
-  })
-  app.post('/lesson/resume', (req, res) => {
-    const { body } = lease.resume(req.body.callId, 'teacher')
-    res.json(body ? { ...body, peerId: body.phonePeerId, credential: body.phoneCredential } : { error: 'Ended' })
-  })
-  app.post('/lesson/leaving', (req, res) => res.json(lease.leaving(req.body.callId, 'teacher', req.body.credential)))
-  app.post('/lesson/end', async (req, res) => { await lease.end(req.body.callId, 'teacher', 'instructor_left'); res.json({ ended: true }) })
+  lessonRoutes(app, { lease: () => lease, kindOf: () => 'lesson', detail: () => ({ name: 'Jordan', person: 'jordan', answer: settings.lessonCalls }) })
   app.use('/api/v1/homeline', (req, res, next) => createHomelineRouter({ leaseService: lease })(req, res, next))
   // What the piano says is open, as the station answers it. Asked again with `since`, it waits like the station does.
   app.get('/api/v1/device/den-tablet/activities', (req, res) => setTimeout(() => res.json({ version: 1, deviceId: 'den-tablet', revision: 1, observedAt: Date.now(), lastContactAt: Date.now(), status: { reachable: true },
@@ -95,28 +70,14 @@ test.beforeAll(async () => {
       progress: [{ key: 'playback', kind: 'elapsed', unit: 'seconds', direction: 'up', current: 90, total: 300, rate: 1, advancing: true }] }] }), req.query.since ? 5000 : 0))
   app.get('/lesson.webm', (_req, res) => res.sendFile(absolute('tests/_fixtures/media/video/school-checkpoint.webm'), { dotfiles: 'allow' }))
   app.get('/api/v1/info/files/lesson.webm', (_req, res) => res.json({ mediaUrl: '/lesson.webm', mediaType: 'video' }))
+  app.get('/api/v1/static/img/users/:id', (_req, res) => res.type('svg').send('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" width="512" height="512"><rect width="9" height="9" fill="#7ab"/><circle cx="4.5" cy="3.5" r="2" fill="#fff"/></svg>'))
   app.use('/api', (req, res) => { asked.push(req.originalUrl); res.json({}) })
-  app.get(/.*/, (_req, res) => res.type('html').send('<!doctype html><link rel=stylesheet href=/app.css><body style="margin:0"><div id=app></div><script src=/app.js></script>'))
+  app.get(/.*/, (_req, res) => res.type('html').send(PAGE))
   server = createServer(app)
-  // The part of the station's live connection a call uses: authorize, check, pass on.
-  new WebSocketServer({ server }).on('connection', socket => {
-    const id = randomUUID()
-    sockets.set(id, socket)
-    socket.on('close', () => { sockets.delete(id); lease.disconnect(id) })
-    socket.on('message', raw => {
-      const message = JSON.parse(raw)
-      if (message.type === 'homeline-authorize') {
-        return socket.send(JSON.stringify({ type: 'homeline-authorize-ack', topic: message.topic, ...lease.authorize({ ...message, clientId: id }) }))
-      }
-      if (!String(message.topic).startsWith('homeline-call:')) return
-      const checked = lease.validateSignal(id, message)
-      if (!checked.ok) return
-      for (const [other, to] of sockets) if (lease.canSubscribe(other, message.topic)) to.send(JSON.stringify(checked.message))
-    })
-  })
+  serveCallBus(server, { sockets, lease: () => lease })
   await new Promise(done => server.listen(0, '127.0.0.1', done))
   origin = `http://localhost:${server.address().port}`
-  browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] })
+  browser = await chromium.launch({ args: BROWSER_ARGS })
 })
 test.afterAll(async () => { await browser?.close(); server?.closeAllConnections(); server?.close() })
 
@@ -147,7 +108,7 @@ test.beforeEach(async () => {
   const lessons = createPianoLessonCalls({ configService: { getHouseholdAppConfig: () => settings, reloadHouseholdAppConfig() {} }, deviceService, scheduler, logger: { info() {}, warn() {}, debug() {} },
     broadcast: message => { for (const socket of sockets.values()) socket.send(JSON.stringify(message)) } })
   lease = new CallLeaseService({ notify: message => {
-    for (const [id, socket] of sockets) if (lease.canSubscribe(id, message.topic)) socket.send(JSON.stringify(message))
+    for (const [id, socket] of sockets) if (socket.asked.has(message.topic) && lease.canSubscribe(id, message.topic)) socket.send(JSON.stringify(message))
   }, kinds: { lesson: lessons.kind }, deviceService, wakeAndLoadService: { execute: async () => { throw new Error('a lesson never loads the page') } },
     logger: { info() {}, warn() {} }, clock: { now: () => Date.now() }, scheduler,
     identityIssuer: { newCallId: randomUUID, newDispatchId: randomUUID, newTvPeerId: randomUUID, newCredential: randomUUID } })
@@ -225,7 +186,7 @@ test('a teacher drops in: voice both ways, both keyboards shown, and their notes
   await expect(tablet.locator('video')).toHaveCount(0)
 
   // Ending lets the held key go on the piano and closes both ends.
-  await teacher.getByRole('button', { name: 'End call' }).click()
+  await teacher.getByRole('button', { name: 'End', exact: true }).click()
   await expect(tablet.getByRole('region', { name: 'Lesson with Jordan' })).toHaveCount(0)
   await expect.poll(() => tablet.evaluate(() => window.sent.some(([s, n, v]) => n === 60 && ((s & 0xf0) === 0x80 || v === 0)))).toBe(true)
   await expect(teacher.getByRole('button', { name: 'Call Den Piano' })).toBeEnabled()
@@ -384,7 +345,7 @@ test('a video waits when the teacher calls, and the teacher sees it and moves it
   // Looking is not watching: nothing asks the station to play it or to keep the place.
   expect(asked.filter(path => path.includes('/play'))).toEqual([])
   // Hanging up leaves it waiting.
-  await teacher.getByRole('button', { name: 'End call' }).click()
+  await teacher.getByRole('button', { name: 'End', exact: true }).click()
   await expect(tablet.getByRole('region', { name: 'Lesson with Jordan' })).toHaveCount(0)
   await tablet.waitForTimeout(500)
   expect((await film()).paused).toBe(true)

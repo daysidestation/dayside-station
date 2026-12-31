@@ -1,4 +1,7 @@
-import { createContext, useCallback, useContext, useMemo } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
+import { Capture, NOT_CAPTURING, useMicOn } from './Capture.jsx';
+import { useScreenCapture } from './useScreenCapture.jsx';
 import { useCaller } from './useCaller.js';
 import { useCallEntry } from './useCallEntry.js';
 import { useDirectMedia } from './useDirectMedia.js';
@@ -35,19 +38,29 @@ function Caller({ providers, onStageMove, children, ...options }) {
   return <SessionContexts providers={providers} onStageMove={onStageMove} call={{ ...caller, end: 'caller', leave }}>{children}</SessionContexts>;
 }
 
-function Called({ providers, onStageMove, children, channels, onMessage, ...options }) {
+function Called({ providers, onStageMove, children, channels, onMessage, useCapture = useScreenCapture, settingsOf, ...options }) {
   const { onEnd, bindHangUp, ...entry } = useCallEntry(options);
-  const media = useDirectMedia({
-    end: 'called', session: entry.session, channels, onMessage, onEnd,
-    ...(!entry.answered && { audio: null, video: null }),
-  });
+  const { answered, session } = entry;
+  const logger = useMemo(() => getLogger().child({ component: 'call-session', deviceId: options.deviceId }), [options.deviceId]);
+  const [capture, setCapture] = useState(NOT_CAPTURING);
+  const [micOn, setMicOn] = useMicOn(session?.callId);
+  const media = useDirectMedia({ end: 'called', session, channels, onMessage, onEnd,
+    audio: answered && micOn ? capture.voice : null, video: answered ? capture.camera : null });
   bindHangUp(media.hangUp);
-  return <SessionContexts providers={providers} onStageMove={onStageMove} call={{ ...entry, ...media, end: 'called', callId: entry.session?.callId ?? null }}>
+  return <SessionContexts providers={providers} onStageMove={onStageMove}
+    call={{ ...entry, ...media, end: 'called', callId: session?.callId ?? null, capture, micOn, setMicOn }}>
     {children}
+    {answered && <Capture {...{ useCapture, settingsOf, logger }} remoteStream={media.remoteStream} callId={session.callId} onCapture={setCapture} />}
   </SessionContexts>;
 }
 
-/** One session per call. Callers supply useCaller options, screens supply a deviceId or an already joined lease. */
+/**
+ * One session per call. Callers supply useCaller options, screens supply a deviceId or an already joined lease.
+ *
+ * @param {Function} [props.useCapture] on the called end, a hook that opens what it sends and answers
+ *   `{ voice, camera, problem }`: two tracks or null, and words for whoever is there. It gets `{ settingsOf, remoteStream,
+ *   callId, logger }`. Without it that is the screen's camera and microphone
+ */
 export function CallSession({ end = 'called', ...props }) {
   return end === 'caller' ? <Caller {...props} /> : <Called key={props.lease?.callId ?? props.deviceId} {...props} />;
 }
