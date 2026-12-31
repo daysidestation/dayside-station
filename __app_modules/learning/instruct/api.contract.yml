@@ -259,6 +259,10 @@ operations:
   action: instruct.courses.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.courses.read.response}
+  documentation: {"resource": "courses", "group": "Instruct", "title": "See course progress", "summary": "View School courses with each enrolled learner’s completed and total lesson counts. Counts can be null. Requires an adult owner or administrator session with the instruct.courses.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the response with a household that has courses and enrolled learners."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
   http:
     description: View School courses, enrolled learners and lesson progress.
     security: [{session: []}, {sessionCookie: []}]
@@ -308,6 +312,10 @@ operations:
   action: instruct.courses.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.courses.read.response}
+  documentation: {"resource": "courses", "group": "Instruct", "title": "Check course overview access", "summary": "Check that you may read the course overview. School course data is not loaded and no body is returned. Requires an adult owner or administrator session with the instruct.courses.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: Check access to the School course overview.
     security: [{session: []}, {sessionCookie: []}]
@@ -324,6 +332,10 @@ operations:
   action: instruct.today.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.today.read.response}
+  documentation: {"resource": "today", "group": "Instruct", "title": "See today’s learner status", "summary": "View each learner’s School completion state, stuck lessons, pending reviews and today’s appointments for the current study day. Requires an adult owner or administrator session with the instruct.today.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the nullable counts and appointments against a configured School installation."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
   http:
     description: View School completion for the current study day.
     security: [{session: []}, {sessionCookie: []}]
@@ -388,6 +400,10 @@ operations:
   action: instruct.today.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.today.read.response}
+  documentation: {"resource": "today", "group": "Instruct", "title": "Check today’s status", "summary": "Check the status of today’s School overview without receiving it. The server still builds the overview, so School failures return 500. Requires an adult owner or administrator session with the instruct.today.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: Check access to the current School study day.
     security: [{session: []}, {sessionCookie: []}]
@@ -404,6 +420,10 @@ operations:
   action: instruct.people.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.people.read.response}
+  documentation: {"resource": "people", "group": "Instruct", "title": "Review a learner’s week", "summary": "See one learner’s week of completion states, instructors, appointments, feedback and changes around a chosen study day. A learner outside School returns 404. Requires an adult owner or administrator session with the instruct.people.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the empty and unconfigured School cases with a disposable household."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
   http:
     description: View a School learner’s week, instructors, feedback and changes.
     security: [{session: []}, {sessionCookie: []}]
@@ -488,6 +508,10 @@ operations:
   action: instruct.people.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.people.read.response}
+  documentation: {"resource": "people", "group": "Instruct", "title": "Check a learner record", "summary": "Check the status of a learner’s week without receiving it. The same learner and day validation runs as for reading. Requires an adult owner or administrator session with the instruct.people.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: Check access to the School learner record.
     security: [{session: []}, {sessionCookie: []}]
@@ -510,6 +534,10 @@ operations:
   action: instruct.library.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
+  documentation: {"resource": "library", "group": "Instruct", "title": "Read the lesson library", "summary": "List programs with drafts, published versions and materials. Add clip to search clip videos you may play, or provider to list the workout catalog, which also needs workout access. Requires an adult owner or administrator session with the instruct.library.read grant. The instruct.courses.read grant is also required."}
+  publication: {"visibility": "withheld", "reason": "Verify the clip search and workout catalog variants against configured catalogs."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
   http:
     description: Read the household authoring Library and available School lessons. The workout catalog requires current Fitness and shared workout read access. A clip filename returns only matching catalog videos allowed for playback by the caller.
     parameters:
@@ -665,6 +693,10 @@ operations:
   action: instruct.library.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
+  documentation: {"resource": "library", "group": "Instruct", "title": "Check library access", "summary": "Check permission to view the library, or the workout catalog when provider is given. Nothing is listed or searched. Requires an adult owner or administrator session with the instruct.library.read grant. The instruct.courses.read grant is also required."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: Check permission to view the Library or the scoped workout catalog.
     parameters:
@@ -684,6 +716,10 @@ operations:
   action: instruct.library.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
+  documentation: {"resource": "library", "group": "Instruct", "title": "Play a pinned clip", "summary": "Stream one clip video at the revision a lesson pinned, with byte ranges. A changed or missing clip returns 404. Playback permission is checked for the signed-in person. Requires an adult owner or administrator session with the instruct.library.read grant. The instruct.courses.read grant is also required."}
+  publication: {"visibility": "withheld", "reason": "Verify range and conditional responses with a disposable video."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The stream requires a stored video file and playback permission."}
   http:
     description: Read a pinned clip after checking current access and playback permission.
     parameters:
@@ -714,8 +750,12 @@ operations:
   action: instruct.library.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
+  documentation: {"resource": "library", "group": "Instruct", "title": "Check a pinned clip", "summary": "Check that a pinned clip revision can be streamed, without receiving video bytes. Access and playback permission are checked as for playing. Requires an adult owner or administrator session with the instruct.library.read grant. The instruct.courses.read grant is also required."}
+  publication: {"visibility": "withheld", "reason": "Verify which stream headers are returned for a bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The check requires a stored video file and playback permission."}
   http:
-    description: Read a pinned clip after checking current access and playback permission.
+    description: Check a pinned clip without receiving video bytes.
     parameters:
       - {in: query, name: id, required: true, schema: {type: string, maxLength: 400}}
       - {in: query, name: revision, required: true, schema: {type: string, maxLength: 400}}
@@ -740,6 +780,10 @@ operations:
   action: instruct.library.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
+  documentation: {"resource": "library", "group": "Instruct", "title": "Preview a lesson", "summary": "Resolve a draft or published revision into lessons for a teaching mode without saving. A term forecast is available only with a published revision. Private notes are omitted. Send from the same origin. Requires an adult owner or administrator session with the instruct.library.read grant. The instruct.courses.read grant is also required."}
+  publication: {"visibility": "withheld", "reason": "Verify the forecast response with a published program fixture."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
   http:
     description: Preview a draft or a pinned revision without changing it.
     security: [{session: []}, {sessionCookie: []}]
@@ -865,7 +909,7 @@ operations:
                     activities: [{slotId: sketch, provider: instruct.prompt, config: {instructions: Draw a tree}}]
       '400': {description: Invalid lesson or revision}
       '401': {description: Current session required}
-      '403': {description: Household administrator access required}
+      '403': {description: Household administrator access and same origin required}
       '422': {description: Material or provider unavailable}
       '500': {description: Library unavailable}
 - surfaceId: http.instruct
@@ -876,6 +920,10 @@ operations:
   action: instruct.draft.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.draft.write}
+  documentation: {"resource": "library", "group": "Instruct", "title": "Save a lesson draft", "summary": "Save a lesson or program draft against its current edit revision; use 0 for a new one. A stale revision or retired program returns 409. Send from the same origin. Requires an adult owner or administrator session with the instruct.draft.write grant. The library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Verify conflict and material failures with disposable library data."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Save an Instruct draft.
     security: [{session: []}, {sessionCookie: []}]
@@ -916,6 +964,10 @@ operations:
   action: instruct.publish.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.publish.write}
+  documentation: {"resource": "library", "group": "Instruct", "title": "Publish a lesson revision", "summary": "Save the draft and freeze it as the next numbered revision. Publishing does not adopt it for enrollments. Send from the same origin. Requires an adult owner or administrator session with the instruct.publish.write grant. The library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Verify conflict and material failures with disposable library data."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Publish a new lesson or program revision.
     security: [{session: []}, {sessionCookie: []}]
@@ -963,6 +1015,10 @@ operations:
   action: instruct.adopt.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.adopt.write}
+  documentation: {"resource": "library", "group": "Instruct", "title": "Adopt a revision", "summary": "Choose which published revision new enrollments use, after checking its materials. Send from the same origin. Requires an adult owner or administrator session with the instruct.adopt.write grant. The library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Verify conflict and material failures with disposable library data."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Adopt a published revision for new work.
     security: [{session: []}, {sessionCookie: []}]
@@ -1003,6 +1059,10 @@ operations:
   action: instruct.retire.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.retire.write}
+  documentation: {"resource": "library", "group": "Instruct", "title": "Retire a program", "summary": "Retire a lesson or program so it cannot be edited or newly enrolled. This owner offers no operation to restore it. Send from the same origin. Requires an adult owner or administrator session with the instruct.retire.write grant. The library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Confirm the effect on existing enrollments before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Retire a lesson or program.
     security: [{session: []}, {sessionCookie: []}]
@@ -1042,6 +1102,10 @@ operations:
   action: instruct.enrollments.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.enrollments.read.response}
+  documentation: {"resource": "enrollments", "group": "Instruct", "title": "See enrollment schedules", "summary": "List School learners and their enrollments with each scheduled opportunity and unallocated lesson. Entries with unavailable material show as waiting. Requires an adult owner or administrator session with the instruct.enrollments.read grant. The library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Compare entry states with a complete enrollment fixture."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
   http:
     description: See enrollments and planned lessons.
     security: [{session: []}, {sessionCookie: []}]
@@ -1145,6 +1209,10 @@ operations:
   action: instruct.assignments.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assignments.read.response}
+  documentation: {"resource": "assignments", "group": "Instruct", "title": "List released assignments", "summary": "List a learner’s ready and launched work by participantId, or your own by host. A host listing omits activity choices and adds unfinished lesson links. Provide one of the two. Requires an adult owner or administrator session with the instruct.assignments.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify both selectors with disposable enrollments and lessons."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
   http:
     description: Select one learner by participantId or request the signed-in participant's released work by host.
     security: [{session: []}, {sessionCookie: []}]
@@ -1180,8 +1248,12 @@ operations:
   action: instruct.enrollments.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.enrollments.read.response}
+  documentation: {"resource": "enrollments", "group": "Instruct", "title": "Check enrollment access", "summary": "Check that you may read enrollments. No schedules are computed or returned. Requires an adult owner or administrator session with the instruct.enrollments.read grant. The library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
-    description: See enrollments and planned lessons.
+    description: Check access to enrollments without reading schedules.
     security: [{session: []}, {sessionCookie: []}]
     responses:
       '200': {description: Access allowed}
@@ -1199,8 +1271,12 @@ operations:
   action: instruct.assignments.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assignments.read.response}
+  documentation: {"resource": "assignments", "group": "Instruct", "title": "Check assignment access", "summary": "Check access to a learner’s released work by participantId or host, without listing it. Provide one of the two. Requires an adult owner or administrator session with the instruct.assignments.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
-    description: Select one learner by participantId or request the signed-in participant's released work by host.
+    description: Check access to released work by participantId or host.
     security: [{session: []}, {sessionCookie: []}]
     parameters:
     - {in: query, name: participantId, schema: {type: string}}
@@ -1221,6 +1297,10 @@ operations:
   action: instruct.enroll.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.enroll.write}
+  documentation: {"resource": "enrollments", "group": "Instruct", "title": "Enroll a learner", "summary": "Create a schedule for a School learner from the adopted revision of a program. A duplicate term enrollment or unadopted revision returns 409. Send from the same origin. Requires an adult owner or administrator session with the instruct.enroll.write grant. Enrollment, library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Verify calendar variants and conflicts with disposable enrollments."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Enroll a learner in an adopted program.
     security: [{session: []}, {sessionCookie: []}]
@@ -1256,7 +1336,7 @@ operations:
                 value: {runId: run, revision: 1}
       '400': {description: Invalid request}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and verified learner required}
+      '403': {description: 'Household administrator access, verified learner and same origin required'}
       '409': {description: Enrollment or assignment conflict}
       '422': {description: Material or provider unavailable}
       '500': {description: Enrollment unavailable}
@@ -1268,6 +1348,10 @@ operations:
   action: instruct.release.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.release.write}
+  documentation: {"resource": "enrollments", "group": "Instruct", "title": "Release work early", "summary": "Make a future opportunity available before its date. Only work waiting on its date can be released. Send the current enrollment revision, from the same origin. Requires an adult owner or administrator session with the instruct.release.write grant. Enrollment, library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Verify eligibility refusals with disposable enrollments."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Release an assignment early.
     security: [{session: []}, {sessionCookie: []}]
@@ -1290,7 +1374,7 @@ operations:
       '200': *runReceipt
       '400': {description: Invalid request}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and verified learner required}
+      '403': {description: 'Household administrator access, verified learner and same origin required'}
       '409': {description: Enrollment or assignment conflict}
       '422': {description: Material or provider unavailable}
       '500': {description: Enrollment unavailable}
@@ -1302,6 +1386,10 @@ operations:
   action: instruct.launch.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.launch.write}
+  documentation: {"resource": "enrollments", "group": "Instruct", "title": "Launch an assignment", "summary": "Freeze a ready opportunity’s lesson and material versions. Repeating it on a launched assignment returns the original launch revision. Send from the same origin. Requires an adult owner or administrator session with the instruct.launch.write grant. Enrollment, library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Verify changed-material and concurrent launch cases."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Launch or resume an assignment.
     security: [{session: []}, {sessionCookie: []}]
@@ -1324,7 +1412,7 @@ operations:
       '200': *runReceipt
       '400': {description: Invalid request}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and verified learner required}
+      '403': {description: 'Household administrator access, verified learner and same origin required'}
       '409': {description: Enrollment or assignment conflict}
       '422': {description: Material or provider unavailable}
       '500': {description: Enrollment unavailable}
@@ -1336,6 +1424,10 @@ operations:
   action: instruct.adjust.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.adjust.write}
+  documentation: {"resource": "enrollments", "group": "Instruct", "title": "Adjust a launched choice", "summary": "Fill a missing pick in a launched lesson, or switch a slot to the next confirmed step. Other choices stay fixed. Send from the same origin. Requires an adult owner or administrator session with the instruct.adjust.write grant. Enrollment, library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Verify eligibility refusals with disposable enrollments."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Fill a missing choice or switch to the next confirmed step.
     security: [{session: []}, {sessionCookie: []}]
@@ -1360,7 +1452,7 @@ operations:
       '200': *runReceipt
       '400': {description: Invalid request}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and verified learner required}
+      '403': {description: 'Household administrator access, verified learner and same origin required'}
       '409': {description: Enrollment or assignment conflict}
       '422': {description: Material or provider unavailable}
       '500': {description: Enrollment unavailable}
@@ -1372,6 +1464,10 @@ operations:
   action: instruct.edit.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.edit.write}
+  documentation: {"resource": "enrollments", "group": "Instruct", "title": "Change a schedule", "summary": "Move, skip, mark absent or change choices for an opportunity, move later dates together, or schedule a make-up. Launched lessons cannot change. Send from the same origin. Requires an adult owner or administrator session with the instruct.edit.write grant. Enrollment, library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Verify each scope and its conflicts with disposable enrollments."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Change an enrollment schedule.
     security: [{session: []}, {sessionCookie: []}]
@@ -1396,7 +1492,7 @@ operations:
       '200': *runReceipt
       '400': {description: Invalid request}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and verified learner required}
+      '403': {description: 'Household administrator access, verified learner and same origin required'}
       '409': {description: Enrollment or assignment conflict}
       '422': {description: Material or provider unavailable}
       '500': {description: Enrollment unavailable}
@@ -1408,6 +1504,10 @@ operations:
   action: instruct.reviews.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.reviews.read.response}
+  documentation: {"resource": "reviews", "group": "Instruct", "title": "See work awaiting review", "summary": "List pending activity decisions with the actions each allows, plus grade corrections when School reports them. Requires an adult owner or administrator session with the instruct.reviews.read grant. Enrollment, library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Verify review items and corrections with disposable evidence."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
   http:
     description: Review launched activities and elapsed opportunities for verified learners.
     security: [{session: []}, {sessionCookie: []}]
@@ -1472,6 +1572,10 @@ operations:
   action: instruct.reviews.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.reviews.read.response}
+  documentation: {"resource": "reviews", "group": "Instruct", "title": "Check review access", "summary": "Check that you may see activity reviews, without loading them. Requires an adult owner or administrator session with the instruct.reviews.read grant. Enrollment, library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: Check access to activity reviews.
     security: [{session: []}, {sessionCookie: []}]
@@ -1489,6 +1593,10 @@ operations:
   action: instruct.resolve.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.resolve.write}
+  documentation: {"resource": "reviews", "group": "Instruct", "title": "Decide a review", "summary": "Record your decision on one eligible activity against the current enrollment revision; it may advance the learner. Send from the same origin. Requires an adult owner or administrator session with the instruct.resolve.write grant. Review, enrollment, library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Verify stale and ineligible decisions with disposable evidence."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Record a human decision for an eligible activity.
     security: [{session: []}, {sessionCookie: []}]
@@ -1529,7 +1637,7 @@ operations:
                 value: {runId: run, revision: 3, action: advance, reason: completion}
       '400': {description: Invalid request}
       '401': {description: Current session required}
-      '403': {description: Household administrator access and verified learner required}
+      '403': {description: 'Household administrator access, verified learner and same origin required'}
       '409': {description: Stale or ineligible decision}
       '500': {description: Reviews unavailable}
 - surfaceId: http.instruct
@@ -1540,6 +1648,10 @@ operations:
   action: instruct.calls.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.calls.read.response}
+  documentation: {"resource": "calls", "group": "Instruct", "title": "Find places to call", "summary": "List pianos and screens that accept calls, whether each is busy, how it answers and who its screen says is there. The list is empty when calls are not set up. Requires an adult owner or administrator session with the instruct.calls.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the place list with registered disposable devices."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
   http:
     description: Pianos and screens an instructor can call.
     security: [{session: []}, {sessionCookie: []}]
@@ -1562,6 +1674,10 @@ operations:
   action: instruct.calls.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.calls.read.response}
+  documentation: {"resource": "calls", "group": "Instruct", "title": "Check call place access", "summary": "Check that you may see places that take calls. Devices and people are not queried. Requires an adult owner or administrator session with the instruct.calls.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: Verify call access.
     security: [{session: []}, {sessionCookie: []}]
@@ -1579,6 +1695,10 @@ operations:
   action: instruct.calls.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.calls.write}
+  documentation: {"resource": "calls", "group": "Instruct", "title": "Reserve a call", "summary": "Reserve a piano or screen and receive the call ID, topic and caller credential. Ringing is a separate step. A busy place returns 409. Treat the credential as a secret; send from the same origin. Requires an adult owner or administrator session with the instruct.calls.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify reservation expiry and busy behavior with a test device."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Reserve a place for a call.
     security: [{session: []}, {sessionCookie: []}]
@@ -1597,7 +1717,7 @@ operations:
             examples: {sample: {value: {callId: call-1, attemptId: attempt-1, topic: "homeline-call:call-1", peerId: phone-1, credential: "[redacted]"}}}
       '400': {description: Invalid request}
       '401': {description: Current session required}
-      '403': {description: Household administrator access required}
+      '403': {description: Household administrator access and same origin required}
       '409': {description: The place is already in a call}
       '422': {description: This place does not take calls or cannot be reached}
       '500': {description: Calls unavailable}
@@ -1609,8 +1729,12 @@ operations:
   action: instruct.calls.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.calls.write}
+  documentation: {"resource": "calls", "group": "Instruct", "title": "Ring a reserved place", "summary": "Ring the place of your reserved call and report whether it succeeded, with a reason when it did not. A refusal is a 200 response with answered false. Send from the same origin. Requires an adult owner or administrator session with the instruct.calls.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify answer, decline and failure with a test device."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
-    description: Ring the place. A piano waits for its answer; a screen has opened its page, which then rings.
+    description: 'Ring or wake the place of a reserved call. Failures to answer return answered false with a reason.'
     security: [{session: []}, {sessionCookie: []}]
     requestBody:
       required: true
@@ -1627,8 +1751,8 @@ operations:
             examples: {sample: {value: {answered: true}}}
       '400': {description: Invalid request}
       '401': {description: Current session required}
-      '403': {description: Household administrator access required}
-      '422': {description: This place does not take calls or cannot be reached}
+      '403': {description: Household administrator access and same origin required}
+      '422': {description: Calls are not set up on this station}
       '500': {description: Calls unavailable}
 - surfaceId: http.instruct
   channel: http
@@ -1638,6 +1762,10 @@ operations:
   action: instruct.calls.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.calls.write}
+  documentation: {"resource": "calls", "group": "Instruct", "title": "Report a departing caller", "summary": "Tell the server your call page is closing. The call ends after eight seconds unless a replacement connection is established. Needs your caller credential; send from the same origin. Requires an adult owner or administrator session with the instruct.calls.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the departure window with a test call and reconnecting client."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Allow eight seconds for the caller to return.
     security: [{session: []}, {sessionCookie: []}]
@@ -1656,8 +1784,8 @@ operations:
             examples: {sample: {value: {leaving: true}}}
       '400': {description: Invalid request}
       '401': {description: Current session required}
-      '403': {description: Household administrator access required}
-      '422': {description: This place does not take calls or cannot be reached}
+      '403': {description: Household administrator access and same origin required}
+      '422': {description: The call is unavailable to this caller or calls are not set up}
       '500': {description: Calls unavailable}
 - surfaceId: http.instruct
   channel: http
@@ -1667,6 +1795,10 @@ operations:
   action: instruct.calls.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.calls.write}
+  documentation: {"resource": "calls", "group": "Instruct", "title": "Resume your call", "summary": "Reload a call you placed and receive a new caller credential; the previous one is revoked. The new connection must complete within eight seconds or the call ends. Send from the same origin. Requires an adult owner or administrator session with the instruct.calls.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify rejoining and credential replacement with a test call."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Rejoin a call placed by this instructor with a fresh credential.
     security: [{session: []}, {sessionCookie: []}]
@@ -1699,8 +1831,8 @@ operations:
             examples: {sample: {value: {callId: call-1, attemptId: attempt-1, deviceId: den-tablet, topic: "homeline-call:call-1", peerId: phone-1, credential: "[redacted]", peerRevision: 1, wasActive: true, stage: {number: 0}, report: null}}}
       '400': {description: Invalid request}
       '401': {description: Current session required}
-      '403': {description: Household administrator access required}
-      '422': {description: This place does not take calls or cannot be reached}
+      '403': {description: Household administrator access and same origin required}
+      '422': {description: The call is unavailable to this caller or calls are not set up}
       '500': {description: Calls unavailable}
 - surfaceId: http.instruct
   channel: http
@@ -1710,6 +1842,10 @@ operations:
   action: instruct.calls.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.calls.write}
+  documentation: {"resource": "calls", "group": "Instruct", "title": "End your call", "summary": "Leave a call you placed. The response is ended true even when the call is already over or not yours, in which case nothing changes. Send from the same origin. Requires an adult owner or administrator session with the instruct.calls.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify screen restoration with a test device."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Leave the call.
     security: [{session: []}, {sessionCookie: []}]
@@ -1728,8 +1864,8 @@ operations:
             examples: {sample: {value: {ended: true}}}
       '400': {description: Invalid request}
       '401': {description: Current session required}
-      '403': {description: Household administrator access required}
-      '422': {description: This place does not take calls or cannot be reached}
+      '403': {description: Household administrator access and same origin required}
+      '422': {description: Calls are not set up on this station}
       '500': {description: Calls unavailable}
 - surfaceId: http.instruct
   channel: http
@@ -1739,6 +1875,10 @@ operations:
   action: instruct.sessions.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.sessions.read.response}
+  documentation: {"resource": "sessions", "group": "Instruct", "title": "List unfinished lessons", "summary": "Find lessons that are ready, active or paused and that you may access, to resume or observe them. Requires an adult owner or administrator session with the instruct.sessions.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify assigned and manual lessons with disposable sessions."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
   http:
     description: Resume or observe an unfinished lesson.
     security: [{session: []}, {sessionCookie: []}]
@@ -1783,6 +1923,10 @@ operations:
   action: instruct.sessions.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.sessions.read.response}
+  documentation: {"resource": "sessions", "group": "Instruct", "title": "Check lesson list access", "summary": "Check that you may list unfinished lessons, without reading them. Requires an adult owner or administrator session with the instruct.sessions.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: Verify lesson access.
     security: [{session: []}, {sessionCookie: []}]
@@ -1800,6 +1944,10 @@ operations:
   action: instruct.sessions.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.sessions.write}
+  documentation: {"resource": "sessions", "group": "Instruct", "title": "Prepare a lesson", "summary": "Create a ready lesson from typed instructions, or from an assignment, which is also launched and frozen. Set participant true to open your own supervised assignment. Send from the same origin. Requires an adult owner or administrator session with the instruct.sessions.write grant. Lesson read access, or assignment read access for your own, is also required."}
+  publication: {"visibility": "withheld", "reason": "Verify manual and assigned preparation, and refusals, with disposable data."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Freeze a manual lesson or launch an authorized assignment.
     security: [{session: []}, {sessionCookie: []}]
@@ -1841,7 +1989,7 @@ operations:
                 value: {sessionId: sample}
       '400': {description: Invalid request}
       '401': {description: Current session required}
-      '403': {description: Household administrator access required}
+      '403': {description: Household administrator access and same origin required}
       '409': {description: Assignment changed or already in use}
       '422': {description: Activity unavailable}
       '500': {description: Session unavailable}
@@ -1853,6 +2001,10 @@ operations:
   action: instruct.scores.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.scores.read.response}
+  documentation: {"resource": "scores", "group": "Instruct", "title": "Read scores for lessons", "summary": "List Piano library scores and upload folders, or add id to receive one score’s MusicXML and revision. Requires an adult owner or administrator session with the instruct.scores.read grant. The library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Verify single-score reading with a disposable MusicXML file."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
   http:
     description: List score names and upload folders or read a library score by id.
     security: [{session: []}, {sessionCookie: []}]
@@ -1897,6 +2049,10 @@ operations:
   action: instruct.scores.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.scores.read.response}
+  documentation: {"resource": "scores", "group": "Instruct", "title": "Check score access", "summary": "Check that you may read scores. No catalog or file is opened, even when id is given. Requires an adult owner or administrator session with the instruct.scores.read grant. The library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: Verify score access.
     security: [{session: []}, {sessionCookie: []}]
@@ -1914,6 +2070,10 @@ operations:
   action: instruct.scores.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.scores.write}
+  documentation: {"resource": "scores", "group": "Instruct", "title": "Upload a lesson score", "summary": "Add one MusicXML or compressed MusicXML file, up to 32 MiB, to an allowed library folder. Send multipart form data from the same origin. Requires an adult owner or administrator session with the instruct.scores.write grant. Score, library and course read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Verify accepted and refused files with a disposable score library."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The upload needs a real score file and writes to the library."}
   http:
     description: Add one MusicXML file to an allowed folder through Piano.
     security: [{session: []}, {sessionCookie: []}]
@@ -1957,6 +2117,10 @@ operations:
   action: instruct.assigned.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assigned.read.response}
+  documentation: {"resource": "assigned", "group": "Instruct", "title": "See your assigned courses", "summary": "As a designated instructor, list courses your relationships cover. Schedule, progress and the current lesson appear only where each is permitted. Requires an adult instruct-only account with the instruct.assigned.read grant and a course relationship."}
+  publication: {"visibility": "withheld", "reason": "Review the household policy setup needed by this caller before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
   http:
     description: Read a designated instructor's assigned courses. Each optional field requires its own scope on that course.
     security: [{session: []}, {sessionCookie: []}]
@@ -2015,6 +2179,10 @@ operations:
   action: instruct.assigned.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assigned.read.response}
+  documentation: {"resource": "assigned", "group": "Instruct", "title": "Check assigned course access", "summary": "Check designated instructor access to assigned courses and filters without receiving them. Requires an adult instruct-only account with the instruct.assigned.read grant and a course relationship."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: Check designated access to assigned courses.
     security: [{session: []}, {sessionCookie: []}]
@@ -2035,6 +2203,10 @@ operations:
   action: instruct.assessment.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assessment.read.response}
+  documentation: {"resource": "assessment", "group": "Instruct", "title": "Check grading eligibility", "summary": "Confirm that you may grade one learner’s course. No work or grades are returned or changed. Requires a designated instructor account with the instruct.assessment.read grant and a grading relationship."}
+  publication: {"visibility": "withheld", "reason": "Review the household policy setup needed by this caller before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
   http:
     description: Check grade eligibility for one assigned learner and course. No submissions or grades are returned or written.
     security: [{session: []}, {sessionCookie: []}]
@@ -2065,6 +2237,10 @@ operations:
   action: instruct.assessment.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assessment.read.response}
+  documentation: {"resource": "assessment", "group": "Instruct", "title": "Check grading status", "summary": "Check grading eligibility for one learner’s course from the status alone. Requires a designated instructor account with the instruct.assessment.read grant and a grading relationship."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: Check grade eligibility for one assigned learner and course. No submissions or grades are returned or written.
     security: [{session: []}, {sessionCookie: []}]
@@ -2086,6 +2262,10 @@ operations:
   action: instruct.relationships.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.relationships.read.response}
+  documentation: {"resource": "relationships", "group": "Instruct", "title": "Review a learner’s instructors", "summary": "See one learner’s unrevoked instructor relationships, their conditions, approvals and lesson presence. Requires an adult owner or administrator session with the instruct.relationships.read grant. The instruct.people.read grant is also required."}
+  publication: {"visibility": "withheld", "reason": "Verify populated relationship rows with disposable grants and lessons."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic and the operation needs household records."}
   http:
     description: Show one learner's grant conditions to an authorized household administrator.
     security: [{session: []}, {sessionCookie: []}]
@@ -2146,6 +2326,10 @@ operations:
   action: instruct.relationships.read
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.relationships.read.response}
+  documentation: {"resource": "relationships", "group": "Instruct", "title": "Check oversight access", "summary": "Check the status of a learner’s relationship list without receiving it. Requires an adult owner or administrator session with the instruct.relationships.read grant. The instruct.people.read grant is also required."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body to replay."}
   http:
     description: Check relationship oversight authority.
     security: [{session: []}, {sessionCookie: []}]
@@ -2165,6 +2349,10 @@ operations:
   action: instruct.revoke.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.revoke.write}
+  documentation: {"resource": "relationships", "group": "Instruct", "title": "Revoke instructor access", "summary": "Permanently revoke one relationship grant and end that instructor’s live access. Repeating it returns the original time. Send from the same origin. Requires an adult owner or administrator session with the instruct.revoke.write grant. Relationship read and grants.change are also required."}
+  publication: {"visibility": "withheld", "reason": "Verify live-access retirement with disposable relationships."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Revoke an allowed relationship and retire current access.
     security: [{session: []}, {sessionCookie: []}]
@@ -2194,7 +2382,7 @@ operations:
                 revokedAt: {type: integer}
       '400': {description: Invalid request}
       '401': {description: Current session required}
-      '403': {description: Revocation denied}
+      '403': {description: Revocation denied or request not from the same origin}
       '409': {description: Relationship changed}
       '500': {description: Instruct unavailable}
 - surfaceId: http.instruct
@@ -2205,6 +2393,10 @@ operations:
   action: instruct.consent.write
   access: protected
   registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.consent.write}
+  documentation: {"resource": "relationships", "group": "Instruct", "title": "Approve or stop instruction", "summary": "Stop an instructor’s current live access, or accept or initiate it with a token from the participant’s own live lesson connection. Stopping keeps the relationship. Send from the same origin. Requires an adult owner or administrator session with the instruct.consent.write grant. Relationship and learner read grants are also required."}
+  publication: {"visibility": "withheld", "reason": "Verify consent with a connected participant; accepting also needs observe and direct grants."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; running the command changes household state."}
   http:
     description: Accept on a present participant connection or withdraw approval.
     security: [{session: []}, {sessionCookie: []}]
@@ -2237,5 +2429,5 @@ operations:
                 decision: {type: string}
       '400': {description: Invalid request}
       '401': {description: Current session required}
-      '403': {description: Consent denied}
+      '403': {description: Consent denied or request not from the same origin}
       '500': {description: Instruct unavailable}
