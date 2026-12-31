@@ -209,7 +209,6 @@ try {
           const cards = [...document.querySelectorAll('.fitness-device.heart-rate')];
           const grid = document.querySelector('.device-grid');
           const rect = el => el.getBoundingClientRect();
-          const rows = new Map();
           let currentZone = null;
           const grouping = [];
           for(const wrapper of grid.querySelectorAll('.device-wrapper')) {
@@ -218,10 +217,6 @@ try {
             const card=wrapper.querySelector('.fitness-device.heart-rate');
             if(card) grouping.push(card.classList.contains('zone-'+currentZone));
           }
-          for (const el of document.querySelectorAll('.rpm-device-avatar')) {
-            const r = rect(el); const key = Math.round(r.top);
-            rows.set(key, [...(rows.get(key)||[]), r]);
-          }
           const rpmGroup = document.querySelector('.rpm-devices');
           const pinned = document.querySelector('.fitness-devices-pinned');
           const mediaPanel = document.querySelector('.fitness-sidebar-media');
@@ -229,18 +224,20 @@ try {
           return { grouping, room:list.clientHeight, scroll:list.scrollHeight,
             rpmInList: !!list.querySelector('.rpm-group-container'),
             pinned: pinned ? rect(pinned).toJSON() : null, listRect: rect(list).toJSON(),
+            listZoom: parseFloat(getComputedStyle(document.querySelector('.fitness-devices-content')).zoom),
+            pinnedZoom: pinned ? parseFloat(getComputedStyle(pinned).zoom) : 1,
             mediaGap: rect(mediaPanel).top - visibleBottom,
             height: parseFloat(grid.style.getPropertyValue('--rider-card-height')),
             cardHeights: cards.map(el=>rect(el).height),
             bottom:Math.max(...[...grid.children].map(el=>rect(el).bottom)) - rect(list).top,
-            rpmRows:[...rows.values()].map(row=>({count:row.length, width:row[0].width, center:(row[0].left+row.at(-1).right)/2, expected:(rect(rpmGroup).left+rect(rpmGroup).right)/2})),
+            rpmRows:[...document.querySelectorAll('.rpm-device-item')].map(item=>{ const circle=rect(item.querySelector('.rpm-device-avatar')), label=rect(item.querySelector('.rpm-device-label')); return {top:circle.top, bottom:circle.bottom, width:circle.width, left:circle.left-rect(rpmGroup).left, labelGap:label.left-circle.right, labelOver:label.right-rect(rpmGroup).right}; }),
             clipped:cards.some(el=> { const r=rect(el); return [...el.querySelectorAll('.device-stats,.card-avatar')].some(child=>rect(child).right>r.right+1 || rect(child).bottom>r.bottom+1); }),
             units:[...document.querySelectorAll('.device-unit,.device-name')].map(el=>parseFloat(getComputedStyle(el).fontSize)) };
         });
         assert.ok(geometry.grouping.every(Boolean),'coherent zone headings: '+JSON.stringify(geometry));
         assert.ok(!geometry.clipped, JSON.stringify({options,geometry}));
         assert.ok(geometry.units.every(size=>size>=14), '14px floor');
-        assert.ok(geometry.cardHeights.every(h=>h>=63.5 && Math.abs(h-geometry.height)<0.5), JSON.stringify({options,geometry}));
+        assert.ok(geometry.cardHeights.every(h=>h>=63.5*geometry.listZoom && Math.abs(h-geometry.height*geometry.listZoom)<0.5), JSON.stringify({options,geometry}));
         if(count===1) assert.ok(geometry.height<=132,'single rider height cap');
         assert.ok(geometry.mediaGap>=7.5,'gap above the camera panel: '+JSON.stringify({options,mediaGap:geometry.mediaGap}));
         assert.ok(!geometry.rpmInList,'RPM never inside the scrolling list');
@@ -254,9 +251,12 @@ try {
           // floor() loses <1px per card; fractional header heights add up to ~1px more.
           assert.ok(geometry.room-geometry.bottom<=count+3,'fill fitting multi-rider room: '+JSON.stringify({options,geometry}));
         }
-        for (const row of geometry.rpmRows) {
-          assert.ok(Math.abs(row.center-row.expected)<1, JSON.stringify({options,row}));
-          assert.ok(Math.abs(row.width-46)<1, 'RPM diameter');
+        // One bike a row: the circle at the left edge, its name and rider beside it. A crowded sidebar draws the whole block smaller.
+        assert.equal(geometry.rpmRows.length, rpm, 'a row for each bike');
+        for (const [i, row] of geometry.rpmRows.entries()) {
+          assert.ok(Math.abs(row.left)<1 && row.labelGap>=8*geometry.pinnedZoom && row.labelOver<=0.5, JSON.stringify({options,row}));
+          assert.ok(Math.abs(row.width-46*geometry.pinnedZoom)<1, 'RPM diameter: '+JSON.stringify({options,row,zoom:geometry.pinnedZoom}));
+          if(i>0) assert.ok(row.top>=geometry.rpmRows[i-1].bottom, 'bike circles never overlap: '+JSON.stringify({options,rows:geometry.rpmRows}));
         }
         evidence.push({viewport,...options,...geometry});
       }
