@@ -2358,6 +2358,7 @@
       "fitness:hardware-manager",
       "clock",
       "screen-identity",
+      "title-window",
       "weather",
       "weather-forecast",
       "calendar",
