@@ -1,40 +1,5 @@
 [
   {
-    "owner": "__app_modules/games/chess",
-    "dimensions": [
-      "documentation",
-      "publication",
-      "sandbox",
-      "stability"
-    ],
-    "ids": [
-      "chess.piano.games.chess.analyze.post",
-      "chess.piano.games.chess.config.get",
-      "chess.piano.games.chess.config.head",
-      "chess.piano.games.chess.config.put",
-      "chess.piano.games.chess.games.post",
-      "chess.piano.games.chess.history.post",
-      "chess.piano.games.chess.ladder.get",
-      "chess.piano.games.chess.ladder.head",
-      "chess.piano.games.chess.live.get",
-      "chess.piano.games.chess.live.head",
-      "chess.piano.games.chess.live.id.end.post",
-      "chess.piano.games.chess.live.id.get",
-      "chess.piano.games.chess.live.id.head",
-      "chess.piano.games.chess.live.id.join.post",
-      "chess.piano.games.chess.live.id.leave.post",
-      "chess.piano.games.chess.live.id.move.post",
-      "chess.piano.games.chess.live.id.presence.post",
-      "chess.piano.games.chess.live.id.resign.post",
-      "chess.piano.games.chess.live.post",
-      "chess.piano.games.chess.move.post",
-      "chess.piano.games.chess.progress.post",
-      "chess.piano.games.chess.quip.post",
-      "chess.piano.games.chess.users.userId.resumable.get",
-      "chess.piano.games.chess.users.userId.resumable.head"
-    ]
-  },
-  {
     "owner": "__app_modules/games/emulator",
     "dimensions": [
       "documentation",
