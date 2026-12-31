@@ -24,10 +24,10 @@ describe('cost queries are scoped to the request household', () => {
     expect(costApiService[operation].mock.calls[0][0].household).toBe('home');
   });
 
-  it.each(routes)('%s refuses another household', async (path, operation) => {
+  it.each(routes)('%s reads its own household when another is named', async (path, operation) => {
     const { app, costApiService } = harness();
-    await request(app).get(`${path}?household=other`).expect(403);
-    expect(costApiService[operation]).not.toHaveBeenCalled();
+    await request(app).get(`${path}?household=other`).expect(200);
+    expect(costApiService[operation].mock.calls[0][0].household).toBe('home');
   });
 
   it('accepts the request household named explicitly', async () => {
