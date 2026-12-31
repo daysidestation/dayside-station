@@ -53,7 +53,7 @@ operations:
   action: newsreporter.write
   access: protected
   registeredDispatch: {"owner":"newsreporter","kind":"command","effectTarget":"newsreporter.write"}
-  documentation: {"resource":"reporters","group":"News reporter","title":"Run a reporter now","summary":"Run a report and print it, or write a paper without printing. A dry run prints nothing but can still use the language model. A failed run returns 200 with an error status. Requires the household newsreporter.write grant."}
+  documentation: {"resource":"reporters","group":"News reporter","title":"Run a reporter now","summary":"Run a report and print it, or write a paper without printing. A dry run prints or stores nothing from a paper but can still use the language model; a report run, dry or not, is kept in the run history. A failed run returns 200 with an error status. Requires the household newsreporter.write grant."}
   publication: {"visibility":"withheld","reason":"Verify outcomes and refusals with a disposable reporter, a spending limit and a test printer."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use an invented paper and the operation needs a configured reporter, a language model and a printer or stored editions."}
@@ -173,7 +173,7 @@ operations:
   action: newsreporter.write
   access: protected
   registeredDispatch: {"owner":"newsreporter","kind":"command","effectTarget":"newsreporter.write"}
-  documentation: {"resource":"editions","group":"News reporter","title":"Write an edition","summary":"Write a day’s paper with the language model and store it without printing. A dry run returns the picture and stores nothing. Writing failures return 200 with a failed status. Requires the household newsreporter.write grant."}
+  documentation: {"resource":"editions","group":"News reporter","title":"Write an edition","summary":"Write a day’s paper with the language model and store it without printing. Writing a day again replaces its paper and keeps its number and print record. A dry run returns the picture and stores nothing. Writing failures return 200 with a failed status. Requires the household newsreporter.write grant."}
   publication: {"visibility":"withheld","reason":"Verify outcomes and refusals with a disposable reporter, a spending limit and a test printer."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use an invented paper and the operation needs a configured reporter, a language model and a printer or stored editions."}
