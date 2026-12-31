@@ -28,6 +28,10 @@ operations:
   action: state-gates.read
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  documentation: {"resource": "gate", "group": "State Gates", "title": "List gates and whether they are met", "summary": "Get gate definitions with their current results for people, rooms and devices, optionally filtered. 503 means no usable policy is active. Requires the household state-gates.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify results and filters against a test policy."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample gate and people are invented."}
   http:
     description: "List the household's gates and whether each is met for the people, rooms and devices it covers."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -41,6 +45,10 @@ operations:
   action: state-gates.read
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  documentation: {"resource": "gate", "group": "State Gates", "title": "Check the gate list", "summary": "Check the status of a gate list request. HEAD runs the same lookup as GET and returns no body. Requires the household state-gates.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "List the household's gates and whether each is met for the people, rooms and devices it covers."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -54,6 +62,10 @@ operations:
   action: state-gates.read
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  documentation: {"resource": "gate", "group": "State Gates", "title": "Read one gate", "summary": "Get one gate and its current result, which is null when none has been worked out. An unknown gate is 404. Requires the household state-gates.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the fields against a test policy."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample gate is invented."}
   http:
     description: "Show one gate and its current evaluation."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -67,6 +79,10 @@ operations:
   action: state-gates.read
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  documentation: {"resource": "gate", "group": "State Gates", "title": "Check one gate", "summary": "Check whether a gate can be read. HEAD runs the same lookup as GET and returns no body. Requires the household state-gates.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Show one gate and its current evaluation."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -80,6 +96,10 @@ operations:
   action: state-gates.read
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  documentation: {"resource": "gate-change", "group": "State Gates", "title": "Catch up on gate changes", "summary": "List changes after a revision you already have, 100 by default and 500 at most. 410 means they are no longer kept, so read the current state. Requires the household state-gates.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify paging and expiry on a test station."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample events are invented."}
   http:
     description: "Replay gate and entitlement changes after a known revision, so a client can catch up."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -93,6 +113,10 @@ operations:
   action: state-gates.read
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  documentation: {"resource": "gate-change", "group": "State Gates", "title": "Check a change replay", "summary": "Check whether a replay from a revision would succeed. HEAD runs the same lookup as GET and returns no body. Requires the household state-gates.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Replay gate and entitlement changes after a known revision, so a client can catch up."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -106,6 +130,10 @@ operations:
   action: state-gates.write
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
+  documentation: {"resource": "attestation", "group": "State Gates", "title": "Record that something is done or not", "summary": "Save a parent’s statement about a claim for a person and period. It can open or close gates. A repeat is accepted; an older source revision is refused. The gate service must allow you for this claim. Requires the household state-gates.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify who may attest each claim, and the conflict cases."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The statement is invented and saving one changes what the household may do."}
   http:
     description: "Record or correct a parent's statement that something is or is not done, which can open or close gates."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -119,6 +147,10 @@ operations:
   action: state-gates.write
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
+  documentation: {"resource": "attestation", "group": "State Gates", "title": "Take back a statement", "summary": "Retract a recorded statement with a newer source revision. Gates it opened can close. The gate service must allow you to retract it. Requires the household state-gates.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify who may retract and the conflict cases."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The request is invented and changes what the household may do."}
   http:
     description: "Take back a recorded statement, which can close gates it opened."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -133,11 +165,15 @@ operations:
   action: state-gates.read
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  documentation: {"resource": "kiosk-unlock", "group": "State Gates", "title": "Read a kiosk’s unlock state", "summary": "See who can unlock, whether the code is set up, lockout time and each parent’s phone state. With deviceId, also the open unlock and pending phone asks. Requires the household state-gates.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify what a caller other than the named kiosk may learn."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample people are invented."}
   http:
     description: "Tell a kiosk which parents can unlock it, whether tries are locked out, and what is unlocked now."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"deviceId","in":"query","required":false,"schema":{"type":"string"},"example":"kiosk-1","description":"The kiosk asking."}]
-    responses: {"200":{"description":"The unlock state; unlock and asks appear only when a kiosk is named","content":{"application/json":{"schema":{"type":"object","properties":{"parents":{"type":"array","items":{"type":"string"}},"configured":{"type":"boolean"},"idleMs":{"type":"number"},"lockedOutUntil":{"anyOf":[{"type":"number"},{"type":"null"}]},"lockedOutForMs":{"type":"number"},"phones":{"type":"object","additionalProperties":{"enum":["ready","none"]}},"unlock":{"anyOf":[{"type":"object","properties":{"subjectId":{"type":"string"},"areas":{"type":"array","items":{"enum":["games","curfew"]}},"validUntil":{"type":"number"},"validForMs":{"type":"number"},"capUntil":{"type":"number"},"capForMs":{"type":"number"}},"required":["subjectId","areas","validUntil","validForMs","capUntil","capForMs"],"additionalProperties":false},{"type":"null"}]},"asks":{"type":"array","items":{"type":"object","properties":{"approverId":{"type":"string"},"expiresAt":{"type":"number"},"subjectId":{"type":"string"},"areas":{"type":"array","items":{"enum":["games","curfew"]}}},"required":["approverId","expiresAt","subjectId","areas"],"additionalProperties":false}}},"required":["parents","configured","idleMs","lockedOutUntil","lockedOutForMs","phones"],"additionalProperties":false},"examples":{"sample":{"value":{"parents":["parent-1"],"configured":true,"idleMs":300000,"lockedOutUntil":null,"lockedOutForMs":0,"phones":{"parent-1":"ready"},"unlock":null,"asks":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"The parent code or parent list is not available","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"APPROVER_CODE_UNAVAILABLE"}}}}}}}
+    responses: {"200":{"description":"The unlock state; unlock and asks appear only when a kiosk is named","content":{"application/json":{"schema":{"type":"object","properties":{"parents":{"type":"array","items":{"type":"string"}},"configured":{"type":"boolean"},"idleMs":{"type":"number"},"lockedOutUntil":{"anyOf":[{"type":"number"},{"type":"null"}]},"lockedOutForMs":{"type":"number"},"phones":{"type":"object","additionalProperties":{"enum":["ready","none"]}},"unlock":{"anyOf":[{"type":"object","properties":{"subjectId":{"type":"string"},"areas":{"type":"array","items":{"enum":["games","curfew","karaoke","recorder"]}},"validUntil":{"type":"number"},"validForMs":{"type":"number"},"capUntil":{"type":"number"},"capForMs":{"type":"number"}},"required":["subjectId","areas","validUntil","validForMs","capUntil","capForMs"],"additionalProperties":false},{"type":"null"}]},"asks":{"type":"array","items":{"type":"object","properties":{"approverId":{"type":"string"},"expiresAt":{"type":"number"},"subjectId":{"type":"string"},"areas":{"type":"array","items":{"enum":["games","curfew","karaoke","recorder"]}}},"required":["approverId","expiresAt","subjectId","areas"],"additionalProperties":false}}},"required":["parents","configured","idleMs","lockedOutUntil","lockedOutForMs","phones"],"additionalProperties":false},"examples":{"sample":{"value":{"parents":["parent-1"],"configured":true,"idleMs":300000,"lockedOutUntil":null,"lockedOutForMs":0,"phones":{"parent-1":"ready"},"unlock":null,"asks":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"The parent code or parent list is not available","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"APPROVER_CODE_UNAVAILABLE"}}}}}}}
 - surfaceId: http.state-gates
   channel: http
   operation: "HEAD /api/v1/state-gates/parent-unlock"
@@ -146,6 +182,10 @@ operations:
   action: state-gates.read
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  documentation: {"resource": "kiosk-unlock", "group": "State Gates", "title": "Check the unlock state request", "summary": "Check whether the unlock state can be read. HEAD runs the same lookup as GET and returns no body. Requires the household state-gates.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Tell a kiosk which parents can unlock it, whether tries are locked out, and what is unlocked now."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -159,11 +199,15 @@ operations:
   action: state-gates.write
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
+  documentation: {"resource": "kiosk-unlock", "group": "State Gates", "title": "Unlock kiosk areas with a parent code", "summary": "Check a six-digit code and, when right, unlock the named areas on a kiosk for one person, for five idle minutes and at most an hour. A wrong code answers 200 with ok false and counts toward a household lockout, which asks parents’ phones. Requires the household state-gates.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify lockout, reuse and which callers may name a kiosk."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "A real parent code is never supplied."}
   http:
     description: "Check a parent code typed on a kiosk and, when it is right, unlock the named areas for a few minutes; repeated wrong codes lock tries out and ask the parents' phones."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
-    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"subjectId":{"type":"string"},"deviceId":{"type":"string"},"areas":{"type":"array","minItems":1,"items":{"enum":["games","curfew"]}},"code":{"type":"string","description":"The six digits a parent typed."}},"required":["subjectId","deviceId","areas","code"],"additionalProperties":false},"examples":{"sample":{"value":{"subjectId":"parent-1","deviceId":"kiosk-1","areas":["games"],"code":"000000"}}}}}}
-    responses: {"200":{"description":"Whether the areas are unlocked","content":{"application/json":{"schema":{"anyOf":[{"type":"object","properties":{"ok":{"enum":[true]},"validUntil":{"type":"number"},"areas":{"type":"array","items":{"enum":["games","curfew"]}},"capUntil":{"type":"number"},"capForMs":{"type":"number"}},"required":["ok","validUntil","areas","capUntil","capForMs"],"additionalProperties":false},{"type":"object","properties":{"ok":{"enum":[false]},"reason":{"enum":["wrong","used","locked"]},"lockedOutUntil":{"type":"number"},"lockedOutForMs":{"type":"number"},"retryInMs":{"type":"number"}},"required":["ok","reason"],"additionalProperties":false}]},"examples":{"sample":{"value":{"ok":true,"validUntil":1767225900000,"areas":["games"],"capUntil":1767229200000,"capForMs":3600000}},"wrong":{"value":{"ok":false,"reason":"wrong"}}}}}},"400":{"description":"The kiosk, person or areas are missing or malformed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"deviceId is required","code":"VALIDATION_ERROR"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the person is not a member or not a parent"},"503":{"description":"The parent code or parent list is not available","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"APPROVER_CODE_UNAVAILABLE"}}}}}}}
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"subjectId":{"type":"string"},"deviceId":{"type":"string"},"areas":{"type":"array","minItems":1,"items":{"enum":["games","curfew","karaoke","recorder"]}},"code":{"type":"string","description":"The six digits a parent typed."}},"required":["subjectId","deviceId","areas","code"],"additionalProperties":false},"examples":{"sample":{"value":{"subjectId":"parent-1","deviceId":"kiosk-1","areas":["games"],"code":"000000"}}}}}}
+    responses: {"200":{"description":"Whether the areas are unlocked","content":{"application/json":{"schema":{"anyOf":[{"type":"object","properties":{"ok":{"enum":[true]},"validUntil":{"type":"number"},"areas":{"type":"array","items":{"enum":["games","curfew","karaoke","recorder"]}},"capUntil":{"type":"number"},"capForMs":{"type":"number"}},"required":["ok","validUntil","areas","capUntil","capForMs"],"additionalProperties":false},{"type":"object","properties":{"ok":{"enum":[false]},"reason":{"enum":["wrong","used","locked"]},"lockedOutUntil":{"type":"number"},"lockedOutForMs":{"type":"number"},"retryInMs":{"type":"number"}},"required":["ok","reason"],"additionalProperties":false}]},"examples":{"sample":{"value":{"ok":true,"validUntil":1767225900000,"areas":["games"],"capUntil":1767229200000,"capForMs":3600000}},"wrong":{"value":{"ok":false,"reason":"wrong"}}}}}},"400":{"description":"The kiosk, person or areas are missing or malformed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"deviceId is required","code":"VALIDATION_ERROR"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the person is not a member or not a parent"},"503":{"description":"The parent code or parent list is not available","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"APPROVER_CODE_UNAVAILABLE"}}}}}}}
 - surfaceId: http.state-gates
   channel: http
   operation: "POST /api/v1/state-gates/parent-unlock/renew"
@@ -172,6 +216,10 @@ operations:
   action: state-gates.write
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
+  documentation: {"resource": "kiosk-unlock", "group": "State Gates", "title": "Keep an unlock alive", "summary": "Extend a kiosk’s open unlock while it is in use, never past an hour from when it opened. An ended unlock answers ok false with reason expired. Requires the household state-gates.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify which callers may name a kiosk."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The kiosk ID is invented."}
   http:
     description: "Keep a kiosk's unlock alive while it is in use, up to an hour from when it opened."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -185,10 +233,14 @@ operations:
   action: state-gates.write
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
+  documentation: {"resource": "kiosk-unlock", "group": "State Gates", "title": "Lock kiosk areas now", "summary": "Close every open area on a kiosk and refuse its pending phone asks. Requires the household state-gates.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify which callers may name a kiosk and locking after a restart."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The kiosk ID is invented."}
   http:
     description: "Lock a kiosk's parent areas again at once."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
-    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"deviceId":{"type":"string"},"subjectId":{"type":"string"},"areas":{"type":"array","items":{"enum":["games","curfew"]}},"reason":{"type":"string"}},"required":["deviceId"],"additionalProperties":false},"examples":{"sample":{"value":{"deviceId":"kiosk-1","reason":"kiosk"}}}}}}
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"deviceId":{"type":"string"},"subjectId":{"type":"string"},"areas":{"type":"array","items":{"enum":["games","curfew","karaoke","recorder"]}},"reason":{"type":"string"}},"required":["deviceId"],"additionalProperties":false},"examples":{"sample":{"value":{"deviceId":"kiosk-1","reason":"kiosk"}}}}}}
     responses: {"200":{"description":"The areas are locked","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[true]}},"required":["ok"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":true}}}}}},"400":{"description":"The kiosk, person or areas are missing or malformed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"deviceId is required","code":"VALIDATION_ERROR"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"503":{"description":"State Gates has no usable policy","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"POLICY_UNAVAILABLE"}}}}}}}
 - surfaceId: http.state-gates
   channel: http
@@ -198,10 +250,14 @@ operations:
   action: state-gates.write
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
+  documentation: {"resource": "phone-approval", "group": "State Gates", "title": "Ask a parent’s phone to unlock", "summary": "Send a parent’s own phone a card asking to unlock areas on a kiosk. A 200 with ok false gives the reason, such as no-phone or just-asked. Requires the household state-gates.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify refusals and rate limits with a test phone."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Asking sends a notification to a real phone."}
   http:
     description: "Ask an admin on their own phone to unlock a kiosk's areas; this sends them a card to approve."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
-    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"approverId":{"type":"string"},"subjectId":{"type":"string"},"deviceId":{"type":"string"},"areas":{"type":"array","minItems":1,"items":{"enum":["games","curfew"]}}},"required":["approverId","subjectId","deviceId","areas"],"additionalProperties":false},"examples":{"sample":{"value":{"approverId":"parent-1","subjectId":"learner-1","deviceId":"kiosk-1","areas":["curfew"]}}}}}}
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"approverId":{"type":"string"},"subjectId":{"type":"string"},"deviceId":{"type":"string"},"areas":{"type":"array","minItems":1,"items":{"enum":["games","curfew","karaoke","recorder"]}}},"required":["approverId","subjectId","deviceId","areas"],"additionalProperties":false},"examples":{"sample":{"value":{"approverId":"parent-1","subjectId":"learner-1","deviceId":"kiosk-1","areas":["curfew"]}}}}}}
     responses: {"200":{"description":"Whether the phone was asked","content":{"application/json":{"schema":{"anyOf":[{"type":"object","properties":{"ok":{"enum":[true]},"requestId":{"type":"string"},"expiresAt":{"type":"number"},"again":{"type":"boolean"}},"required":["ok","requestId","expiresAt"],"additionalProperties":false},{"type":"object","properties":{"ok":{"enum":[false]},"reason":{"enum":["no-phone","just-asked","already-open","limit","not-allowed"]},"lockedOutUntil":{"type":"number"},"lockedOutForMs":{"type":"number"},"retryInMs":{"type":"number"}},"required":["ok","reason"],"additionalProperties":false}]},"examples":{"sample":{"value":{"ok":true,"requestId":"apr-0000000000000001","expiresAt":1767225900000}},"none":{"value":{"ok":false,"reason":"no-phone"}}}}}},"400":{"description":"The kiosk, person or areas are missing or malformed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"deviceId is required","code":"VALIDATION_ERROR"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, the approver is not a parent, or the person is not a member"},"503":{"description":"The phone cannot be asked","content":{"application/json":{"schema":{"$ref":"#/components/schemas/StateGatesError"},"examples":{"sample":{"value":{"error":"Internal server error","code":"PARENT_PHONE_UNAVAILABLE"}}}}}}}
 - surfaceId: http.state-gates
   channel: http
@@ -211,6 +267,10 @@ operations:
   action: state-gates.read
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  documentation: {"resource": "phone-approval", "group": "State Gates", "title": "Check a phone approval", "summary": "Ask whether a parent has answered: pending, open, refused, expired or superseded. The deviceId must be the kiosk that asked, or the answer is 404. Requires the household state-gates.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify which callers may poll a request."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The request ID is invented."}
   http:
     description: "Tell the kiosk that asked whether the parent has answered on their phone."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -224,6 +284,10 @@ operations:
   action: state-gates.read
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"state-gates.read.response"}
+  documentation: {"resource": "phone-approval", "group": "State Gates", "title": "Check a phone approval request", "summary": "Check the status of an approval request without its state. HEAD runs the same lookup as GET and returns no body. Requires the household state-gates.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Tell the kiosk that asked whether the parent has answered on their phone."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -237,6 +301,10 @@ operations:
   action: entitlements.read
   access: protected
   registeredDispatch: {"owner":"entitlements","kind":"data","projectionId":"entitlements.read.response"}
+  documentation: {"resource": "entitlement", "group": "State Gates", "title": "List what may be done now", "summary": "Get entitlements and their current decisions for people, rooms or devices, optionally filtered. Requires the household entitlements.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify decisions against a test policy."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample decisions are invented."}
   http:
     description: "List what each person, room or device may do now, as decided by the household's gates."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -250,6 +318,10 @@ operations:
   action: entitlements.read
   access: protected
   registeredDispatch: {"owner":"entitlements","kind":"data","projectionId":"entitlements.read.response"}
+  documentation: {"resource": "entitlement", "group": "State Gates", "title": "Check the entitlement list", "summary": "Check the status of an entitlement list request. HEAD runs the same lookup as GET and returns no body. Requires the household entitlements.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "List what each person, room or device may do now, as decided by the household's gates."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -263,6 +335,10 @@ operations:
   action: entitlements.read
   access: protected
   registeredDispatch: {"owner":"entitlements","kind":"data","projectionId":"entitlements.read.response"}
+  documentation: {"resource": "entitlement", "group": "State Gates", "title": "Read one entitlement", "summary": "Get one entitlement and its current decision, which is null when none exists yet. Unknown ids are 404. Requires the household entitlements.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the fields against a test policy."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample entitlement is invented."}
   http:
     description: "Show one entitlement and its current decision."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -276,6 +352,10 @@ operations:
   action: entitlements.read
   access: protected
   registeredDispatch: {"owner":"entitlements","kind":"data","projectionId":"entitlements.read.response"}
+  documentation: {"resource": "entitlement", "group": "State Gates", "title": "Check one entitlement", "summary": "Check whether an entitlement can be read. HEAD runs the same lookup as GET and returns no body. Requires the household entitlements.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Show one entitlement and its current decision."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -289,6 +369,10 @@ operations:
   action: admin.state-gates.read
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"admin.state-gates.read.response"}
+  documentation: {"resource": "gate-evidence", "group": "State Gates", "title": "List the facts behind gates", "summary": "Get every recorded assertion, including who recorded it, with the current revision. Requires the household admin.state-gates.read grant; the gate service can still refuse you with 403."}
+  publication: {"visibility": "withheld", "reason": "Review which recorded details an administrator should see."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample facts are invented."}
   http:
     description: "List every recorded fact behind the gates, with who recorded it."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -301,6 +385,10 @@ operations:
   action: admin.state-gates.read
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"admin.state-gates.read.response"}
+  documentation: {"resource": "gate-evidence", "group": "State Gates", "title": "Check the fact list", "summary": "Check the status of the fact list request. HEAD runs the same lookup as GET and returns no body. Requires the household admin.state-gates.read grant; the gate service can still refuse you with 403."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "List every recorded fact behind the gates, with who recorded it."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -313,6 +401,10 @@ operations:
   action: admin.state-gates.read
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"admin.state-gates.read.response"}
+  documentation: {"resource": "gate-policy", "group": "State Gates", "title": "See the active gate policy", "summary": "Get the active policy’s digest and revision and the last check of the configured one since the server started. Requires the household admin.state-gates.read grant; the gate service can still refuse you with 403."}
+  publication: {"visibility": "withheld", "reason": "Verify the fields after valid and invalid activations."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample digest is invented."}
   http:
     description: "Show which gate policy is active and whether the configured one is valid."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -325,6 +417,10 @@ operations:
   action: admin.state-gates.read
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"data","projectionId":"admin.state-gates.read.response"}
+  documentation: {"resource": "gate-policy", "group": "State Gates", "title": "Check the policy request", "summary": "Check whether the policy state can be read. HEAD runs the same lookup as GET and returns no body. Requires the household admin.state-gates.read grant; the gate service can still refuse you with 403."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Show which gate policy is active and whether the configured one is valid."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -337,6 +433,10 @@ operations:
   action: admin.state-gates.write
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"admin.state-gates.write"}
+  documentation: {"resource": "gate-policy", "group": "State Gates", "title": "Activate the configured gate policy", "summary": "Check the configured policy, make it active and work out every gate again. An invalid policy is 400 and a revision that does not increase is 409. Requires the household admin.state-gates.write grant; the gate service can still refuse you with 403."}
+  publication: {"visibility": "withheld", "reason": "Rehearse activation and each refusal on a disposable station."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Activation changes what people and devices may do."}
   http:
     description: "Make the configured gate policy the active one and re-evaluate every gate."
     security: [{"session":[]},{"sessionCookie":[]}]

@@ -59,6 +59,10 @@ operations:
     operationId: iam.policy.inspect
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "access-policy", "group": "Access", "title": "Read the access policy", "summary": "See roles, assignments, eligible people and change history at the current revision. Credentials are never included. Without scoped sign-in it shows the saved warn-mode policy, or a proposed one until warn saves it. Requires the household access.policy.read grant and an owner or administrator role."}
+    publication: {"visibility": "withheld", "reason": "Compare the full response with a test household with and without scoped sign-in."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The sample is invented and shows only the required fields."}
     http:
       description: "View the household's access policy, roles and assignments. Without scoped sign-in it shows the saved policy warning mode judges by, or the proposed one until warn saves it, and says so in mode and policySaved."
       security: [{"session": []}, {"sessionCookie": []}]
@@ -71,6 +75,10 @@ operations:
     operationId: iam.policy.head
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "access-policy", "group": "Access", "title": "Check that the policy can be read", "summary": "Check the status of the policy read without receiving roles, people or history. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       description: "View the household's access policy, roles and assignments."
       security: [{"session": []}, {"sessionCookie": []}]
@@ -83,6 +91,10 @@ operations:
     operationId: iam.policy.history
     access: protected
     registeredDispatch: {owner: access, kind: data, projectionId: access.policy.read.response}
+    documentation: {"resource": "access-history", "group": "Access", "title": "Read the access change history", "summary": "List policy changes newest first, for everything or for one person, role, group, screen or permission. Pass kind and id together. An unknown group returns 404. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify each filter against a test history."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The sample history entry is invented."}
     http:
       summary: Read the household change history
       description: "The same administrator-only history as the policy read, newest first. Pass kind and id together for one entity or omit both for all rows. A permission matches the recorded actions. Other kinds match the entities changed. A group matches a saved policy group by its exact id, including changes to its members and role assignments."
@@ -133,6 +145,10 @@ operations:
     operationId: iam.policy.history.head
     access: protected
     registeredDispatch: {owner: access, kind: data, projectionId: access.policy.read.response}
+    documentation: {"resource": "access-history", "group": "Access", "title": "Check a history request", "summary": "Check the status of a history request and its filter without receiving entries. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Check access to the household change history
       description: "The same administrator-only history as the policy read, newest first. Pass kind and id together for one entity or omit both for all rows. A permission matches the recorded actions. Other kinds match the entities changed. A group matches a saved policy group by its exact id, including changes to its members and role assignments."
@@ -157,6 +173,10 @@ operations:
     operationId: iam.mode.read
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "access-mode", "group": "Access", "title": "Read the access mode", "summary": "See whether access control is off, warn or enforce, whether live connections are judged, and what turning enforcement on still needs. The read changes nothing. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Compare the response with a running station in each mode."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The sample shows an invented station that is not ready to enforce."}
     http:
       description: "The installation's access mode (off, warn or enforce), the live-connection switch, and what turning enforcement on still needs. Reading leaves the switches as they are."
       security: [{"session": []}, {"sessionCookie": []}]
@@ -169,6 +189,10 @@ operations:
     operationId: iam.mode.check
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "access-mode", "group": "Access", "title": "Check that the mode can be read", "summary": "Check the status of the access mode read without receiving the mode or the readiness list. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       description: "Check that the access mode can be read."
       security: [{"session": []}, {"sessionCookie": []}]
@@ -181,6 +205,10 @@ operations:
     operationId: iam.mode.set
     access: protected
     registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "access.policy.write"}
+    documentation: {"resource": "access-mode", "group": "Access", "title": "Switch between off and warn", "summary": "Set the access mode to off or warn. The route refuses to set enforce or to change a station that is already enforcing. A station that trusts the house network answers 403 here and takes the change from the command line. Requires the household access.policy.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the switch and each refusal on a disposable station."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The request changes station-wide access behaviour and needs a proven administrator."}
     http:
       description: "Switch the access mode between off and warn. The warning flag is the only switch changed (a house with no switch record gets one that spells out its present settings); the running server follows within 15 seconds. Enforce is never set or left here. Needs a proven administrator: where Admin trusts the house network, the mode is set from the command line."
       security: [{"session": []}, {"sessionCookie": []}]
@@ -194,6 +222,10 @@ operations:
     operationId: iam.membership.read
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "membership", "group": "Access", "title": "See who owns and administers the household", "summary": "List each member as owner, administrator or member, with who may be promoted and whether you may change it. Only installations without scoped sign-in have this route. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the answer for an owner and for an administrator who is not the owner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The sample uses invented member IDs."}
     http:
       description: "Who is the owner, an administrator or a member of the household, read from the member profiles and the household file, and whether this sign-in may change it (only the owner may). Mounted where there is no scoped sign-in (off and warn)."
       security: [{"session": []}, {"sessionCookie": []}]
@@ -206,6 +238,10 @@ operations:
     operationId: iam.membership.check
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "membership", "group": "Access", "title": "Check that membership can be read", "summary": "Check the status of the membership read without receiving the member list. Only installations without scoped sign-in have this route. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       description: "Check that the household's membership can be read."
       security: [{"session": []}, {"sessionCookie": []}]
@@ -218,6 +254,10 @@ operations:
     operationId: iam.membership.preview
     access: protected
     registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "access.policy.write"}
+    documentation: {"resource": "membership", "group": "Access", "title": "Review a membership change", "summary": "Preview making a member an administrator, making an administrator a member again, or handing ownership to another adult. Nothing is saved. The returned digest works for five minutes. Only the owner may ask, on an installation without scoped sign-in. Requires the household access.policy.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the preview and its refusals against a test household."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The samples use an invented member ID and digest."}
     http:
       description: "Review a change of membership before it applies: make another adult an administrator or a member again, or hand the ownership to another adult. Nothing is saved. Only the household's owner may ask; an administrator who is not the owner is refused."
       security: [{"session": []}, {"sessionCookie": []}]
@@ -231,6 +271,10 @@ operations:
     operationId: iam.membership.activate
     access: protected
     registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "access.policy.write"}
+    documentation: {"resource": "membership", "group": "Access", "title": "Apply a previewed membership change", "summary": "Apply your own preview by its digest. A handover also needs the successor ID in confirm. A role change signs the affected person out, and a handover signs out both people. A 200 with a warning means ownership moved and follow-up steps are unfinished. Only the owner may ask, without scoped sign-in. Requires the household access.policy.write grant."}
+    publication: {"visibility": "withheld", "reason": "Rehearse a role change, a handover and a failed follow-up step on disposable data."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The samples use an invented member ID and digest, and the change ends real sessions."}
     http:
       description: "Apply a previewed change of membership if the owner and the people it names are still as previewed. A handover must name the successor a second time in confirm. The change is recorded first. Check the summary for completed sign-outs and any warning about unfinished steps."
       security: [{"session": []}, {"sessionCookie": []}]
@@ -244,11 +288,15 @@ operations:
     operationId: iam.policy.preview
     access: protected
     registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "access.policy.write"}
+    documentation: {"resource": "policy-change", "group": "Access", "title": "Review a policy change", "summary": "See the effect of a change before it applies and get the digest that applies it. Nothing is saved. It needs a recent sign-in; without scoped sign-in it works in warn mode only. Requires the household access.policy.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify each change kind and its refusals against a test policy."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The sample person, permission and digest are invented and the decision objects are abridged."}
     http:
       description: "Review a policy change before it applies. Nothing is saved. Needs the change-grants permission and a recent sign-in. Without scoped sign-in it is open to an administrator in the warn mode only, and the present sign-in stands for the recent one."
       security: [{"session": []}, {"sessionCookie": []}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["revision", "candidate"], "properties": {"revision": {"type": "integer"}, "candidate": {"type": "object", "properties": {"householdId": {"type": "string"}, "kind": {"enum": ["assign", "revoke", "restore", "saveRole", "deleteRole", "saveGroup", "deleteGroup"]}, "personId": {"type": "string"}, "action": {"type": "string"}, "effect": {"enum": ["allow", "deny", "inherit"]}}, "required": ["householdId"]}}}, "examples": {"person": {"value": {"revision": 3, "candidate": {"householdId": "home", "personId": "alex", "action": "share.read", "effect": "allow"}}}}}}}
-      responses: {"200": {"description": "The exact effect of the change and the digest that activates it", "content": {"application/json": {"schema": {"type": "object", "required": ["digest", "diff", "changes"], "properties": {"digest": {"type": "string"}, "diff": {"type": "object"}, "changes": {"type": "array", "items": {"type": "object"}}}}, "examples": {"sample": {"value": {"digest": "b1946ac9", "diff": {"personId": "alex", "action": "share.read", "effect": "allow"}, "changes": []}}}}}}, "401": {"description": "Current session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Change refused: administrator, recent sign-in or delegable permission required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": 403}}}}}}, "409": {"description": "The policy changed since it was read, or the access mode is off, where the policy is shown and nothing is changed", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Conflict"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["read_only_in_off"]}}}, "examples": {"sample": {"value": {"status": 409}}, "off": {"value": {"code": "read_only_in_off"}}}}}}, "503": {"description": "Policy storage unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["policy_unavailable", "contracts_invalid"]}}}, "examples": {"sample": {"value": {"status": 503}}}}}}}
+      responses: {"200": {"description": "The exact effect of the change and the digest that activates it", "content": {"application/json": {"schema": {"type": "object", "required": ["digest", "diff", "changes"], "properties": {"digest": {"type": "string"}, "diff": {"type": "object"}, "changes": {"type": "array", "items": {"type": "object"}}}}, "examples": {"sample": {"value": {"digest": "b1946ac9", "diff": {"personId": "alex", "action": "share.read", "effect": "allow", "before": {"access": "denied"}, "after": {"access": "allowed"}}, "changes": [{"subject": {"kind": "person", "id": "alex"}, "action": "share.read", "resource": {"type": "app", "id": "share", "householdId": "home"}, "before": {"access": "denied"}, "after": {"access": "allowed"}}]}}}}}}, "401": {"description": "Current session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Change refused: administrator, recent sign-in or delegable permission required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": 403}}}}}}, "409": {"description": "The policy changed since it was read, or the access mode is off, where the policy is shown and nothing is changed", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Conflict"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["read_only_in_off"]}}}, "examples": {"sample": {"value": {"status": 409}}, "off": {"value": {"code": "read_only_in_off"}}}}}}, "503": {"description": "Policy storage unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["policy_unavailable", "contracts_invalid"]}}}, "examples": {"sample": {"value": {"status": 503}}}}}}}
   - surfaceId: http.access
     channel: http
     operation: POST /api/v1/admin/access/activate
@@ -257,6 +305,10 @@ operations:
     operationId: iam.policy.activate
     access: protected
     registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "access.policy.write"}
+    documentation: {"resource": "policy-change", "group": "Access", "title": "Apply a reviewed policy change", "summary": "Save the change behind a preview digest if the policy, directory and your sign-in are still current. A stale review returns 409 and you preview again. Without scoped sign-in it works in warn mode only. Requires the household access.policy.write grant."}
+    publication: {"visibility": "withheld", "reason": "Rehearse a save, a stale save and a refused save on disposable data."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The revision and digest are invented and the request changes real access."}
     http:
       description: "Apply a previewed change if the policy, the directory and the administrator are still current. Without scoped sign-in it is open to an administrator in the warn mode only."
       security: [{"session": []}, {"sessionCookie": []}]
@@ -269,9 +321,13 @@ operations:
     action: explorer.assume
     operationId: explorer.assumption.issue
     access: protected
+    documentation: {"resource": "assumption", "group": "Explorer", "title": "Try your account with a narrower role", "summary": "Get a temporary handle that limits Explorer to one role and one resource for your own account. It needs a recent sign-in, ends within 15 minutes and no later than five minutes after your last sign-in proof. Requires the household explorer.assume and explorer.view grants and scoped sign-in."}
+    publication: {"visibility": "withheld", "reason": "Confirm that assuming another person stays refused while no approval path is installed, and test expiry."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The sample IDs and expiry are invented and already past."}
     http:
       summary: Issue a scoped, short-lived Explorer assumption
-      description: Request a temporary assumption for one subject, role and resource. Supply a reason and an expiry within 15 minutes.
+      description: Request a temporary assumption for one subject, role and resource. Supply a reason of at most 256 characters and an expiry within 15 minutes and within five minutes of your last sign-in proof. Device and service resources are refused, and so is another subject while no approval path is installed.
       security: [{session: []}]
       requestBody:
         required: true
@@ -279,8 +335,8 @@ operations:
           application/json:
             examples:
               member:
-                summary: See the tags of one phone as a member would. The end has to lie in the next 15 minutes.
-                value: {roleId: member, subjectId: sample-person, resource: {type: device, id: sample-phone, householdId: sample-home}, reason: Check a new role, expiresAt: 1767225600000}
+                summary: Try the Admin app as a member would. The end has to lie shortly after your last sign-in.
+                value: {roleId: member, subjectId: sample-person, resource: {type: app, id: admin, householdId: sample-home}, reason: Check a new role, expiresAt: 1767225600000}
             schema:
               type: object
               additionalProperties: false
@@ -311,6 +367,8 @@ operations:
                 properties:
                   opaqueHandle: {type: string}
         '403': {$ref: '#/components/responses/IamStatus403'}
+        '409': {$ref: '#/components/responses/IamStatus409'}
+        '503': {$ref: '#/components/responses/IamStatus503'}
   - surfaceId: http.access
     channel: http
     operation: DELETE /api/v1/admin/api-explorer/assumption
@@ -318,6 +376,10 @@ operations:
     action: explorer.assume
     operationId: explorer.assumption.revoke
     access: protected
+    documentation: {"resource": "assumption", "group": "Explorer", "title": "End an assumption early", "summary": "Revoke the handle you send in X-Explorer-Assumption for this sign-in session. An unknown or foreign handle is refused. Requires the household explorer.assume and explorer.view grants and scoped sign-in."}
+    publication: {"visibility": "withheld", "reason": "Verify revocation and the refusal of a foreign handle with two sessions."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The sample is the invented success body and no live handle is supplied."}
     http:
       summary: Revoke an Explorer assumption
       description: Send the current assumption handle in X-Explorer-Assumption to end it for this session.
@@ -332,6 +394,8 @@ operations:
               example: {status: 200}
               schema: {type: object, required: [status], properties: {status: {const: 200}}}
         '403': {$ref: '#/components/responses/IamStatus403'}
+        '409': {$ref: '#/components/responses/IamStatus409'}
+        '503': {$ref: '#/components/responses/IamStatus503'}
   - surfaceId: http.access
     channel: http
     operation: GET /api/v1/admin/api-explorer/catalog
@@ -339,6 +403,10 @@ operations:
     action: explorer.view
     operationId: explorer.catalog.list
     access: protected
+    documentation: {"resource": "Explorer-catalog", "group": "Explorer", "title": "Load the operations you can see", "summary": "Receive an API document and permission list filtered to what your current access lets you see. Operations you only partly hold are reduced to their request selector. Requires the household explorer.view grant and scoped sign-in."}
+    publication: {"visibility": "withheld", "reason": "Compare the filtered document for an administrator and a narrower role."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The sample is an empty invented document."}
     http:
       summary: List authorized API contracts
       description: Return the OpenAPI operations and permissions visible to the current Explorer viewer.
@@ -356,6 +424,8 @@ operations:
                   openApi: {type: object}
                   permissions: {type: array, items: {$ref: '#/components/schemas/IamPermission'}}
         '403': {$ref: '#/components/responses/IamStatus403'}
+        '409': {$ref: '#/components/responses/IamStatus409'}
+        '503': {$ref: '#/components/responses/IamStatus503'}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/api-explorer/catalog
@@ -363,6 +433,10 @@ operations:
     action: explorer.view
     operationId: explorer.catalog.head
     access: protected
+    documentation: {"resource": "Explorer-catalog", "group": "Explorer", "title": "Check access to the catalog", "summary": "Check whether the Explorer catalog would be served, without receiving the document. Requires the household explorer.view grant and scoped sign-in."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Check Explorer catalog access
       description: Check access to the filtered Explorer catalog without returning its document.
@@ -370,6 +444,8 @@ operations:
       responses:
         '200': {description: Explorer catalog accessible}
         '403': {description: Explorer access unavailable}
+        '409': {description: Policy changed while the request was answered}
+        '503': {description: Catalog or policy unavailable}
   - surfaceId: http.access
     channel: http
     operation: POST /api/v1/admin/api-explorer/explain
@@ -377,6 +453,10 @@ operations:
     action: explorer.simulate
     operationId: explorer.operation.explain
     access: protected
+    documentation: {"resource": "simulation", "group": "Explorer", "title": "Simulate one operation", "summary": "Ask whether your account would be allowed to make a request with the given parameters and an optional role. The operation is not run, and the answer can list conditions still to be met. Requires the household explorer.simulate and explorer.view grants and scoped sign-in."}
+    publication: {"visibility": "withheld", "reason": "Verify allow, deny and unknown-operation answers against a test policy."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The sample decision is invented and abridged."}
     http:
       summary: Simulate the permission for a visible operation
       description: Simulate an operation and variant with the supplied parameters and optional role. The handler does not run.
@@ -437,6 +517,7 @@ operations:
                             conditional: {type: boolean}
                             resource: *simulationResource
         '403': {$ref: '#/components/responses/IamStatus403'}
+        '503': {$ref: '#/components/responses/IamStatus503'}
         '404': {$ref: '#/components/responses/IamStatus404'}
         '409': {$ref: '#/components/responses/IamStatus409'}
   - surfaceId: http.access
@@ -446,6 +527,10 @@ operations:
     action: admin.enter
     operationId: iam.catalog.list
     access: protected
+    documentation: {"resource": "permission-catalog", "group": "Access", "title": "List household permissions", "summary": "Get the permission definitions that can be assigned in this household and the version of the role catalog. Requires the household admin.enter grant, an owner or administrator role and scoped sign-in."}
+    publication: {"visibility": "withheld", "reason": "Check the fields against an installed role catalog."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The sample is an empty invented catalog."}
     http:
       summary: List household permission metadata
       description: Return household permission definitions and the role catalog version for the current administrator.
@@ -480,6 +565,7 @@ operations:
                               items: {type: string, enum: [account, device, service, anonymous]}
                               description: Callers admitted by the action. Role patterns require account.
         '403': {$ref: '#/components/responses/IamAdminForbidden'}
+        '503': {$ref: '#/components/responses/IamStatus503'}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/catalog
@@ -487,6 +573,10 @@ operations:
     action: admin.enter
     operationId: iam.catalog.head
     access: protected
+    documentation: {"resource": "permission-catalog", "group": "Access", "title": "Check access to the permission list", "summary": "Check whether you may read the household permission definitions, without receiving them. Requires the household admin.enter grant, an owner or administrator role and scoped sign-in."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Check household permission discovery access
       description: Check administrator access to household permission definitions without returning them.
@@ -496,6 +586,8 @@ operations:
           description: Permission catalog accessible
         '403':
           description: Administrator session or access unavailable
+        '503':
+          description: Policy store unavailable
   - surfaceId: http.access
     channel: http
     operation: GET /api/v1/admin/access/targets
@@ -503,6 +595,10 @@ operations:
     action: admin.enter
     operationId: iam.targets.list
     access: protected
+    documentation: {"resource": "assignment-targets", "group": "Access", "title": "List targets for a role", "summary": "Get the resources a named role can be assigned to within what you may delegate. An unknown role is refused with 403. Requires the household admin.enter grant, an owner or administrator role and scoped sign-in."}
+    publication: {"visibility": "withheld", "reason": "Verify target lists for a device role and a person role."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The sample target is invented."}
     http:
       summary: List eligible role assignment targets
       description: List the subjects the current administrator may assign to the specified role.
@@ -529,6 +625,7 @@ operations:
                         id: {type: string}
                         label: {type: string}
         '403': {$ref: '#/components/responses/IamAdminForbidden'}
+        '503': {$ref: '#/components/responses/IamStatus503'}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/targets
@@ -536,6 +633,10 @@ operations:
     action: admin.enter
     operationId: iam.targets.head
     access: protected
+    documentation: {"resource": "assignment-targets", "group": "Access", "title": "Check a role target request", "summary": "Check whether you may list targets for the named role, without receiving them. Requires the household admin.enter grant, an owner or administrator role and scoped sign-in."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Check eligible target discovery access
       description: Check whether the administrator may discover targets for the specified role without returning the list.
@@ -554,6 +655,10 @@ operations:
     action: admin.enter
     operationId: iam.effective.explain
     access: protected
+    documentation: {"resource": "decision", "group": "Access", "title": "Explain one access decision", "summary": "For a person, account, device or service, see whether one permission applies to one resource and why, at the policy revision you name. An outdated revision returns 409. It grants nothing and writes an audit record. Requires the household admin.enter grant, an owner or administrator role and scoped sign-in."}
+    publication: {"visibility": "withheld", "reason": "Verify the decision fields for allowed, denied and conditional subjects."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The sample selection and decision are invented."}
     http:
       summary: Explain effective access for a verified household selection
       description: Explain the decision for a verified subject, action and resource at the supplied policy revision without granting access.
@@ -617,6 +722,10 @@ operations:
     access: protected
     reason: The Admin gate protects the former household section. Without scoped sign-in it redirects to Access.
     browserEntry: {render: "LegacyAccessRoute>AccessSettings", resourceType: app, scope: household, proof: [session]}
+    documentation: {"resource": "access-page", "group": "Access", "title": "Open a section of Identity & Access", "summary": "Open one section of the role and assignment editors in Admin. Without scoped sign-in the address redirects to the Access view. Requires the household admin.enter grant."}
+    publication: {"visibility": "withheld", "reason": "Check each section name and the redirect in a browser."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "This is a browser page that needs a signed-in session."}
   - surfaceId: admin
     channel: spa
     operation: /admin/household/nfc
@@ -626,6 +735,10 @@ operations:
     access: protected
     reason: The household NFC page inherits the Admin gate.
     browserEntry: {render: "NfcTags", resourceType: app, scope: household, proof: [session]}
+    documentation: {"resource": "NFC-page", "group": "Access", "title": "Manage household NFC tags", "summary": "Open the Admin page that lists tags by media, person and trigger, and looks one up. Requires the household admin.enter grant. The requests behind the page also require an owner or administrator role."}
+    publication: {"visibility": "withheld", "reason": "Review the page in a browser against a test tag list."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "This is a browser page that needs a signed-in session."}
   - surfaceId: admin
     channel: spa
     operation: /admin/developer/api-explorer
@@ -635,6 +748,10 @@ operations:
     access: protected
     reason: The Explorer requires its own view permission within Admin. Without scoped sign-in it redirects to Access.
     browserEntry: {render: "LegacyAccessRoute>ApiExplorer", resourceType: app, scope: household, proof: [session]}
+    documentation: {"resource": "Explorer-page", "group": "Explorer", "title": "Open the API Explorer", "summary": "Open the Admin page for browsing operations and simulating access. Without scoped sign-in the address redirects to the Access view. Requires the household explorer.view grant."}
+    publication: {"visibility": "withheld", "reason": "Review the page and its redirect in a browser."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "This is a browser page that needs a signed-in session."}
   - surfaceId: http.access
     channel: http
     operation: GET /api/v1/admin/access/model
@@ -643,6 +760,10 @@ operations:
     operationId: iam.model.model
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "access-model", "group": "Access", "title": "Summarize the access setup", "summary": "See the mode, policy revision and counts of people, screens, services, roles, permissions, APIs and views, with what is unchecked or invalid. A count that cannot be computed is null and has a reason. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify counts and unavailable reasons on a test station."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "No response sample has been checked against the access model for this operation."}
     http:
       summary: Read the access model summary
       description: "The mode, the live state, the policy revision, counts of people, screens, services, roles, permissions, APIs and views, and what is unchecked or invalid. A count that cannot be computed is null, with its reason beside it. Read-only, and answered in every mode."
@@ -664,6 +785,10 @@ operations:
     operationId: iam.model.model.head
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "access-model", "group": "Access", "title": "Check the access summary", "summary": "Check the status of the access summary without receiving counts or the index of people and screens. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Read the access model summary
       description: "The mode, the live state, the policy revision, counts of people, screens, services, roles, permissions, APIs and views, and what is unchecked or invalid. A count that cannot be computed is null, with its reason beside it. Read-only, and answered in every mode."
@@ -682,6 +807,10 @@ operations:
     operationId: iam.model.system
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "system-callers", "group": "Access", "title": "List services, jobs and test roles", "summary": "See background services with the calls each makes, the registered jobs, and the harness roles that exist only in test installations. No role grants these and this route cannot change them. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Compare the lists with an installed station."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "No response sample has been checked against the access model for this operation."}
     http:
       summary: Read what runs without a person
       description: "The background services with their call lists, the jobs, and the test-harness roles, which exist only in a test installation. None of them is given by a role, and none can be changed here. Read-only, and answered in every mode."
@@ -703,6 +832,10 @@ operations:
     operationId: iam.model.system.head
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "system-callers", "group": "Access", "title": "Check the background caller list", "summary": "Check the status of the service and job list without receiving it. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Read what runs without a person
       description: "The background services with their call lists, the jobs, and the test-harness roles, which exist only in a test installation. None of them is given by a role, and none can be changed here. Read-only, and answered in every mode."
@@ -721,6 +854,10 @@ operations:
     operationId: iam.model.refusals
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "refusal-report", "group": "Access", "title": "See what enforcement would refuse", "summary": "Group the warning-log requests that full enforcement would refuse, for up to the last seven days, filtered by caller, role, saved group, operation or permission. If the log store cannot answer, the response is 200 with available false. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Compare a report with known warning events in a test log store."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "No response sample has been checked against the access model for this operation."}
     http:
       summary: Read what enforcement would refuse
       description: "What full enforcement would refuse, from the warning events in the log store: each kind of request with its count, caller, operation, permission and reason, the same grouped by caller and by route, and what was not judged. `since` is a period such as 90m, 24h or 3d, at most 7d. `callerKind` with `callerId`, `operation` and `permission` keep one person, screen, service, operation or permission. Use either `role` for current role holders (people and paired screens) or `group` for the active people in one saved policy group now. All filters apply together before counting. The unjudged summary covers the whole period. When the log store is not set up or cannot be reached the answer is still 200, with `available: false` and the reason. Read-only, and answered in every mode."
@@ -828,6 +965,10 @@ operations:
     operationId: iam.model.refusals.head
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "refusal-report", "group": "Access", "title": "Check the refusal report request", "summary": "Check the status for a refusal report with these filters without receiving the report. A 200 does not show that the log store answered. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Read what enforcement would refuse
       description: "What full enforcement would refuse, from the warning events in the log store: each kind of request with its count, caller, operation, permission and reason, the same grouped by caller and by route, and what was not judged. `since` is a period such as 90m, 24h or 3d, at most 7d. `callerKind` with `callerId`, `operation` and `permission` keep one person, screen, service, operation or permission. Use either `role` for current role holders (people and paired screens) or `group` for the active people in one saved policy group now. All filters apply together before counting. The unjudged summary covers the whole period. When the log store is not set up or cannot be reached the answer is still 200, with `available: false` and the reason. Read-only, and answered in every mode."
@@ -849,6 +990,10 @@ operations:
     operationId: iam.model.operations
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "operation-list", "group": "Access", "title": "Page through operations and views", "summary": "Search operations and UI views with the permission each needs, filtered by channel. A page holds 100 items by default and at most 500. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify filtering and paging against an installed set of contracts."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "No response sample has been checked against the access model for this operation."}
     http:
       summary: List operations and views
       description: "Operations and UI views with the permission each needs. `query` filters by words, `channel` by channel; `limit` and `offset` page the list. Read-only, and answered in every mode."
@@ -871,6 +1016,10 @@ operations:
     operationId: iam.model.operations.head
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "operation-list", "group": "Access", "title": "Check the operation list", "summary": "Check the status of the operation search without receiving any entries. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: List operations and views
       description: "Operations and UI views with the permission each needs. `query` filters by words, `channel` by channel; `limit` and `offset` page the list. Read-only, and answered in every mode."
@@ -890,6 +1039,10 @@ operations:
     operationId: iam.model.operation
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "operation", "group": "Access", "title": "See who can call one operation", "summary": "Look up one operation or view, its permission, and the people, screens and services that can call it. An unknown ID returns 404. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify caller reasons against a test policy."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "No response sample has been checked against the access model for this operation."}
     http:
       summary: Read one operation and who can call it
       description: "One operation or view, its permission, and the people, screens and services that can call it, each with its own reason. Read-only, and answered in every mode."
@@ -913,6 +1066,10 @@ operations:
     operationId: iam.model.operation.head
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "operation", "group": "Access", "title": "Check that an operation exists", "summary": "Check whether an operation or view ID is known, without receiving its callers. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Read one operation and who can call it
       description: "One operation or view, its permission, and the people, screens and services that can call it, each with its own reason. Read-only, and answered in every mode."
@@ -933,6 +1090,10 @@ operations:
     operationId: iam.model.permission
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "permission", "group": "Access", "title": "See who holds one permission", "summary": "Look up one permission with the operations that need it, the roles that give it and its holders. An unknown ID returns 404. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify holders against a test policy."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "No response sample has been checked against the access model for this operation."}
     http:
       summary: Read one permission and who holds it
       description: "One permission, the operations that need it, the roles that grant it, and who holds it. Read-only, and answered in every mode."
@@ -981,6 +1142,10 @@ operations:
     operationId: iam.model.permission.head
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "permission", "group": "Access", "title": "Check that a permission exists", "summary": "Check whether a permission ID is known, without receiving its holders. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Read one permission and who holds it
       description: "One permission, the operations that need it, the roles that grant it, and who holds it. Read-only, and answered in every mode."
@@ -1001,6 +1166,10 @@ operations:
     operationId: iam.model.role
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "role", "group": "Access", "title": "Inspect one role", "summary": "See the patterns a role holds and inherits, what they cover today, and who holds the role. An unknown ID returns 404. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify pattern coverage and holders for a custom and a built-in role."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "No response sample has been checked against the access model for this operation."}
     http:
       summary: Read one role
       description: "One role, the patterns it holds and inherits, what they cover today by app, the permissions it names, inherits and selects, and the people who hold it. Read-only, and answered in every mode."
@@ -1024,6 +1193,10 @@ operations:
     operationId: iam.model.role.head
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "role", "group": "Access", "title": "Check that a role exists", "summary": "Check whether a role ID is known, without receiving its patterns or holders. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Read one role
       description: "One role, the patterns it holds and inherits, what they cover today by app, the permissions it names, inherits and selects, and the people who hold it. Read-only, and answered in every mode."
@@ -1044,6 +1217,10 @@ operations:
     operationId: iam.model.principal
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "principal", "group": "Access", "title": "See how one caller gets access", "summary": "For a person, shared screen or background service, list what it can do and where that access comes from. For a person, sources=branch shows each winning source once above its permissions. An unknown kind or ID returns 404. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify each caller kind against a test household."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "No response sample has been checked against the access model for this operation."}
     http:
       summary: Read one person, screen or service
       description: "How one person, shared screen or background service gets access, and what it can do, by service. `kind` is person, screen or service. For a person, sources=branch places the winning role, pattern or other grant source once above its permissions within each service. Omit it for the original per-permission sources."
@@ -1077,6 +1254,10 @@ operations:
     operationId: iam.model.principal.head
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "principal", "group": "Access", "title": "Check that a caller is known", "summary": "Check whether a person, screen or service ID is known, without receiving its access. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Read one person, screen or service
       description: "How one person, shared screen or background service gets access, and what it can do, by service. `kind` is person, screen or service. For a person, sources=branch places the winning role, pattern or other grant source once above its permissions within each service. Omit it for the original per-permission sources."
@@ -1097,6 +1278,10 @@ operations:
     operationId: iam.model.coverage
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "coverage", "group": "Access", "title": "Check every permission for one caller", "summary": "Mark each permission for a person, screen or service as covered, not_covered, depends or unknown, optionally for one target such as one phone. This reports the policy; in warn mode the existing checks still decide. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify target handling and each status against a test policy."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "No response sample has been checked against the access model for this operation."}
     http:
       summary: Read what the policy gives one caller
       description: "Every permission for one person, screen or service, as covered, not_covered, depends (with its `limits`) or unknown (with the `reason`), and the operations whose answer is not their main permission's. `targetType` and `targetId` together ask about one target, such as one phone. This is the policy's answer. In Warn the existing checks still decide. Read afresh for each request, read-only, and answered in every mode."
@@ -1179,6 +1364,10 @@ operations:
     operationId: iam.model.coverage.head
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "coverage", "group": "Access", "title": "Check a coverage request", "summary": "Check the status of a coverage question for one caller without receiving the permission results. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Read what the policy gives one caller
       description: "Every permission for one person, screen or service, as covered, not_covered, depends (with its `limits`) or unknown (with the `reason`), and the operations whose answer is not their main permission's. `targetType` and `targetId` together ask about one target, such as one phone. This is the policy's answer. In Warn the existing checks still decide. Read afresh for each request, read-only, and answered in every mode."
@@ -1200,6 +1389,10 @@ operations:
     operationId: iam.model.permissionTree
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "permission-tree", "group": "Access", "title": "Browse all permissions as a tree", "summary": "List each permission once under its group, with the roles that give it, how many operations need it and how many people, screens and services hold it. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify group placement and holder counts on an installed station."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "No response sample has been checked against the access model for this operation."}
     http:
       summary: Read every permission, grouped
       description: "Every permission once, for browsing as a tree: the `group` it belongs to (the app domain of the contract that declares it, or the shared place), its effects, whether it is sensitive, its default roles, how many operations need it, the roles that give it and how, personal exceptions, operations needing a further permission, assignments bound to one target, and how many people, screens and services hold it. The root policyRevision matches the summary, including null. Each row includes the conditions that apply, omitting empty fields and the object itself when empty. A holder count that cannot be known is null, with the reason in `reasons`. Read-only, and answered in every mode."
@@ -1221,6 +1414,10 @@ operations:
     operationId: iam.model.permissionTree.head
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "permission-tree", "group": "Access", "title": "Check the permission tree", "summary": "Check the status of the permission tree without receiving it. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Read every permission, grouped
       description: "Every permission once, for browsing as a tree: the `group` it belongs to (the app domain of the contract that declares it, or the shared place), its effects, whether it is sensitive, its default roles, how many operations need it, the roles that give it and how, personal exceptions, operations needing a further permission, assignments bound to one target, and how many people, screens and services hold it. The root policyRevision matches the summary, including null. Each row includes the conditions that apply, omitting empty fields and the object itself when empty. A holder count that cannot be known is null, with the reason in `reasons`. Read-only, and answered in every mode."
@@ -1239,6 +1436,10 @@ operations:
     operationId: iam.model.operationTree
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "operation-tree", "group": "Access", "title": "Browse operations as an outline", "summary": "Outline one channel by group and service, or with rows=1 list up to 1000 operations at a time. With survey=1, page through observed HTTP discrepancies 100 at a time. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify outline, row and survey forms against an installed station."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "No response sample has been checked against the access model for this operation."}
     http:
       summary: Read the operations of one channel, grouped
       description: "The operations of one `channel` (http by default; spa is the UI views) as an outline: each group, its services and how many operations each has (a service with one carries it as `item`), narrowed by the words in `query`. With `rows=1`, the operations themselves for one `group`, one `service` or the words asked for, at most a thousand starting at zero-based `offset`, each with its declaring `owner`, `surfaceId`, `variant`, installation condition, access reason where declared, socket or workload dispatch details where applicable, `group`, `area` and any further permissions it `alsoNeeds`. `channel=spa&rows=1` lists pages with its declared access. With `survey=1`, ignore catalog filters and return up to 100 observed HTTP discrepancies starting at zero-based `offset`. Each surface, operation and variant occurs once with all applicable causes. A null ID indicates unresolved identity. Compare total with model unchecked.discrepancyCount and check model reasons for unavailable surveys."
@@ -1261,6 +1462,10 @@ operations:
     operationId: iam.model.operationTree.head
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "operation-tree", "group": "Access", "title": "Check the operation outline", "summary": "Check the status of an operation outline request without receiving it. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Read the operations of one channel, grouped
       description: "The operations of one `channel` (http by default; spa is the UI views) as an outline: each group, its services and how many operations each has (a service with one carries it as `item`), narrowed by the words in `query`. With `rows=1`, the operations themselves for one `group`, one `service` or the words asked for, at most a thousand starting at zero-based `offset`, each with its declaring `owner`, `surfaceId`, `variant`, installation condition, access reason where declared, socket or workload dispatch details where applicable, `group`, `area` and any further permissions it `alsoNeeds`. `channel=spa&rows=1` lists pages with its declared access. With `survey=1`, ignore catalog filters and return up to 100 observed HTTP discrepancies starting at zero-based `offset`. Each surface, operation and variant occurs once with all applicable causes. A null ID indicates unresolved identity. Compare total with model unchecked.discrepancyCount and check model reasons for unavailable surveys."
@@ -1280,6 +1485,10 @@ operations:
     operationId: iam.model.search
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "search", "group": "Access", "title": "Search the access model", "summary": "Find people, screens, services, roles, permissions, operations and views by words, up to 50 per page with the total. A request with no words and no kind returns no matches. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify ranking and paging against a test household."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "No response sample has been checked against the access model for this operation."}
     http:
       summary: Search the access model
       description: "People, screens, services, roles, permissions, operations and views that match the words in `query`, a page of at most fifty at a time, with `total` for how many match in all. `kind` keeps one kind; `offset` and `limit` choose the page. Read-only, and answered in every mode."
@@ -1302,6 +1511,10 @@ operations:
     operationId: iam.model.search.head
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "search", "group": "Access", "title": "Check an access search", "summary": "Check the status of an access search without receiving matches. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Search the access model
       description: "People, screens, services, roles, permissions, operations and views that match the words in `query`, a page of at most fifty at a time, with `total` for how many match in all. `kind` keeps one kind; `offset` and `limit` choose the page. Read-only, and answered in every mode."

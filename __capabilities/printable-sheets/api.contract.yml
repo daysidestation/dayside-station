@@ -12,6 +12,10 @@ operations:
   action: sheets.read
   access: protected
   registeredDispatch: {"owner":"sheets","kind":"data","projectionId":"sheets.read.response"}
+  documentation: {"resource": "printable-sheet", "group": "Printing", "title": "Open a sheet of printable codes", "summary": "Render one configured sheet of codes as a PDF for viewing or printing; nothing is sent to a printer. The file name carries a short mark that changes when the codes change. An unknown or disabled sheet is 404. Requires the household sheets.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify rendering for each configured sheet kind and what its source parameters accept."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The answer is a PDF built from household configuration."}
   http:
     description: "Render one configured sheet of printable codes as a PDF."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -25,6 +29,10 @@ operations:
   action: sheets.read
   access: protected
   registeredDispatch: {"owner":"sheets","kind":"data","projectionId":"sheets.read.response"}
+  documentation: {"resource": "printable-sheet", "group": "Printing", "title": "Check that a sheet renders", "summary": "Render the sheet and receive its status and headers without the PDF. Requires the household sheets.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Render one configured sheet of printable codes as a PDF."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]

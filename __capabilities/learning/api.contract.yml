@@ -40,6 +40,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  documentation: {"resource": "lessons", "group": "Learning", "title": "List authored lessons", "summary": "List each lesson draft with its author, revision, assignment status and certified publications. Requires the household admin.content.read grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Compare the list with a test lesson store that includes certified work."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample lesson and person are invented."}
   http:
     description: "List authored lessons and publication summaries."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -53,6 +57,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  documentation: {"resource": "drafts", "group": "Learning", "title": "Open the latest lesson draft", "summary": "Load the newest saved draft of one lesson, including its assignment. A lesson with no draft returns 404. Requires the household admin.content.read grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Verify assigned and unassigned drafts."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample lesson and person are invented."}
   http:
     description: "Load the latest draft."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -67,6 +75,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  documentation: {"resource": "publications", "group": "Learning", "title": "List publication revisions", "summary": "List each published revision of a lesson with its publisher, author and objective. An unknown lesson returns an empty list. Requires the household admin.content.read grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Verify ordering over several publications."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample lesson and person are invented."}
   http:
     description: "List immutable publication revisions."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -81,6 +93,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  documentation: {"resource": "review", "group": "Learning", "title": "Review a draft before publishing", "summary": "Validate the latest draft and resolve its references to candidate material. It returns the draft, any errors and the matches, and publishes nothing. Resolving can call the configured reference sources. Requires the household admin.content.read grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Verify errors and candidates against test reference providers."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample lesson and person are invented."}
   http:
     description: "Review draft validation and resolve reference candidates."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -95,6 +111,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  documentation: {"resource": "publications", "group": "Learning", "title": "Read the latest publication", "summary": "Get the newest immutable published copy of a lesson. A lesson never published returns 404. Requires the household admin.content.read grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Verify after publishing and republishing a test lesson."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample lesson and person are invented."}
   http:
     description: "Read an immutable publication."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -109,6 +129,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  documentation: {"resource": "publications", "group": "Learning", "title": "Read one published revision", "summary": "Get the immutable publication made from a chosen draft revision. A revision that was not published returns 404. Requires the household admin.content.read grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Verify an older revision after a newer one is published."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample lesson and person are invented."}
   http:
     description: "Read an immutable publication."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -123,6 +147,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  documentation: {"resource": "students", "group": "Learning", "title": "List students who can be assigned", "summary": "List active household members who are not guests, with their IDs and display names. Requires the household admin.content.read grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Compare with a test household that has a guest and an inactive member."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample student is invented."}
   http:
     description: "List active students eligible for preparation."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -135,6 +163,10 @@ operations:
   action: "learning.read"
   access: "protected"
   registeredDispatch: {"owner": "learning", "kind": "data", "projectionId": "learning.read.response", "conditionalPolicy": "learning-asset-visibility"}
+  documentation: {"resource": "images", "group": "Learning", "title": "Fetch a lesson image", "summary": "Download a stored JPEG image by its ID. Released and listed legacy files are open to this read; a private file also needs a publisher sign-in, or the assigned student with draft set to the lesson ID. Anything else returns 404. Requires the household learning.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify released, legacy and private files with each kind of viewer."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The download needs a stored file."}
   http:
     description: "Serve a released asset, or one on the explicit legacy list, by opaque ID. Any other asset is private. Private assets require a current publisher session or a current assigned student session with the draft grant."
     security: [{}, {"session": []}, {"sessionCookie": []}]
@@ -148,6 +180,10 @@ operations:
   action: "learning.read"
   access: "protected"
   registeredDispatch: {"owner": "learning", "kind": "data", "projectionId": "learning.read.response", "conditionalPolicy": "learning-asset-visibility"}
+  documentation: {"resource": "recordings", "group": "Learning", "title": "Fetch a lesson recording", "summary": "Download a stored WAV recording by its ID. Released and listed legacy files are open to this read; a private file also needs a publisher sign-in, or the assigned student with draft set to the lesson ID. Anything else returns 404. Requires the household learning.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify released, legacy and private files with each kind of viewer."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The download needs a stored file."}
   http:
     description: "Serve a released asset, or one on the explicit legacy list, by opaque ID. Any other asset is private. Private assets require a current publisher session or a current assigned student session with the draft grant."
     security: [{}, {"session": []}, {"sessionCookie": []}]
@@ -161,6 +197,10 @@ operations:
   action: "learning.preparation.read"
   access: "protected"
   registeredDispatch: {"owner": "learning", "kind": "data", "projectionId": "learning.preparation.read.response"}
+  documentation: {"resource": "assigned-drafts", "group": "Learning", "title": "List drafts assigned to you", "summary": "List the shared lesson drafts assigned to your signed-in identity. A home screen with nobody signed in gets an empty list. Requires the household learning.preparation.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify as an assigned student, another member and an unsigned home screen."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample lesson and person are invented."}
   http:
     description: "List shared drafts assigned to the authenticated person."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -173,6 +213,10 @@ operations:
   action: "learning.preparation.read"
   access: "protected"
   registeredDispatch: {"owner": "learning", "kind": "data", "projectionId": "learning.preparation.read.response"}
+  documentation: {"resource": "assigned-drafts", "group": "Learning", "title": "Open an assigned draft", "summary": "Load one draft that is assigned and shared with you, with feedback and status. Other drafts are refused with 403. Requires the household learning.preparation.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify refusal for another student and for an unshared draft."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample lesson and person are invented."}
   http:
     description: "Open the assigned shared draft."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -186,6 +230,10 @@ operations:
   action: "participant-launches.read"
   access: "protected"
   registeredDispatch: {"owner": "participant-launches", "kind": "data", "projectionId": "participant-launches.read.response"}
+  documentation: {"resource": "rooms", "group": "Learning", "title": "Read a lesson room", "summary": "Get the current slide, poll, roster and references of a running lesson for the owning screen, an approved phone or a host. The read also delivers a completion that is still pending. Requires the household participant-launches.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify the screen and phone views and pending completion delivery."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample room and IDs are invented."}
   http:
     description: "Read a room projection and deliver any pending completion."
     security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
@@ -200,6 +248,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  documentation: {"resource": "lessons", "group": "Learning", "title": "Check the lesson list", "summary": "Check the status of the authored lesson list without receiving lesson summaries. Requires the household admin.content.read grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "List authored lessons and publication summaries."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -213,6 +265,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  documentation: {"resource": "drafts", "group": "Learning", "title": "Check that a draft exists", "summary": "Check the draft read status for one lesson ID without receiving the draft. Requires the household admin.content.read grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Load the latest draft."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -227,6 +283,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  documentation: {"resource": "publications", "group": "Learning", "title": "Check a history request", "summary": "Check the status of the publication history read without receiving the revisions. Requires the household admin.content.read grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "List immutable publication revisions."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -241,6 +301,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  documentation: {"resource": "review", "group": "Learning", "title": "Check a preview request", "summary": "Run the draft review and check its status without receiving errors or matches. References are still resolved. Requires the household admin.content.read grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Review draft validation and resolve reference candidates."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -255,6 +319,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  documentation: {"resource": "publications", "group": "Learning", "title": "Check for a publication", "summary": "Check whether a lesson has a publication without receiving it. Requires the household admin.content.read grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Read an immutable publication."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -269,6 +337,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  documentation: {"resource": "publications", "group": "Learning", "title": "Check a published revision", "summary": "Check whether a given revision was published without receiving it. Requires the household admin.content.read grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Read an immutable publication."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -283,6 +355,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "data", "projectionId": "admin.content.read.response"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.read"}
+  documentation: {"resource": "students", "group": "Learning", "title": "Check the student list", "summary": "Check the status of the student list without receiving names. Requires the household admin.content.read grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "List active students eligible for preparation."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -295,6 +371,10 @@ operations:
   action: "learning.read"
   access: "protected"
   registeredDispatch: {"owner": "learning", "kind": "data", "projectionId": "learning.read.response", "conditionalPolicy": "learning-asset-visibility"}
+  documentation: {"resource": "images", "group": "Learning", "title": "Check a lesson image", "summary": "Check whether a stored image would be served to you without receiving its bytes. A refused file returns 404. Requires the household learning.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Serve a released asset, or one on the explicit legacy list, by opaque ID. Any other asset is private. Private assets require a current publisher session or a current assigned student session with the draft grant."
     security: [{}, {"session": []}, {"sessionCookie": []}]
@@ -308,6 +388,10 @@ operations:
   action: "learning.read"
   access: "protected"
   registeredDispatch: {"owner": "learning", "kind": "data", "projectionId": "learning.read.response", "conditionalPolicy": "learning-asset-visibility"}
+  documentation: {"resource": "recordings", "group": "Learning", "title": "Check a lesson recording", "summary": "Check whether a stored recording would be served to you without receiving its bytes. A refused file returns 404. Requires the household learning.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Serve a released asset, or one on the explicit legacy list, by opaque ID. Any other asset is private. Private assets require a current publisher session or a current assigned student session with the draft grant."
     security: [{}, {"session": []}, {"sessionCookie": []}]
@@ -321,6 +405,10 @@ operations:
   action: "learning.preparation.read"
   access: "protected"
   registeredDispatch: {"owner": "learning", "kind": "data", "projectionId": "learning.preparation.read.response"}
+  documentation: {"resource": "assigned-drafts", "group": "Learning", "title": "Check your assigned drafts", "summary": "Check the status of your assigned draft list without receiving entries. Requires the household learning.preparation.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "List shared drafts assigned to the authenticated person."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -333,6 +421,10 @@ operations:
   action: "learning.preparation.read"
   access: "protected"
   registeredDispatch: {"owner": "learning", "kind": "data", "projectionId": "learning.preparation.read.response"}
+  documentation: {"resource": "assigned-drafts", "group": "Learning", "title": "Check access to a draft", "summary": "Check whether you may open one assigned draft without receiving its contents. Requires the household learning.preparation.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Open the assigned shared draft."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -346,10 +438,14 @@ operations:
   action: "participant-launches.read"
   access: "protected"
   registeredDispatch: {"owner": "participant-launches", "kind": "data", "projectionId": "participant-launches.read.response"}
+  documentation: {"resource": "rooms", "group": "Learning", "title": "Check a lesson room", "summary": "Check room access without receiving its state. It can still deliver a pending completion. Requires the household participant-launches.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
   http:
     description: "Read a room projection and deliver any pending completion."
     security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-    responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable"}, "409": {"description": "Revision conflict"}, "422": {"description": "Invalid request"}}
+    responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Resource unavailable"}, "409": {"description": "Revision conflict"}, "422": {"description": "Invalid request"}, "503": {"description": "Room service unavailable"}}
     parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^la_[a-f0-9]{40}$"}, "example": "la_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"name": "x-phone", "in": "header", "required": false, "schema": {"type": "string"}, "description": "Room pairing credential for an approved phone or disconnect. The inherited account or station guard still applies."}]
 - surfaceId: "http.content"
   channel: "http"
@@ -360,6 +456,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  documentation: {"resource": "publications", "group": "Learning", "title": "Publish a reviewed revision", "summary": "Publish the draft at the expected revision as an immutable copy and release its media. An assigned lesson needs a submission and confirmed true, which certifies the work. Repeating a published revision returns the same copy. Requires the household admin.content.write grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Rehearse publication and certification on a disposable lesson."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample lesson is invented and publishing releases real media."}
   http:
     description: "Publish the reviewed revision, certifying submitted work when confirmed."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -375,6 +475,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  documentation: {"resource": "drafts", "group": "Learning", "title": "Send work back with feedback", "summary": "Return a submitted draft to its student with a message, optionally pointing at one slide. The draft must still be waiting at the expected revision. Requires the household admin.content.write grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Verify a stale return and a feedback round trip."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample lesson and person are invented."}
   http:
     description: "Return a submitted draft with feedback."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -390,6 +494,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  documentation: {"resource": "cards", "group": "Learning", "title": "Keep a safe part of a card scan", "summary": "Crop a stored scan from the top to a percentage between 10 and 100 and save it as lesson artwork. You must confirm the crop shows no answer or private notes. Requires the household admin.content.write grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Verify the crop and refusal of an unconfirmed request with a test scan."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The scan ID is invented."}
   http:
     description: "Confirm a safe crop and store normalized artwork."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -404,6 +512,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  documentation: {"resource": "cards", "group": "Learning", "title": "Make a printable card sheet", "summary": "Render 1 to 48 lesson cards in a chosen size and style and receive the PDF as a base64 string. Nothing is sent to a printer. Requires the household admin.content.write grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Verify each size and style and open the decoded PDF."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Rendering needs the installed card layout service and no response sample is supplied."}
   http:
     description: "Render the selected card packet as a base64 PDF."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -418,6 +530,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  documentation: {"resource": "cards", "group": "Learning", "title": "Read a photo of marked cards", "summary": "Find up to two cards in a JPEG, store each as a private scan and optionally transcribe it. A warning asks you to retake missing or duplicate cards. Transcription can send the card image to the configured AI service. Requires the household admin.content.write grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Verify detection and transcription with synthetic card photos."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample image is synthetic and shows the no-card answer."}
   http:
     description: "Detect marked cards in a JPEG and optionally transcribe."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -432,6 +548,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  documentation: {"resource": "cards", "group": "Learning", "title": "View a stored card scan", "summary": "Load a private scan by its ID as a JPEG data URL. A missing scan returns 422. Requires the household admin.content.write grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Verify against a scan made on a test station."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The scan ID and image are synthetic."}
   http:
     description: "Load an existing private scan as a JPEG data URL."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -446,6 +566,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  documentation: {"resource": "narration", "group": "Learning", "title": "Save recorded narration", "summary": "Send base64 16-bit mono PCM at 24 kHz, under two minutes, and receive the URL of the stored WAV file. The file stays private until a publication uses it. Requires the household admin.content.write grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Play back a stored file on a test station."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample audio is two silent samples and the URL is invented."}
   http:
     description: "Store 24 kHz mono PCM as WAV and return its asset URL."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -460,6 +584,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  documentation: {"resource": "artwork", "group": "Learning", "title": "Upload lesson artwork", "summary": "Send a JPEG data URL of at most 8,000,000 characters. It is normalized and stored, and the new image URL is returned. The file stays private until published. Requires the household admin.content.write grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Verify normalization and size refusals."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample image and URL are synthetic."}
   http:
     description: "Normalize and store an authored JPEG."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -473,6 +601,10 @@ operations:
   action: "learning.preparation.write"
   access: "protected"
   registeredDispatch: {"owner": "learning", "kind": "command", "effectTarget": "learning.preparation.write"}
+  documentation: {"resource": "artwork", "group": "Learning", "title": "Add a picture to your draft", "summary": "Upload a JPEG for the current revision. It is stored and made available to your draft; save the draft to place it on a slide. Requires the household learning.preparation.write grant, and the lesson must be assigned and shared with you."}
+  publication: {"visibility": "withheld", "reason": "Verify the upload and its use in a following draft save."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample image and URL are synthetic."}
   http:
     description: "Upload an image and grant it to the assigned draft."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -487,6 +619,10 @@ operations:
   action: "learning.preparation.write"
   access: "protected"
   registeredDispatch: {"owner": "learning", "kind": "command", "effectTarget": "learning.preparation.write"}
+  documentation: {"resource": "reference-search", "group": "Learning", "title": "Search your approved sources", "summary": "Search the sources allowed for your draft and receive matching excerpts. Always send term: a request without it searches for the word undefined. Requires the household learning.preparation.write grant, and the lesson must be assigned and shared with you."}
+  publication: {"visibility": "withheld", "reason": "Decide how a missing term should behave before release, and verify results with test providers."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample result is invented."}
   http:
     description: "Search the assigned reference sources."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -501,6 +637,10 @@ operations:
   action: "learning.preparation.write"
   access: "protected"
   registeredDispatch: {"owner": "learning", "kind": "command", "effectTarget": "learning.preparation.write"}
+  documentation: {"resource": "assigned-drafts", "group": "Learning", "title": "Submit your draft for review", "summary": "Submit the current revision after it passes lesson validation. A draft already waiting or approved returns 409. Requires the household learning.preparation.write grant, and the lesson must be assigned and shared with you."}
+  publication: {"visibility": "withheld", "reason": "Verify submission, resubmission and validation errors."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample lesson and person are invented."}
   http:
     description: "Submit the validated assigned revision."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -515,6 +655,10 @@ operations:
   action: "learning.preparation.write"
   access: "protected"
   registeredDispatch: {"owner": "learning", "kind": "command", "effectTarget": "learning.preparation.write"}
+  documentation: {"resource": "narration", "group": "Learning", "title": "Add narration to your draft", "summary": "Upload 24 kHz mono PCM for the current revision and receive a WAV URL for your draft; save the draft to attach it. Requires the household learning.preparation.write grant, and the lesson must be assigned and shared with you."}
+  publication: {"visibility": "withheld", "reason": "Verify the upload and playback on a test station."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample audio and URL are invented."}
   http:
     description: "Upload narration and grant it to the assigned draft."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -530,6 +674,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "participant-launches", "kind": "command", "effectTarget": "participant-launches.write"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "participant-launches.write"}
+  documentation: {"resource": "rooms", "group": "Learning", "title": "Control a lesson room", "summary": "Send one command with a unique commandId and the revision you saw: move slides, run a poll, vote, open references, manage the roster or end the room. Who may send each command depends on whether you are the screen, a paired phone or a host. A stale revision returns 409. Requires the household participant-launches.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify each command type and caller against a disposable room."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample command and room are invented."}
   http:
     description: "Execute revision-checked room control, poll or roster command."
     security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
@@ -545,6 +693,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "participant-launches", "kind": "command", "effectTarget": "participant-launches.write"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "participant-launches.write"}
+  documentation: {"resource": "pairing", "group": "Learning", "title": "Disconnect your phone", "summary": "Revoke the phone token sent in x-phone and release its roster slot. Repeating the request still answers disconnected. A request without a token is refused. Requires the household participant-launches.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify revocation before and after approval."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample result is synthetic and no live token is supplied."}
   http:
     description: "Revoke the calling phone pairing."
     security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
@@ -559,6 +711,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "participant-launches", "kind": "command", "effectTarget": "participant-launches.write"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "participant-launches.write"}
+  documentation: {"resource": "pairing", "group": "Learning", "title": "Ask to pair a phone with a room", "summary": "Send the current invitation from the room screen to get a phone token and a request ID. The screen must approve the request within two minutes before the phone can control the room. Invitations last about two minutes and a room holds at most 32 phones. Requires the household participant-launches.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify expiry, approval and the phone limit with two devices."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The invitation and token are invented."}
   http:
     description: "Request pairing using a current invitation."
     security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
@@ -574,6 +730,10 @@ operations:
   access: "protected"
   registeredDispatch: {"owner": "content", "kind": "command", "effectTarget": "admin.content.write"}
   permissionRef: {"owner": "__capabilities/content-catalog", "action": "admin.content.write"}
+  documentation: {"resource": "drafts", "group": "Learning", "title": "Save a lesson draft", "summary": "Save a draft at the expected revision. A stale revision returns 409. The server controls status, submission, feedback and certification fields, and sharing needs a student, an objective and finished slides. Requires the household admin.content.write grant and a role that may publish lessons."}
+  publication: {"visibility": "withheld", "reason": "Verify conflict, sharing and reassignment rules on a test lesson."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample lesson and person are invented."}
   http:
     description: "Save an authored draft at the expected revision."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -588,6 +748,10 @@ operations:
   action: "learning.preparation.write"
   access: "protected"
   registeredDispatch: {"owner": "learning", "kind": "command", "effectTarget": "learning.preparation.write"}
+  documentation: {"resource": "assigned-drafts", "group": "Learning", "title": "Edit your assigned draft", "summary": "Replace the slides of your draft using only approved sources and media. It needs the current revision and clears any earlier submission. Requires the household learning.preparation.write grant, and the lesson must be assigned and shared with you."}
+  publication: {"visibility": "withheld", "reason": "Verify refusal of an unapproved source and of a stale revision."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The sample lesson and person are invented."}
   http:
     description: "Edit the assigned draft using approved materials."
     security: [{"session": []}, {"sessionCookie": []}]
