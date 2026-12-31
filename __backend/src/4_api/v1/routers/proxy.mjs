@@ -173,7 +173,9 @@ export function createProxyRouter(config = {}) {
       return res.status(404).json({ error: 'Media file not found', type, path: relativePath });
     }
     if (result.kind === 'disk_missing') {
-      return res.status(404).json({ error: 'Media file not found on disk', path: result.path });
+      // The server's own path stays in the log; the caller gets back what it asked for.
+      logger.warn?.('proxy.local-content.disk-missing', { type, file: result.path });
+      return res.status(404).json({ error: 'Media file not found on disk', type, path: relativePath });
     }
     return streamMediaResourceWithRanges(req, res, result.resource, {
       'Cache-Control': req.authorizePlayback ? 'private, no-store' : LONG_CACHE,

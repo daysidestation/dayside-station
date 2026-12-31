@@ -59,7 +59,7 @@ describe('proxy HTTP contract preservation', () => {
     expect((await request(h.app).get('/proxy/local-content/stream/hymn/song')).body)
       .toEqual({ error: 'Media file not found', type: 'hymn', path: 'song' });
     expect((await request(h.app).get('/proxy/local-content/stream/hymn/song')).body)
-      .toEqual({ error: 'Media file not found on disk', path: '/media/audio/missing.mp3' });
+      .toEqual({ error: 'Media file not found on disk', type: 'hymn', path: 'song' });
   });
 
   it('preserves composite hero HIT, MISS, placeholder, and configuration responses', async () => {

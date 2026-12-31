@@ -383,6 +383,7 @@ export class WeeklyReviewService {
 
   async saveRecording({ audioBase64, mimeType, week, duration }) {
     if (!audioBase64) throw new Error('audioBase64 required');
+    if (!this.#isValidWeek(week)) throw new Error(`invalid week: ${week}`);
 
     this.#logger.info?.('weekly-review.recording.start', { week, duration });
 

@@ -26,7 +26,10 @@ export class FeedAssemblyService {
   #contentPluginRegistry;
   #logger;
 
-  /** LRU cache of recently-served items (keyed by item.id) */
+  /**
+   * LRU cache of recently-served items, keyed by who was served and item.id:
+   * ids like `journal:<day>` repeat across people and name their own content.
+   */
   #itemCache = new Map();
   static #CACHE_MAX = 500;
 
@@ -150,7 +153,7 @@ export class FeedAssemblyService {
         filtered = this.#spacingEnforcer.enforce(filtered, scrollConfig);
       }
       const batch = filtered.slice(0, effectiveLimit);
-      for (const item of batch) this.#cacheItem(item);
+      for (const item of batch) this.#cacheItem(username, item);
       this.#feedPoolManager.markSeen(username, batch.map(i => i.id), sessionId);
       return {
         items: batch,
@@ -193,7 +196,7 @@ export class FeedAssemblyService {
     // Mark seen + cache
     const batchIds = batch.map(i => i.id);
     this.#feedPoolManager.markSeen(username, batchIds, sessionId);
-    for (const item of batch) this.#cacheItem(item);
+    for (const item of batch) this.#cacheItem(username, item);
 
     // Increment selection tracking for headline items
     if (this.#selectionTrackingStore) {
@@ -268,7 +271,7 @@ export class FeedAssemblyService {
    * @returns {Promise<{ item: FeedItem, sections, ogImage, ogDescription } | null>}
    */
   async getItemWithDetail(feedItemId, username) {
-    const item = this.#itemCache.get(feedItemId);
+    const item = this.#itemCache.get(FeedAssemblyService.#cacheKey(username, feedItemId));
     if (!item) {
       this.#logger.debug?.('feed.deeplink.cacheMiss', { feedItemId });
       return null;
@@ -328,7 +331,7 @@ export class FeedAssemblyService {
     }
     const batch = filtered.slice(0, effectiveLimit);
 
-    for (const item of batch) this.#cacheItem(item);
+    for (const item of batch) this.#cacheItem(username, item);
     this.#feedPoolManager.markSeen(username, batch.map(i => i.id), sessionId);
 
     return {
@@ -339,10 +342,15 @@ export class FeedAssemblyService {
     };
   }
 
-  #cacheItem(item) {
+  static #cacheKey(username, itemId) {
+    return JSON.stringify([username, itemId]);
+  }
+
+  #cacheItem(username, item) {
     if (!item?.id) return;
-    this.#itemCache.delete(item.id);
-    this.#itemCache.set(item.id, item);
+    const key = FeedAssemblyService.#cacheKey(username, item.id);
+    this.#itemCache.delete(key);
+    this.#itemCache.set(key, item);
     if (this.#itemCache.size > FeedAssemblyService.#CACHE_MAX) {
       const oldest = this.#itemCache.keys().next().value;
       this.#itemCache.delete(oldest);

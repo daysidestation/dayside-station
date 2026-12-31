@@ -510,6 +510,16 @@ export function createFeedRouter(config) {
     res.json(result);
   }));
 
+  // Remote bytes on the station's origin: never sniffed, and an SVG opened
+  // directly runs no script and shares nothing with the station.
+  const sendRemoteImage = (res, { contentType, data }) => {
+    res.set('Content-Type', contentType);
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.send(data);
+  };
+
   // =========================================================================
   // Icon proxy (favicon/subreddit icons — avoids CORS)
   // =========================================================================
@@ -528,9 +538,7 @@ export function createFeedRouter(config) {
     });
     if (!result) return res.status(404).json({ error: 'Icon not found' });
 
-    res.set('Content-Type', result.contentType);
-    res.set('Cache-Control', 'public, max-age=3600');
-    res.send(result.data);
+    sendRemoteImage(res, result);
   }));
 
   // =========================================================================
@@ -550,9 +558,7 @@ export function createFeedRouter(config) {
       size: result.data?.length || 0,
       isFallback: result.contentType === 'image/svg+xml',
     });
-    res.set('Content-Type', result.contentType);
-    res.set('Cache-Control', 'public, max-age=3600');
-    res.send(result.data);
+    sendRemoteImage(res, result);
   }));
 
   // =========================================================================

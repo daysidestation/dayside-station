@@ -60,7 +60,7 @@ export class AdminImageService {
         allowed: this.allowedMimeTypes, received: contentType,
       } });
     }
-    if (response.buffer.length > this.maxFileSize) {
+    if (response.tooLarge || response.buffer.length > this.maxFileSize) {
       throw new PayloadTooLargeError('Image too large', { limit: this.maxFileSize });
     }
     const result = this.upload({ buffer: response.buffer, mimeType: contentType });

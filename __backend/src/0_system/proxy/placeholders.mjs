@@ -8,6 +8,8 @@
  * @module infrastructure/proxy/placeholders
  */
 
+import { keepPrivate } from './cachePrivacy.mjs';
+
 /**
  * Minimal transparent 1x1 SVG.
  * Renders as "nothing" rather than a broken-image icon.
@@ -22,11 +24,11 @@ export const PLACEHOLDER_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="1
  */
 export function sendPlaceholderSvg(res) {
   if (res.headersSent) return;
-  res.writeHead(200, {
+  res.writeHead(200, keepPrivate(res, {
     'Content-Type': 'image/svg+xml',
     'Content-Length': Buffer.byteLength(PLACEHOLDER_SVG),
     'Cache-Control': 'public, max-age=300',
     'X-Proxy-Fallback': 'true',
-  });
+  }));
   res.end(PLACEHOLDER_SVG);
 }
