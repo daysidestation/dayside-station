@@ -1,7 +1,7 @@
-import path from "path";
 import { createLivestreamRouter } from "./api/livestream.mjs";
 import { NodeApplicationScheduler } from "#adapters/scheduling/NodeApplicationScheduler.mjs";
 import { YamlConfigFileStore } from "#adapters/persistence/yaml/YamlConfigFileStore.mjs";
+import { createMediaPathPolicy } from "./adapters/mediaConfinement.mjs";
 
 export async function installLivestream({ configService, rootLogger, eventBus, mediaBasePath, v1Routers }) {
   const { ChannelManager } = await import("./application/ChannelManager.mjs");
@@ -10,6 +10,11 @@ export async function installLivestream({ configService, rootLogger, eventBus, m
   const { StreamChannelRuntimeAdapter } = await import("./adapters/StreamChannelRuntimeAdapter.mjs");
   const programsBasePath = configService.getHouseholdPath('livestream/programs');
   const livestreamConfigFiles = new YamlConfigFileStore({ logger: rootLogger.child({ module: 'livestream-config' }) });
+  const mediaPaths = createMediaPathPolicy({
+    mediaBasePath,
+    programsBasePath,
+    loadConfig: () => configService.getHouseholdAppConfig(null, 'livestream'),
+  });
   const channelManager = new ChannelManager({
     broadcastEvent: (topic, payload) => eventBus.broadcast(topic, payload),
     createChannelRuntime: (opts) => new StreamChannelRuntimeAdapter({
@@ -17,12 +22,14 @@ export async function installLivestream({ configService, rootLogger, eventBus, m
       createEncoder: (encoderOpts) => new FFmpegStreamAdapter(encoderOpts),
       createFeeder: (feederOpts) => new SourceFeeder({
         ...feederOpts,
-        resolveMediaAsset: (asset) => path.isAbsolute(asset) ? asset : path.join(mediaBasePath, asset),
+        resolveMediaAsset: mediaPaths.resolveMediaAsset,
       }),
     }),
-    loadProgram: (programPath) => livestreamConfigFiles.readYaml(
-      path.isAbsolute(programPath) ? programPath : path.join(programsBasePath, programPath),
-    ),
+    loadProgram: async (programPath) => {
+      const program = await livestreamConfigFiles.readYaml(mediaPaths.resolveProgramPath(programPath));
+      mediaPaths.remember(program);
+      return program;
+    },
     // The household's own channels (livestream/config.yml `channels`).
     loadDefinitions: () => configService.getHouseholdAppConfig(null, 'livestream')?.channels ?? [],
     // Programs compare the time of day, so they are handed a date.

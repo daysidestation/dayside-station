@@ -80,7 +80,7 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
   };
   const facts = new MarketFacts({ ledger, calendar, gates, people, logger: log, switches: () => store.readState('switches') });
   const quotes = new MarketQuoteFeed({ getConfig, logger: log, clock });
-  const market = new MarketService({ ledger, facts, calendar, quotes, events, logger: log });
+  const market = new MarketService({ ledger, facts, calendar, quotes, events, logger: log, people });
   facts.bindMarket(market);
   const printer = { print: (lines, opts) => (ports.printerRegistry ? new MarketPrinter({ timezone, printerRegistry: ports.printerRegistry, logger: log }).print(lines, opts) : Promise.resolve({ ok: false, error: 'no printer registry' })) };
   // Chores pay on the earning side, which is built after the market: until it is bound they are off.

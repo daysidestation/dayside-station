@@ -99,7 +99,16 @@ export class HlsStreamManager {
         this.#cleanup(streamId);
       });
 
-      await this.#waitForPlaylist(playlistPath, PLAYLIST_TIMEOUT_MS);
+      // Without a listener, a failed spawn is an uncaught exception.
+      const failed = new Promise((_, reject) => {
+        proc.on('error', (error) => {
+          this.#logger.error?.('hls.ffmpeg.error', { streamId, error: error.message });
+          this.#cleanup(streamId);
+          reject(error);
+        });
+      });
+
+      await Promise.race([this.#waitForPlaylist(playlistPath, PLAYLIST_TIMEOUT_MS), failed]);
       resolveReady();
     } catch (err) {
       rejectReady(err);

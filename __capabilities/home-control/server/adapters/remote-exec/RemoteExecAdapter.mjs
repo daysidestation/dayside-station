@@ -107,9 +107,10 @@ export class RemoteExecAdapter {
         error: error.message
       });
 
+      // The message holds the whole ssh command line; it stays in the log.
       return {
         ok: false,
-        error: error.message,
+        error: 'Remote command failed',
         elapsedMs: Date.now() - startTime
       };
     }

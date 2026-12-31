@@ -121,6 +121,13 @@ function denormalizeForAdmin(item) {
   return result;
 }
 
+/** A section is named by a whole number from zero; anything else would reach another one. */
+function assertSectionIndex(value) {
+  if (!/^\d+$/.test(String(value))) {
+    throw new ValidationError('Invalid section index', { field: 'sectionIndex' });
+  }
+}
+
 export class ListManagementService {
   /**
    * @param {Object} deps
@@ -316,6 +323,7 @@ export class ListManagementService {
    */
   replaceContents(type, listName, householdId, items, sectionIndex = 0) {
     validateType(type);
+    assertSectionIndex(sectionIndex);
 
     if (!items || !Array.isArray(items)) {
       throw new ValidationError('Items array is required', { field: 'items' });
@@ -385,6 +393,7 @@ export class ListManagementService {
    */
   addItem(type, listName, householdId, itemData, sectionIndex = 0) {
     validateType(type);
+    assertSectionIndex(sectionIndex);
 
     // Validate required fields
     if (!itemData.label || typeof itemData.label !== 'string' || !itemData.label.trim()) {
@@ -408,6 +417,8 @@ export class ListManagementService {
     applyItemFields(newItem, itemData, ITEM_FIELDS.optional);
     normalizeItemParams(newItem);
 
+    // The next section may be started by adding to it; a gap may not.
+    if (Number(sectionIndex) > list.sections.length) throw new NotFoundError('Section', sectionIndex);
     const section = list.sections[sectionIndex] || (list.sections[sectionIndex] = { items: [] });
     section.items.push(newItem);
     this.listStore.saveList(type, listName, householdId, list);
@@ -436,6 +447,7 @@ export class ListManagementService {
    */
   updateItem(type, listName, householdId, index, updates, sectionIndex = 0) {
     validateType(type);
+    assertSectionIndex(sectionIndex);
 
     if (isNaN(index) || index < 0) {
       throw new ValidationError('Invalid index', { field: 'index' });
@@ -485,6 +497,9 @@ export class ListManagementService {
    */
   swapItems(type, listName, householdId, itemA, itemB) {
     validateType(type);
+
+    assertSectionIndex(itemA?.section);
+    assertSectionIndex(itemB?.section);
 
     const list = this.listStore.getList(type, listName, householdId);
     if (list === null) {
@@ -545,6 +560,7 @@ export class ListManagementService {
    */
   deleteItem(type, listName, householdId, index, sectionIndex = 0) {
     validateType(type);
+    assertSectionIndex(sectionIndex);
 
     if (isNaN(index) || index < 0) {
       throw new ValidationError('Invalid index', { field: 'index' });
@@ -588,6 +604,8 @@ export class ListManagementService {
     validateType(type);
 
     if (!from || !to) throw new ValidationError('from and to required');
+    assertSectionIndex(from.section);
+    assertSectionIndex(to.section);
 
     const list = this.listStore.getList(type, listName, householdId);
     if (list === null) throw new NotFoundError('List', `${type}/${listName}`);
@@ -642,6 +660,7 @@ export class ListManagementService {
    */
   splitSection(type, listName, householdId, sectionIndex, afterItemIndex, title) {
     validateType(type);
+    assertSectionIndex(sectionIndex);
 
     if (afterItemIndex == null || afterItemIndex < 0) {
       throw new ValidationError('afterItemIndex is required', { field: 'afterItemIndex' });
@@ -711,6 +730,7 @@ export class ListManagementService {
    */
   updateSection(type, listName, householdId, sectionIndex, updates) {
     validateType(type);
+    assertSectionIndex(sectionIndex);
 
     const list = this.listStore.getList(type, listName, householdId);
     if (list === null) throw new NotFoundError('List', `${type}/${listName}`);
@@ -741,6 +761,7 @@ export class ListManagementService {
    */
   deleteSection(type, listName, householdId, sectionIndex) {
     validateType(type);
+    assertSectionIndex(sectionIndex);
 
     const list = this.listStore.getList(type, listName, householdId);
     if (list === null) throw new NotFoundError('List', `${type}/${listName}`);

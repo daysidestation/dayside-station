@@ -39,7 +39,7 @@ export default function createLogRouter(config) {
       res.json(outcome.value);
     } catch (err) {
       logger.error('life.log.range-error', { error: err.message });
-      sendInternalError(res, { error: err.message });
+      sendInternalError(res, { error: 'Life log unavailable' });
     }
   });
 
@@ -53,7 +53,7 @@ export default function createLogRouter(config) {
       res.json(outcome.value);
     } catch (err) {
       logger.error('life.log.scope-error', { scope: req.params.scope, error: err.message });
-      sendInternalError(res, { error: err.message });
+      sendInternalError(res, { error: 'Life log unavailable' });
     }
   });
 
@@ -65,7 +65,8 @@ export default function createLogRouter(config) {
 
       res.json(await lifeApi.category(username, category, { start, end, scope }));
     } catch (err) {
-      sendInternalError(res, { error: err.message });
+      logger.error('life.log.category-error', { category: req.params.category, error: err.message });
+      sendInternalError(res, { error: 'Life log unavailable' });
     }
   });
 
@@ -96,7 +97,7 @@ export default function createLogRouter(config) {
       res.json(outcome.value);
     } catch (err) {
       logger.error('life.log.day-error', { date: req.params.date, error: err.message });
-      sendInternalError(res, { error: err.message });
+      sendInternalError(res, { error: 'Life log unavailable' });
     }
   });
 

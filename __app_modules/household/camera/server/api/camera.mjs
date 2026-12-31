@@ -4,6 +4,9 @@ import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { sendLocalFileResource } from '#system/http/streamFile.mjs';
 
 
+/** The topics a camera event may be announced on; screens subscribe to these. */
+const EVENT_TOPICS = new Set(['doorbell']);
+
 export function createCameraRouter({ cameraService, cameraEvents, logger = console }) {
   const router = express.Router();
 
@@ -53,7 +56,7 @@ export function createCameraRouter({ cameraService, cameraEvents, logger = conso
     } catch (err) {
       logger.error?.('camera.live.playlistError', { cameraId: id, error: err.message });
       if (!res.headersSent) {
-        res.status(502).json({ error: 'Failed to start stream', cameraId: id, details: err.message });
+        res.status(502).json({ error: 'Failed to start stream', cameraId: id });
       }
     }
   }));
@@ -185,6 +188,9 @@ export function createCameraRouter({ cameraService, cameraEvents, logger = conso
     }
 
     const topic = req.body.topic || 'doorbell';
+    if (!EVENT_TOPICS.has(topic)) {
+      return res.status(400).json({ error: 'Unsupported event topic', cameraId: id });
+    }
     logger.info?.('camera.event', { cameraId: id, event, topic });
     cameraEvents.received(id, topic, event);
     res.json({ broadcast: true, topic, event, cameraId: id });

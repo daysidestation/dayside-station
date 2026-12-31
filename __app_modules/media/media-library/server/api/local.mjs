@@ -17,9 +17,13 @@ import express from 'express';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 import { streamMediaResourceWithRanges } from '#system/http/index.mjs';
 import { splatPath } from "#api/utils/wildcard.mjs";
+import { keepPrivate } from '#system/proxy/cachePrivacy.mjs';
+
+// Household media behind a grant: the browser may keep it, a shared cache may not.
+const CACHE_CONTROL = 'private, max-age=31536000';
 
 const MEDIA_HEADERS = {
-  'Cache-Control': 'public, max-age=31536000',
+  'Cache-Control': CACHE_CONTROL,
   'X-Content-Type-Options': 'nosniff',
   'Access-Control-Allow-Origin': '*',
 };
@@ -102,7 +106,7 @@ export function createLocalRouter(config) {
       return res.status(400).json({ error: 'Path is not a file' });
     }
 
-    streamMediaResourceWithRanges(req, res, result.resource, MEDIA_HEADERS);
+    streamMediaResourceWithRanges(req, res, result.resource, keepPrivate(res, MEDIA_HEADERS));
     logger.debug?.('local.stream.served', {
       path: relativePath,
       mimeType: result.resource.mimeType,
@@ -136,7 +140,7 @@ export function createLocalRouter(config) {
     }
 
     res.setHeader('Content-Type', result.resource.mimeType);
-    res.setHeader('Cache-Control', 'public, max-age=31536000');
+    res.set(keepPrivate(res, { 'Cache-Control': CACHE_CONTROL }));
     return result.resource.open().pipe(res);
   }));
 
