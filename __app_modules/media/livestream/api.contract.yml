@@ -99,7 +99,7 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
-  documentation: {"resource":"channels","group":"Livestream","title":"Change channel settings","summary":"Remake a running channel with new settings. Its queue, current track and program are lost. Requires the household livestream.write grant."}
+  documentation: {"resource":"channels","group":"Livestream","title":"Change channel settings","summary":"Remake a running channel with new settings. Its queue, current track and program are lost, and connected listeners get no more audio until they reconnect. Requires the household livestream.write grant."}
   publication: {"visibility":"withheld","reason":"Verify listener behavior when a channel is removed or remade."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
@@ -117,7 +117,7 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
-  documentation: {"resource":"channels","group":"Livestream","title":"Remove a running channel","summary":"Stop a channel and remove it. A saved channel stays listed as off. Requires the household livestream.write grant."}
+  documentation: {"resource":"channels","group":"Livestream","title":"Remove a running channel","summary":"Stop a channel and remove it. A saved channel stays listed as off, and connected listeners get no more audio. Requires the household livestream.write grant."}
   publication: {"visibility":"withheld","reason":"Verify listener behavior when a channel is removed or remade."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
@@ -220,7 +220,7 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
-  documentation: {"resource":"playback","group":"Livestream","title":"Play a file now","summary":"Interrupt the current audio and play the named file, keeping the queue. A file outside the media folder is skipped unless the household’s config or programs name it. An unknown channel returns 500. Requires the household livestream.write grant."}
+  documentation: {"resource":"playback","group":"Livestream","title":"Play a file now","summary":"Interrupt the current audio with the named file. The request does not clear the queue. A file outside the media folder is skipped unless the household’s config or programs name it. An unknown channel returns 500. Requires the household livestream.write grant."}
   publication: {"visibility":"withheld","reason":"Review the audio selection rules before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
