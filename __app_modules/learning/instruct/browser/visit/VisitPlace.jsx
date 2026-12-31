@@ -4,6 +4,7 @@ import ProfileAvatar from '@/lib/identity/ProfileAvatar.jsx';
 import { getDeviceId } from '../../../../../frontend/src/lib/deviceIdentity.js';
 import { useDeviceConfig } from '../../../../../frontend/src/lib/hooks/useDeviceConfig.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
+import { useCallLevels } from '../../../../../__capabilities/audio-mix/browser/public.js';
 import { CallVideo, Level, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
 import { CallMediaElements, CallSession, CallStage, useCall, useCallReport } from '../../../../../__capabilities/calling/browser/session.mjs';
 import { useEchoReference, useScreenMedia } from '../../../../../__capabilities/calling/browser/screen-media.mjs';
@@ -41,6 +42,7 @@ function VisitScreen({ activities, settingsOf, overPage, logger }) {
   const { camera: theirCamera, voice: theirVoice } = callerMedia;
   const [micOn, setMicOn] = useState(true);
   const [voice, setVoice] = useLevel('visit.voice');
+  const { levels: sources, setLevel: setSource } = useCallLevels(answered);
   const [media, setMedia] = useState({ stream: null, problem: null });
   const [awake, setAwake] = useState(true);
   const root = useRef(null);
@@ -50,16 +52,17 @@ function VisitScreen({ activities, settingsOf, overPage, logger }) {
   useEffect(() => { put('camera', video); }, [video, put]);
   useEffect(() => listenLevel((id, value) => {
     if (id === 'voice') setVoice(value);
-  }), [listenLevel, setVoice]);
+    else setSource(id, value);
+  }), [listenLevel, setSource, setVoice]);
   const withCamera = Boolean(video), withMic = Boolean(audio), cameraFailed = answered && !video && Boolean(media.problem);
   useEffect(() => {
     if (!session) return;
     sendReport({
       app: null, way: 'shell', places: { main: true, compact: false }, canShell: true,
       answered, camera: withCamera, mic: withMic, cameraFailed, voice: theirVoice,
-      levels: [{ id: 'voice', label: 'Your voice there', value: voice }],
+      levels: [{ id: 'voice', label: 'Your voice there', value: voice }, ...sources],
     });
-  }, [answered, cameraFailed, sendReport, session, theirVoice, voice, withCamera, withMic]);
+  }, [answered, cameraFailed, sendReport, session, sources, theirVoice, voice, withCamera, withMic]);
 
   const leading = at != null && lead === 'called' && layout !== 'faces' && !small;
   const offered = activity && activities.get(activity.provider);

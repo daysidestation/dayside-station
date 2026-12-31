@@ -61,6 +61,11 @@ it('offers what is live only during a call, opens it at once and does not keep i
   expect(view.queryByRole('button', { name: 'Pick' })).toBeNull();
   expect(view.queryByRole('button', { name: /^Share/ })).toBeNull();
   view.rerender(<Lineup providers={live} lineup={lineup} onOpen={open} />);
+  expect(view.queryByRole('button', { name: 'Pick' })).toBeNull(); // it still rings
+  view.rerender(<Lineup providers={live} lineup={lineup} onOpen={open} answered />);
+  fireEvent.click(view.getByRole('button', { name: 'Pick' }));
+  expect(lineup.setKind).not.toHaveBeenCalled(); // it did not open, so the picker stays
+  open.mockReturnValue(true);
   fireEvent.click(view.getByRole('button', { name: 'Pick' }));
   expect(open).toHaveBeenCalledWith({ ...pick, provider: 'live' });
   expect(lineup.add).not.toHaveBeenCalled();

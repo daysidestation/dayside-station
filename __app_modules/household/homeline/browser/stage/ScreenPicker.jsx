@@ -6,7 +6,7 @@ import { useDisplayPicker } from '../../../../../__capabilities/calling/browser/
 import { useCall } from '../../../../../__capabilities/calling/browser/session.mjs';
 import { CaptureHelp } from '../screen/CaptureHelp.jsx';
 import { captureProblem } from '../screen/captureProblem.js';
-import { keepCapture, letGo, shareRequest } from './captures.js';
+import { endShare, keepCapture, letGo, shareRequest, stopCapture } from './captures.js';
 
 /** The browser asks first. The station hears of a share only once there is a picture, so a cancelled choice leaves nothing behind. */
 export function ScreenPicker({ onPick }) {
@@ -15,7 +15,14 @@ export function ScreenPicker({ onPick }) {
   const [state, setState] = useState({ busy: false, problem: null });
   const [help, setHelp] = useState({ returned: 0, blocked: false });
   const here = useRef(true);
-  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  const waiting = useRef(null); // captured, and not yet handed to the stage
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      if (waiting.current) letGo(waiting.current);
+    };
+  }, []);
 
   async function choose() {
     const logger = getLogger().child({ component: 'shared-screen', callId: session.callId });
@@ -32,15 +39,20 @@ export function ScreenPicker({ onPick }) {
       return;
     }
     if (!stream) return;
+    waiting.current = stream;
     const [picture] = stream.getVideoTracks();
     picture.contentHint = 'motion';
     try {
       const share = await shareRequest(parent, '');
+      if (!here.current) { void endShare(parent, share.callId); return; }
+      waiting.current = null;
       keepCapture({ parent, session: { ...share, peerRevision: 0 }, stream });
       logger.info('shared-screen.started', { shareId: share.callId, surface: picture.getSettings?.().displaySurface ?? null, sound: stream.getAudioTracks().length > 0 });
-      // Unmounted meanwhile: nobody opens it, and the capture is let go by itself.
-      if (here.current) onPick({ id: share.callId, opening: share.callId, title: 'Shared screen' });
+      if (onPick({ id: share.callId, opening: share.callId, title: 'Shared screen' })) return;
+      stopCapture(share.callId);
+      setState({ busy: false, problem: 'The share did not start, because this computer lost the station for a moment. Try again.' });
     } catch (error) {
+      waiting.current = null;
       letGo(stream);
       logger.warn('shared-screen.failed', { status: error.status ?? null, reason: error.message });
       if (here.current) setState({ busy: false, problem: error.status === 409 ? 'A screen is already shared in this call. Stop that one first.' : 'The share did not start. Try again.' });

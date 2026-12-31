@@ -86,17 +86,20 @@ export function controlledContent(channel) {
   return value;
 }
 
-/** The channels with a source sounding now (bound and, for a media element, playing). */
-export function soundingChannels() {
-  const out = new Set();
-  for (const { assetId, channel, target, transient } of sources.values()) {
+/** What sounds now (bound and, for a media element, playing), oldest first: `{ assetId, channel, label }`. */
+export function soundingSources() {
+  const out = [];
+  for (const { assetId, channel, target, transient, label } of sources.values()) {
     if (transient) continue;
     if (isMediaElement(target) && (target.paused || target.ended)) continue;
     const asset = resolveBoundAsset(assetId, channel);
-    if (asset.kind === 'channel' && asset.channel) out.add(asset.channel);
+    if (asset.kind === 'channel' && asset.channel) out.push({ assetId, channel: asset.channel, label });
   }
   return out;
 }
+
+/** The channels with a source sounding now. */
+export const soundingChannels = () => new Set(soundingSources().map((source) => source.channel));
 
 export function __resetBindingsForTests() {
   sources = new Map();
@@ -161,7 +164,7 @@ export function bindSource(target, assetId, { contentSelectors = [], sourceTrimD
       unknownLogged.add(assetId);
       getMixLogger().info('audio-mix.unknown-asset', { assetId, channel: asset.channel, declared: Boolean(store.getDeclaration()) });
     }
-    const view = store.getView();
+    const view = store.getGainView();
     // A channel the screen's mix does not report has no dial: it plays at
     // unity for that channel (gainResolver), and is logged once per channel.
     if (asset.kind === 'channel' && asset.channel !== 'master' && view?.channels
@@ -212,7 +215,7 @@ export function bindSource(target, assetId, { contentSelectors = [], sourceTrimD
 export function assetGain(assetId, { contentSelectors = [] } = {}) {
   const store = getMixStore();
   const asset = resolveBoundAsset(assetId);
-  const view = store.getView();
+  const view = store.getGainView();
   let resolved = asset;
   let duck = 1;
   if (asset.kind === 'channel') {

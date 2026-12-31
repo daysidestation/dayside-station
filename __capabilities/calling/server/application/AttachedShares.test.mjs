@@ -48,10 +48,14 @@ async function fixture(kind = 'visit') {
 
 describe('a share attached to a call', () => {
   it('atomically admits one owner and keeps the device reserved for the call alone', async () => {
-    const { line, callId, reserve, attach, effects } = await fixture();
+    const { line, callId, reserve, attach, open, effects } = await fixture();
     expect(line.attach(callId, 'other').kind).toBe('not_found');
-    const [first, second] = await Promise.all([attach(), attach()]);
-    expect([first.kind, second.kind]).toEqual(['ok', 'share_open']);
+    const [lost, first] = await Promise.all([attach(), attach()]);
+    expect([lost.kind, first.kind]).toEqual(['ok', 'ok']);
+    // The one that never reached the stage gave way, and cannot come back.
+    expect(open(lost.body.callId).code).toBe('ALREADY_OPEN');
+    expect(open(first.body.callId).ok).toBe(true);
+    expect(attach().kind).toBe('share_open');
     expect(line.attach(callId, 'other').kind).toBe('not_found');
     expect(line.get(first.body.callId)).toBeNull();
     expect((await line.reserve({ ...reserve, kind: 'screen', callerId: 'other' })).kind).toBe('busy');

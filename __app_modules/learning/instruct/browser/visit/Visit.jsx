@@ -31,6 +31,20 @@ export function Visit({ place, calls, activities, lineup, onDone, onDenied }) {
   </CallSession>;
 }
 
+const NO_VOICE = { id: 'voice', label: 'Your voice there', value: 100 };
+
+/** A loudness at the other end. It follows the finger, and then shows what that screen answered. */
+function LevelThere({ source, disabled, onSet }) {
+  const [moved, setMoved] = useState(null);
+  useEffect(() => {
+    if (moved === null) return undefined;
+    const timer = setTimeout(() => setMoved(null), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [moved]);
+  return <Level label={source.label} value={moved ?? source.value} disabled={disabled}
+    onChange={value => { setMoved(value); onSet(source.id, value); }} />;
+}
+
 function VisitRoom({ place, activities, lineup, logger, count }) {
   const caller = useCall();
   const { live, camera, microphone, muted, finish, switchCamera } = caller;
@@ -44,7 +58,6 @@ function VisitRoom({ place, activities, lineup, logger, count }) {
     autoCamera.current = false;
     void switchCamera();
   }, [there.answered, switchCamera]);
-  const [moved, setMoved] = useState(null);
   const [hear, setHear] = useLevel('instruct.visit.hear');
   const stage = useRef(null);
   useEffect(() => {
@@ -52,20 +65,16 @@ function VisitRoom({ place, activities, lineup, logger, count }) {
     const timer = setTimeout(() => finish('no_answer'), ANSWER_WITHIN_MS);
     return () => clearTimeout(timer);
   }, [finish, live, there.answered]);
-  useEffect(() => {
-    if (moved === null) return undefined;
-    const timer = setTimeout(() => setMoved(null), SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [moved]);
 
   const { activity, at, opening, lead, layout, show, handOver, close, open: start } = useVisitStage(activities);
   const open = item => {
-    if (!start(item)) return;
+    if (!start(item)) return false;
     count.current.opened += 1;
     logger.info('visit.activity-opened', { callId: caller.callId, kind: item.provider, contentId: item.id });
+    return true;
   };
   const offered = activity && activities.get(activity.provider), words = offered?.words;
-  const voiceThere = moved ?? there.levels?.find(source => source.id === 'voice')?.value ?? null;
+  const voiceThere = there.levels?.find(source => source.id === 'voice')?.value ?? null;
   Object.assign(count.current, { callId: caller.callId, hear, voiceThere, answered: Boolean(there.answered) });
 
   return <section className="visit" aria-label={'Visit to ' + place.name}>
@@ -73,8 +82,7 @@ function VisitRoom({ place, activities, lineup, logger, count }) {
       <h3>{place.name}</h3>
       <span role="status">{caller.reconnecting ? 'Reconnecting' : talking ? 'On the line' : live ? 'Ringing. Someone there must press Answer' : caller.answered ? 'Connecting' : 'Opening the screen'}</span>
       <Level label="Their sound here" value={hear} onChange={setHear} />
-      <Level label="Your voice there" value={voiceThere ?? 100} disabled={!talking || voiceThere === null}
-        onChange={voice => { setMoved(voice); setLevel('voice', voice); }} />
+      {(there.levels ?? [NO_VOICE]).map(source => <LevelThere key={source.id} source={source} disabled={!talking} onSet={setLevel} />)}
       <Button variant="secondary" density="compact" aria-pressed={muted} disabled={!caller.canSwitchMicrophone} onClick={caller.switchMicrophone}>
         {microphone && !muted ? <IconMicrophone aria-hidden="true" size={18} /> : <IconMicrophoneOff aria-hidden="true" size={18} />} {muted ? 'Unmute' : 'Mute'}</Button>
       <Button variant="secondary" density="compact" aria-pressed={withCamera} disabled={!there.answered} onClick={switchCamera}>
@@ -101,7 +109,7 @@ function VisitRoom({ place, activities, lineup, logger, count }) {
           <figcaption>{place.name}{talking && !there.camera && (there.cameraFailed ? ' · the camera did not open' : ' · camera off')}{talking && !there.mic && ' · microphone off'}</figcaption></figure>
         {camera && <figure><CallVideo stream={camera} label="Your camera" mirrored /><figcaption>You</figcaption></figure>}
       </div>
-      <Lineup providers={activities} lineup={lineup} item={activity} place={at} onOpen={open} />
+      <Lineup providers={activities} lineup={lineup} item={activity} place={at} onOpen={open} answered={Boolean(there.answered)} />
     </div>
     {there.answered && <CallMediaElements level={hear} onBlocked={() => logger.warn('visit.voice-blocked', { callId: caller.callId })} />}
   </section>;

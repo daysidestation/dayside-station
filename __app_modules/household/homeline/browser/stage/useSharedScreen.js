@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { useShareIn, useShareOut } from '../../../../../__capabilities/calling/browser/public.mjs';
 import { useCall, useCallStage } from '../../../../../__capabilities/calling/browser/session.mjs';
-import { adoptCapture, captureOf, shareRequest } from './captures.js';
+import { adoptCapture, captureOf, shareRequest, stopCapture } from './captures.js';
 
 const RETRY_MS = [2_000, 5_000, 10_000];
 const JOIN_RETRY_MS = 2_000;
@@ -26,9 +26,8 @@ function useSending(id, logger) {
     if (!id) return undefined;
     const stop = reason => {
       logger.info('shared-screen.stopped', { shareId: id, reason });
-      if (!change({ do: 'close', opening: id }) && capture) {
-        shareRequest(capture.parent, '/end', { shareId: id }).catch(error => logger.warn('shared-screen.end-failed', { reason: error.message }));
-      }
+      stopCapture(id);
+      change({ do: 'close', opening: id });
     };
     const picture = capture?.stream.getVideoTracks()[0];
     if (!picture || picture.readyState === 'ended') { stop('no_picture'); return undefined; }

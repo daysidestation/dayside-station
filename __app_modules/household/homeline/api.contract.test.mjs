@@ -102,6 +102,10 @@ it('places and controls video calls only for a caller holding the household gran
   mayCall = true;
   const phone = (await answer(fixture, start(visit.phoneCredential))).body;
   expect(phone.callId).not.toBe(visit.callId);
+  const line = { topic: visit.topic, role: 'phone', peerId: visit.phonePeerId };
+  expect(leaseService.authorize({ ...line, clientId: 'page', credential: visit.phoneCredential }).ok).toBe(true);
+  expect(leaseService.validateSignal('page', { ...line, callId: visit.callId, attemptId: visit.attemptId, type: 'stage.change',
+    payload: { do: 'open', item: { provider: 'display', opening: phone.callId, id: phone.callId, title: 'My tab' } } }).ok).toBe(true);
   expect((await answer(fixture, start(visit.phoneCredential, 409))).body.code).toBe('SHARE_OPEN');
   const shareId = phone.callId;
   const child = (verb, credential, status = 200) => share(visit.callId, verb, { credential, shareId }, status);

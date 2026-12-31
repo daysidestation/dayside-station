@@ -591,6 +591,14 @@ test('a shared screen moves beside both faces, goes on while hidden, and stoppin
   await expect.poll(() => moving(tv, 'Jordan')).toBe(true)
   await expect.poll(() => moving(teacher, 'Camera in Den TV')).toBe(true)
   await expect(teacher.getByText('They see this')).toBeVisible()
+  // Its sound is a level that the screen reports, takes from the caller and does not save.
+  const saved = await tv.evaluate(() => JSON.stringify(localStorage))
+  const loudness = teacher.getByLabel('Shared screen', { exact: true }).and(teacher.locator('input'))
+  await expect(loudness).toBeEnabled()
+  await loudness.fill('30')
+  await expect.poll(() => latestReport.levels.find(level => level.label === 'Shared screen')?.value).toBe(30)
+  await expect.poll(() => tv.getByLabel('Shared screen').evaluate(video => video.volume)).toBeLessThan(0.2)
+  expect(await tv.evaluate(() => JSON.stringify(localStorage))).toBe(saved)
   // Nobody leads it, and it is not kept for another day.
   await expect(teacher.getByRole('button', { name: /Take back|Let them/ })).toHaveCount(0)
   expect(await teacher.evaluate(() => localStorage.getItem('instruct.visit.lineup'))).not.toContain('homeline.screen')
@@ -619,6 +627,44 @@ test('a shared screen moves beside both faces, goes on while hidden, and stoppin
   await expect.poll(() => moving(tv, 'Jordan')).toBe(true)
   await expect(teacher.getByText('On the line')).toBeVisible()
   expect(lease.hasActive('den-tv')).toBe(true)
+})
+
+test('a screen is not offered while it rings, and stopping lets the capture go also when the station is away', async () => {
+  const teacher = await visit()
+  await expect(tv.getByRole('button', { name: 'Answer' })).toBeVisible({ timeout: 20000 })
+  await teacher.getByRole('button', { name: 'Read together' }).click()
+  await expect(teacher.getByRole('button', { name: /^Count down/ })).toBeVisible()
+  await expect(teacher.getByRole('button', { name: /^Share my screen/ })).toHaveCount(0)
+  await tv.getByRole('button', { name: 'Answer' }).click()
+  await teacher.evaluate(() => {
+    const media = navigator.mediaDevices, open = media.getDisplayMedia.bind(media)
+    media.getDisplayMedia = async wanted => { window.captured = await open(wanted); return window.captured }
+  })
+  await choose(teacher)
+  await expect.poll(() => moving(tv, 'Shared screen'), { timeout: 20000 }).toBe(true)
+  await context.setOffline(true)
+  await teacher.evaluate(() => window.dropSocket())
+  await teacher.getByRole('button', { name: 'Stop sharing' }).click()
+  await expect.poll(() => filming(teacher)).toBe(false)
+  await context.setOffline(false)
+  await teacher.evaluate(() => window.restoreSocket())
+  await expect(tv.getByLabel('Shared screen')).toHaveCount(0, { timeout: 20000 })
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+
+  // Leaving the picker while the station still thinks about it ends the capture at once, and nothing opens.
+  let answerShare
+  await context.route(/\/share$/, async route => { await new Promise(done => { answerShare = done }); await route.continue() })
+  await choose(teacher)
+  await expect.poll(() => Boolean(answerShare)).toBe(true)
+  expect(await filming(teacher)).toBe(true)
+  await teacher.getByRole('button', { name: 'Share my screen' }).click()
+  await expect.poll(() => filming(teacher)).toBe(false)
+  const ended = teacher.waitForResponse(/\/share\/end$/)
+  answerShare()
+  expect((await ended).status()).toBe(200)
+  await context.unroute(/\/share$/)
+  await choose(teacher)
+  await expect.poll(() => moving(tv, 'Shared screen'), { timeout: 20000 }).toBe(true)
 })
 
 test('the browser’s own stop closes only the stage, and a cancelled choice opens nothing', async () => {

@@ -12,11 +12,14 @@ export function useVisitStage(activities) {
   const opening = stage.item?.opening;
   const open = item => {
     const next = readItem(activities, { ...item, opening: (activities.get(item.provider)?.inCallOnly && item.opening) || crypto.randomUUID() });
-    return next && change({ do: 'open', item: next });
+    return Boolean(next) && change({ do: 'open', item: next });
   };
   const show = layout => change({ do: 'show', size: layout === 'faces' ? 'away' : layout });
   const handOver = () => change({ do: 'lead', opening, lead: stage.lead === 'caller' ? 'called' : 'caller' });
-  const close = () => change({ do: 'close', opening });
+  const close = () => {
+    if (activity) activities.get(activity.provider)?.onClose?.(activity);
+    return change({ do: 'close', opening });
+  };
   const layout = !opening || stage.size === 'away' ? 'faces' : stage.size;
   return { activity, at, opening, lead: stage.lead, layout, go, open, show, handOver, close };
 }

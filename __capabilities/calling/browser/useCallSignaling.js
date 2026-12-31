@@ -11,6 +11,9 @@ export function useCallSignaling({ role, session, peer, onEvent }) {
   // Releases the degraded-mode reload hold taken on authorize-ack.
   const releaseAutoReload = useRef(null);
   const answeredRevisionRef = useRef(null);
+  // The offer being made or answered. Two can cross: both ends say that they are there as each connects, and a second
+  // `waiting` replaces the first offer's connection. An answer goes only to the offer that it names.
+  const offerRef = useRef(null);
   const onEventRef = useRef(onEvent);
   onEventRef.current = onEvent;
   const peerRef = useRef(peer);
@@ -67,6 +70,8 @@ export function useCallSignaling({ role, session, peer, onEvent }) {
         return;
       }
       if (message.callId !== session.callId || message.role === role) return;
+      let offerId = null; // the offer this message made or brought
+      const replaced = () => offerId !== null && offerRef.current !== offerId;
       try {
         const payload = message.payload || {};
         if (message.revision !== revisionRef.current && message.type === 'candidate') return;
@@ -84,15 +89,19 @@ export function useCallSignaling({ role, session, peer, onEvent }) {
           // was dropped. Once answered, a stray `waiting` from a TV socket
           // flap must not tear down an ICE attempt that is about to succeed.
           onEventRef.current?.({ type: 'tv-ready' });
+          offerId = offerRef.current = crypto.randomUUID();
           const offer = await peerRef.current.createOffer({ revision: revisionRef.current });
-          if (!subscribed) return;
-          const delivered = send('offer', { description: offer });
+          if (!subscribed || replaced()) return;
+          const delivered = send('offer', { description: offer, offerId });
           loggerRef.current.info('signaling.offer', { callId: session.callId, peerRevision: revisionRef.current, delivered });
         } else if (message.type === 'offer' && role === 'tv') {
           revisionRef.current = message.revision;
+          offerId = offerRef.current = payload.offerId ?? crypto.randomUUID();
           const answer = await peerRef.current.handleOffer(payload.description, { revision: message.revision });
-          if (subscribed) send('answer', { description: answer });
+          if (subscribed && !replaced()) send('answer', { description: answer, ...(payload.offerId && { offerId }) });
         } else if (message.type === 'answer' && role === 'phone') {
+          // A page from before offers had names answers without one.
+          if (payload.offerId && payload.offerId !== offerRef.current) return;
           await peerRef.current.handleAnswer(payload.description, { revision: message.revision });
           if (!subscribed) return;
           answeredRevisionRef.current = message.revision;
@@ -101,7 +110,7 @@ export function useCallSignaling({ role, session, peer, onEvent }) {
         else if (message.type === 'hangup') onEventRef.current?.({ type: 'hangup', reason: payload?.reason });
         else if (message.type === 'mute-state') onEventRef.current?.({ type: 'mute-state', ...payload });
       } catch (error) {
-        if (!subscribed) return;
+        if (!subscribed || replaced()) return;
         loggerRef.current.warn('signaling.failed', { callId: session.callId, reason: error.message, peerRevision: revisionRef.current });
         onEventRef.current?.({ type: 'error', error });
       }
@@ -119,16 +128,18 @@ export function useCallSignaling({ role, session, peer, onEvent }) {
 
   const restartIce = useCallback(async () => {
     if (!session || activeSession.current !== session) return;
+    const offerId = offerRef.current = crypto.randomUUID();
     const offer = await peerRef.current.restartIce(revisionRef.current);
-    send('offer', { description: offer, iceRestart: true });
+    if (offerRef.current === offerId) send('offer', { description: offer, offerId, iceRestart: true });
   }, [send, session]);
   const rebuild = useCallback(async () => {
     if (!session || activeSession.current !== session) return;
     revisionRef.current += 1;
     sequenceRef.current = 0;
     answeredRevisionRef.current = null;
+    const offerId = offerRef.current = crypto.randomUUID();
     const offer = await peerRef.current.rebuild(revisionRef.current);
-    send('offer', { description: offer, rebuild: true });
+    if (offerRef.current === offerId) send('offer', { description: offer, offerId, rebuild: true });
     return revisionRef.current;
   }, [send, session]);
 

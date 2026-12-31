@@ -43,15 +43,18 @@ function ProviderIcon({ icon: Icon, size }) {
   </StageError>;
 }
 
-/** Offers what there is to do together, and keeps what was picked. With `onOpen`, a call is on and an item opens on the other screen. */
-export function Lineup({ providers, lineup, item = null, place = null, onOpen }) {
+/**
+ * Offers what there is to do together, and keeps what was picked. With `onOpen`, a call is on and an item opens on the
+ * other screen; it answers whether the change was sent. `answered`: someone there took the call, so a live thing may start.
+ */
+export function Lineup({ providers, lineup, item = null, place = null, onOpen, answered = false }) {
   const { kind, setKind, note } = lineup;
   const openId = item?.id;
   let did;
   try { did = item && place != null && providers.get(item.provider)?.summary?.(place, item); }
   catch { /* A broken activity cannot prevent the caller opening another one. */ }
   useEffect(() => { if (did) note(openId, did); }, [did, note, openId]);
-  const offers = [...providers].filter(([, provider]) => onOpen || !provider.inCallOnly);
+  const offers = [...providers].filter(([, provider]) => (onOpen && answered) || !provider.inCallOnly);
   const chosen = kind && offers.find(([key]) => key === kind)?.[1];
   const picked = useCallback(id => lineup.items.some(row => row.id === id), [lineup.items]);
   return <section className="visit-lineup">
@@ -67,10 +70,11 @@ export function Lineup({ providers, lineup, item = null, place = null, onOpen })
       <StageError key={kind}>
         <Suspense fallback={<p role="status">Opening</p>}><chosen.Picker picked={picked} onPick={item => {
           const pick = lineupItem(providers, { ...item, provider: kind });
-          if (!pick) return;
-          if (!chosen.inCallOnly) { lineup.add(pick); return; }
-          setKind(null);
-          onOpen(pick);
+          if (!pick) return false;
+          if (!chosen.inCallOnly) { lineup.add(pick); return true; }
+          const opened = onOpen(pick);
+          if (opened) setKind(null);
+          return opened;
         }} /></Suspense>
       </StageError>
     </div> : <ul className="visit-offers" aria-label="Things to do together">{offers.map(([key, { label, about, icon: Icon }]) =>

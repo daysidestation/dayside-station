@@ -124,11 +124,20 @@ keeps the open item, place, leader and layout. It sends both ends a numbered cop
 Each end uses the [provider](../../../__capabilities/calling/portable/providers.mjs) to check and draw the item
 and its place, such as a page, a count or the moment a timer ends.
 
+### Levels at the other end
+
+The called page reports a level for the caller's voice and one for each thing that sounds there, by the name a person
+knows, such as a shared screen. The caller may ask for another level. It is an adjustment that the page holds in memory
+([`callAdjustments.js`](../../../__capabilities/audio-mix/browser/runtime/callAdjustments.js)): it is never saved, a
+change made on the device itself ends it, and it is gone when the source stops or the call ends.
+
+### A shared screen
+
 A shared computer screen is one of the providers. It is a second connection with its own topic and credentials
 ([`AttachedShares.mjs`](../../../__capabilities/calling/server/application/AttachedShares.mjs)), one for each call, opened
 with `POST /calls/:callId/share` and the call's own credential. It holds no device: it cannot wake, load, restore or
 release a screen. It ends when it is stopped, when another item takes the stage, when either page leaves and when the call
-ends. The share's id is also its item's opening.
+ends. The share's id is also its item's opening. One that never reached the stage gives way to the next.
 
 | Event | Says |
 |---|---|

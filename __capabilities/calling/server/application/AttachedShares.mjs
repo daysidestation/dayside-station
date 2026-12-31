@@ -19,7 +19,10 @@ export class AttachedShares {
   }
 
   attach(parent) {
-    if (this.#byParent.has(parent.callId)) return { kind: 'share_open' };
+    const before = this.#byParent.get(parent.callId);
+    if (before && parent.stage?.item?.opening === before.callId) return { kind: 'share_open' };
+    // One that never reached the stage has nothing to stop it with. Its page may not have heard that it began.
+    if (before) this.close(parent, before.callId);
     const callId = this.#issuer.newCallId();
     const share = {
       parent, callId, attemptId: parent.attemptId, topic: HOMELINE_CALL_TOPIC(callId), ...signalingState(),
