@@ -23,7 +23,10 @@ components:
           properties:
             wasActive: {type: boolean, description: Whether both ends previously verified media on this call}
             peerRevision: {type: integer, description: The next signaling revision the phone should use}
-    HomelineTvLease: {"type":"object","properties":{"callId":{"type":"string"},"attemptId":{"type":"string"},"dispatchId":{"type":"string"},"deviceId":{"type":"string"},"topic":{"type":"string"},"state":{"type":"string"},"expiresAt":{"type":"number"},"tvPeerId":{"type":"string"},"tvCredential":{"type":"string"},"detail":{"type":"object","description":"What the caller said about the call, such as the teacher's name"}},"required":["callId","attemptId","dispatchId","deviceId","topic","state","expiresAt","tvPeerId","tvCredential"]}
+            stage: {type: object, description: "What is on the call's shared stage now"}
+            report: {description: "The last report either end sent about the stage, or null"}
+            detail: {type: object, description: "What the caller said about the call, when it said anything"}
+    HomelineTvLease: {"type":"object","properties":{"callId":{"type":"string"},"attemptId":{"type":"string"},"dispatchId":{"type":"string"},"deviceId":{"type":"string"},"topic":{"type":"string"},"state":{"type":"string"},"expiresAt":{"type":"number"},"tvPeerId":{"type":"string"},"tvCredential":{"type":"string"},"stage":{"type":"object","description":"What is on the call's shared stage now","properties":{"number":{"type":"integer"},"item":{},"place":{},"lead":{"type":"string"},"size":{"type":"string"},"layout":{"type":"string"},"way":{"type":"string"}}},"report":{"description":"The last report either end sent about the stage, or null"},"detail":{"type":"object","description":"What the caller said about the call, such as the teacher's name"}},"required":["callId","attemptId","dispatchId","deviceId","topic","state","expiresAt","tvPeerId","tvCredential"]}
     HomelineEnded: {"type":"object","properties":{"callId":{"type":"string"},"attemptId":{"type":"string"},"dispatchId":{"type":"string"},"deviceId":{"type":"string"},"topic":{"type":"string"},"state":{"type":"string"},"expiresAt":{"type":"number"},"ok":{"type":"boolean"},"restoration":{"anyOf":[{"type":"object","properties":{"outcome":{"type":"string"},"action":{"type":"string"},"reason":{"type":"string"},"actions":{"type":"array","items":{"type":"string"}}},"required":["outcome"]},{"type":"null"}]}},"required":["callId","attemptId","dispatchId","deviceId","topic","state","expiresAt","ok","restoration"]}
     HomelineDeviceResult: {"type":"object","properties":{"ok":{"type":"boolean"},"callId":{"type":"string"},"attemptId":{"type":"string"},"dispatchId":{"type":"string"},"cancelled":{"type":"boolean"},"level":{"type":"string"},"method":{"type":"string"},"coldWake":{"type":"boolean"},"cameraAvailable":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"error":{"anyOf":[{"type":"string"},{"type":"null"}]},"steps":{}},"required":["ok","callId"]}
 permissions:
@@ -56,7 +59,7 @@ operations:
   publication: {visibility: internal, reason: "The two pages of a call use this for a screen shared between them. It may change with them."}
   stability: experimental
   sandbox: {support: unavailable, reason: "A call needs a real screen and a person at each end."}
-  documentation: {resource: screen-shares, group: Home Line, title: "Share a screen in a call", summary: "Opens a second connection for the caller's screen beside a call that is on."}
+  documentation: {resource: screen-shares, group: Home Line, title: "Share a screen in a call", summary: "Open a second connection for the caller's screen beside an active call, using the phone's call credential, and receive the sending end. An earlier share that never reached the stage is closed; one still on the stage returns 409. A screen-share call cannot hold one. Requires the household homeline.write grant."}
   registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
   http:
     description: "Start sharing a screen in an existing call using the caller’s current call credential."
@@ -65,7 +68,7 @@ operations:
     requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["credential"],"properties":{"credential":{"type":"string","minLength":1}}},"examples":{"sample":{"value":{"credential":"[redacted]"}}}}}}
     responses:
       "201": {"description":"Caller receives the sending end of a new share","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineShareSession"},"examples":{"sample":{"value":{"callId":"share-1","attemptId":"attempt-1","topic":"homeline-call:share-1","peerId":"phone-1","credential":"[redacted]"}}}}}}
-      "400": {"description":"Missing credential or required share ID","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"INVALID_REQUEST"}}}}}}
+      "400": {"description":"Missing credential","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"INVALID_REQUEST"}}}}}}
       "401": {"description":"A current caller on the home network is required","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"NOT_ON_HOME_NETWORK"}}}}}}
       "403": {"description":"Household grant or call permission refused","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_FORBIDDEN"}}}}}}
       "404": {"description":"Call or share unavailable to this credential","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_NOT_FOUND"}}}}}}
@@ -80,7 +83,7 @@ operations:
   publication: {visibility: internal, reason: "The two pages of a call use this for a screen shared between them. It may change with them."}
   stability: experimental
   sandbox: {support: unavailable, reason: "A call needs a real screen and a person at each end."}
-  documentation: {resource: screen-shares, group: Home Line, title: "Receive a shared screen", summary: "Gives the page that answered the viewing end of the share."}
+  documentation: {resource: screen-shares, group: Home Line, title: "Receive a shared screen", summary: "Give the page that answered the viewing end of a named share, using its TV call credential. An unknown share or a credential for the other end returns 404. Requires the household homeline.write grant."}
   registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
   http:
     description: "Receive a shared screen using the answering page’s current call credential."
@@ -103,7 +106,7 @@ operations:
   publication: {visibility: internal, reason: "The two pages of a call use this for a screen shared between them. It may change with them."}
   stability: experimental
   sandbox: {support: unavailable, reason: "A call needs a real screen and a person at each end."}
-  documentation: {resource: screen-shares, group: Home Line, title: "Stop a shared screen", summary: "Closes one share. The call goes on."}
+  documentation: {resource: screen-shares, group: Home Line, title: "Stop a shared screen", summary: "Close one share using either end's call credential. The call goes on, and naming a share that is already gone also succeeds. Requires the household homeline.write grant."}
   registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
   http:
     description: "Stop a named share using either page’s current call credential. The call stays open."

@@ -130,7 +130,7 @@ operations:
   action: state-gates.write
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
-  documentation: {"resource": "attestation", "group": "State Gates", "title": "Record that something is done or not", "summary": "Save a parent’s statement about a claim for a person and period. It can open or close gates. A repeat is accepted; an older source revision is refused. Requires the household state-gates.write grant, and you must also be a parent or administrator."}
+  documentation: {"resource": "attestation", "group": "State Gates", "title": "Record that something is done or not", "summary": "Save a parent’s statement about a claim for a subject and period. It can open or close gates. A repeat is accepted; an older source revision is refused. Requires the household state-gates.write grant, and you must also be a parent or administrator."}
   publication: {"visibility": "withheld", "reason": "Verify who may attest each claim, and the conflict cases."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The statement is invented and saving one changes what the household may do."}
@@ -199,7 +199,7 @@ operations:
   action: state-gates.write
   access: protected
   registeredDispatch: {"owner":"state-gates","kind":"command","effectTarget":"state-gates.write"}
-  documentation: {"resource": "kiosk-unlock", "group": "State Gates", "title": "Unlock kiosk areas with a parent code", "summary": "Check a six-digit code and, when right, unlock the named areas on a kiosk for a household member, for five idle minutes and at most an hour. Games and karaoke open only for an admin’s own profile. A wrong code answers 200 with ok false and counts toward a household lockout, which asks parents’ phones. Requires the household state-gates.write grant."}
+  documentation: {"resource": "kiosk-unlock", "group": "State Gates", "title": "Unlock kiosk areas with a parent code", "summary": "Check a six-digit code and, when right, unlock the named areas on a kiosk for a household member, for five idle minutes and at most an hour. Games and karaoke open only for an admin’s own profile. A wrong code, a reused one or a lockout answers 200 with ok false; wrong codes count toward a household lockout, which asks parents’ phones. Requires the household state-gates.write grant."}
   publication: {"visibility": "withheld", "reason": "Verify lockout, reuse and kiosk rules."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "A real parent code is never supplied."}
