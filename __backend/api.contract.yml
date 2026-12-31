@@ -1300,7 +1300,7 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.economy.week-close
-  documentation: {"resource": "economy.week-close", "group": "Economy", "title": "Close the reward week", "summary": "At the time set in the economy catalog, settle the ending week and convert balances by its conversion rules. Nothing is settled while the economy is off. Needs the job.run grant for this job."}
+  documentation: {"resource": "economy.week-close", "group": "Economy", "title": "Close the reward week", "summary": "At the time set in the economy catalog, settle the ending week and convert balances by its conversion rules. Conversions are written only in live mode; nothing is settled while the economy is off. Needs the job.run grant for this job."}
   publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
