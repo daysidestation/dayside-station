@@ -714,6 +714,10 @@ operations:
   action: emulator.catalog.read
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  documentation: {"resource": "emulator", "group": "Artwork", "title": "Check a console logo", "summary": "Check whether the system logo is available without downloading the image. A missing logo returns 404."}
+  publication: {"visibility": "withheld", "reason": "Verify the mounted HEAD headers for this resource."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "No verified sandbox serves this bodyless status check."}
   http:
     description: "Show the name picture of one console."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -727,6 +731,10 @@ operations:
   action: emulator.catalog.read
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  documentation: {"resource": "emulator", "group": "Games", "title": "Download a game file", "summary": "Stream the ROM for one game. A satisfiable single byte range returns 206 with just that part of the file."}
+  publication: {"visibility": "withheld", "reason": "Confirm how library tickets interact with the mounted catalog grant."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples illustrate responses without running the emulator service."}
   http:
     description: "Read one game file so it can be played."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -740,6 +748,10 @@ operations:
   action: emulator.catalog.read
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.catalog.read.response"}
+  documentation: {"resource": "emulator", "group": "Games", "title": "Check a game file", "summary": "Check the ROM status and headers without receiving game bytes. A missing file returns 404."}
+  publication: {"visibility": "withheld", "reason": "Verify the mounted HEAD headers for this resource."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "No verified sandbox serves this bodyless status check."}
   http:
     description: "Read one game file so it can be played."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -753,6 +765,10 @@ operations:
   action: emulator.write
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"command","effectTarget":"emulator.write"}
+  documentation: {"resource": "emulator", "group": "Progress", "title": "Delete an in-game save", "summary": "Remove the authorized player’s in-game save for one title. An absent save also returns success. Protected progress requires checkpoints."}
+  publication: {"visibility": "withheld", "reason": "Verify player refusal responses against the mounted service."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples illustrate responses without running the emulator service."}
   http:
     description: "Remove the caller's own saved game."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -766,6 +782,10 @@ operations:
   action: emulator.history
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  documentation: {"resource": "emulator", "group": "Progress", "title": "Read an in-game save", "summary": "Download the authorized player’s in-game save as bytes. A missing save returns 204."}
+  publication: {"visibility": "withheld", "reason": "Verify player refusal responses against the mounted service."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples illustrate responses without running the emulator service."}
   http:
     description: "Read the caller's own saved game."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -779,6 +799,10 @@ operations:
   action: emulator.history
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  documentation: {"resource": "emulator", "group": "Progress", "title": "Check an in-game save", "summary": "Check the authorized player’s in-game save without receiving its bytes. A missing save returns 204."}
+  publication: {"visibility": "withheld", "reason": "Verify the mounted HEAD headers for this resource."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "No verified sandbox serves this bodyless status check."}
   http:
     description: "Read the caller's own saved game."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -792,6 +816,10 @@ operations:
   action: emulator.write
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"command","effectTarget":"emulator.write"}
+  documentation: {"resource": "emulator", "group": "Progress", "title": "Replace an in-game save", "summary": "Store up to 8 MiB of nonempty save data for the authorized player and return the byte count. Protected progress requires checkpoints."}
+  publication: {"visibility": "withheld", "reason": "Verify player refusal responses against the mounted service."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples illustrate responses without running the emulator service."}
   http:
     description: "Store the caller's own saved game, replacing the last one."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -806,6 +834,10 @@ operations:
   action: emulator.manage.read
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.manage.read.response"}
+  documentation: {"resource": "emulator", "group": "Players", "title": "List players with saves", "summary": "An administrator can list player IDs with saves for one game. Games without saving enabled return an empty list."}
+  publication: {"visibility": "withheld", "reason": "Review disclosure of household player IDs."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples illustrate responses without running the emulator service."}
   http:
     description: "List every member who has a saved game for one title."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -819,6 +851,10 @@ operations:
   action: emulator.manage.read
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.manage.read.response"}
+  documentation: {"resource": "emulator", "group": "Players", "title": "Check access to the player list", "summary": "Check the status of the administrator’s save list for one game without receiving player IDs. An empty list still returns 200."}
+  publication: {"visibility": "withheld", "reason": "Verify the mounted HEAD headers for this resource."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "No verified sandbox serves this bodyless status check."}
   http:
     description: "List every member who has a saved game for one title."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -832,6 +868,10 @@ operations:
   action: emulator.write
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"command","effectTarget":"emulator.write"}
+  documentation: {"resource": "emulator", "group": "Progress", "title": "Delete a state slot", "summary": "Remove the authorized player’s snapshot from one slot. An absent snapshot also returns success. Protected progress requires checkpoints."}
+  publication: {"visibility": "withheld", "reason": "Verify player refusal responses against the mounted service."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples illustrate responses without running the emulator service."}
   http:
     description: "Remove the caller's own frozen moment of a game."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -845,6 +885,10 @@ operations:
   action: emulator.history
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  documentation: {"resource": "emulator", "group": "Progress", "title": "Read a state slot", "summary": "Download the authorized player’s snapshot from one slot as bytes. An empty slot returns 204."}
+  publication: {"visibility": "withheld", "reason": "Verify player refusal responses against the mounted service."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples illustrate responses without running the emulator service."}
   http:
     description: "Read the caller's own frozen moment of a game."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -858,6 +902,10 @@ operations:
   action: emulator.history
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"data","projectionId":"emulator.history.response"}
+  documentation: {"resource": "emulator", "group": "Progress", "title": "Check a state slot", "summary": "Check the authorized player’s snapshot in one slot without receiving its bytes. An empty slot returns 204."}
+  publication: {"visibility": "withheld", "reason": "Verify the mounted HEAD headers for this resource."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "No verified sandbox serves this bodyless status check."}
   http:
     description: "Read the caller's own frozen moment of a game."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -871,6 +919,10 @@ operations:
   action: emulator.write
   access: protected
   registeredDispatch: {"owner":"emulator","kind":"command","effectTarget":"emulator.write"}
+  documentation: {"resource": "emulator", "group": "Progress", "title": "Replace a state slot", "summary": "Store a nonempty snapshot of up to 8 MiB in one slot for the authorized player and return the byte count. Protected progress requires checkpoints."}
+  publication: {"visibility": "withheld", "reason": "Verify player refusal responses against the mounted service."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples illustrate responses without running the emulator service."}
   http:
     description: "Store the caller's own frozen moment of a game, replacing the last one."
     security: [{"session":[]},{"sessionCookie":[]}]

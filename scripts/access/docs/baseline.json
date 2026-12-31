@@ -1,29 +1,5 @@
 [
   {
-    "owner": "__app_modules/games/emulator",
-    "dimensions": [
-      "documentation",
-      "publication",
-      "sandbox",
-      "stability"
-    ],
-    "ids": [
-      "emulator.logo.system.head",
-      "emulator.rom.system.gameId.get",
-      "emulator.rom.system.gameId.head",
-      "emulator.save.system.gameId.delete",
-      "emulator.save.system.gameId.get",
-      "emulator.save.system.gameId.head",
-      "emulator.save.system.gameId.put",
-      "emulator.saves.system.gameId.get",
-      "emulator.saves.system.gameId.head",
-      "emulator.state.system.gameId.slot.delete",
-      "emulator.state.system.gameId.slot.get",
-      "emulator.state.system.gameId.slot.head",
-      "emulator.state.system.gameId.slot.put"
-    ]
-  },
-  {
     "owner": "__app_modules/games/party-games",
     "dimensions": [
       "documentation",
