@@ -24,6 +24,10 @@ operations:
   operation: "POST /api/v1/school/calc/devices/enroll"
   variant: ""
   operationId: school.calc.devices.enroll.post
+  documentation: {"resource": "calc", "group": "School", "title": "Add a calculator", "summary": "Enroll a new calculator. The reply holds the device, its identity record and the learner roster. Needs the calculator relay token; no household permission applies."}
+  publication: {"visibility": "withheld", "reason": "Verify enrollment and the duplicate refusal on a disposable School Calc store."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Enrollment writes a device and returns binary records."}
   action: null
   access: public
   installed: when-configured
@@ -38,6 +42,10 @@ operations:
   operation: "POST /api/v1/school/calc/devices/identify"
   variant: ""
   operationId: school.calc.devices.identify.post
+  documentation: {"resource": "calc", "group": "School", "title": "Recognize a calculator", "summary": "Send a calculator's binary identity record to find which enrolled device it is. Needs the calculator relay token; no household permission applies."}
+  publication: {"visibility": "withheld", "reason": "Verify the reply with fixture identity records."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The body is a binary record produced by a calculator."}
   action: null
   access: public
   installed: when-configured
@@ -52,6 +60,10 @@ operations:
   operation: "POST /api/v1/school/calc/devices/:deviceId/observe"
   variant: ""
   operationId: school.calc.devices.deviceId.observe.post
+  documentation: {"resource": "calc", "group": "School", "title": "Report calculator details", "summary": "Send the binary information record read from a connected calculator so the server can store what it reports, with the relay that saw it. Needs the calculator relay token; no household permission applies."}
+  publication: {"visibility": "withheld", "reason": "Verify the stored device reply with a fixture information record."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The body is a binary record produced by a calculator."}
   action: null
   access: public
   installed: when-configured
@@ -66,6 +78,10 @@ operations:
   operation: "GET /api/v1/school/calc/devices/:deviceId/learners"
   variant: ""
   operationId: school.calc.devices.deviceId.learners.get
+  documentation: {"resource": "calc", "group": "School", "title": "List a calculator's learners", "summary": "Read the learner roster for one calculator, including its binary record encoded as base64url. Needs the calculator relay token; no household permission applies."}
+  publication: {"visibility": "withheld", "reason": "Show a roster from an enrolled fixture calculator."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The roster depends on an enrolled calculator."}
   action: null
   access: public
   installed: when-configured
@@ -79,6 +95,10 @@ operations:
   operation: "HEAD /api/v1/school/calc/devices/:deviceId/learners"
   variant: ""
   operationId: school.calc.devices.deviceId.learners.head
+  documentation: {"resource": "calc", "group": "School", "title": "Check the calculator roster", "summary": "Get only the status and headers for a calculator's learner roster. No body is returned. Needs the calculator relay token; no household permission applies."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a calculator's learner roster."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   action: null
   access: public
   installed: when-configured
@@ -92,6 +112,10 @@ operations:
   operation: "GET /api/v1/school/calc/devices/:deviceId/progress"
   variant: ""
   operationId: school.calc.devices.deviceId.progress.get
+  documentation: {"resource": "calc", "group": "School", "title": "Download calculator progress", "summary": "Fetch the binary progress record for one calculator. Send If-None-Match with the last ETag to receive 304 when unchanged. Needs the calculator relay token; no household permission applies."}
+  publication: {"visibility": "withheld", "reason": "Verify the binary format and 304 handling with a fixture calculator."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The response is a binary record for an enrolled calculator."}
   action: null
   access: public
   installed: when-configured
@@ -105,6 +129,10 @@ operations:
   operation: "HEAD /api/v1/school/calc/devices/:deviceId/progress"
   variant: ""
   operationId: school.calc.devices.deviceId.progress.head
+  documentation: {"resource": "calc", "group": "School", "title": "Check the progress version", "summary": "Get only the status and headers for a calculator's progress record. No body is returned. Needs the calculator relay token; no household permission applies."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a calculator's progress record."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   action: null
   access: public
   installed: when-configured
@@ -170,6 +198,10 @@ operations:
   operation: "POST /api/v1/school/calc/devices/:deviceId/requests"
   variant: ""
   operationId: school.calc.devices.deviceId.requests.post
+  documentation: {"resource": "calc", "group": "School", "title": "Request a calculator delivery", "summary": "Send the calculator's binary request record asking for material to be delivered to it. Needs the calculator relay token; no household permission applies."}
+  publication: {"visibility": "withheld", "reason": "Verify the reply with fixture request records."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The body is a binary record produced by a calculator."}
   action: null
   access: public
   installed: when-configured
@@ -218,6 +250,10 @@ operations:
   operation: "POST /api/v1/school/calc/results/import"
   variant: ""
   operationId: school.calc.results.import.post
+  documentation: {"resource": "calc", "group": "School", "title": "Import calculator results", "summary": "Submit a result record as binary, or as text from a scanned code. The X-SchoolCalc-Transport header names the route it travelled. A conflicting record returns 409. Needs the calculator relay token; no household permission applies."}
+  publication: {"visibility": "withheld", "reason": "Verify accepted, repeated and conflicting results with fixture records."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The body is a result record produced by a calculator."}
   action: null
   access: public
   installed: when-configured
@@ -232,6 +268,10 @@ operations:
   operation: "POST /api/v1/school/calc/devices/:deviceId/sync"
   variant: ""
   operationId: school.calc.devices.deviceId.sync.post
+  documentation: {"resource": "calc", "group": "School", "title": "Sync a calculator", "summary": "Exchange a calculator's records with the server in one call. Records are sent as base64url objects, and the reply carries the delivery plan with its acknowledgement and manifest records. Needs the calculator relay token; no household permission applies."}
+  publication: {"visibility": "withheld", "reason": "Verify a full sync and its bad-record refusals with fixture records."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A sync needs binary records from an enrolled calculator."}
   action: null
   access: public
   installed: when-configured
@@ -246,6 +286,10 @@ operations:
   operation: "GET /api/v1/school/calc/devices/:deviceId/remediation"
   variant: ""
   operationId: school.calc.devices.deviceId.remediation.get
+  documentation: {"resource": "calc", "group": "School", "title": "List calculator help sessions", "summary": "See the help sessions available to this calculator, 20 by default and at most 50, with hasMore when more exist. Needs the calculator relay token; no household permission applies."}
+  publication: {"visibility": "withheld", "reason": "Show session fields from a fixture tutor session."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   action: null
   access: public
   installed: when-configured
@@ -259,6 +303,10 @@ operations:
   operation: "HEAD /api/v1/school/calc/devices/:deviceId/remediation"
   variant: ""
   operationId: school.calc.devices.deviceId.remediation.head
+  documentation: {"resource": "calc", "group": "School", "title": "Check for help sessions", "summary": "Get only the status and headers for a calculator's help sessions. No body is returned. Needs the calculator relay token; no household permission applies."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a calculator's help sessions."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   action: null
   access: public
   installed: when-configured
@@ -272,6 +320,10 @@ operations:
   operation: "GET /api/v1/school/calc/devices/:deviceId/remediation/:sessionId"
   variant: ""
   operationId: school.calc.devices.deviceId.remediation.sessionId.get
+  documentation: {"resource": "calc", "group": "School", "title": "Read a calculator help session", "summary": "Load one help session for this calculator. Use after to skip turns already seen and limit for at most 50 turns. Needs the calculator relay token; no household permission applies."}
+  publication: {"visibility": "withheld", "reason": "Show session turns from a fixture tutor session."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The reply depends on a live tutor session."}
   action: null
   access: public
   installed: when-configured
@@ -285,6 +337,10 @@ operations:
   operation: "HEAD /api/v1/school/calc/devices/:deviceId/remediation/:sessionId"
   variant: ""
   operationId: school.calc.devices.deviceId.remediation.sessionId.head
+  documentation: {"resource": "calc", "group": "School", "title": "Check a help session", "summary": "Get only the status and headers for one calculator help session. No body is returned. Needs the calculator relay token; no household permission applies."}
+  publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one calculator help session."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   action: null
   access: public
   installed: when-configured
@@ -298,6 +354,10 @@ operations:
   operation: "POST /api/v1/school/calc/devices/:deviceId/remediation/:sessionId/actions"
   variant: ""
   operationId: school.calc.devices.deviceId.remediation.sessionId.actions.post
+  documentation: {"resource": "calc", "group": "School", "title": "Act in a help session", "summary": "Send the next step in a help session from this calculator. A step still being worked on returns 202. Out of order or conflicting steps return 409. Needs the calculator relay token; no household permission applies."}
+  publication: {"visibility": "withheld", "reason": "List the accepted actions and verify retries with a fixture tutor session."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The call needs a live tutor session."}
   action: null
   access: public
   installed: when-configured
@@ -1573,13 +1633,18 @@ operationGroups:
   methods: ["PUT"]
   paths: &route124Paths
   - {"path": "/api/v1/school/periods", "id": "school.periods"}
-- defaults: &route125
-    <<: *route0
-    http: &route125Http
-      description: "Read household academic calendar."
-      parameters: []
-      responses: {"200": {"description": "Read household academic calendar.", "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "string"}, "today": {"type": "string"}, "except": {"type": "array", "items": {}}, "also": {"type": "array", "items": {}}, "dayOffTiers": {"type": ["object", "null"]}, "effectivePolicy": {"type": "object"}, "tiers": {"type": "array", "items": {}}, "subjects": {"type": "array", "items": {}}, "programs": {"type": "array", "items": {}}, "activities": {"type": "object"}}}, "examples": {"sample": {"value": {"revision": "calendar-revision-1", "today": "2026-12-14", "except": [], "also": [], "dayOffTiers": null, "activities": {}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+- defaults:
+    <<: &route125
+      <<: *route0
+      http: &route125Http
+        description: "Read household academic calendar."
+        parameters: []
+        responses: {"200": {"description": "Read household academic calendar.", "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "string"}, "today": {"type": "string"}, "except": {"type": "array", "items": {}}, "also": {"type": "array", "items": {}}, "dayOffTiers": {"type": ["object", "null"]}, "effectivePolicy": {"type": "object"}, "tiers": {"type": "array", "items": {}}, "subjects": {"type": "array", "items": {}}, "programs": {"type": "array", "items": {}}, "activities": {"type": "object"}}}, "examples": {"sample": {"value": {"revision": "calendar-revision-1", "today": "2026-12-14", "except": [], "also": [], "dayOffTiers": null, "activities": {}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "calendar", "group": "School", "title": "Read the school calendar", "summary": "See the household's days off, extra days, day-off rules, holiday activities and the revision needed to save changes. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Compare the full response with a fixture calendar."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["GET"]
   paths: &route125Paths
   - {"path": "/api/v1/school/calendar", "id": "school.calendar"}
@@ -1588,16 +1653,25 @@ operationGroups:
     http:
       <<: *route125Http
       responses: {"200": {"description": "Read household academic calendar.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "calendar", "group": "School", "title": "Check the calendar", "summary": "Get only the status and headers for the school calendar. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of the school calendar."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths: *route125Paths
-- defaults: &route127
-    <<: *route91
-    http: &route127Http
-      description: "Set household school calendar with revision check."
-      parameters: []
-      responses: {"200": {"description": "Set household school calendar with revision check.", "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "string"}, "calendar": {"type": "object"}, "dayOffTiers": {"type": ["object", "null"]}, "activities": {"type": "array", "items": {}}, "assigned": {"type": "array", "items": {}}, "unassigned": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"revision": "calendar-revision-2", "calendar": {"except": []}, "dayOffTiers": null, "activities": [], "assigned": [], "unassigned": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"except": {"type": "array", "items": {}}, "dayOffTiers": {"type": ["object", "null"]}, "activities": {"type": "array", "items": {}}, "assignTo": {"type": "array", "items": {}}, "editedBy": {"type": "string"}, "baseRevision": {"type": "string", "minLength": 1}}}, "examples": {"sample": {"value": {"except": [], "dayOffTiers": {"major-holiday": {"keep": [{"subject": "scripture"}]}}, "activities": [], "assignTo": [], "editedBy": "teacher", "baseRevision": "calendar-revision-1"}}}}}}
+- defaults:
+    <<: &route127
+      <<: *route91
+      http: &route127Http
+        description: "Set household school calendar with revision check."
+        parameters: []
+        responses: {"200": {"description": "Set household school calendar with revision check.", "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "string"}, "calendar": {"type": "object"}, "dayOffTiers": {"type": ["object", "null"]}, "activities": {"type": "array", "items": {}}, "assigned": {"type": "array", "items": {}}, "unassigned": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"revision": "calendar-revision-2", "calendar": {"except": []}, "dayOffTiers": null, "activities": [], "assigned": [], "unassigned": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"except": {"type": "array", "items": {}}, "dayOffTiers": {"type": ["object", "null"]}, "activities": {"type": "array", "items": {}}, "assignTo": {"type": "array", "items": {}}, "editedBy": {"type": "string"}, "baseRevision": {"type": "string", "minLength": 1}}}, "examples": {"sample": {"value": {"except": [], "dayOffTiers": {"major-holiday": {"keep": [{"subject": "scripture"}]}}, "activities": [], "assignTo": [], "editedBy": "teacher", "baseRevision": "calendar-revision-1"}}}}}}
+    documentation: {"resource": "calendar", "group": "School", "title": "Save the school calendar", "summary": "Replace the calendar exceptions and day-off rules using the revision last read. A stale revision, an invalid span or a change to a day already judged is refused. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify each refusal and activity assignment on a disposable calendar."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["PUT"]
   paths: &route127Paths
   - {"path": "/api/v1/school/calendar", "id": "school.calendar"}
@@ -2442,10 +2516,18 @@ operationGroups:
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: ["GET"]
   paths: &route216Paths
-  - {"path": "/api/v1/school/card-ladder/intro", "id": "school.card-ladder.intro"}
   - {"path": "/api/v1/school/card-ladder/test/intro", "id": "school.card-ladder.test.intro"}
   - {"path": "/api/v1/school/word-ladder/intro", "id": "school.word-ladder.intro"}
   - {"path": "/api/v1/school/word-ladder/test/intro", "id": "school.word-ladder.test.intro"}
+- defaults:
+    <<: *route216
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Read the word practice start card", "summary": "See the class, unit, today's plan and progress for an assigned deck before starting. Nothing is opened. Requires the school.participant.read grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Compare the card fields with a fixture deck."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["GET"]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/intro", "id": "school.card-ladder.intro"}
 - defaults:
     <<: *route216
     http:
@@ -2453,6 +2535,18 @@ operationGroups:
       responses: {"200": {"description": "Read start card before opening study; test alias reads named scenario.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route216Paths
+- defaults:
+    <<: *route216
+    http:
+      <<: *route216Http
+      responses: {"200": {"description": "Read start card before opening study; test alias reads named scenario.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Check the start card", "summary": "Get only the status and headers for a learner's word practice start card. No body is returned. Requires the school.participant.read grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's word practice start card."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/intro", "id": "school.card-ladder.intro"}
 - defaults: &route218
     <<: *route36
     http: &route218Http
@@ -2460,13 +2554,21 @@ operationGroups:
       parameters: []
       responses: {"200": {"description": "Open or resume sitting; test aliases use isolated shadow state.", "content": {"application/json": {"schema": {"type": "object", "properties": {"sittingId": {"type": "string"}, "item": {"type": "object", "properties": {"id": {"type": "string"}}}, "progress": {"type": "object", "properties": {}}}}, "examples": {"sample": {"value": {"sittingId": "sitting-1", "item": {"id": "item-1"}, "progress": {}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "deckId": {"type": "string"}, "capabilities": {"type": "object", "properties": {"audio": {"type": "boolean"}}}, "scenario": {"type": "string"}}}, "examples": {"sample": {"value": {"userId": "learner", "deckId": "vocabulary", "capabilities": {"audio": true}, "scenario": "new"}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "deckId": {"type": "string"}, "capabilities": {"type": "object", "properties": {"audio": {"type": "boolean"}}}, "scenario": {"type": "string"}}}, "examples": {"sample": {"value": {"userId": "learner", "deckId": "vocabulary", "capabilities": {"microphone": true}, "scenario": "new"}}}}}}
   methods: ["POST"]
   paths: &route218Paths
-  - {"path": "/api/v1/school/card-ladder/open", "id": "school.card-ladder.open"}
   - {"path": "/api/v1/school/card-ladder/test/open", "id": "school.card-ladder.test.open"}
   - {"path": "/api/v1/school/word-ladder/open", "id": "school.word-ladder.open"}
   - {"path": "/api/v1/school/word-ladder/test/open", "id": "school.word-ladder.test.open"}
+- defaults:
+    <<: *route218
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Start word practice", "summary": "Open a sitting for an assigned deck and receive the first item and progress. Opening also folds in new paper quiz results and records the sitting. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify the full opening reply with a fixture deck."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/open", "id": "school.card-ladder.open"}
 - defaults: &route219
     <<: *route36
     http: &route219Http
@@ -2505,10 +2607,18 @@ operationGroups:
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "review": {"type": "boolean"}}}, "examples": {"sample": {"value": {"userId": "learner", "review": false}}}}}}
   methods: ["POST"]
   paths: &route221Paths
-  - {"path": "/api/v1/school/card-ladder/sittings/:sittingId/dictation", "id": "school.card-ladder.sittings.sittingId.dictation"}
   - {"path": "/api/v1/school/card-ladder/test/sittings/:sittingId/dictation", "id": "school.card-ladder.test.sittings.sittingId.dictation"}
   - {"path": "/api/v1/school/word-ladder/sittings/:sittingId/dictation", "id": "school.word-ladder.sittings.sittingId.dictation"}
   - {"path": "/api/v1/school/word-ladder/test/sittings/:sittingId/dictation", "id": "school.word-ladder.test.sittings.sittingId.dictation"}
+- defaults:
+    <<: *route221
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Start weekly dictation", "summary": "Start this week's dictation run inside a sitting, or a review of it. Refused when no list is set for the week. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify the first item and the missing list refusal with a fixture week."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/sittings/:sittingId/dictation", "id": "school.card-ladder.sittings.sittingId.dictation"}
 - defaults: &route222
     <<: *route36
     http: &route222Http
@@ -2601,10 +2711,18 @@ operationGroups:
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "reason": {"type": "string"}}}, "examples": {"sample": {"value": {"userId": "learner", "reason": "leave"}}}}}}
   methods: ["POST"]
   paths: &route229Paths
-  - {"path": "/api/v1/school/card-ladder/sittings/:sittingId/close", "id": "school.card-ladder.sittings.sittingId.close"}
   - {"path": "/api/v1/school/card-ladder/test/sittings/:sittingId/close", "id": "school.card-ladder.test.sittings.sittingId.close"}
   - {"path": "/api/v1/school/word-ladder/sittings/:sittingId/close", "id": "school.word-ladder.sittings.sittingId.close"}
   - {"path": "/api/v1/school/word-ladder/test/sittings/:sittingId/close", "id": "school.word-ladder.test.sittings.sittingId.close"}
+- defaults:
+    <<: *route229
+    documentation: {"resource": "card-ladder", "group": "School", "title": "End word practice", "summary": "Close a sitting and record why. Closing an already closed sitting reports already true. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify close reasons on a disposable sitting."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/sittings/:sittingId/close", "id": "school.card-ladder.sittings.sittingId.close"}
 - defaults: &route230
     <<: *route16
     http: &route230Http
@@ -2633,8 +2751,16 @@ operationGroups:
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"actorId": {"type": "string"}, "learnerId": {"type": "string"}}}, "examples": {"sample": {"value": {"actorId": "teacher", "learnerId": "learner"}}}}}}
   methods: ["POST"]
   paths: &route232Paths
-  - {"path": "/api/v1/school/card-ladder/fold", "id": "school.card-ladder.fold"}
   - {"path": "/api/v1/school/word-ladder/fold", "id": "school.word-ladder.fold"}
+- defaults:
+    <<: *route232
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Apply paper quiz results", "summary": "Fold a learner's recorded paper quiz answers into their word states across assigned word packages. The reply counts folded answers and lists demoted words. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify the fold with disposable quiz attempts."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/fold", "id": "school.card-ladder.fold"}
 - defaults: &route233
     <<: *route2
     http: &route233Http
@@ -2644,8 +2770,16 @@ operationGroups:
       security: [{"session": []}, {"sessionCookie": []}]
   methods: ["GET"]
   paths: &route233Paths
-  - {"path": "/api/v1/school/card-ladder/admin/words", "id": "school.card-ladder.admin.words"}
   - {"path": "/api/v1/school/word-ladder/admin/words", "id": "school.word-ladder.admin.words"}
+- defaults:
+    <<: *route233
+    documentation: {"resource": "card-ladder", "group": "School", "title": "List a learner's words", "summary": "See each word of a learner's package with its ladder state and recent typed answers. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show a populated word row from a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["GET"]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/words", "id": "school.card-ladder.admin.words"}
 - defaults:
     <<: *route233
     http:
@@ -2653,6 +2787,18 @@ operationGroups:
       responses: {"200": {"description": "Read teacher learner-word controls.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route233Paths
+- defaults:
+    <<: *route233
+    http:
+      <<: *route233Http
+      responses: {"200": {"description": "Read teacher learner-word controls.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Check the word list", "summary": "Get only the status and headers for a learner's word states. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's word states."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/words", "id": "school.card-ladder.admin.words"}
 - defaults: &route235
     <<: *route2
     http: &route235Http
@@ -2662,8 +2808,16 @@ operationGroups:
       security: [{"session": []}, {"sessionCookie": []}]
   methods: ["GET"]
   paths: &route235Paths
-  - {"path": "/api/v1/school/card-ladder/admin/days", "id": "school.card-ladder.admin.days"}
   - {"path": "/api/v1/school/word-ladder/admin/days", "id": "school.word-ladder.admin.days"}
+- defaults:
+    <<: *route235
+    documentation: {"resource": "card-ladder", "group": "School", "title": "List word practice days", "summary": "List a learner's recent practice days for a word deck's package, newest first, with a summary of each. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show a populated day summary from a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["GET"]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/days", "id": "school.card-ladder.admin.days"}
 - defaults:
     <<: *route235
     http:
@@ -2671,6 +2825,18 @@ operationGroups:
       responses: {"200": {"description": "Read learner day summaries.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route235Paths
+- defaults:
+    <<: *route235
+    http:
+      <<: *route235Http
+      responses: {"200": {"description": "Read learner day summaries.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Check the practice days", "summary": "Get only the status and headers for the list of practice days. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of the list of practice days."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/days", "id": "school.card-ladder.admin.days"}
 - defaults: &route237
     <<: *route2
     http: &route237Http
@@ -2680,8 +2846,16 @@ operationGroups:
       security: [{"session": []}, {"sessionCookie": []}]
   methods: ["GET"]
   paths: &route237Paths
-  - {"path": "/api/v1/school/card-ladder/admin/day", "id": "school.card-ladder.admin.day"}
   - {"path": "/api/v1/school/word-ladder/admin/day", "id": "school.word-ladder.admin.day"}
+- defaults:
+    <<: *route237
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Review one day of word practice", "summary": "See every answer a learner gave on one day with each word and its meaning, and the spoken takes kept that day. A day without records returns 404. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Compare the full day record with a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["GET"]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/day", "id": "school.card-ladder.admin.day"}
 - defaults:
     <<: *route237
     http:
@@ -2689,6 +2863,18 @@ operationGroups:
       responses: {"200": {"description": "Read specific learner day evidence.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route237Paths
+- defaults:
+    <<: *route237
+    http:
+      <<: *route237Http
+      responses: {"200": {"description": "Read specific learner day evidence.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Check a practice day", "summary": "Get only the status and headers for one day of word practice. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one day of word practice."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/day", "id": "school.card-ladder.admin.day"}
 - defaults: &route239
     <<: *route2
     http: &route239Http
@@ -2698,8 +2884,16 @@ operationGroups:
       security: [{"session": []}, {"sessionCookie": []}]
   methods: ["GET"]
   paths: &route239Paths
-  - {"path": "/api/v1/school/card-ladder/admin/recording", "id": "school.card-ladder.admin.recording"}
   - {"path": "/api/v1/school/word-ladder/admin/recording", "id": "school.word-ladder.admin.recording"}
+- defaults:
+    <<: *route239
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Play a spoken take", "summary": "Download the audio of one spoken take for a learner, day, word and take number. Returns 404 when no recording is found. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify audio types and range requests against a fixture recording."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The response is an audio file."}
+  methods: ["GET"]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/recording", "id": "school.card-ladder.admin.recording"}
 - defaults:
     <<: *route239
     http:
@@ -2707,6 +2901,18 @@ operationGroups:
       responses: {"200": {"description": "Stream spoken take for teacher review.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route239Paths
+- defaults:
+    <<: *route239
+    http:
+      <<: *route239Http
+      responses: {"200": {"description": "Stream spoken take for teacher review.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Check a spoken take", "summary": "Get only the status and headers for one spoken recording. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one spoken recording."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/recording", "id": "school.card-ladder.admin.recording"}
 - defaults: &route241
     <<: *route30
     http: &route241Http
@@ -2717,8 +2923,16 @@ operationGroups:
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"actorId": {"type": "string"}, "learnerId": {"type": "string"}, "deckId": {"type": "string"}, "wordId": {"type": "string"}}}, "examples": {"sample": {"value": {"actorId": "teacher", "learnerId": "learner", "deckId": "vocabulary", "wordId": "word-1"}}}}}}
   methods: ["POST"]
   paths: &route241Paths
-  - {"path": "/api/v1/school/card-ladder/admin/reset", "id": "school.card-ladder.admin.reset"}
   - {"path": "/api/v1/school/word-ladder/admin/reset", "id": "school.word-ladder.admin.reset"}
+- defaults:
+    <<: *route241
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Reset a word to new", "summary": "Clear a learner's record for one word so it starts over. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify the cleared record on a disposable learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/reset", "id": "school.card-ladder.admin.reset"}
 - defaults: &route242
     <<: *route30
     http: &route242Http
@@ -2729,8 +2943,16 @@ operationGroups:
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"actorId": {"type": "string"}, "learnerId": {"type": "string"}, "deckId": {"type": "string"}, "wordId": {"type": "string"}, "stage": {"type": "integer", "minimum": 0}}}, "examples": {"sample": {"value": {"actorId": "teacher", "learnerId": "learner", "deckId": "vocabulary", "wordId": "word-1", "stage": 2}}}}}}
   methods: ["POST"]
   paths: &route242Paths
-  - {"path": "/api/v1/school/card-ladder/admin/mastered", "id": "school.card-ladder.admin.mastered"}
   - {"path": "/api/v1/school/word-ladder/admin/mastered", "id": "school.word-ladder.admin.mastered"}
+- defaults:
+    <<: *route242
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Mark a word mastered", "summary": "Set one word to mastered at a chosen review stage and schedule its next check. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify the stored word record on a disposable learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/mastered", "id": "school.card-ladder.admin.mastered"}
 - defaults: &route243
     <<: *route30
     http: &route243Http
@@ -2741,8 +2963,16 @@ operationGroups:
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"actorId": {"type": "string"}, "learnerId": {"type": "string"}, "deckId": {"type": "string"}, "wordId": {"type": "string"}, "excluded": {"type": "boolean"}}}, "examples": {"sample": {"value": {"actorId": "teacher", "learnerId": "learner", "deckId": "vocabulary", "wordId": "word-1", "excluded": true}}}}}}
   methods: ["POST"]
   paths: &route243Paths
-  - {"path": "/api/v1/school/card-ladder/admin/exclude", "id": "school.card-ladder.admin.exclude"}
   - {"path": "/api/v1/school/word-ladder/admin/exclude", "id": "school.word-ladder.admin.exclude"}
+- defaults:
+    <<: *route243
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Exclude or restore a word", "summary": "Set whether one word takes part in a learner's rounds and checks. Excluding it also removes pending work for it from an open day. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify day replanning on a disposable learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/exclude", "id": "school.card-ladder.admin.exclude"}
 - defaults: &route244
     <<: *route30
     http: &route244Http
@@ -2750,11 +2980,19 @@ operationGroups:
       parameters: []
       responses: {"200": {"description": "Drop deck from learner history.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "decksSeen": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"learnerId": "learner", "decksSeen": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
       security: [{"session": []}, {"sessionCookie": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"actorId": {"type": "string"}, "learnerId": {"type": "string"}, "deckId": {"type": "string"}, "dropDeckId": {"type": "string"}}}, "examples": {"sample": {"value": {"actorId": "teacher", "learnerId": "learner", "deckId": "vocabulary", "dropDeckId": "vocabulary"}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"actorId": {"type": "string"}, "learnerId": {"type": "string"}, "deckId": {"type": "string"}, "dropDeckId": {"type": "string"}}}, "examples": {"sample": {"value": {"actorId": "teacher", "learnerId": "learner", "deckId": "vocabulary", "dropDeckId": "vocabulary-old"}}}}}}
   methods: ["POST"]
   paths: &route244Paths
-  - {"path": "/api/v1/school/card-ladder/admin/drop-deck", "id": "school.card-ladder.admin.drop-deck"}
   - {"path": "/api/v1/school/word-ladder/admin/drop-deck", "id": "school.word-ladder.admin.drop-deck"}
+- defaults:
+    <<: *route244
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Drop an old deck from review", "summary": "Remove a deck the learner is no longer assigned from the words they review. A deck still assigned is refused. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify the refusals and remaining deck list on a disposable learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/drop-deck", "id": "school.card-ladder.admin.drop-deck"}
 - defaults: &route245
     <<: *route30
     http: &route245Http
@@ -2765,8 +3003,16 @@ operationGroups:
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"actorId": {"type": "string"}, "learnerId": {"type": "string"}, "deckId": {"type": "string"}, "day": {"type": "string"}, "itemId": {"type": "string"}, "pass": {"type": "boolean"}}}, "examples": {"sample": {"value": {"actorId": "teacher", "learnerId": "learner", "deckId": "vocabulary", "day": "2026-12-14", "itemId": "item-1", "pass": true}}}}}}
   methods: ["POST"]
   paths: &route245Paths
-  - {"path": "/api/v1/school/card-ladder/admin/regrade", "id": "school.card-ladder.admin.regrade"}
   - {"path": "/api/v1/school/word-ladder/admin/regrade", "id": "school.word-ladder.admin.regrade"}
+- defaults:
+    <<: *route245
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Re-grade a typed answer", "summary": "Mark one typed answer as passed or failed. Don't know answers and untyped steps cannot be re-graded. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify the judgement record and word state on a disposable learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/regrade", "id": "school.card-ladder.admin.regrade"}
 - defaults: &route246
     <<: *route30
     http: &route246Http
@@ -2774,11 +3020,19 @@ operationGroups:
       parameters: []
       responses: {"200": {"description": "Undo learner tuning setting.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}}}, "examples": {"sample": {"value": {"learnerId": "learner"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
       security: [{"session": []}, {"sessionCookie": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"actorId": {"type": "string"}, "learnerId": {"type": "string"}, "deckId": {"type": "string"}, "setting": {"type": "string"}}}, "examples": {"sample": {"value": {"actorId": "teacher", "learnerId": "learner", "deckId": "vocabulary", "setting": "dailyLimit"}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"actorId": {"type": "string"}, "learnerId": {"type": "string"}, "deckId": {"type": "string"}, "setting": {"type": "string"}}}, "examples": {"sample": {"value": {"actorId": "teacher", "learnerId": "learner", "deckId": "vocabulary", "setting": "round.size"}}}}}}
   methods: ["POST"]
   paths: &route246Paths
-  - {"path": "/api/v1/school/card-ladder/admin/tuning/undo", "id": "school.card-ladder.admin.tuning.undo"}
   - {"path": "/api/v1/school/word-ladder/admin/tuning/undo", "id": "school.word-ladder.admin.tuning.undo"}
+- defaults:
+    <<: *route246
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Undo a tuned setting", "summary": "Revert one tuned practice setting for a learner. It is refused while a tuning run is in progress. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify the reverted value and busy refusal on a disposable learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["POST"]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/tuning/undo", "id": "school.card-ladder.admin.tuning.undo"}
 - defaults: &route247
     <<: *route2
     http: &route247Http
@@ -2788,8 +3042,16 @@ operationGroups:
       security: [{"session": []}, {"sessionCookie": []}]
   methods: ["GET"]
   paths: &route247Paths
-  - {"path": "/api/v1/school/card-ladder/admin/tuning", "id": "school.card-ladder.admin.tuning"}
   - {"path": "/api/v1/school/word-ladder/admin/tuning", "id": "school.word-ladder.admin.tuning"}
+- defaults:
+    <<: *route247
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Review practice tuning", "summary": "See the current practice settings for a learner beside the defaults, with the tuning notes and history. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show tuned values and history from a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
+  methods: ["GET"]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/tuning", "id": "school.card-ladder.admin.tuning"}
 - defaults:
     <<: *route247
     http:
@@ -2797,6 +3059,18 @@ operationGroups:
       responses: {"200": {"description": "Read current tuning values and history.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route247Paths
+- defaults:
+    <<: *route247
+    http:
+      <<: *route247Http
+      responses: {"200": {"description": "Read current tuning values and history.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "card-ladder", "group": "School", "title": "Check practice tuning", "summary": "Get only the status and headers for a learner's practice tuning. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's practice tuning."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/card-ladder/admin/tuning", "id": "school.card-ladder.admin.tuning"}
 - defaults: &route249
     <<: *route0
     http: &route249Http
