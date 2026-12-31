@@ -97,7 +97,7 @@ export function PianoLiveChess(props) {
       deviceId,
       restore: {
         id: seen.id,
-        guest: { id: guest.id, name: guest.name },
+        guest: { id: guest.id, name: guest.name, ...(guest.visitor ? { visitor: true } : {}) },
         guestDeviceId: guest.deviceId ?? null,
         hostColor: seatOf(seen, hostId)?.color ?? 'w',
         moves: seen.moves.map((m) => ({ from: m.from, to: m.to, ...(m.promotion ? { promotion: m.promotion } : {}) })),

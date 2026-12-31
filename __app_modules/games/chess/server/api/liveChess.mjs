@@ -9,7 +9,7 @@ import { sendInternalError } from '#api/utils/internalError.mjs';
  *   GET  /            → { games }   offered, being played, or ended a moment ago
  *   GET  /:id         → { game }
  *   POST /            → { game }    the piano offers ({ host, deviceId }) or re-hosts ({ restore })
- *   POST /:id/join    → { game }    { player, deviceId }
+ *   POST /:id/join    → { game }    { player: { id, name, visitor? }, deviceId }
  *   POST /:id/move    → { game }    { by, ply, from, to, promotion? }
  *   POST /:id/presence→ { game }    { by }
  *   POST /:id/resign  → { game }    { by }

@@ -25,6 +25,9 @@ import { LIVE_CHESS_RESULT_REASONS } from "../../portable/liveChess.mjs";
  * metered here, server side (`guestBudget`), because the tablet has no game
  * meter of its own. The host's time is metered by the piano's own Games host.
  *
+ * A VISITOR (an id starting `visitor-`) is a guest from outside the household:
+ * no day record and no game-time clock. A visitor never hosts.
+ *
  * In memory. The deploy gate holds while a piano game is on screen; should the
  * process restart anyway, the piano re-hosts the game from its own move list
  * (`offer({ restore })`) and the moves are replayed through the rules here.
@@ -60,11 +63,19 @@ export class LiveChessError extends Error {
 }
 
 const other = (color) => (color === 'w' ? 'b' : 'w');
+
+/** A visitor's ids are their own, so a visitor can never play as one of the household. */
+const VISITOR_PREFIX = 'visitor-';
+
+const invalidVisitor = (message) => new LiveChessError('invalid_visitor', message, { status: 400 });
+
 const cleanPlayer = (player) => {
   const id = typeof player?.id === 'string' ? player.id.trim() : '';
   if (!id || id.length > 64 || /[\s/\\]/.test(id)) return null;
   const name = typeof player?.name === 'string' && player.name.trim() ? player.name.trim().slice(0, 40) : id;
-  return { id, name };
+  const visitor = id.startsWith(VISITOR_PREFIX);
+  if (player.visitor === true && !visitor) throw invalidVisitor(`A visitor's id starts with ${VISITOR_PREFIX}`);
+  return { id, name, visitor };
 };
 const isSquare = (value) => typeof value === 'string' && /^[a-h][1-8]$/.test(value);
 
@@ -109,6 +120,7 @@ export class LiveChessService {
   async offer({ host, deviceId = null, restore = null } = {}) {
     const who = cleanPlayer(host);
     if (!who) throw new LiveChessError('player_required', 'A host is required', { status: 400 });
+    if (who.visitor) throw invalidVisitor('A visitor cannot host a game');
     if (restore) return this.#restore(who, deviceId, restore);
     const current = this.#activeFor(who.id);
     if (current) return this.#snapshot(current);
@@ -146,7 +158,8 @@ export class LiveChessService {
     if (game.state !== 'open') throw this.#refuse(game, 'not_open', 'This game is not waiting for a player', { by: who.id });
     if (who.id === game.host.id) throw this.#refuse(game, 'own_game', 'You cannot join your own game', { by: who.id });
     // Game time belongs to a device a child plays on. A guest without one, such as an instructor on a call, has none to use.
-    if (deviceId && await this.#outOfTime(who.id)) throw this.#refuse(game, 'out_of_time', 'No game time left today', { by: who.id });
+    // A visitor has none either, on any device.
+    if (deviceId && !who.visitor && await this.#outOfTime(who.id)) throw this.#refuse(game, 'out_of_time', 'No game time left today', { by: who.id });
     // Asked again after the wait: another player may have taken the seat meanwhile.
     if (game.state !== 'open') throw this.#refuse(game, 'not_open', 'This game is not waiting for a player', { by: who.id });
     const hostColor = this.#hostColorFor(game.host.id, who.id);
@@ -402,6 +415,7 @@ export class LiveChessService {
   #recordDay(game, winner) {
     if (!this.#boardGameDay?.record) return;
     for (const seat of [game.host, game.guest]) {
+      if (seat.visitor) continue;
       const result = winner === null ? 'draw' : (winner === seat.color ? 'win' : 'loss');
       try {
         game.boardGameDay[seat.id] = this.#boardGameDay.record({
@@ -431,7 +445,7 @@ export class LiveChessService {
   }
 
   async #openBudget(game) {
-    if (!this.#guestBudget?.open || !game.guest.deviceId) return null;
+    if (!this.#guestBudget?.open || !game.guest.deviceId || game.guest.visitor) return null;
     try {
       const opened = await this.#guestBudget.open({ learnerId: game.guest.id, deviceId: game.guest.deviceId ?? null });
       if (!opened?.enabled || !opened.sessionId) return null;
@@ -484,7 +498,7 @@ export class LiveChessService {
     const status = describeGame(game.record);
     const now = this.#clock();
     const seat = (s) => (s ? {
-      id: s.id, name: s.name, color: s.color,
+      id: s.id, name: s.name, color: s.color, visitor: s.visitor,
       // Which screen the seat is on: a restore after a server restart reopens
       // the guest's game time against it.
       deviceId: s.deviceId ?? null,

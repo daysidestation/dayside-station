@@ -157,4 +157,14 @@ describe('chess with a friend, at the piano', () => {
     await act(async () => { await new Promise((r) => { setTimeout(r, 5200); }); });
     expect(offers()).toBeGreaterThan(before);
   }, 10000);
+
+  it('puts a visitor back as a visitor', async () => {
+    const srv = server(playing({ guest: { id: 'visitor-1', name: 'Teacher', color: 'b', away: false, deviceId: null, visitor: true } }));
+    render(<PianoLiveChess currentUser="kid-a" playerName="Kid A" gameConfig={{ addressing: { shuffle: 'never' } }} />);
+    await screen.findByText('Playing on the tablet');
+    srv.game = null;
+    await act(async () => { await new Promise((r) => { setTimeout(r, 5200); }); });
+    const restore = srv.calls.find(([m, url, body]) => m === 'POST' && url.endsWith('/chess/live') && body?.restore);
+    expect(restore[2].restore.guest).toEqual({ id: 'visitor-1', name: 'Teacher', visitor: true });
+  }, 10000);
 });
