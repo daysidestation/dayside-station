@@ -6,5 +6,12 @@
   div { display: flex; gap: .75rem; }
   button { display: inline-flex; align-items: center; gap: .5rem; min-height: 56px; padding-inline: 1.5rem; font: inherit; color: inherit; background: transparent; border: 1px solid #6a6b73; border-radius: 999px; cursor: pointer;
     &:disabled { opacity: .4; cursor: default; } &:focus-visible { outline: 4px solid hsl(200 100% 60%); outline-offset: 2px; } }
+  &[data-compact] {
+    gap: .25rem;
+    time { font-size: min(30cqw, 36cqh); }
+    p:empty { display: none; }
+    div { gap: .25rem; }
+    button { min-height: 2rem; padding-inline: .5rem; }
+  }
   &[data-over] time { color: hsl(5 85% 68%); }
 }

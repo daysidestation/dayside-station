@@ -154,7 +154,7 @@ export function ShareTabs({ proposal, destinations: all, onSent, onPick }) {
           <Text lineClamp={6} style={{ whiteSpace: 'pre-line' }}>{savedTo.shows}</Text>
         </Stack> : pictured ? <destination.Picture picture={carriedAlong()} title={proposal.title} source={proposal.source} saving={state === 'saving'} problem={problem}
           onSave={(entry, name) => save(entry.picture.id, entry, name)} /> : clips ? <destination.Page url={link} title={proposal.title} readPage={pageHtml} saving={state === 'saving'} problem={problem}
-          onSave={(entry, name) => save(link, entry, name)} onSignIn={inDispatch() || inPhoneApp() ? null : () => setAskSignIn(true)} /> : Words ? <Words text={proposal.text} source={proposal.source} deciding={deciding} saving={state === 'saving'} problem={problem}
+          onSave={(entry, name) => save(link, entry, name)} onSignIn={inDispatch() || inPhoneApp() ? null : () => setAskSignIn(true)} /> : Words ? <Words text={proposal.text} html={carriedAlong()?.html} source={proposal.source} deciding={deciding} saving={state === 'saving'} problem={problem}
           onSave={(entry, name) => save(proposal.text, entry, name)} /> : <Stack>
           <Textarea aria-label={destination.title} placeholder={destination.placeholder} rows={7} data-autofocus autoFocus
             value={text} readOnly={state === 'saving'} onChange={event => setText(event.currentTarget.value)}

@@ -19,7 +19,7 @@
  * hold superseded material kept for reference, not content to serve.
  */
 import path from 'path';
-import { fileExists, loadYaml, readDirectory } from "#system/utils/FileIO.mjs";
+import { fileExists, fileSignature, loadYaml, readDirectory } from "#system/utils/FileIO.mjs";
 
 const HIDDEN = (name) => name.startsWith('_') || name.startsWith('.');
 
@@ -89,6 +89,16 @@ export class YamlExerciseBank {
       .flatMap((category) => this.listSeeds(category))
       .map((id) => this.getSeed(id))
       .filter(Boolean);
+  }
+
+  /** Changes whenever one of these seeds, or a seed directly in one of these categories, does. */
+  revision(ids) {
+    return ids.map((id) => {
+      const stem = this.#resolve(id);
+      if (!stem) return `${id}:none`;
+      const seeds = this.listSeeds(id).map((seed) => `${path.join(this.#root, seed)}.yml`);
+      return [stem, `${stem}.yml`, path.join(stem, 'index.yml'), ...seeds].map((file) => `${file}=${fileSignature(file)}`).join('\n');
+    }).join('\n');
   }
 
   /** `chords/triads` or `drills/hanon/001` — the id is the path. */

@@ -1,9 +1,4 @@
-// What is written in a page. Both functions run inside the page and are whole in themselves.
-
-/** The words the person has selected there, or ''. */
-export const pageSelection = () => String(getSelection() ?? '').trim();
-
-/** The page as it stands, signed in and scrolled, without what only runs or styles it. '' for one too large to carry. */
+/** This runs inside the page and is whole in itself. The page as it stands, signed in and scrolled, without what only runs or styles it. '' for one too large to carry. */
 export function pageHtml() {
   const page = document.documentElement.cloneNode(true);
   // A picture that loads late has its real address only here.

@@ -56,6 +56,20 @@ describe('bindSource', () => {
     expect(el.volume).toBeCloseTo(0.398107 * gainFromLevel(95), 5);
   });
 
+  it('places a sound the screen does not declare on the channel it names, where it dips with that channel', () => {
+    setMix({ master: 100, video: 50, effects: 100 });
+    const el = document.createElement('video');
+    bindSource(el, 'call.shared-screen', { channel: 'video' });
+    expect(el.volume).toBeCloseTo(gainFromLevel(50), 5);
+    duckChannel('video', 0.5, { durationMs: 1000 });
+    expect(el.volume).toBeCloseTo(gainFromLevel(50) * 0.5, 5);
+    expect(logger.info).not.toHaveBeenCalledWith('audio-mix.unknown-asset', expect.anything());
+    // The screen's own word for the asset wins.
+    const known = document.createElement('video');
+    bindSource(known, 'loud.thing', { channel: 'video' });
+    expect(known.volume).toBe(1);
+  });
+
   it('a source started during a duck starts ducked (spec §5d rule 3)', () => {
     setMix({ master: 100, video: 100 });
     duckChannel('video', 0.2, { durationMs: 5000 });

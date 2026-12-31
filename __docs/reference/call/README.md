@@ -119,10 +119,25 @@ because then it is how the learner hears the playing. `piano-tutor.ended` counts
 ### An instructor's visit to a screen
 
 Only Instruct can place this kind. The screen joins at once but sends nothing until someone answers there: its camera
-and microphone are not opened before that. What is open is shared as a few facts
-([`visit.mjs`](../../../__app_modules/learning/instruct/portable/visit.mjs)): the material, the place in it, who leads
-and the layout. What a place is belongs to the activity: a page, a count, a moment a timer ends. The instructor's page holds the true copy and sends all of it after every change. The screen asks for a
-place or a layout. Each end draws the material itself, so no picture of it is sent.
+and microphone are not opened before that. The [station ledger](../../../__capabilities/calling/portable/stageLedger.mjs)
+keeps the open item, place, leader and layout. It sends both ends a numbered copy after each accepted change.
+Each end uses the [provider](../../../__capabilities/calling/portable/providers.mjs) to check and draw the item
+and its place, such as a page, a count or the moment a timer ends.
+
+### Levels at the other end
+
+The called page reports a level for the caller's voice and one for each thing that sounds there, by the name a person
+knows, such as a shared screen. The caller may ask for another level. It is an adjustment that the page holds in memory
+([`callAdjustments.js`](../../../__capabilities/audio-mix/browser/runtime/callAdjustments.js)): it is never saved, a
+change made on the device itself ends it, and it is gone when the source stops or the call ends.
+
+### A shared screen
+
+A shared computer screen is one of the providers. It is a second connection with its own topic and credentials
+([`AttachedShares.mjs`](../../../__capabilities/calling/server/application/AttachedShares.mjs)), one for each call, opened
+with `POST /calls/:callId/share` and the call's own credential. It holds no device: it cannot wake, load, restore or
+release a screen. It ends when it is stopped, when another item takes the stage, when either page leaves and when the call
+ends. The share's id is also its item's opening. One that never reached the stage gives way to the next.
 
 | Event | Says |
 |---|---|

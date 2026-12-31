@@ -87,6 +87,22 @@ export function createHomelineRouter({ leaseService, canCall = () => true, logge
     return res.status(201).json(result.body);
   }));
 
+  // The parent credential stays in the request body. Only the asking end's
+  // child credential ever leaves the station, even on a shared room network.
+  const share = (operation, start = false) => (req, res) => {
+    const { credential, shareId } = req.body ?? {};
+    if (!required(credential) || (!start && !required(shareId))) {
+      return res.status(400).json({ ok: false, code: 'INVALID_REQUEST' });
+    }
+    const result = operation(req.params.callId, credential, shareId);
+    if (result.kind === 'share_open') return res.status(409).json({ ok: false, code: 'SHARE_OPEN' });
+    if (result.kind !== 'ok') return res.status(404).json({ ok: false, code: 'CALL_NOT_FOUND' });
+    return res.set('Cache-Control', 'no-store').status(start ? 201 : 200).json(result.body);
+  };
+  router.post('/calls/:callId/share', requireCaller, share((id, key) => leaseService.startShare(id, key), true));
+  router.post('/calls/:callId/share/join', requireCaller, share((id, key, child) => leaseService.joinShare(id, child, key)));
+  router.post('/calls/:callId/share/end', requireCaller, share((id, key, child) => leaseService.stopShare(id, child, key)));
+
   router.post('/calls/:callId/wake', requireCaller, asyncHandler(async (req, res) => {
     const result = await leaseService.wake(req.params.callId, callerId(req));
     if (result.kind === 'not_found') return res.status(404).json({ ok: false, code: 'CALL_NOT_FOUND' });

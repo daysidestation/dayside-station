@@ -1,24 +1,25 @@
-import { useMemo } from 'react';
-import { useCall, useCallStage } from '../../../../../__capabilities/calling/browser/session.mjs';
-import { visitRules } from '../../portable/visit.mjs';
+import { useCallStage } from '../../../../../__capabilities/calling/browser/session.mjs';
+import { readItem } from '../../../../../__capabilities/calling/portable/providers.mjs';
 
-/** Each page checks provider content on the way in and out. The station decides whose moves count. */
+export function layoutNames(offered) {
+  const name = offered?.words?.name ?? 'Activity';
+  return { faces: 'Faces', beside: name + ' and faces', full: name + ' only' };
+}
+
+/** The visit controls show the station's choices, including the option to close an unavailable activity. */
 export function useVisitStage(activities) {
-  const { end } = useCall();
-  const { stage, change } = useCallStage();
-  const rules = useMemo(() => visitRules(activities), [activities]);
-  const shared = useMemo(() => rules.readStage(stage), [rules, stage]);
-  const opening = shared.activity?.key;
+  const { stage, change, item: activity, place: at, move: go } = useCallStage();
+  const opening = stage.item?.opening;
   const open = item => {
-    const next = rules.stageItem(item, crypto.randomUUID());
-    return next && change({ do: 'open', item: next });
-  };
-  const go = next => {
-    const moved = rules.move(shared, end === 'caller' ? 'teacher' : 'learner', opening, next);
-    if (moved !== shared) change({ do: 'place', opening, place: moved.at });
+    const next = readItem(activities, { ...item, opening: (activities.get(item.provider)?.inCallOnly && item.opening) || crypto.randomUUID() });
+    return Boolean(next) && change({ do: 'open', item: next });
   };
   const show = layout => change({ do: 'show', size: layout === 'faces' ? 'away' : layout });
   const handOver = () => change({ do: 'lead', opening, lead: stage.lead === 'caller' ? 'called' : 'caller' });
-  const close = () => change({ do: 'close', opening });
-  return { ...shared, go, open, show, handOver, close };
+  const close = () => {
+    if (activity) activities.get(activity.provider)?.onClose?.(activity);
+    return change({ do: 'close', opening });
+  };
+  const layout = !opening || stage.size === 'away' ? 'faces' : stage.size;
+  return { activity, at, opening, lead: stage.lead, layout, go, open, show, handOver, close };
 }

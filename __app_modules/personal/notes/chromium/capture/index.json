@@ -1,5 +1,6 @@
 {
   "entry": "notes-capture.js",
   "files": ["page-picture.js", "take-picture.js", "take-text.js"],
+  "shared": ["contracts/pageSelection.mjs"],
   "manifest": { "permissions": ["scripting"] }
 }

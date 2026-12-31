@@ -1,4 +1,5 @@
 import {
+  LEARNING_PROGRAM_SOURCES,
   buildLearningPrograms,
   buildLearningSummary,
   normalizeRequirement,
@@ -21,6 +22,8 @@ function ownedEvidence(evidence) {
 }
 
 export class PianoLearningService {
+  #built = null;
+
   constructor({ exerciseBank, attemptStore, learningStore, studioDatastore = null, teacherGate = null, logger = console } = {}) {
     if (!exerciseBank || !attemptStore || !learningStore) throw new Error('PianoLearningService requires bank, attempts, and learning store');
     this.exerciseBank = exerciseBank;
@@ -31,8 +34,15 @@ export class PianoLearningService {
     this.logger = logger;
   }
 
+  /**
+   * Built again only when the bank's seeds change: building them expands every
+   * seed (~0.3 s), and each summary asks. Shared, so read them only.
+   */
   programs() {
-    return buildLearningPrograms(this.exerciseBank);
+    const revision = this.exerciseBank.revision?.(LEARNING_PROGRAM_SOURCES);
+    if (revision === undefined) return buildLearningPrograms(this.exerciseBank);
+    if (this.#built?.revision !== revision) this.#built = { revision, programs: buildLearningPrograms(this.exerciseBank) };
+    return this.#built.programs;
   }
 
   program(programId) {

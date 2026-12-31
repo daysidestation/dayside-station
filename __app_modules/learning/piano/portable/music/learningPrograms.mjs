@@ -112,6 +112,9 @@ export function hanonRequirement(seedId, bpm = 60) {
   };
 }
 
+/** Where in the bank the programs come from: they stay the same while these do. */
+export const LEARNING_PROGRAM_SOURCES = Object.freeze(['drills/hanon', 'scales/modes']);
+
 export function buildLearningPrograms(exerciseBank) {
   if (!exerciseBank?.available?.()) return [];
   const category = exerciseBank.getCategory('drills/hanon');
@@ -190,7 +193,11 @@ export function attemptPurpose(attempt) {
 }
 
 export function attemptSatisfies(attempt, requirementInput) {
-  const requirement = normalizeRequirement(requirementInput);
+  return satisfies(attempt, normalizeRequirement(requirementInput));
+}
+
+/** `requirement` is already normalized: a whole history is checked against one. */
+function satisfies(attempt, requirement) {
   if (!requirement || attempt?.status !== 'completed' || attemptPurpose(attempt) !== 'challenge') return false;
   if (attemptExerciseId(attempt) !== requirement.exercise_id) return false;
   const criteria = attempt.criteria && typeof attempt.criteria === 'object' ? attempt.criteria : {};
@@ -208,8 +215,9 @@ export function attemptSatisfies(attempt, requirementInput) {
 }
 
 export function requirementEvidence(attempts, requirement) {
-  const matching = (attempts ?? []).filter((attempt) => attemptSatisfies(attempt, requirement));
-  const needed = normalizeRequirement(requirement)?.required_passes ?? 1;
+  const normalized = normalizeRequirement(requirement);
+  const matching = (attempts ?? []).filter((attempt) => satisfies(attempt, normalized));
+  const needed = normalized?.required_passes ?? 1;
   return { passed: matching.length >= needed, passes: matching.length, required_passes: needed, attempts: matching };
 }
 

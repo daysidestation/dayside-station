@@ -28,4 +28,29 @@ describe('YamlExerciseBank', () => {
     expect(bank.getSeed('chords/triads/c-major')).toEqual({ id: 'c-major' });
     expect(bank.getSeed('../escape')).toBeNull();
   });
+
+  it('gives a new revision when a seed is edited, added or removed, and only then', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'exercise-bank-'));
+    roots.push(root);
+    const music = path.join(root, 'music');
+    await fs.mkdir(path.join(music, 'drills', 'hanon'), { recursive: true });
+    await fs.mkdir(path.join(music, 'scales'), { recursive: true });
+    const seed = path.join(music, 'drills', 'hanon', '001.yml');
+    await fs.writeFile(seed, 'title: One\n');
+    await fs.writeFile(path.join(music, 'scales', 'modes.yml'), 'title: Modes\n');
+    const bank = new YamlExerciseBank({ contentDir: root });
+    const seen = [];
+    const changed = () => { seen.push(bank.revision(['drills/hanon', 'scales/modes'])); return seen.at(-1) !== seen.at(-2); };
+    changed();
+    expect(changed()).toBe(false);
+    await fs.writeFile(seed, 'title: One, edited\n');
+    expect(changed()).toBe(true);
+    await fs.writeFile(path.join(music, 'scales', 'modes.yml'), 'title: All modes\n');
+    expect(changed()).toBe(true);
+    await fs.writeFile(path.join(music, 'drills', 'hanon', '002.yml'), 'title: Two\n');
+    expect(changed()).toBe(true);
+    await fs.rm(seed);
+    expect(changed()).toBe(true);
+    expect(changed()).toBe(false);
+  });
 });

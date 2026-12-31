@@ -1,6 +1,72 @@
 {
   "tests": [
     {
+      "id": "homeline.share.start",
+      "file": "__app_modules/household/homeline/api.contract.test.mjs",
+      "fullName": "places and controls video calls only for a caller holding the household grant",
+      "assembly": "routerFixture",
+      "cases": {
+        "positive": [
+          201
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "Member with grant, den-tv call, HTTP 201. Caller receives the sending end of a new share.",
+        "denied": "Member without grant, den-tv call, HTTP 403",
+        "invalid-context": "Signed out, den-tv call, HTTP 401"
+      }
+    },
+    {
+      "id": "homeline.share.join",
+      "file": "__app_modules/household/homeline/api.contract.test.mjs",
+      "fullName": "places and controls video calls only for a caller holding the household grant",
+      "assembly": "routerFixture",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "Member with grant, den-tv call, HTTP 200. Answering page receives the viewing end of the share.",
+        "denied": "Member without grant, den-tv call, HTTP 403",
+        "invalid-context": "Signed out, den-tv call, HTTP 401"
+      }
+    },
+    {
+      "id": "homeline.share.end",
+      "file": "__app_modules/household/homeline/api.contract.test.mjs",
+      "fullName": "places and controls video calls only for a caller holding the household grant",
+      "assembly": "routerFixture",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "Member with grant, den-tv call, HTTP 200. The requested share is closed or already gone.",
+        "denied": "Member without grant, den-tv call, HTTP 403",
+        "invalid-context": "Signed out, den-tv call, HTTP 401"
+      }
+    },
+    {
       "id": "arcade-bluetooth.deviceId.get",
       "file": "__app_modules/games/arcade/api.contract.test.mjs",
       "fullName": "lets a grant holder see a controller bridge without letting them drive it",
@@ -362,24 +428,24 @@
     },
     {
       "id": "browser.notes.note",
-      "file": "tests/isolated/composition/backendContract.household.test.mjs",
-      "fullName": "opens notes only to the person they belong to",
-      "assembly": "backendArea with configured Notes; the read the page makes, by its short key",
+      "file": "frontend/api.contract.test.mjs",
+      "fullName": "opens the page of one note only for the person whose notes they are",
+      "assembly": "built browser routes with the compiled page permission",
       "cases": {
         "positive": [
-          200
+          "allow"
         ],
         "denied": [
-          403
+          "deny"
         ],
         "invalid-context": [
-          401
+          "deny"
         ]
       },
       "descriptions": {
-        "positive": "owner reads the note the address names",
-        "denied": "another account with its own read grant",
-        "invalid-context": "no signed-in account"
+        "positive": "the person whose notes they are",
+        "denied": "another person who may open pages of their own",
+        "invalid-context": "nobody signed in"
       }
     },
     {

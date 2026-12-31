@@ -3,45 +3,45 @@ import { useCaller } from './useCaller.js';
 import { useCallEntry, useOpenPageEntry } from './useCallEntry.js';
 import { useDirectMedia } from './useDirectMedia.js';
 import { useCallMessages } from './useCallMessages.js';
+import { StageHost } from '../stage/StageHost.jsx';
 import { SpeechSource } from './useSpeaking.js';
 
 const Call = createContext(null);
-const Stage = createContext(null);
 const Report = createContext(null);
 
 export function useCall() { return useContext(Call); }
-export function useCallStage() { return useContext(Stage); }
 export function useCallReport() { return useContext(Report); }
 
-function SessionContexts({ call, children }) {
+function SessionContexts({ call, providers, onStageMove, children }) {
   const { session, end, pcRef } = call;
   const { stage, change, report, sendReport, setLevel, listenLevel } = useCallMessages({ session, end });
-  const activity = useMemo(() => ({ stage, change }), [stage, change]);
   const status = useMemo(() => ({ report, sendReport, setLevel, listenLevel }), [report, sendReport, setLevel, listenLevel]);
   return <Call.Provider value={call}>
-    <Stage.Provider value={activity}>
-      <Report.Provider value={status}>
-        <SpeechSource.Provider value={session ? pcRef : null}>{children}</SpeechSource.Provider>
-      </Report.Provider>
-    </Stage.Provider>
+    <Report.Provider value={status}>
+      <SpeechSource.Provider value={session ? pcRef : null}>
+        <StageHost providers={providers} end={end} stage={stage} change={change} onStageMove={onStageMove}>
+          {children}
+        </StageHost>
+      </SpeechSource.Provider>
+    </Report.Provider>
   </Call.Provider>;
 }
 
-function Caller({ children, ...options }) {
+function Caller({ providers, onStageMove, children, ...options }) {
   const caller = useCaller(options);
   const { finish } = caller;
   const leave = useCallback((reason = 'left') => finish(reason), [finish]);
-  return <SessionContexts call={{ ...caller, end: 'caller', leave }}>{children}</SessionContexts>;
+  return <SessionContexts providers={providers} onStageMove={onStageMove} call={{ ...caller, end: 'caller', leave }}>{children}</SessionContexts>;
 }
 
-function Called({ children, channels, onMessage, ...options }) {
+function Called({ providers, onStageMove, children, channels, onMessage, ...options }) {
   const { onEnd, bindHangUp, ...entry } = useCallEntry(options);
   const media = useDirectMedia({
     end: 'called', session: entry.session, channels, onMessage, onEnd,
     ...(!entry.answered && { audio: null, video: null }),
   });
   bindHangUp(media.hangUp);
-  return <SessionContexts call={{ ...entry, ...media, end: 'called', callId: entry.session?.callId ?? null }}>
+  return <SessionContexts providers={providers} onStageMove={onStageMove} call={{ ...entry, ...media, end: 'called', callId: entry.session?.callId ?? null }}>
     {children}
   </SessionContexts>;
 }

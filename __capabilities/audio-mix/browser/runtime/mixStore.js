@@ -1,12 +1,15 @@
 /**
  * The browser's copy of this screen's Device Mix: one store per page.
  *
- * Two layers, kept apart so the screen never runs ahead of the server:
+ * Three layers, kept apart so the screen never runs ahead of the server:
  *
  *   base     the server's view (master + declared channels, revision, locks,
  *            content trims) with a revision per channel;
  *   pending  local changes not yet confirmed, one absolute value per channel,
- *            and content trims set here not yet confirmed, one per selector.
+ *            and content trims set here not yet confirmed, one per selector;
+ *   adjusted what a caller asked for during a call (callAdjustments.js). It is
+ *            in `getGainView()` only, which every gain is worked out from: no
+ *            control shows it as this device's level, and nothing saves it.
  *
  * `getView()` is base with pending laid on top. A local change never moves
  * the server revision, so every server frame newer than the last one taken
@@ -45,6 +48,9 @@ function createMixStore() {
   let cacheView = null;
   let masterPolicy = null;
   let seedMaster = false;
+  let adjusted = {}; // channel -> { level, until, own } (own: this device's setting when it was asked for)
+  let gainView = null;
+  let expiry = null;
 
   // A ceiling lives on the dial grid. Rounding to the closest tick could
   // otherwise send 60 to the device when the station allows only 58.
@@ -68,7 +74,29 @@ function createMixStore() {
     return { ...view, contentTrims };
   };
 
+  const ownSetting = (channel) => {
+    const { level, muted } = effective?.channels?.[channel] ?? {};
+    return `${level}|${Boolean(muted)}`;
+  };
+
+  // One ends when its time is up, or when this device's own setting changes.
+  const adjust = () => {
+    const live = Object.entries(adjusted).filter(([c, { until, own }]) => until > Date.now() && own === ownSetting(c));
+    if (live.length !== Object.keys(adjusted).length) adjusted = Object.fromEntries(live);
+    clearTimeout(expiry);
+    if (live.length) expiry = setTimeout(emit, Math.min(...live.map(([, { until }]) => until)) - Date.now());
+    if (!live.length) { gainView = effective; return; }
+    const channels = { ...effective?.channels };
+    for (const [c, { level }] of live) channels[c] = { level, muted: false };
+    gainView = { ...effective, channels };
+  };
+
   const recompute = () => {
+    recomputeOwn();
+    adjust();
+  };
+
+  const recomputeOwn = () => {
     if (!base) { effective = cacheView = null; return; }
     const keys = Object.keys(pending);
     const channels = { ...base.channels };
@@ -108,6 +136,26 @@ function createMixStore() {
 
   return {
     getView: () => effective,
+    /** The view that gains are worked out from: this device's levels, and what a call asked for on top. */
+    getGainView: () => gainView,
+
+    /** Hold a channel at a level until a time. Refused for Master, and where this device is muted or locked. */
+    adjust(channel, value, until) {
+      const level = snapLevel(Number(value), base?.step ?? DEFAULT_STEP);
+      if (channel === 'master' || !Number.isFinite(level) || effective?.channels?.[channel]?.muted || allLocks().includes(channel)) return false;
+      adjusted = { ...adjusted, [channel]: { level, until, own: ownSetting(channel) } };
+      emit();
+      return true;
+    },
+    renewAdjustment(channel, until) {
+      if (adjusted[channel]?.until > Date.now()) adjusted = { ...adjusted, [channel]: { ...adjusted[channel], until } };
+    },
+    endAdjustment(channel) {
+      if (!adjusted[channel]) return;
+      const { [channel]: _, ...rest } = adjusted;
+      adjusted = rest;
+      emit();
+    },
     getCacheView: () => {
       // A seed is not a saved master. Let the next mount pick up defaults
       // even if a declaration or another channel caused a cache write.
@@ -145,6 +193,7 @@ function createMixStore() {
       serverRevision = null;
       pending = {};
       pendingTrims = {};
+      adjusted = {};
       last = null;
       emit();
     },
@@ -307,7 +356,7 @@ export function __resetMixStoreForTests() {
  * not on this screen.
  */
 export function getChannelGain(channel) {
-  const view = getMixStore().getView();
+  const view = getMixStore().getGainView();
   const master = channelGain(view, 'master');
   return channel === 'master' ? master : master * channelGain(view, channel);
 }

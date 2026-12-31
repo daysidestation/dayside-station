@@ -21,6 +21,14 @@ it('asks nothing about a table, and only names a very long text', async () => {
   expect(decisionGateway.evaluate).not.toHaveBeenCalled();
 });
 
+it('looks only for what was asked', async () => {
+  const ai = aiGateway(), decisionGateway = decider(['item', 'item']), tidy = createTextTidier({ aiGateway: ai, decisionGateway });
+  await expect(tidy('Eggs\nMilk', { only: 'title' })).resolves.toEqual({ title: 'Lemon rice', body: null });
+  expect(decisionGateway.evaluate).not.toHaveBeenCalled();
+  await expect(tidy('Eggs\nMilk', { only: 'layout' })).resolves.toEqual({ title: null, body: '- Eggs\n- Milk' });
+  expect(ai.chat).toHaveBeenCalledTimes(1);
+});
+
 it('gives what it has when either is away, and logs no words', async () => {
   const away = async () => { throw new Error('away'); }, logger = { info: vi.fn(), warn: vi.fn() };
   await expect(createTextTidier({ aiGateway: { isConfigured: () => true, chat: away }, decisionGateway: decider(['item', 'item']), logger })('Eggs\nMilk')).resolves

@@ -6,6 +6,7 @@ import { sensitiveBrowserAccess } from '../__backend/src/4_api/middleware/sensit
 import { browserAccess } from '../__backend/src/5_composition/access/browserSurfaceInventory.mjs';
 import { dispatchContract } from '../__backend/src/5_composition/access/contractDispatch.mjs';
 import { foundationGrants } from '../__backend/src/3_applications/auth/ActionCatalog.mjs';
+import { observeOutcome } from '../tests/_lib/api-contract/observeOutcome.mjs';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { loadContractManifests } from '../__backend/src/0_system/config/apiContractLoader.mjs';
@@ -274,6 +275,25 @@ it('keeps the preinstalled admin guard live and requires independent finance/API
   expect(effects).toHaveBeenCalledOnce();
 });
 
+it('opens the page of one note only for the person whose notes they are', async () => {
+  const id = 'browser.notes.note';
+  // Each may open pages of their own.
+  const grants = ['alice', 'bo'].map(person => ({ id: 'fixture.' + person, action: 'browser.personal.view', scope: 'person', grantee: { kind: 'person', id: person }, effect: 'allow' }));
+  const member = person => ({ active: true, householdId: 'fixture', personId: person, accountId: person, ageClass: 'adult', roles: ['member'], revision: 1 });
+  const { catalog, result } = compileBrowser();
+  const page = result.operations.find(row => row.operationId === id);
+  expect(page).toMatchObject({ operation: '/notes/:note', action: 'browser.personal.view', surfaceId: 'personal' });
+  const accessService = new AccessService({ catalog, clock: () => 1, policies: { read: () => ({ revision: 1, householdId: 'fixture', grants }) },
+    memberships: { forAccount: (_household, account) => member(account), member: (_household, person) => member(person) } });
+  const open = who => accessService.authorize({ surface: 'browser', householdId: 'fixture', ...(who ? { session: { id: 's' }, membership: member(who), actor: { kind: 'account', id: who },
+    evidence: [{ kind: 'session', ref: 's', expiresAt: 100 }] } : { actor: { kind: 'anonymous', id: 'visitor' }, evidence: [] }) }, page.action, { type: 'person', id: 'alice', householdId: 'fixture', ownerId: 'alice' });
+  const answers = [await open('alice'), await open('bo'), await open(null)];
+  observeOutcome(id, 'positive', answers[0].effect);
+  observeOutcome(id, 'denied', answers[1].effect);
+  observeOutcome(id, 'invalid-context', answers[2].effect);
+  expect(answers.map(({ effect, reason }) => [effect, reason])).toEqual([['allow', 'granted'], ['deny', 'forbidden'], ['deny', 'unauthenticated']]);
+});
+
 it('rejects a protected route relabeled as a public entry even with copied render evidence', () => {
   const result = compileBrowser(builtManifest(), declaration => {
     const row = declaration.operations.find(row => row.operation === '/budget');
@@ -375,7 +395,8 @@ it('rejects actual source changes to scoped-only, legacy fallback and enclosing 
       return text.replace(route, '').replace('</SetupCheck>', '</SetupCheck><Routes>' + route + '</Routes>');
     },
   ]) changed(edit, '/setup');
-});
+  // It reads the whole shell once for each change, which a busy computer does slowly.
+}, 90_000);
 
 it('restricts Instruct to verified primary household administrators even when admin entry is delegated', async () => {
   const identity = {

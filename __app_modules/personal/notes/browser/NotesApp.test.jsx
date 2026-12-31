@@ -727,12 +727,25 @@ describe('a note by its address', () => {
 
   it('tidies what is being written and saves nothing by itself', async () => {
     const { daysideApiResponse } = await import('@/lib/api.mjs');
-    daysideApiResponse.mockResolvedValue({ ok: true, json: async () => ({ title: 'Two eggs', body: '- eggs' }) });
+    const answers = {};
+    daysideApiResponse.mockImplementation((_path, { data }) => new Promise(done => { answers[data.only] = answer => done({ ok: true, json: async () => ({ title: null, body: null, ...answer }) }); }));
     open(at);
     fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const text = () => screen.getByLabelText('Markdown'), title = () => screen.getByLabelText('Title');
+    fireEvent.change(text(), { target: { value: '\u2022 two eggs\n\u2022 a lemon\nWhisk' } });
     fireEvent.click(screen.getByRole('button', { name: 'Tidy up' }));
-    await waitFor(() => expect(screen.getByLabelText('Markdown')).toHaveValue('- eggs'));
-    expect(screen.getByLabelText('Title')).toHaveValue('Two eggs');
+    // The rules' version is there before the station answers.
+    await waitFor(() => expect(text()).toHaveValue('- two eggs\n- a lemon\n\nWhisk'));
+    // What the person writes meanwhile stays, whatever the station answers.
+    fireEvent.change(text(), { target: { value: 'Mine' } });
+    await act(async () => { answers.layout({ body: '- two eggs' }); answers.title({ title: 'Two eggs' }); });
+    expect(text()).toHaveValue('Mine');
+    expect(title()).toHaveValue('Two eggs');
+    fireEvent.click(screen.getByRole('button', { name: 'Tidy up' }));
+    await waitFor(() => expect(answers.title).toBeTypeOf('function'));
+    fireEvent.change(title(), { target: { value: 'My eggs' } });
+    await act(async () => { answers.layout?.({ body: '## Mine' }); answers.title({ title: 'Other' }); });
+    expect(title()).toHaveValue('My eggs');
     expect(DaysideAPI.mock.calls.filter(([, , method]) => method === 'PUT')).toEqual([]);
   });
 });
