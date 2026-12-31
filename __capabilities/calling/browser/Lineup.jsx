@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import { IconArrowLeft, IconX } from '@tabler/icons-react';
 import { Button } from '@/lib/ui';
 import { readItem } from '../portable/providers.mjs';
+import { StageError } from './stage/StageError.jsx';
 import './lineup.scss';
 
 const KEY = 'instruct.visit.lineup', LONGEST = 30;
@@ -36,6 +37,12 @@ export function useLineup(providers) {
     remove: id => setItems(now => now.filter(row => row.id !== id)) };
 }
 
+function ProviderIcon({ icon: Icon, size }) {
+  return <StageError fallback={null}>
+    <Suspense fallback={null}><Icon aria-hidden="true" size={size} /></Suspense>
+  </StageError>;
+}
+
 /** Offers what there is to do together, and keeps what was picked. With `onOpen`, a call is on and an item opens on the other screen. */
 export function Lineup({ providers, lineup, item = null, place = null, onOpen }) {
   const { kind, setKind, note } = lineup;
@@ -49,18 +56,20 @@ export function Lineup({ providers, lineup, item = null, place = null, onOpen })
   return <section className="visit-lineup">
     <h3>Lineup</h3>
     {lineup.items.length > 0 && <ul>{lineup.items.map(item => { const { icon: Icon, words } = providers.get(item.provider); return <li key={item.id} className="visit-item">
-      {item.image ? <img src={item.image} alt="" loading="lazy" /> : <Icon aria-hidden="true" />}
+      {item.image ? <img src={item.image} alt="" loading="lazy" /> : <ProviderIcon icon={Icon} />}
       <span><strong>{item.title}</strong>{item.from && <small>{item.from}</small>}{item.last && <small>Done: {item.last}</small>}</span>
       {onOpen && <Button density="compact" disabled={item.id === openId} onClick={() => onOpen(item)}>{item.id === openId ? 'On screen' : words.start}</Button>}
       <Button density="compact" variant="secondary" aria-label={'Remove ' + item.title} onClick={() => lineup.remove(item.id)}><IconX aria-hidden="true" size={18} /></Button>
     </li>; })}</ul>}
     {chosen ? <div className="visit-picker" role="group" aria-label={chosen.label}>
       <Button density="compact" variant="secondary" onClick={() => setKind(null)}><IconArrowLeft aria-hidden="true" size={18} /> {chosen.label}</Button>
-      <Suspense fallback={<p role="status">Opening</p>}><chosen.Picker picked={picked} onPick={item => {
-        const pick = lineupItem(providers, { ...item, provider: kind });
-        if (pick) lineup.add(pick);
-      }} /></Suspense>
+      <StageError key={kind}>
+        <Suspense fallback={<p role="status">Opening</p>}><chosen.Picker picked={picked} onPick={item => {
+          const pick = lineupItem(providers, { ...item, provider: kind });
+          if (pick) lineup.add(pick);
+        }} /></Suspense>
+      </StageError>
     </div> : <ul className="visit-offers" aria-label="Things to do together">{[...providers].map(([key, { label, about, icon: Icon }]) =>
-      <li key={key}><button type="button" onClick={() => setKind(key)}><Icon aria-hidden="true" size={28} /><span><strong>{label}</strong><small>{about}</small></span></button></li>)}</ul>}
+      <li key={key}><button type="button" onClick={() => setKind(key)}><ProviderIcon icon={Icon} size={28} /><span><strong>{label}</strong><small>{about}</small></span></button></li>)}</ul>}
   </section>;
 }

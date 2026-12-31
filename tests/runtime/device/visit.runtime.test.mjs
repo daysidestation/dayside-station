@@ -29,6 +29,9 @@ test.beforeAll(async () => {
       import { stageProviders } from './src/composition/stageProviders.js'
       import { VisitDoor } from '../__app_modules/learning/instruct/browser/visit-door.mjs'
       import bus from './src/services/WebSocketService.js'
+      window.installBrokenPicker = () => stageProviders.set('test.broken', {
+        label: 'Broken picker', icon: () => null, Picker() { throw new Error('Picker failed') },
+      })
       window.dropSocket = () => bus.disconnect()
       window.restoreSocket = () => bus.connect()
       window.socketReady = () => bus.getStatus().connected
@@ -259,6 +262,24 @@ test('it rings with the camera off, then both see each other, and read a book to
   await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 20000 })
   await expect(teacher.getByRole('heading', { name: 'Drop in' })).toBeVisible()
   expect(await teacher.evaluate(() => sessionStorage.getItem('calling.caller.callId'))).toBeNull()
+})
+
+test('a broken picker leaves both cameras, the back button and the call controls usable', async () => {
+  answer = 'drop-in'
+  const teacher = await visit()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  await expect.poll(() => moving(teacher, 'Camera in Den TV'), { timeout: 20000 }).toBe(true)
+  await teacher.evaluate(() => { window.installBrokenPicker() })
+  await teacher.getByRole('button', { name: 'Read together' }).click()
+  await teacher.getByRole('button', { name: 'Broken picker' }).click()
+  await expect(teacher.locator('.visit-picker').getByRole('alert')).toBeVisible()
+  await expect.poll(() => moving(teacher, 'Camera in Den TV')).toBe(true)
+  await expect.poll(() => moving(teacher, 'Your camera')).toBe(true)
+  await teacher.getByRole('button', { name: 'Broken picker' }).click()
+  await teacher.getByRole('button', { name: /^Count down/ }).click()
+  await expect(teacher.getByRole('button', { name: '2 minutes', exact: true })).toBeVisible()
+  await teacher.getByRole('button', { name: 'End', exact: true }).click()
+  await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 20000 })
 })
 
 test('a caller socket reconnect restores camera and voice status while WebRTC stays up', async () => {

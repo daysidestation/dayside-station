@@ -122,3 +122,27 @@ it.each(['readData', 'start', 'readPlace', 'useLive', 'View'])('isolates a broke
   update({ item: { ...item, opening: 'next' }, place: null });
   expect(queryByRole('alert')).toBeNull();
 });
+
+it('keeps the same live view through a rejected place until the next valid copy', () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  const { getByRole, getByText, queryByRole, started, stopped, update } = setup({
+    readPlace({ step }) {
+      if (step < 0) throw new Error('bad step');
+      return { step };
+    },
+  });
+  const button = getByText('called 0');
+  fireEvent.click(button);
+  update({ place: { step: 1 } });
+  expect(getByText('small 1').disabled).toBe(false);
+  update({ place: { step: -1 } });
+  expect(getByRole('alert')).toBeTruthy();
+  expect(button.closest('[hidden][inert]')).toBeTruthy();
+  expect(getByText('small 1').disabled).toBe(true);
+  expect(stopped).not.toHaveBeenCalled();
+  update({ place: { step: 2 } });
+  expect(queryByRole('alert')).toBeNull();
+  expect(getByText('called 1')).toBe(button);
+  expect(getByText('small 2').disabled).toBe(false);
+  expect(started).toHaveBeenCalledOnce();
+});

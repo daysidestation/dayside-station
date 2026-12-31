@@ -6,23 +6,32 @@ import { StageError, Unavailable } from './StageError.jsx';
 
 function useNoConnection() { return undefined; }
 
-function Activity({ provider, item: opened, end, ...props }) {
+function Activity({ provider, item: opened, end, place, ...props }) {
   const { View, useLive = useNoConnection } = provider;
   // Station snapshots repeat the same opening. Keep both subscription inputs stable until its key changes.
   const [item] = useState(opened);
   const options = useMemo(() => ({ end }), [end]);
   const live = useLive(item, options);
-  return <View item={item} live={live} {...props} />;
+  // A bad place is recoverable. Hide the last good view without tearing down its state or connection.
+  const [last, setLast] = useState(place);
+  if (place != null && place !== last) setLast(place);
+  const failed = place == null;
+  return <>
+    {failed && <Unavailable />}
+    {last != null && <div hidden={failed} inert={failed ? '' : undefined} style={{ height: '100%' }}>
+      <View item={item} place={last} live={live} {...props} />
+    </div>}
+  </>;
 }
 
 function checked(providers, stage) {
   if (!providers || !stage.item?.opening) return null;
+  const item = readItem(providers, stage.item);
+  if (!item) return null;
   try {
-    const item = readItem(providers, stage.item);
-    if (!item) return null;
     const place = readPlace(providers, item, stage.place) ?? readPlace(providers, item, null);
-    return place == null ? null : { item, place };
-  } catch { return null; }
+    return { item, place };
+  } catch { return { item, place: null }; }
 }
 
 /** The portal's target never changes. Move its DOM node between slots and park it when hidden. */
@@ -58,7 +67,7 @@ export function StageHost({ providers, stage, change, end, onStageMove, children
   // "Faces" is a choice for the called screen. The caller still has the controls.
   const slot = end === 'called' && stage.size === 'away' ? null : slots.at(-1);
   const { item = null, place = null } = useMemo(() => checked(providers, stage), [providers, stage]) ?? {};
-  const leading = stage.lead === end;
+  const leading = stage.lead === end && place != null;
   const move = useCallback(next => {
     if (!item || !leading || next == null) return;
     let value;

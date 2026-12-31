@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { expect, it, vi } from 'vitest';
-import { render, renderHook } from '@testing-library/react';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { fireEvent, render, renderHook } from '@testing-library/react';
 import { Lineup, useLineup } from '../../../__capabilities/calling/browser/public.mjs';
 import { stageProviders as providers } from './stageProviders.js';
 
@@ -33,4 +33,21 @@ it('keeps the caller controls when an activity cannot summarize its place', () =
   const view = render(<Lineup providers={broken} lineup={lineup} item={{ id: 'one', provider: 'test' }} place={{}} />);
   expect(view.getByText('Lineup')).toBeTruthy();
   expect(lineup.note).not.toHaveBeenCalled();
+});
+
+it('offers and opens a saved pick even if its icon fails', () => {
+  const error = new Error('Icon failed');
+  const expected = event => { if (event.error === error) event.preventDefault(); };
+  window.addEventListener('error', expected);
+  onTestFinished(() => window.removeEventListener('error', expected));
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  onTestFinished(() => vi.restoreAllMocks());
+  const broken = new Map([['test', { ...providers.get('instruct.timer'), icon() { throw error; } }]]);
+  const item = { provider: 'test', id: 'one', title: 'Timer' };
+  const lineup = { items: [item], setKind: vi.fn() }, open = vi.fn();
+  const view = render(<Lineup providers={broken} lineup={lineup} onOpen={open} />);
+  fireEvent.click(view.getByRole('button', { name: /^Count down/ }));
+  expect(lineup.setKind).toHaveBeenCalledWith('test');
+  fireEvent.click(view.getByRole('button', { name: 'Open' }));
+  expect(open).toHaveBeenCalledWith(item);
 });

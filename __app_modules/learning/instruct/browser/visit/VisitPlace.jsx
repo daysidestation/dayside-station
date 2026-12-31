@@ -36,7 +36,7 @@ function VisitScreen({ activities, settingsOf, overPage, logger }) {
   const line = useCall();
   const { session, answered, answer, refuse, leave, live, put, callerMedia } = line;
   const { sendReport, listenLevel } = useCallReport();
-  const { activity, opening, lead, layout, show } = useVisitStage(activities);
+  const { activity, at, opening, lead, layout, show } = useVisitStage(activities);
   const [small, setSmall] = useState(false);
   const { camera: theirCamera, voice: theirVoice } = callerMedia;
   const [micOn, setMicOn] = useState(true);
@@ -61,7 +61,7 @@ function VisitScreen({ activities, settingsOf, overPage, logger }) {
     });
   }, [answered, cameraFailed, sendReport, session, theirVoice, voice, withCamera, withMic]);
 
-  const leading = Boolean(activity) && lead === 'called' && layout !== 'faces' && !small;
+  const leading = at != null && lead === 'called' && layout !== 'faces' && !small;
   const offered = activity && activities.get(activity.provider);
   const turning = leading && Boolean(offered.ownsArrows);
   // With the material alone on the screen the buttons go away until someone presses something.
