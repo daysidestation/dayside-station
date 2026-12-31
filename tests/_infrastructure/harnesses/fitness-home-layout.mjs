@@ -1,0 +1,236 @@
+#!/usr/bin/env node
+/**
+ * Edges on the Fitness home screen and the Bank door, measured in a real browser.
+ * Real components and styles, made-up people and workouts, no backend: every
+ * request is answered by this file or refused.
+ *
+ * Run: node tests/_infrastructure/harnesses/fitness-home-layout.mjs [--only=cards,list,bank,window] [--out-dir <dir>]
+ * Prints one line per check and exits 1 if any fails. Screenshots go to the
+ * printed directory.
+ */
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { chromium } from 'playwright';
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const sass = createRequire(join(repo, 'frontend/package.json'))('sass-embedded');
+const args = process.argv.slice(2);
+const only = args.find(a => a.startsWith('--only='))?.slice('--only='.length).split(',');
+const has = section => !only || only.includes(section);
+const wanted = args.includes('--out-dir') ? resolve(args[args.indexOf('--out-dir') + 1]) : null;
+if (wanted) mkdirSync(wanted, { recursive: true });
+const outDir = wanted ?? mkdtempSync(join(tmpdir(), 'fitness-home-'));
+
+const entry = `
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
+import { MemoryRouter } from 'react-router-dom';
+import { MantineProvider } from '@mantine/core';
+import '@mantine/core/styles.css';
+import './__app_modules/wellness/fitness/browser/FitnessApp.scss';
+import './__capabilities/screen-host/browser/panels/PanelRenderer.css';
+import FitnessFrame from './__app_modules/wellness/fitness/browser/player/frames/FitnessFrame.jsx';
+import FitnessModuleContainer from './__app_modules/wellness/fitness/browser/player/FitnessModuleContainer.jsx';
+import FitnessMomentum from './__app_modules/wellness/fitness/browser/widgets/FitnessMomentum/FitnessMomentum.jsx';
+import FitnessSessionsWidget from './__app_modules/wellness/fitness/browser/widgets/FitnessSessionsWidget/FitnessSessionsWidget.jsx';
+import { FitnessRewardsContext } from 'fixture:rewards';
+
+const theme = {
+  '--screen-panel-bg': 'rgba(255, 255, 255, 0.06)', '--screen-panel-radius': '12px', '--screen-panel-padding': '1rem',
+  '--screen-panel-border': '1px solid rgba(255, 255, 255, 0.12)', '--screen-font-color': '#e0e0e0',
+};
+const root = createRoot(document.getElementById('root'));
+const App = ({ children }) => (
+  <MantineProvider defaultColorScheme="dark"><MemoryRouter>
+    <div className="fitness-app-container"><div className="fitness-app-viewport">
+      <FitnessFrame nav={<nav style={{ position: 'absolute', width: '4rem', height: '100%', background: '#111' }} />}>
+        <div className="fitness-main-content">{children}</div>
+      </FitnessFrame>
+    </div></div>
+  </MemoryRouter></MantineProvider>
+);
+const Widget = ({ basis, grow = 0, children }) => (
+  <div className="screen-widget" style={{ flexGrow: grow, flexShrink: 1, flexBasis: basis }}>{children}</div>
+);
+window.renderHome = ({ view }) => flushSync(() => root.render(<App><div className="screen-app">
+  <FitnessRewardsContext.Provider value={{ view, loading: false }}>
+    <div className="screen-root" style={{ ...theme, width: '100%', height: '100%', boxSizing: 'border-box', gap: '1rem', padding: '1rem' }}>
+      <div className="screen-area" style={{ flexDirection: 'column', gap: '0.5rem', flex: '0 1 33%' }}>
+        <Widget basis="80%"><FitnessSessionsWidget /></Widget>
+        <Widget basis="20%"><div /></Widget>
+      </div>
+      <div className="screen-area" style={{ flexDirection: 'column', gap: '0.5rem', flex: '0 1 66%' }}>
+        <div style={{ flex: '0 0 366px' }} />
+        <Widget basis="0%" grow={1}><FitnessMomentum /></Widget>
+      </div>
+    </div>
+  </FitnessRewardsContext.Provider>
+</div></App>));
+window.renderBank = () => flushSync(() => root.render(<App><FitnessModuleContainer moduleId="fitness:bank" /></App>));
+`;
+
+// What the components read, by file name: the harness supplies it instead.
+const stubs = {
+  useScreenData: 'export const useScreenData = () => window.fixtureSessions; export const useScreenDataRefetch = () => () => {};',
+  useScreen: 'const s = { replace: () => ({ revert() {} }), restore() {}, getNode: () => null }; export const useScreen = () => s;',
+  useFitnessScreen: 'const s = { roster: window.fixtureRoster, householdLabel: "Example Family", compareWeeks: 4, zoneRingRates: { active: 1, warm: 2, hot: 3, fire: 5 }, setScrollToDate() {}, setSelectedSessionId() {} }; export const useFitnessScreen = () => s;',
+  useRewardEpisodes: 'export const useRewardEpisodes = () => ({ byChild: {}, refresh() {} });',
+  RewardEpisodeFlow: 'export default () => null;',
+  RewardCollection: 'export const RewardCollection = () => null; export default RewardCollection;',
+  FitnessSidebar: 'export default () => null;',
+  FitnessContext: 'export const useOptionalFitnessContext = () => ({ userCollections: { all: [] } }); export const useFitnessContext = useOptionalFitnessContext;',
+  useIdentity: 'const i = { registerIdentify: () => new Promise(() => {}), clearUnlock() {}, unlockState: "idle" }; export const useIdentity = () => i; export const useOptionalIdentity = () => i;',
+  marketApi: 'const never = () => new Promise(() => {}); export const marketApi = new Proxy({}, { get: () => never }); export const waitForIntent = never;',
+  Logger: 'const l = { child: () => l, debug() {}, info() {}, warn() {}, error() {}, sampled() {} }; export default () => l; export const getLogger = () => l; export const getRecentEvents = () => []; export const flushLogs = async () => {}; export const getConfig = () => ({}); export const getLogDeviceId = () => "fixture";',
+};
+const bundle = await build({
+  stdin: { contents: entry, loader: 'jsx', resolveDir: repo, sourcefile: 'fitness-home.jsx' },
+  jsx: 'automatic', bundle: true, write: false, outdir: '/fixture', format: 'iife',
+  nodePaths: [join(repo, 'frontend/node_modules')],
+  alias: { '@shared-contracts': join(repo, 'shared/contracts'), '@': join(repo, 'frontend/src'), react: join(repo, 'frontend/node_modules/react'), 'react-dom': join(repo, 'frontend/node_modules/react-dom') },
+  define: { 'process.env.NODE_ENV': '"development"', 'import.meta.env.MODE': '"test"', 'import.meta.env.DEV': 'false' },
+  loader: { '.woff': 'dataurl', '.woff2': 'dataurl', '.png': 'dataurl', '.svg': 'dataurl', '.jpg': 'dataurl', '.mp3': 'dataurl' },
+  logLevel: 'error',
+  plugins: [{ name: 'fitness-home', setup(b) {
+    const js = contents => ({ contents, loader: 'jsx', resolveDir: join(repo, 'frontend') });
+    b.onResolve({ filter: /^fixture:rewards$|WorkoutCoinCeremony\.jsx$/ }, () => ({ path: 'rewards', namespace: 'rewards' }));
+    b.onLoad({ filter: /.*/, namespace: 'rewards' }, () => js('import React from "react"; export const FitnessRewardsContext = React.createContext({});'));
+    b.onResolve({ filter: new RegExp(`/(${Object.keys(stubs).join('|')})\\.jsx?$`) }, ({ path }) => ({ path: path.split('/').pop().replace(/\.jsx?$/, ''), namespace: 'stub' }));
+    b.onLoad({ filter: /.*/, namespace: 'stub' }, ({ path }) => js(stubs[path]));
+    // The app's module list pulls in every game: only the Bank is needed here.
+    b.onResolve({ filter: /^\.\.\/index\.js$/ }, ({ importer }) => importer.endsWith('FitnessModuleContainer.jsx') ? { path: 'modules', namespace: 'modules' } : undefined);
+    b.onLoad({ filter: /.*/, namespace: 'modules' }, () => ({ ...js('import Bank, { manifest } from "./__app_modules/wellness/fitness/browser/widgets/Bank/index.jsx"; export const getModule = () => Bank; export const getModuleManifest = () => manifest;'), resolveDir: repo }));
+    b.onLoad({ filter: /\.scss$/ }, async ({ path }) => ({
+      contents: (await sass.compileAsync(path, { logger: sass.Logger.silent, loadPaths: [join(repo, 'frontend/node_modules')] })).css, loader: 'css', resolveDir: dirname(path),
+    }));
+  } }],
+});
+const file = ext => bundle.outputFiles.find(f => f.path.endsWith(ext)).text;
+const js = file('.js'), css = file('.css');
+const server = createServer((req, res) => {
+  const send = (type, body) => { res.setHeader('Content-Type', type); res.end(body); };
+  if (req.url === '/') return send('text/html', '<!doctype html><link rel="stylesheet" href="/fonts/ui/ui.css"><link rel="stylesheet" href="/b.css"><body style="margin:0;background:#000"><div id="root"></div><script src="/b.js"></script>');
+  if (req.url === '/b.js') return send('application/javascript', js);
+  if (req.url === '/b.css') return send('text/css', css);
+  // Text widths decide these checks, so the page uses the app's own font files.
+  if (/^\/fonts\/ui\/[\w.-]+$/.test(req.url)) return send(req.url.endsWith('.css') ? 'text/css' : 'font/woff2', readFileSync(join(repo, 'frontend/public', req.url)));
+  return send('image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#556"/></svg>');
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const origin = `http://127.0.0.1:${server.address().port}`;
+
+// Thursday 31 December 2026: the four weeks start 7, 14, 21 and 28 December.
+const NOW = new Date(2026, 11, 31, 12).getTime();
+const DAY = 86_400_000;
+const people = ['a', 'b', 'c', 'd', 'e'].map((k, i) => ({ id: `person-${k}`, name: `Person ${k.toUpperCase()}`, rings: 780 - i * 150 }));
+const sessions = Array.from({ length: 24 }, (_, i) => {
+  const at = NOW - i * DAY - 3_600_000;
+  const d = new Date(at);
+  return {
+    sessionId: `s${i}`, startTime: at, durationMs: 1_800_000, totalRings: 900,
+    date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+    media: { primary: { title: `Workout ${i}`, showTitle: 'Example Show', contentId: `plex:${i}`, grandparentId: `${i}` } },
+    participants: Object.fromEntries(people.map(p => [p.id, { displayName: p.name, rings: p.rings, zoneMinutes: { active: 10, warm: 8, hot: 5, fire: 2 } }])),
+  };
+});
+const gem = (id, color, holder) => ({ contestId: id, label: id, color, status: 'won', holderIds: [holder] });
+// Person A has no wallet; person D holds four gems.
+const view = {
+  mode: 'live', learners: people.slice(1).map((p, i) => ({ learnerId: p.id, name: p.name, available: 44 - i * 9 })), goals: [],
+  contests: [gem('one', '#19d47b', 'person-b'), gem('two', '#ffc531', 'person-c'), ...['#2f6bff', '#ff3b5c', '#19d47b', '#ffc531'].map((c, i) => gem(`d${i}`, c, 'person-d'))],
+};
+
+const failures = [];
+const check = (name, ok, seen) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `: ${JSON.stringify(seen)}`}`); if (!ok) failures.push(name); };
+const same = values => Math.max(...values) - Math.min(...values) <= 1;
+
+const browser = await chromium.launch();
+try {
+  // The garage: a 1920x1080 screen shown at 1.4.
+  const context = await browser.newContext({ viewport: { width: 1371, height: 771 }, deviceScaleFactor: 1.4, reducedMotion: 'reduce', hasTouch: true });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route('**/*', r => r.request().url().startsWith(origin) ? r.continue() : r.abort());
+  await page.clock.setFixedTime(NOW);
+  await page.addInitScript(([s, r]) => { window.fixtureSessions = s; window.fixtureRoster = r; }, [{ sessions, total: sessions.length }, people.map(({ id, name }) => ({ id, name }))]);
+  await page.goto(origin);
+  const shot = async name => {
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(400); // the module's fade-in
+    await page.screenshot({ path: join(outDir, `${name}.png`) });
+  };
+
+  if (has('cards') || has('list')) {
+    await page.evaluate(v => window.renderHome({ view: v }), view);
+    await page.waitForSelector('.fitness-momentum__card');
+    await shot('home');
+  }
+  if (has('cards')) {
+    const cards = await page.evaluate(() => [...document.querySelectorAll('.fitness-momentum__card')].map(card => {
+      const r = el => el.getBoundingClientRect();
+      const box = r(card), all = s => [...card.querySelectorAll(s)];
+      const labels = all('.fitness-momentum__weeklabel').map(el => { const range = document.createRange(); range.selectNodeContents(el); return r(range); });
+      return {
+        right: box.right, top: box.top, bottom: box.bottom,
+        widest: Math.max(...all('*').map(el => r(el).right)),
+        faceOffset: (r(card.querySelector('.fitness-momentum__avatar')).left + r(card.querySelector('.fitness-momentum__avatar')).right - box.left - box.right) / 2,
+        barsBottom: r(card.querySelector('.fitness-momentum__weekbar')).bottom,
+        labelGap: Math.min(...labels.slice(1).map((l, i) => l.left - labels[i].right)),
+        coinTop: card.querySelector('.fitness-momentum__coin') ? r(card.querySelector('.fitness-momentum__coin')).top : null,
+        gemTops: all('.fitness-momentum__gems > span').map(el => Math.round(r(el).top)),
+      };
+    }));
+    check('cards: nothing sticks out of a card', cards.every(c => c.widest <= c.right + 0.5), cards.map(c => +(c.widest - c.right).toFixed(1)));
+    check('cards: faces are centred', cards.every(c => Math.abs(c.faceOffset) <= 1), cards.map(c => +c.faceOffset.toFixed(1)));
+    check('cards: dates keep 6px apart', cards.every(c => c.labelGap >= 6), cards.map(c => +c.labelGap.toFixed(1)));
+    check('cards: coins are level', same(cards.map(c => c.coinTop).filter(t => t != null)), cards.map(c => c.coinTop));
+    check('cards: gems stay on one row', cards.every(c => new Set(c.gemTops).size <= 1), cards.map(c => c.gemTops));
+    check('cards: all the same height, wallet or not', same(cards.map(c => c.bottom)), cards.map(c => Math.round(c.bottom)));
+    check('cards: bars share a baseline', same(cards.map(c => c.barsBottom)), cards.map(c => c.barsBottom));
+  }
+  if (has('list')) {
+    const list = await page.evaluate(() => {
+      const card = document.querySelector('.dashboard-card--workouts'), panel = card.closest('.screen-widget'), stack = card.querySelector('.mantine-Stack-root');
+      const style = getComputedStyle(card);
+      return { background: style.backgroundColor, padding: style.paddingTop, over: Math.round(card.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom), scrolls: stack.scrollHeight > stack.clientHeight + 1, mask: getComputedStyle(stack).maskImage || getComputedStyle(stack).webkitMaskImage };
+    });
+    check('list: one box, not a box in a panel', list.background === 'rgba(0, 0, 0, 0)' && list.padding === '0px', list);
+    check('list: ends inside its panel', list.over <= 0, list.over);
+    check('list: scrolls', list.scrolls, list);
+    check('list: fades out at the bottom', list.mask?.includes('gradient'), list.mask);
+  }
+  if (has('bank')) {
+    await page.evaluate(() => window.renderBank());
+    await page.waitForSelector('.bank-door__title');
+    await shot('bank');
+    const bank = await page.evaluate(() => {
+      const r = s => document.querySelector(s).getBoundingClientRect().toJSON();
+      return { main: r('.fitness-frame__main'), bank: r('.bank-app'), title: r('.bank-door__title'), arrow: r('.bank-door__arrow') };
+    });
+    check('bank: fills everything beside the menu', ['left', 'top', 'right', 'bottom'].every(k => Math.abs(bank.main[k] - bank.bank[k]) <= 1), { main: bank.main, bank: bank.bank });
+    const gap = bank.arrow.top - bank.title.bottom, foot = bank.bank.bottom - bank.arrow.bottom;
+    check('bank: the arrow follows the message', gap >= 0 && gap <= 40, gap);
+    check('bank: the arrow clears the bottom edge', foot >= 24, foot);
+  }
+  if (has('window')) {
+    for (const size of [{ width: 1371, height: 771 }, { width: 1512, height: 900 }, { width: 1920, height: 1080 }]) {
+      await page.setViewportSize(size);
+      const box = await page.evaluate(() => { const r = document.querySelector('.fitness-app-viewport').getBoundingClientRect(); return { width: Math.round(r.width), height: Math.round(r.height) }; });
+      check(`window: fills ${size.width}x${size.height}`, box.width === size.width && box.height === size.height, box);
+    }
+  }
+  check('the app font was used', await page.evaluate(() => [...document.fonts].some(f => f.family.includes('Roboto Condensed') && f.status === 'loaded')), 'not loaded');
+  check('no page errors', errors.length === 0, errors);
+} finally {
+  await browser.close();
+  await new Promise(r => server.close(r));
+}
+console.log(`screenshots: ${outDir}`);
+process.exitCode = failures.length ? 1 : 0;
