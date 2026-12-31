@@ -1674,7 +1674,7 @@ export function createHealthRouter(config) {
         // The retry changes how the recording is sent, which is a different request
         // body under the same ID, so this attempt's record must not block it.
         if (err.audioRef || err.code === 'AUDIO_NOT_FOUND') {
-          try { healthOperations.clearFailedNutritionOperation(userId, operationId); }
+          try { await healthOperations.clearFailedNutritionOperation(userId, operationId); }
           catch (clearError) { logger.warn?.('health.day_input.clear_failed', { userId, operationId, error: clearError.message }); }
         }
         if (err.code === 'AUDIO_NOT_FOUND') return sendAudioNotFound(res);

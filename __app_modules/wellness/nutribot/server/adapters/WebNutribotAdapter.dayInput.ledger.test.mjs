@@ -52,7 +52,7 @@ describe('day input on the real capture path', () => {
     const reply = await send();
     expect(reply).toMatchObject({ committed: true, outcome: 'committed', kind: 'added', message: 'Logged Eggs' });
     expect(reply.undoToken).toMatch(/^meal-/);
-    expect(items.readOperationResult('u', sha256Text('op:day:capture'))).toMatchObject({ committed: true, outcome: 'committed', instructionText: 'eggs' });
+    expect(await items.readOperationResult('u', sha256Text('op:day:capture'))).toMatchObject({ committed: true, outcome: 'committed', instructionText: 'eggs' });
     const readings = evaluate.mock.calls.length;
     expect(await send()).toMatchObject({ committed: true, kind: 'added', undoToken: reply.undoToken });
     expect(evaluate).toHaveBeenCalledTimes(readings);

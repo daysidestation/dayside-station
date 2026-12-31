@@ -440,7 +440,7 @@ describe('DayInstructionService', () => {
       const h = stack(plan({ toDay: yesterday }));
       h.reader.read.mockImplementationOnce(async () => { await store.update('u', 'a', { calories: 51 }); return plan({ toDay: yesterday }); });
       await expect(h.run('move that to yesterday')).rejects.toMatchObject({ status: 409 });
-      expect(store.readOperationResult('u', child('move'))).toBeNull();
+      expect(await store.readOperationResult('u', child('move'))).toBeNull();
       expect(await h.run('move that to yesterday')).toMatchObject({ committed: true, kind: 'moved' });
       expect(await ids(yesterday)).toEqual(['a', 'b', 'c']);
     });
@@ -1111,7 +1111,7 @@ describe('DayInstructionService', () => {
       const h = stack(plan({ intent: 'add' }));
       h.captureFoods.mockImplementationOnce(async () => { await lunch(); return { committed: true, logId: 'cap', message: 'ok', photos: [{ imageSource: 'large' }], messages: ['hi'] }; });
       await h.run('soup');
-      expect(store.readOperationResult('u', child('capture'))).toEqual({ committed: true, logId: 'cap', message: 'ok', instructionText: 'soup' });
+      expect(await store.readOperationResult('u', child('capture'))).toEqual({ committed: true, logId: 'cap', message: 'ok', instructionText: 'soup' });
     });
     it('keeps an Undo for the capture when placement fails', async () => {
       const h = stack(plan({ intent: 'add' }));
