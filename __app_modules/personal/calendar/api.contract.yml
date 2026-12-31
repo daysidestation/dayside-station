@@ -17,10 +17,14 @@ operations:
   action: calendar.read
   access: protected
   registeredDispatch: {"owner":"calendar","kind":"data","projectionId":"calendar.read.response"}
+  documentation: {"resource":"events","group":"Calendar","title":"List upcoming events","summary":"See stored calendar events that start from today through the chosen number of days ahead (14 by default), in start order, as a bare list. Nothing is fetched from a calendar provider, and unreadable storage gives an empty list. Requires the household calendar.read grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"Verify day matching for a household whose time zone differs from the server zone before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs stored household calendar files."}
   http:
     description: "List the household’s upcoming calendar events."
     security: [{"session":[]},{"sessionCookie":[]}]
-    parameters: [{"name":"days","in":"query","required":false,"schema":{"type":"string"},"example":"14","description":"How many days ahead to look. 14 when missing or not a number."},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    parameters: [{"name":"days","in":"query","required":false,"schema":{"type":"string"},"example":"14","description":"How many days ahead to look. 14 when missing, zero or not a number."},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
     responses: {"200":{"description":"Upcoming events in order","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/CalendarEvent"}},"examples":{"sample":{"value":[{"id":"event-1","summary":"Garden day","description":null,"location":null,"start":"2026-01-02T09:00:00","end":"2026-01-02T10:00:00","allDay":false,"date":"2026-01-02","time":"9:00 AM","endTime":"10:00 AM","calendar":"Family"}]}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or another household was named"}}
 - surfaceId: http.calendar
   channel: http
@@ -30,10 +34,14 @@ operations:
   action: calendar.read
   access: protected
   registeredDispatch: {"owner":"calendar","kind":"data","projectionId":"calendar.read.response"}
+  documentation: {"resource":"events","group":"Calendar","title":"Check the upcoming event list","summary":"Check the status and headers of the upcoming event list without receiving any event. Requires the household calendar.read grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"Verify day matching and the headers to show for this bodyless request before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored household calendar files."}
   http:
     description: "List the household’s upcoming calendar events."
     security: [{"session":[]},{"sessionCookie":[]}]
-    parameters: [{"name":"days","in":"query","required":false,"schema":{"type":"string"},"example":"14","description":"How many days ahead to look. 14 when missing or not a number."},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
+    parameters: [{"name":"days","in":"query","required":false,"schema":{"type":"string"},"example":"14","description":"How many days ahead to look. 14 when missing, zero or not a number."},{"name":"household","in":"query","required":false,"schema":{"type":"string"},"example":"home","description":"Must be the caller’s own household when sent"}]
     responses: {"200":{"description":"Upcoming events in order"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or another household was named"}}
 - surfaceId: http.calendar
   channel: http
@@ -43,6 +51,10 @@ operations:
   action: calendar.read
   access: protected
   registeredDispatch: {"owner":"calendar","kind":"data","projectionId":"calendar.read.response"}
+  documentation: {"resource":"events","group":"Calendar","title":"List today’s events","summary":"See the events that start today in the household time zone, all-day events first, with the date and count. Requires the household calendar.read grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"Verify day matching for a household whose time zone differs from the server zone before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs stored household calendar files."}
   http:
     description: "List today’s household calendar events."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -56,6 +68,10 @@ operations:
   action: calendar.read
   access: protected
   registeredDispatch: {"owner":"calendar","kind":"data","projectionId":"calendar.read.response"}
+  documentation: {"resource":"events","group":"Calendar","title":"Check today’s event list","summary":"Check the status and headers for today’s events without receiving them. Requires the household calendar.read grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"Verify day matching and the headers to show for this bodyless request before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored household calendar files."}
   http:
     description: "List today’s household calendar events."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -69,6 +85,10 @@ operations:
   action: calendar.read
   access: protected
   registeredDispatch: {"owner":"calendar","kind":"data","projectionId":"calendar.read.response"}
+  documentation: {"resource":"events","group":"Calendar","title":"List one day’s events","summary":"See the events that start on a chosen YYYY-MM-DD date, all-day events first. Anything else in place of the date is refused with 400. Requires the household calendar.read grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"Verify day matching for a household whose time zone differs from the server zone before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs stored household calendar files."}
   http:
     description: "List the household calendar events of one day."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -82,6 +102,10 @@ operations:
   action: calendar.read
   access: protected
   registeredDispatch: {"owner":"calendar","kind":"data","projectionId":"calendar.read.response"}
+  documentation: {"resource":"events","group":"Calendar","title":"Check one day’s events","summary":"Check whether a date is accepted and see the status and headers without receiving events. A malformed date returns 400. Requires the household calendar.read grant, which no role holds by default."}
+  publication: {"visibility":"withheld","reason":"Verify day matching and the headers to show for this bodyless request before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay and needs stored household calendar files."}
   http:
     description: "List the household calendar events of one day."
     security: [{"session":[]},{"sessionCookie":[]}]
