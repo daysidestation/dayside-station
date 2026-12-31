@@ -3,6 +3,7 @@ import request from 'supertest';
 import { AccessService } from '#apps/auth/AccessService.mjs';
 import { foundationGrants } from '#apps/auth/ActionCatalog.mjs';
 import { watchRoutes } from '#composition/access/accessWarningMode.mjs';
+import { observeOutcome } from '../../../tests/_lib/api-contract/observeOutcome.mjs';
 import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mjs';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { createInstructRouter } from '#composition/instruct.mjs';
@@ -970,9 +971,12 @@ it('protects caller resume and leaving, returning only the caller session', asyn
     },
   });
   const path = '/api/v1/instruct/calls/';
-  const post = (method, data) => as('admin').post(path + method).set('Sec-Fetch-Site', 'same-origin').send(data);
-  await post('resume', { callId: 'c' }).expect(403);
-  await post('leaving', { callId: 'c', credential: 'new' }).expect(403);
+  const post = (method, data, who = 'admin') => as(who).post(path + method).set('Sec-Fetch-Site', 'same-origin').send(data);
+  const observe = (method, scenario, response) => observeOutcome(`instruct.calls.${method}.post`, scenario, response);
+  for (const [who, scenario, status] of [[null, 'invalid-context', 401], ['admin', 'denied', 403]]) {
+    observe('resume', scenario, await post('resume', { callId: 'c' }, who).expect(status));
+    observe('leaving', scenario, await post('leaving', { callId: 'c', credential: 'new' }, who).expect(status));
+  }
   expect(line.resume).not.toHaveBeenCalled();
   expect(line.leaving).not.toHaveBeenCalled();
   grant('instruct.calls.write', 'admin');
@@ -980,8 +984,10 @@ it('protects caller resume and leaving, returning only the caller session', asyn
   await post('resume', { callId: 'c', callerId: 'other' }).expect(400);
   await post('leaving', { callId: 'c' }).expect(400);
   const resumed = await post('resume', { callId: 'c' }).expect(200);
+  observe('resume', 'positive', resumed);
   expect(valid('post', path + 'resume', resumed)).toEqual({ callId: 'c', attemptId: 'a', deviceId: 'tv', topic: 't',
     peerId: 'p', credential: 'new', peerRevision: 2, wasActive: true, stage: { number: 3 }, report: null });
   const leaving = await post('leaving', { callId: 'c', credential: 'new' }).expect(200);
+  observe('leaving', 'positive', leaving);
   expect(valid('post', path + 'leaving', leaving)).toEqual({ leaving: true });
 });
