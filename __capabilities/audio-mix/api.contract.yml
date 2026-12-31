@@ -124,7 +124,7 @@ operations:
   action: "device.content-trim.write"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.content-trim.write"}
-  documentation: {"resource": "content-trim", "group": "Audio mix", "title": "Adjust how loud one title plays", "summary": "Save a volume correction in decibels for one title or collection, shared by every device in the household. The calling device needs the content-trims grant and its own device.control.write grant."}
+  documentation: {"resource": "content-trim", "group": "Audio mix", "title": "Adjust how loud one title plays", "summary": "Save a volume correction in decibels for one title or collection, shared by every device in the household. The calling device needs the content-trims grant and its own device.control.write grant. The stored value is limited to between -60 and 20 dB."}
   publication: {"visibility": "withheld", "reason": "Verify both grants, the station admission path and the value limits with disposable devices."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Synthetic examples only; a real call needs a configured device and its proof."}
