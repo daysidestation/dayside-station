@@ -59,6 +59,10 @@ operations:
     operationId: iam.policy.inspect
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "access-policy", "group": "Access", "title": "Read the access policy", "summary": "See roles, assignments, eligible people and change history at the current revision. Credentials are never included. Without scoped sign-in it shows the saved warn-mode policy, or a proposed one until warn saves it. Requires the household access.policy.read grant and an owner or administrator role."}
+    publication: {"visibility": "withheld", "reason": "Compare the full response with a test household with and without scoped sign-in."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The sample is invented and shows only the required fields."}
     http:
       description: "View the household's access policy, roles and assignments. Without scoped sign-in it shows the saved policy warning mode judges by, or the proposed one until warn saves it, and says so in mode and policySaved."
       security: [{"session": []}, {"sessionCookie": []}]
@@ -71,6 +75,10 @@ operations:
     operationId: iam.policy.head
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "access-policy", "group": "Access", "title": "Check that the policy can be read", "summary": "Check the status of the policy read without receiving roles, people or history. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       description: "View the household's access policy, roles and assignments."
       security: [{"session": []}, {"sessionCookie": []}]
@@ -83,6 +91,10 @@ operations:
     operationId: iam.policy.history
     access: protected
     registeredDispatch: {owner: access, kind: data, projectionId: access.policy.read.response}
+    documentation: {"resource": "access-history", "group": "Access", "title": "Read the access change history", "summary": "List policy changes newest first, for everything or for one person, role, group, screen or permission. Pass kind and id together. An unknown group returns 404. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify each filter against a test history."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The sample history entry is invented."}
     http:
       summary: Read the household change history
       description: "The same administrator-only history as the policy read, newest first. Pass kind and id together for one entity or omit both for all rows. A permission matches the recorded actions. Other kinds match the entities changed. A group matches a saved policy group by its exact id, including changes to its members and role assignments."
@@ -133,6 +145,10 @@ operations:
     operationId: iam.policy.history.head
     access: protected
     registeredDispatch: {owner: access, kind: data, projectionId: access.policy.read.response}
+    documentation: {"resource": "access-history", "group": "Access", "title": "Check a history request", "summary": "Check the status of a history request and its filter without receiving entries. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Check access to the household change history
       description: "The same administrator-only history as the policy read, newest first. Pass kind and id together for one entity or omit both for all rows. A permission matches the recorded actions. Other kinds match the entities changed. A group matches a saved policy group by its exact id, including changes to its members and role assignments."
@@ -272,11 +288,15 @@ operations:
     operationId: iam.policy.preview
     access: protected
     registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "access.policy.write"}
+    documentation: {"resource": "policy-change", "group": "Access", "title": "Review a policy change", "summary": "See the effect of a change before it applies and get the digest that applies it. Nothing is saved. It needs a recent sign-in; without scoped sign-in it works in warn mode only. Requires the household access.policy.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify each change kind and its refusals against a test policy."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The sample person, permission and digest are invented and the decision objects are abridged."}
     http:
       description: "Review a policy change before it applies. Nothing is saved. Needs the change-grants permission and a recent sign-in. Without scoped sign-in it is open to an administrator in the warn mode only, and the present sign-in stands for the recent one."
       security: [{"session": []}, {"sessionCookie": []}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["revision", "candidate"], "properties": {"revision": {"type": "integer"}, "candidate": {"type": "object", "properties": {"householdId": {"type": "string"}, "kind": {"enum": ["assign", "revoke", "restore", "saveRole", "deleteRole", "saveGroup", "deleteGroup"]}, "personId": {"type": "string"}, "action": {"type": "string"}, "effect": {"enum": ["allow", "deny", "inherit"]}}, "required": ["householdId"]}}}, "examples": {"person": {"value": {"revision": 3, "candidate": {"householdId": "home", "personId": "alex", "action": "share.read", "effect": "allow"}}}}}}}
-      responses: {"200": {"description": "The exact effect of the change and the digest that activates it", "content": {"application/json": {"schema": {"type": "object", "required": ["digest", "diff", "changes"], "properties": {"digest": {"type": "string"}, "diff": {"type": "object"}, "changes": {"type": "array", "items": {"type": "object"}}}}, "examples": {"sample": {"value": {"digest": "b1946ac9", "diff": {"personId": "alex", "action": "share.read", "effect": "allow"}, "changes": []}}}}}}, "401": {"description": "Current session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Change refused: administrator, recent sign-in or delegable permission required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": 403}}}}}}, "409": {"description": "The policy changed since it was read, or the access mode is off, where the policy is shown and nothing is changed", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Conflict"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["read_only_in_off"]}}}, "examples": {"sample": {"value": {"status": 409}}, "off": {"value": {"code": "read_only_in_off"}}}}}}, "503": {"description": "Policy storage unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["policy_unavailable", "contracts_invalid"]}}}, "examples": {"sample": {"value": {"status": 503}}}}}}}
+      responses: {"200": {"description": "The exact effect of the change and the digest that activates it", "content": {"application/json": {"schema": {"type": "object", "required": ["digest", "diff", "changes"], "properties": {"digest": {"type": "string"}, "diff": {"type": "object"}, "changes": {"type": "array", "items": {"type": "object"}}}}, "examples": {"sample": {"value": {"digest": "b1946ac9", "diff": {"personId": "alex", "action": "share.read", "effect": "allow", "before": {"access": "denied"}, "after": {"access": "allowed"}}, "changes": [{"subject": {"kind": "person", "id": "alex"}, "action": "share.read", "resource": {"type": "app", "id": "share", "householdId": "home"}, "before": {"access": "denied"}, "after": {"access": "allowed"}}]}}}}}}, "401": {"description": "Current session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Change refused: administrator, recent sign-in or delegable permission required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": 403}}}}}}, "409": {"description": "The policy changed since it was read, or the access mode is off, where the policy is shown and nothing is changed", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Conflict"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["read_only_in_off"]}}}, "examples": {"sample": {"value": {"status": 409}}, "off": {"value": {"code": "read_only_in_off"}}}}}}, "503": {"description": "Policy storage unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["policy_unavailable", "contracts_invalid"]}}}, "examples": {"sample": {"value": {"status": 503}}}}}}}
   - surfaceId: http.access
     channel: http
     operation: POST /api/v1/admin/access/activate
@@ -285,6 +305,10 @@ operations:
     operationId: iam.policy.activate
     access: protected
     registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "access.policy.write"}
+    documentation: {"resource": "policy-change", "group": "Access", "title": "Apply a reviewed policy change", "summary": "Save the change behind a preview digest if the policy, directory and your sign-in are still current. A stale review returns 409 and you preview again. Without scoped sign-in it works in warn mode only. Requires the household access.policy.write grant."}
+    publication: {"visibility": "withheld", "reason": "Rehearse a save, a stale save and a refused save on disposable data."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The revision and digest are invented and the request changes real access."}
     http:
       description: "Apply a previewed change if the policy, the directory and the administrator are still current. Without scoped sign-in it is open to an administrator in the warn mode only."
       security: [{"session": []}, {"sessionCookie": []}]
@@ -571,6 +595,10 @@ operations:
     action: admin.enter
     operationId: iam.targets.list
     access: protected
+    documentation: {"resource": "assignment-targets", "group": "Access", "title": "List targets for a role", "summary": "Get the resources a named role can be assigned to within what you may delegate. An unknown role is refused with 403. Requires the household admin.enter grant, an owner or administrator role and scoped sign-in."}
+    publication: {"visibility": "withheld", "reason": "Verify target lists for a device role and a person role."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The sample target is invented."}
     http:
       summary: List eligible role assignment targets
       description: List the subjects the current administrator may assign to the specified role.
@@ -597,6 +625,7 @@ operations:
                         id: {type: string}
                         label: {type: string}
         '403': {$ref: '#/components/responses/IamAdminForbidden'}
+        '503': {$ref: '#/components/responses/IamStatus503'}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/targets
@@ -604,6 +633,10 @@ operations:
     action: admin.enter
     operationId: iam.targets.head
     access: protected
+    documentation: {"resource": "assignment-targets", "group": "Access", "title": "Check a role target request", "summary": "Check whether you may list targets for the named role, without receiving them. Requires the household admin.enter grant, an owner or administrator role and scoped sign-in."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Check eligible target discovery access
       description: Check whether the administrator may discover targets for the specified role without returning the list.
@@ -774,6 +807,10 @@ operations:
     operationId: iam.model.system
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "system-callers", "group": "Access", "title": "List services, jobs and test roles", "summary": "See background services with the calls each makes, the registered jobs, and the harness roles that exist only in test installations. No role grants these and this route cannot change them. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Compare the lists with an installed station."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "No response sample has been checked against the access model for this operation."}
     http:
       summary: Read what runs without a person
       description: "The background services with their call lists, the jobs, and the test-harness roles, which exist only in a test installation. None of them is given by a role, and none can be changed here. Read-only, and answered in every mode."
@@ -795,6 +832,10 @@ operations:
     operationId: iam.model.system.head
     access: protected
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    documentation: {"resource": "system-callers", "group": "Access", "title": "Check the background caller list", "summary": "Check the status of the service and job list without receiving it. Requires the household access.policy.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm on a running station which status and headers this bodyless check returns."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD response has no body to replay."}
     http:
       summary: Read what runs without a person
       description: "The background services with their call lists, the jobs, and the test-harness roles, which exist only in a test installation. None of them is given by a role, and none can be changed here. Read-only, and answered in every mode."
