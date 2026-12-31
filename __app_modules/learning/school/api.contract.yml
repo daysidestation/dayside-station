@@ -759,13 +759,18 @@ operationGroups:
       responses: {"200": {"description": "Render selected printable without minting a card.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route31Paths
-- defaults: &route33
-    <<: *route0
-    http: &route33Http
-      description: "List geography decks."
-      parameters: []
-      responses: {"200": {"description": "List geography decks.", "content": {"application/json": {"schema": {"type": "object", "properties": {"decks": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"decks": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+- defaults:
+    <<: &route33
+      <<: *route0
+      http: &route33Http
+        description: "List geography decks."
+        parameters: []
+        responses: {"200": {"description": "List geography decks.", "content": {"application/json": {"schema": {"type": "object", "properties": {"decks": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"decks": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "geography", "group": "School", "title": "List geography decks", "summary": "See the question bank summaries in the geography collection as decks. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Show a populated deck row from a fixture bank."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["GET"]
   paths: &route33Paths
   - {"path": "/api/v1/school/geography/decks", "id": "school.geography.decks"}
@@ -774,6 +779,10 @@ operationGroups:
     http:
       <<: *route33Http
       responses: {"200": {"description": "List geography decks.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "geography", "group": "School", "title": "Check geography decks", "summary": "Get only the status and headers for the geography deck list. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of the geography deck list."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths: *route33Paths
 - defaults:
@@ -824,14 +833,19 @@ operationGroups:
   methods: ["POST"]
   paths: &route37Paths
   - {"path": "/api/v1/school/sessions/:sessionId/answer", "id": "school.sessions.sessionId.answer"}
-- defaults: &route38
-    <<: *route36
-    http: &route38Http
-      description: "Open or resume durable flashcard session."
-      parameters: []
-      responses: {"200": {"description": "Open or resume durable flashcard session.", "content": {"application/json": {"schema": {"type": "object", "properties": {"session": {"$ref": "#/components/schemas/SchoolFlashcardSession"}, "cards": {"type": "array", "items": {"type": "object"}}, "progress": {"type": "object"}, "deck": {"type": "object"}}, "required": ["session", "cards", "progress", "deck"]}, "examples": {"sample": {"value": {"session": {"sessionId": "flash-session", "deckId": "vocabulary", "reviews": 0}, "cards": [{"cardId": "card-1"}], "progress": {}, "deck": {"id": "vocabulary"}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string", "minLength": 1}, "deckId": {"type": "string", "minLength": 1}, "learning": {"anyOf": [{"$ref": "#/components/schemas/SchoolLearningAddress"}, {"type": "null"}]}}, "required": ["userId", "deckId"]}, "examples": {"sample": {"value": {"userId": "learner", "deckId": "vocabulary", "learning": {"catalogId": "main", "subjectId": "math", "courseId": "arithmetic", "unitId": "addition", "lessonId": "lesson-1", "moduleId": "flashcards"}}}}}}}
+- defaults:
+    <<: &route38
+      <<: *route36
+      http: &route38Http
+        description: "Open or resume durable flashcard session."
+        parameters: []
+        responses: {"200": {"description": "Open or resume durable flashcard session.", "content": {"application/json": {"schema": {"type": "object", "properties": {"session": {"$ref": "#/components/schemas/SchoolFlashcardSession"}, "cards": {"type": "array", "items": {"type": "object"}}, "progress": {"type": "object"}, "deck": {"type": "object"}}, "required": ["session", "cards", "progress", "deck"]}, "examples": {"sample": {"value": {"session": {"sessionId": "flash-session", "deckId": "vocabulary", "reviews": 0}, "cards": [{"cardId": "card-1"}], "progress": {}, "deck": {"id": "vocabulary"}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string", "minLength": 1}, "deckId": {"type": "string", "minLength": 1}, "learning": {"anyOf": [{"$ref": "#/components/schemas/SchoolLearningAddress"}, {"type": "null"}]}}, "required": ["userId", "deckId"]}, "examples": {"sample": {"value": {"userId": "learner", "deckId": "vocabulary", "learning": {"catalogId": "main", "subjectId": "math", "courseId": "arithmetic", "unitId": "addition", "lessonId": "lesson-1", "moduleId": "flashcards"}}}}}}}
+    documentation: {"resource": "flashcards", "group": "School", "title": "Start a flashcard session", "summary": "Open or resume a learner's review session for a deck and receive the cards due now with their progress. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify card selection and resume behavior with a fixture deck."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["POST"]
   paths: &route38Paths
   - {"path": "/api/v1/school/flashcards/open", "id": "school.flashcards.open"}
@@ -851,68 +865,98 @@ operationGroups:
   methods: ["POST"]
   paths: &route39Paths
   - {"path": "/api/v1/school/flashcards/:deckId/assessment", "id": "school.flashcards.deckId.assessment"}
-- defaults: &route40
-    <<: *route36
-    http: &route40Http
-      description: "Record flashcard review rating."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathSessionIdRequired"}]
-      responses: {"200": {"description": "Record flashcard review rating.", "content": {"application/json": {"schema": {"type": "object", "properties": {"card": {"$ref": "#/components/schemas/SchoolFlashcardProgress"}, "session": {"$ref": "#/components/schemas/SchoolFlashcardSession"}}, "required": ["card", "session"]}, "examples": {"sample": {"value": {"card": {"state": "learning", "dueAt": "2026-12-14T12:10:00Z", "reviews": 1}, "session": {"sessionId": "flash-session", "deckId": "vocabulary", "reviews": 1}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string", "minLength": 1}, "cardId": {"type": "string", "minLength": 1}, "rating": {"type": "string", "enum": ["again", "hard", "good", "easy"]}, "mode": {"type": "string", "default": "review"}, "direction": {"type": "string", "enum": ["front_to_back", "back_to_front"], "default": "front_to_back"}}, "required": ["userId", "cardId", "rating"]}, "examples": {"sample": {"value": {"userId": "learner", "cardId": "card-1", "rating": "good", "mode": "learn", "direction": "back_to_front"}}}}}}
+- defaults:
+    <<: &route40
+      <<: *route36
+      http: &route40Http
+        description: "Record flashcard review rating."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathSessionIdRequired"}]
+        responses: {"200": {"description": "Record flashcard review rating.", "content": {"application/json": {"schema": {"type": "object", "properties": {"card": {"$ref": "#/components/schemas/SchoolFlashcardProgress"}, "session": {"$ref": "#/components/schemas/SchoolFlashcardSession"}}, "required": ["card", "session"]}, "examples": {"sample": {"value": {"card": {"state": "learning", "dueAt": "2026-12-14T12:10:00Z", "reviews": 1}, "session": {"sessionId": "flash-session", "deckId": "vocabulary", "reviews": 1}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string", "minLength": 1}, "cardId": {"type": "string", "minLength": 1}, "rating": {"type": "string", "enum": ["again", "hard", "good", "easy"]}, "mode": {"type": "string", "default": "review"}, "direction": {"type": "string", "enum": ["front_to_back", "back_to_front"], "default": "front_to_back"}}, "required": ["userId", "cardId", "rating"]}, "examples": {"sample": {"value": {"userId": "learner", "cardId": "card-1", "rating": "good", "mode": "learn", "direction": "back_to_front"}}}}}}
+    documentation: {"resource": "flashcards", "group": "School", "title": "Rate a flashcard", "summary": "Save the learner's rating for a card in the session and reschedule it. The card must belong to the session and allow that direction. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify scheduling and refusal replies on a disposable session."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["POST"]
   paths: &route40Paths
   - {"path": "/api/v1/school/flashcards/:sessionId/review", "id": "school.flashcards.sessionId.review"}
-- defaults: &route41
-    <<: *route36
-    http: &route41Http
-      description: "Record flashcard preview."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathSessionIdRequired"}]
-      responses: {"200": {"description": "Record flashcard preview.", "content": {"application/json": {"schema": {"type": "object", "properties": {"cardId": {"type": "string"}, "intervals": {"type": "array", "items": {"type": "object", "properties": {"rating": {"type": "string", "enum": ["again", "hard", "good", "easy"]}, "dueAt": {"type": "string"}, "intervalDays": {"type": "number"}}}}}, "required": ["cardId", "intervals"]}, "examples": {"sample": {"value": {"cardId": "card-1", "intervals": [{"rating": "good", "dueAt": "2026-12-14T12:10:00Z", "intervalDays": 0}]}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "cardId": {"type": "string"}}}, "examples": {"sample": {"value": {"userId": "learner", "cardId": "card-1"}}}}}}
+- defaults:
+    <<: &route41
+      <<: *route36
+      http: &route41Http
+        description: "Record flashcard preview."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathSessionIdRequired"}]
+        responses: {"200": {"description": "Record flashcard preview.", "content": {"application/json": {"schema": {"type": "object", "properties": {"cardId": {"type": "string"}, "intervals": {"type": "array", "items": {"type": "object", "properties": {"rating": {"type": "string", "enum": ["again", "hard", "good", "easy"]}, "dueAt": {"type": "string"}, "intervalDays": {"type": "number"}}}}}, "required": ["cardId", "intervals"]}, "examples": {"sample": {"value": {"cardId": "card-1", "intervals": [{"rating": "good", "dueAt": "2026-12-14T12:10:00Z", "intervalDays": 0}]}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "cardId": {"type": "string"}}}, "examples": {"sample": {"value": {"userId": "learner", "cardId": "card-1"}}}}}}
+    documentation: {"resource": "flashcards", "group": "School", "title": "Preview rating outcomes", "summary": "See when a card would next be due for each rating before choosing one. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify all ratings against the scheduler with a disposable session."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["POST"]
   paths: &route41Paths
   - {"path": "/api/v1/school/flashcards/:sessionId/preview", "id": "school.flashcards.sessionId.preview"}
-- defaults: &route42
-    <<: *route30
-    http: &route42Http
-      description: "Repair learner flashcard state."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathDeckIdRequired"}]
-      responses: {"200": {"description": "Repair learner flashcard state.", "content": {"application/json": {"schema": {"type": "object", "properties": {"card": {"type": "object", "properties": {"state": {"type": "string"}}}}}, "examples": {"sample": {"value": {"card": {"state": "new"}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"actorId": {"type": "string"}, "learnerId": {"type": "string"}, "cardId": {"type": "string"}, "action": {"type": "string", "enum": ["forget", "rollback"]}}}, "examples": {"sample": {"value": {"actorId": "teacher", "learnerId": "learner", "cardId": "card-1", "action": "forget"}}}}}}
+- defaults:
+    <<: &route42
+      <<: *route30
+      http: &route42Http
+        description: "Repair learner flashcard state."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathDeckIdRequired"}]
+        responses: {"200": {"description": "Repair learner flashcard state.", "content": {"application/json": {"schema": {"type": "object", "properties": {"card": {"type": "object", "properties": {"state": {"type": "string"}}}}}, "examples": {"sample": {"value": {"card": {"state": "new"}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"actorId": {"type": "string"}, "learnerId": {"type": "string"}, "cardId": {"type": "string"}, "action": {"type": "string", "enum": ["forget", "rollback"]}}}, "examples": {"sample": {"value": {"actorId": "teacher", "learnerId": "learner", "cardId": "card-1", "action": "forget"}}}}}}
+    documentation: {"resource": "flashcards", "group": "School", "title": "Repair a card's schedule", "summary": "Forget one card's schedule or roll back its last review for a learner. A card without history cannot be repaired. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify both actions on disposable review history."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["POST"]
   paths: &route42Paths
   - {"path": "/api/v1/school/flashcards/:deckId/repair", "id": "school.flashcards.deckId.repair"}
-- defaults: &route43
-    <<: *route30
-    http: &route43Http
-      description: "Preview or apply flashcard profile migration."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathDeckIdRequired"}]
-      responses: {"200": {"description": "Preview or apply flashcard profile migration.", "content": {"application/json": {"schema": {"type": "object", "properties": {"dryRun": {"type": "boolean"}}}, "examples": {"sample": {"value": {"dryRun": true}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"actorId": {"type": "string"}, "learnerId": {"type": "string"}, "dryRun": {"type": "boolean"}}}, "examples": {"sample": {"value": {"actorId": "teacher", "learnerId": "learner", "dryRun": true}}}}}}
+- defaults:
+    <<: &route43
+      <<: *route30
+      http: &route43Http
+        description: "Preview or apply flashcard profile migration."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathDeckIdRequired"}]
+        responses: {"200": {"description": "Preview or apply flashcard profile migration.", "content": {"application/json": {"schema": {"type": "object", "properties": {"dryRun": {"type": "boolean"}}}, "examples": {"sample": {"value": {"dryRun": true}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"actorId": {"type": "string"}, "learnerId": {"type": "string"}, "dryRun": {"type": "boolean"}}}, "examples": {"sample": {"value": {"actorId": "teacher", "learnerId": "learner", "dryRun": true}}}}}}
+    documentation: {"resource": "flashcards", "group": "School", "title": "Move a learner to a new review profile", "summary": "Recalculate a learner's review schedule for a deck under current settings. dryRun is true unless sent as false, which saves the result and ends that deck's sessions. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify the preview and applied summaries on disposable review history."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["POST"]
   paths: &route43Paths
   - {"path": "/api/v1/school/flashcards/:deckId/migrate-profile", "id": "school.flashcards.deckId.migrate-profile"}
-- defaults: &route44
-    <<: *route36
-    http: &route44Http
-      description: "Record active flashcard study seconds."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathSessionIdRequired"}]
-      responses: {"200": {"description": "Record active flashcard study seconds.", "content": {"application/json": {"schema": {"type": "object", "properties": {"activeSeconds": {"type": "integer"}}}, "examples": {"sample": {"value": {"activeSeconds": 30}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "seconds": {"type": "integer"}}}, "examples": {"sample": {"value": {"userId": "learner", "seconds": 30}}}}}}
+- defaults:
+    <<: &route44
+      <<: *route36
+      http: &route44Http
+        description: "Record active flashcard study seconds."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathSessionIdRequired"}]
+        responses: {"200": {"description": "Record active flashcard study seconds.", "content": {"application/json": {"schema": {"type": "object", "properties": {"activeSeconds": {"type": "integer"}}}, "examples": {"sample": {"value": {"activeSeconds": 30}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "seconds": {"type": "integer"}}}, "examples": {"sample": {"value": {"userId": "learner", "seconds": 30}}}}}}
+    documentation: {"resource": "flashcards", "group": "School", "title": "Record study time", "summary": "Add active study seconds to a flashcard session, at most 60 in one call. Requires the school.participant.write grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Verify the running total with a disposable session."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["POST"]
   paths: &route44Paths
   - {"path": "/api/v1/school/flashcards/:sessionId/heartbeat", "id": "school.flashcards.sessionId.heartbeat"}
-- defaults: &route45
-    <<: *route16
-    http: &route45Http
-      description: "List flashcard decks."
-      parameters: []
-      responses: {"200": {"description": "List flashcard decks.", "content": {"application/json": {"schema": {"type": "object", "properties": {"decks": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"decks": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+- defaults:
+    <<: &route45
+      <<: *route16
+      http: &route45Http
+        description: "List flashcard decks."
+        parameters: []
+        responses: {"200": {"description": "List flashcard decks.", "content": {"application/json": {"schema": {"type": "object", "properties": {"decks": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"decks": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "flashcards", "group": "School", "title": "List flashcard decks", "summary": "See the published decks with their card counts and test bank IDs. Requires the household school.curriculum.read grant."}
+    publication: {"visibility": "withheld", "reason": "Show a populated deck row from a fixture catalog."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["GET"]
   paths: &route45Paths
   - {"path": "/api/v1/school/flashcards", "id": "school.flashcards"}
@@ -921,6 +965,10 @@ operationGroups:
     http:
       <<: *route45Http
       responses: {"200": {"description": "List flashcard decks.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "flashcards", "group": "School", "title": "Check the deck list", "summary": "Get only the status and headers for the flashcard deck list. No body is returned. Requires the household school.curriculum.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of the flashcard deck list."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths: *route45Paths
 - defaults:
@@ -949,13 +997,18 @@ operationGroups:
     sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths: *route47Paths
-- defaults: &route49
-    <<: *route14
-    http: &route49Http
-      description: "Read learner deck summaries."
-      parameters: [{"$ref": "#/components/parameters/SchoolQueryUserIdRequired"}]
-      responses: {"200": {"description": "Read learner deck summaries.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "decks": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"learnerId": "learner", "decks": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+- defaults:
+    <<: &route49
+      <<: *route14
+      http: &route49Http
+        description: "Read learner deck summaries."
+        parameters: [{"$ref": "#/components/parameters/SchoolQueryUserIdRequired"}]
+        responses: {"200": {"description": "Read learner deck summaries.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "decks": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"learnerId": "learner", "decks": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "flashcards", "group": "School", "title": "See a learner's flashcard report", "summary": "Get the summary of every published deck for one learner. Requires the school.participant.read grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Show populated rows from a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["GET"]
   paths: &route49Paths
   - {"path": "/api/v1/school/flashcards/report", "id": "school.flashcards.report"}
@@ -964,26 +1017,40 @@ operationGroups:
     http:
       <<: *route49Http
       responses: {"200": {"description": "Read learner deck summaries.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "flashcards", "group": "School", "title": "Check a flashcard report", "summary": "Get only the status and headers for a learner's flashcard report. No body is returned. Requires the school.participant.read grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's flashcard report."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths: *route49Paths
-- defaults: &route51
-    <<: *route30
-    http: &route51Http
-      description: "Read learner flashcard report under teacher gate."
-      parameters: []
-      responses: {"200": {"description": "Read learner flashcard report under teacher gate.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "decks": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"learnerId": "learner", "decks": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"actorId": {"type": "string"}, "learnerId": {"type": "string"}}}, "examples": {"sample": {"value": {"actorId": "teacher", "learnerId": "learner"}}}}}}
+- defaults:
+    <<: &route51
+      <<: *route30
+      http: &route51Http
+        description: "Read learner flashcard report under teacher gate."
+        parameters: []
+        responses: {"200": {"description": "Read learner flashcard report under teacher gate.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "decks": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"learnerId": "learner", "decks": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"actorId": {"type": "string"}, "learnerId": {"type": "string"}}}, "examples": {"sample": {"value": {"actorId": "teacher", "learnerId": "learner"}}}}}}
+    documentation: {"resource": "flashcards", "group": "School", "title": "Review flashcard history", "summary": "See one learner's decks with card recall estimates, repairs and each study session's ratings. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show a populated session history from a fixture learner."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["POST"]
   paths: &route51Paths
   - {"path": "/api/v1/school/flashcards/teacher-report", "id": "school.flashcards.teacher-report"}
-- defaults: &route52
-    <<: *route14
-    http: &route52Http
-      description: "Read learner flashcard deck progress."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathDeckIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryUserIdRequired"}]
-      responses: {"200": {"description": "Read learner flashcard deck progress.", "content": {"application/json": {"schema": {"type": "object", "properties": {"deckId": {"type": "string"}, "counts": {"type": "object", "properties": {"due": {"type": "integer"}, "new": {"type": "integer"}, "learning": {"type": "integer"}, "mastered": {"type": "integer"}, "reviewed": {"type": "integer"}, "activeSeconds": {"type": "integer"}}}, "today": {"type": "object", "properties": {"reviewed": {"type": "integer"}, "activeSeconds": {"type": "integer"}}}, "recent": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"deckId": "vocabulary", "counts": {"due": 0, "new": 3, "learning": 0, "mastered": 0, "reviewed": 0, "activeSeconds": 0}, "today": {"reviewed": 0, "activeSeconds": 0}, "recent": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+- defaults:
+    <<: &route52
+      <<: *route14
+      http: &route52Http
+        description: "Read learner flashcard deck progress."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathDeckIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryUserIdRequired"}]
+        responses: {"200": {"description": "Read learner flashcard deck progress.", "content": {"application/json": {"schema": {"type": "object", "properties": {"deckId": {"type": "string"}, "counts": {"type": "object", "properties": {"due": {"type": "integer"}, "new": {"type": "integer"}, "learning": {"type": "integer"}, "mastered": {"type": "integer"}, "reviewed": {"type": "integer"}, "activeSeconds": {"type": "integer"}}}, "today": {"type": "object", "properties": {"reviewed": {"type": "integer"}, "activeSeconds": {"type": "integer"}}}, "recent": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"deckId": "vocabulary", "counts": {"due": 0, "new": 3, "learning": 0, "mastered": 0, "reviewed": 0, "activeSeconds": 0}, "today": {"reviewed": 0, "activeSeconds": 0}, "recent": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "flashcards", "group": "School", "title": "Summarize a learner's deck", "summary": "See due, new, learning and mastered card counts, today's work and recent reviews for one learner and deck. Requires the school.participant.read grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Compare counts with a fixture review history."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["GET"]
   paths: &route52Paths
   - {"path": "/api/v1/school/flashcards/:deckId/summary", "id": "school.flashcards.deckId.summary"}
@@ -992,15 +1059,24 @@ operationGroups:
     http:
       <<: *route52Http
       responses: {"200": {"description": "Read learner flashcard deck progress.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "flashcards", "group": "School", "title": "Check a deck summary", "summary": "Get only the status and headers for one learner's deck summary. No body is returned. Requires the school.participant.read grant for that learner."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one learner's deck summary."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths: *route52Paths
-- defaults: &route54
-    <<: *route16
-    http: &route54Http
-      description: "Fetch flashcard deck."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathDeckIdRequired"}]
-      responses: {"200": {"description": "Fetch flashcard deck.", "content": {"application/json": {"schema": {"type": "object", "properties": {"deck": {"type": "object", "properties": {"id": {"type": "string"}, "cards": {"type": "array", "items": {}}}}}}, "examples": {"sample": {"value": {"deck": {"id": "vocabulary", "cards": []}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+- defaults:
+    <<: &route54
+      <<: *route16
+      http: &route54Http
+        description: "Fetch flashcard deck."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathDeckIdRequired"}]
+        responses: {"200": {"description": "Fetch flashcard deck.", "content": {"application/json": {"schema": {"type": "object", "properties": {"deck": {"type": "object", "properties": {"id": {"type": "string"}, "cards": {"type": "array", "items": {}}}}}}, "examples": {"sample": {"value": {"deck": {"id": "vocabulary", "cards": []}}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "flashcards", "group": "School", "title": "Read a flashcard deck", "summary": "Load one published deck with its cards. Requires the household school.curriculum.read grant."}
+    publication: {"visibility": "withheld", "reason": "Decide whether card answers may appear in a published example."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["GET"]
   paths: &route54Paths
   - {"path": "/api/v1/school/flashcards/:deckId", "id": "school.flashcards.deckId"}
@@ -1009,6 +1085,10 @@ operationGroups:
     http:
       <<: *route54Http
       responses: {"200": {"description": "Fetch flashcard deck.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "flashcards", "group": "School", "title": "Check a flashcard deck", "summary": "Get only the status and headers for one flashcard deck. No body is returned. Requires the household school.curriculum.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one flashcard deck."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths: *route54Paths
 - defaults: &route56
@@ -3641,13 +3721,18 @@ operationGroups:
       responses: {"200": {"description": "Stream learner spoken recording.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route274Paths
-- defaults: &route276
-    <<: *route0
-    http: &route276Http
-      description: "Stream current assigned reel media."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathReelIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryGrant"}]
-      responses: {"200": {"description": "Stream current assigned reel media.", "content": {"video/mp4": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+- defaults:
+    <<: &route276
+      <<: *route0
+      http: &route276Http
+        description: "Stream current assigned reel media."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathReelIdRequired"}, {"$ref": "#/components/parameters/SchoolQueryGrant"}]
+        responses: {"200": {"description": "Stream current assigned reel media.", "content": {"video/mp4": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "language-reels", "group": "School", "title": "Play a language reel", "summary": "Stream the video of a reel using the grant in the query string. A missing or outdated grant returns 403. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify range requests with a fixture video."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The response is video and needs a reel grant."}
   methods: ["GET"]
   paths: &route276Paths
   - {"path": "/api/v1/school/language-reels/media/:reelId", "id": "school.language-reels.media.reelId"}
@@ -3656,6 +3741,10 @@ operationGroups:
     http:
       <<: *route276Http
       responses: {"200": {"description": "Stream current assigned reel media.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "language-reels", "group": "School", "title": "Check a reel video", "summary": "Get only the status and headers for one reel video. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one reel video."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths: *route276Paths
 - defaults: &route278
@@ -3878,13 +3967,18 @@ operationGroups:
   methods: ["POST"]
   paths: &route299Paths
   - {"path": "/api/v1/school/rubiks-cube/users/:userId/courses/:courseId/packets/:packetId/verify", "id": "school.rubiks-cube.users.userId.courses.courseId.packets.packetId.verify"}
-- defaults: &route300
-    <<: *route0
-    http: &route300Http
-      description: "Read assigned guided lesson and replan persisted progress if stale."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Guided-GrantRequired"}]
-      responses: {"200": {"description": "Read assigned guided lesson and replan persisted progress if stale.", "content": {"application/json": {"schema": {"type": "object", "properties": {"day": {"type": "string"}, "sittingId": {"type": "string"}, "revision": {"type": "integer"}, "timeLeftMin": {"type": "integer"}}}, "examples": {"sample": {"value": {"day": "2026-12-14", "sittingId": "sitting-1", "revision": 1, "timeLeftMin": 20}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+- defaults:
+    <<: &route300
+      <<: *route0
+      http: &route300Http
+        description: "Read assigned guided lesson and replan persisted progress if stale."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Guided-GrantRequired"}]
+        responses: {"200": {"description": "Read assigned guided lesson and replan persisted progress if stale.", "content": {"application/json": {"schema": {"type": "object", "properties": {"day": {"type": "string"}, "sittingId": {"type": "string"}, "revision": {"type": "integer"}, "timeLeftMin": {"type": "integer"}}}, "examples": {"sample": {"value": {"day": "2026-12-14", "sittingId": "sitting-1", "revision": 1, "timeLeftMin": 20}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "guided-lesson", "group": "School", "title": "Read a guided lesson", "summary": "Load the learner's current lesson. A new day or a policy change can re-plan and save the lesson during this read. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Show a full lesson view from a disposable course."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a guided lesson grant issued at launch."}
   methods: ["GET"]
   paths: &route300Paths
   - {"path": "/api/v1/school/guided-lesson/:learnerId/:courseId", "id": "school.guided-lesson.learnerId.courseId"}
@@ -3893,15 +3987,24 @@ operationGroups:
     http:
       <<: *route300Http
       responses: {"200": {"description": "Read assigned guided lesson and replan persisted progress if stale.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "guided-lesson", "group": "School", "title": "Check a guided lesson", "summary": "Get only the status and headers for a learner's guided lesson. The read still runs and can re-plan the lesson. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's guided lesson."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths: *route300Paths
-- defaults: &route302
-    <<: *route0
-    http: &route302Http
-      description: "Read guided lesson staff report with independent teacher gate."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}]
-      responses: {"200": {"description": "Read guided lesson staff report with independent teacher gate.", "content": {"application/json": {"schema": {"type": "object", "properties": {"day": {"type": "string"}, "done": {"type": "boolean"}, "issues": {"type": "array", "items": {}}, "flags": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"day": "2026-12-14", "done": false, "issues": [], "flags": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+- defaults:
+    <<: &route302
+      <<: *route0
+      http: &route302Http
+        description: "Read guided lesson staff report with independent teacher gate."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}]
+        responses: {"200": {"description": "Read guided lesson staff report with independent teacher gate.", "content": {"application/json": {"schema": {"type": "object", "properties": {"day": {"type": "string"}, "done": {"type": "boolean"}, "issues": {"type": "array", "items": {}}, "flags": {"type": "array", "items": {}}}}, "examples": {"sample": {"value": {"day": "2026-12-14", "done": false, "issues": [], "flags": []}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "guided-lesson", "group": "School", "title": "Check a learner's guided lesson", "summary": "See today's progress, issues and safety flags for a learner's course. The signed-in account must also be a listed teacher. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm how the school.read grant and the teacher check should be presented together."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: ["GET"]
   paths: &route302Paths
   - {"path": "/api/v1/school/guided-lesson/staff/:learnerId/:courseId", "id": "school.guided-lesson.staff.learnerId.courseId"}
@@ -3910,70 +4013,104 @@ operationGroups:
     http:
       <<: *route302Http
       responses: {"200": {"description": "Read guided lesson staff report with independent teacher gate.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
+    documentation: {"resource": "guided-lesson", "group": "School", "title": "Check the staff report status", "summary": "Get only the status and headers for the teacher report on a guided lesson. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of the teacher report on a guided lesson."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths: *route302Paths
-- defaults: &route304
-    <<: *route91
-    http: &route304Http
-      description: "Open guided lesson."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Guided-GrantRequired"}]
-      responses: {"200": {"description": "Open guided lesson.", "content": {"application/json": {"schema": {"type": "object", "properties": {"day": {"type": "string"}, "sittingId": {"type": "string"}, "revision": {"type": "integer"}, "timeLeftMin": {"type": "integer"}}}, "examples": {"sample": {"value": {"day": "2026-12-14", "sittingId": "sitting-1", "revision": 1, "timeLeftMin": 20}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+- defaults:
+    <<: &route304
+      <<: *route91
+      http: &route304Http
+        description: "Open guided lesson."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Guided-GrantRequired"}]
+        responses: {"200": {"description": "Open guided lesson.", "content": {"application/json": {"schema": {"type": "object", "properties": {"day": {"type": "string"}, "sittingId": {"type": "string"}, "revision": {"type": "integer"}, "timeLeftMin": {"type": "integer"}}}, "examples": {"sample": {"value": {"day": "2026-12-14", "sittingId": "sitting-1", "revision": 1, "timeLeftMin": 20}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "guided-lesson", "group": "School", "title": "Open a guided lesson", "summary": "Start or resume the learner's guided lesson for today. A guided lesson grant is required. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify first open and resume on a disposable course."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a guided lesson grant issued at launch."}
   methods: ["POST"]
   paths: &route304Paths
   - {"path": "/api/v1/school/guided-lesson/:learnerId/:courseId/open", "id": "school.guided-lesson.learnerId.courseId.open"}
-- defaults: &route305
-    <<: *route91
-    http: &route305Http
-      description: "Request lesson hint."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Guided-GrantRequired"}]
-      responses: {"200": {"description": "Request lesson hint.", "content": {"application/json": {"schema": {"type": "object", "properties": {"day": {"type": "string"}}}, "examples": {"sample": {"value": {"day": "2026-12-14"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"key": {"type": "string", "minLength": 1, "maxLength": 128}, "sittingId": {"type": "string", "minLength": 1}, "target": {"type": ["string", "null"]}, "revision": {"type": "integer"}, "value": {}, "audio": {}}, "required": ["key", "sittingId", "target", "revision"]}, "examples": {"sample": {"value": {"key": "action-1", "sittingId": "sitting-1", "target": "target-1", "revision": 1}}}}}}
+- defaults:
+    <<: &route305
+      <<: *route91
+      http: &route305Http
+        description: "Request lesson hint."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Guided-GrantRequired"}]
+        responses: {"200": {"description": "Request lesson hint.", "content": {"application/json": {"schema": {"type": "object", "properties": {"day": {"type": "string"}}}, "examples": {"sample": {"value": {"day": "2026-12-14"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"key": {"type": "string", "minLength": 1, "maxLength": 128}, "sittingId": {"type": "string", "minLength": 1}, "target": {"type": ["string", "null"]}, "revision": {"type": "integer"}, "value": {}, "audio": {}}, "required": ["key", "sittingId", "target", "revision"]}, "examples": {"sample": {"value": {"key": "action-1", "sittingId": "sitting-1", "target": "target-1", "revision": 1}}}}}}
+    documentation: {"resource": "guided-lesson", "group": "School", "title": "Ask for a lesson hint", "summary": "Request a hint for the current step of the guided lesson. A guided lesson grant is required. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify what a hint changes in the record."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a guided lesson grant issued at launch."}
   methods: ["POST"]
   paths: &route305Paths
   - {"path": "/api/v1/school/guided-lesson/:learnerId/:courseId/hint", "id": "school.guided-lesson.learnerId.courseId.hint"}
-- defaults: &route306
-    <<: *route91
-    http: &route306Http
-      description: "Submit lesson answer."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Guided-GrantRequired"}]
-      responses: {"200": {"description": "Submit lesson answer.", "content": {"application/json": {"schema": {"type": "object", "properties": {"day": {"type": "string"}}}, "examples": {"sample": {"value": {"day": "2026-12-14"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"key": {"type": "string", "minLength": 1, "maxLength": 128}, "sittingId": {"type": "string", "minLength": 1}, "target": {"type": ["string", "null"]}, "revision": {"type": "integer"}, "value": {}, "audio": {}}, "required": ["key", "sittingId", "target", "revision"]}, "examples": {"sample": {"value": {"key": "action-1", "sittingId": "sitting-1", "target": "target-1", "revision": 1, "value": "4"}}}}}}
+- defaults:
+    <<: &route306
+      <<: *route91
+      http: &route306Http
+        description: "Submit lesson answer."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Guided-GrantRequired"}]
+        responses: {"200": {"description": "Submit lesson answer.", "content": {"application/json": {"schema": {"type": "object", "properties": {"day": {"type": "string"}}}, "examples": {"sample": {"value": {"day": "2026-12-14"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"key": {"type": "string", "minLength": 1, "maxLength": 128}, "sittingId": {"type": "string", "minLength": 1}, "target": {"type": ["string", "null"]}, "revision": {"type": "integer"}, "value": {}, "audio": {}}, "required": ["key", "sittingId", "target", "revision"]}, "examples": {"sample": {"value": {"key": "action-1", "sittingId": "sitting-1", "target": "target-1", "revision": 1, "value": "4"}}}}}}
+    documentation: {"resource": "guided-lesson", "group": "School", "title": "Answer a lesson step", "summary": "Submit the learner's answer for the current step. A stale revision returns 409. A guided lesson grant is required. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify grading and conflicts on a disposable lesson."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a guided lesson grant issued at launch."}
   methods: ["POST"]
   paths: &route306Paths
   - {"path": "/api/v1/school/guided-lesson/:learnerId/:courseId/answer", "id": "school.guided-lesson.learnerId.courseId.answer"}
-- defaults: &route307
-    <<: *route91
-    http: &route307Http
-      description: "Execute guided lesson action."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Guided-GrantRequired"}]
-      responses: {"200": {"description": "Execute guided lesson action.", "content": {"application/json": {"schema": {"type": "object", "properties": {"day": {"type": "string"}}}, "examples": {"sample": {"value": {"day": "2026-12-14"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"key": {"type": "string", "minLength": 1, "maxLength": 128}, "sittingId": {"type": "string", "minLength": 1}, "target": {"type": ["string", "null"]}, "revision": {"type": "integer"}, "value": {}, "audio": {}, "type": {"type": "string", "minLength": 1}}, "required": ["key", "sittingId", "target", "revision", "type"]}, "examples": {"sample": {"value": {"key": "action-1", "sittingId": "sitting-1", "target": "target-1", "revision": 1, "type": "inventory", "value": []}}}}}}
+- defaults:
+    <<: &route307
+      <<: *route91
+      http: &route307Http
+        description: "Execute guided lesson action."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Guided-GrantRequired"}]
+        responses: {"200": {"description": "Execute guided lesson action.", "content": {"application/json": {"schema": {"type": "object", "properties": {"day": {"type": "string"}}}, "examples": {"sample": {"value": {"day": "2026-12-14"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"key": {"type": "string", "minLength": 1, "maxLength": 128}, "sittingId": {"type": "string", "minLength": 1}, "target": {"type": ["string", "null"]}, "revision": {"type": "integer"}, "value": {}, "audio": {}, "type": {"type": "string", "minLength": 1}}, "required": ["key", "sittingId", "target", "revision", "type"]}, "examples": {"sample": {"value": {"key": "action-1", "sittingId": "sitting-1", "target": "target-1", "revision": 1, "type": "inventory", "value": []}}}}}}
+    documentation: {"resource": "guided-lesson", "group": "School", "title": "Send a lesson action", "summary": "Perform a named step in the learner's guided lesson, given by type. The revision must still match. A guided lesson grant is required. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "List the action types and verify conflicts on a disposable lesson."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a guided lesson grant issued at launch."}
   methods: ["POST"]
   paths: &route307Paths
   - {"path": "/api/v1/school/guided-lesson/:learnerId/:courseId/actions", "id": "school.guided-lesson.learnerId.courseId.actions"}
-- defaults: &route308
-    <<: *route91
-    http: &route308Http
-      description: "Close guided lesson."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Guided-GrantRequired"}]
-      responses: {"200": {"description": "Close guided lesson.", "content": {"application/json": {"schema": {"type": "object", "properties": {"day": {"type": "string"}}}, "examples": {"sample": {"value": {"day": "2026-12-14"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"key": {"type": "string", "minLength": 1, "maxLength": 128}, "sittingId": {"type": "string", "minLength": 1}, "target": {"type": ["string", "null"]}, "revision": {"type": "integer"}, "value": {}, "audio": {}}, "required": ["key", "sittingId", "target", "revision"]}, "examples": {"sample": {"value": {"key": "action-1", "sittingId": "sitting-1", "target": "target-1", "revision": 1}}}}}}
+- defaults:
+    <<: &route308
+      <<: *route91
+      http: &route308Http
+        description: "Close guided lesson."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Guided-GrantRequired"}]
+        responses: {"200": {"description": "Close guided lesson.", "content": {"application/json": {"schema": {"type": "object", "properties": {"day": {"type": "string"}}}, "examples": {"sample": {"value": {"day": "2026-12-14"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"key": {"type": "string", "minLength": 1, "maxLength": 128}, "sittingId": {"type": "string", "minLength": 1}, "target": {"type": ["string", "null"]}, "revision": {"type": "integer"}, "value": {}, "audio": {}}, "required": ["key", "sittingId", "target", "revision"]}, "examples": {"sample": {"value": {"key": "action-1", "sittingId": "sitting-1", "target": "target-1", "revision": 1}}}}}}
+    documentation: {"resource": "guided-lesson", "group": "School", "title": "Close a guided lesson", "summary": "End the current sitting of the learner's guided lesson. A guided lesson grant is required. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify what is saved when a sitting closes."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a guided lesson grant issued at launch."}
   methods: ["POST"]
   paths: &route308Paths
   - {"path": "/api/v1/school/guided-lesson/:learnerId/:courseId/close", "id": "school.guided-lesson.learnerId.courseId.close"}
-- defaults: &route309
-    <<: *route30
-    http: &route309Http
-      description: "Teacher lesson exchange accepts workbook, read, command, draft, review, adopt or start actions."
-      parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolPathActionRequired"}]
-      responses: {"200": {"description": "Teacher lesson exchange accepts workbook, read, command, draft, review, adopt or start actions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"lessonId": {"type": "string"}}}, "examples": {"sample": {"value": {"lessonId": "lesson-1"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
-      security: [{"session": []}, {"sessionCookie": []}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"lessonId": {"type": "string"}, "id": {"type": "string"}, "command": {"type": "object", "properties": {"type": {"type": "string"}}}, "revision": {"type": "integer"}, "bindings": {"type": "object", "properties": {}}, "mappingVersion": {"type": "integer"}, "rules": {"type": "array", "items": {"type": "object"}}}}, "examples": {"sample": {"value": {"lessonId": "lesson-1", "id": "document-1", "command": {"type": "review"}, "revision": 1, "bindings": {}, "mappingVersion": 1}}}}}}
+- defaults:
+    <<: &route309
+      <<: *route30
+      http: &route309Http
+        description: "Teacher lesson exchange accepts workbook, read, command, draft, review, adopt or start actions."
+        parameters: [{"$ref": "#/components/parameters/SchoolPathLearnerIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolPathActionRequired"}]
+        responses: {"200": {"description": "Teacher lesson exchange accepts workbook, read, command, draft, review, adopt or start actions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"lessonId": {"type": "string"}}}, "examples": {"sample": {"value": {"lessonId": "lesson-1"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}}
+        security: [{"session": []}, {"sessionCookie": []}]
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"lessonId": {"type": "string"}, "id": {"type": "string"}, "command": {"type": "object", "properties": {"type": {"type": "string"}}}, "revision": {"type": "integer"}, "bindings": {"type": "object", "properties": {}}, "mappingVersion": {"type": "integer"}, "rules": {"type": "array", "items": {"type": "object"}}}}, "examples": {"sample": {"value": {"lessonId": "lesson-1", "id": "document-1", "command": {"type": "review"}, "revision": 1, "bindings": {}, "mappingVersion": 1}}}}}}
+    documentation: {"resource": "guided-lesson", "group": "School", "title": "Prepare a guided lesson", "summary": "Run one authoring step for a learner's lesson, such as draft, review, adopt or start. It needs a signed-in teacher of this household. An unknown action returns 404. Requires the household school.teacher.write grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "List each action's body and reply and verify them on a disposable course."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The reply depends on the chosen action and a configured course."}
   methods: ["POST"]
   paths: &route309Paths
   - {"path": "/api/v1/school/guided-lesson/exchange/:learnerId/:courseId/:action", "id": "school.guided-lesson.exchange.learnerId.courseId.action"}
@@ -6822,6 +6959,10 @@ operationGroups:
       responses: {"200": {"description": "The days.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "500": {"description": "The work could not be finished.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The work could not be finished."}}}}}}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "by", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-parent"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "gratitude", "group": "School", "title": "Review gratitude history", "summary": "See a learner's stored gratitude days and what happened on each. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Show day records from a disposable learner, without private text."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The example uses invented values; a live call needs configured School data."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/gratitude/teacher/:learnerId/history", "id": "school.gratitude.teacher.learnerId.history"}
@@ -6838,6 +6979,10 @@ operationGroups:
       responses: {"200": {"description": "The days."}, "400": {"description": "A value is missing or not valid."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "500": {"description": "The work could not be finished."}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "by", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-parent"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "gratitude", "group": "School", "title": "Check gratitude history", "summary": "Get only the status and headers for a learner's gratitude history. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of a learner's gratitude history."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/gratitude/teacher/:learnerId/history", "id": "school.gratitude.teacher.learnerId.history"}
@@ -6854,6 +6999,10 @@ operationGroups:
       responses: {"200": {"description": "The recording.", "content": {"audio/*": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "There is no such recording."}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "file", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14-1.webm"}, {"name": "by", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-parent"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "gratitude", "group": "School", "title": "Play a gratitude recording", "summary": "Download one saved gratitude recording of a learner. The by field names the teacher. Returns 404 when not found. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Verify playback types with a synthetic recording."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The response is an audio file."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/gratitude/teacher/:learnerId/audio/:file", "id": "school.gratitude.teacher.learnerId.audio.file"}
@@ -6870,6 +7019,10 @@ operationGroups:
       responses: {"200": {"description": "The recording."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "There is no such recording."}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "file", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14-1.webm"}, {"name": "by", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-parent"}]
       security: [{"session": []}, {"sessionCookie": []}]
+    documentation: {"resource": "gratitude", "group": "School", "title": "Check a gratitude recording", "summary": "Get only the status and headers for one saved recording. No body is returned. Requires the household school.teacher.read grant and the adult admin gate."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one saved recording."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/gratitude/teacher/:learnerId/audio/:file", "id": "school.gratitude.teacher.learnerId.audio.file"}
@@ -6886,6 +7039,10 @@ operationGroups:
       responses: {"200": {"description": "The day now.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}, "500": {"description": "The work could not be finished.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The work could not be finished."}}}}}}}
       parameters: [{"name": "X-School-Gratitude-Grant", "in": "header", "required": true, "schema": {"type": "string"}, "example": "example-launch-grant", "description": "Issued when School opens this for a learner"}, {"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "day", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "gratitude", "group": "School", "title": "Read today's gratitude", "summary": "Load the learner's gratitude state for one day, including any waiting period. A current grant for that learner and day is required. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Show a full view from a disposable learner."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a gratitude grant issued at launch."}
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/gratitude/:learnerId/day/:day", "id": "school.gratitude.learnerId.day.day"}
@@ -6902,6 +7059,10 @@ operationGroups:
       responses: {"200": {"description": "The day now."}, "400": {"description": "A value is missing or not valid."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}, "409": {"description": "This no longer matches what is saved. Load it again."}, "500": {"description": "The work could not be finished."}}
       parameters: [{"name": "X-School-Gratitude-Grant", "in": "header", "required": true, "schema": {"type": "string"}, "example": "example-launch-grant", "description": "Issued when School opens this for a learner"}, {"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "day", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "gratitude", "group": "School", "title": "Check a gratitude day", "summary": "Get only the status and headers for one gratitude day. No body is returned. Requires the household school.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm which response headers to show for this bodyless check of one gratitude day."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD reply has no body to illustrate."}
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/gratitude/:learnerId/day/:day", "id": "school.gratitude.learnerId.day.day"}
@@ -6918,6 +7079,10 @@ operationGroups:
       responses: {"200": {"description": "The day now.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}, "500": {"description": "The work could not be finished.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The work could not be finished."}}}}}}}
       parameters: [{"name": "X-School-Gratitude-Grant", "in": "header", "required": true, "schema": {"type": "string"}, "example": "example-launch-grant", "description": "Issued when School opens this for a learner"}, {"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "day", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "gratitude", "group": "School", "title": "Open gratitude", "summary": "Start the day's gratitude, finishing an earlier answer still waiting if there is one. A past day is only read back. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the resume and past day cases."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a gratitude grant issued at launch."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/gratitude/:learnerId/day/:day/open", "id": "school.gratitude.learnerId.day.day.open"}
@@ -6935,6 +7100,10 @@ operationGroups:
       parameters: [{"name": "X-School-Gratitude-Grant", "in": "header", "required": true, "schema": {"type": "string"}, "example": "example-launch-grant", "description": "Issued when School opens this for a learner"}, {"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "day", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14"}]
       requestBody: {"required": true, "content": {"audio/*": {"schema": {"type": "string", "format": "binary"}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "gratitude", "group": "School", "title": "Transcribe a gratitude recording", "summary": "Upload a short audio take with an X-School-Take-Id header to be saved and transcribed. The limit is 10 MiB. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify retry of a saved take with synthetic audio."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The body is recorded audio and needs a gratitude grant."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/gratitude/:learnerId/day/:day/take", "id": "school.gratitude.learnerId.day.day.take"}
@@ -6950,8 +7119,12 @@ operationGroups:
       description: "Save an unfinished answer."
       responses: {"200": {"description": "The day now.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}, "500": {"description": "The work could not be finished.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The work could not be finished."}}}}}}}
       parameters: [{"name": "X-School-Gratitude-Grant", "in": "header", "required": true, "schema": {"type": "string"}, "example": "example-launch-grant", "description": "Issued when School opens this for a learner"}, {"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "day", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14"}]
-      requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {}, "required": []}, "examples": {"sample": {"value": {}}}}}}
+      requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"text": {"type": "string"}, "via": {"type": "string", "enum": ["voice", "typed"]}, "audioRef": {"type": "string"}}, "required": ["text", "via"]}, "examples": {"sample": {"value": {"text": "A sunny walk", "via": "typed"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "gratitude", "group": "School", "title": "Save a gratitude draft", "summary": "Keep what the learner has said or typed before submitting. Text is limited to 4000 characters. A gratitude grant for that day is required. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify draft saves with and without a recording reference."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a gratitude grant issued at launch."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/gratitude/:learnerId/day/:day/draft", "id": "school.gratitude.learnerId.day.day.draft"}
@@ -6967,8 +7140,12 @@ operationGroups:
       description: "Hand in the answer."
       responses: {"200": {"description": "The day now.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}, "500": {"description": "The work could not be finished.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The work could not be finished."}}}}}}}
       parameters: [{"name": "X-School-Gratitude-Grant", "in": "header", "required": true, "schema": {"type": "string"}, "example": "example-launch-grant", "description": "Issued when School opens this for a learner"}, {"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "day", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14"}]
-      requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {}, "required": []}, "examples": {"sample": {"value": {}}}}}}
+      requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"text": {"type": "string"}, "via": {"type": "string", "enum": ["voice", "typed"]}, "attemptId": {"type": "string"}, "audioRef": {"type": "string"}}, "required": ["text", "via", "attemptId"]}, "examples": {"sample": {"value": {"text": "A sunny walk", "via": "typed", "attemptId": "attempt-1"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "gratitude", "group": "School", "title": "Submit gratitude", "summary": "Send the learner's answer to be checked and saved. A repeated submit counts once. A waiting period may apply. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify acceptance, repeats and waiting periods on disposable records."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a gratitude grant issued at launch."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/gratitude/:learnerId/day/:day/submit", "id": "school.gratitude.learnerId.day.day.submit"}
@@ -6984,8 +7161,12 @@ operationGroups:
       description: "Try reading the answer again."
       responses: {"200": {"description": "The day now.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}, "500": {"description": "The work could not be finished.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The work could not be finished."}}}}}}}
       parameters: [{"name": "X-School-Gratitude-Grant", "in": "header", "required": true, "schema": {"type": "string"}, "example": "example-launch-grant", "description": "Issued when School opens this for a learner"}, {"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "day", "in": "path", "required": true, "schema": {"type": "string"}, "example": "2026-12-14"}]
-      requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {}, "required": []}, "examples": {"sample": {"value": {}}}}}}
+      requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"attemptId": {"type": "string"}}, "required": ["attemptId"]}, "examples": {"sample": {"value": {"attemptId": "attempt-1"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+    documentation: {"resource": "gratitude", "group": "School", "title": "Retry a saved answer", "summary": "Finish processing a saved answer, naming its attemptId. A different attempt returns 409. Requires the household school.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify retry after a simulated processing failure."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The call needs a gratitude grant issued at launch."}
   methods: [POST]
   paths:
   - {"path": "/api/v1/school/gratitude/:learnerId/day/:day/retry", "id": "school.gratitude.learnerId.day.day.retry"}
