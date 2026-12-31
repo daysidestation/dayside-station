@@ -1,44 +1,5 @@
 [
   {
-    "owner": "__app_modules/household/auto",
-    "dimensions": [
-      "documentation",
-      "publication",
-      "sandbox",
-      "stability"
-    ],
-    "ids": [
-      "automotive.places.get",
-      "automotive.places.head",
-      "automotive.places.placeId.delete",
-      "automotive.places.post",
-      "automotive.service-types.get",
-      "automotive.service-types.head",
-      "automotive.vehicles.get",
-      "automotive.vehicles.head",
-      "automotive.vehicles.id.documents.documentId.file.get",
-      "automotive.vehicles.id.documents.documentId.file.head",
-      "automotive.vehicles.id.documents.get",
-      "automotive.vehicles.id.documents.head",
-      "automotive.vehicles.id.events.get",
-      "automotive.vehicles.id.events.head",
-      "automotive.vehicles.id.fuel.get",
-      "automotive.vehicles.id.fuel.head",
-      "automotive.vehicles.id.fuel.logId.delete",
-      "automotive.vehicles.id.fuel.post",
-      "automotive.vehicles.id.get",
-      "automotive.vehicles.id.head",
-      "automotive.vehicles.id.journeys.get",
-      "automotive.vehicles.id.journeys.head",
-      "automotive.vehicles.id.service.get",
-      "automotive.vehicles.id.service.head",
-      "automotive.vehicles.id.service.post",
-      "automotive.vehicles.id.service.recordId.delete",
-      "automotive.vehicles.id.trip.get",
-      "automotive.vehicles.id.trip.head"
-    ]
-  },
-  {
     "owner": "__app_modules/household/camera",
     "dimensions": [
       "documentation",
