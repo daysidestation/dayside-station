@@ -9,6 +9,9 @@ function sendResult(res, result) {
   if (result?.kind === 'not_found') {
     return res.status(404).json({ success: false, error: result.error });
   }
+  if (result?.kind === 'invalid') {
+    return res.status(400).json({ success: false, error: result.error });
+  }
   return res.json(result);
 }
 
@@ -55,14 +58,14 @@ export function createPrinterRouter({ printerService }) {
 
   router.post('/text{/:location}', asyncHandler(async (req, res) => {
     if (rejectUnknownLocation(printerService, req.params.location, res)) return;
-    const { text, options = {} } = req.body;
+    const { text, options = {} } = req.body ?? {};
     if (!text) return res.status(400).json({ error: 'Text is required' });
     return sendResult(res, await printerService.text(req.params.location, text, options));
   }));
 
   router.post('/image{/:location}', asyncHandler(async (req, res) => {
     if (rejectUnknownLocation(printerService, req.params.location, res)) return;
-    const { path, options = {} } = req.body;
+    const { path, options = {} } = req.body ?? {};
     if (!path) return res.status(400).json({ error: 'Image path is required' });
     return sendResult(res, await printerService.image(req.params.location, path, options));
   }));

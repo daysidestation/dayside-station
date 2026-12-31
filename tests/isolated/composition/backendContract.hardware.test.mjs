@@ -20,6 +20,7 @@ import { IStaticImageRepository } from '#apps/static-assets/ports/IStaticImageRe
 import { readPrintOutcome } from '#domains/core/utils/printOutcome.mjs';
 import { ScreensQueryService } from '../../../__capabilities/screen-host/server/application/ScreensQueryService.mjs';
 import { backendArea, logger } from './backendContractFixture.mjs';
+import { createPrintImagePolicy } from '#adapters/hardware/thermal-printer/printImagePolicy.mjs';
 
 // Each case walks real files or compiles the contract: on a busy host that can exceed the default limit.
 vi.setConfig({ testTimeout: 120_000 });
@@ -40,7 +41,8 @@ it('keeps the receipt printer behind separate read and print grants', async () =
   fleet.register('den', printer, { isDefault: true });
   const base = '/api/v1/printer';
   const { allowed, guard, complete } = await backendArea({ paths: [base], count: 17,
-    mount: app => app.use(base, createPrinterRouter({ printerService: new PrinterControlService({ fleet, readPrintOutcome }) })) });
+    mount: app => app.use(base, createPrinterRouter({ printerService: new PrinterControlService({ fleet, readPrintOutcome,
+      isAllowedImagePath: createPrintImagePolicy({ roots: ['/srv/images'] }) }) })) });
   const spies = [printer.ping, printer.getStatus, printer.print];
   await guard('printer.read', client => client.get(base + '/status/den'), { spies, without: ['printer.write'] });
   await allowed('member', 'get', base);
