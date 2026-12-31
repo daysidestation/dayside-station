@@ -35,7 +35,7 @@ operations:
   http:
     description: "Add a calculator."
     parameters: [{"name": "X-SchoolCalc-Relay-Id", "in": "header", "required": true, "schema": {"type": "string"}, "example": "sample"}]
-    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {}, "required": []}, "examples": {"sample": {"value": {}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"platformId": {"type": "string"}, "label": {"type": "string"}, "catalogId": {"type": "string"}}, "required": ["platformId", "label", "catalogId"]}, "examples": {"sample": {"value": {"platformId": "ti86", "label": "Desk calculator", "catalogId": "math"}}}}}}
     responses: {"201": {"description": "The calculator and its first records.", "content": {"application/json": {"schema": {"type": "object", "properties": {"device": {"type": "object"}, "identity": {"type": "object"}, "learnerRoster": {}}, "required": ["device", "identity"]}, "examples": {"sample": {"value": {"device": {}, "identity": {"encoding": "base64url", "data": "AA"}, "learnerRoster": null}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "The relay token is missing or wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unauthorized"}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}}
 - surfaceId: http.platform
   channel: http
@@ -54,7 +54,7 @@ operations:
     description: "Recognize a calculator from its record."
     parameters: [{"name": "X-SchoolCalc-Relay-Id", "in": "header", "required": true, "schema": {"type": "string"}, "example": "sample"}]
     requestBody: {"required": true, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}
-    responses: {"200": {"description": "The calculator.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "The relay token is missing or wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unauthorized"}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
+    responses: {"200": {"description": "The calculator.", "content": {"application/json": {"schema": {"type": "object", "properties": {"deviceId": {"type": "string"}, "platformId": {"type": "string"}, "label": {"type": "string"}, "revision": {"type": "integer"}}, "required": ["deviceId", "platformId", "label", "revision"]}, "examples": {"sample": {"value": {"deviceId": "calculator-1", "platformId": "ti86", "label": "Desk calculator", "revision": 1}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "The relay token is missing or wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unauthorized"}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
 - surfaceId: http.platform
   channel: http
   operation: "POST /api/v1/school/calc/devices/:deviceId/observe"
@@ -72,7 +72,7 @@ operations:
     description: "Save what a connected calculator reports."
     parameters: [{"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "calculator-1"}, {"name": "X-SchoolCalc-Relay-Id", "in": "header", "required": true, "schema": {"type": "string"}, "example": "sample"}]
     requestBody: {"required": true, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}
-    responses: {"200": {"description": "The calculator.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "The relay token is missing or wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unauthorized"}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
+    responses: {"200": {"description": "The calculator.", "content": {"application/json": {"schema": {"type": "object", "properties": {"deviceId": {"type": "string"}, "label": {"type": "string"}, "platformId": {"type": "string"}, "catalogId": {"type": "string"}, "learnerBindings": {"type": "array", "items": {}}, "createdAt": {"type": "string"}, "lastObservedAt": {"type": ["string", "null"]}, "lastRelayId": {"type": ["string", "null"]}, "capabilityReport": {"type": ["object", "null"]}, "installedArtifactIds": {"type": "array", "items": {}}, "desiredArtifactIds": {"type": "array", "items": {}}, "deliveryRequests": {"type": "array", "items": {}}, "revision": {"type": "integer"}, "hasObserved": {"type": "boolean"}}, "required": ["deviceId", "platformId", "revision"]}, "examples": {"sample": {"value": {"deviceId": "calculator-1", "label": "Desk calculator", "platformId": "ti86", "catalogId": "math", "learnerBindings": [], "createdAt": "2026-12-14T12:00:00.000Z", "lastObservedAt": null, "lastRelayId": null, "capabilityReport": null, "installedArtifactIds": [], "desiredArtifactIds": [], "deliveryRequests": [], "revision": 1, "hasObserved": false}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "The relay token is missing or wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unauthorized"}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
 - surfaceId: http.platform
   channel: http
   operation: "GET /api/v1/school/calc/devices/:deviceId/learners"
@@ -146,7 +146,7 @@ operations:
   operation: "POST /api/v1/school/calc/devices/:deviceId/follow-ups/:actionKey/resolve"
   variant: ""
   operationId: school.calc.devices.deviceId.follow-ups.actionKey.resolve.post
-  documentation: {"resource": "calc", "group": "School", "title": "Resolve a follow-up", "summary": "Mark one follow-up action as resolved for a learner who uses this calculator. Returns an error when follow-up resolution is not available. Needs the calculator relay token; no household permission applies."}
+  documentation: {"resource": "calc", "group": "School", "title": "Open a follow-up", "summary": "Look up one follow-up picked by a learner who uses this calculator and return what to launch. An outdated or blocked item returns status unavailable with a reason. Nothing is marked done. Returns 503 when follow-ups are not set up. Needs the calculator relay token; no household permission applies."}
   publication: {"visibility": "withheld", "reason": "Verify the outcomes and conflict cases with an enrolled fixture calculator."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "The call needs an enrolled calculator and a pending follow-up."}
@@ -155,10 +155,10 @@ operations:
   installed: when-configured
   reason: "The calculator relay sends its own token. The router checks it before any handler runs."
   http:
-    description: "Finish a follow-up picked on a calculator."
+    description: "Open a follow-up picked on a calculator."
     parameters: [{"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "calculator-1"}, {"name": "actionKey", "in": "path", "required": true, "schema": {"type": "string"}, "example": "follow-up-1"}, {"name": "X-SchoolCalc-Relay-Id", "in": "header", "required": true, "schema": {"type": "string"}, "example": "sample"}]
-    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerKey": {}}, "required": ["learnerKey"]}, "examples": {"sample": {"value": {"learnerKey": "learner-1"}}}}}}
-    responses: {"200": {"description": "What happened.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "The relay token is missing or wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unauthorized"}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}, "503": {"description": "This is not set up or not answering.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This is not set up or not answering."}}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerKey": {"type": "integer", "minimum": 1, "maximum": 65535}}, "required": ["learnerKey"]}, "examples": {"sample": {"value": {"learnerKey": 1}}}}}}
+    responses: {"200": {"description": "What happened.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string", "enum": ["ready", "unavailable"]}, "deviceId": {"type": "string"}, "learnerKey": {"type": "integer"}, "actionKey": {"type": "string"}, "reason": {"type": "string"}, "action": {"type": "object"}, "launch": {"type": "object"}}, "required": ["status", "deviceId", "learnerKey", "actionKey"]}, "examples": {"sample": {"value": {"status": "unavailable", "deviceId": "calculator-1", "learnerKey": 1, "actionKey": "follow-up-1", "reason": "stale_or_withdrawn"}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "The relay token is missing or wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unauthorized"}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}, "503": {"description": "This is not set up or not answering.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This is not set up or not answering."}}}}}}}
 - surfaceId: http.platform
   channel: http
   operation: "GET /api/v1/school/calc/devices/:deviceId/catalog"
@@ -210,7 +210,7 @@ operations:
     description: "Ask for lessons picked on a calculator."
     parameters: [{"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "calculator-1"}, {"name": "X-SchoolCalc-Relay-Id", "in": "header", "required": true, "schema": {"type": "string"}, "example": "sample"}]
     requestBody: {"required": true, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}
-    responses: {"200": {"description": "What will be sent.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "The relay token is missing or wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unauthorized"}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
+    responses: {"200": {"description": "What will be sent.", "content": {"application/json": {"schema": {"type": "object", "properties": {"requests": {"type": "array", "items": {"type": "object", "properties": {"requestId": {}, "status": {"type": "string"}, "acknowledge": {"type": "boolean"}, "learnerKey": {"type": "integer"}, "action": {"type": "string"}, "artifactIds": {"type": "array", "items": {}}, "artifactId": {"type": "string"}}, "required": []}}, "desiredArtifactIds": {"type": "array", "items": {}}, "revision": {"type": "integer"}}, "required": ["requests", "desiredArtifactIds", "revision"]}, "examples": {"sample": {"value": {"requests": [], "desiredArtifactIds": [], "revision": 1}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "The relay token is missing or wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unauthorized"}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
 - surfaceId: http.platform
   channel: http
   operation: "GET /api/v1/school/calc/artifacts/:artifactId"
@@ -262,7 +262,7 @@ operations:
     description: "Save results from a calculator."
     parameters: [{"name": "X-SchoolCalc-Relay-Id", "in": "header", "required": true, "schema": {"type": "string"}, "example": "sample"}]
     requestBody: {"required": true, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}, "text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "sample-result"}}}}}
-    responses: {"200": {"description": "What was saved.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "The relay token is missing or wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unauthorized"}}}}}}, "409": {"description": "These results conflict with saved ones.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}}
+    responses: {"200": {"description": "What was saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"deviceId": {"type": "string"}, "sequence": {"type": "integer"}, "learnerKey": {"type": "integer"}, "learnerId": {"type": "string"}, "artifactId": {"type": "string"}, "localScore": {"type": "object"}, "status": {"type": "string"}, "acknowledge": {"type": "boolean"}, "receivedAt": {"type": "string"}, "remediation": {"type": ["object", "null"]}}, "required": ["deviceId", "sequence", "learnerKey", "learnerId", "artifactId", "status", "acknowledge"]}, "examples": {"sample": {"value": {"deviceId": "calculator-1", "sequence": 1, "learnerKey": 1, "learnerId": "learner", "artifactId": "artifact-1", "status": "duplicate", "acknowledge": true, "receivedAt": "2026-12-14T12:00:00.000Z"}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "The relay token is missing or wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unauthorized"}}}}}}, "409": {"description": "These results conflict with saved ones.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}}
 - surfaceId: http.platform
   channel: http
   operation: "POST /api/v1/school/calc/devices/:deviceId/sync"
@@ -280,7 +280,7 @@ operations:
     description: "Exchange everything with a connected calculator."
     parameters: [{"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "calculator-1"}, {"name": "X-SchoolCalc-Relay-Id", "in": "header", "required": true, "schema": {"type": "string"}, "example": "sample"}]
     requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"rawInfo": {"type": "object"}, "installedState": {"type": "object"}, "resultQueue": {"type": "object"}, "requestRecord": {"type": "object"}, "interactionRecord": {"type": "object"}, "studyEntry": {"type": "object"}, "catalogGeneration": {"type": ["string", "null"]}}, "required": []}, "examples": {"sample": {"value": {}}}}}}
-    responses: {"200": {"description": "What to send and what was saved.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "The relay token is missing or wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unauthorized"}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
+    responses: {"200": {"description": "What to send and what was saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"profiles": {"type": ["object", "null"]}, "progress": {"type": ["object", "null"]}, "observation": {"type": ["object", "null"]}, "results": {"type": ["object", "null"]}, "deliveries": {"type": ["object", "null"]}, "interaction": {"type": ["object", "null"]}, "study": {"type": "object"}, "plan": {"type": "object"}}, "required": ["profiles", "progress", "observation", "results", "deliveries", "interaction", "plan"]}, "examples": {"sample": {"value": {"profiles": null, "progress": null, "observation": null, "results": null, "deliveries": null, "interaction": null, "plan": {}}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "The relay token is missing or wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "unauthorized"}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
 - surfaceId: http.platform
   channel: http
   operation: "GET /api/v1/school/calc/devices/:deviceId/remediation"
@@ -1143,9 +1143,9 @@ operationGroups:
       http:
         description: Read learner print quota.
         parameters: &ref_44
-          - &ref_85 {$ref: '#/components/parameters/SchoolQueryUserIdRequired'}
+          - {$ref: '#/components/parameters/SchoolQueryUserId'}
         responses:
-          '200': {description: Read learner print quota., content: {application/json: {schema: {type: &ref_117 [object, 'null'], properties: {pagesInWindow: *ref_31, remaining: *ref_31}}, examples: {sample: {value: {pagesInWindow: 0, remaining: 3}}}}}}
+          '200': {description: Read learner print quota., content: {application/json: {schema: {type: &ref_117 [object, 'null'], properties: {pagesInWindow: *ref_31, remaining: *ref_31, pagesPerWindow: *ref_31, windowMinutes: *ref_31}}, examples: {sample: {value: {pagesInWindow: 0, remaining: 5, pagesPerWindow: 5, windowMinutes: 60}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -2030,7 +2030,7 @@ operationGroups:
       registeredDispatch: *ref_32
       http:
         description: Read learner deck summaries.
-        parameters: *ref_44
+        parameters: [{$ref: '#/components/parameters/SchoolQueryUserIdRequired'}]
         responses:
           '200': {description: Read learner deck summaries., content: &ref_83 {application/json: {schema: {type: object, properties: {learnerId: *ref_0, decks: *ref_16}}, examples: {sample: {value: {learnerId: learner, decks: *ref_1}}}}}}
           '401': *ref_5
@@ -2062,7 +2062,7 @@ operationGroups:
       registeredDispatch: *ref_32
       http:
         description: Read learner deck summaries.
-        parameters: *ref_44
+        parameters: [{$ref: '#/components/parameters/SchoolQueryUserIdRequired'}]
         responses:
           '200': {description: Read learner deck summaries., headers: *ref_12}
           '401': *ref_13
@@ -2131,7 +2131,7 @@ operationGroups:
         description: Read learner flashcard deck progress.
         parameters: &ref_86
           - *ref_84
-          - *ref_85
+          - &ref_85 {$ref: '#/components/parameters/SchoolQueryUserIdRequired'}
         responses:
           '200': {description: Read learner flashcard deck progress., content: {application/json: {schema: {type: object, properties: {deckId: *ref_0, counts: {type: object, properties: {due: *ref_31, new: *ref_31, learning: *ref_31, mastered: *ref_31, reviewed: *ref_31, activeSeconds: *ref_31}}, today: {type: object, properties: {reviewed: *ref_31, activeSeconds: *ref_31}}, recent: *ref_16}}, examples: {sample: {value: {deckId: vocabulary, counts: {due: 0, new: 3, learning: 0, mastered: 0, reviewed: 0, activeSeconds: 0}, today: {reviewed: 0, activeSeconds: 0}, recent: *ref_1}}}}}}
           '401': *ref_5
@@ -2553,7 +2553,7 @@ operationGroups:
         resource: print-requests
         group: School printing
         title: Ask to print a worksheet
-        summary: Request 1 to 10 copies for a learner. Within quota it is sent to the printer; over the approval limit it waits for an adult; otherwise it is denied. An unknown delivery result must be checked before asking again. Requires school.participant.write for the learner concerned.
+        summary: Request 1 to 10 copies for a learner. Within the page allowance for the current time window it is sent to the printer; above it the request waits for an adult; above the per job page limit, 20 by default, it is denied. An unknown delivery result must be checked before asking again. Requires school.participant.write for the learner concerned.
       publication: *ref_42
       stability: experimental
       sandbox: *ref_43
@@ -2561,7 +2561,7 @@ operationGroups:
         description: Queue printable request for learner. Sent means dispatched. Unknown delivery must be checked before resending.
         parameters: *ref_1
         responses:
-          '200': {description: Queue printable request for learner. Sent means dispatched. Unknown delivery must be checked before resending., content: {application/json: {schema: {type: object, properties: {decision: &ref_98 {type: string, enum: [sent, confirmed, unknown, failed, approval, deny]}, attemptId: *ref_0, requestId: *ref_0, pages: *ref_31, reason: *ref_0}}, examples: {sample: {value: {decision: approval, requestId: request-1, pages: 1, reason: Approval required}}}}}}
+          '200': {description: Queue printable request for learner. Sent means dispatched. Unknown delivery must be checked before resending., content: {application/json: {schema: {type: object, properties: {decision: &ref_98 {type: string, enum: [sent, confirmed, unknown, failed, approval, deny]}, attemptId: *ref_0, requestId: *ref_0, pages: *ref_31, remaining: *ref_31, reason: *ref_0}, required: [decision, pages]}, examples: {sample: {value: {decision: approval, requestId: request-1, pages: 1, reason: Approval required}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"unknown printable type: other"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -2569,7 +2569,7 @@ operationGroups:
         security: *ref_4
         requestBody:
           required: true
-          content: {application/json: {schema: {type: object, properties: {userId: *ref_0, printableId: *ref_0, copies: *ref_31}}, examples: {sample: {value: {userId: learner, printableId: worksheet-1, copies: 1}}}}}
+          content: {application/json: {schema: {type: object, properties: {userId: *ref_0, printableId: *ref_0, copies: {type: integer, minimum: 1, maximum: 10}}, required: [userId, printableId]}, examples: {sample: {value: {userId: learner, printableId: worksheet-1, copies: 1}}}}}
     methods:
       - POST
     paths:
@@ -2650,8 +2650,8 @@ operationGroups:
       http:
         description: Read learner audience school report.
         parameters: &ref_101
-          - *ref_85
-          - {$ref: '#/components/parameters/SchoolQueryAudienceRequired'}
+          - {$ref: '#/components/parameters/SchoolQueryUserId'}
+          - {$ref: '#/components/parameters/SchoolQueryAudience'}
         responses:
           '200': {description: Read learner audience school report., content: {application/json: {schema: {type: object, properties: {learners: *ref_16}}, examples: {sample: {value: {learners: *ref_1}}}}}}
           '401': *ref_5
@@ -2768,7 +2768,9 @@ operationGroups:
       http:
         description: Query progress for learner within date and material filters.
         parameters: &ref_106
-          - *ref_104
+          - {$ref: '#/components/parameters/SchoolQueryLearnerId'}
+          - {$ref: '#/components/parameters/SchoolQueryScopeType'}
+          - {$ref: '#/components/parameters/SchoolQueryScopeId'}
           - &ref_133 {$ref: '#/components/parameters/SchoolQueryPeriodId'}
           - &ref_107 {$ref: '#/components/parameters/SchoolQueryFrom'}
           - &ref_108 {$ref: '#/components/parameters/SchoolQueryTo'}
@@ -2789,7 +2791,7 @@ operationGroups:
           - {$ref: '#/components/parameters/SchoolQueryGroupBy'}
           - {$ref: '#/components/parameters/SchoolQueryRecentLimit'}
         responses:
-          '200': {description: Query progress for learner within date and material filters., content: &ref_109 {application/json: {schema: {type: object, properties: {scopeType: *ref_0, scopeId: *ref_0}}, examples: {sample: {value: {scopeType: learner, scopeId: learner}}}}}}
+          '200': {description: Query progress for learner within date and material filters., content: &ref_109 {application/json: {schema: {type: [object, 'null'], properties: {scopeType: *ref_0, scopeId: *ref_0}}, examples: {sample: {value: {scopeType: learner, scopeId: learner}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"recentLimit must be from 0 to 100"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -2850,8 +2852,8 @@ operationGroups:
       http:
         description: Query instructional insights for own learner scope.
         parameters: &ref_111
-          - {$ref: '#/components/parameters/SchoolQueryScopeTypeRequired'}
-          - {$ref: '#/components/parameters/SchoolQueryScopeIdRequired'}
+          - {$ref: '#/components/parameters/SchoolQueryScopeType'}
+          - {$ref: '#/components/parameters/SchoolQueryScopeId'}
           - *ref_107
           - *ref_108
         responses:
@@ -3393,7 +3395,7 @@ operationGroups:
           - *ref_125
           - *ref_27
         responses:
-          '200': {description: Record material unit progress and playhead., content: &ref_385 {application/json: {schema: {type: object, properties: &ref_487 {ok: *ref_58}}, examples: &ref_488 {sample: {value: {ok: true}}}}}}
+          '200': {description: Record material unit progress and playhead., content: {application/json: {schema: {type: object, properties: {ok: *ref_58, recorded: *ref_58}, required: [ok]}, examples: {sample: {value: {ok: true, recorded: false}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -3824,7 +3826,9 @@ operationGroups:
       registeredDispatch: *ref_32
       http:
         description: List active learner attestations.
-        parameters: *ref_118
+        parameters:
+          - {$ref: '#/components/parameters/SchoolQueryLearnerId'}
+          - {$ref: '#/components/parameters/SchoolQueryIncludeRetractedInput'}
         responses:
           '200': {description: List active learner attestations., content: &ref_145 {application/json: {schema: {type: object, properties: {entries: *ref_16}}, examples: {sample: {value: &ref_154 {entries: *ref_1}}}}}}
           '401': *ref_5
@@ -3854,7 +3858,9 @@ operationGroups:
       registeredDispatch: *ref_32
       http:
         description: List active learner attestations.
-        parameters: *ref_118
+        parameters:
+          - {$ref: '#/components/parameters/SchoolQueryLearnerId'}
+          - {$ref: '#/components/parameters/SchoolQueryIncludeRetractedInput'}
         responses:
           '200': {description: List active learner attestations., headers: *ref_12}
           '401': *ref_13
@@ -4350,6 +4356,7 @@ operationGroups:
           - *ref_104
           - *ref_152
           - *ref_157
+          - {name: issuedBy, in: query, required: false, schema: *ref_0, example: teacher}
         responses:
           '200': {description: Render own course certificate PDF., content: *ref_47}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"courseId is required"}}}}}}
@@ -11943,7 +11950,7 @@ operationGroups:
         description: Import physical cube facelets.
         parameters: *ref_378
         responses:
-          '200': {description: Import physical cube facelets., content: *ref_385}
+          '200': {description: Import physical cube facelets., content: &ref_385 {application/json: {schema: {type: object, properties: &ref_487 {ok: *ref_58}}, examples: &ref_488 {sample: {value: {ok: true}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"lesson is locked"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -14387,7 +14394,7 @@ operationGroups:
           - *ref_451
         requestBody:
           required: true
-          content: {application/json: {schema: {type: object, properties: {action: *ref_0, targetRecordId: *ref_48, reviewerId: *ref_0, idempotencyKey: *ref_0}, required: [action, reviewerId, idempotencyKey]}, examples: {sample: {value: {action: sample, reviewerId: sample, idempotencyKey: sample}}}}}
+          content: {application/json: {schema: {type: object, properties: {action: {type: string, enum: [confirm, reassign, redo]}, targetRecordId: *ref_48, reviewerId: *ref_0, idempotencyKey: *ref_0}, required: [action, reviewerId, idempotencyKey]}, examples: {sample: {value: {action: redo, reviewerId: sample, idempotencyKey: sample}}}}}
         security: *ref_15
       documentation:
         resource: lifecycle
@@ -14428,7 +14435,7 @@ operationGroups:
           - {name: quarantineId, in: path, required: true, schema: *ref_0, example: quarantine-1}
         requestBody:
           required: true
-          content: {application/json: {schema: {type: object, properties: {method: *ref_0, reviewerId: *ref_0}, required: [method, reviewerId]}, examples: {sample: {value: {method: sample, reviewerId: sample}}}}}
+          content: {application/json: {schema: {type: object, properties: {method: {type: string, enum: [verified-erased, source-superseded-clean-reprint]}, reviewerId: *ref_0}, required: [method, reviewerId]}, examples: {sample: {value: {method: verified-erased, reviewerId: sample}}}}}
         security: *ref_15
       documentation:
         resource: lifecycle
@@ -16375,7 +16382,7 @@ operationGroups:
         summary: Let a room screen acknowledge the session it shows. A presentation aware screen must send the learner, revision and server epoch, and a stale one gets 409. Requires the household school.write grant.
       publication: &ref_489
         visibility: internal
-        reason: Handshake between the room screen and the story time server.
+        reason: Verify the acknowledgement and stale session replies with a disposable room screen.
       stability: experimental
       sandbox: *ref_486
       http:
@@ -16679,7 +16686,7 @@ operationGroups:
           '409': *ref_410
         requestBody:
           required: false
-          content: {application/json: {schema: {type: object, properties: {location: *ref_0, sessionId: *ref_0, learnerId: *ref_0, pickId: *ref_0}, required: *ref_1}, examples: *ref_429}}
+          content: {application/json: {schema: {type: object, properties: {location: *ref_0, sessionId: *ref_0, learnerId: *ref_0, pickId: *ref_0, contentId: *ref_0, title: *ref_0, tagUid: *ref_0}, required: *ref_1}, examples: *ref_429}}
         security: *ref_4
     methods:
       - POST
@@ -16832,7 +16839,7 @@ operationGroups:
         parameters: *ref_497
         requestBody:
           required: true
-          content: {application/json: {schema: {type: object, properties: {bookId: *ref_0}, required: [bookId]}, examples: {sample: {value: {bookId: sample}}}}}
+          content: {application/json: {schema: {type: object, properties: {bookId: *ref_0, entryId: *ref_0, where: {type: string, enum: [starting, partway, finished]}, page: *ref_31, finishedOn: *ref_0, progressEntryId: *ref_0}, required: [bookId, entryId]}, examples: {sample: {value: {bookId: book-1, entryId: entry-1, where: starting}}}}}
         security: *ref_4
       documentation:
         resource: books
@@ -16864,7 +16871,9 @@ operationGroups:
           - *ref_500
           - *ref_418
           - *ref_501
-        requestBody: *ref_502
+        requestBody:
+          required: true
+          content: {application/json: {schema: {type: object, properties: {kind: {type: string, enum: [progress, finished, reopened, set-aside]}, entryId: *ref_0, page: *ref_31, minutes: *ref_31, finishedOn: *ref_0, note: *ref_0, rating: {type: integer, minimum: 1, maximum: 5}}, required: [kind, entryId]}, examples: {sample: {value: {kind: progress, entryId: entry-1, page: 25}}}}}
         security: *ref_4
       documentation:
         resource: books
@@ -16895,7 +16904,7 @@ operationGroups:
         parameters: *ref_503
         requestBody:
           required: true
-          content: {application/json: {schema: {type: object, properties: {progressMode: *ref_0}, required: [progressMode]}, examples: {sample: {value: {progressMode: sample}}}}}
+          content: {application/json: {schema: {type: object, properties: {progressMode: {type: string, enum: [page, minutes, check]}}, required: [progressMode]}, examples: {sample: {value: {progressMode: page}}}}}
         security: *ref_4
       documentation:
         resource: books
