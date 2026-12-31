@@ -5053,6 +5053,10 @@ operations:
   operation: "GET /api/v1/printer"
   variant: ""
   operationId: printer.index.get
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "List receipt printers", "summary": "List the configured printers and printer endpoints without contacting a printer. Requires the printer.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured printer."}
   action: printer.read
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "data", "projectionId": "printer.read.response"}
@@ -5065,6 +5069,10 @@ operations:
   operation: "HEAD /api/v1/printer"
   variant: ""
   operationId: printer.index.head
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Check the printer list", "summary": "Get the status of the printer list without its entries. Requires the printer.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: printer.read
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "data", "projectionId": "printer.read.response"}
@@ -5077,6 +5085,10 @@ operations:
   operation: "GET /api/v1/printer/ping{/:location}"
   variant: ""
   operationId: printer.ping.get
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Test a printer connection", "summary": "Open a network connection to the chosen printer without printing. No address answers 501 and no response 503. Requires the printer.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured printer."}
   action: printer.read
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "data", "projectionId": "printer.read.response"}
@@ -5091,6 +5103,10 @@ operations:
   operation: "HEAD /api/v1/printer/ping{/:location}"
   variant: ""
   operationId: printer.ping.head
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Probe a printer", "summary": "Run the connection test and receive only the status code. Requires the printer.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: printer.read
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "data", "projectionId": "printer.read.response"}
@@ -5105,6 +5121,10 @@ operations:
   operation: "GET /api/v1/printer/status{/:location}"
   variant: ""
   operationId: printer.status.get
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Read printer status", "summary": "Ask the printer for paper, cover and error state. A failed query reports success false. Requires the printer.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured printer."}
   action: printer.read
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "data", "projectionId": "printer.read.response"}
@@ -5119,6 +5139,10 @@ operations:
   operation: "HEAD /api/v1/printer/status{/:location}"
   variant: ""
   operationId: printer.status.head
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Probe printer status", "summary": "Query the printer and receive only the status code, which does not say whether the query succeeded. Requires the printer.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: printer.read
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "data", "projectionId": "printer.read.response"}
@@ -5133,6 +5157,10 @@ operations:
   operation: "POST /api/v1/printer/text{/:location}"
   variant: ""
   operationId: printer.text.post
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Print text", "summary": "Print text on the chosen printer, or the default one; success in the answer says whether it printed. Requires the printer.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured printer."}
   action: printer.write
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "command", "effectTarget": "printer.write"}
@@ -5148,6 +5176,10 @@ operations:
   operation: "POST /api/v1/printer/image{/:location}"
   variant: ""
   operationId: printer.image.post
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Print an image file", "summary": "Print an image from a path the server can read; success in the answer says whether it printed. Requires the printer.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured printer."}
   action: printer.write
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "command", "effectTarget": "printer.write"}
@@ -5163,6 +5195,10 @@ operations:
   operation: "POST /api/v1/printer/receipt{/:location}"
   variant: ""
   operationId: printer.receipt.post
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Print a receipt", "summary": "Print a receipt from a heading, items and total; success in the answer says whether it printed. Requires the printer.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured printer."}
   action: printer.write
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "command", "effectTarget": "printer.write"}
@@ -5178,6 +5214,10 @@ operations:
   operation: "POST /api/v1/printer/table{/:location}"
   variant: ""
   operationId: printer.table.post
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Print a table", "summary": "Print a text table from headers or rows; success in the answer says whether it printed. Requires the printer.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured printer."}
   action: printer.write
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "command", "effectTarget": "printer.write"}
@@ -5193,6 +5233,10 @@ operations:
   operation: "POST /api/v1/printer/print{/:location}"
   variant: ""
   operationId: printer.print.post
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Print a custom job", "summary": "Print a job given as a list of items; success in the answer says whether it printed. Requires the printer.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured printer."}
   action: printer.write
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "command", "effectTarget": "printer.write"}
@@ -5208,6 +5252,10 @@ operations:
   operation: "GET /api/v1/printer/feed-button{/:location}"
   variant: ""
   operationId: printer.feed_button.get
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Read the feed button state", "summary": "Report what the printer status says about its feed button; many printers answer unknown. Requires the printer.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured printer."}
   action: printer.write
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "command", "effectTarget": "printer.write"}
@@ -5222,6 +5270,10 @@ operations:
   operation: "HEAD /api/v1/printer/feed-button{/:location}"
   variant: ""
   operationId: printer.feed_button.head
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Probe the feed button", "summary": "Query the printer and receive only the status code. Requires the printer.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: printer.write
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "command", "effectTarget": "printer.write"}
@@ -5236,6 +5288,10 @@ operations:
   operation: "GET /api/v1/printer/feed-button/on{/:location}"
   variant: ""
   operationId: printer.feed_button.on.get
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Turn the feed button on", "summary": "Send the printer the command that enables its paper feed button. This GET changes the printer. Requires the printer.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured printer."}
   action: printer.write
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "command", "effectTarget": "printer.write"}
@@ -5250,6 +5306,10 @@ operations:
   operation: "HEAD /api/v1/printer/feed-button/on{/:location}"
   variant: ""
   operationId: printer.feed_button.on.head
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Turn the feed button on without a body", "summary": "HEAD also sends the enable command; only the status code comes back. Requires the printer.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: printer.write
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "command", "effectTarget": "printer.write"}
@@ -5264,6 +5324,10 @@ operations:
   operation: "GET /api/v1/printer/feed-button/off{/:location}"
   variant: ""
   operationId: printer.feed_button.off.get
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Turn the feed button off", "summary": "Send the printer the command that disables its paper feed button. This GET changes the printer. Requires the printer.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured printer."}
   action: printer.write
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "command", "effectTarget": "printer.write"}
@@ -5278,6 +5342,10 @@ operations:
   operation: "HEAD /api/v1/printer/feed-button/off{/:location}"
   variant: ""
   operationId: printer.feed_button.off.head
+  documentation: {"resource": "receipt-printers", "group": "Printing", "title": "Turn the feed button off without a body", "summary": "HEAD also sends the disable command; only the status code comes back. Requires the printer.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify responses against a virtual printer before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: printer.write
   access: protected
   registeredDispatch: {"owner": "printer", "kind": "command", "effectTarget": "printer.write"}
@@ -7242,6 +7310,10 @@ operations:
   operation: "GET /api/v1/pressure-mats"
   variant: ""
   operationId: pressure_mats.list.get
+  documentation: {"resource": "pressure-mats", "group": "Pressure mats", "title": "List pressure mats", "summary": "See every known mat and its latest reading. Requires the pressure-mats.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify readings and commands against a virtual mat before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured mat."}
   action: pressure-mats.read
   access: protected
   registeredDispatch: {"owner": "pressure-mats", "kind": "data", "projectionId": "pressure-mats.read.response"}
@@ -7254,6 +7326,10 @@ operations:
   operation: "HEAD /api/v1/pressure-mats"
   variant: ""
   operationId: pressure_mats.list.head
+  documentation: {"resource": "pressure-mats", "group": "Pressure mats", "title": "Check the mat list", "summary": "Get the status of the mat list without readings. Requires the pressure-mats.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify readings and commands against a virtual mat before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: pressure-mats.read
   access: protected
   registeredDispatch: {"owner": "pressure-mats", "kind": "data", "projectionId": "pressure-mats.read.response"}
@@ -7266,6 +7342,10 @@ operations:
   operation: "GET /api/v1/pressure-mats/:id"
   variant: ""
   operationId: pressure_mats.read.get
+  documentation: {"resource": "pressure-mats", "group": "Pressure mats", "title": "Read a pressure mat", "summary": "See one mat’s latest reading. Requires the pressure-mats.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify readings and commands against a virtual mat before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured mat."}
   action: pressure-mats.read
   access: protected
   registeredDispatch: {"owner": "pressure-mats", "kind": "data", "projectionId": "pressure-mats.read.response"}
@@ -7279,6 +7359,10 @@ operations:
   operation: "HEAD /api/v1/pressure-mats/:id"
   variant: ""
   operationId: pressure_mats.read.head
+  documentation: {"resource": "pressure-mats", "group": "Pressure mats", "title": "Check a mat exists", "summary": "Get the status for a mat ID without its reading. Requires the pressure-mats.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify readings and commands against a virtual mat before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: pressure-mats.read
   access: protected
   registeredDispatch: {"owner": "pressure-mats", "kind": "data", "projectionId": "pressure-mats.read.response"}
@@ -7292,6 +7376,10 @@ operations:
   operation: "GET /api/v1/pressure-mats/:id/device"
   variant: ""
   operationId: pressure_mats.device.get
+  documentation: {"resource": "pressure-mats", "group": "Pressure mats", "title": "Ask a mat for its own state", "summary": "Contact the mat over the network and return its answer unchanged. A mat that fails to answer gives an error instead of a stored reading. Requires the pressure-mats.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify readings and commands against a virtual mat before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured mat."}
   action: pressure-mats.read
   access: protected
   registeredDispatch: {"owner": "pressure-mats", "kind": "data", "projectionId": "pressure-mats.read.response"}
@@ -7305,6 +7393,10 @@ operations:
   operation: "HEAD /api/v1/pressure-mats/:id/device"
   variant: ""
   operationId: pressure_mats.device.head
+  documentation: {"resource": "pressure-mats", "group": "Pressure mats", "title": "Probe a mat", "summary": "Contact the mat and receive only the status code. Requires the pressure-mats.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify readings and commands against a virtual mat before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: pressure-mats.read
   access: protected
   registeredDispatch: {"owner": "pressure-mats", "kind": "data", "projectionId": "pressure-mats.read.response"}
@@ -7318,6 +7410,10 @@ operations:
   operation: "POST /api/v1/pressure-mats/:id/recalibrate"
   variant: ""
   operationId: pressure_mats.recalibrate.post
+  documentation: {"resource": "pressure-mats", "group": "Pressure mats", "title": "Recalibrate a mat", "summary": "Tell a connected mat to measure its resting level again. Success means the command was sent. A disconnected mat answers 503. Requires the pressure-mats.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify readings and commands against a virtual mat before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured mat."}
   action: pressure-mats.write
   access: protected
   registeredDispatch: {"owner": "pressure-mats", "kind": "command", "effectTarget": "pressure-mats.write"}
@@ -7331,6 +7427,10 @@ operations:
   operation: "POST /api/v1/pressure-mats/:id/reboot"
   variant: ""
   operationId: pressure_mats.reboot.post
+  documentation: {"resource": "pressure-mats", "group": "Pressure mats", "title": "Restart a mat", "summary": "Send a restart command to a connected mat. A disconnected mat answers 503. Requires the pressure-mats.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify readings and commands against a virtual mat before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured mat."}
   action: pressure-mats.write
   access: protected
   registeredDispatch: {"owner": "pressure-mats", "kind": "command", "effectTarget": "pressure-mats.write"}
@@ -7344,6 +7444,10 @@ operations:
   operation: "POST /api/v1/pressure-mats/:id/threshold"
   variant: ""
   operationId: pressure_mats.threshold.post
+  documentation: {"resource": "pressure-mats", "group": "Pressure mats", "title": "Set step thresholds", "summary": "Send new step and optional stomp thresholds to a connected mat. The step values must be positive. Requires the pressure-mats.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify readings and commands against a virtual mat before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured mat."}
   action: pressure-mats.write
   access: protected
   registeredDispatch: {"owner": "pressure-mats", "kind": "command", "effectTarget": "pressure-mats.write"}
@@ -7358,6 +7462,10 @@ operations:
   operation: "GET /api/v1/presentation/catalogs/:packId"
   variant: ""
   operationId: presentation.catalog.get
+  documentation: {"resource": "artwork", "group": "Presentation", "title": "Load an artwork pack", "summary": "Get a pack’s approved assets with their picture addresses; source files and provenance are left out. Requires the presentation.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify catalog and picture responses with a disposable artwork pack."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live answer needs an installed artwork pack."}
   action: presentation.read
   access: protected
   registeredDispatch: {"owner": "presentation", "kind": "data", "projectionId": "presentation.read.response"}
@@ -7371,6 +7479,10 @@ operations:
   operation: "HEAD /api/v1/presentation/catalogs/:packId"
   variant: ""
   operationId: presentation.catalog.head
+  documentation: {"resource": "artwork", "group": "Presentation", "title": "Check an artwork pack", "summary": "Get the status of a pack without its catalog. Requires the presentation.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify catalog and picture responses with a disposable artwork pack."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: presentation.read
   access: protected
   registeredDispatch: {"owner": "presentation", "kind": "data", "projectionId": "presentation.read.response"}
@@ -7384,6 +7496,10 @@ operations:
   operation: "GET /api/v1/presentation/catalogs/:packId/scenes"
   variant: ""
   operationId: presentation.scenes.get
+  documentation: {"resource": "artwork", "group": "Presentation", "title": "List a pack’s scenes", "summary": "Get the scene index of one artwork pack. Requires the presentation.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify catalog and picture responses with a disposable artwork pack."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live answer needs an installed artwork pack."}
   action: presentation.read
   access: protected
   registeredDispatch: {"owner": "presentation", "kind": "data", "projectionId": "presentation.read.response"}
@@ -7397,6 +7513,10 @@ operations:
   operation: "HEAD /api/v1/presentation/catalogs/:packId/scenes"
   variant: ""
   operationId: presentation.scenes.head
+  documentation: {"resource": "artwork", "group": "Presentation", "title": "Check the scene index", "summary": "Get the status of the scene index without its entries. Requires the presentation.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify catalog and picture responses with a disposable artwork pack."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: presentation.read
   access: protected
   registeredDispatch: {"owner": "presentation", "kind": "data", "projectionId": "presentation.read.response"}
@@ -7410,6 +7530,10 @@ operations:
   operation: "GET /api/v1/presentation/catalogs/:packId/scenes/:sceneId"
   variant: ""
   operationId: presentation.scene.get
+  documentation: {"resource": "artwork", "group": "Presentation", "title": "Load a scene", "summary": "Get one scene definition from a pack. Requires the presentation.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify catalog and picture responses with a disposable artwork pack."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live answer needs an installed artwork pack."}
   action: presentation.read
   access: protected
   registeredDispatch: {"owner": "presentation", "kind": "data", "projectionId": "presentation.read.response"}
@@ -7423,6 +7547,10 @@ operations:
   operation: "HEAD /api/v1/presentation/catalogs/:packId/scenes/:sceneId"
   variant: ""
   operationId: presentation.scene.head
+  documentation: {"resource": "artwork", "group": "Presentation", "title": "Check a scene", "summary": "Get the status of a scene without its definition. Requires the presentation.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify catalog and picture responses with a disposable artwork pack."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: presentation.read
   access: protected
   registeredDispatch: {"owner": "presentation", "kind": "data", "projectionId": "presentation.read.response"}
@@ -7703,6 +7831,10 @@ operations:
   operation: "GET /api/v1/prewarm/:token"
   variant: ""
   operationId: prewarm.redeem.get
+  documentation: {"resource": "prewarmed-video", "group": "Media", "title": "Redeem a prepared video code", "summary": "Exchange a one-use code for the address of a video prepared in advance. The code is spent by this request; unknown, used and expired codes answer 404. Requires the prewarm.redeem authority."}
+  publication: {"visibility": "withheld", "reason": "Review the one-use code contract before showing examples."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The example is synthetic; a real code is minted by the server and works once."}
   action: prewarm.redeem
   access: protected
   registeredDispatch: {"owner": "prewarm", "kind": "command", "effectTarget": "prewarm.redeem"}
@@ -7716,6 +7848,10 @@ operations:
   operation: "HEAD /api/v1/prewarm/:token"
   variant: ""
   operationId: prewarm.redeem.head
+  documentation: {"resource": "prewarmed-video", "group": "Media", "title": "Refuse HEAD on a video code", "summary": "HEAD is refused and leaves the one-use code unspent. Use GET."}
+  publication: {"visibility": "internal", "reason": "A guard that keeps link probes from spending the code."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The operation exists only to be refused."}
   action: null
   access: refused
   reason: "HEAD is refused so that checking a one-use code cannot use it up."
@@ -8217,13 +8353,45 @@ operationGroups:
       - {device: []}
   methods: [GET]
   paths:
-  - {path: /api/v1/proxy/abs, id: proxy.abs.base}
   - {path: /api/v1/proxy/immich, id: proxy.immich.base}
   - {path: /api/v1/proxy/komga, id: proxy.komga.base}
   - {path: /api/v1/proxy/plex, id: proxy.plex.base}
   - {path: /api/v1/proxy/plex-live, id: proxy.plex-live.base}
   - {path: /api/v1/proxy/plex-live-art, id: proxy.plex-live-art.base}
   - {path: /api/v1/proxy/reddit, id: proxy.reddit.base}
+- defaults:
+    documentation: {"resource": "audiobookshelf-delivery", "group": "Media delivery", "title": "Read from Audiobookshelf at its root", "summary": "Forward a read of its root to Audiobookshelf using the server’s stored credential and return its answer. An unconfigured server answers 503. Requires the media.play grant and admission for that exact playback target."}
+    publication: {"visibility": "withheld", "reason": "Verify provider responses, ranges and playback refusals with a disposable provider."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "Delivery needs a configured provider and an admitted playback target."}
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: media.play
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: command
+      effectTarget: media.delivery
+    http:
+      description: Provider media delivery with exact current playback audience and complete query-bearing target. Provider
+        GET/HEAD may create, stop or update upstream resources, including Plex HLS sessions. Accounts use media.play;
+        admitted media stations retain independent current station and audience checks.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyProviderBody'}
+        '206': {$ref: '#/components/responses/ProxyProviderBody'}
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
+        default: {$ref: '#/components/responses/ProxyProviderBody'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [GET]
+  paths:
+  - {path: /api/v1/proxy/abs, id: proxy.abs.base}
 - defaults:
     surfaceId: http.proxy
     channel: http
@@ -8278,13 +8446,52 @@ operationGroups:
     OPTIONS, PATCH, POST, PROPFIND, PROPPATCH, PURGE, PUT, QUERY, REBIND, REPORT, SEARCH, SOURCE, SUBSCRIBE, TRACE, UNBIND,
     UNLINK, UNLOCK, UNSUBSCRIBE]
   paths:
-  - {path: /api/v1/proxy/abs, id: proxy.abs.base}
   - {path: /api/v1/proxy/immich, id: proxy.immich.base}
   - {path: /api/v1/proxy/komga, id: proxy.komga.base}
   - {path: /api/v1/proxy/plex, id: proxy.plex.base}
   - {path: /api/v1/proxy/plex-live, id: proxy.plex-live.base}
   - {path: /api/v1/proxy/plex-live-art, id: proxy.plex-live-art.base}
   - {path: /api/v1/proxy/reddit, id: proxy.reddit.base}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: null
+    access: refused
+    reason: Scoped playback delivery accepts only GET and HEAD.
+    http:
+      description: Scoped playback refuses this method before reaching a provider.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
+      security: []
+  methods: [LINK, LOCK, M-SEARCH, MERGE, MKACTIVITY, MKCALENDAR, MKCOL, MOVE, NOTIFY, OPTIONS, PATCH, POST, PROPFIND, PROPPATCH, PURGE, PUT, QUERY, REBIND, REPORT, SEARCH, SOURCE, SUBSCRIBE, TRACE, UNBIND, UNLINK, UNLOCK, UNSUBSCRIBE]
+  paths:
+  - {path: /api/v1/proxy/abs, id: proxy.abs.base}
+- defaults:
+    documentation: {"resource": "audiobookshelf-delivery", "group": "Media delivery", "title": "Refuse other methods on the Audiobookshelf root", "summary": "While scoped playback access applies, any method other than GET or HEAD at /api/v1/proxy/abs is refused with 403 before the provider is contacted. No grant admits it."}
+    publication: {"visibility": "internal", "reason": "A guard on the provider mount; it offers a household no action."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The operation exists only to be refused."}
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: null
+    access: refused
+    reason: Scoped playback delivery accepts only GET and HEAD.
+    http:
+      description: Scoped playback refuses this method before reaching a provider.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
+      security: []
+  methods: [ACL, BIND, CHECKOUT, COPY, DELETE]
+  paths:
+  - {path: /api/v1/proxy/abs, id: proxy.abs.base}
 - defaults:
     surfaceId: http.proxy
     channel: http
