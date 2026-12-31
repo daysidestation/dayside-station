@@ -1071,6 +1071,59 @@ export function writeBinary(filePath, buffer) {
   }
 }
 
+/**
+ * Write the next version of a text file beside it without holding the event
+ * loop. Nothing changes until `commit()`, a single synchronous rename, so a
+ * caller can prepare several files and then replace them all in one step.
+ * After a durable commit the directory still needs `syncDirectoryAsync`.
+ * @param {string} filePath - Full file path
+ * @param {Iterable<string>} pieces - the content, in order
+ * @returns {Promise<{ commit: () => void, discard: () => Promise<void> }>}
+ */
+export async function stageFileAsync(filePath, pieces, { durable = false, preserveMode = false } = {}) {
+  await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+  const stagingPath = atomicStagingPath(filePath);
+  const discard = () => fs.promises.rm(stagingPath, { force: true });
+  let handle;
+  try {
+    let mode;
+    if (preserveMode) {
+      try { mode = (await fs.promises.stat(filePath)).mode & 0o777; }
+      catch (err) { if (err.code !== 'ENOENT') throw err; }
+    }
+    handle = await fs.promises.open(stagingPath, 'wx', mode);
+    let waiting = [];
+    let size = 0;
+    const flush = async () => {
+      await handle.writeFile(waiting.join(''), 'utf8');
+      waiting = [];
+      size = 0;
+    };
+    for (const piece of pieces) {
+      waiting.push(piece);
+      size += piece.length;
+      if (size >= STAGED_WRITE_CHARS) await flush();
+    }
+    await flush();
+    if (mode !== undefined && ((await handle.stat()).mode & 0o777) !== mode) await handle.chmod(mode);
+    if (durable) await handle.sync();
+    await handle.close();
+  } catch (err) {
+    await handle?.close().catch(() => {});
+    await discard().catch(() => {});
+    logPermissionError(filePath, err);
+    throw err;
+  }
+  return { commit: () => fs.renameSync(stagingPath, filePath), discard };
+}
+const STAGED_WRITE_CHARS = 256 * 1024;
+
+/** `syncDirectory` without holding the event loop. */
+export async function syncDirectoryAsync(directory) {
+  const handle = await fs.promises.open(directory, 'r');
+  try { await handle.sync(); } finally { await handle.close(); }
+}
+
 /** Atomically replace a binary file using a same-directory staging file. */
 export function writeBinaryAtomic(filePath, buffer, { durable = false, mode, directoryMode } = {}) {
   const dir = path.dirname(filePath);

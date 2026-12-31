@@ -179,7 +179,7 @@ export function policyForHttp(method, path) {
     return policy(family, kind, { action: 'instruct.' + group, authority: 'admin' });
   }
   if (method === 'POST' && ['/api/v1/instruct/sessions', '/api/v1/instruct/scores', '/api/v1/instruct/calls',
-    '/api/v1/instruct/calls/ring', '/api/v1/instruct/calls/end'].includes(path)) {
+    '/api/v1/instruct/calls/resume', '/api/v1/instruct/calls/leaving', '/api/v1/instruct/calls/ring', '/api/v1/instruct/calls/end'].includes(path)) {
     return policy(family, 'command', { action: 'instruct.' + group, authority: 'admin' });
   }
   if (method === 'POST' && path === '/api/v1/instruct/reviews/resolve') {

@@ -30,7 +30,7 @@ test.beforeAll(async () => {
       import { MemoryRouter } from 'react-router-dom'
       import InstructApp from '../__app_modules/learning/instruct/browser/InstructApp.jsx'
       const post = path => input => fetch('/lesson/' + path, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }).then(r => r.json())
-      const calls = { start: post('start'), ring: post('ring'), end: post('end') }
+      const calls = { start: post('start'), resume: post('resume'), ring: post('ring'), leaving: post('leaving'), end: post('end') }
       import { useStudentVideo, useStudentView } from '../__app_modules/learning/piano/browser/studentView.js'
       const bar = (n, notes) => '<measure number="' + n + '">' + (n === 1 ? '<attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>' : '')
         + notes.map(step => '<note><pitch><step>' + step + '</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>').join('') + '</measure>'
@@ -80,6 +80,11 @@ test.beforeAll(async () => {
     const { kind, body } = await lease.wake(req.body.callId, 'teacher')
     res.json(kind === 'ok' ? { answered: true } : { answered: false, reason: body?.declined ? 'declined' : body?.error })
   })
+  app.post('/lesson/resume', (req, res) => {
+    const { body } = lease.resume(req.body.callId, 'teacher')
+    res.json(body ? { ...body, peerId: body.phonePeerId, credential: body.phoneCredential } : { error: 'Ended' })
+  })
+  app.post('/lesson/leaving', (req, res) => res.json(lease.leaving(req.body.callId, 'teacher', req.body.credential)))
   app.post('/lesson/end', async (req, res) => { await lease.end(req.body.callId, 'teacher', 'instructor_left'); res.json({ ended: true }) })
   app.use('/api/v1/homeline', (req, res, next) => createHomelineRouter({ leaseService: lease })(req, res, next))
   // What the piano says is open, as the station answers it. Asked again with `since`, it waits like the station does.
@@ -122,6 +127,12 @@ test.beforeEach(async () => {
   context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   await context.addInitScript(() => {
     const tablet = location.pathname === '/den-tablet'
+    window.cameras = 0
+    const media = navigator.mediaDevices, openMedia = media.getUserMedia.bind(media)
+    media.getUserMedia = wanted => {
+      if (wanted.video) window.cameras += 1
+      return openMedia(wanted)
+    }
     window.sent = []
     const input = { id: 'in', name: 'Test Keys', type: 'input', state: 'connected', connection: 'open', onmidimessage: null, open: async () => input, close: async () => input, addEventListener() {}, removeEventListener() {} }
     const deliver = data => input.onmidimessage?.({ data: new Uint8Array(data), timeStamp: performance.now() })
@@ -135,7 +146,9 @@ test.beforeEach(async () => {
     listDevices: () => [{ id: 'den-tablet', name: 'Den Piano' }] }
   const lessons = createPianoLessonCalls({ configService: { getHouseholdAppConfig: () => settings, reloadHouseholdAppConfig() {} }, deviceService, scheduler, logger: { info() {}, warn() {}, debug() {} },
     broadcast: message => { for (const socket of sockets.values()) socket.send(JSON.stringify(message)) } })
-  lease = new CallLeaseService({ kinds: { lesson: lessons.kind }, deviceService, wakeAndLoadService: { execute: async () => { throw new Error('a lesson never loads the page') } },
+  lease = new CallLeaseService({ notify: message => {
+    for (const [id, socket] of sockets) if (lease.canSubscribe(id, message.topic)) socket.send(JSON.stringify(message))
+  }, kinds: { lesson: lessons.kind }, deviceService, wakeAndLoadService: { execute: async () => { throw new Error('a lesson never loads the page') } },
     logger: { info() {}, warn() {} }, clock: { now: () => Date.now() }, scheduler,
     identityIssuer: { newCallId: randomUUID, newDispatchId: randomUUID, newTvPeerId: randomUUID, newCredential: randomUUID } })
 })
@@ -289,15 +302,47 @@ test('a piano that asks rings until someone answers, and can say not now', async
   const { tablet, teacher } = await open()
   await call(teacher)
   await expect(tablet.getByText('Jordan is calling')).toBeVisible({ timeout: 10000 })
+  for (const page of [teacher, tablet]) await expect(page.locator('audio')).toHaveCount(0)
+  const camera = teacher.getByRole('button', { name: 'Show my face' })
+  await camera.evaluate(button => button.click())
+  expect(await teacher.evaluate(() => window.cameras)).toBe(0)
+  await expect(camera).toBeDisabled()
   await tablet.screenshot({ path: info.outputPath('ringing.png') })
-  await tablet.getByRole('button', { name: 'Not now' }).click()
+  const answerRing = async (name, extra = {}) => {
+    const callId = await teacher.evaluate(() => sessionStorage.getItem('calling.caller.callId'))
+    const joined = tablet.waitForRequest(request => request.url().endsWith('/join-active'))
+    await tablet.getByRole('button', { name }).click({ timeout: 10000 })
+    expect((await joined).postDataJSON()).toEqual({ kind: 'lesson', callId, ...extra })
+  }
+  await answerRing('Not now', { decline: true })
   await teacher.screenshot({ path: info.outputPath('choose.png') })
   await expect(teacher.getByText('Not now, they said.', { exact: false })).toBeVisible()
   await call(teacher)
-  await tablet.getByRole('button', { name: 'Answer' }).click({ timeout: 10000 })
+  await expect(tablet.getByRole('button', { name: 'Answer' })).toBeVisible({ timeout: 10000 })
+  await answerRing('Answer')
+  await expect(camera).toBeEnabled()
+  await camera.click()
+  await expect.poll(() => teacher.evaluate(() => window.cameras)).toBe(1)
   await expect(teacher.getByText('On the line', { exact: true })).toBeVisible({ timeout: 20000 })
   await tablet.getByRole('button', { name: 'Leave' }).click()
   await expect(teacher.getByText('The call was ended at the piano.')).toBeVisible()
+})
+
+test('a tutor returning while the piano is still ringing cannot open the camera', async () => {
+  settings.lessonCalls = 'ask'
+  const { tablet, teacher } = await open()
+  await call(teacher)
+  const answer = tablet.getByRole('button', { name: 'Answer' })
+  await expect(answer).toBeVisible({ timeout: 10000 })
+  await teacher.reload()
+  const camera = teacher.getByRole('button', { name: 'Show my face' })
+  await expect(camera).toBeVisible()
+  await camera.evaluate(button => button.click())
+  expect(await teacher.evaluate(() => window.cameras)).toBe(0)
+  await answer.click()
+  await expect(camera).toBeEnabled({ timeout: 20000 })
+  await teacher.getByRole('button', { name: 'Unmute', exact: true }).click()
+  await expect.poll(() => hears(tablet)).toBe(true)
 })
 
 test('a reload at the piano comes back into the lesson, and a closed teacher tab ends it', async () => {

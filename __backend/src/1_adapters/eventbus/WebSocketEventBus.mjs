@@ -1244,6 +1244,7 @@ export class WebSocketEventBus {
         this.#logger.warn?.('eventbus.message_unauthorized', { clientId, code: result?.code });
         return;
       }
+      if (result?.handled) return;
       if (result?.message) message = result.message;
     }
 

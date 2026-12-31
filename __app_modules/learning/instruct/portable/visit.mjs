@@ -1,9 +1,6 @@
 /**
- * What the two ends of a visit agree on, and the small messages that keep them in step.
- *
- * The teacher's page holds the one true copy and sends all of it after every change, so a page that was reloaded or
- * missed a message is right again with the next one. The other end asks: to turn a page while it leads, or for
- * another layout. Each end draws its own picture from these few facts.
+ * Both visit pages read the station's stage through the activities on offer. The station controls
+ * leadership, layout and the current opening. The activities check their own data and positions.
  *
  * What there is to do together comes from outside: `activities` is a Map from a kind to its activity, the same at both
  * ends. Each belongs to the app whose material it uses, and Instruct knows none by name. An activity has:
@@ -49,6 +46,19 @@ export function visitRules(activities) {
       layout: LAYOUTS.includes(raw.layout) ? raw.layout : 'beside' };
   };
   return {
+    /** The station knows the opening and provider. Both pages check the content before using it. */
+    stageItem(item, opening) {
+      const activity = readActivity({ ...item, key: opening });
+      if (!activity) return null;
+      const { kind: provider, id, title, plan: data } = activity;
+      return { provider, id, title, opening, ...(data && { data }) };
+    },
+    readStage({ item, place, lead, size }) {
+      if (!item) return nothingOpen;
+      const { provider: kind, id, title, opening: key, data: plan } = item;
+      return readShared({ activity: { kind, id, title, key, plan }, at: place,
+        lead: lead === 'called' ? 'learner' : 'teacher', layout: size === 'away' ? 'faces' : size }) ?? nothingOpen;
+    },
     /** An item from a lineup that was saved, or null when nothing on offer can open it. */
     readItem: raw => readActivity({ ...raw, key: 'item' }) && raw,
     /** Opens material. `key` is new each time, so the same item opened again starts again. */

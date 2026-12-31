@@ -1,5 +1,9 @@
+import { validateCallMedia } from './ports/CallMedia.mjs';
+import { emptyStage } from '../../portable/stageLedger.mjs';
+import { callMessages } from './callMessages.mjs';
 import { HOMELINE_CALL_TOPIC, HOMELINE_CALL_TOPIC_PREFIX } from '#shared/contracts/media/topics.mjs';
 
+const CALL_MESSAGE_MAX = 32 * 1024;
 export const CALL_SETUP_TTL_MS = 180_000;
 export const CALL_HEARTBEAT_STALE_MS = 20_000;
 
@@ -50,14 +54,19 @@ const publicLease = lease => ({
  *  - `ring(call)`: tells a page that is already open, which joins without loading anything and is left as it is.
  */
 export class CallLeaseService {
+  /** @type {import('./ports/CallMedia.mjs').CallMedia} */
+  #media; #notify;
   #devices; #wake; #logger; #clock; #scheduler; #identityIssuer; #volumeHold; #deviceOf; #kinds;
   #byCall = new Map(); #byDevice = new Map(); #credentials = new Map(); #restoring = new Map();
 
-  constructor({ deviceService, wakeAndLoadService, logger = console, clock, scheduler, identityIssuer, volumeHold = null, deviceOf = id => id, kinds = {} } = {}) {
+  constructor({ deviceService, wakeAndLoadService, logger = console, clock, scheduler, identityIssuer, media, notify, volumeHold = null, deviceOf = id => id, kinds = {} } = {}) {
     if (!clock?.now || !scheduler?.after || !scheduler?.wait || !identityIssuer?.newCallId
       || !identityIssuer?.newDispatchId || !identityIssuer?.newTvPeerId || !identityIssuer?.newCredential) {
       throw new Error('CallLeaseService requires clock, scheduler, and identityIssuer');
     }
+    if (media) validateCallMedia(media);
+    this.#media = media;
+    this.#notify = notify;
     this.#kinds = kinds;
     this.#devices = deviceService;
     this.#wake = wakeAndLoadService;
@@ -108,16 +117,35 @@ export class CallLeaseService {
       softRecoveryUsed: false, wakeUsed: false, hardExtensionUsed: false,
       callTurnedDeviceOn: false, participants: new Map(), timer: null,
       sequence: new Map(), revision: new Map(), phase: 'setup', restoration: null,
+      stage: emptyStage, openings: new Set(), report: null,
       heartbeatTimer: null, wasActive: false,
       signals: { phoneReady: false, tvWaiting: false, offerRevision: null,
         answerRevision: null, mediaVerified: new Set() },
     };
     this.#byCall.set(callId, lease);
     this.#byDevice.set(deviceId, callId);
+    if (this.#media) {
+      lease.preparing = true;
+      let result;
+      try {
+        lease.preparation = this.#media.prepare({ callId });
+        result = await lease.preparation;
+      } catch (error) {
+        result = { code: error?.code };
+      }
+      lease.preparation = null;
+      if (result !== 'ready' || TERMINAL.has(lease.state)) {
+        const code = result?.code ?? 'MEDIA_PREPARE_FAILED';
+        await this.end(callId, callerId, code);
+        return { kind: 'failed', body: { ok: false, ...publicLease(lease), code } };
+      }
+      lease.preparing = false;
+    }
     this.#armExpiry(lease);
     const phoneCredential = this.#mintCredential(lease, 'phone', phonePeerId);
+    const admission = this.#media?.admit({ callId }, { role: 'phone', peerId: phonePeerId });
     this.#event('lease.created', lease, { outcome: 'reserved' });
-    return { kind: 'ok', body: { ...publicLease(lease), phonePeerId, phoneCredential } };
+    return { kind: 'ok', body: { ...publicLease(lease), ...admission, phonePeerId, phoneCredential } };
   }
 
   async wake(callId, callerId) {
@@ -162,36 +190,67 @@ export class CallLeaseService {
    * `kind`: an open page joins only the kind it answers; without one, a page that a call opened joins it.
    * `rejoin`: only a call this device already answered, for a page that was reloaded.
    */
-  joinActive({ deviceId, declaredDeviceId, isLocal, kind = null, rejoin = false }) {
+  joinActive({ deviceId, declaredDeviceId, isLocal, kind = null, rejoin = false, callId }) {
     const device = this.#deviceOf(deviceId);
     if (!isLocal || !declaredDeviceId || this.#deviceOf(declaredDeviceId) !== device) return { kind: 'forbidden' };
     const lease = this.#activeForDevice(device);
-    if (!lease || (kind ? lease.kind !== kind : this.#kinds[lease.kind].ring) || (rejoin && !lease.tvPeerId)) return { kind: 'empty' };
+    if (callId !== undefined && lease?.callId !== callId) return { kind: 'empty' };
+    if (!lease || lease.preparing || (kind ? lease.kind !== kind : this.#kinds[lease.kind].ring) || (rejoin && !lease.tvPeerId)) return { kind: 'empty' };
     const tvPeerId = this.#identityIssuer.newTvPeerId();
     this.#revokeRole(lease, 'tv');
+    // The new page sends waiting at revision zero until it sees the caller's offer.
+    lease.revision.delete('tv');
     lease.tvPeerId = tvPeerId;
     const tvCredential = this.#mintCredential(lease, 'tv', tvPeerId);
+    const admission = this.#media?.admit({ callId: lease.callId }, { role: 'tv', peerId: tvPeerId });
     this.#event('tv.joined', lease, { tvPeerId });
-    return { kind: 'ok', body: { ...publicLease(lease), tvPeerId, tvCredential, ...(lease.detail && { detail: lease.detail }) } };
+    return { kind: 'ok', body: { ...publicLease(lease), ...admission, stage: lease.stage, report: lease.report, tvPeerId, tvCredential, ...(lease.detail && { detail: lease.detail }) } };
   }
 
   /** The called device says no. */
-  async decline({ deviceId, declaredDeviceId, isLocal, kind }) {
+  async decline({ deviceId, declaredDeviceId, isLocal, kind, callId }) {
     const device = this.#deviceOf(deviceId);
     if (!isLocal || !declaredDeviceId || this.#deviceOf(declaredDeviceId) !== device) return { kind: 'forbidden' };
     const lease = this.#activeForDevice(device);
-    if (!lease || lease.kind !== kind || lease.tvPeerId) return { kind: 'empty' };
+    if (callId !== undefined && lease?.callId !== callId) return { kind: 'empty' };
+    if (!lease || lease.preparing || lease.kind !== kind || lease.tvPeerId) return { kind: 'empty' };
     lease.declined = true;
     return this.end(lease.callId, null, 'declined');
+  }
+
+  // A pagehide keepalive may arrive after its replacement has already resumed.
+  leaving(callId, callerId, credential) {
+    const lease = this.#owned(callId, callerId);
+    const record = this.#credentials.get(credential);
+    if (!lease || record?.role !== 'phone' || record.callId !== callId) return { kind: 'not_found' };
+    record.departing = true;
+    this.#awaitCaller(lease);
+    return { kind: 'ok' };
+  }
+
+  // Rotation only issues a credential. Until the replacement socket proves it
+  // received one, keep the earliest deadline even across repeated reloads.
+  #awaitCaller(lease) {
+    const { callId, callerId } = lease;
+    lease.departure ??= this.#scheduler.after(8_000, () => {
+      // The bus checks credentials at delivery, so notify before end revokes them.
+      try {
+        this.#notify?.({ type: 'hangup', topic: lease.topic, callId, attemptId: lease.attemptId, payload: { reason: 'left' } });
+      } finally {
+        void this.end(callId, callerId, 'left');
+      }
+    });
   }
 
   resume(callId, callerId) {
     const lease = this.#owned(callId, callerId);
     if (!lease) return { kind: 'not_found' };
+    this.#awaitCaller(lease);
     this.#revokeRole(lease, 'phone');
     const phoneCredential = this.#mintCredential(lease, 'phone', lease.phonePeerId);
+    const admission = this.#media?.admit({ callId: lease.callId }, { role: 'phone', peerId: lease.phonePeerId });
     this.#event('lease.resumed', lease);
-    return { kind: 'ok', body: { ...publicLease(lease), phoneCredential, phonePeerId: lease.phonePeerId } };
+    return { kind: 'ok', body: { ...publicLease(lease), ...admission, stage: lease.stage, report: lease.report, wasActive: lease.wasActive, peerRevision: (lease.revision.get('phone') ?? 0) + 1, phoneCredential, phonePeerId: lease.phonePeerId } };
   }
 
   async recover(callId, callerId, level, { confirmed = false } = {}) {
@@ -286,6 +345,10 @@ export class CallLeaseService {
     const volumeReleased = this.#releaseVolume(lease, reason);
     const pending = lease.operation;
     lease.endPromise = (async () => {
+      if (lease.preparation) {
+        await Promise.resolve(lease.preparation).catch(() => {});
+        this.#media.end({ callId });
+      }
       if (pending) await pending.catch(() => {});
       // The volume goes back first: a write to a TV the restore is powering
       // off would fail.
@@ -307,6 +370,10 @@ export class CallLeaseService {
     }
     if (record.clientId && record.clientId !== clientId) return { ok: false, code: 'CREDENTIAL_IN_USE' };
     record.clientId = clientId;
+    if (role === 'phone' && !record.departing) {
+      lease.departure?.();
+      lease.departure = null;
+    }
     for (const key of lease.sequence.keys()) if (key.startsWith(`${role}:`)) lease.sequence.delete(key);
     lease.participants.set(role, { clientId, peerId, lastSeenAt: this.#clock.now() });
     return { ok: true, callId: lease.callId, role, peerId };
@@ -329,16 +396,33 @@ export class CallLeaseService {
     const reject = code => {
       if (lease) {
         this.#event('signaling.rejected', lease, {
-          role: message.role,
-          peerRevision: Number.isInteger(Number(message.revision)) ? Number(message.revision) : null,
+          role: record.role,
+          peerRevision: lease.revision.get(record.role) ?? -1,
           reason: code,
           outcome: 'rejected',
         });
       }
       return { ok: false, code };
     };
+    // Termination revoked both credentials. Tell only the last participant on
+    // this very socket, by private reply to its next heartbeat.
+    if (!record && message.type === 'heartbeat') {
+      const expired = this.#byCall.get(message.callId);
+      const participant = expired?.participants.get(message.role);
+      if (TERMINAL.has(expired?.state) && expired.topic === message.topic && expired.attemptId === message.attemptId
+        && participant && participant.clientId === clientId && participant.peerId === message.peerId) {
+        const { topic, callId, attemptId } = expired;
+        return { ...reject('UNAUTHORIZED_SIGNAL'), reply: { type: 'hangup', topic, callId, attemptId, payload: { reason: 'lost' } } };
+      }
+    }
     if (!lease || lease.topic !== message.topic || TERMINAL.has(lease.state)
       || message.attemptId !== lease.attemptId) return reject('UNAUTHORIZED_SIGNAL');
+    if (['stage.change', 'stage.read', 'report', 'level.set'].includes(message.type)) {
+      const oversized = JSON.stringify(message).length > CALL_MESSAGE_MAX;
+      const result = callMessages(lease, record, message.type, oversized ? null : stripSecrets(message.payload), oversized, message.moveId);
+      if (!result.ok) reject(result.code);
+      return result;
+    }
     if (!SIGNAL_BY_ROLE[message.role]?.has(message.type)) return reject('UNEXPECTED_SIGNAL');
     const revision = Number(message.revision);
     const sequence = Number(message.sequence);
@@ -404,12 +488,12 @@ export class CallLeaseService {
     const callId = this.#byDevice.get(deviceId);
     const lease = callId && this.#byCall.get(callId);
     if (!lease || TERMINAL.has(lease.state)) return null;
-    if (!lease.wasActive && lease.expiresAt <= this.#clock.now()) { this.#expire(lease); return null; }
+    if (!lease.preparing && !lease.wasActive && lease.expiresAt <= this.#clock.now()) { this.#expire(lease); return null; }
     return lease;
   }
   #owned(callId, callerId) {
     const lease = this.#byCall.get(callId);
-    return lease && !TERMINAL.has(lease.state) && lease.callerId === callerId ? lease : null;
+    return lease && !lease.preparing && !TERMINAL.has(lease.state) && lease.callerId === callerId ? lease : null;
   }
   #mintCredential(lease, role, peerId) {
     const token = this.#identityIssuer.newCredential();
@@ -418,10 +502,18 @@ export class CallLeaseService {
   }
   #revokeRole(lease, role) {
     for (const [token, item] of this.#credentials) {
-      if (item.callId === lease.callId && item.role === role) this.#credentials.delete(token);
+      if (item.callId === lease.callId && item.role === role) {
+        this.#credentials.delete(token);
+        this.#media?.revoke({ callId: lease.callId }, { role, peerId: item.peerId });
+      }
     }
   }
   #revokeLease(lease) {
+    lease.departure?.();
+    if (!lease.preparation) this.#media?.end({ callId: lease.callId });
+    lease.stage = null;
+    lease.report = null;
+    lease.openings.clear();
     for (const [token, item] of this.#credentials) {
       if (item.callId === lease.callId) this.#credentials.delete(token);
     }
@@ -496,7 +588,7 @@ export class CallLeaseService {
     lease.heartbeatTimer?.unref?.();
   }
   async #restore(lease) {
-    if (this.#kinds[lease.kind].ring) return { outcome: 'left_on', reason: 'not_replaced' };
+    if (lease.preparing || this.#kinds[lease.kind].ring) return { outcome: 'left_on', reason: 'not_replaced' };
     const device = this.#devices.get(lease.deviceId);
     if (!device) return { outcome: 'partial', reason: 'device_missing' };
     try {

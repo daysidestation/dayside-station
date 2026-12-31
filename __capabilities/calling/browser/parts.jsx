@@ -42,7 +42,7 @@ export function Voice({ stream, level = 100, onBlocked }) {
 }
 
 /** Someone's camera. Until it shows a picture, `children` stand in for it: never the browser's own placeholder. */
-export function Face({ stream, label, mirrored = false, children }) {
+export function CallVideo({ stream, label, mirrored = false, children }) {
   const element = useRef(null);
   const [showing, setShowing] = useState(false);
   useEffect(() => {
@@ -50,8 +50,8 @@ export function Face({ stream, label, mirrored = false, children }) {
     element.current.srcObject = stream;
     if (stream) element.current.play()?.catch?.(() => {});
   }, [stream]);
-  return <span className="call-face" data-mirrored={mirrored || undefined} data-showing={showing || undefined}>
+  return <span className="call-video" data-mirrored={mirrored || undefined} data-showing={showing || undefined}>
     <video ref={element} aria-label={label} autoPlay playsInline muted onPlaying={() => setShowing(true)} />
-    {!showing && children && <span className="call-face__still">{children}</span>}
+    {!showing && children && <span className="call-video__still">{children}</span>}
   </span>;
 }

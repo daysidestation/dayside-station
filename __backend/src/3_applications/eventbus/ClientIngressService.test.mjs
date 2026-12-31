@@ -3,7 +3,7 @@ import { ClientIngressService } from './ClientIngressService.mjs';
 
 function fixture(overrides = {}) {
   const publications = {
-    sendAuthorizationAck: vi.fn(), publishCall: vi.fn(), publishFitness: vi.fn(),
+    sendCallReply: vi.fn(), sendAuthorizationAck: vi.fn(), publishCall: vi.fn(), publishFitness: vi.fn(),
     publishMidi: vi.fn(), publishHomeline: vi.fn(), publishDeviceState: vi.fn(),
     publishDeviceAck: vi.fn(), publishRelay: vi.fn(), publishClientControl: vi.fn(), publishClientAck: vi.fn(),
     clientMetadata: vi.fn(() => ({ ip: '127.0.0.1', controlClientId: 'caller-live' })),
@@ -15,6 +15,16 @@ function fixture(overrides = {}) {
 }
 
 describe('ClientIngressService', () => {
+  it.each([true, false])('sends direct stage replies only to the sender (accepted: %s)', ok => {
+    const reply = { topic: 'homeline-call:room', type: 'stage.now', payload: { number: 1 } };
+    const validateSignal = () => ({ ok, reply, code: 'NOT_YOURS' });
+    const { service, publications } = fixture({ getCallLeaseService: () => ({ validateSignal }) });
+    expect(service.authorizeMessage('c1', { topic: reply.topic, type: 'stage.read' }))
+      .toEqual(ok ? { ok: true, handled: true } : { ok: false, code: 'NOT_YOURS' });
+    expect(publications.sendCallReply).toHaveBeenCalledWith('c1', reply);
+    expect(publications.publishCall).not.toHaveBeenCalled();
+  });
+
   it('fails closed when homeline leases are unavailable', () => {
     const { service } = fixture();
     expect(service.canSubscribe('c1', 'homeline-call:room')).toBe(false);

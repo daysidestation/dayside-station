@@ -271,6 +271,8 @@ export function instructRouter({ oversight, assigned, scores, readCourses, readT
     const { answered, reason } = await service.ring(input);
     return { answered, ...(reason && { reason }) };
   }, ['callId']));
+  router.post('/calls/resume', operation(calls, (service, input) => service.resume(input), ['callId']));
+  router.post('/calls/leaving', operation(calls, (service, input) => service.leaving(input), ['callId', 'credential']));
   router.post('/calls/end', operation(calls, async (service, input) => {
     const { ended } = await service.end(input);
     return { ended };

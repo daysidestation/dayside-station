@@ -5,7 +5,7 @@
   .call-level { font-size: var(--ds-type-detail); }
   figure { margin: 0; min-width: 0; }
   figcaption { font-size: var(--ds-type-detail); margin-block-start: var(--ds-space-sm); }
-  .call-face { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; border-radius: var(--ds-space-sm); }
+  .call-video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; border-radius: var(--ds-space-sm); }
 
   // Faces are the room until something is open; then that is, with the faces beside it.
   &__room { display: grid; gap: var(--ds-space-lg); grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); align-items: start; }

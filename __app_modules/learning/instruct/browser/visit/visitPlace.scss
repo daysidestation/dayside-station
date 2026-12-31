@@ -28,7 +28,7 @@
   .visit-stage { background: #111; grid-row: 1; min-height: 0; height: 100%; }
   &__faces { display: grid; gap: 1rem; min-height: 0; grid-template-columns: 1fr 1fr; align-items: center;
     figure { margin: 0; min-width: 0; min-height: 0; max-height: 100%; display: grid; } figcaption { color: #a9aab2; }
-    .call-face { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; border-radius: 12px; } }
+    .call-video { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; border-radius: 12px; } }
 
   &[data-layout='beside'] { grid-template-columns: minmax(0, 1fr) clamp(12rem, 22vw, 26rem); .visit-screen__faces { grid-template-columns: 1fr; align-content: end; } }
   &[data-layout='full'] { padding: 0; gap: 0; .visit-screen__faces { display: none; }
