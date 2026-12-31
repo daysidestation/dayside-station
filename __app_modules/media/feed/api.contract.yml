@@ -411,6 +411,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"workspace","group":"Feed","title":"Read your feed settings","summary":"See your reading settings, source choices and saved places. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Show the caller's feed settings and where they left off."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -423,6 +427,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"workspace","group":"Feed","title":"Check your feed settings","summary":"Check the status of your settings without receiving them. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Show the caller's feed settings and where they left off."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -435,6 +443,10 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"workspace","group":"Feed","title":"Change your reading settings","summary":"Change theme, density, typeface, text sizing and session budget. Unsupported values are replaced or limited to allowed ones. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Change the caller's feed reading settings."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -448,6 +460,10 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"workspace","group":"Feed","title":"Save your place in the feed","summary":"Store the item and scroll position for the reader, headlines, scroll or search view, replacing the earlier one. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Remember where the caller left off in one view of the feed."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -462,6 +478,10 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"workspace","group":"Feed","title":"Adjust a source in your feed","summary":"Ask for more or less of a source, mute it, or return it to normal. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the change and its refusals against a disposable feed history."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Ask for more or less of a source in the caller's feed, or mute it."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -611,6 +631,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"history","group":"Feed","title":"Search your feed history","summary":"Search items you have seen, or get today’s unread reader selection with daily=1. A search outside reader mode can start a history import. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with disposable feed sources and history before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Search the caller's feed history. Request daily=1 with mode=reader and state=unread for today’s selection. Other modes can start a history import."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -624,6 +648,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"history","group":"Feed","title":"Check a feed history search","summary":"Check the status of a search without receiving matches. It can still start the same work as the download. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Search the caller's feed history. Request daily=1 with mode=reader and state=unread for today’s selection. Other modes can start a history import."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -637,6 +665,10 @@ operations:
   action: feed.write
   access: protected
   registeredDispatch: {"owner":"feed","kind":"command","effectTarget":"feed.write"}
+  documentation: {"resource":"scroll","group":"Feed","title":"Start a scrolling session","summary":"Start a session and get its first page of mixed items, which are recorded in your history. Requires your personal feed.write grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with disposable feed sources and history before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Start a scrolling session and get its first page."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -650,6 +682,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"scroll","group":"Feed","title":"Continue a scrolling session","summary":"Get the next page, or with resume=1 everything shown so far. A session idle for more than a day, or another person’s, returns 404. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with disposable feed sources and history before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Get the next page of a scrolling session, or everything it has shown."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -663,6 +699,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"scroll","group":"Feed","title":"Check a scrolling session","summary":"Check a session without receiving items. Without resume=1 this still takes the next page. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Get the next page of a scrolling session, or everything it has shown."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -676,6 +716,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"scroll","group":"Feed","title":"Browse your mixed feed","summary":"Get a page from your feed sources, optionally focused or filtered, and record it in your history. Omitting the cursor starts afresh. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Compare responses with disposable feed sources and history before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Show the caller's mixed feed, fetching from its sources as needed, and record it in the caller's history."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -689,6 +733,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"scroll","group":"Feed","title":"Check your mixed feed","summary":"Check the status of a feed page without receiving it. The request still builds the page and records it. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Show the caller's mixed feed, fetching from its sources as needed, and record it in the caller's history."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -702,6 +750,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"scroll","group":"Feed","title":"Open a recently served feed item","summary":"Get an item still held from a recent scroll, with its details. One no longer held returns 404. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Key the served-item cache by person before release, because one person’s request can return an item served to another."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented items and the operation needs configured feed sources and stored history."}
   http:
     description: "Open one feed item from a link, with its details."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -715,6 +767,10 @@ operations:
   action: feed.history
   access: protected
   registeredDispatch: {"owner":"feed","kind":"data","projectionId":"feed.history.response"}
+  documentation: {"resource":"scroll","group":"Feed","title":"Check a recently served item","summary":"Check whether a recently served item can still be opened, without receiving it. This can still contact its source. Requires your personal feed.history grant."}
+  publication: {"visibility":"withheld","reason":"Key the served-item cache by person before release, because one person’s request can return an item served to another."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD response has no body to replay."}
   http:
     description: "Open one feed item from a link, with its details."
     security: [{"session":[]},{"sessionCookie":[]}]
