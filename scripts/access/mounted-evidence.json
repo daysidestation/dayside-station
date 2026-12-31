@@ -362,24 +362,24 @@
     },
     {
       "id": "browser.notes.note",
-      "file": "tests/isolated/composition/backendContract.household.test.mjs",
-      "fullName": "opens notes only to the person they belong to",
-      "assembly": "backendArea with configured Notes; the read the page makes, by its short key",
+      "file": "frontend/api.contract.test.mjs",
+      "fullName": "opens the page of one note only for the person whose notes they are",
+      "assembly": "built browser routes with the compiled page permission",
       "cases": {
         "positive": [
-          200
+          "allow"
         ],
         "denied": [
-          403
+          "deny"
         ],
         "invalid-context": [
-          401
+          "deny"
         ]
       },
       "descriptions": {
-        "positive": "owner reads the note the address names",
-        "denied": "another account with its own read grant",
-        "invalid-context": "no signed-in account"
+        "positive": "the person whose notes they are",
+        "denied": "another person who may open pages of their own",
+        "invalid-context": "nobody signed in"
       }
     },
     {

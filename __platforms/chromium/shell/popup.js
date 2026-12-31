@@ -57,11 +57,11 @@ function pageOf(from, carried) {
   };
 }
 
-/** What the page's feature would open for this tab. */
+/** What the page's feature would open for this tab: `{ entry, carry }`. */
 async function fromTab(tab, station) {
-  let path = null;
-  await features.find(f => f.button)?.button({ id: tab?.id, title: tab?.title, url: tab?.url }, { browser: chrome, open: async asked => { path = asked; } });
-  return path && new URL(path, station).href;
+  let path = null, carry = null;
+  await features.find(f => f.button)?.button({ id: tab?.id, title: tab?.title, url: tab?.url }, { browser: chrome, open: async (asked, given) => { path = asked; carry = given?.carry ?? null; } });
+  return { entry: path && new URL(path, station).href, carry };
 }
 
 const broken = error => { console.error(error); only('#broken'); };
@@ -72,11 +72,11 @@ async function start() {
   reloading().catch(() => {});
   const station = await savedStation(chrome);
   const { surface } = await chrome.storage.local.get('surface');
-  const { popout, carry = null } = await chrome.storage.session.get(['popout', 'carry']);
+  const { popout, carry: left = null } = await chrome.storage.session.get(['popout', 'carry']);
   await chrome.storage.session.remove(['popout', 'carry']);
   if (!station) return settings();
   const from = await currentTab();
-  const entry = popout ?? await fromTab(from, station);
+  const { entry, carry } = popout ? { entry: popout, carry: left } : await fromTab(from, station);
   if (!entry || new URL(entry).origin !== station) return settings();
   if (surface === 'window' && !inWindow) { await openWindow(chrome, entry, carry); return window.close(); }
   const allowed = () => chrome.permissions.contains(stationAccess(station));

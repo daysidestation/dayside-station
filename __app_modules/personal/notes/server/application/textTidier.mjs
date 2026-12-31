@@ -1,5 +1,5 @@
 import { choice, yesNo } from '#apps/common/ports/IDecisionGateway.mjs';
-import { KINDS, readText, writeText } from '../domain/textLayout.mjs';
+import { KINDS, readText, writeText } from '../../shared/textLayout.mjs';
 import { headline } from './headline.mjs';
 
 const NAMED = 6000, ASKED = 300, LINE = 300;
@@ -14,8 +14,9 @@ const SURE = .55;
 const shortened = line => (line.length > LINE ? `${line.slice(0, LINE)}…` : line);
 
 /**
- * Finds a title for a text and lays it out in Markdown: `(text, { written }) => { title, body }`, each null where there is none.
- * The gateway's small model writes the title. The body is the text's own words (domain/textLayout.mjs): the decision model only
+ * Finds a title for a text and lays it out in Markdown: `(text, { written, only }) => { title, body }`, each null where there is none.
+ * With `only`, 'title' or 'layout', the other one is not looked for.
+ * The gateway's small model writes the title. The body is the text's own words (shared/textLayout.mjs): the decision model only
  * says what each line is, and never writes any of it.
  */
 export function createTextTidier({ aiGateway, decisionGateway, logger }) {
@@ -51,9 +52,10 @@ export function createTextTidier({ aiGateway, decisionGateway, logger }) {
     return null;
   });
 
-  return async (text, { written = false } = {}) => {
-    const [title, body] = await Promise.all([orNothing('title', name(text), text.length), orNothing('layout', layOut(text, written), text.length)]);
-    logger?.info?.('notes.text.tidied', { titled: title !== null, tidied: body !== null, length: text.length });
+  return async (text, { written = false, only = null } = {}) => {
+    const [title, body] = await Promise.all([only === 'layout' ? null : orNothing('title', name(text), text.length),
+      only === 'title' ? null : orNothing('layout', layOut(text, written), text.length)]);
+    logger?.info?.('notes.text.tidied', { only, titled: title !== null, tidied: body !== null, length: text.length });
     return { title, body };
   };
 }
