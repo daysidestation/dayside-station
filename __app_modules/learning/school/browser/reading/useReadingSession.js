@@ -88,6 +88,8 @@ const NOTICE_MS = 7000;
  * the shelf and find one of the covers, and seven seconds is gone by then.
  */
 const SUGGESTION_NOTICE_MS = 20000;
+/** How long a repeated tap keeps its pulse on screen. */
+const TAP_PULSE_MS = 700;
 /** The most covers a refusal shows — the backend's own limit, held here too. */
 const MAX_SUGGESTIONS = 3;
 /** A cold kiosk can mount while the backend is still inside the wake call. */
@@ -221,6 +223,10 @@ export function useReadingSession({
   // sweep is tuned and the screen starts lying about how long a child has.
   const [idleTimeoutMs, setIdleTimeoutMs] = useState(null);
   const [presentation, setPresentation] = useState(null);
+  // A tap that changed nothing still has to be seen to have been heard.
+  const [tapPulse, setTapPulse] = useState(false);
+  // Bumped when a tap gave the prompt a fresh idle window, to restart its light.
+  const [idleEpoch, setIdleEpoch] = useState(0);
 
   // Refs mirror what the async paths need to read WITHOUT re-subscribing or
   // going stale inside a closure that outlives its render.
@@ -256,6 +262,7 @@ export function useReadingSession({
   onCueRef.current = onCue;
   const noticeTimer = useRef(null);
   const celebrateTimer = useRef(null);
+  const pulseTimer = useRef(null);
   const presentationRef = useRef(null);
   const versionRef = useRef({ serverEpoch: null, revision: 0 });
   const ackedPresentationRef = useRef(null);
@@ -266,10 +273,17 @@ export function useReadingSession({
     mounted.current = false;
     clearTimeout(noticeTimer.current);
     clearTimeout(celebrateTimer.current);
+    clearTimeout(pulseTimer.current);
   }, []);
 
   const cue = useCallback((tone) => {
     try { onCueRef.current?.(tone); } catch { /* a cue is never worth the screen */ }
+  }, []);
+
+  const pulse = useCallback(() => {
+    clearTimeout(pulseTimer.current);
+    setTapPulse(true);
+    pulseTimer.current = setTimeout(() => { if (mounted.current) setTapPulse(false); }, TAP_PULSE_MS);
   }, []);
 
   const say = useCallback((next) => {
@@ -834,6 +848,8 @@ export function useReadingSession({
   }, [cue, loadBook, loadSummary, location, say, schoolApi]);
 
   const handle = useCallback((payload) => {
+    // The server heard a tap and changed nothing by it: show that it was heard.
+    if (payload?.tapped) pulse();
     switch (payload?.event) {
       case 'session-present': {
         if (payload.reason === 'adopt' && payload.adopt?.contentId) {
@@ -897,12 +913,27 @@ export function useReadingSession({
           if (payload.sessionId) rememberPresentation(payload);
           return;
         }
+        // The face already up: this is its own ACK echoing back, or a tap
+        // replaying it. A notice shown since belongs to this face and stays —
+        // on 2026-12-30 the echo wiped a refusal 0.15 s after it appeared.
+        const sameFace = viewRef.current === 'open' && Boolean(payload.presentationId)
+          && payload.presentationId === presentationRef.current?.presentationId;
         if (payload.sessionId && !rememberPresentation(payload)) return;
+        if (payload.tapped) cue('success');
+        const windowMs = Number.isFinite(payload.idleTimeoutMs) && payload.idleTimeoutMs > 0
+          ? payload.idleTimeoutMs
+          : null;
+        if (payload.tapped && sameFace) {
+          setIdleTimeoutMs(windowMs);
+          setIdleEpoch((n) => n + 1);
+          readingLog.session('session-tapped', { learnerId: payload.learnerId, location: payload.location ?? location });
+          return;
+        }
         const who = { id: payload.learnerId, name: null };
         learnerRef.current = who;
         setLearner(who);
         setSummary(null);
-        say(null);
+        if (!sameFace) say(null);
         loadSummary(payload.learnerId);
         // A committed session-open is initial/prompt/reconnect — and, since
         // 2026-09-11, a REOPEN: a book card tapped within seconds of an idle
@@ -916,9 +947,7 @@ export function useReadingSession({
         setDeadline(null);
         // A number or nothing — `0`, a string, or a missing field all mean
         // "this screen cannot say", and the slot then draws no clock.
-        setIdleTimeoutMs(Number.isFinite(payload.idleTimeoutMs) && payload.idleTimeoutMs > 0
-          ? payload.idleTimeoutMs
-          : null);
+        setIdleTimeoutMs(windowMs);
         setView('open');
         readingLog.session('session-open', { learnerId: payload.learnerId, location: payload.location ?? location });
         return;
@@ -953,6 +982,12 @@ export function useReadingSession({
       case 'book-selected': {
         const contentId = payload.contentId ?? null;
         if (!contentId) return;
+        // The picked book again, already answered by the pulse. The countdown
+        // keeps running; anywhere but the pick itself there is nothing to do.
+        if (payload.tapped) {
+          if (viewRef.current === 'picking') cue('success');
+          return;
+        }
         // THE LOUDEST SIGNAL THIS FEATURE HAS. A book arrived for a session
         // this screen never learned about. Snapshot hydration and rendered
         // presentation ACKs should make that impossible, but everything
@@ -1105,7 +1140,7 @@ export function useReadingSession({
         // own view state, and the session's mirror of it is not an instruction.
         readingLog.screen('event-ignored', { event: payload?.event ?? null });
     }
-  }, [adopt, commitNext, commitPick, confirmMs, cue, decorateOnDeck, loadBook, loadSummary, location, rememberPresentation, say]);
+  }, [adopt, commitNext, commitPick, confirmMs, cue, decorateOnDeck, loadBook, loadSummary, location, pulse, rememberPresentation, say]);
 
   useWebSocketSubscription(readingTopic(location), handle, [handle]);
 
@@ -1157,6 +1192,8 @@ export function useReadingSession({
     onDeck,
     notice,
     idleTimeoutMs,
+    idleEpoch,
+    tapPulse,
     confirmRemainingMs,
     confirmTotalMs: confirmRemainingMs === null ? null : confirmMs,
     windDownSeconds: view === 'winding-down' ? windDownSeconds : null,

@@ -71,6 +71,16 @@ export const ORPHAN_AWAIT_PLAYBACK_MS = 60_000;
  */
 const ORPHAN_ADOPTABLE_CLOSE_REASONS = new Set(['presentation-unacknowledged']);
 
+/** The learner action a card means at a reading reader; other cards are not ours to answer. */
+const READING_ACTION = 'reading-session';
+
+/**
+ * A repeat this soon after the first tap is the reader reporting ONE touch
+ * twice, or a tap queued behind the first one's wake. The first answer is
+ * still arriving; a second would only stutter it.
+ */
+export const REPEAT_ECHO_MS = 1_500;
+
 /** The states in which a story is on screen and the mode split applies. */
 const MID_STORY = new Set(['reading']);
 
@@ -83,6 +93,8 @@ const MODE_UNREADABLE = 'unreadable';
 export class ReadingSessionInterceptor {
   #sessions; #storyTime; #realtime; #wakeScreen; #clock; #logger; #idFactory; #idSequence = 0;
   #ackTimeoutMs; #awaitPlaybackMs;
+  /** location -> {sessionId, state, payload}: the last refusal shown, for a repeat of the same book. */
+  #lastRefusals = new Map();
 
   /**
    * @param {object} config
@@ -158,7 +170,7 @@ export class ReadingSessionInterceptor {
         // What to grab instead: up to three books the child may read now, so
         // the screen can show their covers. `[]` when there are none.
         const suggestions = Array.isArray(repeat.suggestions) ? repeat.suggestions : [];
-        const announced = this.#broadcast(location, {
+        const announced = this.#refuse(session, {
           event: 'book-refused', reason: 'read-recently', learnerId, location, contentId,
           lastReadOn: repeat.lastReadOn, today: repeat.today, noRepeatDays: repeat.noRepeatDays,
           suggestions, target: response.target ?? null, at: this.#clock().toISOString(),
@@ -191,7 +203,7 @@ export class ReadingSessionInterceptor {
       if (held) {
         return { claimed: true, by: CLAIMED_BY, held: true, learnerId, contentId };
       }
-      this.#broadcast(location, {
+      this.#refuse(session, {
         event: 'book-refused', reason: 'launch-card-not-ready', learnerId, location, contentId,
         at: this.#clock().toISOString(),
       });
@@ -221,7 +233,7 @@ export class ReadingSessionInterceptor {
         this.#log('info', 'school.reading.book-unclaimed', { location, learnerId, contentId, mode });
         return null;
       }
-      if (!this.#broadcast(location, {
+      if (!this.#refuse(session, {
         event: 'book-refused', reason: 'finish-this-one', learnerId, location, contentId,
         target: response.target ?? null, at: this.#clock().toISOString(),
       })) return null;
@@ -292,6 +304,99 @@ export class ReadingSessionInterceptor {
       });
       return false;
     }
+  }
+
+  /**
+   * A tap the trigger layer debounced: heard, and not to be acted on again.
+   * The debounce protects the dispatch; it must not also hide that the reader
+   * worked, or a child concludes nothing happened and walks away.
+   *
+   * Every answer re-shows something ALREADY true — the refusal the book got,
+   * the pick counting down, the launch card, the story in the way — marked
+   * `tapped: true` so the screen pulses it. No pick, switch or play starts
+   * here. A tap also moves the idle deadline: somebody is at the reader.
+   *
+   * Silent when there is nothing to say: no session, a card or tag that is not
+   * ours, a card still on its way to the screen, or the playing book itself.
+   *
+   * @param {{location: string, response?: object|null, unknownTag?: boolean, uid?: string, sinceMs?: number}} info
+   * @returns {boolean} whether the room was told
+   */
+  noteRepeatedTap(info) {
+    try {
+      const { location, response = null, unknownTag = false, uid = null, sinceMs = null } = info ?? {};
+      const open = location ? this.#sessions.current(location) : null;
+      if (!open || open.pendingPresentation?.reason === 'adopt') return false;
+      if (Number.isFinite(sinceMs) && sinceMs < REPEAT_ECHO_MS) return false;
+      const card = response?.kind === 'learner' && response.op === READING_ACTION;
+      const book = response?.kind === 'content';
+      if (!card && !book && !unknownTag) return false;
+
+      const session = this.#sessions.touch?.(location) ?? open;
+      const answer = unknownTag ? 'book-unknown'
+        : card ? this.#answerCard(session, response) : this.#answerBook(session, response);
+      const told = unknownTag ? this.noteUnknownTag({ location, tagUid: uid }) : answer !== null;
+      this.#log('info', 'school.reading.tap-repeated', {
+        location, learnerId: session.learnerId, state: session.state,
+        tap: card ? 'card' : 'book', answer, told, sinceMs,
+      });
+      return told;
+    } catch (err) {
+      this.#log('warn', 'school.reading.tap-repeated-failed', { error: err?.message ?? String(err) });
+      return false;
+    }
+  }
+
+  /** @returns {string|null} the event that answered a repeated card, or null */
+  #answerCard(session, response) {
+    const { location } = session;
+    if (this.#sessions.isSwitchable(location)) return this.#reshowCard(session);
+    // The launch card is still on its way: it IS the answer.
+    if (['starting', 'presenting'].includes(session.state)) return null;
+    // A book on deck was re-scoped by the first tap, and says so on the rail.
+    if (session.onDeck) return null;
+    return this.#broadcast(location, {
+      event: 'session-switch-refused', reason: 'not-at-launch-card', tapped: true,
+      learnerId: response.learnerId ?? null, currentLearnerId: session.learnerId,
+      currentSessionId: session.sessionId, state: session.state,
+      location, target: response.target ?? null, at: this.#clock().toISOString(),
+    }) ? 'session-switch-refused' : null;
+  }
+
+  /** @returns {string|null} the event that answered a repeated book, or null */
+  #answerBook(session, response) {
+    const { location } = session;
+    const contentId = response.expression?.contentId ?? null;
+    const last = this.#lastRefusals.get(location) ?? null;
+    // Only while it still holds: "finish this one first" is wrong once the
+    // story has ended, and a book refused for being recent is not mid-story.
+    const holds = last?.sessionId === session.sessionId && last.payload.contentId === contentId
+      && (last.payload.reason === 'read-recently' ? !MID_STORY.has(session.state) : last.state === session.state);
+    if (holds) {
+      return this.#broadcast(location, { ...last.payload, tapped: true, at: this.#clock().toISOString() })
+        ? 'book-refused' : null;
+    }
+    if (session.state === 'confirm' && session.pick?.contentId === contentId) {
+      return this.#broadcast(location, {
+        event: 'book-selected', learnerId: session.learnerId, location, sessionId: session.sessionId,
+        ...session.pick, tapped: true,
+      }) ? 'book-selected' : null;
+    }
+    return this.#sessions.isSwitchable(location) ? this.#reshowCard(session) : null;
+  }
+
+  #reshowCard(session) {
+    return this.#sessions.reannounce(session.location, session.presentationId ?? session.sessionId, { tapped: true })
+      ? 'session-open' : null;
+  }
+
+  /** Tell the room a book was refused, and remember it for a repeat of the same tap. */
+  #refuse(session, payload) {
+    const announced = this.#broadcast(session.location, payload);
+    if (announced) {
+      this.#lastRefusals.set(session.location, { sessionId: session.sessionId, state: session.state, payload });
+    }
+    return announced;
   }
 
   /**

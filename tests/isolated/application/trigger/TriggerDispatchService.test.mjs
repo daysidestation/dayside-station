@@ -1352,3 +1352,72 @@ describe('TriggerDispatchService trigger events name their transport', () => {
     expect(fired(sent)[0]).not.toHaveProperty('actor');
   });
 });
+
+describe('TriggerDispatchService.handleTrigger — a debounced tap is reported', () => {
+  const registry = {
+    nfc: {
+      locations: { 'reader-a': { target: 'screen-a', action: 'play', auth_token: null, defaults: {} } },
+      tags: { aa01: { global: { plex: 1 }, overrides: {} } },
+    },
+  };
+  function rig({ onRepeatedTap, execute = vi.fn().mockResolvedValue({ ok: true }) } = {}) {
+    const state = { now: 1_000_000 };
+    const service = new TriggerDispatchService({
+      ...TEST_RUNTIME,
+      config: registry,
+      contentIdResolver: makeResolver(),
+      wakeAndLoadService: { execute },
+      actuationGateway: actuationFor({ haGateway: { callService: vi.fn() } }),
+      tagWriter: { recordObserved: vi.fn().mockResolvedValue({ created: true }) },
+      onRepeatedTap,
+      broadcast: vi.fn(),
+      clock: () => state.now,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+    });
+    return { service, state, execute };
+  }
+
+  it('with what the first tap resolved to, and without dispatching again', async () => {
+    const seen = [];
+    const { service, state, execute } = rig({ onRepeatedTap: (info) => seen.push(info) });
+    await service.handleTrigger('reader-a', 'nfc', 'aa01');
+    expect(seen).toEqual([]);
+    state.now += 20_000;
+    expect(await service.handleTrigger('reader-a', 'nfc', 'aa01')).toMatchObject({ ok: true, debounced: true });
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([expect.objectContaining({
+      location: 'reader-a', modality: 'nfc', uid: 'aa01', sinceMs: 20_000, unknownTag: false,
+      response: expect.objectContaining({ kind: 'content', expression: expect.objectContaining({ contentId: 'plex:1' }) }),
+    })]);
+  });
+
+  it('while the first dispatch is still running', async () => {
+    const seen = [];
+    let finish;
+    const { service, state } = rig({
+      onRepeatedTap: (info) => seen.push(info), execute: () => new Promise((resolve) => { finish = resolve; }),
+    });
+    const first = service.handleTrigger('reader-a', 'nfc', 'aa01');
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    state.now += 5_000;
+    await service.handleTrigger('reader-a', 'nfc', 'aa01');
+    expect(seen).toEqual([expect.objectContaining({ response: expect.objectContaining({ kind: 'content' }) })]);
+    finish({ ok: true });
+    await first;
+  });
+
+  it('and says so when the tag is not known', async () => {
+    const seen = [];
+    const { service, state } = rig({ onRepeatedTap: (info) => seen.push(info) });
+    await service.handleTrigger('reader-a', 'nfc', 'ff99');
+    state.now += 9_000;
+    await service.handleTrigger('reader-a', 'nfc', 'ff99');
+    expect(seen).toEqual([expect.objectContaining({ uid: 'ff99', unknownTag: true, response: null })]);
+  });
+
+  it('an observer that throws cannot break the tap', async () => {
+    const { service } = rig({ onRepeatedTap: () => { throw new Error('boom'); } });
+    await service.handleTrigger('reader-a', 'nfc', 'aa01');
+    expect(await service.handleTrigger('reader-a', 'nfc', 'aa01')).toMatchObject({ ok: true, debounced: true });
+  });
+});

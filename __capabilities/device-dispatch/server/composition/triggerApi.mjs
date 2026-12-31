@@ -42,6 +42,7 @@ import { createVoiceTriggerService } from "./voiceTrigger.mjs";
  * @param {Function} [config.listDir] - Lists *.yml in a household-relative dir (grouped NFC tag files)
  * @param {Object} [config.contentDispatcher] - ContentDispatcher instance (optimistic content posture; shared with barcode ingress)
  * @param {Function} [config.onUnknownTag] - Told about every NFC tap that resolved to nothing ({location, uid, modality}), alongside the observed-registry write and the notify_unknown push (D9). Adds to them; replaces neither.
+ * @param {Function} [config.onRepeatedTap] - Told about every debounced tap and what the first one resolved to, so a surface can answer it. Nothing is dispatched.
  * @param {Object[]} [config.contentInterceptors] - First refusal on a content dispatch, in order (the living-room reading session). Each may also suppress the reader location's `end` behaviour — see responseHandlers.content.
  * @param {Function} [config.screenBroadcast] - Screen-targeted broadcast helper (targetScreen, payload) used by contentDispatcher-driven flows
  * @param {Function} [config.commandResolver] - Resolves a raw scan/value string to a known command (e.g. resolveCommand)
@@ -69,6 +70,7 @@ export function createTriggerApiRouter(config) {
     phoneControl = null,
     startAmbience = null,
     onUnknownTag = null,
+    onRepeatedTap = null,
     screenBroadcast = null,
     commandResolver = null,
     learnerActions = null,
@@ -124,6 +126,7 @@ export function createTriggerApiRouter(config) {
     actuationGateway,
     tagWriter: triggerConfigRepository,
     onUnknownTag,
+    onRepeatedTap,
     // The unknown-tag push names the room the reader's target device is in.
     locationLabel: (_location, locationConfig) => (locationConfig?.target
       ? deviceServices.deviceService?.get?.(locationConfig.target)?.location ?? null

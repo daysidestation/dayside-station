@@ -437,6 +437,11 @@ export function makeReadingSessionHandler({
       }
     }
 
+    // The learner's own card at their own session is activity, whatever the card
+    // is answered below. Without this the replay of the launch card looked like
+    // a fresh start and the session still timed out on the old deadline.
+    if (existing && existing.learnerId === learnerId) sessions.touch?.(location);
+
     // A card while a book waits on deck re-scopes THAT book to this child —
     // the playing story keeps its own attribution (D4) — and is not a refusal.
     if (existing && existing.onDeck && typeof sessions.rescopeOnDeck === 'function') {

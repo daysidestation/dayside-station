@@ -4398,6 +4398,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     // and it runs IN ADDITION to the observed-registry write and the phone
     // push that actually get the book enrolled.
     onUnknownTag: (info) => readingSessionInterceptor?.noteUnknownTag(info),
+    // A debounced tap at a reader with a session open is answered on screen.
+    onRepeatedTap: (info) => readingSessionInterceptor?.noteRepeatedTap(info),
     screenBroadcast: barcodeScreenBroadcast,
     commandResolver: resolveCommand,
     // Voice transcripts (POST /trigger/:location/voice) match free text to a

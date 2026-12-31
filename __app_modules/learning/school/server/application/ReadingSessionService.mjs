@@ -662,8 +662,12 @@ export class ReadingSessionService {
     }).catch(() => false).finally(() => this.#ackWaiters.delete(token));
   }
 
-  /** Replay the exact presentation; snapshots make this safe for a reload. */
-  reannounce(location, token) {
+  /**
+   * Replay the exact presentation; snapshots make this safe for a reload.
+   * `tapped` marks a replay caused by a card or book at the reader, so the
+   * screen answers the person (pulse, sound) instead of silently repainting.
+   */
+  reannounce(location, token, { tapped = false } = {}) {
     const session = this.#sessions.get(location) ?? null;
     if (!session) return null;
     const presentation = session.pendingPresentation;
@@ -673,9 +677,29 @@ export class ReadingSessionService {
       return session;
     }
     if (![session.presentationId, session.sessionId].includes(token)) return null;
-    this.#broadcast(location, { event: 'session-open', ...session });
+    this.#broadcast(location, { event: 'session-open', ...session, ...(tapped ? { tapped: true } : {}) });
     this.#observe('reannounced', session, { sessionId: session.sessionId });
     return session;
+  }
+
+  /**
+   * Somebody is at the reader, and nothing about the session changed: a card
+   * tapped again, or a debounced tap. Moves the idle deadline and ends a
+   * handoff hold, as `update` does, but keeps the revision and broadcasts
+   * nothing. A playing story is left alone: its clock is its own progress.
+   *
+   * @returns {object|null} the session as it now stands, or null if none is open
+   */
+  touch(location) {
+    const session = this.#sessions.get(location) ?? null;
+    if (!session || !IDLE_STATES.has(session.state)) return session;
+    const touched = Object.freeze({
+      ...session, lastActivityAt: this.#clock().getTime(),
+      ...(session.heldUntil != null ? { heldUntil: null, idleTimeoutMs: this.#idleTimeoutMs } : {}),
+    });
+    this.#sessions.set(location, touched);
+    this.#persistSoon();
+    return touched;
   }
 
   /** A compact, queryable transition timeline for live diagnosis. */
@@ -785,7 +809,7 @@ export class ReadingSessionService {
     if (!session || !this.isSwitchable(location)) return null;
     if (typeof learnerId !== 'string' || !learnerId.trim()) return null;
     if (session.learnerId === learnerId.trim()) {
-      this.reannounce(location, session.presentationId ?? session.sessionId);
+      this.reannounce(location, session.presentationId ?? session.sessionId, { tapped: true });
       return Object.freeze({ noChange: true, session, presentation: null });
     }
     const revision = this.#nextRevision(location);
