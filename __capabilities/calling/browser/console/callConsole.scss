@@ -14,7 +14,7 @@
     > aside { display: grid; gap: var(--ds-space-lg); grid-column: 2; grid-row: 1 / span 2; } }
   &__main { display: flex; flex-direction: column; min-width: 0;
     &:fullscreen { background: #000; color: #fff; .call-console__stage { height: auto; flex: 1; min-height: 0; } .call-console__item { padding: var(--ds-space-md); } } }
-  &__stage { height: clamp(18rem, 62vh, 60rem); background: #111; }
+  &__stage { height: clamp(18rem, 62vh, 60rem); background: #111; color: #f4f4f5; }
   &__item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-sm); padding-block: var(--ds-space-sm); strong { margin-inline-end: auto; } }
   &__offers { min-width: 0; }
 

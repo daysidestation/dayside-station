@@ -29,7 +29,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/series-planning/portable/planner.mjs': 'domain',
   '__app_modules/learning/instruct/browser/InstructApp.jsx': null,
   // The names of Instruct's private connections, for a root that asks about a learner's lessons without loading Instruct.
-  '__app_modules/learning/instruct/browser/visit-door.mjs': null,
+  '__app_modules/learning/instruct/browser/page-calls.mjs': null,
   '__app_modules/learning/instruct/browser/stage.mjs': null,
   '__app_modules/media/media-library/browser/stage.mjs': null,
   '__app_modules/household/homeline/browser/stage.mjs': null,

@@ -16,10 +16,11 @@ const LOOK_MS = 1_000;
 const MOST = 7;
 const NONE = Object.freeze([]);
 
-/** One control for each channel that sounds: its newest source, by the name a person knows. */
-function sounding() {
+/** One control for each channel that sounds: its newest source, by the name a person knows. One set in this call stays while it is paused. */
+function sounding(held) {
+  const set = new Set(held.values());
   const byChannel = new Map();
-  for (const { assetId, channel, label } of soundingSources()) {
+  for (const { assetId, channel, label } of soundingSources({ waits: id => set.has(id.slice(0, 100)) })) {
     if (channel === 'master') continue;
     const name = label ?? CHANNEL_LABELS[channel];
     byChannel.set(channel, { id: assetId.slice(0, 100), label: name.slice(0, 300), channel });
@@ -27,9 +28,9 @@ function sounding() {
   return [...byChannel.values()].slice(0, MOST);
 }
 
-function read() {
+function read(held) {
   const view = getMixStore().getGainView();
-  return sounding().map(({ id, label, channel }) => {
+  return sounding(held).map(({ id, label, channel }) => {
     const setting = view?.channels?.[channel];
     return { id, label, value: setting?.muted ? 0 : setting?.level ?? 100 };
   });
@@ -45,13 +46,13 @@ export function useCallLevels(active) {
   const [held] = useState(() => new Map()); // channel -> the source it was set for
   const look = useCallback(() => {
     // The level belongs to what was playing. The next video starts at the device's own.
-    const now = sounding();
+    const now = sounding(held);
     for (const [channel, id] of [...held]) {
       if (now.some(source => source.channel === channel && source.id === id)) continue;
       held.delete(channel);
       getMixStore().endAdjustment(channel);
     }
-    const next = read();
+    const next = read(held);
     setLevels(before => (JSON.stringify(before) === JSON.stringify(next) ? before : next));
   }, [held]);
 
@@ -73,7 +74,7 @@ export function useCallLevels(active) {
   }, [active, held, look]);
 
   const setLevel = useCallback((id, value) => {
-    const source = active && sounding().find(row => row.id === id);
+    const source = active && sounding(held).find(row => row.id === id);
     if (!source) return false;
     held.set(source.channel, id);
     if (getMixStore().adjust(source.channel, value, Date.now() + LASTS_MS)) return true;

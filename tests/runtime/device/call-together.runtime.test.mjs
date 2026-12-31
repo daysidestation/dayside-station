@@ -1,6 +1,7 @@
 // What two people do together in a call through an app of its own: a game of chess and a video. The pages, the peer
 // connection, the lease and the chess server are the real ones. No device is touched.
 import { createServer } from 'node:http'
+import { resolve } from 'node:path'
 import { test, expect, chromium } from '@playwright/test'
 import express from 'express'
 import { createHomelineRouter } from '../../../__app_modules/household/homeline/server/api/homeline.mjs'
@@ -8,7 +9,7 @@ import { LiveChessService } from '../../../__app_modules/games/chess/server/appl
 import { createLiveChessRouter } from '../../../__app_modules/games/chess/server/api/liveChess.mjs'
 import { BROWSER_ARGS, bundlePages, createCallLease, lessonRoutes, PAGE, POST_JS, serveCallBus } from './callStation.mjs'
 
-let server, origin, browser, lease, context, tv, answer, chess, metered
+let server, origin, browser, lease, context, tv, answer, chess, metered, plays
 const sockets = new Map()
 
 test.beforeAll(async () => {
@@ -42,7 +43,12 @@ test.beforeAll(async () => {
   app.use('/api/v1/piano-games/chess/live', (req, res, next) => createLiveChessRouter({ liveChess: chess })(req, res, next))
   app.get('/api/v1/household/roster', (_req, res) => res.json({ users: [['alex', 'Alex'], ['robin', 'Robin'], ['jordan', 'Jordan']].map(([id, name]) => ({ id, name })) }))
   app.get('/api/v1/static/img/users/:id', (_req, res) => res.type('svg').send('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" width="512" height="512"><rect width="9" height="9" fill="#7ab"/><circle cx="4.5" cy="3.5" r="2" fill="#fff"/><circle cx="4.5" cy="9" r="3.5" fill="#fff"/></svg>'))
-  app.use('/api', (_req, res) => res.json({}))
+  const videos = [['plex:7', 'Sample Film', 'movie', 'leaf'], ['plex:8', 'Sample Song', 'track']].map(([id, title, type, itemType]) => ({ id, title, itemType, metadata: { type } }))
+  app.get('/api/v1/content/query/search', (_req, res) => res.json({ items: videos }))
+  app.get('/film.webm', (_req, res) => res.sendFile(resolve('tests/_fixtures/media/video/moving.webm'), { dotfiles: 'allow' }))
+  app.get('/api/v1/play/:ref', (req, res) => { plays.push(req.query.resume); res.json({ id: 'plex:7', contentId: 'plex:7', title: 'Sample Film', mediaType: 'video', format: 'video', mediaUrl: '/film.webm', duration: 90 }) })
+  app.get('/api/v1/queue/:ref', (_req, res) => res.json({ items: [{ id: 'plex:7', contentId: 'plex:7', title: 'Sample Film', mediaType: 'video' }] }))
+  app.use('/api', (req, res) => { if (/play\/log/.test(req.url)) plays.push('log'); res.json({}) })
   app.get(/.*/, (_req, res) => res.type('html').send(PAGE))
   server = createServer(app)
   serveCallBus(server, { sockets, lease: () => lease })
@@ -53,7 +59,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await browser?.close(); server?.closeAllConnections(); server?.close() })
 
 test.beforeEach(async () => {
-  answer = 'drop-in'; tv = null; metered = []
+  answer = 'drop-in'; tv = null; metered = []; plays = []
   let next = 0
   chess = new LiveChessService({ idFactory: () => `g${next += 1}`,
     guestBudget: { open: async session => { metered.push(session); return { enabled: false } } },
@@ -133,4 +139,75 @@ test('a caller sits at the partner’s place, and the game on the tablet goes on
   await seat.getByRole('button', { name: 'Leave the call' }).click()
   await expect(seat).toHaveCount(0)
   await stands(tablet, 'e5', 'bP')
+})
+
+const film = page => page.locator('.visit-video video').first()
+const at = page => film(page).evaluate(video => video.currentTime)
+const paused = page => film(page).evaluate(video => video.paused)
+const apart = async (one, other) => { const [a, b] = await Promise.all([at(one), at(other)]); return Math.abs(a - b) }
+
+test('two people watch a video in step, each with their own copy', async ({}, info) => {
+  // This screen's clock is 40 seconds ahead of the caller's.
+  await context.addInitScript(() => { if (location.pathname === '/den-tv') { const now = Date.now.bind(Date); Date.now = () => now() + 40_000 } })
+  const teacher = await caller(/^Watch together/)
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 30000 })
+  await teacher.getByLabel('Find a video').fill('sample')
+  await expect(teacher.getByText('Sample Song')).toHaveCount(0)
+  await teacher.getByRole('button', { name: 'Add Sample Film' }).click()
+  await teacher.getByRole('button', { name: 'Watch', exact: true }).click()
+  for (const page of [teacher, tv]) await expect.poll(() => paused(page), { timeout: 30000 }).toBe(false)
+  await expect.poll(() => apart(teacher, tv), { timeout: 15000 }).toBeLessThan(1)
+  await expect(tv.getByRole('button', { name: 'Pause' })).toHaveCount(0)
+  await teacher.screenshot({ path: info.outputPath('teacher-video.png') })
+  await tv.screenshot({ path: info.outputPath('tv-video.png') })
+
+  // Each end has its own loudness, for the length of the call.
+  await teacher.getByLabel('Sample Film there').fill('30')
+  const loud = page => film(page).evaluate(video => video.volume)
+  await expect.poll(() => loud(tv)).toBeLessThan(0.5)
+  await teacher.getByLabel('Sample Film here').fill('20')
+  await expect.poll(() => loud(teacher)).toBeLessThan(0.3)
+
+  await teacher.getByRole('button', { name: 'Pause' }).click()
+  for (const page of [teacher, tv]) await expect.poll(() => paused(page)).toBe(true)
+  await tv.waitForTimeout(2500)
+  expect(await loud(tv)).toBeLessThan(0.5)
+  expect(await apart(teacher, tv)).toBeLessThan(1)
+  await teacher.getByRole('button', { name: 'Forward 10 seconds' }).click()
+  await teacher.getByRole('button', { name: 'Forward 10 seconds' }).click()
+  await expect.poll(() => at(tv)).toBeGreaterThan(18)
+  await teacher.getByRole('button', { name: 'Play', exact: true }).click()
+  for (const page of [teacher, tv]) await expect.poll(() => paused(page)).toBe(false)
+
+  // Either page comes back within a second of the other.
+  for (const page of [tv, teacher]) {
+    await page.reload()
+    await expect(film(page)).toBeAttached({ timeout: 30000 })
+    await expect.poll(async () => !await paused(page) && await apart(teacher, tv) < 1, { timeout: 20000 }).toBe(true)
+  }
+
+  // Hidden, it goes on. The lead changes hands, and the one who gave it away has no buttons left.
+  await teacher.getByRole('button', { name: 'Faces', exact: true }).click()
+  await expect(tv.locator('.call-shell')).toHaveAttribute('data-view', 'side-by-side')
+  const before = await at(tv)
+  await expect.poll(() => at(tv)).toBeGreaterThan(before + 1)
+  await teacher.getByRole('button', { name: 'Video and faces' }).click()
+  await teacher.getByRole('button', { name: 'Let them lead' }).click()
+  await expect(teacher.locator('.visit-video button')).toHaveCount(0)
+  await film(teacher).evaluate(video => video.pause())
+  await expect.poll(() => paused(teacher)).toBe(false)
+  expect(await paused(tv)).toBe(false)
+  await tv.getByRole('button', { name: 'Pause' }).click()
+  await expect.poll(() => paused(teacher)).toBe(true)
+  await tv.getByRole('button', { name: 'Play', exact: true }).click()
+
+  // It stops at the end by itself, and starts again from the beginning.
+  await tv.getByLabel('Place in the video').fill('88')
+  await tv.getByLabel('Place in the video').blur()
+  for (const page of [teacher, tv]) await expect.poll(async () => await at(page) > 88 && paused(page), { timeout: 15000 }).toBe(true)
+  await tv.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect.poll(() => at(teacher)).toBeLessThan(10)
+  expect(new Set(plays)).toEqual(new Set(['false']))
+  await teacher.getByRole('button', { name: 'Close video' }).click()
+  await expect(tv.locator('video[src*="film"]')).toHaveCount(0)
 })

@@ -82,7 +82,7 @@ export function StageHost({ providers, stage, change, end, onStageMove, children
   return <Stage.Provider value={value}>
     {children}
     {providers && stage.item?.opening && <StagePortal slot={slot}>
-      <StageError key={stage.item.opening}>
+      <StageError key={stage.item.opening} provider={stage.item.provider}>
         <Suspense fallback={null}>
           {provider ? <Activity provider={provider} item={item} end={end} place={place}
             leading={Boolean(slot) && leading} onMove={move} compact={Boolean(slot?.compact && provider.compact)} />

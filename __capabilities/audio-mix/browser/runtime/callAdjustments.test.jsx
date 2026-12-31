@@ -42,6 +42,19 @@ describe('levels for the length of a call', () => {
     heard(50);
   });
 
+  it('keeps a level that was set while its video is paused', () => {
+    const { result } = start();
+    act(() => { result.current.setLevel('plex:1', 20); });
+    playing = false;
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(result.current.levels[0].value).toBe(20);
+    playing = true;
+    heard(20);
+    act(() => { unbind(); });
+    expect(result.current.levels).toEqual([]);
+    expect(getChannelGain('video')).toBeCloseTo(gainFromLevel(50), 5);
+  });
+
   it('keeps a renewed level for a long call', () => {
     const { result } = start();
     act(() => { result.current.setLevel('plex:1', 20); });

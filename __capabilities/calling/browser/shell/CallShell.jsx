@@ -5,7 +5,7 @@ import {
 import ProfileAvatar from '@/lib/identity/ProfileAvatar.jsx';
 import { getDeviceId } from '../../../../frontend/src/lib/deviceIdentity.js';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
-import { useCallLevels, useDuckWhile } from '../../../audio-mix/browser/public.js';
+import { useCallLevels } from '../../../audio-mix/browser/public.js';
 import { CallVideo } from '../parts.jsx';
 import { CallMediaElements } from '../session/CallMediaElements.jsx';
 import { CallSession, useCall, useCallReport } from '../session/CallSession.jsx';
@@ -94,7 +94,6 @@ function Room({ providers, about, overPage, logger }) {
     {!inApp && !answered && <Ring name={name} portrait={portrait} overPage={overPage} call={call} />}
     {!inApp && answered && <OnTheLine {...{ providers, overPage, call, name, portrait, withMic }} />}
     {overPage && <LendCall value={lent} covers={!inApp && answered} />}
-    {answered && <DipWhileTheySpeak />}
     {/* Outside the view, so that no layout can stop the voice. */}
     <CallMediaElements level={voice} onBlocked={() => logger.warn('call-shell.voice-blocked', { callId: session.callId })} />
   </>;
@@ -135,13 +134,7 @@ function Choices({ label, names, icons, value, onPick }) {
   })}</span>;
 }
 
-/** What plays here makes room for the caller's voice. */
-function DipWhileTheySpeak() {
-  useDuckWhile(useSpeaking());
-  return null;
-}
-
-/** Only this and the dip read the voice, which changes several times a second. */
+/** Only this and the dip under the voice read the voice, which changes several times a second. */
 function TheirFace({ name, stream, portrait }) {
   const speaking = useSpeaking();
   return <figure className="call-shell__them" data-speaking={speaking || undefined}>

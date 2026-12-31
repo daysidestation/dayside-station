@@ -20,7 +20,7 @@ test.beforeAll(async () => {
       import InstructApp from '../__app_modules/learning/instruct/browser/InstructApp.jsx'
       import CallScreen from './src/composition/callScreen.jsx'
       import { stageProviders } from './src/composition/stageProviders.js'
-      import { VisitDoor } from '../__app_modules/learning/instruct/browser/visit-door.mjs'
+      import { PageCalls } from '../__app_modules/learning/instruct/browser/page-calls.mjs'
       import bus from './src/services/WebSocketService.js'
       import { CallStage, InCall, useCall, useCallHost } from '../__capabilities/calling/browser/session.mjs'
       function GymCard({ name, answered }) { const { answer, leave } = useCall(); return answered ? <aside>In the workout with {name}<button onClick={() => leave()}>Leave the call</button></aside> : <button onClick={answer}>Answer</button> }
@@ -66,7 +66,7 @@ test.beforeAll(async () => {
       if (screen) window.__DAYSIDE_DEVICE_ID = 'den-tv'
       const gym = location.pathname === '/gym'
       function Screen() { const [open, setOpen] = useState(true); return open ? <CallScreen device="den-tv" clear={() => setOpen(false)} /> : <p>Den TV menu</p> }
-      if (location.pathname !== '/session') createRoot(document.getElementById('app')).render(<MantineProvider>{gym ? <main style={{ minHeight: '100vh', background: '#234', color: '#fff' }}><h1>Gym page</h1><VisitDoor activities={stageProviders} deviceId="gym">{location.search === '?app' && <GymApp />}</VisitDoor></main> : screen ? <React.StrictMode><Screen /></React.StrictMode>
+      if (location.pathname !== '/session') createRoot(document.getElementById('app')).render(<MantineProvider>{gym ? <main style={{ minHeight: '100vh', background: '#234', color: '#fff' }}><h1>Gym page</h1><PageCalls providers={stageProviders} deviceId="gym">{location.search === '?app' && <GymApp />}</PageCalls></main> : screen ? <React.StrictMode><Screen /></React.StrictMode>
         : <MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls, stageProviders }} /></MemoryRouter>}</MantineProvider>)
     `)
   const app = express()
@@ -549,7 +549,7 @@ test('a shared screen moves beside both faces, goes on while hidden, and stoppin
   await expect(teacher.getByText('They see this')).toBeVisible()
   // Its sound is a level that the screen reports, takes from the caller and does not save.
   const saved = await tv.evaluate(() => JSON.stringify(localStorage))
-  const loudness = teacher.getByLabel('Shared screen', { exact: true }).and(teacher.locator('input'))
+  const loudness = teacher.getByLabel('Shared screen there').and(teacher.locator('input'))
   await expect(loudness).toBeEnabled()
   await loudness.fill('30')
   await expect.poll(() => latestReport.levels.find(level => level.label === 'Shared screen')?.value).toBe(30)

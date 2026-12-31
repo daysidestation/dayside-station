@@ -47,11 +47,11 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
     const current = run.current;
     if (!current) return;
     run.current = null;
-    logger.info('caller.ended', { callId: current.callId ?? null, reason: reason?.error ? 'refused' : reason });
+    logger.info('call-session.ended', { callId: current.callId ?? null, reason: reason?.error ? 'refused' : reason });
     if (current.callId) {
       forgetCall(current.callId);
       if (reason !== 'closed') lineRef.current?.hangUp('instructor_left');
-      latest.current.calls.end({ callId: current.callId }).catch(error => logger.warn('caller.end-failed', { reason: error.message }));
+      latest.current.calls.end({ callId: current.callId }).catch(error => logger.warn('call-session.end-failed', { reason: error.message }));
     }
     stop(current.microphone); stop(current.camera);
     setMicrophone(null); setCamera(null); setSession(null);
@@ -75,7 +75,7 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
       setProblem('');
     } catch (error) {
       stop(current.microphone);
-      logger.warn('caller.microphone-failed', { reason: error.name });
+      logger.warn('call-session.microphone-failed', { reason: error.name });
       if (run.current !== current) return;
       setMuted(true);
       setProblem('Your microphone did not open, so they cannot hear you. Allow it in the browser and try again.');
@@ -96,7 +96,7 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
       current.camera = opened;
       setCamera(opened); setProblem('');
     } catch (error) {
-      logger.warn('caller.camera-failed', { reason: error.name });
+      logger.warn('call-session.camera-failed', { reason: error.name });
       if (run.current === current) setProblem('Your camera did not open. Allow it in the browser and try again.');
     }
   }, [logger]);
@@ -132,7 +132,7 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
         if (lease.error) { finish({ error: lease.error }); return; }
         current.credential = lease.credential;
         try { sessionStorage.setItem(storedCall, lease.callId); } catch { /* Calling still works without storage. */ }
-        logger.info('caller.calling', { callId: lease.callId });
+        logger.info('call-session.calling', { callId: lease.callId });
         setSession({ ...lease, peerRevision: 0 });
         const result = await latest.current.calls.ring({ callId: lease.callId });
         if (!mineStill()) return;
@@ -140,7 +140,7 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
         if (!result.answered) { finish(result.reason ?? 'failed'); return; }
         setAnswered(true);
       } catch (error) {
-        logger.warn('caller.failed', { reason: error.message });
+        logger.warn('call-session.failed', { reason: error.message });
         if (mineStill()) finish('failed');
       }
     }
@@ -155,7 +155,7 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
       setAnswered(false);
       stop(current.microphone); stop(current.camera);
       if (current.callId) latest.current.calls.leaving({ callId: current.callId, credential: current.credential })
-        .catch(error => logger.warn('caller.leaving-failed', { reason: error.message }));
+        .catch(error => logger.warn('call-session.leaving-failed', { reason: error.message }));
     };
     window.addEventListener('pagehide', leave);
     return () => { clearTimeout(timer); window.removeEventListener('pagehide', leave); finish('left'); };

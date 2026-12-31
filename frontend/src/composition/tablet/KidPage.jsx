@@ -7,7 +7,7 @@ import {
   ChessPartner, offersFor, shownGameFor, useLiveChessGames,
 } from '../../../../__app_modules/games/chess/browser/live.mjs';
 import { activePianoGamesDecision } from '../../../../__app_modules/learning/piano/browser/gameAccess.mjs';
-import { VisitDoor } from '../../../../__app_modules/learning/instruct/browser/visit-door.mjs';
+import { PageCalls } from '../../../../__app_modules/learning/instruct/browser/page-calls.mjs';
 import { stageProviders } from '../stageProviders.js';
 import './KidPage.scss';
 
@@ -116,7 +116,7 @@ const deviceFromAddress = () => {
  */
 export default function KidPage(props) {
   const [deviceId] = useState(deviceFromAddress);
-  return <VisitDoor activities={stageProviders} deviceId={deviceId}>{({ active }) => <Page {...props} deviceId={deviceId} inCall={active} />}</VisitDoor>;
+  return <PageCalls providers={stageProviders} deviceId={deviceId}>{({ active }) => <Page {...props} deviceId={deviceId} inCall={active} />}</PageCalls>;
 }
 
 function Page({ deviceId, inCall, fetchImpl = defaultFetch }) {

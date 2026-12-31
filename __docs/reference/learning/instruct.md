@@ -39,15 +39,18 @@ Another item can be opened at any time in the same visit.
 | Activity | Pick | Whoever leads |
 | --- | --- | --- |
 | **Read together** | A comic or picture book from the Library. **Look inside** opens a series | Turns pages with the arrow keys or by pressing a side |
+| **Watch together** | A film or an episode from the Library. **Look inside** opens a show | Plays, pauses and moves the video. Each end has its own copy and its own loudness |
 | **Coach sets** | One exercise on each line, such as `Squat 3x10` | Counts with the green button, the space bar or `+`; `-` takes one off. **Set done** or Enter closes the set and starts the rest clock. Press an exercise to change the order |
 | **Count down** | A number of minutes | Starts, pauses and resets the timer |
+| **Play chess** | Who is at the screen | Each player moves on their own turn. Nobody's game time is used. Closing the board keeps the game. Offered only during a visit |
 | **Share my screen** | A tab, a window or the whole screen, asked for by the browser | Nobody. **Stop sharing** closes it, and so does the browser's own button. Offered only during a visit, and not kept in the lineup |
 
-A shared book is not counted in anyone's reading history. The counts of a set list stay under it in this browser and are
+A shared book or video is not counted in anyone's history. The counts of a set list stay under it in this browser and are
 not added to a Fitness session.
 
-The gym's screen keeps Fitness open. A ring shows at the bottom of the page, and **Smaller** puts the visit in a corner
-so a ride or a video stays in view. An emergency lockdown covers the visit.
+A page that stays open keeps its app. In the gym the instructor is a card among the riders, and on the kids' tablet they sit
+at the partner's place beside a chess board. Without room there the call covers the page. While both are possible the instructor
+chooses **In Fitness** (or the app's name) or **Full call**. An emergency lockdown covers the visit.
 
 ### Add an activity
 

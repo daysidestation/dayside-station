@@ -1,7 +1,7 @@
 import { countDown } from '../../../__app_modules/learning/instruct/browser/stage.mjs';
 import { playChess } from '../../../__app_modules/games/chess/browser/stage.mjs';
 import { shareScreen } from '../../../__app_modules/household/homeline/browser/stage.mjs';
-import { readTogether } from '../../../__app_modules/media/media-library/browser/stage.mjs';
+import { readTogether, watchTogether } from '../../../__app_modules/media/media-library/browser/stage.mjs';
 import { coachSets } from '../../../__app_modules/wellness/fitness/browser/stage.mjs';
 
 /**
@@ -10,6 +10,7 @@ import { coachSets } from '../../../__app_modules/wellness/fitness/browser/stage
  */
 export const stageProviders = new Map([
   ['library.book', readTogether],
+  ['library.video', watchTogether],
   ['fitness.sets', coachSets],
   ['instruct.timer', countDown],
   ['games.chess', playChess],

@@ -86,12 +86,15 @@ export function controlledContent(channel) {
   return value;
 }
 
-/** What sounds now (bound and, for a media element, playing), oldest first: `{ assetId, channel, label }`. */
-export function soundingSources() {
+/**
+ * What sounds now (bound and, for a media element, playing), oldest first: `{ assetId, channel, label }`.
+ * `waits(assetId)`: also this one while it is paused.
+ */
+export function soundingSources({ waits = () => false } = {}) {
   const out = [];
   for (const { assetId, channel, target, transient, label } of sources.values()) {
     if (transient) continue;
-    if (isMediaElement(target) && (target.paused || target.ended)) continue;
+    if (isMediaElement(target) && (target.paused || target.ended) && !waits(assetId)) continue;
     const asset = resolveBoundAsset(assetId, channel);
     if (asset.kind === 'channel' && asset.channel) out.push({ assetId, channel: asset.channel, label });
   }

@@ -67,7 +67,7 @@ export function Lineup({ providers, lineup, item = null, place = null, onOpen, a
     </li>; })}</ul>}
     {chosen ? <div className="visit-picker" role="group" aria-label={chosen.label}>
       <Button density="compact" variant="secondary" onClick={() => setKind(null)}><IconArrowLeft aria-hidden="true" size={18} /> {chosen.label}</Button>
-      <StageError key={kind}>
+      <StageError key={kind} provider={kind}>
         <Suspense fallback={<p role="status">Opening</p>}><chosen.Picker picked={picked} onPick={item => {
           const pick = lineupItem(providers, { ...item, provider: kind });
           if (!pick) return false;

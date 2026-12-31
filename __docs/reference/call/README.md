@@ -63,6 +63,55 @@ travel over the same connection. `useCaller` is the end that places such a call:
 up. `screen-media.mjs` opens a household screen's own camera and microphone. A called page that opens something else gives
 `CallSession` a `useCapture` hook, which answers `{ voice, camera, problem }`. It runs only once someone has answered.
 
+The parts, and who owns them:
+
+| Part | Owner | Says or does |
+| --- | --- | --- |
+| Lease, credentials, stage ledger | the station (`server/application`, `portable/stageLedger.mjs`) | Who is in the call, what is open, where it is, who leads and how it shows |
+| Session (`browser/session`) | Calling | One end's connection, microphone, camera, messages and voice, whatever the call looks like |
+| Stage (`browser/stage`) | Calling | Keeps the open item running, and moves it between the places that can show it |
+| Shell, console, host (`browser/shell`, `console`, `host`) | Calling | The full call, the caller's page, and the way for an app to take a call |
+| Stage providers | the app that owns the material | How an item is picked, drawn and moved |
+| Join of the two | `frontend/src/composition` | `stageProviders.js`, and which page takes calls |
+
+Calling imports no app. Both ends speak through the station, and each message is checked there against the sender's credential:
+
+| Message | From | Carries |
+| --- | --- | --- |
+| `stage.change` | either end | One request: open or close an item, move its place, hand over the lead, or change how it shows |
+| `stage.now` | the station | The whole numbered stage, after every accepted change and to an end that comes back |
+| `report` | the called end | Answered, camera and microphone, the app and its places, how the call shows, levels |
+| `level.set` | the caller | Another level for one source that the report named |
+
+There are two varieties. A call either has **the screen to itself** (`visit`: the station loads the page, rings there and
+puts the old content back) or comes to **a page that stays open** (`page-visit`, `lesson`). On such a page it shows as the
+full call over it, or inside the app when that has room, and it can change between the two while it lasts.
+
+### Add a stage provider
+
+1. In the app that owns the material, write one object in its `browser/stage.mjs`, in the shape that
+   [`providers.mjs`](../../../__capabilities/calling/portable/providers.mjs) describes. Load `View` and `Picker` lazily.
+2. Decide what the place is: small, complete and checked by `readPlace`, because it comes from another device. Material
+   with a server of its own puts only an id on the stage and follows it in `useLive`.
+3. Draw with your own styles. The shell and the pages around the stage style only their own controls.
+4. Add one line to [`stageProviders.js`](../../../frontend/src/composition/stageProviders.js), and the entry to
+   `tools/scripts/owner-entry-policy.mjs`. The list's test checks it. Nothing in Calling or Instruct changes.
+
+| Provider | Place on the stage | Who moves it |
+| --- | --- | --- |
+| `library.book` | `{ page }` | whoever leads |
+| `library.video` | `{ playing, position, at }`, see [below](#a-video-watched-together) | whoever leads |
+| `fitness.sets` | exercise, count and sets done | whoever leads |
+| `instruct.timer` | the moment it ends, or what is left | whoever leads |
+| `games.chess` | open; the [chess server](../gaming/live-chess.md#in-a-call) has the board | whoever's turn it is |
+| `homeline.screen` | open; the picture has [its own connection](#a-shared-screen) | nobody |
+
+### Let an app take a call
+
+Wrap its page in [`PageCalls`](../../../__app_modules/learning/instruct/browser/visit/PageCalls.jsx) in composition, give
+the device `visits:`, and call `useCallHost` with `<InCall>` where the caller belongs
+([more](#an-app-that-takes-the-call-into-its-own-page)). An app that does neither still gets the full call over it.
+
 ### A teacher's call to a piano
 
 1. Instruct reserves the piano (`POST /api/v1/instruct/calls`) and rings it (`/calls/ring`). Only Instruct can place this
@@ -179,6 +228,13 @@ goes on from the same second once nothing holds it, unless someone had paused it
 meanwhile, it plays with sound after that; an emergency keeps it paused until it is over. A timer is small beside the caller's picture until the caller chooses the
 timer only. Heart rates, locks and the emergency stop work as without a call. During an emergency `canShell` is false.
 
+#### The other apps
+
+- **Piano** takes a lesson into its header, beside the learner's work. See [above](#a-teachers-call-to-a-piano).
+- **Chess on the tablet** puts the caller at the partner's place, and the board stays
+  ([live chess](../gaming/live-chess.md#in-a-call)). While no game is on, the child's page gets the full call.
+- **Instruct** only places calls. Its page is the caller's page.
+
 ### The caller's page
 
 [`CallConsole`](../../../__capabilities/calling/browser/console/CallConsole.jsx) is the caller's end. It gets the
@@ -194,6 +250,18 @@ knows, such as a shared screen. The caller may ask for another level. It is an a
 ([`callAdjustments.js`](../../../__capabilities/audio-mix/browser/runtime/callAdjustments.js)): it is never saved, a
 change made on the device itself ends it, and it is gone when the source stops or the call ends.
 
+Pausing keeps the level. The caller's own page has the same control for what plays there, such as their copy of a video,
+and it dips too while the called person talks.
+
+### A video watched together
+
+[`useWatchTogether.js`](../../../__app_modules/media/media-library/browser/visit/useWatchTogether.js) keeps two copies in
+step. Each end plays its own through the shared Player, as an auxiliary one, so nobody's progress changes. Whoever leads
+writes `{ playing, position, at }` on each press and every four seconds. The other end jumps when it is more than 0.75
+seconds off, and learns how long a jump takes on its stream. `at` is on the leader's clock. How far the two clocks are
+apart is measured from the places that arrive, so a device with a wrong clock is in step after the first one. The video
+stops just short of its end, because a Player that ends puts it away.
+
 ### A shared screen
 
 A shared computer screen is one of the providers. It is a second connection with its own topic and credentials
@@ -204,10 +272,14 @@ ends. The share's id is also its item's opening. One that never reached the stag
 
 | Event | Says |
 |---|---|
-| `visit.activity-opened` | What was opened during a visit |
-| `visit.ended` | Things opened, moves made in them, both sound levels and whether anyone answered |
+| `call-console.opened` | What the caller opened |
+| `call-console.ended` | Things opened, moves made in them, both sound levels and whether anyone answered |
+| `call-session.calling`, `call-session.failed`, `call-session.ended` | The caller placed a call, could not, or it ended, with the reason |
+| `call-session.microphone-failed`, `call-session.camera-failed`, `call-session.media-failed` | A device did not open, at the caller's or the called end |
+| `call-stage.provider-failed` | Something on the stage broke. The call went on without it |
+| `watch-together.opened`, `watch-together.closed` | One end's copy of a video |
 | `call-shell.joined`, `call-shell.answered`, `call-shell.ended` | The screen's end, with the reason it ended |
-| `call-shell.media-failed`, `call-shell.voice-blocked` | The camera did not open, or the browser refused to play the voice |
+| `call-shell.voice-blocked` | The browser refused to play the voice |
 
 ## Calls from the Mac app
 

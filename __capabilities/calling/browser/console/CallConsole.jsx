@@ -4,6 +4,7 @@ import {
 } from '@tabler/icons-react';
 import { Button } from '@/lib/ui';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
+import { useCallLevels } from '../../../audio-mix/browser/public.js';
 import { CallVideo, Level, useLevel } from '../parts.jsx';
 import { CallMediaElements } from '../session/CallMediaElements.jsx';
 import { CallSession, useCall, useCallReport } from '../session/CallSession.jsx';
@@ -56,7 +57,7 @@ function LevelThere({ source, disabled, onSet }) {
     const timer = setTimeout(() => setMoved(null), SETTLE_MS);
     return () => clearTimeout(timer);
   }, [moved]);
-  return <Level label={source.label} value={moved ?? source.value} disabled={disabled}
+  return <Level label={source.id === 'voice' ? source.label : source.label + ' there'} value={moved ?? source.value} disabled={disabled}
     onChange={value => { setMoved(value); onSet(source.id, value); }} />;
 }
 
@@ -102,6 +103,8 @@ function Room({ place, providers, children, logger, count, faces: seen }) {
   }, [answered, switchCamera]);
   // The name is from before this page moved. It keeps the level people set.
   const [hear, setHear] = useLevel('instruct.visit.hear');
+  // What the caller's own page plays, such as their copy of a video.
+  const here = useCallLevels(answered);
   useEffect(() => {
     if (!live || answered) return undefined;
     const timer = setTimeout(() => finish('no_answer'), ANSWER_WITHIN_MS);
@@ -160,6 +163,7 @@ function Room({ place, providers, children, logger, count, faces: seen }) {
         <section className="call-console__sound">
           <h4>Sound</h4>
           <Level label="Their sound here" value={hear} onChange={setHear} />
+          {here.levels.map(({ id, label, value }) => <Level key={id} label={label + ' here'} value={value} onChange={next => here.setLevel(id, next)} />)}
           {(there.levels ?? [NO_VOICE]).map(source => <LevelThere key={source.id} source={source} disabled={!talking} onSet={setLevel} />)}
         </section>
       </aside>
