@@ -149,6 +149,7 @@ export function normalizeListItem(item) {
   if (item.days != null) result.days = item.days;
   if (item.applySchedule != null) result.applySchedule = item.applySchedule;
   if (item.strategy != null) result.strategy = item.strategy;
+  if (item.group != null) result.group = item.group;
   // Shared by reference like the other fields: callers that edit params must clone it first.
   if (isParamsObject(item.params)) result.params = item.params;
 

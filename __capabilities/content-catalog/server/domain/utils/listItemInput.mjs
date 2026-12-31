@@ -13,11 +13,30 @@ function normalizeInput(input) {
   return input.split(';').map(seg => seg.trim().replace(/^([\w-]+):\s+/, '$1:')).join(';');
 }
 
+const STORED_FIELDS = Object.freeze([
+  'uid', 'image', 'fixed_order', 'active', 'show_when', 'program', 'priority', 'watched', 'progress', 'summary',
+  'hold', 'skip_after', 'wait_until', 'assetId', 'playable', 'continuous', 'shuffle', 'menuStyle', 'playbackrate',
+  'resume', 'seconds', 'shader', 'days', 'applySchedule', 'strategy', 'group',
+]);
+
+/** The admin editor's names for stored fields. Its value is the current one. */
+const EDITOR_NAMES = Object.freeze([
+  ['skipAfter', 'skip_after'], ['waitUntil', 'wait_until'], ['fixedOrder', 'fixed_order'], ['playbackRate', 'playbackrate'],
+]);
+
+function applyStoredNames(target, source) {
+  for (const [editorName, field] of EDITOR_NAMES) {
+    if (source[editorName] != null) target[field] = source[editorName];
+    delete target[editorName];
+  }
+}
+
 export function normalizeListItem(item) {
   if (!item) return item;
   if (!item.input && (!item.label || !Object.hasOwn(item, 'input')) && (item.play || item.open || item.display || item.list || item.queue || item.launch)) {
     const result = { ...item };
     if (!isParamsObject(result.params)) delete result.params;
+    applyStoredNames(result, item);
     return preserveAuthoredTitle(result, item);
   }
   const result = {};
@@ -25,9 +44,6 @@ export function normalizeListItem(item) {
   if (item.label != null) result.label = item.label;
   if (item.src && item.media_key != null) {
     result.play = { contentId: `${item.src}:${String(item.media_key)}` };
-    for (const field of ['program', 'priority', 'wait_until', 'skip_after', 'watched', 'progress', 'summary', 'hold', 'assetId', 'playable']) {
-      if (item[field] != null) result[field] = item[field];
-    }
   } else if (item.input) {
     const normalized = normalizeInput(item.input);
     if (normalized.startsWith('android:')) {
@@ -46,9 +62,10 @@ export function normalizeListItem(item) {
       }
     }
   }
-  for (const field of ['uid', 'image', 'fixed_order', 'active', 'continuous', 'shuffle', 'menuStyle', 'playbackrate', 'shader', 'days', 'applySchedule', 'strategy', 'show_when']) {
+  for (const field of STORED_FIELDS) {
     if (item[field] != null) result[field] = item[field];
   }
+  applyStoredNames(result, item);
   // Shared by reference like the other fields: callers that edit params must clone it first.
   if (isParamsObject(item.params)) result.params = item.params;
   return preserveAuthoredTitle(result, item);
