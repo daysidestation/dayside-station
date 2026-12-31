@@ -1681,6 +1681,10 @@ operations:
   action: "device.control.write"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  documentation: {"resource":"volume","group":"Power","title":"End a volume boost","summary":"Clear the boost and restore the normal volume limit. Requires the device.control.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"The effect is physical; verify it on disposable hardware and state who may use it before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a registered device to act on."}
   http:
     description: "Clear boost and restore volume cap. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"session": []}, {"device": []}]
@@ -1742,6 +1746,10 @@ operations:
   action: "device.read"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  documentation: {"resource":"device-fleet","group":"Devices","title":"List household devices","summary":"See the registered devices of the household. Requires the device.read grant for the fleet."}
+  publication: {"visibility":"withheld","reason":"The list can show where devices are and what they do; review fields before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "List configured fleet devices. Requires the fleet target for the installation household. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"session": []}, {"device": []}]
@@ -2075,6 +2083,10 @@ operations:
   action: "device.read"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  documentation: {"resource":"playback-session","group":"Playback","title":"Follow a start on a screen","summary":"Read the progress or last failure of the most recent start on a screen, or null before any. Requires the device.read grant for that device."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Read current start progress or null before any dispatch. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"session": []}, {"device": []}]
@@ -2091,6 +2103,10 @@ operations:
   action: "device.control.write"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  documentation: {"resource":"power","group":"Power","title":"Toggle a device's power","summary":"This GET changes hardware: it turns the device on if off and off if on; an active video call blocks turning it off. Requires the device.control.write grant."}
+  publication: {"visibility":"withheld","reason":"The effect is physical; verify it on disposable hardware and state who may use it before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a registered device to act on."}
   http:
     description: "Read power state and switch it; an active call prevents powering off. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"session": []}, {"device": []}]
@@ -2109,6 +2125,10 @@ operations:
   action: "device.control.read"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.control.read.response"}
+  documentation: {"resource":"volume","group":"Power","title":"Read a device's volume","summary":"Read the level the hardware reports and the limit that applies; an expired boost can be dropped. Requires the device.control.read grant for that device."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Read hardware level and volume ceiling; may drop an expired boost. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"session": []}, {"device": []}]
@@ -2127,6 +2147,10 @@ operations:
   action: "device.control.write"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  documentation: {"resource":"volume","group":"Power","title":"Change a device's volume","summary":"This GET changes hardware: give 0 to 100, or + or - for one step; the volume limit applies. Requires the device.control.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"The effect is physical; verify it on disposable hardware and state who may use it before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a registered device to act on."}
   http:
     description: "Set a hardware volume level or step by one notch; enforce the volume cap. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"session": []}, {"device": []}]
@@ -2166,6 +2190,10 @@ operations:
   action: "device.read"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  documentation: {"resource":"playback-session","group":"Playback","title":"See which devices are playing","summary":"Get the devices playing now and how many, from the server's session cache. Requires the device.read grant for the fleet."}
+  publication: {"visibility":"withheld","reason":"What is playing can be private; review wording before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Read playing device identifiers from the session cache using the fleet target. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"session": []}, {"device": []}]
@@ -2182,6 +2210,10 @@ operations:
   action: "device.read"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  documentation: {"resource":"device-fleet","group":"Devices","title":"Ask what input this device has","summary":"Learn whether the calling device is registered and declared to have a keyboard. It answers only about the caller. Requires the device.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Read input capability for the signed calling device. Fleet header must identify that device. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"device": []}]
@@ -2242,6 +2274,10 @@ operations:
   action: "device.read"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  documentation: {"resource":"device-fleet","group":"Devices","title":"Check the device list call","summary":"Check that the device list can be read, without receiving it. Requires the device.read grant for the fleet."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "List configured fleet devices. Requires the fleet target for the installation household. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"session": []}, {"device": []}]
@@ -2541,6 +2577,10 @@ operations:
   action: "device.read"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  documentation: {"resource":"playback-session","group":"Playback","title":"Check the start status call","summary":"Check that start progress can be read, without receiving it. Requires the device.read grant for that device."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Read current start progress or null before any dispatch. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"session": []}, {"device": []}]
@@ -2557,6 +2597,10 @@ operations:
   action: "device.control.write"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  documentation: {"resource":"power","group":"Power","title":"Toggle power without a body","summary":"HEAD also switches the device's power and returns headers only. Requires the device.control.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"This call changes hardware without a body; decide whether it should be offered."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Read power state and switch it; an active call prevents powering off. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"session": []}, {"device": []}]
@@ -2575,6 +2619,10 @@ operations:
   action: "device.control.read"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.control.read.response"}
+  documentation: {"resource":"volume","group":"Power","title":"Check the volume call","summary":"Read the volume state and receive only headers; an expired boost can still be dropped. Requires the device.control.read grant for that device."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Read hardware level and volume ceiling; may drop an expired boost. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"session": []}, {"device": []}]
@@ -2593,6 +2641,10 @@ operations:
   action: "device.control.write"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  documentation: {"resource":"volume","group":"Power","title":"Change volume without a body","summary":"HEAD also changes the volume and returns headers only. Requires the device.control.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"This call changes hardware without a body; decide whether it should be offered."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Set a hardware volume level or step by one notch; enforce the volume cap. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"session": []}, {"device": []}]
@@ -2632,6 +2684,10 @@ operations:
   action: "device.read"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  documentation: {"resource":"playback-session","group":"Playback","title":"Check the now-playing call","summary":"Check that the playing list can be read, without receiving it. Requires the device.read grant for the fleet."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Read playing device identifiers from the session cache using the fleet target. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"session": []}, {"device": []}]
@@ -2648,6 +2704,10 @@ operations:
   action: "device.read"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  documentation: {"resource":"device-fleet","group":"Devices","title":"Check the input capability call","summary":"Check that the input capability question can be asked, without receiving the answer. Requires the device.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Read input capability for the signed calling device. Fleet header must identify that device. Signed device workload proof and an exact resource-scoped credential and household grant are required. Caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"device": []}]
@@ -2756,6 +2816,10 @@ operations:
   action: "device.control.write"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.control.write"}
+  documentation: {"resource":"volume","group":"Power","title":"Allow louder volume for a while","summary":"Raise a capped device to a level for some minutes, within its boost limit; it reverts by itself. Devices with no cap are refused. Requires the device.control.write grant."}
+  publication: {"visibility":"withheld","reason":"The effect is physical; verify it on disposable hardware and state who may use it before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a registered device to act on."}
   http:
     description: "Set time-boxed boosted volume and schedule restoration of cap. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"session": []}, {"device": []}]
@@ -4574,6 +4638,10 @@ operations:
   action: device.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  documentation: {"resource":"session-actions","group":"Playback","title":"Put back what was playing","summary":"Restore what a screen showed before an interruption, optionally naming the note. Requires the device.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"Verify acknowledgement, offline and unsupported answers on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Restore the previous screen state. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"noteId": {"type": "string","minLength": 1}},"required": ["commandId"]},"examples": {"sample": {"value": {"commandId": "fixture-command","noteId": "note"}}}}}}
@@ -4598,6 +4666,10 @@ operations:
   action: device.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  documentation: {"resource":"session-actions","group":"Playback","title":"Change the current picture quality","summary":"Override the streaming quality for what a screen is playing now. Requires the device.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"Verify acknowledgement, offline and unsupported answers on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Change quality overrides for the current item. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"contentId": {"type": "string","minLength": 1},"quality": {"type": "object","properties": {"quality": {"enum": ["auto","audio","2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240,null]},"maxResolution": {"enum": ["2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240,null]},"maxVideoResolution": {"enum": ["2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240,null]},"maxVideoBitrate": {"anyOf": [{"type": "integer","minimum": 1},{"type": "string","pattern": "^[1-9][0-9]*$"},{"type": "null"}]},"transcode": {"enum": ["auto","force",null]},"adaptive": {"enum": [true,false,"true","false",null]}},"required": []},"queueItemId": {"type": "string","minLength": 1},"sessionId": {"type": "string","minLength": 1}},"required": ["commandId","contentId","quality"]},"examples": {"sample": {"value": {"commandId": "fixture-command","contentId": "plex:1","quality": {"quality": "720"}}},"nullOverrides": {"value": {"commandId": "fixture-null-quality","contentId": "plex:1","quality": {"maxResolution": null,"adaptive": null}}}}}}}
@@ -4622,6 +4694,10 @@ operations:
   action: device.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  documentation: {"resource":"queue","group":"Playback","title":"Change a screen's queue","summary":"Play, add, remove, jump, reorder, clear or undo on a screen's queue; each operation checks the fields it needs. Requires the device.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"Verify acknowledgement, offline and unsupported answers on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Apply queue operation. For play/add supply contentId; remove/jump need queueItemId; reorder needs from/to or item IDs; item-action needs kind, operationId, tappedAt and item or removal selector; undo needs operationId. Requires current device workload proof and exact device-queue resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"contentId": {"type": "string","minLength": 1},"queueItemId": {"type": "string","minLength": 1},"from": {"type": "string","minLength": 1},"to": {"type": "string","minLength": 1},"items": {"type": "array","items": {"type": "string","minLength": 1},"minItems": 1},"clearRest": {"type": "boolean"},"kind": {"enum": ["playNow","shuffle","playNext","playFirst","add","remove","clear"]},"item": {"type": "object","properties": {"contentId": {"type": "string","minLength": 1}},"required": ["contentId"]},"collectionItems": {"type": "array","items": {"type": "object","properties": {"contentId": {"type": "string","minLength": 1}},"required": ["contentId"]},"minItems": 1},"operationId": {"type": "string","minLength": 1},"tappedAt": {"type": "number"},"quality": {"enum": ["auto","audio","2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240,null]},"maxResolution": {"enum": ["2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240,null]},"maxVideoResolution": {"enum": ["2160","1440","1080","720","480","360","240","2160p","1440p","1080p","720p","480p","360p","240p",2160,1440,1080,720,480,360,240,null]},"maxVideoBitrate": {"anyOf": [{"type": "integer","minimum": 1},{"type": "string","pattern": "^[1-9][0-9]*$"},{"type": "null"}]},"transcode": {"enum": ["auto","force",null]},"adaptive": {"enum": [true,false,"true","false",null]},"moveId": {"type": "string","minLength": 1},"moveFrom": {"type": "string","minLength": 1},"moveFromName": {"type": "string","minLength": 1},"moveTo": {"type": "string","minLength": 1},"moveToName": {"type": "string","minLength": 1}},"required": ["commandId"]},"examples": {"sample": {"value": {"commandId": "fixture-command","contentId": "plex:1"}},"variant1": {"value": {"commandId": "fixture-remove","queueItemId": "queue-1"}},"variant2": {"value": {"commandId": "fixture-reorder","items": ["queue-2","queue-1"]}},"variant3": {"value": {"commandId": "fixture-clear"}},"variant4": {"value": {"commandId": "fixture-action","operationId": "action-1","kind": "playNow","item": {"contentId": "plex:1"},"tappedAt": 1767225600000}},"variant5": {"value": {"commandId": "fixture-undo","operationId": "action-1"}},"nullOverrides": {"value": {"commandId": "fixture-null-quality","contentId": "plex:1","maxResolution": null,"adaptive": null}}}}}}
@@ -4646,6 +4722,10 @@ operations:
   action: device.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  documentation: {"resource":"sleep-timer","group":"Playback","title":"Set a sleep timer","summary":"Stop playback after a number of minutes, up to 720, or at the end of the current item. Requires the device.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"Verify acknowledgement, offline and unsupported answers on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Set sleep timer. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"minutes": {"type": "number","exclusiveMinimum": 0,"maximum": 720},"atEnd": {"const": "item"}},"required": ["commandId"],"oneOf": [{"required": ["minutes"]},{"required": ["atEnd"]}]},"examples": {"sample": {"value": {"commandId": "fixture-command","minutes": 15}},"variant1": {"value": {"commandId": "fixture-sleep","atEnd": "item"}}}}}}
@@ -4670,6 +4750,10 @@ operations:
   action: device.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  documentation: {"resource":"sleep-timer","group":"Playback","title":"Cancel the sleep timer","summary":"Remove the running sleep timer on a screen. Requires the device.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"Verify acknowledgement, offline and unsupported answers on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Cancel sleep timer. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1}},"required": ["commandId"]},"examples": {"sample": {"value": {"commandId": "fixture-command"}}}}}}
@@ -4694,6 +4778,10 @@ operations:
   action: device.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  documentation: {"resource":"sleep-timer","group":"Playback","title":"Resume after sleep","summary":"Continue what the sleep timer stopped on a screen. Requires the device.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"Verify acknowledgement, offline and unsupported answers on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Resume after sleep. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1}},"required": ["commandId"]},"examples": {"sample": {"value": {"commandId": "fixture-command"}}}}}}
@@ -4718,6 +4806,10 @@ operations:
   action: device.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  documentation: {"resource":"session-actions","group":"Playback","title":"Choose audio and subtitles","summary":"Pick the audio or subtitle track for what a screen is playing. Requires the device.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"Verify acknowledgement, offline and unsupported answers on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Choose audio/subtitle tracks. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"audio": {"type": "string","minLength": 1},"subtitle": {"type": "string","minLength": 1}},"required": ["commandId"],"anyOf": [{"required": ["audio"]},{"required": ["subtitle"]}]},"examples": {"sample": {"value": {"commandId": "fixture-command","subtitle": "off"}}}}}}
@@ -4742,6 +4834,10 @@ operations:
   action: device.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  documentation: {"resource":"transport","group":"Playback","title":"Play, pause or seek on a screen","summary":"Send play, pause, stop, seek, skip, go live, retry or speed to a screen and wait for acknowledgement. Requires the device.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"Verify acknowledgement, offline and unsupported answers on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Control transport, seek or change rate. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"action": {"enum": ["play","pause","stop","seekAbs","seekRel","skipNext","skipPrev","goLive","retry","rate"]},"value": {"type": "number"},"keepMusic": {"type": "boolean"},"moveId": {"type": "string","minLength": 1},"moveFrom": {"type": "string","minLength": 1},"moveFromName": {"type": "string","minLength": 1},"moveTo": {"type": "string","minLength": 1},"moveToName": {"type": "string","minLength": 1}},"required": ["commandId","action"],"allOf": [{"if": {"properties": {"action": {"enum": ["seekAbs","seekRel","rate"]}}},"then": {"required": ["value"]}},{"if": {"properties": {"action": {"const": "rate"}}},"then": {"properties": {"value": {"minimum": 0.25,"maximum": 4,"multipleOf": 0.05}}}}]},"examples": {"sample": {"value": {"commandId": "fixture-command","action": "pause"}},"variant1": {"value": {"commandId": "fixture-seek","action": "seekAbs","value": 20}},"variant2": {"value": {"commandId": "fixture-rate","action": "rate","value": 1.25}}}}}}
@@ -4766,6 +4862,10 @@ operations:
   action: device.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  documentation: {"resource":"phone-media","group":"Phone inbox","title":"Remove a title from a phone","summary":"Queue removal of a kept item from a phone; it waits until the phone acknowledges it. Requires the device.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"Verify acknowledgement, offline and unsupported answers on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Queue durable removal for the chosen phone install; retained until acknowledgement. Requires current device workload proof and exact device-storage resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"contentId": {"type": "string","minLength": 1,"maxLength": 200},"installId": {"type": "string","pattern": "^[A-Za-z0-9_-]{8,64}$"},"title": {"type": "string"}},"required": ["contentId"]},"examples": {"sample": {"value": {"contentId": "plex:1","installId": "install-a"}}}}}}
@@ -4948,6 +5048,10 @@ operations:
   action: device.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  documentation: {"resource":"session-settings","group":"Playback","title":"Zoom and position the picture","summary":"Choose how close the film is shown, from 1 to 4, and which part is centred. Requires the device.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"Verify acknowledgement, offline and unsupported answers on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Set the part of the film that is shown. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"zoom": {"type": "number","minimum": 1,"maximum": 4},"x": {"type": "number","minimum": 0,"maximum": 1},"y": {"type": "number","minimum": 0,"maximum": 1}},"required": ["commandId","zoom","x","y"]},"examples": {"sample": {"value": {"commandId": "fixture-command","zoom": 2,"x": 0.5,"y": 0.25}}}}}}
@@ -4972,6 +5076,10 @@ operations:
   action: device.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  documentation: {"resource":"session-settings","group":"Playback","title":"Set playback speed","summary":"Set a screen's playback speed between 0.25 and 4. Requires the device.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"Verify acknowledgement, offline and unsupported answers on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Set player speed. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"rate": {"type": "number","minimum": 0.25,"maximum": 4}},"required": ["commandId","rate"]},"examples": {"sample": {"value": {"commandId": "fixture-command","rate": 1.25}}}}}}
@@ -4996,6 +5104,10 @@ operations:
   action: device.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  documentation: {"resource":"session-settings","group":"Playback","title":"Set repeat mode","summary":"Repeat nothing, one item or the whole queue on a screen. Requires the device.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"Verify acknowledgement, offline and unsupported answers on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Set repeat mode. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"mode": {"enum": ["off","one","all"]}},"required": ["commandId","mode"]},"examples": {"sample": {"value": {"commandId": "fixture-command","mode": "one"}}}}}}
@@ -5020,6 +5132,10 @@ operations:
   action: device.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  documentation: {"resource":"session-settings","group":"Playback","title":"Change the screen overlay style","summary":"Set a named picture shader, or clear it with null. Requires the device.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"Verify acknowledgement, offline and unsupported answers on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Set shader or clear with null. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"shader": {"type": ["string","null"]}},"required": ["commandId","shader"]},"examples": {"sample": {"value": {"commandId": "fixture-command","shader": null}}}}}}
@@ -5044,6 +5160,10 @@ operations:
   action: device.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  documentation: {"resource":"session-settings","group":"Playback","title":"Turn shuffle on or off","summary":"Set whether the screen's queue plays shuffled. Requires the device.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"Verify acknowledgement, offline and unsupported answers on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Set shuffle. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"enabled": {"type": "boolean"}},"required": ["commandId","enabled"]},"examples": {"sample": {"value": {"commandId": "fixture-command","enabled": true}}}}}}
@@ -5068,6 +5188,10 @@ operations:
   action: device.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  documentation: {"resource":"session-settings","group":"Playback","title":"Stop after this item","summary":"Turn on or off stopping once the current item ends. Requires the device.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"Verify acknowledgement, offline and unsupported answers on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Stop after the current item. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"enabled": {"type": "boolean"}},"required": ["commandId","enabled"]},"examples": {"sample": {"value": {"commandId": "fixture-command","enabled": true}}}}}}
@@ -5092,6 +5216,10 @@ operations:
   action: device.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  documentation: {"resource":"session-settings","group":"Playback","title":"Set the player volume","summary":"Set the player's volume from 0 to 100 on a screen. Requires the device.write grant for that device."}
+  publication: {"visibility":"withheld","reason":"Verify acknowledgement, offline and unsupported answers on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Set player volume. Requires current device workload proof and exact device resource-scoped credential and policy grants in the primary household. Caller header must match the credential when present; asserted origin, household, target and display overrides are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"commandId": {"type": "string","minLength": 1},"level": {"type": "integer","minimum": 0,"maximum": 100}},"required": ["commandId","level"]},"examples": {"sample": {"value": {"commandId": "fixture-command","level": 40}}}}}}
@@ -5116,6 +5244,10 @@ operations:
   action: device.enrollment.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.enrollment.write","conditionalPolicy": "station-bootstrap-challenge"}
+  documentation: {"resource":"screen-pairing","group":"Screens","title":"Get a screen sign-in challenge","summary":"A paired screen asks for a one-use challenge, valid for 60 seconds, to sign with its key. No account sign-in is needed; unknown or removed credentials are refused."}
+  publication: {"visibility":"withheld","reason":"Screen sign-in proof handling needs a security review before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a paired screen credential."}
   http:
     description: "Issue a 60-second one-use challenge for a current paired, unrevoked station credential in the request household. The next session request must sign the exact challenge. Requires HTTPS on the configured station origin; native requests may omit Origin, and a supplied Origin must equal the configured origin. The household comes from request context."
     security: [{}]
@@ -5184,6 +5316,10 @@ operations:
   action: device.hardware.check
   access: protected
   registeredDispatch: {"owner":"device","kind":"command","effectTarget":"device.hardware.check"}
+  documentation: {"resource":"station-hardware","group":"Screens","title":"Check station hardware now","summary":"Ask the station to check its equipment, or one slot, against the current revision. Repeats are limited and a running check is shared. Requires the device.hardware.check grant."}
+  publication: {"visibility":"withheld","reason":"Verify with a disposable station and hardware before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a paired screen with hardware attached."}
   http:
     description: Check this station’s hardware using the paired Fitness screen cookie and its server-assigned host.
     security: [{stationCookie: []}]
@@ -5197,6 +5333,10 @@ operations:
   action: device.hardware.read
   access: protected
   registeredDispatch: {"owner":"device","kind":"data","projectionId":"device.hardware.read.response"}
+  documentation: {"resource":"station-hardware","group":"Screens","title":"See the station's hardware","summary":"A paired screen reads the equipment on its own station; the answer carries an ETag and can return 304. Requires the device.hardware.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify with a disposable station and hardware before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: See this station’s hardware using the paired Fitness screen cookie and its server-assigned host.
     security: [{stationCookie: []}]
@@ -5209,6 +5349,10 @@ operations:
   action: device.hardware.read
   access: protected
   registeredDispatch: {"owner":"device","kind":"data","projectionId":"device.hardware.read.response"}
+  documentation: {"resource":"station-hardware","group":"Screens","title":"Review a slot's recent readings","summary":"Get one slot's readings, one per minute, and its events for up to 1440 minutes, 20 by default. Requires the device.hardware.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify with a disposable station and hardware before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a paired screen with hardware attached."}
   http:
     description: See this station’s hardware using the paired Fitness screen cookie and its server-assigned host.
     security: [{stationCookie: []}]
@@ -5222,6 +5366,10 @@ operations:
   action: device.hardware.read
   access: protected
   registeredDispatch: {"owner":"device","kind":"data","projectionId":"device.hardware.read.response"}
+  documentation: {"resource":"station-hardware","group":"Screens","title":"Follow a hardware check or repair","summary":"Read the state of a check or recovery this screen session asked for; others answer 404. Requires the device.hardware.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify with a disposable station and hardware before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a paired screen with hardware attached."}
   http:
     description: See this station’s hardware using the paired Fitness screen cookie and its server-assigned host.
     security: [{stationCookie: []}]
@@ -5235,6 +5383,10 @@ operations:
   action: device.hardware.read
   access: protected
   registeredDispatch: {"owner":"device","kind":"data","projectionId":"device.hardware.read.response"}
+  documentation: {"resource":"station-hardware","group":"Screens","title":"Check the station hardware call","summary":"Check the station hardware state from the status and ETag, without the list. Requires the device.hardware.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: See this station’s hardware using the paired Fitness screen cookie and its server-assigned host.
     security: [{stationCookie: []}]
@@ -5247,6 +5399,10 @@ operations:
   action: device.hardware.read
   access: protected
   registeredDispatch: {"owner":"device","kind":"data","projectionId":"device.hardware.read.response"}
+  documentation: {"resource":"station-hardware","group":"Screens","title":"Check the hardware history call","summary":"Check that a slot's history can be read, without receiving it. Requires the device.hardware.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: See this station’s hardware using the paired Fitness screen cookie and its server-assigned host.
     security: [{stationCookie: []}]
@@ -5260,6 +5416,10 @@ operations:
   action: device.hardware.read
   access: protected
   registeredDispatch: {"owner":"device","kind":"data","projectionId":"device.hardware.read.response"}
+  documentation: {"resource":"station-hardware","group":"Screens","title":"Check an operation's status call","summary":"Check that an operation this screen session asked for is known, without receiving it. Requires the device.hardware.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: See this station’s hardware using the paired Fitness screen cookie and its server-assigned host.
     security: [{stationCookie: []}]
