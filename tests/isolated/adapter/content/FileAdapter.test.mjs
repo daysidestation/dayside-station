@@ -174,10 +174,10 @@ describe('FileAdapter', () => {
     };
     const names = (items) => items.map((item) => path.basename(item.localId)).sort();
 
-    test('a show plays only its episodes, and lists no settings or cover', async () => {
+    test('a show plays only its episodes, and lists no settings, cover or episode picture', async () => {
       fill('video/show', ['metadata.yml', 'show.jpg', 'Cover.PNG', '01 One.mp4', '01 One.jpg', '02 Two.mp4']);
       fill('video/show/extras', ['metadata.yaml', 'poster.webp', 'Bonus.mp4']);
-      expect(names(await files.getList('video/show'))).toEqual(['01 One.jpg', '01 One.mp4', '02 Two.mp4', 'extras']);
+      expect(names(await files.getList('video/show'))).toEqual(['01 One.mp4', '02 Two.mp4', 'extras']);
       expect(names(await files.resolvePlayables('video/show'))).toEqual(['01 One.mp4', '02 Two.mp4', 'Bonus.mp4']);
     });
 
@@ -190,6 +190,7 @@ describe('FileAdapter', () => {
       fill('img/wall', ['cover.jpg', 'tree.jpg', 'metadata.yml']);
       expect(names(await files.getList('img/wall'))).toEqual(['cover.jpg', 'tree.jpg']);
       fill('img/phone', ['IMG_1.jpg', 'IMG_1.mov']);
+      expect(names(await files.getList('img/phone'))).toEqual(['IMG_1.jpg', 'IMG_1.mov']);
       expect(names(await files.resolvePlayables('img/phone'))).toEqual(['IMG_1.jpg', 'IMG_1.mov']);
     });
   });
