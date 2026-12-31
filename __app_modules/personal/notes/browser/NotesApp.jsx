@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { matchPath, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppChrome, useCompactViewport } from '@/lib/ui';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
@@ -10,6 +10,8 @@ import { subscribeToken } from '@/lib/auth.js';
 import { phoneNotSignedIn, phoneRefusedWords } from '@/lib/phoneSignIn.js';
 import NotebookRail, { NotebookSelect } from './NotebookRail.jsx';
 import NoteList from './NoteList.jsx';
+import { noteKey } from '../shared/noteKey.mjs';
+import { tidyWords } from './deliver.js';
 import NoteReader, { ReaderMessage } from './NoteReader.jsx';
 import './NotesApp.scss';
 
@@ -46,12 +48,15 @@ function captureDraft(body, notebooks, filed) {
 }
 
 export default function NotesApp() {
-  useDocumentTitle('Notes');
   const [notebooks, setNotebooks] = useState(null);
   // False when the notes service files nothing in notebooks: the rail, the picker and the notebook field go away.
   const [filed, setFiled] = useState(true);
   const [searchParams, setSearchParams] = useSearchParams();
-  const { key: locationKey } = useLocation();
+  const { key: locationKey, pathname, search: locationSearch } = useLocation();
+  const navigate = useNavigate();
+  // The note in the page's address, by its short key or its whole ID. The address decides which note is open.
+  const addressed = matchPath('/notes/:note', pathname)?.params.note ?? null;
+  const goTo = (id, options) => navigate({ pathname: id ? `/notes/${noteKey(id)}` : '/notes', search: locationSearch }, options);
   const handledCapture = useRef(null);
   const [notes, setNotes] = useState(null);
   // The whole list, kept apart from search results so the rail counts never shrink during a search.
@@ -70,6 +75,7 @@ export default function NotesApp() {
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const [opening, setOpening] = useState(null);
+  useDocumentTitle(note?.title || 'Notes');
   const readRequest = useRef(null);
   const originalDraft = useRef(null);
   const searchRef = useRef(null);
@@ -193,10 +199,29 @@ export default function NotesApp() {
     setSearchParams(cleaned, { replace: true });
   }, [notebooks, filed, busy, dirty, locationKey, searchParams, setSearchParams]);
 
-  async function openNote(id) {
+  function openNote(id) {
     if (!leaveEditor()) return;
-    resetReader();
     setDraft(null);
+    if (addressed && [id, noteKey(id)].includes(addressed)) readNote(id);
+    else goTo(id);
+  }
+
+  // Once Notes is open to this person, so that a link works after signing in too.
+  const opened = notebooks !== null;
+  useEffect(() => {
+    if (!opened) return;
+    if (note && addressed && [note.id, noteKey(note.id)].includes(addressed)) return;
+    // Back or Forward, with something being written.
+    if (!addressed && !note && !opening && !detailError) return;
+    if (!leaveEditor()) { goTo(note?.id ?? null); return; }
+    setDraft(null);
+    if (addressed) { readNote((allNotes ?? notes)?.find(item => noteKey(item.id) === addressed)?.id ?? addressed); return; }
+    resetReader();
+    setNote(null);
+  }, [addressed, opened]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function readNote(id) {
+    resetReader();
     setNote(null);
     setOpening(id);
     const controller = new AbortController();
@@ -242,6 +267,7 @@ export default function NotesApp() {
     if (!leaveEditor()) return;
     resetReader();
     setNote(null);
+    if (addressed) goTo(null);
     editDraft({ title: '', body: '', notebookId: filed ? folder || notebooks?.[0]?.id || '' : null });
   }
 
@@ -254,10 +280,28 @@ export default function NotesApp() {
       const saved = await DaysideAPI(note ? notePath(note.id) : base, draft, note ? 'PUT' : 'POST');
       setNote(saved);
       setDraft(null);
+      if (!note) goTo(saved.id);
       allNotesStale.current = true;
       setRevision(value => value + 1);
     } catch (error) {
       setActionError(refused(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** The words being written, laid out and with a title, for the person to look at before they save. */
+  async function tidy() {
+    if (busy) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      const { title, body } = await tidyWords(draft.body, { markdown: true });
+      logger().info('notes.tidied', { titled: Boolean(title), tidied: Boolean(body) });
+      if (title || body) setDraft(current => ({ ...current, ...(title && { title }), ...(body && { body }) }));
+      if (!body) setActionError({ message: title ? 'The note got a title, but its text stays as it is.' : "This note couldn't be tidied. Nothing changed." });
+    } catch {
+      setActionError({ message: "This note couldn't be tidied. Nothing changed." });
     } finally {
       setBusy(false);
     }
@@ -270,6 +314,7 @@ export default function NotesApp() {
     try {
       await DaysideAPI(notePath(note.id), {}, 'DELETE');
       setNote(null);
+      goTo(null, { replace: true });
       allNotesStale.current = true;
       setRevision(value => value + 1);
     } catch (error) {
@@ -335,6 +380,7 @@ export default function NotesApp() {
     }
     resetReader();
     setNote(null);
+    if (addressed) goTo(null);
     logger().debug('notes.pane.back', {});
   };
 
@@ -380,7 +426,7 @@ export default function NotesApp() {
       busy={busy}
       opening={opening}
       detailError={detailError}
-      onRetry={() => openNote(detailError.id)}
+      onRetry={() => readNote(detailError.id)}
       note={note}
       actionError={actionError}
       notebookOptions={notebookOptions}
@@ -394,6 +440,8 @@ export default function NotesApp() {
         setActionError(null);
         editDraft({ title: note.title ?? '', body: note.body ?? '', notebookId: filed ? note.notebookId ?? '' : null });
       }}
+      onTidy={tidy}
+      address={note ? `${window.location.origin}/notes/${noteKey(note.id)}` : null}
       onTrash={trash}
       empty={empty} />}
   </section></AppChrome>;

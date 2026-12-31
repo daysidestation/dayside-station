@@ -335,6 +335,98 @@
       }
     },
     {
+      "id": "notes.tidy.post",
+      "file": "tests/isolated/composition/backendContract.household.test.mjs",
+      "fullName": "opens notes only to the person they belong to",
+      "assembly": "backendArea with configured and unconfigured Notes",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ],
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "positive": "owner asks for a title and layout of a text",
+        "denied": "another account with its own write grant",
+        "invalid-context": "no signed-in account",
+        "unavailable": "Notes is unconfigured"
+      }
+    },
+    {
+      "id": "browser.notes.note",
+      "file": "tests/isolated/composition/backendContract.household.test.mjs",
+      "fullName": "opens notes only to the person they belong to",
+      "assembly": "backendArea with configured Notes; the read the page makes, by its short key",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "owner reads the note the address names",
+        "denied": "another account with its own read grant",
+        "invalid-context": "no signed-in account"
+      }
+    },
+    {
+      "id": "instruct.calls.resume.post",
+      "file": "__app_modules/learning/instruct/api.contract.test.mjs",
+      "fullName": "protects caller resume and leaving, returning only the caller session",
+      "assembly": "routerFixture, installed Instruct router and a stand-in call line",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "caller rejoins the call and gets only the caller session",
+        "denied": "administrator without the calls grant, zero line calls",
+        "invalid-context": "no signed-in account, zero line calls"
+      }
+    },
+    {
+      "id": "instruct.calls.leaving.post",
+      "file": "__app_modules/learning/instruct/api.contract.test.mjs",
+      "fullName": "protects caller resume and leaving, returning only the caller session",
+      "assembly": "routerFixture, installed Instruct router and a stand-in call line",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "caller holds the call open",
+        "denied": "administrator without the calls grant, zero line calls",
+        "invalid-context": "no signed-in account, zero line calls"
+      }
+    },
+    {
       "id": "economy.reviews",
       "dimensions": [
         [

@@ -89,6 +89,7 @@ again; until then a station that [enforces sign-in](../iam/access-mode.md) refus
 | Type `ds`, a space and a link | It opens for that link |
 | Right-click a picture | **Save picture as note** opens it with a title, a comment and the notebook |
 | Right-click a page, a link or selected words | The items you ticked in Settings. Chrome puts two or more in a submenu |
+| Press the arrow in the **Note** tab, **Open Notes** | Your notes open in a new tab. Nothing has to be saved first. **Food** has one to Health |
 
 Apart from words typed after `ds`, nothing is sent or saved until you press the button for it.
 
@@ -134,6 +135,9 @@ When the screen has it, the tab turns into its remote, and does so again wheneve
   A page that draws something over its pictures gets no such item, as Chrome does not see a picture there.
   The station reads the picture for a headline, such as `Miller Open House 8 Jan 4:30pm`, and puts it in the title, unless you typed one. For
   that the picture goes to the [AI service](../core/ai-structured-wire-layer.md) your station uses, as soon as this opens. Without one, or without an answer in eight seconds, the title is what the page says.
+  Copied text gets the same help: a short title, and the same words laid out as messages, a list, a table or paragraphs. You see the result before you save and can take
+  **As copied** in its place. A small AI model writes the title; the layout holds only the text's own words, as described under [Joplin notes](../integrations/joplin.md).
+  One short line is saved as it is. A saved note opens from there at its own address.
 - **Journal** and **Food** save what you write as an entry of that kind.
 
 ### Share your screen

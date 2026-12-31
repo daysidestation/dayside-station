@@ -1,3 +1,4 @@
+import { takeText } from './take-text.js';
 import { takePicture } from './take-picture.js';
 
 // Nothing is saved until the person saves it. A page opens as its article, words as a note.
@@ -16,7 +17,7 @@ export default {
     { id: 'picture', label: 'Save picture as note', contexts: ['image'], run: picture },
     { id: 'page', label: 'Save page as article', contexts: ['page'], run: article },
     // The words alone. `quote` is for when the source matters too.
-    { id: 'text', label: 'Save selected text as note', contexts: ['selection'], run: ({ selection }, context) => share({ text: selection.trim() }, context) },
-    { id: 'quote', label: 'Save selected text and page link as note', contexts: ['selection'], run: (item, context) => share({ text: item.selection.trim(), source: item.url }, context) },
+    { id: 'text', label: 'Save selected text as note', contexts: ['selection'], run: async (item, context) => share({ text: await takeText(item, context) }, context) },
+    { id: 'quote', label: 'Save selected text and page link as note', contexts: ['selection'], run: async (item, context) => share({ text: await takeText(item, context), source: item.url }, context) },
   ],
 };

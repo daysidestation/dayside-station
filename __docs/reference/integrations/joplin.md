@@ -44,6 +44,14 @@ The note's body then shows it as `![words](:/<id>)`, and `GET /api/v1/notes/pict
 kept, up to 12 MB, told by their bytes: never SVG or HTML, which could run a script. The Notes app draws them, those that another Joplin client attached too.
 `POST /api/v1/notes/pictures/title` takes `{ data }` and answers `{ title }`: a headline the household's small AI model reads in the picture, or null. It keeps
 nothing, and the usage ledger lists it as `notes`, `picture-title`.
+`POST /api/v1/notes/tidy` takes `{ text, markdown? }` and answers `{ title, body }` for words that are not kept yet, each null when there is none. The small AI model
+writes the title (`text-title` in the ledger). The body is the same words in Markdown, and no model writes any of it: `server/domain/textLayout.mjs` finds tables, bullets, wrapped
+lines and messages that a page repeats for screen readers, and asks the [decision model](../core/share.md) one small question for each other line, whether it is a
+heading, a list entry, a name, text or the rest of the line before it, and for each sentence of a long paragraph whether a new one starts there (`text-layout`).
+
+Every note has a short key of ten characters, written from the first 60 bits of its ID (`shared/noteKey.mjs`), so older notes have one too and nothing is stored for it.
+`/notes/<key>` opens the note in the Notes app, and the API takes the key wherever it takes a note's ID. An ID that is not 32 hexadecimal digits is its own key.
+
 Notes kept in files have each picture in a file of its own, `notes/pictures/<id>.yml`. Trashing a note leaves its pictures.
 
 | Status | When |

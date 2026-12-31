@@ -1,4 +1,5 @@
 import {
+  LEARNING_PROGRAM_SOURCES,
   buildLearningPrograms,
   buildLearningSummary,
   normalizeRequirement,
@@ -21,6 +22,8 @@ function ownedEvidence(evidence) {
 }
 
 export class PianoLearningService {
+  #built = null;
+
   constructor({ exerciseBank, attemptStore, learningStore, studioDatastore = null, teacherGate = null, logger = console } = {}) {
     if (!exerciseBank || !attemptStore || !learningStore) throw new Error('PianoLearningService requires bank, attempts, and learning store');
     this.exerciseBank = exerciseBank;
@@ -31,17 +34,34 @@ export class PianoLearningService {
     this.logger = logger;
   }
 
+  /**
+   * Built again only when the bank's seeds change: building them expands every
+   * seed (~0.3 s), and each summary asks. Shared, so read them only.
+   */
   programs() {
-    return buildLearningPrograms(this.exerciseBank);
+    const revision = this.exerciseBank.revision?.(LEARNING_PROGRAM_SOURCES);
+    if (revision === undefined) return buildLearningPrograms(this.exerciseBank);
+    if (this.#built?.revision !== revision) this.#built = { revision, programs: buildLearningPrograms(this.exerciseBank) };
+    return this.#built.programs;
   }
 
   program(programId) {
     return this.programs().find((program) => program.id === programId) ?? null;
   }
 
+  /**
+   * The learner's summary for a request. The first one after a start reads the
+   * whole attempt history, so that is read in portions first: other requests
+   * are answered in between (it held the server 3.1 s on 2026-12-30).
+   */
+  async summaryFor(userId) {
+    if (userId !== 'guest') await this.attemptStore.readAhead?.(userId);
+    return this.summary(userId);
+  }
+
   summary(userId) {
     const guest = userId === 'guest';
-    const attempts = guest ? [] : this.attemptStore.list(userId, { limit: 5000 });
+    const attempts = guest ? [] : this.attemptStore.list(userId, { limit: 5000, shared: true });
     const enrollments = guest ? [] : this.learningStore.getEnrollments(userId);
     const assignment = guest ? null : this.learningStore.getAssignment(userId);
     const legacyProgress = guest ? null : this.studioDatastore?.getProgress?.(userId);

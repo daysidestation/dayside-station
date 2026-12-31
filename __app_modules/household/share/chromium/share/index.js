@@ -71,7 +71,8 @@ export default {
   },
   menus: [{
     id: 'send', label: 'Share to Dayside', contexts: ['link', 'page', 'selection'],
-    run: ({ selection, link, url, title, tab }, context) =>
-      openShare({ text: selection, url: link || url, title: link ? '' : title, tab: link ? null : tab }, context),
+    // Chrome's menu hands selected words over as one line; the page still has their line breaks.
+    run: async ({ selection, link, url, title, tab }, context) =>
+      openShare({ text: selection && (await selected(tab, context.browser) || selection), url: link || url, title: link ? '' : title, tab: link ? null : tab }, context),
   }],
 };

@@ -17,6 +17,7 @@ const video = 'https://youtu.be/amlOe66kYTw?t=62&x=a%2Bb#part'
 // Each step opens a real extension tab, which can pass 5 s on a busy machine.
 const expect = assert.configure({ timeout: 15000 })
 let server, origin, sent = [], kept = [], asked = [], pictures = [], headline = null
+let tidied = [], tidy = { title: null, body: null }
 // `down`: the station does not answer. `cookie`: whether the browser is signed in to it. `stationKey`: the paired client's.
 let down = false, cookie = true, stationKey = null
 const signedIn = req => cookie || req.headers.authorization === 'Bearer owner-token'
@@ -76,6 +77,7 @@ test.beforeAll(async () => {
           ? json(200, { user: 'pat', renewed: true, token: 'owner-token' }) : json(401, {})
         if (req.url.endsWith('/auth/context')) return json(200, { user: signedIn(req) ? { sub: 'pat' } : null })
         if (!signedIn(req)) return json(401, {})
+        if (req.url === '/api/v1/notes/tidy') { tidied.push(data.text); return json(200, tidy) }
         if (req.url === '/api/v1/notes/pictures/title') return json(200, { title: headline })
         if (req.url === '/api/v1/notes/pictures') { pictures.push(data); return json(201, { id: data.id, type: 'image/png' }) }
         if (req.url === '/api/v1/notes') { if (!kept.some(({ id }) => id === data.id)) kept.push(data); return json(201, { id: data.id }) }
@@ -253,7 +255,7 @@ test('one extension carries every feature, and the build decides which', async (
     // Typed and entered: it is a note already, whatever it is about.
     await expect(typed.getByRole('status')).toHaveText('Saved to your notes.')
     await expect(typed.getByText('Two eggs and toast')).toBeVisible()
-    await expect(typed.getByRole('link', { name: 'Open Notes' })).toHaveAttribute('href', origin + '/notes')
+    await expect(typed.getByRole('link', { name: 'Open note', exact: true })).toHaveAttribute('href', new RegExp('^' + origin + '/notes/[A-Za-z0-9_-]{10}$'))
     expect(kept.map(({ body }) => body)).toEqual(['Two eggs and toast'])
     await typed.setViewportSize({ width: 440, height: 500 })
     await typed.screenshot({ path: info.outputPath('typed.png') })
@@ -422,6 +424,7 @@ test('the button keeps the page as its article, and selected words as a note fro
     }
     const popout = await press()
     await expect(popout.getByRole('region', { name: 'Article' })).toContainText('Part 5.')
+    await expect(popout.getByRole('link', { name: 'Open Notes' })).toHaveAttribute('href', origin + '/notes')
     await expect(popout.getByRole('tab', { selected: true })).toHaveText('Note')
     await popout.screenshot({ path: info.outputPath('popout-article.png') })
     expect(kept).toEqual([])
@@ -429,13 +432,29 @@ test('the button keeps the page as its article, and selected words as a note fro
     await expect(popout.getByText('Saved to your notes.')).toBeVisible()
     expect(kept).toEqual([{ id: assert.any(String), title: 'How bees dance', notebookId: 'inbox', sourceUrl: address, body: assert.stringMatching(/^(?!.*Shop)[^]*Part 0\.[^]*Part 5\./) }])
 
-    await site.evaluate(() => getSelection().selectAllChildren(document.querySelector('#p2')))
+    tidy = { title: 'How a forager shows the way', body: '**Part 2.** A forager that has found flowers comes home.' }
+    await site.evaluate(() => getSelection().setBaseAndExtent(document.querySelector('#p2'), 0, document.querySelector('#p3'), 1))
     const words = await press()
-    await expect(note(words)).toHaveValue(/^Part 2\. A forager/)
-    await expect(words.getByText('From 127.0.0.1')).toBeVisible()
-    await save(words).click()
+    await expect(words.getByRole('textbox', { name: 'Title' })).toHaveValue('How a forager shows the way')
+    await expect(words.getByRole('region', { name: 'Note' }).locator('strong')).toHaveText('Part 2.')
+    await expect(words.getByText('127.0.0.1')).toBeVisible()
+    // It is asked with the lines as they stand in the page.
+    expect(tidied.at(-1)).toMatch(/^Part 2\. .*comb\.\n+Part 3\. .*comb\.$/)
+    await words.screenshot({ path: info.outputPath('popout-text.png') })
+    expect(await words.evaluate(() => { const page = document.querySelector('.share-page'); return page.scrollHeight - page.clientHeight })).toBeLessThanOrEqual(0)
+    await words.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(words.getByText('Saved to your notes.')).toBeVisible()
-    expect(kept[1]).toMatchObject({ sourceUrl: address, body: assert.stringMatching(/^Part 2\. .*comb\.$/) })
+    expect(kept[1]).toMatchObject({ title: tidy.title, body: tidy.body, sourceUrl: address })
+    await expect(words.getByRole('link', { name: 'Open note', exact: true })).toHaveAttribute('href', new RegExp('/notes/' + Buffer.from(kept[1].id, 'hex').toString('base64url').slice(0, 10) + '$'))
+
+    // As it was copied, line for line, with a title of the person's own.
+    const other = await press()
+    await expect(other.getByRole('textbox', { name: 'Title' })).toHaveValue(tidy.title)
+    await other.getByText('As copied', { exact: true }).click()
+    await other.getByRole('textbox', { name: 'Title' }).fill('Bees')
+    await other.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(other.getByText('Saved to your notes.')).toBeVisible()
+    expect(kept[2]).toMatchObject({ title: 'Bees', body: assert.stringMatching(/^Part 2\. .*comb\.\s+Part 3\. .*comb\.$/) })
 
     // The same page as a bookmark, in another notebook, with a word about it.
     await site.evaluate(() => getSelection().removeAllRanges())
@@ -450,7 +469,7 @@ test('the button keeps the page as its article, and selected words as a note fro
     expect(await mark.evaluate(() => { const page = document.querySelector('.share-page'); return page.scrollHeight - page.clientHeight })).toBeLessThanOrEqual(0)
     await mark.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(mark.getByText('Saved to your notes.')).toBeVisible()
-    expect(kept[2]).toEqual({ id: assert.any(String), title: 'How bees dance', notebookId: 'reading', sourceUrl: address, body: assert.stringMatching(/^For the lesson\n\n---\n\nPart 0\. [^\n]*\n\n<https:.*\/bees>$/) })
+    expect(kept[3]).toEqual({ id: assert.any(String), title: 'How bees dance', notebookId: 'reading', sourceUrl: address, body: assert.stringMatching(/^For the lesson\n\n---\n\nPart 0\. [^\n]*\n\n<https:.*\/bees>$/) })
   } finally {
     await context.close()
     paper.close()
@@ -468,7 +487,7 @@ test('a picture that was right-clicked is kept in a note, whatever its page does
     if (req.url.endsWith('.svg')) { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); return res.end(drawing) }
     res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Security-Policy': "require-trusted-types-for 'script'; default-src 'self' 'unsafe-inline'; img-src 'self' https://localhost:* blob: data:" })
     // As a chat does: its address is given up as soon as the picture is there, and is of use to nobody else.
-    res.end(`<!doctype html><title>Messages</title><body style="margin:20px"><svg width="20" height="20"><path d="M0 0h9v9z"/></svg><div id="host"></div><img id="plain" src="/drawing.svg" alt="Image"><script>
+    res.end(`<!doctype html><title>Messages</title><body style="margin:20px"><svg width="20" height="20"><path d="M0 0h9v9z"/></svg><div id="host"></div><p id="said">Two eggs<br>One lemon</p><img id="plain" src="/drawing.svg" alt="Image"><script>
       const image = new Image(); image.id = 'chat'; image.alt = 'You are invited to an open house'
       host.attachShadow({ mode: 'open' }).append(image)
       const canvas = document.createElement('canvas'); canvas.width = 300; canvas.height = 420
@@ -498,6 +517,13 @@ test('a picture that was right-clicked is kept in a note, whatever its page does
       return popout
     }
     const title = popout => popout.getByRole('textbox', { name: 'Title' })
+    // Chrome's menu gives selected words on one line; the note gets them as they stand.
+    tidy = { title: 'Shopping', body: null }
+    await page.evaluate(() => getSelection().selectAllChildren(document.querySelector('#said')))
+    const words = await press(undefined, { menuItemId: 'notes/text', mediaType: undefined, selectionText: 'Two eggs One lemon' })
+    await expect(title(words)).toHaveValue('Shopping')
+    expect(tidied.at(-1)).toBe('Two eggs\nOne lemon')
+    await words.close()
     const chat = await press(await page.evaluate(() => host.shadowRoot.querySelector('img').src))
     await expect(title(chat)).toHaveValue('Miller Open House 8 Jan 4:30pm')
     await expect.poll(() => chat.getByRole('img', { name: 'You are invited' }).evaluate(image => [image.naturalWidth, image.naturalHeight])).toEqual([300, 420])

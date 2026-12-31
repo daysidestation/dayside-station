@@ -3,7 +3,7 @@
   height: max(16.75rem, 100dvh - 9.5rem);
   .mantine-Input-input { height: 2.5rem; min-height: 2.5rem; }
   &__title { font-weight: 600; font-size: .9375rem; }
-  &__notebook { flex: 0 1 11rem; min-width: 0; .mantine-Input-input { text-overflow: ellipsis; } }
+  &__notebook { flex: 0 0 11.25rem; min-width: 0; .mantine-Select-root { flex: 1; min-width: 0; } .mantine-Input-input { text-overflow: ellipsis; } }
   &__comment { flex: 1; min-width: 0; }
   &__format { display: flex; align-items: center; gap: .375rem; }
   // As high as the fields beside it.
@@ -27,5 +27,6 @@
     table { display: block; overflow-x: auto; }
     td, th { overflow-wrap: break-word; padding: .125rem .75rem .125rem 0; text-align: left; vertical-align: top; }
   }
+  &__copied { white-space: pre-line; }
   &__link { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); text-underline-offset: .2em; }
 }

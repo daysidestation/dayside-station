@@ -11,6 +11,12 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
 
 import { IOsControl } from '#apps/devices/ports/IOsControl.mjs';
 
+// Device names and levels arrive from request paths and are substituted into
+// shell command templates, so only these shapes are accepted. The first
+// character may not be '-', which the command would read as an option.
+const SINK_NAME = /^[A-Za-z0-9_@][A-Za-z0-9_.:@+-]{0,199}$/;
+const isLevel = (level) => Number.isFinite(level) || (typeof level === 'string' && /^\d{1,3}$/.test(level));
+
 export class SshOsAdapter extends IOsControl {
   #host;
   #user;
@@ -107,6 +113,8 @@ export class SshOsAdapter extends IOsControl {
       command = this.#commands.mute;
     } else if (level === 'unmute') {
       command = this.#commands.unmute;
+    } else if (!isLevel(level)) {
+      return { ok: false, error: 'Invalid volume level' };
     } else {
       command = this.#commands.volume?.replace('{level}', String(level));
     }
@@ -125,6 +133,9 @@ export class SshOsAdapter extends IOsControl {
    * @returns {Promise<Object>}
    */
   async setAudioDevice(deviceName) {
+    if (typeof deviceName !== 'string' || !SINK_NAME.test(deviceName)) {
+      return { ok: false, error: 'Invalid audio device' };
+    }
     const command = this.#commands.audio_device?.replace('{device}', deviceName);
 
     if (!command) {

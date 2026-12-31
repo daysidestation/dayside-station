@@ -34,6 +34,7 @@ export function createNotesRouter({ notesFor }) {
     res.status(made.created ? 201 : 200).json(made);
   }));
   router.post('/page', handle(async (req, res) => res.json(await req.notes.page(req.body?.url))));
+  router.post('/tidy', handle(async (req, res) => res.json(await req.notes.tidy(req.body ?? {}))));
   router.post('/pictures', handle(async (req, res) => res.status(201).json(await req.notes.addPicture(req.body ?? {}))));
   router.post('/pictures/title', handle(async (req, res) => res.json(await req.notes.titleFor(req.body ?? {}))));
   router.get('/pictures/:id', handle(async (req, res) => {
