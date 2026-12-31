@@ -53,6 +53,12 @@ test('rehearses the unsigned synthetic pilot separately from the release path', 
   const { paths, read, rows: source, revision } = checkout();
   const { rows, guides, files } = previewPilot(paths, read, source);
   const { payload } = await compileSelection(rows, guides);
+  expect(payload.operations.map(row => row.id).sort()).toEqual(['nfc.household~map', 'nfc.household~read']);
+  for (const operation of payload.operations) {
+    const installed = source.find(row => row.id === operation.id);
+    expect(operation.documentation).toEqual(installed.documentation);
+    expect(operation.sandbox).toEqual(installed.sandbox);
+  }
   const fixed = { ...stamp, docsSha: revision, sourceSha: revision };
   const preview = { ...changes, publicChanges: [] };
   const first = buildBundle(payload, preview, fixed);

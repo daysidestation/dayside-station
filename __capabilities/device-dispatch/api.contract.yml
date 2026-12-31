@@ -407,6 +407,19 @@ operations:
     operationId: nfc.household
     access: protected
     selector: {in: body, name: op, value: read}
+    documentation:
+      resource: nfc.tags
+      group: Household
+      title: Inspect NFC tags
+      summary: List household tags or supply a UID to see one assignment and its current revision without changing it.
+      guide: guide.inspect-tags
+    publication:
+      visibility: withheld
+      reason: The inspection guide and the household details shown in its examples await publication review.
+    stability: experimental
+    sandbox:
+      support: example-only
+      reason: The examples use a disposable household with a known tag. The sandbox has no household NFC reader.
     http: &web
       summary: Inspect or update household NFC assignments
       description: >-
@@ -420,25 +433,46 @@ operations:
           application/json:
             examples:
               read: {summary: List the tags, value: {op: read}}
-              map: {summary: Give a tag something to play, value: {op: map, uid: 04cc, revision: 0123456789abcdef0123456789abcdef, contentId: 'sample:1'}}
-              remove: {summary: Forget a tag, value: {op: remove, uid: 04cc, revision: 0123456789abcdef0123456789abcdef}}
+              detail: {summary: Inspect one tag, value: {op: read, uid: 04cc}}
+              map: {summary: Assign content to the tag, value: {op: map, uid: 04cc, revision: 355fbbab8e60b13061312c707e54b113, contentId: 'plex:111'}}
+              remove: {summary: Clear the assignment, value: {op: remove, uid: 04cc, revision: 6b4a2cc3a4481e4494c3c0306ae0c235}}
             schema:
-              type: object
               required: [op]
-              additionalProperties: false
-              description: >-
-                Read takes an optional uid and lists every tag without one. Map takes uid, revision and exactly one of
-                contentId, personId or trigger. Remove takes uid and revision.
               properties:
-                op: {type: string, enum: [read, map, remove]}
-                uid: {type: string}
-                revision: {type: string, pattern: '^[a-f0-9]{32}$', description: The revision the last read of this tag returned.}
-                contentId: {type: string}
-                personId: {type: string}
-                trigger: {type: object}
+                op: {enum: [read, map, remove]}
+              oneOf:
+                - type: object
+                  required: [op]
+                  additionalProperties: false
+                  properties:
+                    op: {const: read}
+                    uid: &tagUid
+                      type: string
+                      description: Use a known tag UID or a complete 4, 7 or 10 byte UID.
+                - type: object
+                  required: [op, uid, revision]
+                  additionalProperties: false
+                  minProperties: 4
+                  maxProperties: 4
+                  description: Supply exactly one content ID, household profile ID or supported trigger.
+                  properties:
+                    op: {const: map}
+                    uid: *tagUid
+                    revision: &tagRevision {type: string, pattern: '^[a-f0-9]{32}$', description: The revision from a fresh detail request for this UID.}
+                    contentId: {type: string}
+                    personId: {type: string}
+                    trigger: {type: object}
+                - type: object
+                  required: [op, uid, revision]
+                  additionalProperties: false
+                  properties:
+                    op: {const: remove}
+                    uid: *tagUid
+                    revision: *tagRevision
       responses:
         '200':
-          description: The tag list, or one tag as it is after the command
+          x-variants: &tagCommands [read, map, remove]
+          description: The household tag list or one tag's current assignment
           content:
             application/json:
               schema:
@@ -450,14 +484,15 @@ operations:
                       tags: {type: array, items: {type: object, required: [uid, kind, title, editable], properties: {uid: {type: string}, kind: {type: string}, title: {type: string}, editable: {type: boolean}}}}
                       canMap: {type: boolean}
                       canRemove: {type: boolean}
-                  - type: object
+                  - &tagDetail
+                    type: object
                     required: [status, admin]
-                    properties:
+                    properties: &tagFields
                       status: {const: admin}
-                      admin:
+                      admin: &tagAdmin
                         type: object
                         required: [uid, state, revision, mapping, canMap, canRemove]
-                        properties:
+                        properties: &adminFields
                           uid: {type: string}
                           state: {type: string}
                           revision: {type: string}
@@ -465,23 +500,59 @@ operations:
                           canMap: {type: boolean}
                           canRemove: {type: boolean}
               examples:
-                list: {value: {status: listed, tags: [{uid: 04cc, kind: content, title: A sample song, editable: true}], canMap: true, canRemove: false}}
+                list: {value: {status: listed, tags: [{uid: 04cc, kind: unmapped, title: Unassigned, editable: true}], canMap: true, canRemove: true}}
+                detail:
+                  value: &unassignedTag
+                    status: admin
+                    admin: {uid: 04cc, state: unmapped, revision: 355fbbab8e60b13061312c707e54b113, mapping: null, canMap: true, canRemove: false}
+          x-variant-responses:
+            map:
+              description: The tag details after saving the assignment
+              content:
+                application/json:
+                  schema:
+                    <<: *tagDetail
+                    properties:
+                      <<: *tagFields
+                      admin:
+                        <<: *tagAdmin
+                        properties:
+                          <<: *adminFields
+                          mapping: {type: [object, 'null'], properties: {contentId: {type: string}}}
+                  examples:
+                    mapped:
+                      value:
+                        status: admin
+                        admin: {uid: 04cc, state: mapped, revision: 6b4a2cc3a4481e4494c3c0306ae0c235, mapping: {contentId: 'plex:111'}, canMap: true, canRemove: true}
+            remove:
+              description: The tag details after clearing the assignment
+              content:
+                application/json:
+                  schema: *tagDetail
+                  examples:
+                    cleared: {value: *unassignedTag}
         '400':
+          x-variants: *tagCommands
           description: Unknown op, a field the op does not take, or a value that cannot be used
           content: {text/plain: {schema: {type: string}, examples: {sample: {value: Bad Request}}}}
         '401':
+          x-variants: *tagCommands
           description: Session required
           content: {text/plain: {schema: {type: string}, examples: {sample: {value: Unauthorized}}}}
         '403':
-          description: The permission is missing, or the request names a household, person or device
+          x-variants: *tagCommands
+          description: Access denied. Check household permissions and omit query parameters and identity overrides.
           content: {text/plain: {schema: {type: string}, examples: {sample: {value: Forbidden}}}}
         '409':
-          description: The tag changed since it was read. Read it again and retry.
+          x-variants: [map, remove]
+          x-excluded-variants: [read]
+          description: The tag changed since it was read. Read it again and compare the assignment before retrying.
           content:
             application/json:
               schema: {type: object, required: [status, refreshRequired], properties: {status: {const: STALE_REVISION}, refreshRequired: {const: true}}}
               examples: {sample: {value: {status: STALE_REVISION, refreshRequired: true}}}
         '503':
+          x-variants: *tagCommands
           description: The tags or the access rules cannot be read now
           content: {text/plain: {schema: {type: string}, examples: {sample: {value: Service Unavailable}}}}
   - surfaceId: http.household
@@ -493,6 +564,20 @@ operations:
     operationId: nfc.household
     access: protected
     selector: {in: body, name: op, value: map}
+    documentation:
+      resource: nfc.tags
+      group: Household
+      title: Assign an NFC tag
+      summary: Replace an editable tag's assignment with content, a household profile or a trigger. Use the revision from a fresh detail request and check the saved assignment in the response.
+      guide: guide.assign-tag
+      related: [nfc.household~read]
+    publication:
+      visibility: withheld
+      reason: The assignment guide awaits review of write permissions and recovery after conflicting edits.
+    stability: experimental
+    sandbox:
+      support: example-only
+      reason: Saving an assignment requires a writable household tag registry unavailable in the sandbox.
     http: *web
   - surfaceId: http.household
     channel: http
@@ -503,6 +588,18 @@ operations:
     operationId: nfc.household
     access: protected
     selector: {in: body, name: op, value: remove}
+    documentation:
+      resource: nfc.tags
+      group: Household
+      title: Clear an NFC tag assignment
+      summary: Clear a known editable tag's assignment using its current revision. The tag stays in the household list and the response shows its unassigned state.
+    publication:
+      visibility: withheld
+      reason: Clearing an assignment needs a reviewed recovery procedure for restoring the previous target.
+    stability: experimental
+    sandbox:
+      support: example-only
+      reason: Clearing the example assignment requires a disposable writable tag registry outside the sandbox.
     http: *web
   - surfaceId: http.trigger
     channel: http

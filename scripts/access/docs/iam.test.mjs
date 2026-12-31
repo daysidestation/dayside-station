@@ -12,7 +12,7 @@ const manifests = readContractManifests();
 const owner = manifests.find(m => m.owner === '__capabilities/device-dispatch');
 function published(id) {
   const row = structuredClone(owner.operations.find(r => r.operationId + (r.variant ? '~' + r.variant : '') === id));
-  // Supply a synthetic selector branch and response ownership until the pilot migration.
+  // Phone-only IAM fixtures have no published selector contracts.
   if (!row.variant) {
     row.http.requestBody.content['application/json'] = { schema: { type: 'object' } };
     row.http.responses = { 200: { description: 'Success' } };
@@ -27,7 +27,11 @@ function published(id) {
     documentation: { group: 'Devices', resource: 'tags', title: 'Tags', summary: 'Manage tags' } }], [id]);
 }
 
-const publicMap = published(map);
+const household = owner.operations.filter(row => row.operationId === 'nfc.household').map(row => ({
+  ...row, owner: owner.owner, id: row.operationId + '~' + row.variant,
+  ...(row.variant === 'remove' ? {} : { publication: { visibility: 'published' } }),
+}));
+const publicMap = project(household, [map, 'nfc.household~read']).filter(row => row.id === map);
 let matrix, parity;
 const json = value => JSON.parse(JSON.stringify(value));
 beforeAll(async () => {
@@ -43,13 +47,13 @@ test('links shipped defaults and independent Admin entry without copying grants 
   const graph = iamGraph(publicMap, { ...matrix, grants: ['PRIVATE_CANARY'] }, parity);
   expect(graph.byOperation[map]).toMatchObject({ entryGates: ['admin.enter'], caller: ['account'],
     proof: ['session'], authority: 'admin', scope: 'household', effects: ['write'],
-    resource: 'tags', roleDefaults: ['admin', 'owner'] });
-  expect(graph.byResource.tags.operations).toEqual([map]);
+    resource: 'nfc.tags', roleDefaults: ['admin', 'owner'] });
+  expect(graph.byResource['nfc.tags'].operations).toEqual([map]);
   for (const id of ['nfc.household.map', 'nfc.household.read', 'admin.enter']) {
-    expect(graph.byAction[id]).toMatchObject({ operations: [map], resources: ['tags'],
+    expect(graph.byAction[id]).toMatchObject({ operations: [map], resources: ['nfc.tags'],
       roleDefaults: ['admin', 'owner'], inheritedBy: [], configuration: expect.stringContaining('Admin') });
     expect(graph.byRole.admin.actions).toContain(id);
-    expect(graph.byResource.tags.actions).toContain(id);
+    expect(graph.byResource['nfc.tags'].actions).toContain(id);
   }
   expect(graph.byRole.owner).toMatchObject({ label: 'Shipped default', operations: [map] });
   expect(JSON.stringify(graph)).not.toMatch(/PRIVATE_CANARY|fixture|wildcard|policyRevision|origin|grants|nfc.household~read/);

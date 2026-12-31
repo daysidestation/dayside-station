@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { beforeAll, expect, test } from 'vitest';
 import Ajv from 'ajv/dist/2020.js';
-import yaml from 'js-yaml';
+import { checkout } from './build.mjs';
 import { readContractManifests } from '#composition/access/accessModelSources.mjs';
 import { permissionMatrix } from '../permission-matrix.mjs';
 import { decisionParity } from '../decision-parity.mjs';
 import { project } from './project.mjs';
 import { iamGraph } from './iam.mjs';
-import { resolveGuides } from './guides.mjs';
+import { previewPilot } from './pilot.mjs';
 import { compileDocs } from './compile.mjs';
 import { validateStandards } from './standards.mjs';
 
@@ -23,29 +23,10 @@ function reviewed(id, documentation = {}) {
     stability: 'experimental', sandbox: { support: 'simulated', adapter: 'fixture' },
     documentation: { group: 'Devices', resource: 'tags', title: id, summary: 'Check a sample', ...documentation } };
 }
-const nfc = [read, map].map(id => {
-  const row = reviewed(id, { guide: 'guide.tags' });
-  const media = row.http.requestBody.content['application/json'];
-  const fields = id === read ? ['op'] : ['op', 'uid', 'revision', 'contentId'];
-  media.schema.required = fields;
-  media.schema.properties = Object.fromEntries(fields.map(field =>
-    [field, field === 'op' ? { const: row.variant } : media.schema.properties[field]]));
-  if (id === read) delete row.http.responses[409];
-  else {
-    const success = row.http.responses[200].content['application/json'];
-    success.schema = success.schema.anyOf.at(-1);
-    delete success.examples;
-  }
-  for (const response of Object.values(row.http.responses)) response['x-variants'] = [row.variant];
-  return row;
-});
+const source = checkout();
+const { rows: preview, guides } = previewPilot(source.paths, source.read, source.rows);
+const nfc = preview.filter(row => row.operationId === 'nfc.household');
 const bothNfc = project(nfc, [read, map]);
-function guideFor(operations) {
-  return resolveGuides({ 'guides/tag.md': '---\n' + yaml.dump({
-    id: 'guide.tags', audience: 'self-hoster', publication: 'published', operations: operations.map(r => r.id), related: [],
-  }) + '---\n# Inspect tags' }, operations);
-}
-const guides = guideFor(bothNfc);
 let graph, graphFor;
 beforeAll(async () => {
   const matrix = json(permissionMatrix(manifests));
@@ -82,7 +63,7 @@ test('validates the shared route, errors and every synthetic example after JSON 
   expect(payload.operations.map(r => r.id)).toEqual([map, read]);
   expect(payload.iam).toEqual(json(graph));
   expect(payload.guides).toEqual(guides);
-  expect(payload.search.map(item => item.id)).toEqual(expect.arrayContaining([map, read, 'guide.tags']));
+  expect(payload.search.map(item => item.id)).toEqual(expect.arrayContaining([map, read, 'guide.inspect-tags', 'guide.assign-tag']));
   const validator = new Ajv({ strict: false });
   expect(payload.examples.length).toBeGreaterThan(6);
   for (const { id, location, mediaType, value } of payload.examples) {
@@ -208,7 +189,7 @@ test('keeps excluded variants out of every surface', () => {
   mixed[1].publication = { visibility: 'internal', reason: 'PRIVATE_CANARY' };
   mixed[0].http.requestBody.content['application/json'].examples.map.value.contentId = 'PRIVATE_CANARY';
   const projected = project(mixed, [read]);
-  expect(JSON.stringify(compileDocs(projected, graphFor(projected), guideFor(projected))))
+  expect(JSON.stringify(compileDocs(projected, graphFor(projected), guides.filter(guide => guide.id === 'guide.inspect-tags'))))
     .not.toMatch(/PRIVATE_CANARY|contentId|nfc\.household~map/);
 });
 

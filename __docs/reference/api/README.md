@@ -71,7 +71,7 @@ On a reviewed disposable installation, start with a current household administra
 This POST reads the tag list. Inspect a single tag by supplying its UID. The [map variant](/admin/developer/api-explorer?operation=nfc.household~map) adds a write and still needs read permission for the result. Load the synthetic example without sending it.
 
 ```json
-{"op":"map","uid":"04cc","revision":"0123456789abcdef0123456789abcdef","contentId":"sample:1"}
+{"op":"map","uid":"04cc","revision":"355fbbab8e60b13061312c707e54b113","contentId":"plex:111"}
 ```
 
 A mounted success test uses the revision returned by a fresh detail read. Expect 200 and verify the assignment. Repeat with a stale revision for 409 and a missing read grant for 403. Confirm neither changes the tag. Check a missing session for 401. See the [mounted tests](../../../tests/isolated/composition/nfcContract.test.mjs) and [reference tests](../../../scripts/access/reference-links.test.mjs) that compare these examples to the owner and validate the payloads.

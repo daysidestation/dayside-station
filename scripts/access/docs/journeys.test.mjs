@@ -20,6 +20,29 @@ const paths = execFileSync('git', ['ls-files', '-z', '*api.contract.yml', '*/api
 const source = registeredRows(paths, read);
 const { rows, guides, files: pilotFiles } = previewPilot(paths, read, source);
 
+test.each(['read', 'map', 'remove'])('the owner explains and withholds household NFC %s', variant => {
+  const row = source.find(item => item.id === 'nfc.household~' + variant);
+  expect(row.publication).toMatchObject({ visibility: 'withheld', reason: expect.stringMatching(/\S/) });
+  expect(row.documentation.summary).toMatch(/assignment/i);
+  expect(row.documentation.title).toMatch(/tag/i);
+  expect(row.stability).toBe('experimental');
+  expect(row.sandbox).toMatchObject({ support: 'example-only', reason: expect.stringMatching(/\S/) });
+  if (variant === 'remove') expect(rows.find(item => item.id === row.id)).toEqual(row);
+  else expect(rows.find(item => item.id === row.id)).toEqual({ ...row, publication: { visibility: 'published' } });
+});
+
+test('a read-only projection omits write inputs, examples and conflicts', () => {
+  const [read] = project(rows, ['nfc.household~read']);
+  const body = read.http.requestBody.content['application/json'];
+  expect(Object.keys(body.schema.properties).sort()).toEqual(['op', 'uid']);
+  expect(body.schema.properties.op.const).toBe('read');
+  expect(body.schema.additionalProperties).toBe(false);
+  expect(Object.keys(body.examples).sort()).toEqual(['detail', 'read']);
+  expect(read.http.responses[409]).toBeUndefined();
+  expect(JSON.stringify(read)).not.toMatch(/plex:111|"mapped"|"map"|"remove"|STALE_REVISION/);
+  expect(source.find(row => row.id === 'nfc.household~map').additionalActions).toEqual(['nfc.household.read']);
+});
+
 test('refuses to load synthetic decisions outside tests', () => {
   vi.stubEnv('NODE_ENV', 'production');
   try {

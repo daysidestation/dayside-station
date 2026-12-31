@@ -16,33 +16,7 @@ function fixture(ids = [read]) {
   const manifest = yaml.load(readFileSync(owner + '/api.contract.yml', 'utf8'));
   manifest.operations = manifest.operations.filter(op => op.operationId === 'nfc.household');
   for (const row of manifest.operations) {
-    row.publication = ids.includes(row.operationId + '~' + row.variant)
-      ? { visibility: 'published' } : { visibility: 'internal', reason: 'Pending review' };
-    row.stability = 'experimental';
-    row.sandbox = { support: 'simulated', adapter: 'nfc' };
-    row.documentation = { group: 'Devices', resource: 'tags', title: 'Tags', summary: 'Manage tags' };
-  }
-  // Synthetic owner decision. The legacy flat schema cannot prove ownership
-  // of optional fields. Keep the shared request alias, split only the responses.
-  const body = request(manifest.operations[0]);
-  const { properties } = body.schema;
-  const branch = (op, fields) => ({
-    type: 'object', required: ['op'], additionalProperties: false,
-    properties: { op: { type: 'string', enum: [op] }, ...Object.fromEntries(fields.map(key => [key, properties[key]])) },
-  });
-  body.schema = { oneOf: [branch('read', ['uid']), branch('map', ['uid', 'revision', 'contentId', 'personId', 'trigger']),
-    branch('remove', ['uid', 'revision'])] };
-  const responses = manifest.operations[0].http.responses;
-  for (const common of Object.values(responses)) common['x-variants'] = ['read', 'map', 'remove'];
-  responses[409]['x-variants'] = ['map', 'remove'];
-  for (const row of manifest.operations) {
-    row.http = { ...row.http, responses: { ...responses, 200: structuredClone(responses[200]) } };
-    row.http.responses[200]['x-variants'] = [row.variant];
-    if (row.variant === 'read') delete row.http.responses[409];
-    else {
-      response(row).schema = response(row).schema.anyOf[1];
-      delete response(row).examples;
-    }
+    if (ids.includes(row.operationId + '~' + row.variant)) row.publication = { visibility: 'published' };
   }
   if (!ids.includes(map)) request(manifest.operations[0]).examples.map.value.contentId = 'PRIVATE_CANARY';
   return normalize([manifest]);
@@ -83,8 +57,8 @@ test('keeps the protected POST, its read example, success and authentication res
     access: 'protected', action: 'nfc.household.read', selector: { value: 'read' },
     http: { security: [{ session: [] }], responses: { 401: { description: 'Session required' } } } });
   expect(JSON.stringify(row)).not.toContain('x-variants');
-  expect(request(row).schema.properties).toEqual({ op: { type: 'string', enum: ['read'] }, uid: { type: 'string' } });
-  expect(Object.keys(request(row).examples)).toEqual(['read']);
+  expect(request(row).schema.properties).toEqual({ op: { const: 'read' }, uid: { type: 'string' } });
+  expect(Object.keys(request(row).examples)).toEqual(['read', 'detail']);
   expect(response(row).examples.list.value.status).toBe('listed');
   expect(JSON.stringify(row)).not.toMatch(/\b(map|remove)\b/i);
   request(row).examples.read.value.op = 'changed';
@@ -93,13 +67,12 @@ test('keeps the protected POST, its read example, success and authentication res
 
 test('preserves reviewed prerequisites and isolates schemas even with both selectors approved', () => {
   const rows = fixture([map, read]);
-  rows[1].documentation.related = [read];
   const result = project(rows, [map, read]);
   const write = result.find(row => row.id === map);
   expect(write).toMatchObject({ action: 'nfc.household.map', additionalActions: ['nfc.household.read'],
     documentation: { related: [read] } });
   expect(request(write).schema.properties).toHaveProperty('personId');
-  expect(request(write).examples.map.value.contentId).toBe('sample:1');
+  expect(request(write).examples.map.value.contentId).toBe('plex:111');
   expect(response(write).examples?.list).toBeUndefined();
   expect(request(result.find(row => row.id === read)).schema.properties).not.toHaveProperty('revision');
 });
