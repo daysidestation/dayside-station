@@ -11,7 +11,7 @@
  * Requires the selected Playwright browser to be installed.
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -123,7 +123,7 @@ const bundle = await build({
   stdin: { contents: entry, loader: 'jsx', resolveDir: repo, sourcefile: 'fitness-fixture.jsx' },
   jsx: 'automatic', bundle: true, write: false, outdir: '/fixture', format: 'iife',
   nodePaths: [join(repo, 'frontend/node_modules')],
-  alias: { '@': join(repo, 'frontend/src'), react: join(repo, 'frontend/node_modules/react'), 'react-dom': join(repo, 'frontend/node_modules/react-dom') },
+  alias: { '@shared-contracts': join(repo, 'shared/contracts'), '@': join(repo, 'frontend/src'), react: join(repo, 'frontend/node_modules/react'), 'react-dom': join(repo, 'frontend/node_modules/react-dom') },
   define: { 'process.env.NODE_ENV': '"development"', 'import.meta.env.MODE': '"test"' },
   loader: { '.woff': 'dataurl', '.woff2': 'dataurl', '.png': 'dataurl', '.svg': 'dataurl', '.jpg': 'dataurl' },
   logLevel: 'silent',
@@ -132,7 +132,7 @@ const bundle = await build({
     builder.onLoad({filter:/.*/,namespace:'module-menu'},()=>({contents:'export default () => null;'}));
     builder.onResolve({ filter: /FitnessContext\.jsx$/ }, () => ({ path: 'fixture-context', namespace: 'fixture' }));
     builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
-      contents: "import React from 'react'; export const FixtureContext = React.createContext({}); export const useFitnessContext = () => React.useContext(FixtureContext);",
+      contents: "import React from 'react'; export const FixtureContext = React.createContext({}); export const useFitnessContext = () => React.useContext(FixtureContext); export const useFitnessSelector = select => select(React.useContext(FixtureContext)); export const shallowEqualSelection = Object.is;",
       resolveDir: join(repo, 'frontend'),
     }));
     builder.onResolve({ filter: /identity\/useIdentity\.js$/ }, () => ({ path: 'fixture-identity', namespace: 'identity' }));
@@ -142,7 +142,9 @@ const bundle = await build({
     builder.onLoad({filter:/.*/,namespace:'singleton'},()=>({contents:'export const getChildLogger = () => ({info:()=>{},debug:()=>{},warn:()=>{},error:()=>{},sampled:()=>{}});'}));
     builder.onResolve({ filter: /logging\/Logger\.js$/ }, () => ({ path: 'fixture-logger', namespace: 'logger' }));
     builder.onLoad({ filter: /.*/, namespace: 'logger' }, () => ({ contents:
-      'const noop = () => {}; const capture = (event, data) => { (window.fixtureEvents ||= []).push({event,data}); }; const logger = { child: () => logger, debug: noop, info: capture, warn: capture, error: capture, sampled: noop }; export default () => logger; export const getLogger = () => logger; export const getRecentEvents = () => []; export const flushLogs = async () => {};' }));
+      'const noop = () => {}; const capture = (event, data) => { (window.fixtureEvents ||= []).push({event,data}); }; const logger = { child: () => logger, debug: noop, info: capture, warn: capture, error: capture, sampled: noop }; export default () => logger; export const getLogger = () => logger; export const getRecentEvents = () => []; export const flushLogs = async () => {}; export const getConfig = () => ({}); export const getLogDeviceId = () => "fixture";' }));
+    // Vite's `?raw`: the file's text.
+    builder.onLoad({ filter: /./ }, ({ path, suffix }) => suffix === '?raw' ? { contents: readFileSync(path, 'utf8'), loader: 'text' } : undefined);
     builder.onLoad({ filter: /\.scss$/ }, async ({ path }) => ({
       contents: (await sass.compileAsync(path, { logger: sass.Logger.silent, loadPaths: [join(repo, 'frontend/node_modules')] })).css,
       loader: 'css', resolveDir: dirname(path),
