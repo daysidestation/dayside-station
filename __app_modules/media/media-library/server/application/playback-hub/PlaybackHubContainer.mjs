@@ -37,6 +37,7 @@ export class PlaybackHubContainer {
   #fixHubSlot;
   #broadcaster;
   #dialAdapter;
+  /** @type {(() => void)|null} */ #stopWatching = null;
 
   /**
    * @param {{
@@ -192,6 +193,7 @@ export class PlaybackHubContainer {
    */
   async start() {
     this.broadcaster.start();
+    this.#stopWatching = this.#gateway.watchPlayers?.(() => { void this.broadcaster.hubChanged(); }) ?? null;
     this.#dialAdapter?.start();
   }
 
@@ -199,6 +201,8 @@ export class PlaybackHubContainer {
    * Stop long-running services cleanly. Awaits in-flight iterations.
    */
   async stop() {
+    this.#stopWatching?.();
+    this.#stopWatching = null;
     await this.#dialAdapter?.stop();
     if (this.#broadcaster) {
       await this.#broadcaster.stop();

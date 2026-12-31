@@ -142,6 +142,15 @@ export class HubStatusBroadcaster {
   }
 
   /**
+   * The hub said a player changed. A read already under way may have looked before that, so another follows it.
+   * @returns {Promise<boolean>}
+   */
+  async hubChanged() {
+    if (this.#refreshing) await this.#refreshing;
+    return this.refreshNow();
+  }
+
+  /**
    * Publish one read, unless a read started after it was already published:
    * the loop and refreshNow overlap, and an older answer would step the
    * speakers' state back.

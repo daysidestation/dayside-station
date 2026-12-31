@@ -90,4 +90,20 @@ describe('PlaybackHubContainer.verifyAudioFlowing', () => {
     // Memoized — second access returns same instance.
     expect(container.verifyAudioFlowing).toBe(container.verifyAudioFlowing);
   });
+
+  it('follows the hub while it runs, and stops with it', async () => {
+    let changed;
+    const stopWatching = vi.fn();
+    const gateway = { getStatus: vi.fn(async () => []), watchPlayers: (onChange) => { changed = onChange; return stopWatching; } };
+    const container = new PlaybackHubContainer({
+      gateway, configRepository: {}, eventPublisher: { publish: vi.fn() }, logger: {},
+      broadcasterOptions: { sleepFn: () => new Promise((resolve) => setTimeout(resolve, 5)), intervalMs: 5 },
+    });
+    await container.start();
+    const refresh = vi.spyOn(container.broadcaster, 'hubChanged');
+    changed();
+    expect(refresh).toHaveBeenCalledOnce();
+    await container.stop();
+    expect(stopWatching).toHaveBeenCalledOnce();
+  });
 });

@@ -47,4 +47,21 @@ describe('HubStatusBroadcaster read ordering', () => {
     expect(published[0].data.devices[0].volume).toBe(30);
     expect(b.getLastSnapshot().devices[0].volume).toBe(30);
   });
+
+  it('a change told while a read is under way is read again after it, once for all who asked', async () => {
+    const answers = [];
+    const gateway = { getStatus: vi.fn(() => new Promise((resolve) => answers.push(resolve))) };
+    const broadcaster = new HubStatusBroadcaster({
+      gateway, eventPublisher: { publish: vi.fn() }, sleepFn: () => new Promise(() => {}),
+    });
+    const under = broadcaster.refreshNow();
+    const told = [broadcaster.hubChanged(), broadcaster.hubChanged()];
+    expect(gateway.getStatus).toHaveBeenCalledTimes(1);
+    answers.shift()([]);
+    await under;
+    await vi.waitFor(() => expect(gateway.getStatus).toHaveBeenCalledTimes(2));
+    answers.shift()([]);
+    await Promise.all(told);
+    expect(gateway.getStatus).toHaveBeenCalledTimes(2);
+  });
 });

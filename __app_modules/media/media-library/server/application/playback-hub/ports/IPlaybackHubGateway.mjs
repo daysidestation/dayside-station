@@ -42,6 +42,12 @@
  * getQueue(slot): Promise<{ok:true, current, items:[{index, plexId, title}]} | {ok:false, reason, message}>
  *   What the slot's player has queued (`GET /api/queue/<slot>`).
  *
+ * watchPlayers(onChange): () => void   (optional)
+ *   Calls onChange() whenever a player on the hub changes track, pauses, goes
+ *   on, starts or ends, until the returned function is called. It says only
+ *   that something changed: getStatus() says what. Never throws; a gateway
+ *   without it is polled.
+ *
  * features: string[]
  *   What the hub last said it supports (`shuffle`, `start`, `repeat`,
  *   `prewarm`, `skip_reasons`, `fast_play`). Empty until seen; the base class always answers empty.
