@@ -26,6 +26,13 @@ export class DanceLightingController {
     return resolveDanceLightingConfig(this.#loadFitnessConfig(householdId));
   }
 
+  /** The gateway reports failure as { ok: false, error } rather than throwing. */
+  async #call(domain, service, data) {
+    const result = await this.#gateway.callService(domain, service, data);
+    if (result?.ok === false) throw new Error(result.error || 'HA service call failed');
+    return result;
+  }
+
   async start(householdId) {
     const cfg = this.#config(householdId);
     if (!cfg.enabled || (cfg.colorStrips.length === 0 && cfg.plugs.length === 0)) {
@@ -36,7 +43,7 @@ export class DanceLightingController {
       try {
         // Raise the HA party-mode flag BEFORE touching any lights so the
         // garage deactivation guards yield to the party.
-        await this.#gateway.callService('input_boolean', 'turn_on', { entity_id: cfg.partyModeFlag });
+        await this.#call('input_boolean', 'turn_on', { entity_id: cfg.partyModeFlag });
       } catch (error) {
         flagFailed = true;
         this.#logger.warn?.('fitness.dance.lighting.party_flag_on_failed', { entity: cfg.partyModeFlag, error: error.message });
@@ -46,7 +53,7 @@ export class DanceLightingController {
     // own try so a plug failure never blocks the Hue strips and vice versa.
     if (cfg.plugs.length) {
       try {
-        await this.#gateway.callService('switch', 'turn_on', { entity_id: cfg.plugs });
+        await this.#call('switch', 'turn_on', { entity_id: cfg.plugs });
         this.#logger.info?.('fitness.dance.lighting.plugs_on', { plugs: cfg.plugs.length });
       } catch (error) {
         this.#logger.warn?.('fitness.dance.lighting.plugs_on_failed', { error: error.message });
@@ -59,9 +66,9 @@ export class DanceLightingController {
       // If the flag failed to raise, skip the white-lights turn_off so the
       // unguarded deactivation trigger can't fire; party proceeds with overheads on.
       if (cfg.whiteLights.length && !flagFailed) {
-        await this.#gateway.callService('light', 'turn_off', { entity_id: cfg.whiteLights });
+        await this.#call('light', 'turn_off', { entity_id: cfg.whiteLights });
       }
-      await this.#gateway.callService('light', 'turn_on', { entity_id: cfg.colorStrips, effect: cfg.baseEffect });
+      await this.#call('light', 'turn_on', { entity_id: cfg.colorStrips, effect: cfg.baseEffect });
       this.#lastAccentAt = -Infinity;
       this.#logger.info?.('fitness.dance.lighting.start', { strips: cfg.colorStrips.length, effect: cfg.baseEffect });
       return { ok: true, started: true };
@@ -84,9 +91,9 @@ export class DanceLightingController {
       const pop = cfg.accent.mode === 'flash'
         ? { entity_id: cfg.colorStrips, flash: 'short' }
         : { entity_id: cfg.colorStrips, effect: cfg.accent.mode };
-      await this.#gateway.callService('light', 'turn_on', pop);
+      await this.#call('light', 'turn_on', pop);
       // Re-assert the base effect so colorloop resumes after the pop.
-      await this.#gateway.callService('light', 'turn_on', { entity_id: cfg.colorStrips, effect: cfg.baseEffect });
+      await this.#call('light', 'turn_on', { entity_id: cfg.colorStrips, effect: cfg.baseEffect });
       return { ok: true, accented: true };
     } catch (error) {
       this.#logger.error?.('fitness.dance.lighting.accent_failed', { error: error.message });
@@ -119,7 +126,7 @@ export class DanceLightingController {
     this.#lastBpmSentAt = now;
     this.#lastBpmValue = clamped;
     try {
-      await this.#gateway.callService('input_number', 'set_value', { entity_id: cfg.bpmEntity, value: clamped });
+      await this.#call('input_number', 'set_value', { entity_id: cfg.bpmEntity, value: clamped });
       this.#logger.info?.('fitness.dance.lighting.bpm_set', { entity: cfg.bpmEntity, bpm: clamped });
       return { ok: true, bpm: clamped };
     } catch (error) {
@@ -132,26 +139,32 @@ export class DanceLightingController {
 
   async stop(householdId) {
     const cfg = this.#config(householdId);
-    try {
-      if (cfg.whiteLights.length) {
-        await this.#gateway.callService('light', 'turn_on', { entity_id: cfg.whiteLights });
+    // Every device gets its command even when an earlier one fails.
+    const steps = [
+      [cfg.whiteLights, 'light', 'turn_on'],
+      [cfg.colorStrips, 'light', 'turn_off'],
+      [cfg.plugs, 'switch', 'turn_off'],
+    ];
+    const failures = [];
+    for (const [entities, domain, service] of steps) {
+      if (!entities.length) continue;
+      try {
+        await this.#call(domain, service, { entity_id: entities });
+      } catch (error) {
+        failures.push(error.message);
       }
-      if (cfg.colorStrips.length) {
-        await this.#gateway.callService('light', 'turn_off', { entity_id: cfg.colorStrips });
-      }
-      if (cfg.plugs.length) {
-        await this.#gateway.callService('switch', 'turn_off', { entity_id: cfg.plugs });
-      }
-      this.#logger.info?.('fitness.dance.lighting.stop', {});
-    } catch (error) {
-      this.#logger.error?.('fitness.dance.lighting.stop_failed', { error: error.message });
-      return { ok: false, error: error.message };
     }
+    if (failures.length) {
+      // The party flag stays raised so the garage guards keep yielding.
+      this.#logger.error?.('fitness.dance.lighting.stop_failed', { error: failures[0], failed: failures.length });
+      return { ok: false, error: failures[0] };
+    }
+    this.#logger.info?.('fitness.dance.lighting.stop', {});
     if (cfg.partyModeFlag) {
       try {
         // Clear the HA party-mode flag AFTER restoring lights; the 4h HA
         // auto-expire automation is the backstop if this fails.
-        await this.#gateway.callService('input_boolean', 'turn_off', { entity_id: cfg.partyModeFlag });
+        await this.#call('input_boolean', 'turn_off', { entity_id: cfg.partyModeFlag });
       } catch (error) {
         this.#logger.warn?.('fitness.dance.lighting.party_flag_off_failed', { entity: cfg.partyModeFlag, error: error.message });
       }
