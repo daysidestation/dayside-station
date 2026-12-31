@@ -242,6 +242,10 @@ operations:
   action: "admin.economy.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  documentation: {"resource": "settings", "group": "Economy Admin", "title": "Discard the settings draft", "summary": "Drop the unsaved market settings draft. Live settings stay as they are. Requires the household admin.economy.write grant."}
+  publication: {"visibility": "withheld", "reason": "Replay draft, save and rollback against a disposable configuration before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it changes household market settings or their draft; the committed example uses invented values."}
   http:
     description: "Discard settings draft. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -279,6 +283,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "corrections", "group": "Economy Admin", "title": "List correction batches", "summary": "Review planned, applied and undone correction batches, newest first. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Replay plan, apply and undo against a disposable journal ledger before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
   http:
     description: "List saved correction batches. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -296,6 +304,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "corrections", "group": "Economy Admin", "title": "Read a correction batch", "summary": "See the lines, status and author of one stored correction batch. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Replay plan, apply and undo against a disposable journal ledger before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
   http:
     description: "Read one correction batch. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -316,6 +328,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "earning-rules", "group": "Economy Admin", "title": "Read earning rules", "summary": "See the ruleset in effect today and the supported rule kinds. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify rule revisions against a disposable household rule store before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
   http:
     description: "Read current earning rules. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -334,6 +350,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "earning-rules", "group": "Economy Admin", "title": "Read earlier rule revisions", "summary": "See earlier versions of the earning rules to compare what changed. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify rule revisions against a disposable household rule store before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
   http:
     description: "Read prior earnings rule revisions. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -351,6 +371,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "earning-rules", "group": "Economy Admin", "title": "Compare paid and owed", "summary": "Compare what each learner was paid for a week with what the earning rules say is owed. Nothing is posted. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Check the comparison with a week of fixture evidence and ledger entries before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
   http:
     description: "Compare paid versus owed per learner and week. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -371,6 +395,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "child-bank", "group": "Economy Admin", "title": "Read one child's bank", "summary": "See a child's balances, products, games, pools, savings and up to 200 history entries, with the ledger store in use. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Check the full bank view against a fixture household, including an unknown person ID."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
   http:
     description: "Read child market bank with ledger store. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -390,6 +418,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "ledger", "group": "Economy Admin", "title": "Search the ledger", "summary": "Page through journal entries newest first, filtered by person, type, time range or ref. A page holds at most 500 entries. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Check search filters and duplicate transaction IDs on a fixture journal before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
   http:
     description: "Search journal with cursor and bounded limit. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -416,6 +448,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "ledger", "group": "Economy Admin", "title": "Read one ledger entry", "summary": "Look up one journal transaction by ID. If two people hold the ID, add person or ref. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Check search filters and duplicate transaction IDs on a fixture journal before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
   http:
     description: "Read one journal transaction. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -439,6 +475,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "bank-overview", "group": "Economy Admin", "title": "Review the family bank", "summary": "See balances, waiting approvals and results, open games, recent entries and the last integrity check. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the overview with a fixture household that has pending approvals and results."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
   http:
     description: "Read admin overview and last integrity result. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -456,6 +496,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "rollout", "group": "Economy Admin", "title": "Check bank rollout progress", "summary": "See which of the seven setup steps are done, how to finish the rest and whether a restart is pending. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify each rollout step against a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
   http:
     description: "Read seven rollout checklist steps and restart state. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -473,6 +517,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "migration", "group": "Economy Admin", "title": "Review the ledger migration", "summary": "See the migration status and a per-person comparison of the old ledgers with the journal. Nothing is written. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Rehearse the legacy ledger migration on a disposable household before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
   http:
     description: "Review migration state and plan. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -490,6 +538,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "settings", "group": "Economy Admin", "title": "Read market settings", "summary": "See the live market settings, their resolved values, the next Monday rate and any saved draft. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Replay draft, save and rollback against a disposable configuration before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
   http:
     description: "Read live market configuration and optional draft. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -507,6 +559,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "settings", "group": "Economy Admin", "title": "List settings history", "summary": "Find the numbered copies of earlier market settings that can be restored. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Replay draft, save and rollback against a disposable configuration before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
   http:
     description: "List numbered settings history copies. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -997,6 +1053,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "corrections", "group": "Economy Admin", "title": "Check the correction list", "summary": "Check the status of the correction batch list without receiving the batches. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "List saved correction batches. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1014,6 +1074,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "corrections", "group": "Economy Admin", "title": "Check a correction batch", "summary": "Check whether a correction batch ID resolves, with 404 for an unknown one and no batch body. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read one correction batch. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1034,6 +1098,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "earning-rules", "group": "Economy Admin", "title": "Check the earning rules", "summary": "Check that the current earning rules load, without receiving them. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read current earning rules. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1052,6 +1120,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "earning-rules", "group": "Economy Admin", "title": "Check the rule history", "summary": "Check the status of the earning rule history without receiving revisions. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read prior earnings rule revisions. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1069,6 +1141,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "earning-rules", "group": "Economy Admin", "title": "Check the paid and owed comparison", "summary": "Run the weekly paid and owed comparison for its status only, without figures. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Compare paid versus owed per learner and week. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1089,6 +1165,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "child-bank", "group": "Economy Admin", "title": "Check a child's bank view", "summary": "Check the status of one child's bank view without receiving balances or history. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read child market bank with ledger store. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1108,6 +1188,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "ledger", "group": "Economy Admin", "title": "Check a ledger search", "summary": "Check that a ledger search is accepted, including its time filters, without receiving entries. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Search journal with cursor and bounded limit. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1134,6 +1218,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "ledger", "group": "Economy Admin", "title": "Check a ledger entry", "summary": "Check whether a transaction ID resolves to exactly one entry, without receiving it. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read one journal transaction. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1157,6 +1245,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "bank-overview", "group": "Economy Admin", "title": "Check the bank overview", "summary": "Check the status of the bank overview without receiving household figures. An integrity check runs if none has run yet. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read admin overview and last integrity result. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1174,6 +1266,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "rollout", "group": "Economy Admin", "title": "Check the rollout status", "summary": "Check that the rollout checklist loads, without receiving the steps. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read seven rollout checklist steps and restart state. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1191,6 +1287,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "migration", "group": "Economy Admin", "title": "Check migration availability", "summary": "Check whether the migration plan can be built, without receiving balances. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Review migration state and plan. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1208,6 +1308,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "settings", "group": "Economy Admin", "title": "Check market settings", "summary": "Check that the market settings can be read, without receiving them. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read live market configuration and optional draft. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1225,6 +1329,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "settings", "group": "Economy Admin", "title": "Check the settings history", "summary": "Check the status of the settings history without receiving the list. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "List numbered settings history copies. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1677,6 +1785,10 @@ operations:
   action: "admin.economy.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  documentation: {"resource": "corrections", "group": "Economy Admin", "title": "Apply a planned correction", "summary": "Post a planned batch to the ledger once. A batch over a confirmation threshold needs confirm set to true, and a journal changed since planning is refused. A market dry run returns the batch with dryRun and leaves it planned. Requires the household admin.economy.write grant."}
+  publication: {"visibility": "withheld", "reason": "Replay plan, apply and undo against a disposable journal ledger before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it changes a household ledger or bank state; the committed example uses invented records."}
   http:
     description: "Apply planned batch; explicit confirmation is required above the configured threshold. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1702,6 +1814,10 @@ operations:
   action: "admin.economy.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  documentation: {"resource": "corrections", "group": "Economy Admin", "title": "Undo a correction batch", "summary": "Post reversing entries for an applied batch. Only applied batches can be undone, and the request is refused if a wallet no longer holds what would be taken back. Requires the household admin.economy.write grant."}
+  publication: {"visibility": "withheld", "reason": "Replay plan, apply and undo against a disposable journal ledger before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it changes a household ledger or bank state; the committed example uses invented records."}
   http:
     description: "Undo an applied correction batch. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1725,6 +1841,10 @@ operations:
   action: "admin.economy.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  documentation: {"resource": "corrections", "group": "Economy Admin", "title": "Plan a correction", "summary": "Preview an adjustment, reversal, backfill or repricing and store it as a planned batch. No money moves until it is applied, and the household ledger must be the journal. Requires the household admin.economy.write grant."}
+  publication: {"visibility": "withheld", "reason": "Replay plan, apply and undo against a disposable journal ledger before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it stores a batch in a household ledger; the committed example uses invented records."}
   http:
     description: "Plan adjustment, reversal, backfill or repricing batch on journal ledger. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1747,6 +1867,10 @@ operations:
   action: "admin.economy.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  documentation: {"resource": "ledger-integrity", "group": "Economy Admin", "title": "Run a ledger integrity check", "summary": "Check the ledger balances now and keep the result for the overview. A mismatch is logged and announced; no entries are changed. Requires the household admin.economy.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify a mismatch result on a disposable ledger before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it checks and records a household ledger result; the committed example uses invented records."}
   http:
     description: "Run and record integrity check. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1764,6 +1888,10 @@ operations:
   action: "admin.economy.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  documentation: {"resource": "migration", "group": "Economy Admin", "title": "Migrate per-person ledgers", "summary": "Copy the older per-person ledger entries into the household journal. Entries already there are skipped, and a currency missing from the market settings stops the run before writing. Requires the household admin.economy.write grant."}
+  publication: {"visibility": "withheld", "reason": "Rehearse the legacy ledger migration on a disposable household before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it changes a household ledger or bank state; the committed example uses invented records."}
   http:
     description: "Apply legacy ledger migration as signed admin. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1782,6 +1910,10 @@ operations:
   action: "admin.economy.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  documentation: {"resource": "settings", "group": "Economy Admin", "title": "Edit the settings draft", "summary": "Patch one area of the market settings draft and see validation errors, changed keys and a price preview. Live settings stay unchanged; a stale baseRevision is refused. Requires the household admin.economy.write grant."}
+  publication: {"visibility": "withheld", "reason": "Replay draft, save and rollback against a disposable configuration before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it changes household market settings or their draft; the committed example uses invented values."}
   http:
     description: "Write validated area patch to draft with revision check. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1802,6 +1934,10 @@ operations:
   action: "admin.economy.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  documentation: {"resource": "settings", "group": "Economy Admin", "title": "Restore earlier settings", "summary": "Write a numbered history copy back as the live market settings and discard the draft. A copy that is invalid or changes the market mode is refused. Requires the household admin.economy.write grant."}
+  publication: {"visibility": "withheld", "reason": "Replay draft, save and rollback against a disposable configuration before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it changes household market settings or their draft; the committed example uses invented values."}
   http:
     description: "Restore a prior settings history revision. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1824,6 +1960,10 @@ operations:
   action: "admin.economy.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  documentation: {"resource": "settings", "group": "Economy Admin", "title": "Save the settings draft", "summary": "Make the draft the live market settings, keeping a history copy. The response says whether they reloaded and which keys need a restart. A market mode change is refused. Requires the household admin.economy.write grant."}
+  publication: {"visibility": "withheld", "reason": "Replay draft, save and rollback against a disposable configuration before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it changes household market settings or their draft; the committed example uses invented values."}
   http:
     description: "Save draft with history copy and reload. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1843,6 +1983,10 @@ operations:
   action: "admin.economy.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  documentation: {"resource": "approvals", "group": "Economy Admin", "title": "Answer a waiting approval", "summary": "Approve or decline a transfer, cash-out, job or result. Anything other than approve set to true declines a bank approval. A result needs a different household parent before the weekly cutoff. Requires the household admin.economy.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify each approval kind and its refusals on a disposable household before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it changes a household ledger or bank state; the committed example uses invented records."}
   http:
     description: "Decide pending approval as signed admin. A result requires a different household parent before the Sunday cutoff. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2520,6 +2664,10 @@ operations:
   action: "admin.economy.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  documentation: {"resource": "earning-rules", "group": "Economy Admin", "title": "Replace earning rules", "summary": "Save a full ruleset as the next revision, recorded under the signed-in administrator. A stale baseRevision in the document is refused. Requires the household admin.economy.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify rule revisions against a disposable household rule store before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it rewrites the household earning rules; the committed example uses invented records."}
   http:
     description: "Replace earning rules recording signed admin. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2631,6 +2779,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "weekly-settlement", "group": "Economy Admin", "title": "Preview a weekly settlement", "summary": "See the postings a current or past study week would produce, without moving money or freezing its terms. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Compare the weekly figures with a fixture week before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
   http:
     description: "Preview evaluated postings without moving money or freezing terms. Requires a signed administrator session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2673,6 +2825,10 @@ operations:
   action: "admin.economy.read"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "admin.economy.read.response"}
+  documentation: {"resource": "weekly-settlement", "group": "Economy Admin", "title": "Check a settlement preview", "summary": "Run the settlement preview for its status only, without receiving postings. Requires the household admin.economy.read grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm the response status and headers to document for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Preview evaluated postings without moving money or freezing terms. Requires a signed administrator session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2714,6 +2870,10 @@ operations:
   action: "admin.economy.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
+  documentation: {"resource": "weekly-rate", "group": "Economy Admin", "title": "Set next week's Gold rate", "summary": "Approve a Silver to Gold rate for the next study Monday, or send null to cancel the scheduled one. An open draft or stale revision is refused. Requires the household admin.economy.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify approval, cancellation and stale revisions on a disposable configuration before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it changes household market settings or their draft; the committed example uses invented values."}
   http:
     description: "Approve or cancel a rate for the next study Monday. Requires a signed administrator session."
     security: [{"session": []}, {"sessionCookie": []}]
