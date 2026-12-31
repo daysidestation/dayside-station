@@ -3331,7 +3331,7 @@ operationGroups:
           - *ref_127
           - *ref_128
         responses:
-          '200': {description: Read learner material progress summary., content: *ref_41}
+          '200': {"description": "Materials in progress; empty when not set up.", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"materialId": {"type": "string"}, "unitsDone": {"type": "integer"}, "unitTotal": {"type": "integer"}, "nextUnitId": {"type": ["string", "null"]}, "nextUnitTitle": {"type": ["string", "null"]}, "percent": {"type": "number"}, "lastActivity": {"type": ["string", "null"]}}, "required": ["materialId"]}}, "examples": {"sample": {"value": [{"materialId": "fractions", "unitsDone": 1, "unitTotal": 4, "nextUnitId": "lesson-2", "nextUnitTitle": "Quarters", "percent": 25, "lastActivity": "2026-12-14T12:00:00.000Z"}]}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -4948,7 +4948,7 @@ operationGroups:
         description: Read teacher today digest.
         parameters: *ref_1
         responses:
-          '200': {description: Read teacher today digest., content: *ref_41}
+          '200': {"description": "One row per learner; empty when not set up.", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"learnerId": {"type": "string"}, "learnerName": {"type": "string"}, "sessions": {"type": "array", "items": {"type": "object"}}, "processedToday": {}, "attention": {}, "effectiveScoreTotals": {}, "pendingReview": {}, "reflections": {}, "attemptsToday": {}, "correctToday": {}, "sessionsToday": {"type": "array", "items": {"type": "object"}}}, "required": ["learnerId", "learnerName"]}}, "examples": {"sample": {"value": [{"learnerId": "learner", "learnerName": "Example learner", "sessions": [], "sessionsToday": []}]}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_15
@@ -5828,7 +5828,7 @@ operationGroups:
         resource: learner-progress
         group: Teacher workspace
         title: See a learner’s timeline
-        summary: Page through a learner’s school history, optionally for one unit, using before and limit. Requires the school.teacher.read grant and an adult admin unlock on an account session.
+        summary: "Page through a learner’s work sessions, newest first, optionally for one unit. limit is 50 by default and at most 200; pass nextCursor as before for the next page. Requires the school.teacher.read grant and an adult admin unlock on an account session."
       publication: *ref_184
       stability: experimental
       sandbox: *ref_196
@@ -5840,7 +5840,7 @@ operationGroups:
           - {$ref: '#/components/parameters/SchoolQueryBefore'}
           - {$ref: '#/components/parameters/SchoolQueryUnitId'}
         responses:
-          '200': {description: Read paginated learner timeline., content: *ref_145}
+          '200': {"description": "One page of sessions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "learnerId": {"type": "string"}, "items": {"type": "array", "items": {"type": "object", "properties": {"sessionId": {"type": "string"}, "unitId": {"type": ["string", "null"]}, "updatedAt": {"type": ["string", "null"]}, "lessonTitle": {"type": ["string", "null"]}, "courseId": {"type": ["string", "null"]}, "courseTitle": {"type": ["string", "null"]}, "subject": {"type": ["string", "null"]}, "moduleTitle": {"type": ["string", "null"]}, "posterUrl": {"type": ["string", "null"]}}, "required": ["sessionId"]}}, "nextCursor": {"type": ["string", "null"]}}, "required": ["schema", "learnerId", "items", "nextCursor"]}, "examples": {"sample": {"value": {"schema": "school.learner-timeline/v1", "learnerId": "learner", "items": [{"sessionId": "session-1", "unitId": "lesson-1", "updatedAt": "2026-12-14T12:00:00.000Z"}], "nextCursor": null}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"teacher timeline not found: not configured"}}}}}}
@@ -6039,7 +6039,7 @@ operationGroups:
         description: Inspect learner session as teacher.
         parameters: *ref_74
         responses:
-          '200': {description: Inspect learner session as teacher., content: *ref_205}
+          '200': {"description": "The session with its evidence, artifacts and progress.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "sessionId": {"type": "string"}, "revision": {"type": "integer"}, "state": {"type": "object"}, "events": {"type": "array", "items": {"type": "object"}}, "artifactIds": {"type": "array", "items": {"type": "string"}}, "taxonomy": {"type": "object"}, "capabilities": {"type": "object"}, "scores": {"type": "object"}, "worksheetSnapshot": {}, "assignment": {"type": ["object", "null"]}, "assessment": {"type": "object"}, "reviewEvidence": {"type": "array", "items": {"type": "object"}}, "omrEvidence": {"type": "array", "items": {"type": "object"}}, "artifacts": {"type": "array", "items": {"type": "object"}}, "answerSheets": {"type": "array", "items": {"type": "object"}}, "progress": {"type": "object"}, "rewardReconciliation": {"type": "array", "items": {"type": "object"}}}, "required": ["schema", "sessionId", "revision", "state", "events"]}, "examples": {"sample": {"value": {"schema": "school.teacher-session/v5", "sessionId": "session-1", "revision": 1, "state": {}, "events": []}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"session not found: session-1"}}}}}}
@@ -6089,15 +6089,19 @@ operationGroups:
         resource: session-review
         group: Teacher workspace
         title: Read out a lesson’s finish code
-        summary: Reveal the companion finish code to a listed teacher when the media will not play. Every reveal is recorded on the session. Requires the school.teacher.write grant and an adult admin unlock on an account session.
-      publication: *ref_206
+        summary: "Read a lesson’s companion finish code to a listed teacher when the media will not play. available is false with a reason when there is no required companion or no usable code. Showing a code records who saw it; the last 50 reveals are kept. Requires the school.teacher.write grant and an adult admin unlock on an account session."
+      publication:
+        visibility: withheld
+        reason: "Revealing a finish code needs a walkthrough with a required companion lesson."
       stability: experimental
-      sandbox: *ref_207
+      sandbox:
+        support: unavailable
+        reason: "Needs a saved work session on a lesson with a required companion."
       http:
         description: Reveal companion finish code and persist reveal.
         parameters: *ref_74
         responses:
-          '200': {description: Reveal companion finish code and persist reveal., content: {application/json: {schema: {type: object, properties: {finishCode: *ref_0}}, examples: {sample: {value: {finishCode: ABC}}}}}}
+          '200': {"description": "The code, or why there is none.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "sessionId": {"type": "string"}, "lessonId": {"type": ["string", "null"]}, "gated": {"type": "boolean"}, "available": {"type": "boolean"}, "reason": {"type": ["string", "null"]}, "finishCode": {"type": ["string", "null"]}, "earned": {"type": "boolean"}, "satisfiedAt": {"type": ["string", "null"]}, "satisfiedVia": {"type": ["string", "null"]}, "codeRef": {"type": ["string", "null"]}, "revealedAt": {"type": ["string", "null"]}}, "required": ["schema", "sessionId", "gated", "available"]}, "examples": {"sample": {"value": {"schema": "school.companion-finish-code/v1", "sessionId": "session-1", "lessonId": "lesson-1", "gated": false, "available": false, "reason": "no-companion", "finishCode": null, "earned": false, "satisfiedAt": null, "satisfiedVia": null, "codeRef": null, "revealedAt": null}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"session not found: session-1"}}}}}}
@@ -6121,16 +6125,20 @@ operationGroups:
         resource: session-review
         group: Teacher workspace
         title: Recover a missed course outcome
-        summary: Preview recovering a session’s course outcome as a listed teacher, or save it when apply is true, which returns 201. Requires the school.teacher.write grant and an adult admin unlock on an account session.
-      publication: *ref_206
+        summary: "Preview recovering a session’s course outcome as a listed teacher, or save it when apply is true, which returns 201. When it cannot be recovered, eligible is false and reason says why. Requires the school.teacher.write grant and an adult admin unlock on an account session."
+      publication:
+        visibility: withheld
+        reason: "Course outcome recovery needs a walkthrough including reward effects."
       stability: experimental
-      sandbox: *ref_207
+      sandbox:
+        support: unavailable
+        reason: "Needs a saved course session whose outcome was held back."
       http:
         description: Preview or recover session course outcome.
         parameters: *ref_74
         responses:
-          '200': &ref_208 {description: Preview or recover session course outcome., content: {application/json: {schema: &ref_222 {type: object, properties: {apply: *ref_58}}, examples: {sample: {value: {apply: false}}}}}}
-          '201': *ref_208
+          '200': &ref_208 {description: A preview; nothing saved., content: {application/json: {schema: {allOf: [&ref_222 {type: object, properties: {apply: *ref_58}}, {"type": "object", "properties": {"sessionId": {"type": "string"}, "eligible": {"type": "boolean"}, "applied": {"type": "boolean"}, "reason": {"type": "string"}, "settlement": {}}, "required": ["sessionId", "eligible", "applied"]}]}, examples: {sample: {value: {sessionId: session-1, eligible: true, applied: false, reason: academic_access_veto}}}}}}
+          '201': {"description": "The result of applying.", "content": {"application/json": {"schema": {"type": "object", "properties": {"sessionId": {"type": "string"}, "eligible": {"type": "boolean"}, "applied": {"type": "boolean"}, "reason": {"type": "string"}, "settlement": {}}, "required": ["sessionId", "eligible", "applied"]}, "examples": {"sample": {"value": {"sessionId": "session-1", "eligible": true, "applied": true, "settlement": {}}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"course outcome recovery not found: not configured"}}}}}}
@@ -6154,15 +6162,19 @@ operationGroups:
         resource: session-review
         group: Teacher workspace
         title: Assign help for a session
-        summary: Open a remediation assignment for one work session as a listed teacher. Returns 201. Requires the school.teacher.write grant and an adult admin unlock on an account session.
-      publication: *ref_206
+        summary: "Open a fresh try for work that needs remediation, as a listed teacher; the limit on automatic retries does not apply. It answers 201 with status opened, already_opened or unavailable. Requires the school.teacher.write grant and an adult admin unlock on an account session."
+      publication:
+        visibility: withheld
+        reason: "Opening a retry needs a walkthrough with work that needs remediation."
       stability: experimental
-      sandbox: *ref_207
+      sandbox:
+        support: unavailable
+        reason: "Needs a saved session whose outcome is needs remediation."
       http:
         description: Open teacher-assigned remediation.
         parameters: *ref_74
         responses:
-          '201': {description: Open teacher-assigned remediation., content: *ref_205}
+          '201': {"description": "What happened to the request.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string", "enum": ["opened", "already_opened", "unavailable"]}, "reason": {"type": "string"}, "sessionId": {"type": ["string", "null"]}, "newSessionId": {"type": ["string", "null"]}, "variant": {"type": ["integer", "null"]}, "message": {"type": "string"}, "document": {"type": ["object", "null"]}}, "required": ["status", "sessionId", "newSessionId", "message"]}, "examples": {"sample": {"value": {"status": "opened", "sessionId": "session-1", "newSessionId": "session-2", "variant": 1, "message": "Printing a fresh sheet to try again.", "document": null}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"teacher remediation not found: not configured"}}}}}}
@@ -6532,7 +6544,7 @@ operationGroups:
         resource: session-review
         group: Teacher workspace
         title: Correct a session grade
-        summary: Preview a correction to a machine grade with a reason, or apply it when apply is true, which returns 201 and can change the coins paid. A session changed since the preview returns 409. Requires the school.teacher.write grant and an adult admin unlock on an account session.
+        summary: "Preview a correction to a machine grade with a reason, or apply it when apply is true, which returns 201 and can change the coins paid. itemVerdicts, one per printed question, are required when the printed questions are on record. A stale baseSeq returns 409. Requires the school.teacher.write grant and an adult admin unlock on an account session."
       publication: *ref_206
       stability: experimental
       sandbox: *ref_218
@@ -6540,8 +6552,8 @@ operationGroups:
         description: Preview or apply session grade adjustment.
         parameters: *ref_74
         responses:
-          '200': &ref_219 {description: Preview or apply session grade adjustment., content: &ref_220 {application/json: {schema: {type: object, properties: {adjustmentId: *ref_0}}, examples: {sample: {value: {adjustmentId: adjustment-1}}}}}}
-          '201': *ref_219
+          '200': {"description": "A preview; nothing saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "applied": {"type": "boolean"}, "idempotent": {"type": "boolean"}, "sessionId": {"type": "string"}, "baseSeq": {"type": "integer"}, "outcome": {}, "adjustmentId": {"type": "string"}, "machineGrade": {}, "previousEffectiveGrade": {"type": "object", "properties": {"percent": {"type": ["number", "null"]}, "passingPercent": {"type": ["number", "null"]}, "correctCount": {"type": ["integer", "null"]}, "totalCount": {"type": ["integer", "null"]}, "missedItemIds": {}}}, "effectiveGrade": {"type": "object", "properties": {"percent": {"type": ["number", "null"]}, "passingPercent": {"type": ["number", "null"]}, "correctCount": {"type": ["integer", "null"]}, "totalCount": {"type": ["integer", "null"]}, "missedItemIds": {}}}, "previousOutcome": {}, "rewardChanged": {"type": "boolean"}, "rewardReconciliation": {}, "receiptArtifact": {}}, "required": ["schema", "applied", "idempotent", "sessionId", "baseSeq"]}, "examples": {"sample": {"value": {"schema": "school.grade-adjustment-receipt/v1", "applied": false, "idempotent": false, "sessionId": "session-1", "adjustmentId": "adjustment-1", "baseSeq": 4, "effectiveGrade": {"percent": 80, "correctCount": 4, "totalCount": 5, "missedItemIds": ["item-1"]}, "rewardChanged": false}}}}}}
+          '201': {"description": "The applied correction.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "applied": {"type": "boolean"}, "idempotent": {"type": "boolean"}, "sessionId": {"type": "string"}, "baseSeq": {"type": "integer"}, "outcome": {}, "adjustmentId": {"type": "string"}, "machineGrade": {}, "previousEffectiveGrade": {"type": "object", "properties": {"percent": {"type": ["number", "null"]}, "passingPercent": {"type": ["number", "null"]}, "correctCount": {"type": ["integer", "null"]}, "totalCount": {"type": ["integer", "null"]}, "missedItemIds": {}}}, "effectiveGrade": {"type": "object", "properties": {"percent": {"type": ["number", "null"]}, "passingPercent": {"type": ["number", "null"]}, "correctCount": {"type": ["integer", "null"]}, "totalCount": {"type": ["integer", "null"]}, "missedItemIds": {}}}, "previousOutcome": {}, "rewardChanged": {"type": "boolean"}, "rewardReconciliation": {}, "receiptArtifact": {}}, "required": ["schema", "applied", "idempotent", "sessionId", "baseSeq"]}, "examples": {"sample": {"value": {"schema": "school.grade-adjustment-receipt/v1", "applied": true, "idempotent": false, "sessionId": "session-1", "adjustmentId": "adjustment-1", "baseSeq": 4, "effectiveGrade": {"percent": 80, "correctCount": 4, "totalCount": 5, "missedItemIds": ["item-1"]}, "rewardChanged": false}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"a reason is required for a grade correction"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -6567,7 +6579,7 @@ operationGroups:
         resource: session-review
         group: Teacher workspace
         title: Withdraw a grade correction
-        summary: Preview retracting an earlier grade correction, or apply it when apply is true. A reason and current baseSeq are required. Requires the school.teacher.write grant and an adult admin unlock on an account session.
+        summary: "Preview retracting an earlier grade correction, or apply it when apply is true. A reason is required and a stale baseSeq returns 409. Both answer 200. Requires the school.teacher.write grant and an adult admin unlock on an account session."
       publication: *ref_206
       stability: experimental
       sandbox: *ref_218
@@ -6577,7 +6589,7 @@ operationGroups:
           - *ref_120
           - {$ref: '#/components/parameters/SchoolPathAdjustmentIdRequired'}
         responses:
-          '200': {description: Preview or retract grade adjustment., content: *ref_220}
+          '200': {"description": "The withdrawal, previewed or applied.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "applied": {"type": "boolean"}, "idempotent": {"type": "boolean"}, "sessionId": {"type": "string"}, "baseSeq": {"type": "integer"}, "outcome": {}, "adjustmentId": {"type": "string"}, "machineGrade": {}, "previousEffectiveGrade": {"type": "object", "properties": {"percent": {"type": ["number", "null"]}, "passingPercent": {"type": ["number", "null"]}, "correctCount": {"type": ["integer", "null"]}, "totalCount": {"type": ["integer", "null"]}, "missedItemIds": {}}}, "effectiveGrade": {"type": "object", "properties": {"percent": {"type": ["number", "null"]}, "passingPercent": {"type": ["number", "null"]}, "correctCount": {"type": ["integer", "null"]}, "totalCount": {"type": ["integer", "null"]}, "missedItemIds": {}}}, "previousOutcome": {}, "rewardChanged": {"type": "boolean"}, "rewardReconciliation": {}, "receiptArtifact": {}}, "required": ["schema", "applied", "idempotent", "sessionId", "baseSeq"]}, "examples": {"sample": {"value": {"schema": "school.grade-adjustment-retraction-receipt/v1", "applied": false, "idempotent": false, "sessionId": "session-1", "adjustmentId": "adjustment-1", "baseSeq": 5, "rewardChanged": false}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"a reason is required to retract a grade correction"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -6603,7 +6615,7 @@ operationGroups:
         resource: session-review
         group: Teacher workspace
         title: Set aside a session’s evidence
-        summary: Preview invalidating a session’s evidence with a reason, or apply it when apply is true, which returns 201. baseSeq must match the session. Requires the school.teacher.write grant and an adult admin unlock on an account session.
+        summary: "Preview setting aside a session’s attempt evidence with a reason, or apply it when apply is true, which returns 201. A stale baseSeq, or evidence already set aside, returns 409. Requires the school.teacher.write grant and an adult admin unlock on an account session."
       publication: *ref_206
       stability: experimental
       sandbox: *ref_218
@@ -6611,8 +6623,8 @@ operationGroups:
         description: Preview or invalidate session evidence.
         parameters: *ref_74
         responses:
-          '200': &ref_221 {description: Preview or invalidate session evidence., content: {application/json: {schema: {type: object, properties: {invalidationId: *ref_0}}, examples: {sample: {value: {invalidationId: invalidation-1}}}}}}
-          '201': *ref_221
+          '200': {"description": "A preview; nothing saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "applied": {"type": "boolean"}, "idempotent": {"type": "boolean"}, "sessionId": {"type": "string"}, "baseSeq": {"type": "integer"}, "outcome": {}, "invalidationId": {"type": "string"}, "learnerId": {"type": "string"}, "attemptIds": {"type": "array", "items": {"type": "string"}}, "machineGrade": {}, "effectiveGrade": {"type": "null"}}, "required": ["schema", "applied", "idempotent", "sessionId", "baseSeq"]}, "examples": {"sample": {"value": {"schema": "school.evidence-invalidation-receipt/v1", "applied": false, "idempotent": false, "sessionId": "session-1", "invalidationId": "invalidation-1", "baseSeq": 4, "learnerId": "learner", "attemptIds": ["attempt-1"], "effectiveGrade": null}}}}}}
+          '201': {"description": "The applied invalidation.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "applied": {"type": "boolean"}, "idempotent": {"type": "boolean"}, "sessionId": {"type": "string"}, "baseSeq": {"type": "integer"}, "outcome": {}, "invalidationId": {"type": "string"}, "learnerId": {"type": "string"}, "attemptIds": {"type": "array", "items": {"type": "string"}}, "machineGrade": {}, "effectiveGrade": {"type": "null"}}, "required": ["schema", "applied", "idempotent", "sessionId", "baseSeq"]}, "examples": {"sample": {"value": {"schema": "school.evidence-invalidation-receipt/v1", "applied": true, "idempotent": false, "sessionId": "session-1", "invalidationId": "invalidation-1", "baseSeq": 4, "learnerId": "learner", "attemptIds": ["attempt-1"], "effectiveGrade": null}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"a reason is required to invalidate evidence"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -6989,7 +7001,7 @@ operationGroups:
           - &ref_236 {$ref: '#/components/parameters/SchoolPathReadingIdRequired'}
           - *ref_231
         responses:
-          '200': {description: Read reading detail with revisions., content: {application/json: {schema: {type: object, properties: {learnerId: *ref_0, reading: {type: object, properties: {id: *ref_0, entries: *ref_16, revisions: *ref_16}}}}, examples: {sample: {value: {learnerId: learner, reading: {id: reading-1, entries: *ref_1, revisions: *ref_1}}}}}}}
+          '200': {"description": "The reading, its counted window and its revisions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "countedWindow": {"type": "object", "properties": {"state": {"type": ["string", "null"]}, "per": {"type": ["string", "null"]}, "from": {"type": ["string", "null"]}, "to": {"type": ["string", "null"]}}}, "reading": {"type": "object", "properties": {"id": {"type": "string"}, "status": {"type": "string"}, "isbn": {"type": ["string", "null"]}, "title": {"type": ["string", "null"]}, "subtitle": {"type": ["string", "null"]}, "authors": {}, "coverUrl": {"type": ["string", "null"]}, "projection": {}, "baseRevisionCount": {"type": "integer"}, "revisions": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "op": {"type": "string"}, "canUndo": {"type": "boolean"}, "undoRefusal": {"type": ["string", "null"]}}, "required": ["id", "canUndo"]}}}, "required": ["id", "baseRevisionCount", "revisions"]}}, "required": ["learnerId", "reading"]}, "examples": {"sample": {"value": {"learnerId": "learner", "countedWindow": {"state": "open", "per": "week", "from": "2026-12-14", "to": "2026-12-20"}, "reading": {"id": "reading-1", "status": "reading", "isbn": "9780140328721", "title": "Example book", "baseRevisionCount": 1, "revisions": [{"id": "revision-1", "op": "reading.create", "canUndo": false, "undoRefusal": null}]}}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"reading not found: reading-1"}}}}}}
@@ -7141,7 +7153,7 @@ operationGroups:
         resource: reading-records
         group: Teacher reading
         title: Correct a reading
-        summary: Edit a reading’s ISBN, page count, progress mode, status or finish day. A finished reading needs a finish day and baseRevisionCount must be current. Requires the school.teacher.write grant and an adult admin unlock on an account session.
+        summary: "Edit a reading’s ISBN, page count, progress mode, status or finish day. A finished reading needs a finish day, and a reason is required when the change takes something from the learner, such as reopening a finished reading. A stale baseRevisionCount returns 409. Requires the school.teacher.write grant and an adult admin unlock on an account session."
       publication: *ref_228
       stability: experimental
       sandbox: *ref_230
@@ -7224,7 +7236,7 @@ operationGroups:
           - *ref_237
           - *ref_215
         responses:
-          '201': {description: Add reading evidence with idempotency key., content: &ref_243 {application/json: {schema: {type: object, properties: {revision: *ref_37, result: *ref_37, revisionCount: *ref_31}}, examples: {sample: {value: {revision: *ref_242, result: {id: entry-1}, revisionCount: 2}}}}}}
+          '201': {"description": "The entry; replayed is true and revision null when this key already added it.", "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": ["object", "null"]}, "result": {}, "revisionCount": {"type": "integer"}, "replayed": {"type": "boolean"}}, "required": ["revision", "result", "revisionCount"]}, "examples": {"sample": {"value": {"revision": {"id": "revision-1", "by": "teacher", "at": "2026-12-14T12:00:00.000Z", "verb": "reading.entry.add", "op": "reading.entry.add", "before": null, "after": null, "reason": null, "toldChild": false}, "result": {"id": "entry-1"}, "revisionCount": 2, "replayed": false}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"an entry needs a page or minutes unless the book is logged by check-in"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -7251,7 +7263,7 @@ operationGroups:
         resource: reading-records
         group: Teacher reading
         title: Correct a reading entry
-        summary: Change the day, page, minutes or note of one entry. A reason is recorded and baseRevisionCount must be current. Requires the school.teacher.write grant and an adult admin unlock on an account session.
+        summary: "Change the day, page, minutes or note of one entry. A reason is required when the change takes something from the learner, such as moving a day out of the counted window. A stale baseRevisionCount returns 409. Requires the school.teacher.write grant and an adult admin unlock on an account session."
       publication: *ref_228
       stability: experimental
       sandbox: *ref_230
@@ -7263,7 +7275,7 @@ operationGroups:
           - {$ref: '#/components/parameters/SchoolPathEntryIdRequired'}
           - *ref_237
         responses:
-          '200': {description: Correct reading evidence., content: *ref_243}
+          '200': {"description": "The recorded change.", "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "object", "properties": {"id": {"type": "string"}, "by": {"type": ["string", "null"]}, "at": {"type": "string"}, "verb": {"type": "string"}, "op": {"type": "string"}, "before": {"type": ["object", "null"]}, "after": {"type": ["object", "null"]}, "reason": {"type": ["string", "null"]}, "toldChild": {"type": "boolean"}}, "required": ["id", "verb", "op"]}, "result": {}}, "required": ["revision", "result"]}, "examples": {"sample": {"value": {"revision": {"id": "revision-1", "by": "teacher", "at": "2026-12-14T12:00:00.000Z", "verb": "reading.entry.patch", "op": "reading.entry.patch", "before": null, "after": null, "reason": null, "toldChild": false}, "result": {"id": "reading-1"}}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"patch is empty"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -7321,7 +7333,7 @@ operationGroups:
         resource: reading-records
         group: Teacher reading
         title: Move a reading to another learner
-        summary: Move one reading from this shelf to another learner’s shelf with a reason. Requires the school.teacher.write grant and an adult admin unlock on an account session.
+        summary: "Move one reading to another learner’s shelf. A reason is required and both learners are told. A stale baseRevisionCount returns 409. Requires the school.teacher.write grant and an adult admin unlock on an account session."
       publication: *ref_228
       stability: experimental
       sandbox: *ref_230
@@ -7355,7 +7367,7 @@ operationGroups:
         resource: reading-records
         group: Teacher reading
         title: Undo a reading change
-        summary: Append the inverse of one earlier revision. A change that can no longer be reversed is refused. Requires the school.teacher.write grant and an adult admin unlock on an account session.
+        summary: "Append the inverse of one earlier revision. A reason is required when the inverse takes something from a learner. A change that can no longer be reversed returns 400, an unknown revision 404 and a stale baseRevisionCount 409. Requires the school.teacher.write grant and an adult admin unlock on an account session."
       publication: *ref_228
       stability: experimental
       sandbox: *ref_230
@@ -9098,11 +9110,11 @@ operationGroups:
         resource: word-ladder-review
         group: Word practice
         title: List practice days
-        summary: Summarize the days a learner practiced one deck. actorId must name a listed teacher. Requires the school.teacher.read grant and an adult admin unlock on an account session.
+        summary: "Summarize up to the 60 latest days a learner practiced in the deck’s word package, newest first; more says older days exist. actorId must name a listed teacher. Requires the school.teacher.read grant and an adult admin unlock on an account session."
       publication: *ref_280
       stability: experimental
       sandbox: *ref_281
-      http: {"description":"Read learner day summaries.","parameters":[{"$ref":"#/components/parameters/SchoolQueryActorId"},{"$ref":"#/components/parameters/SchoolQueryLearnerId"},{"$ref":"#/components/parameters/SchoolQueryDeckId"}],"responses":{"200":{"description":"Read learner day summaries.","content":{"application/json":{"schema":{"type":"object","properties":{"learnerId":{"type":"string"},"days":{"type":"array","items":{}}}},"examples":{"sample":{"value":{"learnerId":"learner","days":[]}}}}}},"400":{"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"userId is required"}}}}}},"401":{"$ref":"#/components/responses/SchoolUnauthorized"},"403":{"$ref":"#/components/responses/SchoolForbidden"},"404":{"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"card-ladder not found: not configured"}}}}}}},"security":[{"session":[]},{"sessionCookie":[]}]}
+      http: {"description":"Read learner day summaries.","parameters":[{"$ref":"#/components/parameters/SchoolQueryActorId"},{"$ref":"#/components/parameters/SchoolQueryLearnerId"},{"$ref":"#/components/parameters/SchoolQueryDeckId"}],"responses":{"200":{"description":"The practice days, newest first.","content":{"application/json":{"schema":{"type":"object","properties":{"learnerId":{"type":"string"},"package":{"type":"string"},"more":{"type":"boolean"},"days":{"type":"array","items":{"type":"object","properties":{"day":{"type":["string","null"]},"doneAt":{"type":["string","null"]},"activeMs":{"type":["integer","null"]},"sittings":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"deckId":{"type":["string","null"]},"openedAt":{"type":["string","null"]},"closedAt":{"type":["string","null"]},"reason":{"type":["string","null"]}},"required":["id"]}},"answered":{"type":"integer"},"graded":{"type":"integer"},"correct":{"type":"integer"},"missedWords":{"type":"array","items":{"type":"string"}}},"required":["day"]}},"typingRecovery":{"type":"object"}},"required":["learnerId","package","more","days"]},"examples":{"sample":{"value":{"learnerId":"learner","package":"example-words","more":false,"days":[{"day":"2026-12-14","doneAt":null,"activeMs":0,"sittings":[],"answered":0,"graded":0,"correct":0,"missedWords":[]}]}}}}}},"400":{"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"userId is required"}}}}}},"401":{"$ref":"#/components/responses/SchoolUnauthorized"},"403":{"$ref":"#/components/responses/SchoolForbidden"},"404":{"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"card-ladder not found: not configured"}}}}}}},"security":[{"session":[]},{"sessionCookie":[]}]}
     methods:
       - GET
     paths:
@@ -9212,7 +9224,7 @@ operationGroups:
       publication: *ref_280
       stability: experimental
       sandbox: *ref_281
-      http: {"description":"Read specific learner day evidence.","parameters":[{"$ref":"#/components/parameters/SchoolQueryActorId"},{"$ref":"#/components/parameters/SchoolQueryLearnerId"},{"$ref":"#/components/parameters/SchoolQueryDeckId"},{"$ref":"#/components/parameters/SchoolQueryDay"}],"responses":{"200":{"description":"Read specific learner day evidence.","content":{"application/json":{"schema":{"type":"object","properties":{"learnerId":{"type":"string"},"day":{"type":"string"}}},"examples":{"sample":{"value":{"learnerId":"learner","day":"2026-12-14"}}}}}},"400":{"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"userId is required"}}}}}},"401":{"$ref":"#/components/responses/SchoolUnauthorized"},"403":{"$ref":"#/components/responses/SchoolForbidden"},"404":{"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"card-ladder not found: not configured"}}}}}}},"security":[{"session":[]},{"sessionCookie":[]}]}
+      http: {"description":"Read specific learner day evidence.","parameters":[{"$ref":"#/components/parameters/SchoolQueryActorId"},{"$ref":"#/components/parameters/SchoolQueryLearnerId"},{"$ref":"#/components/parameters/SchoolQueryDeckId"},{"$ref":"#/components/parameters/SchoolQueryDay"}],"responses":{"200":{"description":"The day’s answers and kept takes.","content":{"application/json":{"schema":{"type":"object","properties":{"learnerId":{"type":"string"},"package":{"type":"string"},"day":{"type":["string","null"]},"doneAt":{"type":["string","null"]},"activeMs":{"type":["integer","null"]},"sittings":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"deckId":{"type":["string","null"]},"openedAt":{"type":["string","null"]},"closedAt":{"type":["string","null"]},"reason":{"type":["string","null"]}},"required":["id"]}},"answered":{"type":"integer"},"graded":{"type":"integer"},"correct":{"type":"integer"},"missedWords":{"type":"array","items":{"type":"string"}},"answers":{"type":"array","items":{"type":"object"}},"recordings":{"type":"array","items":{"type":"object"}}},"required":["learnerId","package","answers","recordings"]},"examples":{"sample":{"value":{"learnerId":"learner","package":"example-words","day":"2026-12-14","doneAt":null,"activeMs":0,"sittings":[],"answered":0,"graded":0,"correct":0,"missedWords":[],"answers":[],"recordings":[]}}}}}},"400":{"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"userId is required"}}}}}},"401":{"$ref":"#/components/responses/SchoolUnauthorized"},"403":{"$ref":"#/components/responses/SchoolForbidden"},"404":{"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"card-ladder not found: not configured"}}}}}}},"security":[{"session":[]},{"sessionCookie":[]}]}
     methods:
       - GET
     paths:
@@ -9326,7 +9338,7 @@ operationGroups:
       publication: *ref_280
       stability: experimental
       sandbox: *ref_281
-      http: {"description":"Stream spoken take for teacher review.","parameters":[{"$ref":"#/components/parameters/SchoolQueryActorId"},{"$ref":"#/components/parameters/SchoolQueryLearnerId"},{"$ref":"#/components/parameters/SchoolQueryDeckId"},{"$ref":"#/components/parameters/SchoolQueryDay"},{"$ref":"#/components/parameters/SchoolQueryWordId"},{"$ref":"#/components/parameters/SchoolQueryTake"}],"responses":{"200":{"description":"Stream spoken take for teacher review.","content":{"audio/webm":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"userId is required"}}}}}},"401":{"$ref":"#/components/responses/SchoolUnauthorized"},"403":{"$ref":"#/components/responses/SchoolForbidden"},"404":{"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"card-ladder not found: not configured"}}}}}}},"security":[{"session":[]},{"sessionCookie":[]}]}
+      http: {"description":"Stream spoken take for teacher review.","parameters":[{"$ref":"#/components/parameters/SchoolQueryActorId"},{"$ref":"#/components/parameters/SchoolQueryLearnerId"},{"$ref":"#/components/parameters/SchoolQueryDeckId"},{"$ref":"#/components/parameters/SchoolQueryDay"},{"$ref":"#/components/parameters/SchoolQueryWordId"},{"$ref":"#/components/parameters/SchoolQueryTake"}],"responses":{"200":{"description":"The recorded take.","content":{"audio/webm":{"schema":{"type":"string","format":"binary"}},"audio/ogg":{"schema":{"type":"string","format":"binary"}},"audio/mp4":{"schema":{"type":"string","format":"binary"}},"audio/wav":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"userId is required"}}}}}},"401":{"$ref":"#/components/responses/SchoolUnauthorized"},"403":{"$ref":"#/components/responses/SchoolForbidden"},"404":{"description":"There is no such take, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"recording not found"}}}}}}},"security":[{"session":[]},{"sessionCookie":[]}]}
     methods:
       - GET
     paths:
@@ -9491,7 +9503,7 @@ operationGroups:
       publication: *ref_280
       stability: experimental
       sandbox: *ref_281
-      http: {"description":"Mark word mastered at stage.","parameters":[],"responses":{"200":{"description":"Mark word mastered at stage.","content":{"application/json":{"schema":{"type":"object","properties":{"wordId":{"type":"string"}}},"examples":{"sample":{"value":{"wordId":"word-1"}}}}}},"400":{"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"userId is required"}}}}}},"401":{"$ref":"#/components/responses/SchoolUnauthorized"},"403":{"$ref":"#/components/responses/SchoolForbidden"},"404":{"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"card-ladder not found: not configured"}}}}}}},"security":[{"session":[]},{"sessionCookie":[]}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"actorId":{"type":"string"},"learnerId":{"type":"string"},"deckId":{"type":"string"},"wordId":{"type":"string"},"stage":{"type":"integer","minimum":0}}},"examples":{"sample":{"value":{"actorId":"teacher","learnerId":"learner","deckId":"vocabulary","wordId":"word-1","stage":2}}}}}}}
+      http: {"description":"Mark word mastered at stage.","parameters":[],"responses":{"200":{"description":"The word’s saved record.","content":{"application/json":{"schema":{"type":"object","properties":{"learnerId":{"type":"string"},"package":{"type":"string"},"wordId":{"type":"string"},"word":{"type":"object"}},"required":["learnerId","package","wordId","word"]},"examples":{"sample":{"value":{"learnerId":"learner","package":"example-words","wordId":"word-1","word":{"state":"mastered","stage":1}}}}}}},"400":{"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"userId is required"}}}}}},"401":{"$ref":"#/components/responses/SchoolUnauthorized"},"403":{"$ref":"#/components/responses/SchoolForbidden"},"404":{"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"card-ladder not found: not configured"}}}}}}},"security":[{"session":[]},{"sessionCookie":[]}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"actorId":{"type":"string"},"learnerId":{"type":"string"},"deckId":{"type":"string"},"wordId":{"type":"string"},"stage":{"type":"integer","minimum":0}}},"examples":{"sample":{"value":{"actorId":"teacher","learnerId":"learner","deckId":"vocabulary","wordId":"word-1","stage":2}}}}}}}
     methods:
       - POST
     paths:
@@ -9547,7 +9559,7 @@ operationGroups:
       publication: *ref_280
       stability: experimental
       sandbox: *ref_281
-      http: {"description":"Exclude word from study.","parameters":[],"responses":{"200":{"description":"Exclude word from study.","content":{"application/json":{"schema":{"type":"object","properties":{"wordId":{"type":"string"}}},"examples":{"sample":{"value":{"wordId":"word-1"}}}}}},"400":{"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"userId is required"}}}}}},"401":{"$ref":"#/components/responses/SchoolUnauthorized"},"403":{"$ref":"#/components/responses/SchoolForbidden"},"404":{"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"card-ladder not found: not configured"}}}}}}},"security":[{"session":[]},{"sessionCookie":[]}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"actorId":{"type":"string"},"learnerId":{"type":"string"},"deckId":{"type":"string"},"wordId":{"type":"string"},"excluded":{"type":"boolean"}}},"examples":{"sample":{"value":{"actorId":"teacher","learnerId":"learner","deckId":"vocabulary","wordId":"word-1","excluded":true}}}}}}}
+      http: {"description":"Exclude word from study.","parameters":[],"responses":{"200":{"description":"The word’s saved record.","content":{"application/json":{"schema":{"type":"object","properties":{"learnerId":{"type":"string"},"package":{"type":"string"},"wordId":{"type":"string"},"word":{"type":"object"}},"required":["learnerId","package","wordId","word"]},"examples":{"sample":{"value":{"learnerId":"learner","package":"example-words","wordId":"word-1","word":{"state":"introduced","excluded":true}}}}}}},"400":{"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"userId is required"}}}}}},"401":{"$ref":"#/components/responses/SchoolUnauthorized"},"403":{"$ref":"#/components/responses/SchoolForbidden"},"404":{"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"card-ladder not found: not configured"}}}}}}},"security":[{"session":[]},{"sessionCookie":[]}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"actorId":{"type":"string"},"learnerId":{"type":"string"},"deckId":{"type":"string"},"wordId":{"type":"string"},"excluded":{"type":"boolean"}}},"examples":{"sample":{"value":{"actorId":"teacher","learnerId":"learner","deckId":"vocabulary","wordId":"word-1","excluded":true}}}}}}}
     methods:
       - POST
     paths:
@@ -9603,7 +9615,7 @@ operationGroups:
       publication: *ref_280
       stability: experimental
       sandbox: *ref_281
-      http: {"description":"Drop deck from learner history.","parameters":[],"responses":{"200":{"description":"Drop deck from learner history.","content":{"application/json":{"schema":{"type":"object","properties":{"learnerId":{"type":"string"},"decksSeen":{"type":"array","items":{}}}},"examples":{"sample":{"value":{"learnerId":"learner","decksSeen":[]}}}}}},"400":{"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"userId is required"}}}}}},"401":{"$ref":"#/components/responses/SchoolUnauthorized"},"403":{"$ref":"#/components/responses/SchoolForbidden"},"404":{"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"card-ladder not found: not configured"}}}}}}},"security":[{"session":[]},{"sessionCookie":[]}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"actorId":{"type":"string"},"learnerId":{"type":"string"},"deckId":{"type":"string"},"dropDeckId":{"type":"string"}}},"examples":{"sample":{"value":{"actorId":"teacher","learnerId":"learner","deckId":"vocabulary","dropDeckId":"vocabulary-old"}}}}}}}
+      http: {"description":"Drop deck from learner history.","parameters":[],"responses":{"200":{"description":"The decks left in the pool.","content":{"application/json":{"schema":{"type":"object","properties":{"learnerId":{"type":"string"},"package":{"type":"string"},"decksSeen":{"type":"array","items":{"type":"string"}}},"required":["learnerId","package","decksSeen"]},"examples":{"sample":{"value":{"learnerId":"learner","package":"example-words","decksSeen":["vocabulary"]}}}}}},"400":{"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"userId is required"}}}}}},"401":{"$ref":"#/components/responses/SchoolUnauthorized"},"403":{"$ref":"#/components/responses/SchoolForbidden"},"404":{"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"card-ladder not found: not configured"}}}}}}},"security":[{"session":[]},{"sessionCookie":[]}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"actorId":{"type":"string"},"learnerId":{"type":"string"},"deckId":{"type":"string"},"dropDeckId":{"type":"string"}}},"examples":{"sample":{"value":{"actorId":"teacher","learnerId":"learner","deckId":"vocabulary","dropDeckId":"vocabulary-old"}}}}}}}
     methods:
       - POST
     paths:
