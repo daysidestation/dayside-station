@@ -1,3 +1,4 @@
+import { observeOutcome } from '../../_lib/api-contract/observeOutcome.mjs';
 // @vitest-environment node
 import { mountInspectableRouter } from '#system/http/inspectableRouterMount.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -310,6 +311,25 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     const explained = await request(app).post(path + '/effective').send(selection).expect(200);
     expect(explained.body).toMatchObject({ effect: 'allow', reason: 'granted', conditional: false, policyRevision: selection.revision });
     expect(explained.headers['cache-control']).toBe('no-store');
+    // The stored policy cannot be read: every one of these says so.
+    const { readForDecision, read } = runtime.policies;
+    const outage = () => { throw Object.assign(new Error('Policy storage is out'), { code: 'store_unreadable' }); };
+    const heldHandle = (await issue({}).expect(200)).body.opaqueHandle;
+    const outages = [
+      ['explorer.assumption.issue', () => issue({})],
+      ['explorer.assumption.revoke', () => signed(request(app).delete(explorerPath + '/assumption')).set('X-Explorer-Assumption', heldHandle)],
+      ['explorer.catalog.list', () => request(app).get(explorerPath + '/catalog')],
+      ['explorer.catalog.head', () => request(app).head(explorerPath + '/catalog')],
+      ['explorer.operation.explain', () => explain({ operationId: 'nfc.tags.map' })],
+      ['iam.catalog.list', () => request(app).get(path + '/catalog')],
+      ['iam.catalog.head', () => request(app).head(path + '/catalog')],
+      ['iam.targets.list', () => request(app).get(path + '/targets?roleId=teacher')],
+    ];
+    runtime.policies.readForDecision = runtime.policies.read = outage;
+    const answered = [];
+    for (const [id, send] of outages) answered.push([id, (observeOutcome(id, 'unavailable', await send())).status]);
+    Object.assign(runtime.policies, { readForDecision, read });
+    expect(answered).toEqual(outages.map(([id]) => [id, 503]));
     // The example each review shows can be sent by whoever may read it, and names nothing but its own permission.
     const shown = (await request(app).get(explorerPath + '/catalog').expect(200)).body.openApi.paths;
     const { reviewed, simulated } = checkedExamples(shown);

@@ -113,3 +113,13 @@ it('keeps debrief, gratitude and books behind their launch as well as the permis
   for (const route of launched) expect([400, 403], route.operation).toContain(await status(as('member'), route));
   expect(calls).toEqual([]);
 }, 60_000);
+
+it('says a debrief cannot be clarified while the AI is out, to a learner who may ask', async () => {
+  const service = { clarify: async () => { throw Object.assign(new Error('The AI is still unavailable.'), { name: 'DebriefError', status: 503 }); } };
+  const { as, grant } = await routerFixture({ owner, partial: true, count: 17, owned: row => row.operation.includes(` ${base}/debrief`),
+    mount: app => app.use(base + '/debrief', createSchoolDebriefRouter({ service, grants: { verify: () => ({ ok: true }) },
+      teacherGate: { assert() {} }, audioStore: null, logger })) });
+  grant('school.write');
+  observeOutcome('school.debrief.learnerId.day.day.clarify.post', 'unavailable',
+    await as('member').post(base + '/debrief/reader/day/2026-01-05/clarify').send({ text: 'What was the second one?' }).expect(503));
+}, 60_000);
