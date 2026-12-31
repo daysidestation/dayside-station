@@ -5,7 +5,7 @@ permissions: []
 operations: []
 operationGroups:
 - defaults: &route6
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Purge an archived series", "summary": "Confirm the exact title to move the archived series and its dates into recoverable storage. The response reports whether the move was durable."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Purge an archived series", "summary": "Confirm the exact title to move the archived series and its dates into recoverable storage. The response reports whether the move was durable. Requires a signed-in household host and the household admin.content.write grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the documented refusal statuses against the installed services."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The example uses a fixed household fixture and requires the installed agenda services for live requests."}
@@ -26,7 +26,7 @@ operationGroups:
   paths: &paths6
   - {"path": "/api/v1/admin/content/agendas/:seriesId", "id": "agenda.admin.content.agendas.seriesId"}
 - defaults: &route23
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "List agenda series", "summary": "Read the household series documents and their ETags for revision-checked edits."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "List agenda series", "summary": "Read the household series documents and their ETags for revision-checked edits. Requires a signed-in household host and the household admin.content.read grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the documented refusal statuses against the installed services."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The example uses a fixed household fixture and requires the installed agenda services for live requests."}
@@ -46,7 +46,7 @@ operationGroups:
   paths: &paths23
   - {"path": "/api/v1/admin/content/agendas", "id": "agenda.admin.content.agendas"}
 - defaults:
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Check the series list", "summary": "Check access to the household series list without returning its documents."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Check the series list", "summary": "Check access to the household series list without returning its documents. Requires a signed-in household host and the household admin.content.read grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the documented refusal statuses against the installed services."}
     stability: "experimental"
     sandbox: {"support": "unavailable", "reason": "The implicit HEAD response has no body and requires the corresponding agenda service."}
@@ -57,7 +57,7 @@ operationGroups:
   methods: [HEAD]
   paths: *paths23
 - defaults: &route46
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Identify the data root", "summary": "See whether the server started with shadow data or household data."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Identify the data root", "summary": "See whether the server started with shadow data or household data. Requires a signed-in household host and the household admin.content.read grant."}
     publication: {"visibility": "internal", "reason": "The Admin planner uses this boot diagnostic to identify shadow data."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The example uses a fixed household fixture and requires the installed agenda services for live requests."}
@@ -77,7 +77,7 @@ operationGroups:
   paths: &paths46
   - {"path": "/api/v1/admin/content/agendas/_environment", "id": "agenda.admin.content.agendas.environment"}
 - defaults:
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Check the data root response", "summary": "Check access to the environment route without returning the data root value."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Check the data root response", "summary": "Check access to the environment route without returning the data root value. Requires a signed-in household host and the household admin.content.read grant."}
     publication: {"visibility": "internal", "reason": "The Admin planner uses this boot diagnostic to identify shadow data."}
     stability: "experimental"
     sandbox: {"support": "unavailable", "reason": "The implicit HEAD response has no body and requires the corresponding agenda service."}
@@ -88,7 +88,7 @@ operationGroups:
   methods: [HEAD]
   paths: *paths46
 - defaults: &route69
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Read an agenda series", "summary": "Get the series document and its strong ETag for a subsequent image or archive request."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Read an agenda series", "summary": "Get the series document and its strong ETag for a subsequent image or archive request. Requires a signed-in household host and the household admin.content.read grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the documented refusal statuses against the installed services."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The example uses a fixed household fixture and requires the installed agenda services for live requests."}
@@ -108,7 +108,7 @@ operationGroups:
   paths: &paths69
   - {"path": "/api/v1/admin/content/agendas/:seriesId", "id": "agenda.admin.content.agendas.seriesId"}
 - defaults:
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Check a series revision", "summary": "Read the series ETag without downloading the document."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Check a series revision", "summary": "Read the series ETag without downloading the document. Requires a signed-in household host and the household admin.content.read grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the documented refusal statuses against the installed services."}
     stability: "experimental"
     sandbox: {"support": "unavailable", "reason": "The implicit HEAD response has no body and requires the corresponding agenda service."}
@@ -119,7 +119,7 @@ operationGroups:
   methods: [HEAD]
   paths: *paths69
 - defaults: &route92
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Read meeting changes", "summary": "See up to 100 journal entries for a meeting date. An omitted date or unavailable change history yields an empty list."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Read meeting changes", "summary": "See up to 100 journal entries for a meeting date. An omitted date or unavailable change history yields an empty list. Requires a signed-in household host and the household admin.content.read grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the documented refusal statuses against the installed services."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The example uses a fixed household fixture and requires the installed agenda services for live requests."}
@@ -139,7 +139,7 @@ operationGroups:
   paths: &paths92
   - {"path": "/api/v1/admin/content/agendas/:seriesId/journal", "id": "agenda.admin.content.agendas.seriesId.journal"}
 - defaults:
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Check meeting history access", "summary": "Check the journal response for an optional meeting date without returning entries."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Check meeting history access", "summary": "Check the journal response for an optional meeting date without returning entries. Requires a signed-in household host and the household admin.content.read grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the documented refusal statuses against the installed services."}
     stability: "experimental"
     sandbox: {"support": "unavailable", "reason": "The implicit HEAD response has no body and requires the corresponding agenda service."}
@@ -150,7 +150,7 @@ operationGroups:
   methods: [HEAD]
   paths: *paths92
 - defaults: &route115
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Read the planner table", "summary": "Project meeting columns from an optional start date. Request 1 to 60 columns. The table omits the series revision. Use the series record for revision-checked edits."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Read the planner table", "summary": "Project meeting columns from an optional start date. Request 1 to 60 columns. The table omits the series revision. Use the series record for revision-checked edits. Requires a signed-in household host and the household admin.content.read grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the planner table fields before publishing them."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The example uses a fixed household fixture and requires the installed agenda services for live requests."}
@@ -170,7 +170,7 @@ operationGroups:
   paths: &paths115
   - {"path": "/api/v1/admin/content/agendas/:seriesId/table", "id": "agenda.admin.content.agendas.seriesId.table"}
 - defaults:
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Check the planner response", "summary": "Check the planner route with an optional start date and column count without returning the table."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Check the planner response", "summary": "Check the planner route with an optional start date and column count without returning the table. Requires a signed-in household host and the household admin.content.read grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the planner table fields before publishing them."}
     stability: "experimental"
     sandbox: {"support": "unavailable", "reason": "The implicit HEAD response has no body and requires the corresponding agenda service."}
@@ -181,7 +181,7 @@ operationGroups:
   methods: [HEAD]
   paths: *paths115
 - defaults: &route138
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Create an agenda series", "summary": "Set a title and weekly meeting day with optional participants and series ID. The server assigns the household and returns the initial document and ETag."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Create an agenda series", "summary": "Set a title and weekly meeting day with optional participants and series ID. The server assigns the household and returns the initial document and ETag. Requires a signed-in household host and the household admin.content.write grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the documented refusal statuses against the installed services."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The example uses a fixed household fixture and requires the installed agenda services for live requests."}
@@ -202,7 +202,7 @@ operationGroups:
   paths: &paths138
   - {"path": "/api/v1/admin/content/agendas", "id": "agenda.admin.content.agendas"}
 - defaults: &route155
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Archive a series", "summary": "Send the current strong ETag in If-Match to archive the series. A stale revision returns 409."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Archive a series", "summary": "Send the current strong ETag in If-Match to archive the series. A stale revision returns 409. Requires a signed-in household host and the household admin.content.write grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the documented refusal statuses against the installed services."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The example uses a fixed household fixture and requires the installed agenda services for live requests."}
@@ -223,7 +223,7 @@ operationGroups:
   paths: &paths155
   - {"path": "/api/v1/admin/content/agendas/:seriesId/archive", "id": "agenda.admin.content.agendas.seriesId.archive"}
 - defaults: &route172
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Apply planner commands", "summary": "Submit up to 200 commands with an operation ID and an aggregate for each command. Retrying the same operation can replay its results."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Apply planner commands", "summary": "Submit up to 200 commands with an operation ID and an aggregate for each command. Retrying the same operation can replay its results. Requires a signed-in household host and the household admin.content.write grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the documented refusal statuses against the installed services."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The example uses a fixed household fixture and requires the installed agenda services for live requests."}
@@ -244,7 +244,7 @@ operationGroups:
   paths: &paths172
   - {"path": "/api/v1/admin/content/agendas/:seriesId/commands", "id": "agenda.admin.content.agendas.seriesId.commands"}
 - defaults: &route189
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Undo a planner operation", "summary": "Use the original operation ID to request an inverse through the series journal. Unknown operations are refused."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Undo a planner operation", "summary": "Use the original operation ID to request an inverse through the series journal. Unknown operations are refused. Requires a signed-in household host and the household admin.content.write grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the documented refusal statuses against the installed services."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The example uses a fixed household fixture and requires the installed agenda services for live requests."}
@@ -265,7 +265,7 @@ operationGroups:
   paths: &paths189
   - {"path": "/api/v1/admin/content/agendas/:seriesId/commands/:opId/undo", "id": "agenda.admin.content.agendas.seriesId.commands.opId.undo"}
 - defaults: &route206
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Add a bonus meeting", "summary": "Create a meeting on a specific date and receive its occurrence ID. A new operation returns 201 and a replay returns 200."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Add a bonus meeting", "summary": "Create a meeting on a specific date and receive its occurrence ID. A new operation returns 201 and a replay returns 200. Requires a signed-in household host and the household admin.content.write grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the documented refusal statuses against the installed services."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The example uses a fixed household fixture and requires the installed agenda services for live requests."}
@@ -286,7 +286,7 @@ operationGroups:
   paths: &paths206
   - {"path": "/api/v1/admin/content/agendas/:seriesId/occurrences", "id": "agenda.admin.content.agendas.seriesId.occurrences"}
 - defaults: &route223
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Check a sequencing source", "summary": "Test whether the content ID in within can supply items in order. A source that cannot be sequenced returns 422. Requires the household admin.content.write grant."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Check a sequencing source", "summary": "Test whether the content ID in within can supply items in order. A source that cannot be sequenced returns 422. Requires a signed-in household host and the household admin.content.write grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the documented refusal statuses against the installed services."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The example uses a fixed household fixture and requires the installed agenda services for live requests."}
@@ -307,7 +307,7 @@ operationGroups:
   paths: &paths223
   - {"path": "/api/v1/admin/content/agendas/:seriesId/rules/check", "id": "agenda.admin.content.agendas.seriesId.rules.check"}
 - defaults: &route240
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Handle a retired calendar edit", "summary": "The legacy meeting-day route returns 409 planner_series without writing. Use a series command to change the meeting day."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Handle a retired calendar edit", "summary": "The legacy meeting-day route returns 409 planner_series without writing. Use a series command to change the meeting day. Requires a signed-in household host and the household admin.content.write grant."}
     publication: {"visibility": "internal", "reason": "The legacy planner uses this route only to reject obsolete calendar edits."}
     stability: "deprecated"
     sandbox: {"support": "example-only", "reason": "The example uses a fixed household fixture and requires the installed agenda services for live requests."}
@@ -327,7 +327,7 @@ operationGroups:
   paths: &paths240
   - {"path": "/api/v1/admin/content/agendas/:seriesId/calendar", "id": "agenda.admin.content.agendas.seriesId.calendar"}
 - defaults: &route256
-    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Set or clear a series picture", "summary": "Send an image path or URL, or null to clear the picture. Supply the current strong ETag in If-Match to prevent overwriting a later edit."}
+    documentation: {"resource": "agenda", "group": "Agenda administration", "title": "Set or clear a series picture", "summary": "Send an image path or URL, or null to clear the picture. Supply the current strong ETag in If-Match to prevent overwriting a later edit. Requires a signed-in household host and the household admin.content.write grant."}
     publication: {"visibility": "withheld", "reason": "The agenda owner needs to review the documented refusal statuses against the installed services."}
     stability: "experimental"
     sandbox: {"support": "example-only", "reason": "The example uses a fixed household fixture and requires the installed agenda services for live requests."}

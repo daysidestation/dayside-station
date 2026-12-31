@@ -774,9 +774,9 @@ operations:
           content:
             application/json:
               schema: {type: object, required: [mode, live, liveState, policyRevision, policySaved, counts, reasons, unchecked, invalid, index], properties: {mode: {type: string, enum: [off, warn, enforce]}, live: {type: string, enum: ['on', 'off']}, liveState: {type: string, enum: [enforced, judged, open]}, policyRevision: {type: [integer, 'null']}, policySaved: {type: boolean}, rosterSaved: {type: boolean}, counts: {type: object}, reasons: {type: object}, unchecked: {$ref: '#/components/schemas/IamUnchecked'}, invalid: {type: integer}, invalidContracts: {type: array, items: {type: object}}, apps: {type: array, items: {type: object, required: [app, prefixes, grantable]}}, index: {$ref: '#/components/schemas/IamAccessIndex'}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/model
@@ -821,9 +821,9 @@ operations:
           content:
             application/json:
               schema: {type: object, required: [readOnly, services, jobs, harnessRoles], properties: {readOnly: {type: boolean}, services: {type: array, items: {type: object}}, jobs: {type: array, items: {type: object}}, harnessRoles: {type: array, items: {type: object, required: [id, capability, meaning, testInstallationOnly, grantable]}}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/system
@@ -952,11 +952,11 @@ operations:
                       failedRoutes: {$ref: '#/components/schemas/IamCountedApis'}
                       alreadyRefusedUnlisted: {type: [integer, 'null'], minimum: 0}
                       failedUnlisted: {type: [integer, 'null'], minimum: 0}
-        '400': {description: "Invalid period, kind of caller, role or group. A role and group cannot be combined."}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '404': {description: Unknown role or policy group}
-        '503': {description: Unable to check administrator access or read role holders or group members}
+        '400': {description: "Invalid period, kind of caller, role or group. A role and group cannot be combined.", content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [invalid_period, invalid_caller_kind, invalid_role, invalid_group]}}}, examples: {sample: {value: {code: invalid_group}}}}}}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '404': {description: Unknown role or policy group, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [not_found]}}}, examples: {sample: {value: {code: not_found}}}}}}
+        '503': {description: Unable to check administrator access or read role holders or group members, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/refusals
@@ -1005,9 +1005,9 @@ operations:
           content:
             application/json:
               schema: {type: object, required: [total, items], properties: {total: {type: integer}, items: {type: array, items: {type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}, alsoNeeds: {type: array, items: {type: string}}, additionalActionConditions: &actionConditions {type: object, minProperties: 1, maxProperties: 16, propertyNames: {pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$'}, additionalProperties: {type: string, minLength: 1, maxLength: 64, pattern: '^[a-z][a-z0-9_]*$'}}}}}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/operations
@@ -1054,10 +1054,10 @@ operations:
           content:
             application/json:
               schema: {allOf: [{type: object, required: [id, channel, operation, serviceId, action, access], properties: {owner: {type: string}, surfaceId: {type: string}, installed: {type: string}, variant: {type: string}, selector: {type: object}, reason: {type: string}, dispatch: {type: object, properties: {authority: {type: string}, projectionId: {type: string}, effectTarget: {type: string}, source: {type: string}, reference: {type: object, required: [source, input, output, errors], properties: {source: {type: string}, input: {type: string}, output: {type: string}, errors: {type: string}}}}}, id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}}}, {type: object, required: [callers], properties: {permission: {type: [object, 'null']}, alsoNeeds: {type: array, items: {type: string}}, additionalActionConditions: *actionConditions, callers: {type: object, required: [people, screens, services], properties: {people: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [kind, id], properties: {kind: {type: string, enum: [role, exception, group]}, id: {type: string}}}, own: {type: boolean}}}}, screens: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [area], properties: {area: {type: string}, kind: {type: string}}}}}}, services: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [entry], properties: {entry: {type: string}, conditional: {type: boolean}}}}}}}}}}]}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '404': {description: Nothing has this id}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '404': {description: Nothing has this id, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [not_found]}}}, examples: {sample: {value: {code: not_found}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/operations/:id
@@ -1130,10 +1130,10 @@ operations:
                   alsoNeededFor: *permissionOperations
                   roles: {type: array, items: {type: object, additionalProperties: false, required: [id, how], properties: {id: {type: string}, how: {type: string, enum: [direct, default, inherited]}, pattern: {type: string}, from: {type: string}}}}
                   holders: {type: object, required: [people, screens, services], properties: {people: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [kind, id], properties: {kind: {type: string, enum: [role, exception, group]}, id: {type: string}}}, own: {type: boolean}}}}, screens: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [area], properties: {area: {type: string}, kind: {type: string}}}}}}, services: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [entry], properties: {entry: {type: string}, conditional: {type: boolean}}}}}}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '404': {description: Nothing has this id}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '404': {description: Nothing has this id, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [not_found]}}}, examples: {sample: {value: {code: not_found}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/permissions/:id
@@ -1181,10 +1181,10 @@ operations:
           content:
             application/json:
               schema: {type: object, required: [id, builtIn, direct, inherited, selected, holders], properties: {id: {type: string}, name: {type: string}, builtIn: {type: boolean}, parents: {type: array, items: {type: string}}, direct: {type: array, items: {type: string}}, inherited: {type: array, items: {type: object}}, selected: {type: array, items: {type: string}}, denied: {type: array, items: {type: string}}, holders: {type: array, items: {type: object}}, patterns: {type: array, items: {type: object, required: [pattern, label, from, inherited], properties: {pattern: {type: string}, label: {type: string}, effects: {type: array, items: {type: string}}, ordinary: {type: boolean}, without: {type: string}, from: {type: string}, inherited: {type: boolean}}}}, covers: {type: object, required: [total, sensitive, administratorLevel, apps, withheld], properties: {total: {type: integer}, sensitive: {type: integer}, administratorLevel: {type: integer}, apps: {type: array, items: {type: object, required: [app, serviceId, count, of]}}, withheld: {type: object}}}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '404': {description: Nothing has this id}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '404': {description: Nothing has this id, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [not_found]}}}, examples: {sample: {value: {code: not_found}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/roles/:id
@@ -1242,10 +1242,10 @@ operations:
                 then:
                   properties:
                     services: {type: array, items: {$ref: '#/components/schemas/IamPersonService'}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '404': {description: Nothing has this id}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '404': {description: Nothing has this id, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [not_found]}}}, examples: {sample: {value: {code: not_found}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/principals/:kind/:id
@@ -1351,11 +1351,11 @@ operations:
                         - if: {properties: {status: {const: unknown}}}
                           then: {required: [reason]}
                   operations: *coverageRows
-        '400': {description: Both parts of one target are needed}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '404': {description: Nothing has this id}
-        '503': {description: The access model could not be read}
+        '400': {description: Both parts of one target are needed, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [invalid_target]}}}, examples: {sample: {value: {code: invalid_target}}}}}}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '404': {description: Nothing has this id, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [not_found]}}}, examples: {sample: {value: {code: not_found}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/coverage/:kind/:id
@@ -1403,9 +1403,9 @@ operations:
           content:
             application/json:
               schema: {type: object, required: [policyRevision, groups, permissions, reasons], properties: {policyRevision: {type: [integer, 'null']}, groups: {type: array, items: {type: object, required: [id, label, kind], properties: {id: {type: string}, label: {type: string}, kind: {type: string, enum: [apps, shared]}, permissions: {type: integer}, operations: {type: integer}, services: {type: array, items: {type: object, required: [id, operations], properties: {id: {type: string}, operations: {type: integer}, item: {type: object}}}}}}}, permissions: {type: array, items: {type: object, required: [id, label, path, group, serviceId, effects, sensitive, defaultRoles, operations, roles, exceptions, extra, limited, holders], properties: {id: {type: string}, label: {type: [string, 'null'], description: Plain name when the contract gives one}, path: {type: string}, group: {type: string}, serviceId: {type: string}, effects: {type: array, items: {type: string}}, scope: {type: string}, conditions: {type: object, minProperties: 1, properties: {callerKinds: {type: array, items: {type: string}}, surfaces: {type: array, items: {type: string}}, proof: {type: array, items: {type: string}}, relationship: {enum: [subject, device-owner]}, authority: {enum: [admin, owner]}}}, sensitive: {type: boolean}, defaultRoles: {type: array, items: {type: string}}, operations: {type: integer}, roles: {description: The roles the policy gives it through. Null when the policy could not be read, oneOf: [{type: 'null'}, {type: array, items: {type: object, additionalProperties: false, required: [id, how], properties: {id: {type: string}, how: {type: string, enum: [direct, default, inherited]}, pattern: {type: string}, from: {type: string}}}}]}, exceptions: {type: [object, 'null'], required: [allow, deny], properties: {allow: {type: integer, minimum: 0}, deny: {type: integer, minimum: 0}}}, extra: {type: integer, minimum: 0, description: Operations that always need a further permission}, conditionalExtra: {type: integer, minimum: 1, description: Operations that need a further permission in some cases}, limited: {type: [integer, 'null'], minimum: 0, description: Assignments bound to one target}, holders: {type: object, required: [people, screens, services], properties: {people: {type: [integer, 'null']}, screens: {type: [integer, 'null']}, services: {type: integer}}}}}}, reasons: {type: object}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/permission-tree
@@ -1451,9 +1451,9 @@ operations:
           content:
             application/json:
               schema: {type: object, required: [total], properties: {total: {type: integer}, offset: {type: integer, minimum: 0}, discrepancies: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/IamSurveySelector'}}, groups: {type: array, items: {type: object, required: [id, label, kind], properties: {id: {type: string}, label: {type: string}, kind: {type: string, enum: [apps, shared]}, permissions: {type: integer}, operations: {type: integer}, services: {type: array, items: {type: object, required: [id, operations], properties: {id: {type: string}, operations: {type: integer}, item: {type: object}}}}}}}, items: {type: array, items: {type: object, required: [id, channel, operation, group, area], properties: {owner: {type: string}, surfaceId: {type: string}, variant: {type: string}, installed: {enum: [required, when-configured]}, reason: {type: string}, selector: {type: object}, dispatch: {type: object, properties: {authority: {type: string}, projectionId: {type: string}, effectTarget: {type: string}, source: {type: string}, reference: {type: object, required: [source, input, output, errors], properties: {source: {type: string}, input: {type: string}, output: {type: string}, errors: {type: string}}}}}, id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, group: {type: string}, area: {type: string}, alsoNeeds: {type: array, items: {type: string}}, additionalActionConditions: *actionConditions}}}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/operation-tree
@@ -1500,9 +1500,9 @@ operations:
           content:
             application/json:
               schema: {type: object, required: [results, total], properties: {results: {type: array, items: {type: object, required: [kind, id, label], properties: {kind: {type: string}, id: {type: string}, label: {type: string}}}}, total: {type: integer}}}
-        '401': {description: Current session required}
-        '403': {description: Administrator access refused}
-        '503': {description: The access model could not be read}
+        '401': {description: Current session required, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: login_required}}}}}}
+        '403': {description: Administrator access refused, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string}}}, examples: {sample: {value: {code: forbidden}}}}}}
+        '503': {description: The access model could not be read, content: {application/json: {schema: {type: object, required: [code], properties: {code: {type: string, enum: [access_model_unavailable]}}}, examples: {sample: {value: {code: access_model_unavailable}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access/search
