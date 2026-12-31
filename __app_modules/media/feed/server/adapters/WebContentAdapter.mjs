@@ -12,9 +12,9 @@
  * @module adapters/feed/WebContentAdapter
  */
 
-import { extract } from '@extractus/article-extractor';
+import { extractFromHtml } from '@extractus/article-extractor';
 import { HttpClient } from '#system/services/HttpClient.mjs';
-import { assertPublicHttpUrl, safeFetch } from "#system/http/publicUrl.mjs";
+import { safeFetch } from "#system/http/publicUrl.mjs";
 import { sanitizeFeedHtml } from "./htmlSanitizer.mjs";
 
 const ICON_TTL = 5 * 60 * 1000; // 5 minutes
@@ -53,6 +53,20 @@ export function extractOgImageFromHtml(html) {
   }
   for (const key of KEYS) if (found.has(key)) return found.get(key);
   return null;
+}
+
+// Some publishers answer only a browser, others only a named client.
+const PAGE_USER_AGENTS = [
+  'Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/115.0',
+  USER_AGENT,
+];
+const MAX_PAGE_BYTES = 5 * 1024 * 1024;
+
+/** Page bytes as text, in the character set the server or the page names. */
+function decodePage(data, contentType) {
+  const named = /charset\s*=\s*["']?([\w-]+)/i.exec(contentType || '')?.[1]
+    || /<meta[^>]+charset\s*=\s*["']?([\w-]+)/i.exec(data.subarray(0, 4096).toString('latin1'))?.[1];
+  try { return new TextDecoder(named || 'utf-8').decode(data); } catch { return data.toString('utf8'); }
 }
 
 const PLACEHOLDER_SVG = Buffer.from(
@@ -329,17 +343,30 @@ export class WebContentAdapter {
   async extractReadableContent(url) {
     const start = Date.now();
 
-    // SSRF guard: reject non-public targets up front. Throws out of the
-    // function; the router catches and returns 502.
-    await assertPublicHttpUrl(url);
+    // One guarded fetch feeds both parsers: every redirect hop is checked, and
+    // the extractor is never given an address to fetch by itself.
+    let pageRes;
+    for (const userAgent of PAGE_USER_AGENTS) {
+      pageRes = await safeFetch(url, {
+        timeoutMs: READABLE_TIMEOUT,
+        maxBytes: MAX_PAGE_BYTES,
+        headers: { 'User-Agent': userAgent, 'Accept': 'text/html' },
+      });
+      if (pageRes.ok) break;
+    }
+
+    if (!pageRes.ok) {
+      this.#logger.warn?.('webcontent.readable.upstream-error', { url, status: pageRes.status, durationMs: Date.now() - start });
+      const err = new Error(`Upstream returned ${pageRes.status}`);
+      err.upstreamStatus = pageRes.status;
+      throw err;
+    }
+
+    const html = decodePage(pageRes.data, pageRes.headers['content-type']);
 
     // Try article-extractor library first (better quality extraction).
-    // The extractor does its own fetch, so bound it with an explicit timeout.
     try {
-      const article = await Promise.race([
-        extract(url),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('extract timeout')), READABLE_TIMEOUT)),
-      ]);
+      const article = await extractFromHtml(html, pageRes.url);
       if (article?.content) {
         const cleaned = this.#cleanExtractedHtml(article.content, article.title);
         const textOnly = cleaned.replace(/<[^>]*>/g, '').trim();
@@ -361,22 +388,7 @@ export class WebContentAdapter {
       });
     }
 
-    // Fallback: manual fetch + regex parser
-    const pageRes = await safeFetch(url, {
-      responseType: 'text',
-      timeoutMs: READABLE_TIMEOUT,
-      maxBytes: 3 * 1024 * 1024,
-      headers: { 'User-Agent': USER_AGENT, 'Accept': 'text/html' },
-    });
-
-    if (!pageRes.ok) {
-      this.#logger.warn?.('webcontent.readable.upstream-error', { url, status: pageRes.status, durationMs: Date.now() - start });
-      const err = new Error(`Upstream returned ${pageRes.status}`);
-      err.upstreamStatus = pageRes.status;
-      throw err;
-    }
-
-    const html = pageRes.data;
+    // Fallback: regex parser over the same page
     const result = this.#parseHtml(html);
     this.#logger.debug?.('webcontent.readable.extracted', {
       url, wordCount: result.wordCount, hasOgImage: !!result.ogImage,
