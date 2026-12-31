@@ -206,3 +206,24 @@ it.each(['visit', 'lesson'])('does not rotate %s credentials twice during Strict
   });
   expect(DaysideAPI).toHaveBeenCalledOnce();
 });
+
+it('keeps a lesson page mounted as it learns that a ring became a call and the call ended', async () => {
+  DaysideAPI.mockResolvedValueOnce(null).mockResolvedValueOnce(lease);
+  let joined, view;
+  await act(async () => {
+    view = render(<OpenPageCalls kind="lesson" deviceId="room" renderCall={props => { joined = props; return null; }}
+      renderRing={({ answer }) => <button onClick={answer}>Answer</button>}>
+      {({ active, ringing }) => <main>{active ? 'active' : ringing ? 'ringing' : 'idle'}</main>}
+    </OpenPageCalls>);
+  });
+  const page = view.container.querySelector('main');
+  expect(page?.textContent).toBe('idle');
+  const receive = bus.subscribe.mock.calls[0][1];
+  act(() => receive({ type: 'lesson-call', callId: 'one', answer: 'ring' }));
+  expect(page.textContent).toBe('ringing');
+  await act(async () => view.getByRole('button').click());
+  expect(page.textContent).toBe('active');
+  act(() => joined.clear());
+  expect(page.textContent).toBe('idle');
+  expect(view.container.querySelector('main')).toBe(page);
+});

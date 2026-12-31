@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import getLogger from '../../../frontend/src/lib/logging/Logger.js';
-import { useDirectMedia } from './session/useDirectMedia.js';
+import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
+import { useDirectMedia } from './useDirectMedia.js';
 
 const storedCall = 'calling.caller.callId';
 export function savedCallId() {
