@@ -12744,6 +12744,7 @@ operationGroups:
         description: Show a learner's printed day plan without printing it.
         responses:
           '200': {description: The day plan., content: *ref_412}
+          '400': {"description": "studyDay is not a real date.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}}, "examples": {"sample": {"value": {"error": "studyDay must be a real date in YYYY-MM-DD form"}}}}}}
           '401': *ref_406
           '403': *ref_407
           '404': *ref_408
@@ -12757,7 +12758,7 @@ operationGroups:
         resource: lifecycle
         group: School
         title: Preview an agenda sheet
-        summary: Render the learner's agenda as a PNG without opening sessions or minting a working ticket. Returns 501 when rendering is not set up. Requires the household school.read grant.
+        summary: "Render the learner's agenda as a PNG without opening sessions or minting a working ticket. studyDay picks another day; a value that is not a real date returns 400. Returns 501 when rendering is only partly set up. Requires the household school.read grant."
       publication:
         visibility: withheld
         reason: Verify the image output with a fixture learner.
@@ -12782,6 +12783,7 @@ operationGroups:
         description: Show a learner's printed day plan without printing it.
         responses:
           '200': {description: The day plan.}
+          '400': {"description": "studyDay is not a real date."}
           '401': *ref_413
           '403': *ref_414
           '404': *ref_415
@@ -12815,6 +12817,7 @@ operationGroups:
         description: Show a learner's day plan as a picture or as data.
         responses:
           '200': {description: The day plan. Nothing is printed or recorded., content: {image/png: *ref_81, application/json: {schema: {type: object, properties: {learnerId: *ref_0, studyDay: *ref_48, sections: *ref_183, dayOff: *ref_160, entries: *ref_183, errors: *ref_16, makeup: *ref_160}, required: [learnerId, sections, entries, errors]}, examples: {sample: {value: {learnerId: sample-learner, studyDay: null, sections: *ref_1, dayOff: null, entries: *ref_1, errors: *ref_1, makeup: null}}}}}}
+          '400': {"description": "studyDay is not a real date.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}}, "examples": {"sample": {"value": {"error": "studyDay must be a real date in YYYY-MM-DD form"}}}}}}
           '401': *ref_406
           '403': *ref_407
           '404': *ref_408
@@ -12829,7 +12832,7 @@ operationGroups:
         resource: lifecycle
         group: School
         title: Preview a learner's day plan
-        summary: See the planned day as an image, or as data with format json. Nothing is recorded. studyDay picks another day. Requires the household school.read grant.
+        summary: "See the planned day as an image, or as data with format json. Nothing is recorded. studyDay picks another day; a value that is not a real date returns 400. Requires the household school.read grant."
       publication:
         visibility: withheld
         reason: Compare all data fields with a fixture learner.
@@ -12852,6 +12855,7 @@ operationGroups:
         description: Show a learner's day plan as a picture or as data.
         responses:
           '200': {description: The day plan. Nothing is printed or recorded.}
+          '400': {"description": "studyDay is not a real date."}
           '401': *ref_413
           '403': *ref_414
           '404': *ref_415
@@ -12884,7 +12888,7 @@ operationGroups:
       http:
         description: Tell whether a learner finished today's work.
         responses:
-          '200': {description: Today's completion., content: *ref_404}
+          '200': {"description": "Today's completion.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "studyDate": {"type": "string"}, "state": {"type": "string", "enum": ["indeterminate", "incomplete", "complete", "no_work_today"]}, "excused": {"type": "array", "items": {"type": "object", "properties": {"subject": {"type": ["string", "null"]}, "reason": {"type": ["string", "null"]}}}}, "faults": {"type": "array", "items": {"type": "object", "properties": {"subject": {"type": ["string", "null"]}, "reason": {"type": ["string", "null"]}}}}, "sections": {"type": "array", "items": {"type": "object", "properties": {"subject": {"type": ["string", "null"]}, "state": {"type": ["string", "null"]}, "reason": {"type": ["string", "null"]}, "unknowable": {"type": "boolean"}, "weekly": {"type": "array"}, "ledger": {"type": "object"}}}}, "replayed": {"type": "boolean"}}}, "examples": {"sample": {"value": {"learnerId": "sample-learner", "studyDate": "2026-12-14", "state": "no_work_today", "excused": [], "faults": [], "sections": [], "replayed": false}}}}}}
           '401': *ref_406
           '403': *ref_407
           '404': *ref_408
@@ -12895,7 +12899,7 @@ operationGroups:
         resource: lifecycle
         group: School
         title: Check a learner's day
-        summary: See whether the learner's school day is finished. The answer keeps three states, including a day with no work. Requires the household school.read grant.
+        summary: "See where the learner's school day stands: indeterminate, incomplete, complete or no_work_today, with excused and faulted subjects. Nothing is issued or printed. Requires the household school.read grant."
       publication:
         visibility: withheld
         reason: List the three values from a fixture learner.
@@ -12949,7 +12953,7 @@ operationGroups:
       http:
         description: Show each school day of the term for one learner.
         responses:
-          '200': {description: The term so far., content: *ref_404}
+          '200': {"description": "The term so far.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "termId": {"type": ["string", "null"]}, "label": {"type": ["string", "null"]}, "from": {"type": ["string", "null"]}, "to": {"type": ["string", "null"]}, "today": {"type": "string"}, "version": {"type": "integer"}, "days": {"type": "array", "items": {"type": "object", "properties": {"studyDay": {"type": "string"}, "state": {"type": "string"}, "reason": {"type": ["string", "null"]}, "served": {"type": "integer"}, "asked": {"type": "integer"}, "weekday": {}, "computedAt": {"type": ["string", "null"]}, "dayOff": {"type": ["object", "null"]}, "timeliness": {"type": "string"}, "makeup": {}, "makeupOpen": {"type": "boolean"}}}}, "weeks": {"type": "array", "items": {"type": "object", "properties": {"weekId": {"type": "string"}, "from": {"type": "string"}, "to": {"type": "string"}, "state": {"type": "string"}, "reason": {"type": ["string", "null"]}, "served": {"type": "integer"}, "asked": {"type": "integer"}, "open": {}}}}, "pending": {"type": "integer"}}}, "examples": {"sample": {"value": {"learnerId": "sample-learner", "termId": null, "label": null, "from": null, "to": null, "today": "2026-12-14", "version": 1, "days": [], "weeks": [], "pending": 0}}}}}}
           '401': *ref_406
           '403': *ref_407
           '404': *ref_408
@@ -12961,7 +12965,7 @@ operationGroups:
         resource: lifecycle
         group: School
         title: Read a learner's term record
-        summary: See one verdict per study day since the term began, or for the term named by termId. Requires the household school.read grant.
+        summary: "See one verdict per study day of the current term, or the term named by termId, with weekly rows. The read can compute today and yesterday and cache the results; older days not yet judged show as pending and are computed in the background. Outside every term the lists are empty. Requires the household school.read grant."
       publication:
         visibility: withheld
         reason: Show day verdicts from a fixture term.
@@ -13144,7 +13148,7 @@ operationGroups:
       http:
         description: Tell the piano whether a learner owes a lesson.
         responses:
-          '200': {description: 'The lesson due, if any.', content: *ref_404}
+          '200': {"description": "The lesson due, if any.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "learnerId": {"type": "string"}, "gated": {"type": "boolean"}, "reason": {"type": "string", "enum": ["guest", "unavailable", "not-enrolled", "owed", "done", "bypassed", "excused", "course-complete"]}, "videos": {"type": "object", "properties": {"locked": {"type": "boolean"}, "reason": {"type": "string"}, "completedToday": {"type": "integer"}, "cap": {"type": ["integer", "null"]}}}, "course": {"type": "object"}, "unit": {"type": ["object", "null"]}, "lesson": {"type": "object", "properties": {"id": {}, "title": {"type": "string"}}}, "challenge": {"type": "object"}}}, "examples": {"sample": {"value": {"schema": "school.piano-lesson-gate/v1", "learnerId": "sample-learner", "gated": false, "reason": "not-enrolled", "videos": {"locked": false, "reason": "no-cap", "completedToday": 0, "cap": null}}}}}}}
           '401': *ref_406
           '403': *ref_407
           '404': *ref_408
@@ -13154,7 +13158,7 @@ operationGroups:
         resource: lifecycle
         group: School
         title: Check the piano lesson gate
-        summary: See whether the learner owes a piano lesson now and which one. Requires the household school.read grant.
+        summary: "See whether the learner owes a piano lesson now, which one, and whether the daily video limit is reached. When the course cannot be read the answer is not gated, with reason unavailable. Requires the household school.read grant."
       publication:
         visibility: withheld
         reason: Show both states from a fixture course.
@@ -13248,7 +13252,7 @@ operationGroups:
       http:
         description: Work out the term's days again.
         responses:
-          '200': {description: What was rebuilt., content: *ref_404}
+          '200': {"description": "What was rebuilt.", "content": {"application/json": {"schema": {"type": "object", "properties": {"termId": {"type": "string"}, "computed": {"type": "integer"}, "skipped": {"type": "integer"}, "days": {"type": "array", "items": {"type": "string"}}}}, "examples": {"sample": {"value": {"termId": "term-1", "computed": 1, "skipped": 0, "days": ["2026-12-14"]}}}}}}
           '400': *ref_405
           '401': *ref_406
           '403': *ref_407
@@ -13262,7 +13266,7 @@ operationGroups:
         resource: lifecycle
         group: School
         title: Recalculate term verdicts
-        summary: Rebuild the cached daily verdicts for a learner, for example after a course edit. userId names the teacher. Requires the household school.teacher.write grant and the adult admin gate.
+        summary: "Compute and save daily verdicts for a learner's term, or for the from and to range, for example after a course edit. Without force only missing or unknown days are done. userId names a teacher, or the call returns 403. Requires the household school.teacher.write grant and the adult admin gate."
       publication:
         visibility: withheld
         reason: Verify the rebuild counts on a disposable term.
@@ -13321,7 +13325,7 @@ operationGroups:
       http:
         description: List programs that can be opened without a code.
         responses:
-          '200': {description: The programs., content: {application/json: {schema: {type: object, properties: {programs: *ref_16}, required: [programs]}, examples: {sample: {value: {programs: *ref_1}}}}}}
+          '200': {"description": "The programs.", "content": {"application/json": {"schema": {"type": "object", "properties": {"programs": {"type": "array", "items": {"type": "object", "properties": {"programId": {"type": "string"}, "surface": {"type": ["string", "null"]}, "instanceRequired": {"type": "boolean"}}}}}, "required": ["programs"]}, "examples": {"sample": {"value": {"programs": [{"programId": "book-log", "surface": null, "instanceRequired": false}]}}}}}}
           '401': *ref_406
           '403': *ref_407
         security: *ref_15
@@ -13396,7 +13400,7 @@ operationGroups:
         resource: lifecycle
         group: School
         title: Open a program without a code
-        summary: "Create a launch for a learner into an on-screen program, for adult testing or help. programId is required, and an unknown learner, program or instance returns 404. Each use is logged. Requires the household school.teacher.write grant and the adult admin gate."
+        summary: "Create a launch for a learner into an on-screen program, for adult testing or help. A missing programId or a program that cannot open on screen returns 400; an unknown learner, program or instance returns 404. Each use is logged. Requires the household school.teacher.write grant and the adult admin gate."
       publication:
         visibility: withheld
         reason: Verify launch results and refusals on a disposable learner.
@@ -13418,7 +13422,7 @@ operationGroups:
       http:
         description: List a learner's work sessions.
         responses: &ref_433
-          '200': {description: The sessions., content: {application/json: {schema: {type: object, properties: {sessions: *ref_183}, required: [sessions]}, examples: *ref_430}}}
+          '200': {"description": "The sessions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"sessions": {"type": "array", "items": {"type": "object", "properties": {"sessionId": {"type": "string"}, "learnerId": {"type": "string"}, "unitId": {"type": ["string", "null"]}, "state": {"type": ["string", "null"]}, "terminal": {"type": "boolean"}, "outcome": {"type": ["object", "null"]}, "gradedPercent": {"type": ["number", "null"]}, "day": {"type": ["string", "null"]}, "studyDay": {"type": ["string", "null"]}, "updatedAt": {"type": ["string", "null"]}, "remediationOf": {"type": ["string", "null"]}}}}}, "required": ["sessions"]}, "examples": {"sample": {"value": {"sessions": [{"sessionId": "session-1", "learnerId": "sample-learner", "unitId": "fractions-1", "state": "issued", "terminal": false, "outcome": null, "studyDay": "2026-12-14"}]}}}}}}
           '401': *ref_406
           '403': *ref_407
         parameters: &ref_431
@@ -13429,7 +13433,7 @@ operationGroups:
         resource: lifecycle
         group: School
         title: List a learner's work sessions
-        summary: See a learner's school work sessions, optionally limited by window. Requires the household school.teacher.read grant and the adult admin gate.
+        summary: "See a learner's school work sessions. window=today keeps those touched in the current study day; without it, or with any other value, all are listed. Requires the household school.teacher.read grant and the adult admin gate."
       publication: &ref_434
         visibility: withheld
         reason: Show a populated session from a fixture learner.
@@ -13546,14 +13550,17 @@ operationGroups:
       registeredDispatch: *ref_9
       http:
         description: List a learner's work that can be printed.
-        responses: *ref_433
+        responses:
+          '200': {"description": "The printable sessions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"sessions": {"type": "array", "items": {"type": "object", "properties": {"sessionId": {"type": "string"}, "unitId": {"type": "string"}, "title": {"type": "string"}, "subject": {"type": "string"}, "courseId": {"type": ["string", "null"]}, "state": {"type": "string"}}}}}, "required": ["sessions"]}, "examples": {"sample": {"value": {"sessions": [{"sessionId": "session-1", "unitId": "fractions-1", "title": "Fractions", "subject": "math", "courseId": null, "state": "created"}]}}}}}}
+          '401': *ref_406
+          '403': *ref_407
         parameters: *ref_431
         security: *ref_15
       documentation:
         resource: lifecycle
         group: School
         title: List printable work
-        summary: See a learner's sessions that can be printed, for today unless another window is given. Requires the household school.teacher.read grant and the adult admin gate.
+        summary: "See a learner's sessions whose worksheet can be printed: those with a question bank and no fixed document. The default window is today; any other value lists all days. Requires the household school.teacher.read grant and the adult admin gate."
       publication: *ref_434
       stability: experimental
       sandbox: *ref_17
@@ -14328,7 +14335,7 @@ operationGroups:
       http:
         description: Show one held answer sheet.
         responses:
-          '200': {description: The held sheet., content: *ref_404}
+          '200': {"description": "The held sheet.", "content": {"application/json": {"schema": {"type": "object", "properties": {"heldScanId": {"type": "string"}, "fingerprint": {"type": "string"}, "state": {"type": "string"}, "createdAt": {"type": "string"}, "evidence": {"type": "object", "properties": {"candidateWorksheets": {"type": "array", "items": {"type": "object", "properties": {"documentId": {"type": "string"}, "title": {"type": "string"}, "cardId": {"type": "string"}, "identicon": {}}}}, "rawCardId": {"type": "string"}, "rawRows": {"type": "array"}}}, "reviews": {"type": "array"}}}, "examples": {"sample": {"value": {"heldScanId": "held-1", "fingerprint": "sample-fingerprint", "state": "held", "createdAt": "2026-12-14T12:00:00Z", "evidence": {"candidateWorksheets": [], "rawCardId": "1234567", "rawRows": []}, "reviews": []}}}}}}
           '401': *ref_406
           '403': *ref_407
           '404': *ref_408
@@ -14340,7 +14347,7 @@ operationGroups:
         resource: lifecycle
         group: School
         title: Inspect a held answer sheet
-        summary: Open one scanned sheet held for review. reviewerId names the teacher. Requires the household school.teacher.read grant and the adult admin gate.
+        summary: "Open one scanned sheet held for review, with its candidate worksheets and earlier decisions. reviewerId must name a teacher, or the call returns 403; an unknown id returns 404. Requires the household school.teacher.read grant and the adult admin gate."
       publication:
         visibility: withheld
         reason: Show a full held record from a disposable scan.
@@ -14394,7 +14401,7 @@ operationGroups:
       http:
         description: Decide what a held answer sheet belongs to.
         responses:
-          '200': {description: What was decided., content: *ref_404}
+          '200': {"description": "What was decided.", "content": {"application/json": {"schema": {"type": "object", "properties": {"review": {"type": "object", "properties": {"action": {"type": "string"}, "reviewerId": {"type": "string"}, "terminal": {"type": "boolean"}, "gradeCreated": {"type": "boolean"}, "targetRecordId": {"type": ["string", "null"]}, "quarantine": {"type": ["object", "null"]}, "idempotencyKey": {"type": "string"}, "at": {"type": "string"}}}, "duplicate": {"type": "boolean"}}, "required": ["review", "duplicate"]}, "examples": {"sample": {"value": {"review": {"action": "redo", "reviewerId": "sample-parent", "terminal": true, "gradeCreated": false, "quarantine": null, "idempotencyKey": "review-1", "at": "2026-12-14T12:00:00Z"}, "duplicate": false}}}}}}
           '400': *ref_405
           '401': *ref_406
           '403': *ref_407
@@ -14434,7 +14441,7 @@ operationGroups:
       http:
         description: Put a held answer sheet back into use.
         responses:
-          '200': {description: The cleared sheet., content: *ref_404}
+          '200': {"description": "The recorded clearance.", "content": {"application/json": {"schema": {"type": "object", "properties": {"method": {"type": "string"}, "reviewerId": {"type": "string"}, "at": {"type": "string"}}, "required": ["method", "reviewerId", "at"]}, "examples": {"sample": {"value": {"method": "verified-erased", "reviewerId": "sample-parent", "at": "2026-12-14T12:00:00Z"}}}}}}
           '400': *ref_405
           '401': *ref_406
           '403': *ref_407
@@ -14451,7 +14458,7 @@ operationGroups:
         resource: lifecycle
         group: School
         title: Clear a sheet quarantine
-        summary: Release one quarantine on an answer sheet after review, naming the method and reviewer. Requires the household school.teacher.write grant and the adult admin gate.
+        summary: "Record that one quarantine on an answer sheet is cleared, naming the method and a teacher as reviewerId. The same method and reviewer again returns the first clearance; an unknown quarantine returns 404. Requires the household school.teacher.write grant and the adult admin gate."
       publication:
         visibility: withheld
         reason: List the accepted methods and verify them on a disposable sheet.
@@ -14475,7 +14482,7 @@ operationGroups:
       http:
         description: List published lessons.
         responses:
-          '200': {description: The lessons., content: {application/json: {schema: {type: object, properties: {units: *ref_183}, required: [units]}, examples: {sample: {value: {units: *ref_1}}}}}}
+          '200': {"description": "The units.", "content": {"application/json": {"schema": {"type": "object", "properties": {"units": {"type": "array", "items": {"type": "object", "properties": {"unitId": {"type": "string"}, "title": {"type": "string"}, "subject": {"type": ["string", "null"]}, "objectives": {"type": "array", "items": {"type": "string"}}, "courseId": {"type": ["string", "null"]}, "courseTitle": {"type": ["string", "null"]}, "sequence": {"type": ["integer", "null"]}, "module": {}, "grades": {"type": "array"}, "passingPercent": {"type": ["number", "null"]}, "hasBank": {"type": "boolean"}, "hasDocument": {"type": "boolean"}, "hasMedia": {"type": "boolean"}, "hasActivity": {"type": "boolean"}}}}}, "required": ["units"]}, "examples": {"sample": {"value": {"units": [{"unitId": "fractions-1", "title": "Fractions", "subject": "math", "objectives": [], "courseId": "math", "courseTitle": "Math", "sequence": 1, "module": null, "grades": [], "passingPercent": null, "hasBank": true, "hasDocument": false, "hasMedia": false, "hasActivity": false}]}}}}}}
           '401': *ref_406
           '403': *ref_407
         security: *ref_15
@@ -14535,7 +14542,7 @@ operationGroups:
       http:
         description: Show one published lesson.
         responses:
-          '200': {description: The lesson., content: *ref_404}
+          '200': {"description": "The unit.", "content": {"application/json": {"schema": {"type": "object", "properties": {"unitId": {"type": "string"}, "title": {"type": "string"}, "subject": {"type": ["string", "null"]}, "objectives": {"type": "array", "items": {"type": "string"}}, "courseId": {"type": ["string", "null"]}, "courseTitle": {"type": ["string", "null"]}, "sequence": {"type": ["integer", "null"]}, "module": {}, "grades": {"type": "array"}, "passingPercent": {"type": ["number", "null"]}, "hasBank": {"type": "boolean"}, "hasDocument": {"type": "boolean"}, "hasMedia": {"type": "boolean"}, "hasActivity": {"type": "boolean"}}}, "examples": {"sample": {"value": {"unitId": "fractions-1", "title": "Fractions", "subject": "math", "objectives": [], "courseId": "math", "courseTitle": "Math", "sequence": 1, "module": null, "grades": [], "passingPercent": null, "hasBank": true, "hasDocument": false, "hasMedia": false, "hasActivity": false}}}}}}
           '401': *ref_406
           '403': *ref_407
           '404': *ref_408
@@ -14599,7 +14606,7 @@ operationGroups:
       http:
         description: List what each learner is assigned.
         responses:
-          '200': {description: The assignments., content: {application/json: {schema: {type: object, properties: {assignments: *ref_183}, required: [assignments]}, examples: {sample: {value: {assignments: *ref_1}}}}}}
+          '200': {"description": "The assignments.", "content": {"application/json": {"schema": {"type": "object", "properties": {"assignments": {"type": "array", "items": {"type": "object", "properties": {"learnerId": {"type": "string"}, "courses": {"type": "array"}, "units": {"type": "array"}, "programs": {"type": "array"}, "updatedAt": {"type": ["string", "null"]}, "assignedBy": {"type": ["string", "null"]}}}}}, "required": ["assignments"]}, "examples": {"sample": {"value": {"assignments": [{"learnerId": "sample-learner", "courses": [{"courseId": "math"}], "units": [], "programs": [], "updatedAt": "2026-12-14T12:00:00Z", "assignedBy": "sample-parent"}]}}}}}}
           '401': *ref_406
           '403': *ref_407
         security: *ref_15
@@ -14659,7 +14666,7 @@ operationGroups:
       http:
         description: Show what one learner is assigned.
         responses:
-          '200': {description: The assignment., content: *ref_404}
+          '200': {"description": "The assignment.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "courses": {"type": "array"}, "units": {"type": "array"}, "programs": {"type": "array"}, "updatedAt": {"type": ["string", "null"]}, "assignedBy": {"type": ["string", "null"]}}}, "examples": {"sample": {"value": {"learnerId": "sample-learner", "courses": [{"courseId": "math"}], "units": [], "programs": [], "updatedAt": "2026-12-14T12:00:00Z", "assignedBy": "sample-parent"}}}}}}
           '401': *ref_406
           '403': *ref_407
           '404': *ref_408
@@ -14819,7 +14826,7 @@ operationGroups:
       http:
         description: Report or tidy unused answer sheets.
         responses:
-          '200': {description: What was found or tidied., content: *ref_404}
+          '200': {"description": "What was found or tidied.", "content": {"application/json": {"schema": {"type": "object", "properties": {"dryRun": {"type": "boolean"}, "leaksRecovered": {"type": "array", "items": {"type": "object", "properties": {"cardId": {"type": "string"}, "recordId": {"type": "string"}, "rows": {"type": "object", "properties": {"start": {"type": "integer"}, "end": {"type": "integer"}}}, "learnerId": {"type": ["string", "null"]}, "sessionId": {"type": ["string", "null"]}, "unitId": {"type": ["string", "null"]}, "ageHours": {"type": "integer"}, "reason": {"type": "string"}}}}, "writtenOff": {"type": "array", "items": {"type": "object", "properties": {"cardId": {"type": "string"}, "recordId": {"type": "string"}, "rows": {"type": "object", "properties": {"start": {"type": "integer"}, "end": {"type": "integer"}}}, "learnerId": {"type": ["string", "null"]}, "sessionId": {"type": ["string", "null"]}, "unitId": {"type": ["string", "null"]}, "ageHours": {"type": "integer"}, "reason": {"type": "string"}}}}, "gapsAccepted": {"type": "array", "items": {"type": "object", "properties": {"cardId": {"type": "string"}, "recordId": {"type": "string"}, "rows": {"type": "object", "properties": {"start": {"type": "integer"}, "end": {"type": "integer"}}}, "learnerId": {"type": ["string", "null"]}, "sessionId": {"type": ["string", "null"]}, "unitId": {"type": ["string", "null"]}, "ageHours": {"type": "integer"}, "reason": {"type": "string"}}}}}, "required": ["dryRun", "leaksRecovered", "writtenOff", "gapsAccepted"]}, "examples": {"sample": {"value": {"dryRun": true, "leaksRecovered": [], "writtenOff": [], "gapsAccepted": []}}}}}}
           '400': *ref_405
           '401': *ref_406
           '403': *ref_407
@@ -14831,7 +14838,7 @@ operationGroups:
         resource: lifecycle
         group: School
         title: Tidy answer sheet records
-        summary: Run the answer sheet cleanup now. It only reports unless dryRun is false. Requires the household school.teacher.write grant and the adult admin gate.
+        summary: "Run the answer sheet cleanup now: free rows reserved by sheets that never printed and write off rows that can no longer be reused. It only reports unless dryRun is false, and then decidedBy must name a teacher or the call returns 403. Requires the household school.teacher.write grant and the adult admin gate."
       publication:
         visibility: withheld
         reason: Show report and applied replies from a disposable sheet store.
@@ -14853,7 +14860,7 @@ operationGroups:
       http:
         description: Replace what a learner is assigned.
         responses:
-          '200': {description: The saved assignment., content: *ref_404}
+          '200': {"description": "The saved assignment.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "courses": {"type": "array"}, "units": {"type": "array"}, "programs": {"type": "array"}, "updatedAt": {"type": ["string", "null"]}, "assignedBy": {"type": ["string", "null"]}}}, "examples": {"sample": {"value": {"learnerId": "sample-learner", "courses": [{"courseId": "math"}], "units": [], "programs": [], "updatedAt": "2026-12-14T12:00:00Z", "assignedBy": "sample-parent"}}}}}}
           '400': *ref_405
           '401': *ref_406
           '403': *ref_407
@@ -15093,7 +15100,7 @@ operationGroups:
       http:
         description: Start a learner on a course plan.
         responses:
-          '200': {description: The enrollment., content: *ref_404}
+          '200': {"description": "The saved assignment.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "courses": {"type": "array"}, "units": {"type": "array"}, "programs": {"type": "array"}, "updatedAt": {"type": ["string", "null"]}, "assignedBy": {"type": ["string", "null"]}}}, "examples": {"sample": {"value": {"learnerId": "sample-learner", "courses": [{"courseId": "math"}], "units": [], "programs": [], "updatedAt": "2026-12-14T12:00:00Z", "assignedBy": "sample-parent"}}}}}}
           '400': *ref_405
           '401': *ref_406
           '403': *ref_407
@@ -15130,7 +15137,7 @@ operationGroups:
       http:
         description: Take a learner off a course.
         responses:
-          '200': {description: The updated assignment., content: *ref_404}
+          '200': {"description": "The updated assignment.", "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "courses": {"type": "array"}, "units": {"type": "array"}, "programs": {"type": "array"}, "updatedAt": {"type": ["string", "null"]}, "assignedBy": {"type": ["string", "null"]}}}, "examples": {"sample": {"value": {"learnerId": "sample-learner", "courses": [], "units": [], "programs": [], "updatedAt": "2026-12-14T12:00:00Z", "assignedBy": "sample-parent"}}}}}}
           '400': *ref_405
           '401': *ref_406
           '403': *ref_407
