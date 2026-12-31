@@ -54,7 +54,7 @@ operations:
   action: camera.read
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
-  documentation: {"resource":"recordings","group":"Cameras","title":"List a day of recordings","summary":"Find the recordings one camera made on a day given as YYYY-MM-DD, oldest first, from the saved detection records or else a camera search. A failed camera search returns an empty list, so an empty result does not prove nothing was recorded. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"recordings","group":"Cameras","title":"List a day of recordings","summary":"Find the recordings one camera made on a day given as YYYY-MM-DD, oldest first, from the saved detection records or else a camera search whose results are reused for two minutes. A failed camera search returns an empty list, so an empty result does not prove nothing was recorded. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Verify the list against a recorder and decide how to tell a failed search from an empty day."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"Review which device details may appear in published examples."}
@@ -89,7 +89,7 @@ operations:
   access: protected
   registeredDispatch: {"owner":"camera","kind":"data","projectionId":"camera.read.response"}
   documentation: {"resource":"recordings","group":"Cameras","title":"Play a recording","summary":"Retrieve one recording as MP4, using a name from the recording list. The server copies it from the camera into a limited cache when it is not already there. Byte ranges are supported. Requires the household camera.read grant, which no role holds by default, and a signed-in account."}
-  publication: {"visibility":"withheld","reason":"Verify ranges and conditional requests against a real recorder; a range past the end of the file currently answers 502."}
+  publication: {"visibility":"withheld","reason":"Verify ranges and conditional requests against a real recorder."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"Verify ranges and conditional requests against a real recorder."}
   http:
@@ -217,7 +217,7 @@ operations:
     description: "Read one piece of a live picture that is already running."
     security: [{"session":[]},{"sessionCookie":[]}]
     parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"porch"},{"name":"segment","in":"path","required":true,"schema":{"type":"string"},"example":"segment-1.ts"}]
-    responses: {"200":{"description":"The piece of video","content":{"video/mp2t":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"Not the name of a live piece","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Invalid segment name"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"The live picture is not running or the piece is gone","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Stream not active","cameraId":"porch"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Request failed"},"traceId":"trace-1"}}}}}}}
+    responses: {"200":{"description":"The piece of video","content":{"video/mp2t":{"schema":{"type":"string","format":"binary"}}}},"400":{"description":"Not the name of a live piece","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Invalid segment name"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"The live picture is not running or the piece is gone","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraError"},"examples":{"sample":{"value":{"error":"Stream not active","cameraId":"porch"}},"gone":{"value":{"error":"Segment not found","segment":"segment-1.ts"}}}}}},"500":{"description":"The request failed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CameraFailure"},"examples":{"sample":{"value":{"ok":false,"error":{"type":"Error","message":"Request failed"},"traceId":"trace-1"}}}}}}}
 - surfaceId: http.camera
   channel: http
   operation: "HEAD /api/v1/camera/:id/live/:segment"
