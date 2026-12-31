@@ -658,7 +658,7 @@ operations:
     workloadExecutor: application
     source: __backend/src/app.mjs
 - operationId: job.budget
-  documentation: {"resource": "budget", "group": "Money", "title": "Refresh budgets", "summary": "On the schedule set for it in jobs.yml, fetch transactions and account balances, then recompile the household budgets. Needs the job.run grant for this job."}
+  documentation: {"resource": "budget", "group": "Money", "title": "Refresh budgets", "summary": "On the schedule set for it in jobs.yml, fetch transactions and account balances, then recompile the household budgets. Where set up, it has the AI service tag transactions and moves day-to-day purchases between budget tags, both written back to the finance source. Needs the job.run grant for this job."}
   publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
