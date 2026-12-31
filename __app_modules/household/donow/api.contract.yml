@@ -18,7 +18,7 @@ operations:
   action: donow.write
   access: protected
   registeredDispatch: {"owner":"donow","kind":"command","effectTarget":"donow.write"}
-  documentation: {"resource":"dispatch","group":"Do now","title":"Start an activity","summary":"Start an activity on a screen or speaker, or create a request for a grown-up when it is in use. A request already waiting for the same surface and reference is returned instead, including when both omit the reference. The force value can refuse to ask or interrupt the current use. The decision field reports the outcome, including failures, with status 200. Requires the household donow.write grant, which no role holds by default, from an account or paired device."}
+  documentation: {"resource":"dispatch","group":"Do now","title":"Start an activity","summary":"Start an activity on a screen or speaker, or create a request for a grown-up when it is in use by someone else or its state is unknown. A request already waiting for the same surface and reference is returned instead, including when both omit the reference. The force value can refuse to ask or interrupt the current use. The decision field reports the outcome, including an unknown surface, an invalid action or a failed start, with status 200. When screen supervision is on, it can refuse with 403. Requires the household donow.write grant, which no role holds by default, from an account or paired device."}
   publication: {"visibility":"withheld","reason":"Verify each surface, supervision refusals and request matching before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs configured screens."}
@@ -26,7 +26,7 @@ operations:
     description: "Start an activity on a screen or speaker now, or ask a grown-up first when it is in use."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"surface":{"type":"string"},"action":{},"learnerId":{"anyOf":[{"type":"string"},{"type":"null"}]},"ref":{},"force":{"enum":["never_ask","interrupt"]},"programId":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["surface"]},"examples":{"sample":{"value":{"surface":"sample-screen","action":{"open":"reading"},"learnerId":"learner-1","ref":"request-1"}}}}}}
-    responses: {"200":{"description":"What was decided","content":{"application/json":{"schema":{"$ref":"#/components/schemas/DoNowDecision"},"examples":{"sample":{"value":{"decision":"dispatched","message":"Starting the reading now."}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"}}
+    responses: {"200":{"description":"What was decided","content":{"application/json":{"schema":{"$ref":"#/components/schemas/DoNowDecision"},"examples":{"sample":{"value":{"decision":"dispatched","message":"Starting the reading now."}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or screen supervision refused the activity"}}
 - surfaceId: http.donow
   channel: http
   operation: "GET /api/v1/donow/surfaces"
@@ -67,7 +67,7 @@ operations:
   action: donow.read
   access: protected
   registeredDispatch: {"owner":"donow","kind":"data","projectionId":"donow.read.response"}
-  documentation: {"resource":"portal","group":"Do now","title":"Recover an unconfirmed activity","summary":"Let the school screen ask for an activity sent in the last 90 seconds that it has not confirmed. Callers that do not identify as that screen receive null. Requires the household donow.read grant, held by admin and owner roles by default, from an account or paired device."}
+  documentation: {"resource":"portal","group":"Do now","title":"Recover an unconfirmed activity","summary":"Let the school screen ask for a recently sent activity that it has not confirmed, by default one sent in the last 90 seconds. The screen names itself in the X-Dayside-Device header; other callers receive null. Requires the household donow.read grant, held by admin and owner roles by default, from an account or paired device."}
   publication: {"visibility":"withheld","reason":"Review how the school screen is identified before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs configured screens."}
@@ -101,7 +101,7 @@ operations:
   action: donow.write
   access: protected
   registeredDispatch: {"owner":"donow","kind":"command","effectTarget":"donow.write"}
-  documentation: {"resource":"portal","group":"Do now","title":"Confirm a received activity","summary":"Let the school screen confirm it received the activity it was sent. Callers that do not identify as that screen receive ok set to false. Requires the household donow.write grant, which no role holds by default, from an account or paired device."}
+  documentation: {"resource":"portal","group":"Do now","title":"Confirm a received activity","summary":"Let the school screen confirm it received the activity it was sent. The current field is false for an old or already confirmed launch ID. A missing launch ID, or a caller that does not name itself as that screen in the X-Dayside-Device header, gives ok false. Requires the household donow.write grant, which no role holds by default, from an account or paired device."}
   publication: {"visibility":"withheld","reason":"Review how the school screen is identified before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs configured screens."}
@@ -151,16 +151,16 @@ operations:
   action: donow.write
   access: protected
   registeredDispatch: {"owner":"donow","kind":"command","effectTarget":"donow.write"}
-  documentation: {"resource":"approvals","group":"Do now","title":"Approve a waiting request","summary":"Approve a request and start its activity. The result can be dispatched, denied, expired, or pending again when someone else has since taken the screen. When the household sets an approval token, it must also be supplied. Requires the household donow.write grant, which no role holds by default, from an account or paired device."}
+  documentation: {"resource":"approvals","group":"Do now","title":"Approve a waiting request","summary":"Approve a request and start its activity. The result can be dispatched, denied (also when the activity fails to start), expired for an unknown or run-out request, or pending again, once, when the screen has since been taken by someone else or its state is unknown. Screen supervision, when on, can refuse with 403. When the household sets an approval token, it must also be supplied. Requires the household donow.write grant, which no role holds by default, from an account or paired device."}
   publication: {"visibility":"withheld","reason":"Verify approval on real screens before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs configured screens."}
   http:
     description: "Approve a waiting request and start its activity."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
-    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"dnr_sample"},{"name":"token","in":"query","required":false,"schema":{"type":"string"},"example":"[redacted]"},{"name":"Authorization","in":"header","required":false,"schema":{"type":"string"},"example":"[redacted]"}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"dnr_sample"},{"name":"token","in":"query","required":false,"deprecated":true,"description":"Prefer the Authorization header.","schema":{"type":"string"},"example":"[redacted]"},{"name":"Authorization","in":"header","required":false,"description":"The approval token as a Bearer value, when the household sets one.","schema":{"type":"string"},"example":"[redacted]"}]
     requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"token":{"type":"string"}},"required":[]},"examples":{"sample":{"value":{"token":"[redacted]"}}}}}}
-    responses: {"200":{"description":"What was decided","content":{"application/json":{"schema":{"$ref":"#/components/schemas/DoNowDecision"},"examples":{"sample":{"value":{"decision":"dispatched","message":"Starting the reading now."}}}}}},"401":{"description":"No current authenticated caller, or the approval token is wrong","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"code":{"type":"string"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":false,"code":"AUTH_FAILED"}}}}}},"403":{"description":"Current household grant refused"}}
+    responses: {"200":{"description":"What was decided","content":{"application/json":{"schema":{"$ref":"#/components/schemas/DoNowDecision"},"examples":{"sample":{"value":{"decision":"dispatched","message":"Starting the reading now."}}}}}},"401":{"description":"No current authenticated caller, or the approval token is wrong","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"code":{"type":"string"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":false,"code":"AUTH_FAILED"}}}}}},"403":{"description":"Current household grant refused, or screen supervision refused the activity"}}
 - surfaceId: http.donow
   channel: http
   operation: "POST /api/v1/donow/approvals/:id/deny"
@@ -176,6 +176,6 @@ operations:
   http:
     description: "Refuse a waiting request."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
-    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"dnr_sample"},{"name":"token","in":"query","required":false,"schema":{"type":"string"},"example":"[redacted]"},{"name":"Authorization","in":"header","required":false,"schema":{"type":"string"},"example":"[redacted]"}]
+    parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"dnr_sample"},{"name":"token","in":"query","required":false,"deprecated":true,"description":"Prefer the Authorization header.","schema":{"type":"string"},"example":"[redacted]"},{"name":"Authorization","in":"header","required":false,"description":"The approval token as a Bearer value, when the household sets one.","schema":{"type":"string"},"example":"[redacted]"}]
     requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","properties":{"token":{"type":"string"}},"required":[]},"examples":{"sample":{"value":{"token":"[redacted]"}}}}}}
     responses: {"200":{"description":"What was decided","content":{"application/json":{"schema":{"$ref":"#/components/schemas/DoNowDecision"},"examples":{"sample":{"value":{"decision":"denied","message":"The reading request was denied."}}}}}},"401":{"description":"No current authenticated caller, or the approval token is wrong","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"code":{"type":"string"}},"required":["ok"]},"examples":{"sample":{"value":{"ok":false,"code":"AUTH_FAILED"}}}}}},"403":{"description":"Current household grant refused"}}
