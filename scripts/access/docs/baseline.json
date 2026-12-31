@@ -1,38 +1,5 @@
 [
   {
-    "owner": "__app_modules/games/arcade",
-    "dimensions": [
-      "documentation",
-      "publication",
-      "sandbox",
-      "stability"
-    ],
-    "ids": [
-      "arcade-bluetooth.deviceId.action.post",
-      "arcade-bluetooth.deviceId.get",
-      "arcade-bluetooth.deviceId.head",
-      "arcade-bluetooth.deviceId.scan.stop.post",
-      "arcade-game-sessions.devices.deviceId.get",
-      "arcade-game-sessions.devices.deviceId.head",
-      "arcade-game-sessions.devices.deviceId.history.get",
-      "arcade-game-sessions.devices.deviceId.history.head",
-      "arcade-game-sessions.eligibility.get",
-      "arcade-game-sessions.eligibility.head",
-      "arcade-game-sessions.grants.post",
-      "arcade-game-sessions.grants.userId.get",
-      "arcade-game-sessions.grants.userId.head",
-      "arcade-game-sessions.health.get",
-      "arcade-game-sessions.health.head",
-      "arcade-game-sessions.observations.post",
-      "arcade-game-sessions.open.get",
-      "arcade-game-sessions.open.head",
-      "arcade-game-sessions.placement.get",
-      "arcade-game-sessions.placement.head",
-      "arcade-game-sessions.usage.get",
-      "arcade-game-sessions.usage.head"
-    ]
-  },
-  {
     "owner": "__app_modules/games/chess",
     "dimensions": [
       "documentation",

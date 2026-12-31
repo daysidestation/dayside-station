@@ -26,6 +26,10 @@ operations:
   operation: "GET /api/v1/arcade-bluetooth/:deviceId"
   variant: ""
   operationId: arcade-bluetooth.deviceId.get
+  documentation: {"resource": "arcade-bluetooth", "group": "Controller recovery", "title": "Read controller status", "summary": "See the adapter state, visible controllers and any configured pairing steps for one device."}
+  publication: {"visibility": "withheld", "reason": "Review controller command inputs and bridge refusals before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples illustrate the wire format without accessing a live controller."}
   action: arcade-bluetooth.read
   access: protected
   registeredDispatch: {"owner":"arcade-bluetooth","kind":"data","projectionId":"arcade-bluetooth.read.response"}
@@ -39,6 +43,10 @@ operations:
   operation: "HEAD /api/v1/arcade-bluetooth/:deviceId"
   variant: ""
   operationId: arcade-bluetooth.deviceId.head
+  documentation: {"resource": "arcade-bluetooth", "group": "Controller recovery", "title": "Check controller status access", "summary": "Check whether the device can return Bluetooth state without receiving controller details."}
+  publication: {"visibility": "withheld", "reason": "Review controller command inputs and bridge refusals before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body or standalone sandbox adapter."}
   action: arcade-bluetooth.read
   access: protected
   registeredDispatch: {"owner":"arcade-bluetooth","kind":"data","projectionId":"arcade-bluetooth.read.response"}
@@ -52,6 +60,10 @@ operations:
   operation: "POST /api/v1/arcade-bluetooth/:deviceId/:action"
   variant: ""
   operationId: arcade-bluetooth.deviceId.action.post
+  documentation: {"resource": "arcade-bluetooth", "group": "Controller recovery", "title": "Send a controller command", "summary": "Scan for controllers or send a command by address. Connect and disconnect require the input profile. Pairing replies require a decision. Acceptance can precede completion."}
+  publication: {"visibility": "withheld", "reason": "Review controller command inputs and bridge refusals before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples illustrate the wire format without accessing a live controller."}
   action: arcade-bluetooth.write
   access: protected
   registeredDispatch: {"owner":"arcade-bluetooth","kind":"command","effectTarget":"arcade-bluetooth.write"}
@@ -66,6 +78,10 @@ operations:
   operation: "POST /api/v1/arcade-bluetooth/:deviceId/scan/stop"
   variant: ""
   operationId: arcade-bluetooth.deviceId.scan.stop.post
+  documentation: {"resource": "arcade-bluetooth", "group": "Controller recovery", "title": "Stop controller discovery", "summary": "Send an empty JSON object to request a scan stop. The bridge confirms acceptance before discovery necessarily ends."}
+  publication: {"visibility": "withheld", "reason": "Review controller command inputs and bridge refusals before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples illustrate the wire format without accessing a live controller."}
   action: arcade-bluetooth.write
   access: protected
   registeredDispatch: {"owner":"arcade-bluetooth","kind":"command","effectTarget":"arcade-bluetooth.write"}
@@ -80,6 +96,10 @@ operations:
   operation: "GET /api/v1/arcade-game-sessions/devices/:deviceId"
   variant: ""
   operationId: arcade-game-sessions.devices.deviceId.get
+  documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "Find a device’s open session", "summary": "Read the open play session for one device. An idle device returns a null session."}
+  publication: {"visibility": "withheld", "reason": "Review household play data exposure and permission requirements before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic data without accessing a household play ledger."}
   action: arcade-game-sessions.read
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
@@ -93,6 +113,10 @@ operations:
   operation: "HEAD /api/v1/arcade-game-sessions/devices/:deviceId"
   variant: ""
   operationId: arcade-game-sessions.devices.deviceId.head
+  documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "Check device session access", "summary": "Check whether a device session lookup succeeds. A successful status also covers idle devices."}
+  publication: {"visibility": "withheld", "reason": "Review household play data exposure and permission requirements before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body or standalone sandbox adapter."}
   action: arcade-game-sessions.read
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
@@ -106,6 +130,10 @@ operations:
   operation: "GET /api/v1/arcade-game-sessions/devices/:deviceId/history"
   variant: ""
   operationId: arcade-game-sessions.devices.deviceId.history.get
+  documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "Read device play history", "summary": "List recorded sessions for one device since the supplied instant. The default window starts seven days ago."}
+  publication: {"visibility": "withheld", "reason": "Review household play data exposure and permission requirements before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic data without accessing a household play ledger."}
   action: arcade-game-sessions.read
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
@@ -119,6 +147,10 @@ operations:
   operation: "HEAD /api/v1/arcade-game-sessions/devices/:deviceId/history"
   variant: ""
   operationId: arcade-game-sessions.devices.deviceId.history.head
+  documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "Check device history access", "summary": "Check whether the history query succeeds without downloading sessions. An invalid start time returns 400."}
+  publication: {"visibility": "withheld", "reason": "Review household play data exposure and permission requirements before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body or standalone sandbox adapter."}
   action: arcade-game-sessions.read
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
@@ -132,6 +164,10 @@ operations:
   operation: "GET /api/v1/arcade-game-sessions/eligibility"
   variant: ""
   operationId: arcade-game-sessions.eligibility.get
+  documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "Check whether play may begin", "summary": "Ask about a player, device or game and see the reasons for a refusal. Without an eligibility checker the router allows play."}
+  publication: {"visibility": "withheld", "reason": "Review kiosk authorization and the default allow behavior before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic data without accessing a household play ledger."}
   action: arcade-game-sessions.read
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
@@ -145,6 +181,10 @@ operations:
   operation: "HEAD /api/v1/arcade-game-sessions/eligibility"
   variant: ""
   operationId: arcade-game-sessions.eligibility.head
+  documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "Check eligibility query access", "summary": "Inspect the status of the eligibility request. A successful status alone cannot tell you whether play is allowed."}
+  publication: {"visibility": "withheld", "reason": "Review kiosk authorization and the default allow behavior before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body or standalone sandbox adapter."}
   action: arcade-game-sessions.read
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
@@ -158,6 +198,10 @@ operations:
   operation: "POST /api/v1/arcade-game-sessions/grants"
   variant: ""
   operationId: arcade-game-sessions.grants.post
+  documentation: {"resource": "arcade-game-sessions", "group": "Play grants", "title": "Adjust a member’s play time", "summary": "An administrator can append a signed minute adjustment for a household member. Negative minutes take time back while preserving earlier entries."}
+  publication: {"visibility": "withheld", "reason": "Review member privacy and administrator restrictions before publishing grant examples."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic data without accessing a household play ledger."}
   action: arcade.issue.write
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"command","effectTarget":"arcade.issue.write"}
@@ -171,6 +215,10 @@ operations:
   operation: "GET /api/v1/arcade-game-sessions/grants/:userId"
   variant: ""
   operationId: arcade-game-sessions.grants.userId.get
+  documentation: {"resource": "arcade-game-sessions", "group": "Play grants", "title": "Read your daily play grants", "summary": "See your granted milliseconds and ledger entries for a date. The default is today in UTC and the requested member must be you."}
+  publication: {"visibility": "withheld", "reason": "Review member privacy and administrator restrictions before publishing grant examples."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic data without accessing a household play ledger."}
   action: arcade.grants.read
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade.grants.read.response"}
@@ -184,6 +232,10 @@ operations:
   operation: "HEAD /api/v1/arcade-game-sessions/grants/:userId"
   variant: ""
   operationId: arcade-game-sessions.grants.userId.head
+  documentation: {"resource": "arcade-game-sessions", "group": "Play grants", "title": "Check your grant lookup", "summary": "Check the status of your own daily grant lookup without receiving the balance or entries. The same owner restriction applies to administrators."}
+  publication: {"visibility": "withheld", "reason": "Review member privacy and administrator restrictions before publishing grant examples."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body or standalone sandbox adapter."}
   action: arcade.grants.read
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade.grants.read.response"}
@@ -197,6 +249,10 @@ operations:
   operation: "GET /api/v1/arcade-game-sessions/health"
   variant: ""
   operationId: arcade-game-sessions.health.get
+  documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "Inspect play meter health", "summary": "Find devices the meter has lost sight of and check the open session monitor. A blocked device can still have a game running."}
+  publication: {"visibility": "withheld", "reason": "Review household play data exposure and permission requirements before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic data without accessing a household play ledger."}
   action: arcade-game-sessions.read
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
@@ -209,6 +265,10 @@ operations:
   operation: "HEAD /api/v1/arcade-game-sessions/health"
   variant: ""
   operationId: arcade-game-sessions.health.head
+  documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "Check meter health access", "summary": "Check whether the health query succeeds without receiving device reports. The status alone cannot establish device health."}
+  publication: {"visibility": "withheld", "reason": "Review household play data exposure and permission requirements before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body or standalone sandbox adapter."}
   action: arcade-game-sessions.read
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
@@ -221,6 +281,10 @@ operations:
   operation: "POST /api/v1/arcade-game-sessions/observations"
   variant: ""
   operationId: arcade-game-sessions.observations.post
+  documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "Report a game observation", "summary": "Send the device, surface and observed state to update play records. The response identifies session changes. Omitted timing uncertainty defaults to zero milliseconds."}
+  publication: {"visibility": "withheld", "reason": "Review screen reporting permissions and session changes before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic data without accessing a household play ledger."}
   action: arcade-game-sessions.write
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"command","effectTarget":"arcade-game-sessions.write"}
@@ -234,6 +298,10 @@ operations:
   operation: "GET /api/v1/arcade-game-sessions/open"
   variant: ""
   operationId: arcade-game-sessions.open.get
+  documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "List open household sessions", "summary": "Take a snapshot of open sessions across the household. The list can be empty."}
+  publication: {"visibility": "withheld", "reason": "Review household play data exposure and permission requirements before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic data without accessing a household play ledger."}
   action: arcade-game-sessions.read
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
@@ -246,6 +314,10 @@ operations:
   operation: "HEAD /api/v1/arcade-game-sessions/open"
   variant: ""
   operationId: arcade-game-sessions.open.head
+  documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "Check open session access", "summary": "Check whether the household snapshot can be read without receiving sessions. An empty list also succeeds."}
+  publication: {"visibility": "withheld", "reason": "Review household play data exposure and permission requirements before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body or standalone sandbox adapter."}
   action: arcade-game-sessions.read
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
@@ -258,6 +330,10 @@ operations:
   operation: "GET /api/v1/arcade-game-sessions/placement"
   variant: ""
   operationId: arcade-game-sessions.placement.get
+  documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "Find space for a countdown", "summary": "Read normalized bezel coordinates for all systems or select one with system. Unknown systems return 404."}
+  publication: {"visibility": "withheld", "reason": "Review system geometry examples against a configured emulator before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic data without accessing a household play ledger."}
   action: arcade-game-sessions.read
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
@@ -271,6 +347,10 @@ operations:
   operation: "HEAD /api/v1/arcade-game-sessions/placement"
   variant: ""
   operationId: arcade-game-sessions.placement.head
+  documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "Check countdown placement access", "summary": "Check the status of a geometry lookup without receiving coordinates. A missing system entry returns 404."}
+  publication: {"visibility": "withheld", "reason": "Review system geometry examples against a configured emulator before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body or standalone sandbox adapter."}
   action: arcade-game-sessions.read
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
@@ -284,6 +364,10 @@ operations:
   operation: "GET /api/v1/arcade-game-sessions/usage"
   variant: ""
   operationId: arcade-game-sessions.usage.get
+  documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "Review household play time", "summary": "Compare played milliseconds by player, title, device and day. The default start is seven days ago and the end is optional."}
+  publication: {"visibility": "withheld", "reason": "Review household play data exposure and permission requirements before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples use synthetic data without accessing a household play ledger."}
   action: arcade-game-sessions.read
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
@@ -297,6 +381,10 @@ operations:
   operation: "HEAD /api/v1/arcade-game-sessions/usage"
   variant: ""
   operationId: arcade-game-sessions.usage.head
+  documentation: {"resource": "arcade-game-sessions", "group": "Play monitoring", "title": "Check play usage access", "summary": "Check whether a usage query succeeds without receiving totals. Invalid start or end instants return 400."}
+  publication: {"visibility": "withheld", "reason": "Review household play data exposure and permission requirements before publishing."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The status check has no response body or standalone sandbox adapter."}
   action: arcade-game-sessions.read
   access: protected
   registeredDispatch: {"owner":"arcade-game-sessions","kind":"data","projectionId":"arcade-game-sessions.read.response"}
