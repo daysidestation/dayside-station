@@ -29,7 +29,6 @@ export const useAudioProbe = (audioDevices, options = {}) => {
 
   // Refs for cleanup and ongoing metering
   const meterCleanupRef = useRef(null);
-  const cancelledRef = useRef(false);
 
   /**
    * Start ongoing volume metering using the winning strategy.
@@ -37,14 +36,26 @@ export const useAudioProbe = (audioDevices, options = {}) => {
    * winner, use ScriptProcessor for ongoing metering (MediaRecorder is too
    * expensive for continuous use).
    */
-  const startOngoingMeter = useCallback((strategy, stream, device) => {
+  const startOngoingMeter = useCallback((strategy, stream, device, run) => {
     // Clean up any previous meter
     if (meterCleanupRef.current) meterCleanupRef.current();
 
     if (strategy.name === 'audioWorklet') {
       // Re-run AudioWorklet for ongoing metering
       const ctx = new AudioContext();
-      let setupDone = false;
+      let source = null;
+      let node = null;
+      let stopped = false;
+      // Ready before the worklet has loaded: the page can close the microphone at any moment.
+      const stop = () => {
+        if (stopped) return;
+        stopped = true;
+        node?.disconnect();
+        source?.disconnect();
+        ctx.close();
+        stream.getTracks().forEach(t => t.stop());
+      };
+      meterCleanupRef.current = stop;
 
       const setup = async () => {
         try {
@@ -66,18 +77,18 @@ registerProcessor('volume-meter-ongoing', VolumeMeterProcessor);`;
           const url = URL.createObjectURL(blob);
           await ctx.audioWorklet.addModule(url);
           URL.revokeObjectURL(url);
+          if (stopped) return;
 
-          const source = ctx.createMediaStreamSource(stream);
-          const node = new AudioWorkletNode(ctx, 'volume-meter-ongoing');
+          source = ctx.createMediaStreamSource(stream);
+          node = new AudioWorkletNode(ctx, 'volume-meter-ongoing');
           source.connect(node);
           node.connect(ctx.destination);
-          setupDone = true;
 
           let sampleCount = 0;
           let maxLevel = 0;
 
           node.port.onmessage = (e) => {
-            if (cancelledRef.current) return;
+            if (run.cancelled) return;
             const { rms } = e.data;
             setVolume(rms);
             sampleCount++;
@@ -92,16 +103,9 @@ registerProcessor('volume-meter-ongoing', VolumeMeterProcessor);`;
               maxLevel = 0;
             }
           };
-
-          meterCleanupRef.current = () => {
-            node.disconnect();
-            source.disconnect();
-            ctx.close();
-            stream.getTracks().forEach(t => t.stop());
-          };
         } catch (err) {
           logger().warn('ongoing-meter-setup-failed', { method: 'audioWorklet', error: err.message });
-          if (!setupDone) ctx.close();
+          stop();
         }
       };
       setup();
@@ -118,7 +122,7 @@ registerProcessor('volume-meter-ongoing', VolumeMeterProcessor);`;
       let maxLevel = 0;
 
       processor.onaudioprocess = (event) => {
-        if (cancelledRef.current) return;
+        if (run.cancelled) return;
         const samples = event.inputBuffer.getChannelData(0);
         let sum = 0;
         for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
@@ -147,8 +151,7 @@ registerProcessor('volume-meter-ongoing', VolumeMeterProcessor);`;
   }, []);
 
   // Stable reference to the probe runner
-  const runProbe = useCallback(async (devices, preferred) => {
-    cancelledRef.current = false;
+  const runProbe = useCallback(async (devices, preferred, run) => {
     setStatus('probing');
     setWorkingDeviceId(null);
     setVolume(0);
@@ -180,7 +183,7 @@ registerProcessor('volume-meter-ongoing', VolumeMeterProcessor);`;
     const allDiagnostics = [];
 
     for (const device of ordered) {
-      if (cancelledRef.current) return;
+      if (run.cancelled) return;
 
       setProbingDeviceLabel(device.label || device.deviceId.slice(0, 8));
       const deviceDiag = { deviceId: device.deviceId, label: device.label, methods: {} };
@@ -207,7 +210,7 @@ registerProcessor('volume-meter-ongoing', VolumeMeterProcessor);`;
 
       // Try each strategy
       for (const strategy of STRATEGIES) {
-        if (cancelledRef.current) {
+        if (run.cancelled) {
           testStream.getTracks().forEach(t => t.stop());
           return;
         }
@@ -237,7 +240,7 @@ registerProcessor('volume-meter-ongoing', VolumeMeterProcessor);`;
             result.cleanup();
 
             // Check cancellation after async strategy resolved
-            if (cancelledRef.current) {
+            if (run.cancelled) {
               testStream.getTracks().forEach(t => t.stop());
               return;
             }
@@ -256,7 +259,7 @@ registerProcessor('volume-meter-ongoing', VolumeMeterProcessor);`;
             setProbingDeviceLabel('');
 
             // Start ongoing metering with the winning strategy
-            startOngoingMeter(strategy, testStream, device);
+            startOngoingMeter(strategy, testStream, device, run);
 
             allDiagnostics.push(deviceDiag);
             setDiagnostics(allDiagnostics);
@@ -294,11 +297,13 @@ registerProcessor('volume-meter-ongoing', VolumeMeterProcessor);`;
   useEffect(() => {
     if (audioDevices.length === 0) return;
 
-    runProbe(audioDevices, preferredDeviceId);
+    const run = { cancelled: false };
+    runProbe(audioDevices, preferredDeviceId, run);
 
     return () => {
-      cancelledRef.current = true;
-      if (meterCleanupRef.current) meterCleanupRef.current();
+      run.cancelled = true;
+      meterCleanupRef.current?.();
+      meterCleanupRef.current = null;
     };
   }, [audioDevices, preferredDeviceId, runProbe]);
 

@@ -1,20 +1,22 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createContext } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 const now = vi.hoisted(() => ({}));
-vi.mock('../session/CallSession.jsx', () => ({ CallSession: ({ children }) => children, useCall: () => now.call, useCallReport: () => now.report }));
-vi.mock('../session/CallMediaElements.jsx', () => ({ CallMediaElements: () => <audio data-testid="voice" /> }));
-vi.mock('../session/useSpeaking.js', () => ({ useSpeaking: () => now.speaking }));
-vi.mock('../stage/CallStage.jsx', () => ({ CallStage: ({ active, className }) => (active ? <div data-testid="stage" className={className}><button type="button">In the book</button></div> : null), useCallStage: () => now.stage }));
+vi.mock('../session/CallSession.jsx', () => ({ Call: createContext(null), Report: createContext(null), CallSession: ({ children, onDone }) => { now.onDone = onDone; return children; }, useCall: () => now.call, useCallReport: () => now.report }));
+vi.mock('../session/CallMediaElements.jsx', () => ({ CallMediaElements: () => (now.call.answered ? <audio data-testid="voice" /> : null) }));
+vi.mock('../session/useSpeaking.js', () => ({ useSpeaking: () => now.speaking, SpeechSource: createContext(null) }));
+vi.mock('../stage/CallStage.jsx', () => ({ CallStage: ({ active, className }) => (active ? <div data-testid="stage" className={className}><button type="button">In the book</button></div> : null), useCallStage: () => now.stage, Stage: createContext(null) }));
 vi.mock('./ScreenMedia.jsx', () => ({ ScreenMedia: () => null }));
 vi.mock('@/lib/identity/ProfileAvatar.jsx', () => ({ default: ({ name }) => <img alt={'Portrait of ' + name} /> }));
-import CallShell from './CallShell.jsx';
+import CallShell, { JoinedCall } from './CallShell.jsx';
 
 const book = { words: { name: 'Book', leading: 'You turn the pages' }, ownsArrows: true };
 const providers = new Map([['book', book]]);
 const open = more => { Object.assign(now.stage, { item: { provider: 'book', opening: 'o' }, place: { page: 1 } }); Object.assign(now.stage.stage, { item: { opening: 'o' }, ...more }); };
 beforeEach(() => {
+  sessionStorage.clear();
   now.speaking = false;
   now.call = { session: { callId: 'c', detail: { name: 'Jordan', person: 'jordan' } }, answered: true, live: true, put: vi.fn(), callerMedia: { camera: false, voice: true },
     answer: vi.fn(), refuse: vi.fn(), leave: vi.fn(), remoteStream: null };
@@ -23,6 +25,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 const show = () => render(<CallShell providers={providers} device="tv" />);
+const overPage = () => render(<><input aria-label="Page" /><JoinedCall providers={providers} deviceId="gym" settingsOf="gym" lease={{ callId: 'c' }} /></>);
 const press = key => fireEvent.keyDown(document.activeElement, { key });
 
 it('rings with Answer ready for one press, and opens nothing before it', () => {
@@ -70,7 +73,7 @@ it('leaves left and right to a stage that turns with them, and only while this e
   const { rerender } = show();
   expect(screen.getByText('You turn the pages')).toBeTruthy();
   press('ArrowRight');
-  expect(document.activeElement).toBe(document.body);
+  expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'Call with Jordan' }));
   press('ArrowDown');
   expect(document.activeElement.textContent).toBe('Faces');
   now.stage = { ...now.stage, stage: { ...now.stage.stage, lead: 'caller' } };
@@ -91,6 +94,69 @@ it('puts the buttons away with the stage alone, keeps the voice, and says when i
   rerender(<CallShell providers={providers} device="tv" />);
   expect(screen.getByText('Reconnecting')).toBeTruthy();
   expect(screen.getByTestId('stage')).toBeTruthy();
-  act(() => { press('ArrowDown'); });
+  // Turning a page leaves the buttons away. The key that brings them back presses none of them.
+  now.stage = { ...now.stage, stage: { ...now.stage.stage, lead: 'called' } };
+  rerender(<CallShell providers={providers} device="tv" />);
+  act(() => { press('ArrowRight'); });
+  expect(shell.dataset.awake).toBeUndefined();
+  act(() => { screen.getByRole('button', { name: 'Leave' }).focus(); press('Escape'); });
   expect(shell.dataset.awake).toBe('true');
+  expect(now.call.leave).not.toHaveBeenCalled();
+  // They stay for as long as someone moves through them.
+  act(() => { vi.advanceTimersByTime(4_000); });
+  act(() => { press('ArrowUp'); });
+  act(() => { vi.advanceTimersByTime(4_000); });
+  expect(shell.dataset.awake).toBe('true');
+});
+
+it('presses for a gamepad, whose made-up key no browser turns into a click', () => {
+  now.call.answered = false;
+  show();
+  const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+  event.__gamepadSynthetic = true;
+  window.dispatchEvent(event);
+  expect(now.call.answer).toHaveBeenCalledTimes(1);
+});
+
+it('does not take the keys from someone who is using the page when it rings', () => {
+  vi.useFakeTimers();
+  now.call.answered = false;
+  overPage();
+  const answer = screen.getByRole('button', { name: 'Answer' });
+  act(() => { vi.advanceTimersByTime(1_000); press('ArrowDown'); });
+  act(() => { vi.advanceTimersByTime(1_000); });
+  expect(document.activeElement).not.toBe(answer);
+  screen.getByLabelText('Page').focus();
+  act(() => { vi.advanceTimersByTime(5_000); });
+  expect(document.activeElement).not.toBe(answer);
+  screen.getByLabelText('Page').blur();
+  act(() => { vi.advanceTimersByTime(1_500); });
+  expect(document.activeElement).toBe(answer);
+});
+
+it('stays muted after a reload, for this call only', () => {
+  const { unmount } = show();
+  fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
+  unmount();
+  const again = show();
+  expect(screen.getByRole('button', { name: 'Unmute' })).toBeTruthy();
+  again.unmount();
+  now.call = { ...now.call, session: { ...now.call.session, callId: 'next' } };
+  show();
+  expect(screen.getByRole('button', { name: 'Mute' })).toBeTruthy();
+});
+
+it('says why a call ended, unless someone here ended it', () => {
+  vi.useFakeTimers();
+  const clear = vi.fn();
+  const { unmount } = render(<CallShell providers={providers} device="tv" clear={clear} />);
+  act(() => now.onDone('lost'));
+  expect(screen.getByText('The connection was lost.')).toBeTruthy();
+  expect(clear).not.toHaveBeenCalled();
+  act(() => { vi.advanceTimersByTime(4_000); });
+  expect(clear).toHaveBeenCalledTimes(1);
+  unmount();
+  render(<CallShell providers={providers} device="tv" clear={clear} />);
+  act(() => now.onDone('closed'));
+  expect(clear).toHaveBeenCalledTimes(2);
 });

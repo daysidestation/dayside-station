@@ -10,6 +10,8 @@ export function useCallMessages({ session, end }) {
   const [state, setState] = useState(() => initial(session));
   if (state.session !== session) setState(initial(session));
   const outgoing = useMemo(() => ({ number: session?.report?.number ?? 0, latest: null }), [session]);
+  // Voice and pictures go on without the station, but no choice and no page turn gets through.
+  const [linked, setLinked] = useState(true);
   const listeners = useRef(new Set());
   const listenLevel = useCallback(listener => {
     listeners.current.add(listener);
@@ -34,6 +36,7 @@ export function useCallMessages({ session, end }) {
     // A move can land between the HTTP snapshot and this socket's authorization.
     let readPending = true;
     const stopStatus = bus.onStatusChange(({ connected }) => {
+      setLinked(connected !== false);
       if (connected) return;
       readPending = true;
       setState(current => current.move ? { ...current, move: null } : current);
@@ -88,5 +91,5 @@ export function useCallMessages({ session, end }) {
   const setLevel = useCallback((id, value) => send('level.set', { id, value }), [send]);
   const stage = useMemo(() => state.move ? { ...state.stage, place: state.move.place } : state.stage,
     [state.stage, state.move]);
-  return { stage, report: state.report, change, sendReport, setLevel, listenLevel };
+  return { linked, stage, report: state.report, change, sendReport, setLevel, listenLevel };
 }

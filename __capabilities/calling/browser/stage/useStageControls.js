@@ -1,3 +1,4 @@
+import { IconLayoutColumns, IconLayoutSidebarRight, IconPictureInPicture, IconRectangle, IconUsers } from '@tabler/icons-react';
 import { useCallStage } from './CallStage.jsx';
 import { readItem } from '../../portable/providers.mjs';
 
@@ -7,6 +8,8 @@ export function sizeNames(provider) {
   return { away: 'Faces', beside: name + ' and faces', full: name + ' only' };
 }
 export const layoutNames = Object.freeze({ 'side-by-side': 'Side by side', focus: 'One large' });
+export const layoutIcons = Object.freeze({ 'side-by-side': IconLayoutColumns, focus: IconPictureInPicture });
+export const sizeIcons = Object.freeze({ away: IconUsers, beside: IconLayoutSidebarRight, full: IconRectangle });
 
 /** Both ends show the station's copy of the choices, not what was pressed. An unavailable item can still be closed. */
 export function useStageControls(providers) {

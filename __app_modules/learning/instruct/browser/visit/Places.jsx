@@ -7,7 +7,7 @@ import { PlacesShape } from '../shapes.jsx';
 import { PlaceNow } from './PlaceNow.jsx';
 import './visit.scss';
 
-const Visit = lazy(() => import('./Visit.jsx').then(module => ({ default: module.Visit })));
+const CallConsole = lazy(() => import('../../../../../__capabilities/calling/browser/console.mjs'));
 
 /** How often it looks again who is where, and which place is in a call. What is on each screen comes by itself. */
 const LOOK_MS = 5_000;
@@ -54,7 +54,8 @@ export function Places({ calls, resumeId, activities, onVisiting }) {
     if (visiting) {
       const end = { place: visiting, calls: { ...calls, resumed }, onDone: done, onDenied: deny };
       return <Suspense fallback={<Waiting label={visiting.name} placeholder={PlacesShape} />}>
-        {visiting.kind === 'piano' ? <Tutor {...end} /> : <Visit {...end} activities={activities} lineup={lineup} />}</Suspense>;
+        {visiting.kind === 'piano' ? <Tutor {...end} /> : <CallConsole {...end} providers={activities}>{({ item, place, open, answered }) =>
+          <Lineup providers={activities} lineup={lineup} item={item} place={place} onOpen={open} answered={answered} />}</CallConsole>}</Suspense>;
     }
     const rows = places ?? data.places;
     return <>

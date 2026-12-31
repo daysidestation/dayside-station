@@ -1,27 +1,5 @@
-.visit {
-  display: grid; gap: var(--ds-space-lg); min-width: 0;
-  [role='alert'] { color: var(--ds-danger); }
-  > header { margin-block: 0; justify-content: flex-start; flex-wrap: wrap; h3 { margin: 0; } > [role='status'] { margin-inline-end: auto; } }
-  .call-level { font-size: var(--ds-type-detail); }
-  figure { margin: 0; min-width: 0; }
-  figcaption { font-size: var(--ds-type-detail); margin-block-start: var(--ds-space-sm); }
-  .call-video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; border-radius: var(--ds-space-sm); }
-
-  // Faces are the room until something is open; then that is, with the faces beside it.
-  &__room { display: grid; gap: var(--ds-space-lg); grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); align-items: start; }
-  &__faces { display: grid; gap: var(--ds-space-md); grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); align-items: end; }
-  &__room[data-open] {
-    grid-template-rows: auto 1fr;
-    .visit__stage { grid-row: span 2; }
-    .visit__faces { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
-  }
-  &__stage { display: flex; flex-direction: column; min-width: 0; background: var(--ds-surface-raised, transparent); .visit-stage { height: clamp(20rem, 68vh, 60rem); }
-    &:fullscreen { background: #000; .visit-stage { height: auto; flex: 1; min-height: 0; } .visit__controls { padding: var(--ds-space-md); color: #fff; } } }
-  &__controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-sm); padding-block: var(--ds-space-sm);
-    strong { margin-inline-end: auto; } [role='group'] { display: inline-flex; align-items: center; gap: var(--ds-space-sm); } [aria-pressed='true'] { border-color: currentColor; font-weight: 700; } }
-  @media (max-width: 60rem) { &__room, &__room[data-open] { grid-template-columns: minmax(0, 1fr); } }
-}
-.visit-stage { background: #111; }
+// Under the app's own bar, which stays at the top.
+.instruct-overview { --call-console-top: 3.75rem; }
 .visit-place {
   display: flex; align-items: center; gap: var(--ds-space-md); flex: 1; min-width: 0;
   > img, &__icon { width: 5.5rem; aspect-ratio: 16 / 9; flex: none; border-radius: var(--ds-space-xs); }

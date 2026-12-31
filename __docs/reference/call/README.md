@@ -140,6 +140,34 @@ round the buttons, and Back pressed twice leaves. While this end leads material 
 right go to the material and up and down reach the buttons. **Connecting** and **Reconnecting** show at the top, and the
 material still moves during both.
 
+With the material alone on the screen, the key that brings the buttons back presses none of them, and turning a page
+leaves them away. Muting is kept for the call across a reload. A camera or microphone that did not open is named on the
+screen. When the call ends from the other end, or the line is lost, the page says so for four seconds first.
+
+A ring over a page that someone is using takes the keys only after a pause, and never from someone who is typing.
+
+### An app that takes the call into its own page
+
+A page that stays open is wrapped in [`OpenPageCalls`](../../../__capabilities/calling/browser/host/OpenPageCalls.jsx).
+The app inside says what it can do, and draws the call itself:
+
+- `useCallHost({ app, places: { main, compact }, canShell })`: `compact` is room for the caller, and for a small item such
+  as a timer. `main` is room for any other item. `canShell: false` forbids the full call, as an emergency does.
+- `<InCall>{call => …}</InCall>` draws only while the app shows a call, from the ring on. Inside it `useCall`,
+  `useCallReport`, `useSpeaking` and `CallStage` are those of the call.
+
+The app and the call never mount each other again. The caller asks for the app or the full call. The page does what it
+has room for and reports it: without an app, or without a place for what is open, it is the full call. The voice, the
+microphone and the camera belong to neither, so nothing stops when the call moves. What plays on the page dips while the
+caller speaks ([`useDuckWhile`](../../../__capabilities/audio-mix/browser/runtime/useDuckWhile.js)).
+
+### The caller's page
+
+[`CallConsole`](../../../__capabilities/calling/browser/console/CallConsole.jsx) is the caller's end. It gets the
+providers and, as children, whatever offers things to open (`open(item)`), such as Instruct's lineup. **Their screen**
+holds the layout, the size of what is open and, while the screen can do both, **In Fitness** or **Full call**. Each shows
+what the station or that screen answered.
+
 ### Levels at the other end
 
 The called page reports a level for the caller's voice and one for each thing that sounds there, by the name a person

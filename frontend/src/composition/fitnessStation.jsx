@@ -5,7 +5,8 @@ import { stageProviders } from './stageProviders.js';
 // Read before the page rewrites its own address, which drops the name.
 const DEVICE = readFitnessDevice() || null;
 
-/** Fitness, on a screen that stays on it: an instructor's visit shows over the page. */
+/** Fitness, on a screen that stays on it: Fitness shows an instructor's call in its own
+ * places. The call covers the page only when the caller asks for that, or when Fitness has no room. */
 export default function FitnessStation(props) {
   return <VisitDoor activities={stageProviders} deviceId={DEVICE}><FitnessApp {...props} /></VisitDoor>;
 }

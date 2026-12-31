@@ -6,7 +6,9 @@
 
   // Over the page and its player, and under the gym's emergency lockdown (4000).
   &[data-over] { position: fixed; z-index: 3500; }
-  &--plain > p { place-self: center; }
+  &:focus { outline: none; }
+  &--plain > p { place-self: center; font-size: clamp(1.5rem, 3vw, 3rem); }
+  &[data-over][data-ended] { inset: auto auto 2rem 50%; translate: -50% 0; border-radius: 20px; padding: 1.5rem 2rem; box-shadow: 0 8px 40px rgb(0 0 0 / 60%); > p { font-size: 1.5rem; margin: 0; } }
 
   button {
     display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 56px; padding-inline: 1.25rem;
@@ -27,7 +29,7 @@
 
   footer { grid-area: 2 / 1 / 3 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem; }
   &__say { color: #c3c4ca; &:not(:empty) { margin-inline-end: auto; } [role='alert'] { color: hsl(5 85% 72%); } }
-  &__line { position: absolute; z-index: 6; inset: calc(var(--edge) * 1.5) auto auto 50%; translate: -50% 0; margin: 0; padding: .4rem 1.1rem; border-radius: 999px; background: rgb(16 17 20 / 85%);
+  &__line { max-width: 90%; box-sizing: border-box; position: absolute; z-index: 6; inset: calc(var(--edge) * 1.5) auto auto 50%; translate: -50% 0; margin: 0; padding: .4rem 1.1rem; border-radius: 999px; background: rgb(16 17 20 / 85%);
     &:empty { display: none; } }
 
   &__portrait { display: block; height: min(64cqh, 64cqw, 16rem); aspect-ratio: 1; border-radius: 50%; overflow: hidden; > * { width: 100%; height: 100%; } }
@@ -85,13 +87,7 @@
   @media (min-width: 100rem) {
     font-size: 1.75rem;
     button { min-height: 80px; padding-inline: 1.75rem; svg { width: 1.8rem; height: 1.8rem; } }
-    figcaption { font-size: clamp(1.1rem, 7cqh, 1.75rem); }
+    figure figcaption { font-size: clamp(1.4rem, 9cqh, 1.75rem); }
     &--ring:not([data-over]) { .call-shell__portrait { height: 18rem; } h1 { font-size: 6rem; } p { font-size: 2.5rem; } button { font-size: 2.25rem; min-height: 104px; padding-inline: 3rem; } small { font-size: 1.6rem; } }
   }
-
-  // Over a page that stays open: the faces and the way back, in a corner.
-  &[data-small] { inset: auto 1rem 1rem auto; width: min(26rem, 60vw); padding: .75rem; border-radius: 16px; box-shadow: 0 8px 40px rgb(0 0 0 / 60%); grid-template: auto auto / minmax(0, 1fr); font-size: 1rem;
-    .call-shell__choices, .call-shell__say { display: none; }
-    .call-shell__faces { display: grid; grid-area: 1 / 1; container-type: normal; grid-template-columns: 2fr 1fr; align-items: end; figure { --tile: 100%; grid-area: auto; margin: 0; } }
-    footer { position: static; grid-area: 2 / 1; transform: none; padding: 0; background: none; } }
 }
