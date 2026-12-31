@@ -2840,6 +2840,10 @@ operations:
   action: "activity.record"
   access: "protected"
   registeredDispatch: {"owner": "household-identity", "kind": "command", "effectTarget": "activity.seat"}
+  documentation: {"resource":"activity-seats","group":"Fitness","title":"Get a seat to record activity","summary":"A paired fitness screen gets a short-lived seat for a guest or a signed reader, from its own HTTPS page with no account signed in. Requires the screen's activity.record and room.view grants."}
+  publication: {"visibility":"withheld","reason":"Verify seat issue and refusals with a disposable paired screen before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a paired fitness screen."}
   http:
     description: "Issue a short-lived guest or reader-signed activity seat. Requires a current device station cookie on the dedicated HTTPS origin, matching Origin, no account identity, and exact app grants for both activity.record and room.view."
     security: [{"stationCookie": []}]
@@ -5265,6 +5269,10 @@ operations:
   action: device.enrollment.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.enrollment.write","conditionalPolicy": "station-bootstrap-pairing"}
+  documentation: {"resource":"screen-pairing","group":"Screens","title":"Ask to pair a screen","summary":"A screen sends its public key and shows the returned code, valid for ten minutes, until an administrator approves it. No sign-in is needed; the key grants nothing before approval."}
+  publication: {"visibility":"withheld","reason":"Screen pairing and sign-in need a security review and a tested recovery path before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a screen with its own key and a current pairing."}
   http:
     description: "A screen asks to be paired and shows the returned code, which lasts ten minutes. It asks again with the same key until an administrator approves the code. The key grants nothing until then. Requires HTTPS on the configured station origin; a supplied Origin must equal it."
     security: [{}]
@@ -5282,6 +5290,10 @@ operations:
   action: device.enrollment.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.enrollment.write","conditionalPolicy": "station-bootstrap-claim"}
+  documentation: {"resource":"screen-pairing","group":"Screens","title":"Redeem a screen's enrollment claim","summary":"A screen exchanges a one-use enrollment claim and its public key for a paired credential. No sign-in is needed; the claim is the proof."}
+  publication: {"visibility":"withheld","reason":"Screen pairing and sign-in need a security review and a tested recovery path before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a screen with its own key and a current pairing."}
   http:
     description: "Redeem a current unexpired one-use enrollment claim against its bound household and credential version. Validate the P-256 public key and consume the claim with a version-checked atomic write. The returned version is incremented. Requires HTTPS on the configured station origin; native requests may omit Origin, and a supplied Origin must equal the configured origin. The household comes from request context."
     security: [{}]
@@ -5299,6 +5311,10 @@ operations:
   action: device.enrollment.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.enrollment.write","conditionalPolicy": "station-bootstrap-signature"}
+  documentation: {"resource":"screen-pairing","group":"Screens","title":"Start a screen session","summary":"A paired screen signs its challenge and receives a five-minute session, set as a cookie for browser pages. No account sign-in is needed."}
+  publication: {"visibility":"withheld","reason":"Screen pairing and sign-in need a security review and a tested recovery path before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a screen with its own key and a current pairing."}
   http:
     description: "Consume the challenge and verify the exact household, live credential version, expiry, paired P-256 key and signature. Return a station bearer credential valid for five minutes and invalidated by revocation or credential version change. Requires HTTPS on the configured station origin; native requests may omit Origin, and a supplied Origin must equal the configured origin. The household comes from request context."
     security: [{}]
@@ -5433,6 +5449,10 @@ operations:
   action: device.hardware.recover
   access: protected
   registeredDispatch: {"owner":"device","kind":"command","effectTarget":"device.hardware.recover"}
+  documentation: {"resource":"station-hardware","group":"Screens","title":"Recover a station's hardware","summary":"Ask the station to recover one slot against the current revision, with a retry key; only permitted roles, and repeats are limited. Requires the device.hardware.recover grant."}
+  publication: {"visibility":"withheld","reason":"Verify with a disposable station and hardware before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a paired screen with hardware attached."}
   http:
     description: Request permitted station hardware recovery using the paired Fitness screen cookie and its server-assigned host.
     security: [{stationCookie: []}]
@@ -5446,6 +5466,10 @@ operations:
   action: device.enrollment.write
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.enrollment.write","conditionalPolicy": "station-report-session"}
+  documentation: {"resource":"screen-pairing","group":"Screens","title":"Report screen health and get commands","summary":"A paired screen reports build and health, answers earlier commands and waits for new ones, sending its session as a bearer token. It can report only on itself."}
+  publication: {"visibility":"withheld","reason":"Screen pairing and sign-in need a security review and a tested recovery path before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a screen with its own key and a current pairing."}
   http:
     description: "A paired screen reports its build and health, answers earlier commands, and waits for new ones. The handler verifies the station session sent as a bearer against the live credential; the session decides which screen it is, so a screen reports only on itself and gets only its own commands. A cookie is not accepted, so a page on the screen cannot speak for it. Requires HTTPS on the station's origin."
     security: [{}]
@@ -6756,6 +6780,10 @@ operations:
   action: feedback.submit.write
   access: protected
   registeredDispatch: {"owner": "feedback", "kind": "command", "effectTarget": "feedback.submit.write"}
+  documentation: {"resource":"feedback","group":"Feedback","title":"Send feedback about an app","summary":"Send a note about one app, with an optional voice recording, context and logs. It is stored and transcribed, and repeat sends can be paused with 429. Requires the feedback.submit.write grant."}
+  publication: {"visibility":"withheld","reason":"Feedback holds voices, transcripts and logs; publish privacy and retention notes before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Send a spoken note about an app. The recording is stored, transcribed and announced to a grown-up."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6769,6 +6797,10 @@ operations:
   action: installation.feedback.read
   access: protected
   registeredDispatch: {"owner": "feedback", "kind": "data", "projectionId": "installation.feedback.read.response"}
+  documentation: {"resource":"feedback","group":"Feedback","title":"List feedback notes","summary":"List feedback notes from all apps, or one app. Requires the installation.feedback.read grant."}
+  publication: {"visibility":"withheld","reason":"Feedback holds voices, transcripts and logs; publish privacy and retention notes before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "List feedback notes from all apps, newest first."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6782,6 +6814,10 @@ operations:
   action: installation.feedback.read
   access: protected
   registeredDispatch: {"owner": "feedback", "kind": "data", "projectionId": "installation.feedback.read.response"}
+  documentation: {"resource":"feedback","group":"Feedback","title":"Check the feedback list call","summary":"Check that the feedback list can be read, without receiving it. Requires the installation.feedback.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "List feedback notes from all apps, newest first."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6795,6 +6831,10 @@ operations:
   action: installation.feedback.read
   access: protected
   registeredDispatch: {"owner": "feedback", "kind": "data", "projectionId": "installation.feedback.read.response"}
+  documentation: {"resource":"feedback","group":"Feedback","title":"See if feedback is paused","summary":"Show whether recording is paused on a screen, or for unnamed screens. Requires the installation.feedback.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show whether feedback recording is paused on one screen."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6808,6 +6848,10 @@ operations:
   action: installation.feedback.read
   access: protected
   registeredDispatch: {"owner": "feedback", "kind": "data", "projectionId": "installation.feedback.read.response"}
+  documentation: {"resource":"feedback","group":"Feedback","title":"Check the feedback pause call","summary":"Check that the pause state can be read, without receiving it. Requires the installation.feedback.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show whether feedback recording is paused on one screen."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6821,6 +6865,10 @@ operations:
   action: installation.feedback.read
   access: protected
   registeredDispatch: {"owner": "feedback", "kind": "data", "projectionId": "installation.feedback.read.response"}
+  documentation: {"resource":"feedback","group":"Feedback","title":"Read one feedback note","summary":"Get one note with its transcript and captured logs. Requires the installation.feedback.read grant."}
+  publication: {"visibility":"withheld","reason":"Feedback holds voices, transcripts and logs; publish privacy and retention notes before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show one feedback note with its transcript and the logs captured with it."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6834,6 +6882,10 @@ operations:
   action: installation.feedback.read
   access: protected
   registeredDispatch: {"owner": "feedback", "kind": "data", "projectionId": "installation.feedback.read.response"}
+  documentation: {"resource":"feedback","group":"Feedback","title":"Check that a note exists","summary":"Check that one feedback note exists, without receiving it. Requires the installation.feedback.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show one feedback note with its transcript and the logs captured with it."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6847,6 +6899,10 @@ operations:
   action: installation.feedback.read
   access: protected
   registeredDispatch: {"owner": "feedback", "kind": "data", "projectionId": "installation.feedback.read.response"}
+  documentation: {"resource":"feedback","group":"Feedback","title":"Play a feedback recording","summary":"Stream the recording of one note; partial and unchanged requests are supported. Requires the installation.feedback.read grant."}
+  publication: {"visibility":"withheld","reason":"Feedback holds voices, transcripts and logs; publish privacy and retention notes before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The answer is recorded audio with no synthetic sample."}
   http:
     description: "Play the recording of one feedback note."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6860,6 +6916,10 @@ operations:
   action: installation.feedback.read
   access: protected
   registeredDispatch: {"owner": "feedback", "kind": "data", "projectionId": "installation.feedback.read.response"}
+  documentation: {"resource":"feedback","group":"Feedback","title":"Check a feedback recording","summary":"Read a recording's headers without the audio. Requires the installation.feedback.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Play the recording of one feedback note."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6873,6 +6933,10 @@ operations:
   action: installation.feedback.write
   access: protected
   registeredDispatch: {"owner": "feedback", "kind": "command", "effectTarget": "installation.feedback.write"}
+  documentation: {"resource":"feedback","group":"Feedback","title":"Update a feedback note","summary":"Change the state or notes of one feedback note. Requires the installation.feedback.write grant."}
+  publication: {"visibility":"withheld","reason":"Feedback holds voices, transcripts and logs; publish privacy and retention notes before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Change the state or the notes of one feedback note."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6887,6 +6951,10 @@ operations:
   action: installation.feedback.write
   access: protected
   registeredDispatch: {"owner": "feedback", "kind": "command", "effectTarget": "installation.feedback.write"}
+  documentation: {"resource":"feedback","group":"Feedback","title":"Delete a feedback note","summary":"Delete one note and its recording. Requires the installation.feedback.write grant."}
+  publication: {"visibility":"withheld","reason":"Deletion cannot be undone from this call; publish retention guidance before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Delete one feedback note and its recording."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6900,6 +6968,10 @@ operations:
   action: installation.harvest.read
   access: protected
   registeredDispatch: {"owner": "harvest", "kind": "data", "projectionId": "installation.harvest.read.response"}
+  documentation: {"resource":"data-collectors","group":"Data collectors","title":"List data collectors","summary":"See each collector with its state and recent health; secret-looking text in errors is hidden. Requires the installation.harvest.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "List the data collectors with their state and recent health."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6912,6 +6984,10 @@ operations:
   action: installation.harvest.read
   access: protected
   registeredDispatch: {"owner": "harvest", "kind": "data", "projectionId": "installation.harvest.read.response"}
+  documentation: {"resource":"data-collectors","group":"Data collectors","title":"Check the collector list call","summary":"Check that the collector list can be read, without receiving it. Requires the installation.harvest.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "List the data collectors with their state and recent health."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6950,6 +7026,10 @@ operations:
   action: installation.harvest.write
   access: protected
   registeredDispatch: {"owner": "harvest", "kind": "command", "effectTarget": "installation.harvest.write"}
+  documentation: {"resource":"data-collectors","group":"Data collectors","title":"Run a data collector now","summary":"This GET acts: it runs one collector and stores what it finds, passing other query values to it. Requires the installation.harvest.write grant."}
+  publication: {"visibility":"withheld","reason":"A run can call outside services and write personal data; decide whether a GET that acts should be offered."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Run one data collector now and store what it finds. Other query values are passed to it. GET and HEAD both run it."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6963,6 +7043,10 @@ operations:
   action: installation.harvest.write
   access: protected
   registeredDispatch: {"owner": "harvest", "kind": "command", "effectTarget": "installation.harvest.write"}
+  documentation: {"resource":"data-collectors","group":"Data collectors","title":"Run a collector without a result","summary":"HEAD also runs the collector and stores what it finds, returning headers only. Requires the installation.harvest.write grant."}
+  publication: {"visibility":"withheld","reason":"This call acts without returning a result; decide whether it should be offered."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Run one data collector now and store what it finds. Other query values are passed to it. GET and HEAD both run it."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6990,6 +7074,10 @@ operations:
   action: entropy.read
   access: protected
   registeredDispatch: {"owner": "entropy", "kind": "data", "projectionId": "entropy.read.response"}
+  documentation: {"resource":"habits","group":"Habits","title":"See how current your habits are","summary":"Read how recently each of your tracked habits was updated. Requires the entropy.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show how up to date each of the caller's tracked habits is."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7002,6 +7090,10 @@ operations:
   action: entropy.read
   access: protected
   registeredDispatch: {"owner": "entropy", "kind": "data", "projectionId": "entropy.read.response"}
+  documentation: {"resource":"habits","group":"Habits","title":"Check the habit report call","summary":"Check that the habit report can be read, without receiving it. Requires the entropy.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show how up to date each of the caller's tracked habits is."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7014,6 +7106,10 @@ operations:
   action: entropy.read
   access: protected
   registeredDispatch: {"owner": "entropy", "kind": "data", "projectionId": "entropy.read.response"}
+  documentation: {"resource":"habits","group":"Habits","title":"See one tracked habit","summary":"Read how current one of your tracked habits is; unknown names answer 404. Requires the entropy.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show how up to date one of the caller's tracked habits is."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7027,6 +7123,10 @@ operations:
   action: entropy.read
   access: protected
   registeredDispatch: {"owner": "entropy", "kind": "data", "projectionId": "entropy.read.response"}
+  documentation: {"resource":"habits","group":"Habits","title":"Check one habit call","summary":"Check that one tracked habit exists and can be read, without receiving it. Requires the entropy.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show how up to date one of the caller's tracked habits is."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7040,6 +7140,10 @@ operations:
   action: entropy.read
   access: protected
   registeredDispatch: {"owner": "entropy", "kind": "data", "projectionId": "entropy.read.response"}
+  documentation: {"resource":"habits","group":"Habits","title":"Look up a habit named status","summary":"This address is answered by the single-habit route, so it looks for a habit called status and there is no service status here. Requires the entropy.read grant."}
+  publication: {"visibility":"internal","reason":"A route collision in the server; callers should use the habit report."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Look up the tracked figure named status. The route for one figure answers first, so no router status is available here."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7052,6 +7156,10 @@ operations:
   action: entropy.read
   access: protected
   registeredDispatch: {"owner": "entropy", "kind": "data", "projectionId": "entropy.read.response"}
+  documentation: {"resource":"habits","group":"Habits","title":"Probe a habit named status","summary":"Check whether a habit called status exists, with headers only. Requires the entropy.read grant."}
+  publication: {"visibility":"internal","reason":"A route collision in the server; callers should use the habit report."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Look up the tracked figure named status. The route for one figure answers first, so no router status is available here."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7064,6 +7172,10 @@ operations:
   action: installation.fleet.read
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "data", "projectionId": "installation.fleet.read.response"}
+  documentation: {"resource":"fleet","group":"Fleet","title":"See which devices are online","summary":"Show which household devices and services are online. Requires the installation.fleet.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show which household devices and services are online."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7076,6 +7188,10 @@ operations:
   action: installation.fleet.read
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "data", "projectionId": "installation.fleet.read.response"}
+  documentation: {"resource":"fleet","group":"Fleet","title":"Check the fleet status call","summary":"Check that fleet status can be read, without receiving it. Requires the installation.fleet.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show which household devices and services are online."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7088,6 +7204,10 @@ operations:
   action: installation.fleet.read
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "data", "projectionId": "installation.fleet.read.response"}
+  documentation: {"resource":"fleet","group":"Fleet","title":"Review every household device","summary":"Show each device, whether it can be heard, which build it runs and its latest vitals. Requires the installation.fleet.read grant."}
+  publication: {"visibility":"withheld","reason":"Device details can reveal household layout; review fields before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show every household device: whether it can be heard, which build it runs and its latest vitals."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7100,6 +7220,10 @@ operations:
   action: installation.fleet.read
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "data", "projectionId": "installation.fleet.read.response"}
+  documentation: {"resource":"fleet","group":"Fleet","title":"Check the device overview call","summary":"Check that the device overview can be read, without receiving it. Requires the installation.fleet.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show every household device: whether it can be heard, which build it runs and its latest vitals."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7112,6 +7236,10 @@ operations:
   action: installation.fleet.read
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "data", "projectionId": "installation.fleet.read.response"}
+  documentation: {"resource":"fleet","group":"Fleet","title":"List hardware each device sees","summary":"List USB, display, Bluetooth and network hardware per device with household names. Requires the installation.fleet.read grant and an administrator or the device-operator key."}
+  publication: {"visibility":"withheld","reason":"The list holds network addresses; review who should see it before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "List the USB, display, Bluetooth, Wi-Fi and Ethernet hardware each device can see, with the household's names. What a device no longer lists stays for 30 days, as not connected. It holds network addresses, so the route also asks for an administrator while the access rules are not enforced. Also open to the device-operator service key."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7124,6 +7252,10 @@ operations:
   action: installation.fleet.read
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "data", "projectionId": "installation.fleet.read.response"}
+  documentation: {"resource":"fleet","group":"Fleet","title":"Check the hardware list call","summary":"Check that the hardware list can be read, without receiving it. Requires the installation.fleet.read grant and an administrator or the device-operator key."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "List the USB, display, Bluetooth, Wi-Fi and Ethernet hardware each device can see, with the household's names. What a device no longer lists stays for 30 days, as not connected. It holds network addresses, so the route also asks for an administrator while the access rules are not enforced."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7136,6 +7268,10 @@ operations:
   action: installation.fleet.read
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "data", "projectionId": "installation.fleet.read.response"}
+  documentation: {"resource":"hardware-checks","group":"Fleet","title":"See the hardware checklist","summary":"Show the hardware checks, the open round and when each device last worked. Requires the installation.fleet.read grant."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show the hardware checklist, the open round and when each device last worked."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7148,6 +7284,10 @@ operations:
   action: installation.fleet.read
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "data", "projectionId": "installation.fleet.read.response"}
+  documentation: {"resource":"hardware-checks","group":"Fleet","title":"Check the checklist call","summary":"Check that the hardware checklist can be read, without receiving it. Requires the installation.fleet.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show the hardware checklist, the open round and when each device last worked."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7160,6 +7300,10 @@ operations:
   action: installation.fleet.write
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "command", "effectTarget": "installation.fleet.write"}
+  documentation: {"resource":"hardware-checks","group":"Fleet","title":"Start a new round of checks","summary":"Open a new round so that every hardware check waits again. Requires the installation.fleet.write grant."}
+  publication: {"visibility":"withheld","reason":"Starting a round discards the open one; confirm that workflow before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Open a new round of hardware checks, so every check waits again."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7172,6 +7316,10 @@ operations:
   action: installation.fleet.write
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "command", "effectTarget": "installation.fleet.write"}
+  documentation: {"resource":"hardware-checks","group":"Fleet","title":"Answer a hardware check","summary":"Mark one check passed, failed, skipped or waiting in the open round. Unknown checks and answers are refused. Requires the installation.fleet.write grant."}
+  publication: {"visibility":"withheld","reason":"Compare the examples with a response from a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Answer one hardware check for the open round."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7186,6 +7334,10 @@ operations:
   action: installation.fleet.write
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "command", "effectTarget": "installation.fleet.write"}
+  documentation: {"resource":"fleet-commands","group":"Fleet","title":"Send a command to a screen","summary":"Tell one screen to act and wait for its answer. A screen in use can refuse; interrupt=true overrides. Requires the installation.fleet.write grant and an administrator or the device-operator key."}
+  publication: {"visibility":"withheld","reason":"Commands affect physical screens; verify each on disposable hardware before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Tell one screen to do something and wait for its answer. Reload and restart are refused while somebody is using it, unless interrupt is true. Also open to the device-operator service key."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7200,6 +7352,10 @@ operations:
   action: installation.fleet.read
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "data", "projectionId": "installation.fleet.read.response"}
+  documentation: {"resource":"fleet","group":"Fleet","title":"Inspect one device or service","summary":"Show one device or service with recent log lines, filtered by words and by hours, 24 by default. Requires the installation.fleet.read grant."}
+  publication: {"visibility":"withheld","reason":"Log lines can hold private details; review them before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "Show details and recent log lines of one device or service."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -7213,6 +7369,10 @@ operations:
   action: installation.fleet.read
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "data", "projectionId": "installation.fleet.read.response"}
+  documentation: {"resource":"fleet","group":"Fleet","title":"Check one device detail call","summary":"Check that a device or service is known, without receiving its details. Requires the installation.fleet.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm the response headers and denial behaviour on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
     description: "Show details and recent log lines of one device or service."
     security: [{"session": []}, {"sessionCookie": []}]
