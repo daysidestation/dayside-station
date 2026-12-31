@@ -17,9 +17,10 @@ function fixture(overrides = {}) {
 describe('ClientIngressService', () => {
   it.each([true, false])('sends direct stage replies only to the sender (accepted: %s)', ok => {
     const reply = { topic: 'homeline-call:room', type: 'stage.now', payload: { number: 1 } };
-    const validateSignal = () => ({ ok, reply });
+    const validateSignal = () => ({ ok, reply, code: 'NOT_YOURS' });
     const { service, publications } = fixture({ getCallLeaseService: () => ({ validateSignal }) });
-    expect(service.authorizeMessage('c1', { topic: reply.topic, type: 'stage.read' })).toBe(false);
+    expect(service.authorizeMessage('c1', { topic: reply.topic, type: 'stage.read' }))
+      .toEqual(ok ? { ok: true, handled: true } : { ok: false, code: 'NOT_YOURS' });
     expect(publications.sendCallReply).toHaveBeenCalledWith('c1', reply);
     expect(publications.publishCall).not.toHaveBeenCalled();
   });

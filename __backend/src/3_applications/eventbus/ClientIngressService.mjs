@@ -45,8 +45,7 @@ export class ClientIngressService {
       : { ok: true, message };
     if (!result.reply) return result;
     this.publications.sendCallReply(clientId, result.reply);
-    // The bus must stop here, even for a successful read.
-    return false;
+    return result.ok ? { ok: true, handled: true } : { ok: false, code: result.code };
   }
 
   disconnect(clientId) {
