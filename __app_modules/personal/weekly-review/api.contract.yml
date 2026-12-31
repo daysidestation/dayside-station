@@ -21,6 +21,10 @@ operations:
   action: weekly-review.read
   access: protected
   registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  documentation: {"resource":"week","group":"Weekly review","title":"Load the week to review","summary":"Gather eight days of photos, calendar events, workouts, weather and school work, with recording status. Loading also deletes unfinished recordings idle for more than 30 days. Requires the household weekly-review.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify the response and the draft cleanup against a disposable household; this read can delete drafts."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs the household photo, calendar, school and recording data."}
   http:
     description: "Load eight days of photos, calendar, workouts, weather and school work. Also deletes recording drafts older than 30 days."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -34,6 +38,10 @@ operations:
   action: weekly-review.read
   access: protected
   registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  documentation: {"resource":"history","group":"Weekly review","title":"Find how far back photos go","summary":"Get the oldest day with photos in the lookback before a date, 120 days unless set. If the photo lookup fails, the answer says there is nothing older. Requires the household weekly-review.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify against a disposable photo library before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs the household photo, calendar, school and recording data."}
   http:
     description: "Find the oldest day before a date that still has photos."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -47,6 +55,10 @@ operations:
   action: weekly-review.read
   access: protected
   registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  documentation: {"resource":"school-work","group":"Weekly review","title":"Show a school work picture","summary":"Get the picture for a course, activity or program card. A reference of another shape returns 400 and a missing picture returns 404. Requires the household weekly-review.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify with synthetic school material; real pictures can show a child’s work."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs the household photo, calendar, school and recording data."}
   http:
     description: "Show the picture for one school work card."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -60,6 +72,10 @@ operations:
   action: weekly-review.read
   access: protected
   registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  documentation: {"resource":"school-work","group":"Weekly review","title":"See each child’s school week","summary":"Get a short highlight list and pictures for each child. It may ask the configured AI to word new highlights and save them for later. Requires the household weekly-review.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify with invented learners and a disposable AI setup; this read can call a model and save its result."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs the household photo, calendar, school and recording data."}
   http:
     description: "Show each child’s school week. The first request for a week can write short summaries with AI and save them."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -73,6 +89,10 @@ operations:
   action: weekly-review.read
   access: protected
   registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  documentation: {"resource":"recording","group":"Weekly review","title":"Find unfinished recordings","summary":"List the recordings for a week that were started and not finished, with their progress. Requires the household weekly-review.read grant."}
+  publication: {"visibility":"withheld","reason":"Verify with a disposable recording before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs the household photo, calendar, school and recording data."}
   http:
     description: "List unfinished recordings for a week."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -86,6 +106,10 @@ operations:
   action: weekly-review.read
   access: protected
   registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  documentation: {"resource":"week","group":"Weekly review","title":"Check the review window","summary":"Check the status and headers of the week view without receiving it. The server does the full load, including deleting old unfinished recordings. Requires the household weekly-review.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay, and the request reads private household data."}
   http:
     description: "Load eight days of photos, calendar, workouts, weather and school work. Also deletes recording drafts older than 30 days."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -99,6 +123,10 @@ operations:
   action: weekly-review.read
   access: protected
   registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  documentation: {"resource":"history","group":"Weekly review","title":"Check the history lookup","summary":"Check the status and headers of the older-photos lookup without receiving the answer. Requires the household weekly-review.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay, and the request reads private household data."}
   http:
     description: "Find the oldest day before a date that still has photos."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -112,6 +140,10 @@ operations:
   action: weekly-review.read
   access: protected
   registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  documentation: {"resource":"school-work","group":"Weekly review","title":"Check a school work picture","summary":"Check whether a school work picture exists, and its headers, without downloading it. Requires the household weekly-review.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay, and the request reads private household data."}
   http:
     description: "Show the picture for one school work card."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -125,6 +157,10 @@ operations:
   action: weekly-review.read
   access: protected
   registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  documentation: {"resource":"school-work","group":"Weekly review","title":"Check the school week view","summary":"Check the status and headers of the children’s school week without receiving it. The same work runs, including any AI wording and saving. Requires the household weekly-review.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay, and the request reads private household data."}
   http:
     description: "Show each child’s school week. The first request for a week can write short summaries with AI and save them."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -138,6 +174,10 @@ operations:
   action: weekly-review.read
   access: protected
   registeredDispatch: {"owner":"weekly-review","kind":"data","projectionId":"weekly-review.read.response"}
+  documentation: {"resource":"recording","group":"Weekly review","title":"Check unfinished recordings","summary":"Check the status and headers of the unfinished recording list without receiving it. Requires the household weekly-review.read grant."}
+  publication: {"visibility":"withheld","reason":"Confirm which headers to illustrate for this bodyless request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"A HEAD request returns no body to replay, and the request reads private household data."}
   http:
     description: "List unfinished recordings for a week."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -151,6 +191,10 @@ operations:
   action: weekly-review.write
   access: protected
   registeredDispatch: {"owner":"weekly-review","kind":"command","effectTarget":"weekly-review.write"}
+  documentation: {"resource":"recording","group":"Weekly review","title":"Save a finished recording","summary":"Store the audio of the family conversation and transcribe it with AI. The week’s saved transcript is replaced; transcription must be configured for the request to succeed. Requires the household weekly-review.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify with invented audio and a disposable AI setup; recordings of family conversation are private and week validation needs review."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs the household photo, calendar, school and recording data."}
   http:
     description: "Save a whole family recording and write its transcript with AI."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -164,6 +208,10 @@ operations:
   action: weekly-review.write
   access: protected
   registeredDispatch: {"owner":"weekly-review","kind":"command","effectTarget":"weekly-review.write"}
+  documentation: {"resource":"recording","group":"Weekly review","title":"Save a piece of a recording","summary":"Append the next numbered piece so a long recording survives interruptions. Resending the last piece changes nothing and skipping ahead returns 409. Requires the household weekly-review.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify ordering and retries with invented audio before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs the household photo, calendar, school and recording data."}
   http:
     description: "Add the next piece to an unfinished recording."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -177,6 +225,10 @@ operations:
   action: weekly-review.write
   access: protected
   registeredDispatch: {"owner":"weekly-review","kind":"command","effectTarget":"weekly-review.write"}
+  documentation: {"resource":"recording","group":"Weekly review","title":"Finish a pieced recording","summary":"Turn an unfinished recording into the week’s saved one and transcribe it with AI, replacing that week’s transcript. An unknown recording returns 404. Requires the household weekly-review.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify failure and retry behavior with invented audio; a failed transcription leaves the draft unavailable to retry."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs the household photo, calendar, school and recording data."}
   http:
     description: "Turn an unfinished recording into the saved one and write its transcript with AI."
     security: [{"session":[]},{"sessionCookie":[]}]
@@ -190,6 +242,10 @@ operations:
   action: weekly-review.write
   access: protected
   registeredDispatch: {"owner":"weekly-review","kind":"command","effectTarget":"weekly-review.write"}
+  documentation: {"resource":"recording","group":"Weekly review","title":"Discard an unfinished recording","summary":"Permanently delete one unfinished recording for a week. Deleting one that is already gone succeeds and says it did not exist. Requires the household weekly-review.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify deletion with a disposable recording before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic; a run needs the household photo, calendar, school and recording data."}
   http:
     description: "Delete one unfinished recording."
     security: [{"session":[]},{"sessionCookie":[]}]
