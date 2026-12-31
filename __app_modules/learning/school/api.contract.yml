@@ -487,6 +487,10 @@ operationGroups:
   paths: *route16Paths
 - defaults: &route18
     <<: *route0
+    documentation: {"resource":"surface-profiles","group":"School screens","title":"Find what a screen can show","summary":"Resolve the School surface profile for a configured screen, or the browser profile when screen is omitted or browser. A screen with no known profile returns 404. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Profile resolution needs verification with a configured screen."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route18Http
       description: "Resolve school screen surface profile."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryScreen"}]
@@ -497,6 +501,10 @@ operationGroups:
   - {"path": "/api/v1/school/surfaces/profile", "id": "school.surfaces.profile"}
 - defaults:
     <<: *route18
+    documentation: {"resource":"surface-profiles","group":"School screens","title":"Check screen profile access","summary":"Run the surface profile lookup and receive its status and headers without a body. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Profile resolution needs verification with a configured screen."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route18Http
       responses: {"200": {"description": "Resolve school screen surface profile.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}, "404": {"description": "Unresolved screen profile"}}
@@ -712,6 +720,10 @@ operationGroups:
     action: "school.participant.write"
     access: "protected"
     registeredDispatch: {"owner": "school", "kind": "command", "effectTarget": "school.participant.write"}
+    documentation: {"resource":"quiz-sessions","group":"School quizzes","title":"Start a quiz or practice session","summary":"Open a session on a question bank, a catalog lesson or a flashcard assessment for a learner. It can resume an earlier sitting unless fresh is true. An unknown bank returns 404. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The session and grading flow needs verification with a disposable learner and question bank."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a question bank and a live quiz session."}
     http: &route36Http
       description: "Open quiz session for learner and bank."
       parameters: []
@@ -723,6 +735,10 @@ operationGroups:
   - {"path": "/api/v1/school/sessions", "id": "school.sessions"}
 - defaults: &route37
     <<: *route36
+    documentation: {"resource":"quiz-sessions","group":"School quizzes","title":"Answer a question","summary":"Grade and record one answer in a live session. The last answer of a lesson quiz also settles the lesson. An expired session returns 410. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The session and grading flow needs verification with a disposable learner and question bank."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a question bank and a live quiz session."}
     http: &route37Http
       description: "Record answer against live session owner."
       parameters: [{"$ref": "#/components/parameters/SchoolPathSessionIdRequired"}]
@@ -907,6 +923,10 @@ operationGroups:
   paths: *route54Paths
 - defaults: &route56
     <<: *route36
+    documentation: {"resource":"quiz-sessions","group":"School quizzes","title":"Offer help after a quiz","summary":"Offer a tutoring session for a completed catalog quiz when its bank is unchanged. A new offer returns 201, otherwise 200. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The session and grading flow needs verification with a disposable learner and question bank."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a question bank and a live quiz session."}
     http: &route56Http
       description: "Offer remediation for learner quiz session."
       parameters: [{"$ref": "#/components/parameters/SchoolPathSessionIdRequired"}]
@@ -1433,6 +1453,10 @@ operationGroups:
   paths: *route98Paths
 - defaults: &route100
     <<: *route0
+    documentation: {"resource":"syllabus","group":"School records","title":"Print a course syllabus","summary":"Render a course syllabus as an inline PDF. courseId is required. An empty course returns 404 and a missing renderer returns 503. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The PDF output needs verification against a published course."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"Rendering needs published curriculum and the PDF renderer."}
     http: &route100Http
       description: "Render course syllabus PDF."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryCourseIdRequired"}]
@@ -1443,6 +1467,10 @@ operationGroups:
   - {"path": "/api/v1/school/syllabus", "id": "school.syllabus"}
 - defaults:
     <<: *route100
+    documentation: {"resource":"syllabus","group":"School records","title":"Check syllabus access","summary":"Run the syllabus render and receive its status and headers without the PDF. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The PDF output needs verification against a published course."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route100Http
       responses: {"200": {"description": "Render course syllabus PDF.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1550,6 +1578,10 @@ operationGroups:
   - {"path": "/api/v1/school/program-day-bypasses/:bypassId/retract", "id": "school.program-day-bypasses.bypassId.retract"}
 - defaults: &route111
     <<: *route2
+    documentation: {"resource":"teacher-notes","group":"School records","title":"Read teacher notes","summary":"List notes, optionally for one learner. includeRetracted=1 also shows withdrawn notes marked with who withdrew them. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Note visibility to learners needs a reviewed walkthrough."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route111Http
       description: "Read teacher notes."
       parameters: [{"$ref": "#/components/parameters/SchoolQueryLearnerId"}, {"$ref": "#/components/parameters/SchoolQueryIncludeRetractedInput"}]
@@ -1560,6 +1592,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher-notes", "id": "school.teacher-notes"}
 - defaults:
     <<: *route111
+    documentation: {"resource":"teacher-notes","group":"School records","title":"Check teacher note access","summary":"Run the teacher note list and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Note visibility to learners needs a reviewed walkthrough."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route111Http
       responses: {"200": {"description": "Read teacher notes.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -1567,6 +1603,10 @@ operationGroups:
   paths: *route111Paths
 - defaults: &route113
     <<: *route30
+    documentation: {"resource":"teacher-notes","group":"School records","title":"Leave a note for a learner","summary":"As a listed teacher, add a note of up to 240 characters to one learner’s record; longer text is cut. The learner can see it in their feedback. Returns 201. Requires the school.teacher.write grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Note visibility to learners needs a reviewed walkthrough."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on the teacher note store."}
     http: &route113Http
       description: "Append teacher note to learner record."
       parameters: []
@@ -1970,6 +2010,10 @@ operationGroups:
   paths: *route149Paths
 - defaults: &route151
     <<: *route2
+    documentation: {"resource":"answer-sheets","group":"Teacher workspace","title":"Look up an answer card","summary":"See what has been allocated on one answer card. A card with no allocations returns 404. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Answer sheet output needs verification against allocated cards."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on answer cards allocated by printing."}
     http: &route151Http
       description: "Read answer sheet for card."
       parameters: [{"$ref": "#/components/parameters/SchoolPathCardIdRequired"}]
@@ -1980,6 +2024,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/answer-sheets/:cardId", "id": "school.teacher.answer-sheets.cardId"}
 - defaults:
     <<: *route151
+    documentation: {"resource":"answer-sheets","group":"Teacher workspace","title":"Check answer card access","summary":"Run the answer card lookup and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Answer sheet output needs verification against allocated cards."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route151Http
       responses: {"200": {"description": "Read answer sheet for card.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -2233,6 +2281,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/sessions/:sessionId/remediation", "id": "school.teacher.sessions.sessionId.remediation"}
 - defaults: &route179
     <<: *route2
+    documentation: {"resource":"issued-work","group":"Teacher workspace","title":"See how a sheet was issued","summary":"Get the stored record of one issued document. An unknown id returns 404. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Stored artifact access needs verification with an issued sheet."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on the issued artifact store."}
     http: &route179Http
       description: "Read issued artifact metadata."
       parameters: [{"$ref": "#/components/parameters/SchoolPathArtifactIdRequired"}]
@@ -2243,6 +2295,10 @@ operationGroups:
   - {"path": "/api/v1/school/teacher/artifacts/:artifactId", "id": "school.teacher.artifacts.artifactId"}
 - defaults:
     <<: *route179
+    documentation: {"resource":"issued-work","group":"Teacher workspace","title":"Check issued record access","summary":"Run the issued document lookup and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"Stored artifact access needs verification with an issued sheet."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route179Http
       responses: {"200": {"description": "Read issued artifact metadata.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -3004,14 +3060,32 @@ operationGroups:
   methods: ["GET"]
   paths: &route251Paths
   - {"path": "/api/v1/school/language/teacher/:learnerId/courses", "id": "school.language.teacher.learnerId.courses"}
-  - {"path": "/api/v1/school/sentence-ladder/teacher/:learnerId/courses", "id": "school.sentence-ladder.teacher.learnerId.courses"}
 - defaults:
+    <<: *route251
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"See a learner’s sentence courses","summary":"List one learner’s courses with state, last activity and headline. The by query must name a listed teacher, otherwise the request returns 403. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a study launch grant, a corpus and saved learner progress."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/teacher/:learnerId/courses", "id": "school.sentence-ladder.teacher.learnerId.courses"}
+- defaults: &schoolB3
     <<: *route251
     http:
       <<: *route251Http
       responses: {"200": {"description": "List learner courses under teacher gate.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
-  paths: *route251Paths
+  paths:
+  - {"path": "/api/v1/school/language/teacher/:learnerId/courses", "id": "school.language.teacher.learnerId.courses"}
+- defaults:
+    <<: *schoolB3
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Check learner course access","summary":"Run the learner course list as a listed teacher and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/teacher/:learnerId/courses", "id": "school.sentence-ladder.teacher.learnerId.courses"}
 - defaults: &route253
     <<: *route2
     http: &route253Http
@@ -3022,14 +3096,32 @@ operationGroups:
   methods: ["GET"]
   paths: &route253Paths
   - {"path": "/api/v1/school/language/teacher/:learnerId/history", "id": "school.language.teacher.learnerId.history"}
-  - {"path": "/api/v1/school/sentence-ladder/teacher/:learnerId/history", "id": "school.sentence-ladder.teacher.learnerId.history"}
 - defaults:
+    <<: *route253
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Review a learner’s sentence history","summary":"See a learner’s attempts in one corpus grouped by day, newest day first, with which have recordings. The by query must name a listed teacher. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a study launch grant, a corpus and saved learner progress."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/teacher/:learnerId/history", "id": "school.sentence-ladder.teacher.learnerId.history"}
+- defaults: &schoolB4
     <<: *route253
     http:
       <<: *route253Http
       responses: {"200": {"description": "Read learner language history under teacher gate.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
-  paths: *route253Paths
+  paths:
+  - {"path": "/api/v1/school/language/teacher/:learnerId/history", "id": "school.language.teacher.learnerId.history"}
+- defaults:
+    <<: *schoolB4
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Check learner history access","summary":"Run the teacher history read and receive its status and headers without a body. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/teacher/:learnerId/history", "id": "school.sentence-ladder.teacher.learnerId.history"}
 - defaults: &route255
     <<: *route2
     http: &route255Http
@@ -3040,14 +3132,32 @@ operationGroups:
   methods: ["GET"]
   paths: &route255Paths
   - {"path": "/api/v1/school/language/teacher/:learnerId/recordings/:corpusId/:seq", "id": "school.language.teacher.learnerId.recordings.corpusId.seq"}
-  - {"path": "/api/v1/school/sentence-ladder/teacher/:learnerId/recordings/:corpusId/:seq", "id": "school.sentence-ladder.teacher.learnerId.recordings.corpusId.seq"}
 - defaults:
+    <<: *route255
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Listen to a learner’s recording","summary":"Stream one learner recording for review, never cached. The by query must name a listed teacher. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a study launch grant, a corpus and saved learner progress."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/teacher/:learnerId/recordings/:corpusId/:seq", "id": "school.sentence-ladder.teacher.learnerId.recordings.corpusId.seq"}
+- defaults: &schoolB5
     <<: *route255
     http:
       <<: *route255Http
       responses: {"200": {"description": "Stream learner recording for teacher review.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
-  paths: *route255Paths
+  paths:
+  - {"path": "/api/v1/school/language/teacher/:learnerId/recordings/:corpusId/:seq", "id": "school.language.teacher.learnerId.recordings.corpusId.seq"}
+- defaults:
+    <<: *schoolB5
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Check learner recording access","summary":"Look up a learner recording as a listed teacher and receive its status and headers without the audio. Requires the school.teacher.read grant and an adult admin unlock on an account session."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/teacher/:learnerId/recordings/:corpusId/:seq", "id": "school.sentence-ladder.teacher.learnerId.recordings.corpusId.seq"}
 - defaults: &route257
     <<: *route0
     http: &route257Http
@@ -3058,14 +3168,32 @@ operationGroups:
   methods: ["GET"]
   paths: &route257Paths
   - {"path": "/api/v1/school/language/preview/:corpusId/day", "id": "school.language.preview.corpusId.day"}
-  - {"path": "/api/v1/school/sentence-ladder/preview/:corpusId/day", "id": "school.sentence-ladder.preview.corpusId.day"}
 - defaults:
+    <<: *route257
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Preview a first day of practice","summary":"Show the queue a new learner would get on day one of a corpus, without recording anything. microphone and textInput tell it what the device supports. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Audio and course behavior needs verification with a disposable corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on installed sentence corpus content."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/preview/:corpusId/day", "id": "school.sentence-ladder.preview.corpusId.day"}
+- defaults: &schoolB6
     <<: *route257
     http:
       <<: *route257Http
       responses: {"200": {"description": "Preview course day.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
-  paths: *route257Paths
+  paths:
+  - {"path": "/api/v1/school/language/preview/:corpusId/day", "id": "school.language.preview.corpusId.day"}
+- defaults:
+    <<: *schoolB6
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Check day preview access","summary":"Run the guest day preview and receive its status and headers without a body. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Audio and course behavior needs verification with a disposable corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/preview/:corpusId/day", "id": "school.sentence-ladder.preview.corpusId.day"}
 - defaults: &route259
     <<: *route14
     http: &route259Http
@@ -3076,25 +3204,51 @@ operationGroups:
   methods: ["GET"]
   paths: &route259Paths
   - {"path": "/api/v1/school/language/users/:userId/day", "id": "school.language.users.userId.day"}
-  - {"path": "/api/v1/school/sentence-ladder/users/:userId/day", "id": "school.sentence-ladder.users.userId.day"}
 - defaults:
+    <<: *route259
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Open today’s sentence practice","summary":"Get the learner’s queue for the current day. Reading it can open a new day and repair credit, so it may save progress. Needs a current study launch grant. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a study launch grant, a corpus and saved learner progress."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/users/:userId/day", "id": "school.sentence-ladder.users.userId.day"}
+- defaults: &schoolB7
     <<: *route259
     http:
       <<: *route259Http
       responses: {"200": {"description": "Read or initialize learner day under current launch grant.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
-  paths: *route259Paths
+  paths:
+  - {"path": "/api/v1/school/language/users/:userId/day", "id": "school.language.users.userId.day"}
+- defaults:
+    <<: *schoolB7
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Open today’s practice without a body","summary":"Run the same day open as GET, which may save progress, and receive only status and headers. Needs a current study launch grant. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/users/:userId/day", "id": "school.sentence-ladder.users.userId.day"}
 - defaults: &route261
     <<: *route36
     http: &route261Http
       description: "Log language response and feedback."
       parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Study-GrantRequired"}, {"$ref": "#/components/parameters/SchoolQueryMicrophoneInput"}, {"$ref": "#/components/parameters/SchoolQueryTextInputInput"}, {"$ref": "#/components/parameters/SchoolHeaderXSchoolRunIdInput"}]
-      responses: {"200": {"description": "Log language response and feedback.", "content": {"application/json": {"schema": {"type": "object", "properties": {"refused": {"type": "boolean"}}}, "examples": {"sample": {"value": {"refused": false}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}, "422": {"description": "Attempt effort refused before recording.", "content": {"application/json": {"schema": {"type": "object", "properties": {"refused": {"type": "boolean"}, "reason": {"type": "string"}}}, "examples": {"sample": {"value": {"refused": true, "reason": "Insufficient effort"}}}}}}}
+      responses: {"200": {"description": "The recorded attempt.", "content": {"application/json": {"schema": {"type": "object", "properties": {"at": {"type": "string"}, "day": {"type": "integer"}, "seq": {"type": "integer"}, "rung": {"type": "string"}, "attributedTo": {"type": "string"}}, "required": ["at", "day", "seq", "rung", "attributedTo"]}, "examples": {"sample": {"value": {"at": "2026-12-14T12:00:00.000Z", "day": 1, "seq": 1, "rung": "interpretation", "attributedTo": "learner"}}}}}}, "401": {"$ref": "#/components/responses/SchoolUnauthorized"}, "403": {"$ref": "#/components/responses/SchoolForbidden"}, "422": {"description": "Attempt effort refused before recording.", "content": {"application/json": {"schema": {"type": "object", "properties": {"refused": {"type": "boolean"}, "reason": {"type": "string"}}}, "examples": {"sample": {"value": {"refused": true, "reason": "Insufficient effort"}}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"corpus": {"type": "string"}, "seq": {"type": "integer"}, "rung": {"type": "string", "enum": ["repetition", "dictation", "recording", "interpretation"]}, "given": {"type": ["string", "null"]}, "revealed": {"type": "boolean"}, "method": {"type": ["string", "null"]}}}, "examples": {"sample": {"value": {"corpus": "korean", "seq": 1, "rung": "interpretation", "given": "it is cold", "revealed": false, "method": "typed"}}}}}}
   methods: ["POST"]
   paths: &route261Paths
   - {"path": "/api/v1/school/language/users/:userId/log", "id": "school.language.users.userId.log"}
+- defaults:
+    <<: *route261
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Submit a sentence answer","summary":"Judge one answer and record it. An answer that does not count as an attempt returns 422 with a reason and records nothing. Needs a current study launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a study launch grant, a corpus and saved learner progress."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/sentence-ladder/users/:userId/log", "id": "school.sentence-ladder.users.userId.log"}
 - defaults: &route262
     <<: *route36
@@ -3107,6 +3261,14 @@ operationGroups:
   methods: ["POST"]
   paths: &route262Paths
   - {"path": "/api/v1/school/language/users/:userId/screen", "id": "school.language.users.userId.screen"}
+- defaults:
+    <<: *route262
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Check an answer before submitting","summary":"Judge one answer without recording it. A refused answer returns 422 with the reason. Needs a current study launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a study launch grant, a corpus and saved learner progress."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/sentence-ladder/users/:userId/screen", "id": "school.sentence-ladder.users.userId.screen"}
 - defaults: &route263
     <<: *route36
@@ -3119,6 +3281,14 @@ operationGroups:
   methods: ["PUT"]
   paths: &route263Paths
   - {"path": "/api/v1/school/language/users/:userId/pacing", "id": "school.language.users.userId.pacing"}
+- defaults:
+    <<: *route263
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Set the daily sentence limit","summary":"Change the learner’s own daily limit for a corpus. It is refused with 400 when a program enrollment controls the pace. Needs a current study launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
+  methods: [PUT]
+  paths:
   - {"path": "/api/v1/school/sentence-ladder/users/:userId/pacing", "id": "school.sentence-ladder.users.userId.pacing"}
 - defaults: &route264
     <<: *route36
@@ -3131,6 +3301,14 @@ operationGroups:
   methods: ["POST"]
   paths: &route264Paths
   - {"path": "/api/v1/school/language/users/:userId/day-size", "id": "school.language.users.userId.day-size"}
+- defaults:
+    <<: *route264
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Choose today’s sentence count","summary":"Set how many sentences today holds, within the range the enrollment offers, and report the bonus coins. The choice is made once per day. Needs a study launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a study launch grant, a corpus and saved learner progress."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/sentence-ladder/users/:userId/day-size", "id": "school.sentence-ladder.users.userId.day-size"}
 - defaults: &route265
     <<: *route36
@@ -3143,6 +3321,14 @@ operationGroups:
   methods: ["POST"]
   paths: &route265Paths
   - {"path": "/api/v1/school/language/users/:userId/roll", "id": "school.language.users.userId.roll"}
+- defaults:
+    <<: *route265
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Move to the next practice day","summary":"Advance to the next day once some of today’s work is done. Returns rolled false when nothing is left or nothing was started. Needs a current study launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a study launch grant, a corpus and saved learner progress."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/sentence-ladder/users/:userId/roll", "id": "school.sentence-ladder.users.userId.roll"}
 - defaults: &route266
     <<: *route14
@@ -3154,14 +3340,32 @@ operationGroups:
   methods: ["GET"]
   paths: &route266Paths
   - {"path": "/api/v1/school/language/users/:userId/history", "id": "school.language.users.userId.history"}
-  - {"path": "/api/v1/school/sentence-ladder/users/:userId/history", "id": "school.sentence-ladder.users.userId.history"}
 - defaults:
+    <<: *route266
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"See your sentence history","summary":"See the learner’s attempts in one corpus grouped by day, newest first. Needs a current study launch grant. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a study launch grant, a corpus and saved learner progress."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/users/:userId/history", "id": "school.sentence-ladder.users.userId.history"}
+- defaults: &schoolB8
     <<: *route266
     http:
       <<: *route266Http
       responses: {"200": {"description": "Read learner language history.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
-  paths: *route266Paths
+  paths:
+  - {"path": "/api/v1/school/language/users/:userId/history", "id": "school.language.users.userId.history"}
+- defaults:
+    <<: *schoolB8
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Check your history access","summary":"Run the learner history read and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/users/:userId/history", "id": "school.sentence-ladder.users.userId.history"}
 - defaults: &route268
     <<: *route36
     http: &route268Http
@@ -3173,6 +3377,14 @@ operationGroups:
   methods: ["POST"]
   paths: &route268Paths
   - {"path": "/api/v1/school/language/users/:userId/recording", "id": "school.language.users.userId.recording"}
+- defaults:
+    <<: *route268
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Save a spoken recording","summary":"Upload audio for a sentence that is due and record the speaking step. The body is raw audio up to 25 MB. Needs a current study launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a study launch grant, a corpus and saved learner progress."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/sentence-ladder/users/:userId/recording", "id": "school.sentence-ladder.users.userId.recording"}
 - defaults: &route269
     <<: *route36
@@ -3185,6 +3397,14 @@ operationGroups:
   methods: ["POST"]
   paths: &route269Paths
   - {"path": "/api/v1/school/language/users/:userId/transcribe", "id": "school.language.users.userId.transcribe"}
+- defaults:
+    <<: *route269
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Turn a spoken answer into text","summary":"Send raw audio to the configured transcription service and get the words back. Very short audio returns empty true, an empty body returns 400 and no service returns 503. Needs a study launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a study launch grant, a corpus and saved learner progress."}
+  methods: [POST]
+  paths:
   - {"path": "/api/v1/school/sentence-ladder/users/:userId/transcribe", "id": "school.sentence-ladder.users.userId.transcribe"}
 - defaults: &route270
     <<: *route0
@@ -3241,7 +3461,7 @@ operationGroups:
   methods: [GET]
   paths:
   - {"path": "/api/v1/school/sentence-ladder/cue/:name", "id": "school.sentence-ladder.cue.name"}
-- defaults:
+- defaults: &schoolB9
     <<: *route272
     http:
       <<: *route272Http
@@ -3249,6 +3469,14 @@ operationGroups:
   methods: [HEAD]
   paths:
   - {"path": "/api/v1/school/language/cue/:name", "id": "school.language.cue.name"}
+- defaults:
+    <<: *schoolB9
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Check a practice cue","summary":"Look up one named cue sound and receive its status and headers without the audio. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Audio and course behavior needs verification with a disposable corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
+  methods: [HEAD]
+  paths:
   - {"path": "/api/v1/school/sentence-ladder/cue/:name", "id": "school.sentence-ladder.cue.name"}
 - defaults: &route274
     <<: *route14
@@ -3260,14 +3488,32 @@ operationGroups:
   methods: ["GET"]
   paths: &route274Paths
   - {"path": "/api/v1/school/language/recordings/:userId/:corpusId/:seq", "id": "school.language.recordings.userId.corpusId.seq"}
-  - {"path": "/api/v1/school/sentence-ladder/recordings/:userId/:corpusId/:seq", "id": "school.sentence-ladder.recordings.userId.corpusId.seq"}
 - defaults:
+    <<: *route274
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Play your spoken recording","summary":"Stream a learner’s own recording for one sentence. Needs a current X-School-Study-Grant for that learner and corpus. Returns 404 when there is none. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a study launch grant, a corpus and saved learner progress."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/recordings/:userId/:corpusId/:seq", "id": "school.sentence-ladder.recordings.userId.corpusId.seq"}
+- defaults: &schoolB10
     <<: *route274
     http:
       <<: *route274Http
       responses: {"200": {"description": "Stream learner spoken recording.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
-  paths: *route274Paths
+  paths:
+  - {"path": "/api/v1/school/language/recordings/:userId/:corpusId/:seq", "id": "school.language.recordings.userId.corpusId.seq"}
+- defaults:
+    <<: *schoolB10
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Check your spoken recording","summary":"Look up the learner’s recording and receive its status and headers without the audio. Needs a current study launch grant. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and daily progress flow needs verification with a disposable learner and corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/recordings/:userId/:corpusId/:seq", "id": "school.sentence-ladder.recordings.userId.corpusId.seq"}
 - defaults: &route276
     <<: *route0
     http: &route276Http
@@ -3916,6 +4162,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"status-board","group":"School status board","title":"Show the day on the wall board","summary":"Get each learner’s work for a study day as the wall board draws it, without scores or teacher notes. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The board needs verification with a disposable roster and study day."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http:
       description: "Show learners' day on the wall board, without scores or teacher notes."
       responses: {"200": {"description": "The day so far.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["schema", "studyDay", "learners"], "properties": {"schema": {"type": "string"}, "studyDay": {"type": "string"}, "learners": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["learnerId", "sessions", "readingActivity", "fitnessActivity", "dayCompletion"], "properties": {"learnerId": {"type": "string"}, "sessions": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {"unitId": {"type": ["string", "null"]}, "subject": {"type": ["string", "null"]}, "state": {"type": ["string", "null"]}, "outcome": {"type": ["object", "null"]}}}}, "readingActivity": {"type": ["object", "null"]}, "fitnessActivity": {"type": ["object", "null"]}, "dayCompletion": {"type": ["object", "null"]}}}}}}, "examples": {"sample": {"value": {"schema": "school.status-board-day/v1", "studyDay": "2026-12-14", "learners": []}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
@@ -3932,6 +4182,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"status-board","group":"School status board","title":"Check board day access","summary":"Run the board day read and receive its status and headers without a body. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The board needs verification with a disposable roster and study day."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       description: "Show learners' day on the wall board, without scores or teacher notes."
       responses: {"200": {"description": "The day so far."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}}
@@ -3948,6 +4202,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"status-board","group":"School status board","title":"Show a learner’s gold on the board","summary":"Get one learner’s gold for the shared wall board. Returns 404 when the learner has no coin record. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The board needs verification with a disposable roster and study day."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http:
       description: "Show one learner's gold."
       responses: {"200": {"description": "The learner's gold.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["learnerId", "gold"], "properties": {"learnerId": {"type": "string"}, "gold": {"type": "number"}}}, "examples": {"sample": {"value": {"learnerId": "sample-learner", "gold": 3}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
@@ -3964,6 +4222,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"status-board","group":"School status board","title":"Check board gold access","summary":"Run the board gold read and receive its status and headers without a body. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The board needs verification with a disposable roster and study day."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       description: "Show one learner's gold."
       responses: {"200": {"description": "The learner's gold."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}}
