@@ -26,11 +26,15 @@ operations:
   action: homeline.write
   access: protected
   registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
+  documentation: {"resource":"calls","group":"Video calls","title":"Reserve a TV for a call","summary":"Reserve a configured TV for a video call or a screen share and receive the call ID and phone credential. A TV already in a call returns 409. The setup lapses after three minutes without a connected call. Nothing is turned on yet. Requires the household homeline.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the wake, join and recovery flow against a real TV before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Acts on a real device and holds call state in memory."}
   http:
     description: "Reserve a TV for a video call from a phone, or for a computer's shared screen."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"deviceId":{"type":"string"},"attemptId":{"type":"string"},"phonePeerId":{"type":"string"},"kind":{"enum":["call","screen"],"description":"A video call, the default, or a one-way share of the caller's screen"}},"required":["deviceId","attemptId","phonePeerId"]},"examples":{"sample":{"value":{"deviceId":"den-tv","attemptId":"attempt-1","phonePeerId":"phone-1"}}}}}}
-    responses: {"201":{"description":"The reserved call","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelinePhoneLease"},"examples":{"sample":{"value":{"callId":"call-1","attemptId":"attempt-1","dispatchId":"dispatch-1","deviceId":"den-tv","topic":"homeline:call-1","state":"reserved","expiresAt":1767225600000,"phonePeerId":"phone-1","phoneCredential":"[redacted]"}}}}}},"400":{"description":"The device, attempt or phone is missing","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"INVALID_REQUEST"}}}}}},"401":{"description":"No current authenticated caller, or the caller is off the home network","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"NOT_ON_HOME_NETWORK"}}}}}},"403":{"description":"Current household grant refused, or: the caller may not place calls","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_FORBIDDEN"}}}}}},"404":{"description":"No such device","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"DEVICE_NOT_FOUND"}}}}}},"409":{"description":"The TV is in another call","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"DEVICE_BUSY"}}}}}}}
+    responses: {"201":{"description":"The reserved call","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelinePhoneLease"},"examples":{"sample":{"value":{"callId":"call-1","attemptId":"attempt-1","dispatchId":"dispatch-1","deviceId":"den-tv","topic":"homeline:call-1","state":"reserved","expiresAt":1767225600000,"phonePeerId":"phone-1","phoneCredential":"[redacted]"}}}}}},"400":{"description":"The device, attempt or phone is missing, or the kind is not call or screen","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"INVALID_REQUEST"}}}}}},"401":{"description":"No current authenticated caller, or the caller is off the home network","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"NOT_ON_HOME_NETWORK"}}}}}},"403":{"description":"Current household grant refused, or: the caller may not place calls","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_FORBIDDEN"}}}}}},"404":{"description":"No such device","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"DEVICE_NOT_FOUND"}}}}}},"409":{"description":"The TV is in another call","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"DEVICE_BUSY"}}}}}}}
 - surfaceId: http.homeline
   channel: http
   operation: "POST /api/v1/homeline/calls/:callId/wake"
@@ -39,6 +43,10 @@ operations:
   action: homeline.write
   access: protected
   registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
+  documentation: {"resource":"calls","group":"Video calls","title":"Wake the TV for a call","summary":"Turn on the reserved TV and open the call on it. Only the caller who placed the call can do this, and only once per call. A failed wake returns 502. Requires the household homeline.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the wake, join and recovery flow against a real TV before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Acts on a real device and holds call state in memory."}
   http:
     description: "Turn on the TV for a reserved call and open the call on it."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -52,6 +60,10 @@ operations:
   action: homeline.write
   access: protected
   registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
+  documentation: {"resource":"devices","group":"Video calls","title":"Answer or decline a call on a screen","summary":"Let the called screen join its waiting call and receive a TV credential, which replaces any earlier one. Declining needs both decline and kind. Returns 204 when no matching call is waiting or after a decline. The request must come from the home network and name the same device. Requires the household homeline.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the wake, join and recovery flow against a real TV before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Acts on a real device and holds call state in memory."}
   http:
     description: "Let a TV or a piano join the call that is waiting for it, or refuse it."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -66,8 +78,12 @@ operations:
   action: homeline.write
   access: protected
   registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
+  documentation: {"resource":"calls","group":"Video calls","title":"Resume a call from the phone","summary":"Issue the original caller a new phone credential after a reload. The old credential stops working, and the call ends if the new one does not connect within eight seconds. Requires the household homeline.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the wake, join and recovery flow against a real TV before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Acts on a real device and holds call state in memory."}
   http:
-    description: "Let the phone that placed a call take it up again. Its earlier call credential stops working."
+    description: "Let the phone that placed a call take it up again. Its earlier call credential stops working, and the call ends if the new one does not connect within eight seconds."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
     parameters: [{"name":"callId","in":"path","required":true,"schema":{"type":"string"},"example":"call-1"}]
     responses: {"200":{"description":"The call","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineResumedLease"},"examples":{"sample":{"value":{"callId":"call-1","attemptId":"attempt-1","dispatchId":"dispatch-1","deviceId":"den-tv","topic":"homeline:call-1","state":"reserved","expiresAt":1767225600000,"phonePeerId":"phone-1","phoneCredential":"[redacted]","wasActive":false}}}}}},"401":{"description":"No current authenticated caller, or the caller is off the home network","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"NOT_ON_HOME_NETWORK"}}}}}},"403":{"description":"Current household grant refused, or: the caller may not place calls","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_FORBIDDEN"}}}}}},"404":{"description":"No such call, or it belongs to someone else","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HomelineError"},"examples":{"sample":{"value":{"ok":false,"code":"CALL_NOT_FOUND"}}}}}}}
@@ -79,6 +95,10 @@ operations:
   action: homeline.write
   access: protected
   registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
+  documentation: {"resource":"calls","group":"Video calls","title":"Recover a stuck call on the TV","summary":"Reload the call on the TV (soft, once per call) or restart the TV first (hard, once per call, with confirmed set to true). Only the caller can do this. A failed recovery returns 502. Requires the household homeline.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the wake, join and recovery flow against a real TV before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Acts on a real device and holds call state in memory."}
   http:
     description: "Reload the call on the TV, or restart the TV after a confirmation."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
@@ -93,6 +113,10 @@ operations:
   action: homeline.write
   access: protected
   registeredDispatch: {"owner":"homeline","kind":"command","effectTarget":"homeline.write"}
+  documentation: {"resource":"calls","group":"Video calls","title":"End a call","summary":"End your own call, revoke its credentials and try to put the TV back as it was. The restoration field reports whether that worked. Ending an already ended call returns its recorded result. Requires the household homeline.write grant."}
+  publication: {"visibility":"withheld","reason":"Verify the wake, join and recovery flow against a real TV before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"Acts on a real device and holds call state in memory."}
   http:
     description: "End a call and put the TV back as it was."
     security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
