@@ -12,7 +12,7 @@ import { CallLeaseService } from '../../../__capabilities/calling/server/applica
 import { createHomelineRouter } from '../../../__app_modules/household/homeline/server/api/homeline.mjs'
 import { pageVisitKind, visitCallKind } from '../../../__app_modules/learning/instruct/server/application/visits.mjs'
 
-let server, origin, browser, lease, context, tv, answer, blockIce, blockHeartbeat
+let holdResume, server, origin, browser, lease, context, tv, answer, blockIce, blockHeartbeat
 const sockets = new Map()
 const svg = (n, wide) => `<svg xmlns="http://www.w3.org/2000/svg" width="${wide}" height="1500" viewBox="0 0 1000 1500"><rect width="1000" height="1500" fill="hsl(${n * 40} 60% 80%)"/><text x="500" y="850" font-size="400" text-anchor="middle">${n}</text></svg>`
 
@@ -95,8 +95,9 @@ test.beforeAll(async () => {
     const { kind, body } = await lease.wake(req.body.callId, 'teacher')
     res.json(kind === 'ok' ? { answered: true } : { answered: false, reason: body?.error })
   })
-  app.post('/lesson/resume', (req, res) => {
+  app.post('/lesson/resume', async (req, res) => {
     const { body } = lease.resume(req.body.callId, 'teacher')
+    if (holdResume) await holdResume()
     res.json(body ? { ...body, peerId: body.phonePeerId, credential: body.phoneCredential } : { error: 'Ended' })
   })
   app.post('/lesson/leaving', (req, res) => res.json(lease.leaving(req.body.callId, 'teacher', req.body.credential)))
@@ -137,7 +138,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await browser?.close(); server?.closeAllConnections(); server?.close() })
 
 test.beforeEach(async () => {
-  answer = 'ask'; tv = null; blockIce = false; blockHeartbeat = false
+  holdResume = null; answer = 'ask'; tv = null; blockIce = false; blockHeartbeat = false
   context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
   await context.addInitScript(() => {
     const media = navigator.mediaDevices, open = media.getUserMedia.bind(media)
@@ -402,5 +403,44 @@ test('the caller reloads on the page the called reader reached and closing the t
   await teacher.close()
   expect(lease.hasActive('den-tv')).toBe(true)
   await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 10000 - (Date.now() - closed) })
+  expect(lease.hasActive('den-tv')).toBe(false)
+})
+
+test('closing the tab while the station holds the resume response releases the screen', async () => {
+  answer = 'drop-in'
+  const teacher = await visit()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  let release
+  const pending = new Promise(resolve => { release = resolve })
+  const received = new Promise(resolve => { holdResume = () => { resolve(); return pending } })
+  try {
+    await teacher.reload()
+    await received
+    expect(lease.hasActive('den-tv')).toBe(true)
+    const closed = Date.now()
+    await teacher.close()
+    await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 10000 - (Date.now() - closed) })
+    expect(lease.hasActive('den-tv')).toBe(false)
+  } finally { release() }
+})
+
+test('going back and restoring a cached caller both resume the call and End still works', async () => {
+  answer = 'drop-in'
+  const teacher = await visit()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  const resume = () => teacher.waitForResponse(response => response.url().endsWith('/lesson/resume'), { timeout: 8000 })
+  await teacher.goto(origin + '/session')
+  await Promise.all([resume(), teacher.goBack()])
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 8000 })
+  // Chromium can evict a WebRTC page on navigation. Also exercise an in-place
+  // restore with the persisted lifecycle events, without a new document.
+  await Promise.all([resume(), teacher.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+  })])
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 8000 })
+  await teacher.getByRole('button', { name: 'End', exact: true }).click()
+  await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 2000 })
+  await expect(teacher.getByRole('heading', { name: 'Drop in' })).toBeVisible()
   expect(lease.hasActive('den-tv')).toBe(false)
 })

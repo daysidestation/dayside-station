@@ -707,6 +707,7 @@ it('gives a departing caller eight seconds, ignoring old credentials and notifyi
     expect(service.leaving(callId, 'owner', phoneCredential).kind).toBe('ok');
     await vi.advanceTimersByTimeAsync(7999);
     const resumed = service.resume(callId, 'owner').body;
+    expect(service.authorize({ clientId: 'new', topic, role: 'phone', peerId: 'p', credential: resumed.phoneCredential }).ok).toBe(true);
     expect(service.leaving(callId, 'owner', phoneCredential).kind).toBe('not_found');
     await vi.advanceTimersByTimeAsync(8000);
     expect(service.hasActive('tv')).toBe(true);
@@ -731,4 +732,37 @@ it('accepts a new screen peer after the caller resumed with a higher revision', 
   };
   expect(waiting(peerRevision).ok).toBe(true);
   expect(waiting(0).ok).toBe(true);
+});
+
+it('keeps the departure deadline across pending resumes until a replacement caller authorizes', async () => {
+  vi.useFakeTimers();
+  try {
+    const service = new CallLeaseService({ kinds, deviceService: { get: () => device() }, logger: {},
+      ...testPorts({ after: (ms, run) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); } }) });
+    const { body: { callId, phoneCredential, topic } } = await service.reserve({ deviceId: 'tv', attemptId: 'a', phonePeerId: 'p', callerId: 'owner' });
+    service.leaving(callId, 'owner', phoneCredential);
+    await vi.advanceTimersByTimeAsync(4000);
+    const { body: resumed } = service.resume(callId, 'owner');
+    service.resume(callId, 'owner');
+    expect(service.authorize({ clientId: 'old', topic, role: 'phone', peerId: 'p', credential: resumed.phoneCredential }).ok).toBe(false);
+    const { body: screen } = service.joinActive({ deviceId: 'tv', declaredDeviceId: 'tv', isLocal: true });
+    expect(service.authorize({ clientId: 'screen', topic, role: 'tv', peerId: screen.tvPeerId, credential: screen.tvCredential }).ok).toBe(true);
+    await vi.advanceTimersByTimeAsync(3999);
+    expect(service.hasActive('tv')).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(service.hasActive('tv')).toBe(false);
+  } finally { vi.useRealTimers(); }
+});
+
+it('bounds an unanswered resume even when the prior departure arrives late', async () => {
+  vi.useFakeTimers();
+  try {
+    const service = new CallLeaseService({ kinds, deviceService: { get: () => device() }, logger: {},
+      ...testPorts({ after: (ms, run) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); } }) });
+    const { body: { callId, phoneCredential } } = await service.reserve({ deviceId: 'tv', attemptId: 'a', phonePeerId: 'p', callerId: 'owner' });
+    service.resume(callId, 'owner');
+    expect(service.leaving(callId, 'owner', phoneCredential).kind).toBe('not_found');
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(service.hasActive('tv')).toBe(false);
+  } finally { vi.useRealTimers(); }
 });

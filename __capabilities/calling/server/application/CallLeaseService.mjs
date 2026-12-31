@@ -221,8 +221,16 @@ export class CallLeaseService {
     const lease = this.#owned(callId, callerId);
     const record = this.#credentials.get(credential);
     if (!lease || record?.role !== 'phone' || record.callId !== callId) return { kind: 'not_found' };
+    record.departing = true;
+    this.#awaitCaller(lease);
+    return { kind: 'ok' };
+  }
+
+  // Rotation only issues a credential. Until the replacement socket proves it
+  // received one, keep the earliest deadline even across repeated reloads.
+  #awaitCaller(lease) {
+    const { callId, callerId } = lease;
     lease.departure ??= this.#scheduler.after(8_000, () => {
-      if (this.#credentials.get(credential) !== record) return;
       // The bus checks credentials at delivery, so notify before end revokes them.
       try {
         this.#notify?.({ type: 'hangup', topic: lease.topic, callId, attemptId: lease.attemptId, payload: { reason: 'left' } });
@@ -230,14 +238,12 @@ export class CallLeaseService {
         void this.end(callId, callerId, 'left');
       }
     });
-    return { kind: 'ok' };
   }
 
   resume(callId, callerId) {
     const lease = this.#owned(callId, callerId);
     if (!lease) return { kind: 'not_found' };
-    lease.departure?.();
-    lease.departure = null;
+    this.#awaitCaller(lease);
     this.#revokeRole(lease, 'phone');
     const phoneCredential = this.#mintCredential(lease, 'phone', lease.phonePeerId);
     const admission = this.#media?.admit({ callId: lease.callId }, { role: 'phone', peerId: lease.phonePeerId });
@@ -362,6 +368,10 @@ export class CallLeaseService {
     }
     if (record.clientId && record.clientId !== clientId) return { ok: false, code: 'CREDENTIAL_IN_USE' };
     record.clientId = clientId;
+    if (role === 'phone' && !record.departing) {
+      lease.departure?.();
+      lease.departure = null;
+    }
     for (const key of lease.sequence.keys()) if (key.startsWith(`${role}:`)) lease.sequence.delete(key);
     lease.participants.set(role, { clientId, peerId, lastSeenAt: this.#clock.now() });
     return { ok: true, callId: lease.callId, role, peerId };

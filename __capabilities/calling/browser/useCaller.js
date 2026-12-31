@@ -127,9 +127,12 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
     // A moment later, so that a component mounted twice at once places one call.
     const timer = setTimeout(call, 0);
     const leave = () => {
+      clearTimeout(timer);
       const current = run.current;
       if (!current) return;
       run.current = null;
+      setSession(null);
+      setAnswered(false);
       stop(current.microphone); stop(current.camera);
       if (current.callId) latest.current.calls.leaving({ callId: current.callId, credential: current.credential })
         .catch(error => logger.warn('caller.leaving-failed', { reason: error.message }));
