@@ -168,7 +168,7 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
-  documentation: {"resource":"queue","group":"Livestream","title":"Add audio files to a queue","summary":"Append files to a channel’s queue. An idle channel does not start on its own, so skip to begin. An unknown channel returns 500. Requires the household livestream.write grant."}
+  documentation: {"resource":"queue","group":"Livestream","title":"Add audio files to a queue","summary":"Append files to a channel’s queue. A file outside the media folder is skipped when its turn comes, unless the household’s config or programs name it. An idle channel does not start on its own, so skip to begin. An unknown channel returns 500. Requires the household livestream.write grant."}
   publication: {"visibility":"withheld","reason":"Review the audio selection rules before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
@@ -220,7 +220,7 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
-  documentation: {"resource":"playback","group":"Livestream","title":"Play a file now","summary":"Interrupt the current audio and play the named file, keeping the queue. An unknown channel returns 500. Requires the household livestream.write grant."}
+  documentation: {"resource":"playback","group":"Livestream","title":"Play a file now","summary":"Interrupt the current audio and play the named file, keeping the queue. A file outside the media folder is skipped unless the household’s config or programs name it. An unknown channel returns 500. Requires the household livestream.write grant."}
   publication: {"visibility":"withheld","reason":"Review the audio selection rules before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
@@ -255,7 +255,7 @@ operations:
   action: livestream.write
   access: protected
   registeredDispatch: {"owner":"livestream","kind":"command","effectTarget":"livestream.write"}
-  documentation: {"resource":"program","group":"Livestream","title":"Start a program on a channel","summary":"Run a named scripted audio program, or a supplied file definition, on a running channel. A program that cannot start returns 400; a supplied definition of a type other than yaml starts nothing and still returns 200. Requires the household livestream.write grant."}
+  documentation: {"resource":"program","group":"Livestream","title":"Start a program on a channel","summary":"Run a named scripted audio program, or a supplied file definition, on a running channel. A program that cannot start, including one outside the programs folder, returns 400; a supplied definition of a type other than yaml starts nothing and still returns 200. Requires the household livestream.write grant."}
   publication: {"visibility":"withheld","reason":"Review the program selection rules before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use an invented channel and the operation needs a running audio encoder."}
