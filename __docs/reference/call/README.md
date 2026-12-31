@@ -161,6 +161,17 @@ has room for and reports it: without an app, or without a place for what is open
 microphone and the camera belong to neither, so nothing stops when the call moves. What plays on the page dips while the
 caller speaks ([`useDuckWhile`](../../../__capabilities/audio-mix/browser/runtime/useDuckWhile.js)).
 
+#### Fitness
+
+[`FitnessCall.jsx`](../../../__app_modules/wellness/fitness/browser/call/FitnessCall.jsx) joins Fitness to a call. The
+caller is a card among the riders: above the heart rates beside a video, under the menu on every other page, and in a
+corner while the video fills the screen. Only the best place on the page draws it. A tap on the picture shows **Mute**
+and **Leave the call** for five seconds.
+
+What the caller opens takes the video's area, beside the sidebar. The video pauses under it and goes on from the same
+second, unless someone had paused it before. A timer is small beside the caller's picture until the caller chooses the
+timer only. Heart rates, locks and the emergency stop work as without a call. During an emergency `canShell` is false.
+
 ### The caller's page
 
 [`CallConsole`](../../../__capabilities/calling/browser/console/CallConsole.jsx) is the caller's end. It gets the

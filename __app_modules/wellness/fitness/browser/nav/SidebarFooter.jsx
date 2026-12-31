@@ -2,6 +2,7 @@ import React from 'react';
 import { useFitnessContext } from "../context/FitnessContext.jsx";
 import CircularUserAvatar from "../components/CircularUserAvatar.jsx";
 import { DaysideMediaPath } from '@/lib/api.mjs';
+import CallParticipantCard from "../player/panels/CallParticipantCard.jsx";
 import "./SidebarFooter.scss";
 
 import getLogger from '@/lib/logging/Logger.js';
@@ -321,6 +322,8 @@ const SidebarFooter = ({ onContentSelect, onAvatarClick }) => {
 
   return (
     <div className="sidebar-footer">
+      {/* Outside the card below, where a two-second press reloads the screen. */}
+      <CallParticipantCard kind="rail" />
       <div
         className={`device-container${holding ? ' is-hold-reloading' : ''}`}
         {...longPressHandlers}
