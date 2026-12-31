@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconArrowsMaximize, IconArrowsMinimize, IconMicrophone, IconMicrophoneOff, IconPhone, IconPhoneOff } from '@tabler/icons-react';
+import ProfileAvatar from '@/lib/identity/ProfileAvatar.jsx';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { getDeviceId } from '../../../../../frontend/src/lib/deviceIdentity.js';
 import { useDeviceConfig } from '../../../../../frontend/src/lib/hooks/useDeviceConfig.js';
@@ -86,8 +87,8 @@ export function JoinedVisit({ activities, deviceId, settingsOf, clear, lease: gi
     }, [readVisitMessage, setVoice]) });
   const { live, sendMessage, hangUp } = line;
   latest.current.hangUp = hangUp; latest.current.callId = session?.callId ?? null;
-  const withCamera = Boolean(video), withMic = Boolean(audio);
-  useEffect(() => { if (live) sendMessage({ type: 'here', answered, camera: withCamera, mic: withMic, voice }); }, [answered, live, sendMessage, voice, withCamera, withMic]);
+  const withCamera = Boolean(video), withMic = Boolean(audio), cameraFailed = answered && !video && Boolean(media.problem);
+  useEffect(() => { if (live) sendMessage({ type: 'here', answered, camera: withCamera, mic: withMic, cameraFailed, voice }); }, [answered, cameraFailed, live, sendMessage, voice, withCamera, withMic]);
 
   const { activity, at, lead, layout } = shared;
   const leading = Boolean(activity) && lead === 'learner';
@@ -135,10 +136,11 @@ export function JoinedVisit({ activities, deviceId, settingsOf, clear, lease: gi
   }, [turning, small]);
 
   useChime(Boolean(session) && live && !answered);
-  const name = session?.detail?.name ?? 'Your teacher';
+  const name = session?.detail?.name ?? 'Your teacher', person = session?.detail?.person;
+  const portrait = person && <span className="visit-screen__portrait" aria-hidden="true"><ProfileAvatar id={person} name={name} size={512} /></span>;
   if (!session) return <VisitShape />;
   if (!answered) return <div className="visit-screen visit-screen--ring" data-over={given ? '' : undefined} role="alertdialog" aria-label={name + ' is calling'} ref={root}>
-    <h1>{name}</h1><p>is calling</p>
+    {portrait}<h1>{name}</h1><p>is calling</p>
     <div>
       <button type="button" className="visit-screen__answer" autoFocus onClick={answer}><IconPhone aria-hidden="true" />Answer</button>
       <button type="button" onClick={() => leave('declined')}><IconPhoneOff aria-hidden="true" />Not now</button>
@@ -149,7 +151,7 @@ export function JoinedVisit({ activities, deviceId, settingsOf, clear, lease: gi
     <ScreenMedia settingsOf={settingsOf} remoteStream={line.remoteStream} onMedia={setMedia} logger={logger} />
     {activity && layout !== 'faces' && <Material offered={offered} activity={activity} at={at} leading={leading} onMove={go} />}
     <div className="visit-screen__faces">
-      <figure><Face stream={theirCamera ? line.remoteStream : null} label={name} /><figcaption>{name}</figcaption></figure>
+      <figure><Face stream={theirCamera ? line.remoteStream : null} label={name}>{portrait}</Face><figcaption>{name}</figcaption></figure>
       <figure><Face stream={media.stream} label="Your camera" mirrored /><figcaption>You</figcaption></figure>
     </div>
     <footer>
@@ -178,9 +180,9 @@ function ScreenMedia({ settingsOf, remoteStream, onMedia, logger }) {
   useEchoReference({ remoteStream, bridge, active: bridgeActive, logger });
   const failed = Boolean(cameraError);
   useEffect(() => {
-    if (failed) logger.warn('visit-screen.media-failed', {});
+    if (failed) logger.warn('visit-screen.media-failed', { reason: cameraError.message });
     onMedia({ stream: mergedStream, problem: failed ? 'The camera did not open, so they cannot see you.' : null });
-  }, [failed, logger, mergedStream, onMedia]);
+  }, [cameraError, failed, logger, mergedStream, onMedia]);
   return <video ref={videoRef} hidden muted playsInline />;
 }
 

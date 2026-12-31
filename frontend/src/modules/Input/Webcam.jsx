@@ -443,7 +443,7 @@ export default function WebcamApp() {
   });
 
   // Video only — no audio device passed, we manage audio separately
-  const { videoRef, error: videoError } = useWebcamStream(selectedVideoDevice, null);
+  const { videoRef, error: videoError } = useWebcamStream(selectedVideoDevice);
 
   // Live strategy results (mutable, not React state — updated at audio-frame rate)
   const liveRef = useRef({});

@@ -27,7 +27,7 @@ function candidate({ maxAgeMs = null } = {}) {
 }
 
 function fixture({
-  policy = candidate(), commitOutcomes = [], authorize = async () => ({ allowed: true }),
+  letOthersRun, onLoad, policy = candidate(), commitOutcomes = [], authorize = async () => ({ allowed: true }),
   subjects = [{ kind: 'household', id: 'home' }, { kind: 'learner', id: 'user_4' }], logger = null,
 } = {}) {
   let now = start;
@@ -41,9 +41,13 @@ function fixture({
     events: journal.filter(event => event.householdRevision > afterRevision).slice(0, limit),
   }));
   const engine = new StateGatesEngine({
+    letOthersRun,
     policySource: { loadCandidate: async () => structuredClone(policy) },
     projectionRepository: {
-      load: async () => snapshot,
+      load: async () => {
+        onLoad?.();
+        return snapshot;
+      },
       commitRevision: async (_householdId, expectedRevision, next, events) => {
         const forced = commitOutcomes[commits];
         commits += 1;
@@ -76,6 +80,34 @@ function fixture({
 }
 
 describe('StateGatesEngine verification matrix', () => {
+  it('keeps observations ordered across a slow load and a revision retry', async () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const yieldTurn = vi.fn(async () => new Promise(resolve => setImmediate(resolve)));
+    try {
+      const f = fixture({ commitOutcomes: [true, false, true, true], letOthersRun: yieldTurn,
+        onLoad: () => clock.mockReturnValue(clock() + 150) });
+      await f.engine.activatePolicyGraph('home');
+      const results = await Promise.all([
+        f.engine.observeAssertion('home', f.command(true, 1)),
+        f.engine.observeAssertion('home', f.command(false, 2)),
+      ]);
+      expect(yieldTurn).toHaveBeenCalled();
+      expect(results.map(result => result.currentRevision)).toEqual([2, 3]);
+      expect(f.commits()).toBe(4);
+      expect(f.published).toEqual(f.journal);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('does not yield on a fast load', async () => {
+    const letOthersRun = vi.fn();
+    const f = fixture({ letOthersRun });
+    await f.engine.activatePolicyGraph('home');
+    await f.engine.observeAssertion('home', f.command(true));
+    expect(letOthersRun).not.toHaveBeenCalled();
+  });
+
   it('retries compare-and-swap races and commits on the third attempt', async () => {
     const f = fixture({ commitOutcomes: [false, false, true] });
     await expect(f.engine.activatePolicyGraph('home')).resolves.toMatchObject({

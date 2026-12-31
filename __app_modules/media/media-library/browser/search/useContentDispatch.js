@@ -14,7 +14,7 @@
 //   1. CONTAINER (any item.isContainer/itemType/type) → push the full browse
 //      view (contentIdToBrowsePath). Browsing is a pure navigation — it never
 //      touches any device's playback.
-//   2. a camera or single photo → shows on this device (FIND.8b/AC3).
+//   2. a single photo → opens large on this page, with no player; a camera → plays here (FIND.8b/AC3).
 //   3. a playable leaf → OPENS its detail page. It never plays: playing is
 //      the deliberate ▶ (a row's ▶, a tile's play disc, Detail's Play), which
 //      goes where it says — see habits/playDestination.js.
@@ -63,7 +63,7 @@ import { resultToQueueInput } from "./resultToQueueInput.js";
 import { PeekContext } from "../peek/PeekContext.js";
 import { executeItemAction, createOperationId } from "../actions/itemAction.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
-import { isShowItem } from "./showOn.js";
+import { isPicture, isShowItem } from "./showOn.js";
 import { readingOf } from "../lib/reading.js";
 import { usePlaybackQuality } from "../quality/PlaybackQualityProvider.jsx";
 import mediaLog from "../logging/mediaLog.js";
@@ -291,6 +291,14 @@ export function useContentDispatch() {
     return remote ? 'cast' : 'local';
   }, [targetIds, mode, castTo, controller, queue, config, peek, recordLocal, resolveLocal, confirmLocal, fleetDevices, quality, destinationFor, recordPlay]);
 
+  // A picture is looked at, large, on the page: nothing is played, queued or said to be playing.
+  const showPicture = useCallback((id, item, opts = {}) => {
+    const params = { contentId: id, ...(item?.title ? { label: item.title } : {}), ...(item?.thumbnail ? { thumbnail: item.thumbnail } : {}) };
+    if (opts.replaceHistoryEntry) push('picture', params, { replaceEntry: true });
+    else push('picture', params);
+    return 'detail';
+  }, [push]);
+
   // `opts.replaceHistoryEntry` is for a caller that is itself occupying the
   // current history entry and is about to close: the mobile Search Mode. Its
   // browse push must REPLACE that entry rather than stack on top of it —
@@ -322,6 +330,7 @@ export function useContentDispatch() {
       // Searching for one device, it shows there.
       if (pick) return runAction('playNow', id, item, { entry: opts.entry });
       mediaLog.shownHere({ contentId: id, aimed: targetIds.length });
+      if (isPicture({ ...item, id })) return showPicture(id, item, opts);
       // Showing a camera here is looking, not a choice of where films play.
       if (controller) return runAction('playNow', id, item, { targetIds: [], noLearn: true, entry: opts.entry, launchedFrom: opts.launchedFrom });
       const input = withPlayContext(resultToQueueInput({ ...item, id }) ?? { contentId: id, title, thumbnail: item?.thumbnail ?? null }, id, item, opts);
@@ -342,7 +351,7 @@ export function useContentDispatch() {
     if (opts.replaceHistoryEntry) push('item', detailParams, { replaceEntry: true });
     else push('item', detailParams);
     return 'detail';
-  }, [push, targetIds, queue, controller, runAction, confirmLocal, pick]);
+  }, [push, targetIds, queue, controller, runAction, confirmLocal, pick, showPicture]);
 
   // Explicit leaf actions from the ResultRow ⋯ menu share the aimed-target
   // route without inheriting selection's clearRest policy: More → Play Now
@@ -356,6 +365,11 @@ export function useContentDispatch() {
     if (reading) {
       push(reading === 'pages' ? 'read' : 'item', { contentId: id });
       return 'detail';
+    }
+    // One picture that would be shown on this page.
+    if (kind === 'playNow' && !opts.collectionItems && isPicture({ ...item, id })) {
+      const there = Array.isArray(opts.targetIds) ? { targetIds: opts.targetIds, source: 'chosen' } : destinationFor(item);
+      if (there.targetIds.length === 0 && !mustAsk(there, kind)) return showPicture(id, item, opts);
     }
     // A TV episode played from Carry on, or any item verb's Play of an episode
     // the household list holds (`opts.showId`, useItemVerbs):
@@ -384,7 +398,7 @@ export function useContentDispatch() {
     else queue.add(input);
     confirmLocal(verb === 'playNow' ? 'playNow' : 'add', input);
     return 'local';
-  }, [modeFor, queue, castTo, controller, runAction, confirmLocal, quality, destinationFor, push]);
+  }, [modeFor, queue, castTo, controller, runAction, confirmLocal, quality, destinationFor, push, showPicture]);
 
   // The ▶ verb on a container row: explicitly send the WHOLE container to
   // the current destination, replacing the queue. Same destination

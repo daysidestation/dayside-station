@@ -1,0 +1,35 @@
+// Over the app's own bars, as the reader is (ReadView.scss).
+.picture-view {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: var(--mantine-color-black);
+
+  &__picture {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  &__picture[data-testid='picture-view-full']:not([data-ready]) { opacity: 0; }
+
+  &__close {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+    right: calc(env(safe-area-inset-right, 0px) + 0.75rem);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    color: var(--mantine-color-white);
+    background: color-mix(in srgb, var(--mantine-color-black) 55%, transparent);
+  }
+
+  &__error {
+    position: absolute;
+    inset: auto 1rem 1rem;
+  }
+}

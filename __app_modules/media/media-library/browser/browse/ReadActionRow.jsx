@@ -2,11 +2,12 @@
 // other ways. Nothing here plays, queues or shuffles. A series has only its list, and an ebook in a kind of file nothing here opens says so.
 import React, { useState } from 'react';
 import { Text } from '@mantine/core';
-import { IconCarouselHorizontal } from '@tabler/icons-react';
+import { IconAppWindow, IconCarouselHorizontal } from '@tabler/icons-react';
 import { ActionRow, MainAction } from '@/lib/ui/ActionRow.jsx';
 import { Button } from '@/lib/ui/Button.jsx';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useNav } from '../shell/NavProvider.jsx';
+import { useOpenWindow } from '../cast/useOpenWindow.js';
 import { useItemVerbs } from '../household/useItemVerbs.jsx';
 import { usePutOnDisplay } from './PutOnDisplay.jsx';
 import { useFavourites } from '../household/useHousehold.js';
@@ -19,6 +20,7 @@ export function ReadActionRow({ item, contentId, entry = null, pendingResume = f
   const { push } = useNav();
   const { run, overlays } = useItemVerbs();
   const putOnDisplay = usePutOnDisplay();
+  const { offered: windows } = useOpenWindow();
   const own = { ...item, id: contentId };
   const favourite = useFavourites().has(contentId);
   const reading = readingOf(item);
@@ -52,6 +54,11 @@ export function ReadActionRow({ item, contentId, entry = null, pendingResume = f
           onClick={() => run(favourite ? 'unfavourite' : 'favourite', own)}>
           <UiIcon name="heart" size={18} />{favourite ? MENU_LABELS.unfavourite : MENU_LABELS.favourite}
         </Button>
+        {windows && (
+          <Button variant="plain" density="compact" tone="muted" wrapLabel={false} data-testid="detail-open-window" onClick={() => run('openWindow', own)}>
+            <IconAppWindow size={18} aria-hidden />{MENU_LABELS.openWindow}
+          </Button>
+        )}
         {putOnDisplay.offers(own) && (
           <Button variant="plain" density="compact" tone="muted" wrapLabel={false} data-testid="detail-put-on-display" onClick={() => run('putOnDisplay', own)}>
             <IconCarouselHorizontal size={18} aria-hidden />{MENU_LABELS.putOnDisplay}

@@ -26,6 +26,8 @@ const AREA_FOR_VIEW = Object.freeze({
   item: 'catalog',
   // A document open in the reader on this device.
   read: 'catalog',
+  // One picture, large, on this device.
+  picture: 'catalog',
   // History (job 6): plays in sittings.
   history: 'history',
   devices: 'devices',

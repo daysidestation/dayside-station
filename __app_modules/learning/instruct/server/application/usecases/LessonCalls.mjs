@@ -38,9 +38,10 @@ export class LessonCalls {
         const place = this.lessonCalls.places().find(row => row.id === deviceId && row.answer !== 'off');
         if (!place) fail('call_unavailable', 'This place does not take calls.');
         const { membership } = ctx.identity;
-        const name = await this.instructorName?.(membership.storageKey ?? membership.personId) || membership.personId || 'Your teacher';
+        const person = membership.storageKey ?? membership.personId ?? null;
+        const name = await this.instructorName?.(person) || membership.personId || 'Your teacher';
         const result = await service.reserve({ deviceId, attemptId, phonePeerId: peerId, kind: CALLS[place.kind], callerId: caller(),
-          detail: { name, answer: place.answer } });
+          detail: { name, person, answer: place.answer } });
         if (result.kind === 'busy') fail('call_busy', 'This place is already in a call.');
         if (result.kind !== 'ok') fail('call_unavailable', 'This place cannot be reached.');
         const { callId, topic, phoneCredential } = result.body;

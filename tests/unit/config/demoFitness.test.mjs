@@ -44,7 +44,7 @@ import { ResumeStrategy } from '../../../__app_modules/wellness/fitness/server/a
 import { DiscoveryStrategy } from '../../../__app_modules/wellness/fitness/server/application/suggestions/DiscoveryStrategy.mjs';
 import { FitnessSuggestionService } from '../../../__app_modules/wellness/fitness/server/application/suggestions/FitnessSuggestionService.mjs';
 import { createFitnessRouter } from '../../../__app_modules/wellness/fitness/server/api/fitness.mjs';
-import * as contentScope from '../../../__app_modules/wellness/fitness/server/application/contentScope.mjs';
+import * as contentScope from '../../../__app_modules/wellness/fitness/portable/contentScope.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const TODAY = '2026-12-22'; // a Tuesday

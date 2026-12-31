@@ -1332,6 +1332,28 @@ facts, summary, how far anyone got, every action), a collection's list. It
 never starts playback anywhere. Cameras and single photos are the one tap that
 shows something, on this device.
 
+**Each kind opens in its own way.** On this page music and film use the bottom bar and what is read opens in
+the reader. A single picture opens large over the whole page (`browse/PictureView.jsx`, `/library/picture/…`):
+no player, no bar and no words of playing; Escape, Back and its ✕ close it.
+
+**Open in a new window** is in every item menu, and beside Play for games and reading. It opens that one title
+in a 16:9 window on this computer (`lib/openWindow.js`), which is neither Play here nor a screen of the house:
+
+| Kind | The window shows |
+| --- | --- |
+| Film, episode, song, camera | The full-screen player |
+| Album, show, playlist | The player, as a list |
+| Picture | Art mode, holding that picture |
+| Magazine, comic, open book | The reader |
+| Game | The emulator page (`/games/play/…`), with its sign-in, meter and supervision |
+| Sheet music (MusicXML) | The score in Perform |
+| A show or episode of the Fitness libraries | The Fitness app |
+| Series, console, a book that cannot be opened | Its own Library page |
+
+`lib/openWays.js` holds the rule. Each title has its own window, and opening it again comes back to it. When
+the browser blocks the window, the outcome line says so. It is offered only where there is a mouse, and never
+in the phone app.
+
 **From search, the detail page lands on its PLAY, and Back comes back.** For a
 film already known to play on the usual screen this is type, Enter, Enter — or
 type and press the row's ▶. A result opened from the search (Enter on the highlighted row, or a tap) opens
@@ -1365,7 +1387,8 @@ that one play (`search/PlayChoice.jsx`, `usePressChoose`, built from the
 tile disc's gesture); a pick plays it there and the remembered destination
 stays. Not offered while the item is already on a screen (the ▶ is then that
 screen's pause) or while its start is in flight. When ▶ would ask, a plain
-click opens the list too. Where it goes (`habits/playDestination.js`):
+click opens the list too. A right-click anywhere else on a row or a tile opens its ⋯ menu (`browse/rowHold.js`);
+with Shift the browser shows its own. Where it goes (`habits/playDestination.js`):
 
 1. the aim, when a screen is aimed; while it is not among the devices read, or
    when it cannot take the thing, it asks (Add and Play Next too), and the list
@@ -1538,7 +1561,7 @@ a look reach outside this device):
    to… — takes its entries and words from `actions/itemMenuTable.js`, keyed by
    item kind (leaf, collection, still) × surface (row, tile, detail). The words
    are **Play Now, Play here, Shuffle, Play Next, Play First, Add to Queue, Play
-   on… / Show on…, Add on…, Show briefly on…, Open detail, Quality…, More**, the
+   on… / Show on…, Add on…, Open in a new window, Show briefly on…, Open detail, Quality…, More**, the
    household verbs, and Move to…'s **This browser** / **This phone**. A row or tile ⋯ shows four
    of them first, the rest behind its More (see [Long lists](#long-lists)); the
    info view's More ⋯ is its own surface and is not split again.
@@ -1555,7 +1578,7 @@ a look reach outside this device):
    sheet, below a hairline. A pick closes the sheet and returns focus to the ⋯.
    **Behind More the entries stand in groups, not in one more run of equal
    rows** (`ItemMenu.groupMoreEntries`): **Play** (Play here, Shuffle, Open
-   <screen>), **Queue** (Play First, Add on…), **This item** (Quality…, Open
+   <screen>, Open in a new window), **Queue** (Play First, Add on…), **This item** (Quality…, Open
    detail, Keep on Phone) and **Household** (favourites, watched marks, Remove
    from household list), each under its small label, a group with nothing in
    it left out. In the phone's sheet each entry of a group is a row like
@@ -1722,7 +1745,7 @@ whether the aim, learning or a one-off choice decided it), `habit.pick-recorded`
   whole collection as a queue — both where the row's ▶ says (Looking and
   watching). A collection tap still opens it.
 - **Cameras and single photos** (FIND.8b/AC3) are the one tap that shows
-  something: a tap shows them on this device, and the second action reads
+  something: a tap shows them on this device (a camera in the player, a photo large over the page), and the second action reads
   **Show on…** (instead of Play on…) to send them to another screen.
 - **Starting on…** (PLAY.1a/AC5). While an item's start on a screen is in
   flight (sent, not yet confirmed playing), the item itself reads **Starting
@@ -3945,6 +3968,7 @@ one table of them, both ways, and the only place an address is written:
 | `/library/catalog/<source>/<id…>` | A folder, album, show or series |
 | `/library/item/<source>/<id…>` | An item |
 | `/library/read/<source>/<id…>` | The reader |
+| `/library/picture/<source>/<id…>` | One picture, large |
 | `/library/devices` | Devices |
 | `/library/devices/here` | Now playing, here |
 | `/library/devices/<device>` | A device's remote |

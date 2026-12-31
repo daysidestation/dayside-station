@@ -49,6 +49,7 @@ public final class PayloadStore {
     static final String BAKED_PREFIX = "p0-baked";
     private static final String BOOTS_PREFIX = "boots.";
     private static final String SHELL_STAMP = "shell-version";
+    private static final String DEVICE_START = "device-start";
 
     static final int MAX_PROOF = 128 * 1024;
     private final File dir;
@@ -225,6 +226,20 @@ public final class PayloadStore {
         StringBuilder sb = new StringBuilder();
         for (long t : boots) if (nowMs - t <= CRASH_WINDOW_MS) sb.append(t).append('\n');
         Files.write(bootsFile(jar).toPath(), sb.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Forget the starts counted before the device itself was last started. A tablet without a clock battery wakes at
+     * the same wrong time after every power cut, so by the clock those starts are all within one crash window.
+     * {@code id} is the kernel's own name for this run of the device; without one, everything still counts.
+     */
+    public synchronized void deviceStarted(String id) throws IOException {
+        if (id == null || id.isEmpty()) return;
+        File seen = new File(dir, DEVICE_START);
+        if (seen.exists() && id.equals(new String(Files.readAllBytes(seen.toPath()), StandardCharsets.UTF_8))) return;
+        File[] files = dir.listFiles();
+        if (files != null) for (File file : files) if (file.getName().startsWith(BOOTS_PREFIX)) file.delete();
+        Files.write(seen.toPath(), id.getBytes(StandardCharsets.UTF_8));
     }
 
     /** Boots of {@code jar} inside the crash window ending at {@code nowMs}. */

@@ -4,7 +4,9 @@
  * fitness library: `plex.library_id`, or `content.library` when another
  * `content_source` is set. The Media app is not governed by this.
  */
-import { STARTER_FITNESS_LIBRARY } from './ports/IFitnessContentCatalog.mjs';
+
+/** The library of workout shows installed from the Starter Library, and the menu that lists only them. */
+export const STARTER_FITNESS_LIBRARY = 'starter:fitness';
 
 const asKey = (v) => (v == null || v === '' ? null : String(v));
 
