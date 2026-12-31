@@ -2968,14 +2968,32 @@ operationGroups:
   methods: ["GET"]
   paths: &route249Paths
   - {"path": "/api/v1/school/language/courses", "id": "school.language.courses"}
-  - {"path": "/api/v1/school/sentence-ladder/courses", "id": "school.sentence-ladder.courses"}
 - defaults:
+    <<: *route249
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Browse sentence courses","summary":"List the sentence practice courses that can be studied. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Audio and course behavior needs verification with a disposable corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on installed sentence corpus content."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/courses", "id": "school.sentence-ladder.courses"}
+- defaults: &schoolB1
     <<: *route249
     http:
       <<: *route249Http
       responses: {"200": {"description": "List language study courses.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
-  paths: *route249Paths
+  paths:
+  - {"path": "/api/v1/school/language/courses", "id": "school.language.courses"}
+- defaults:
+    <<: *schoolB1
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Check sentence course access","summary":"Run the sentence course list and receive its status and headers without a body. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Audio and course behavior needs verification with a disposable corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/courses", "id": "school.sentence-ladder.courses"}
 - defaults: &route251
     <<: *route2
     http: &route251Http
@@ -3178,14 +3196,32 @@ operationGroups:
   methods: ["GET"]
   paths: &route270Paths
   - {"path": "/api/v1/school/language/audio/:corpusId/:seq/:lang", "id": "school.language.audio.corpusId.seq.lang"}
-  - {"path": "/api/v1/school/sentence-ladder/audio/:corpusId/:seq/:lang", "id": "school.sentence-ladder.audio.corpusId.seq.lang"}
 - defaults:
+    <<: *route270
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Play a sentence’s audio","summary":"Stream the prompt audio for one sentence in one language, cacheable for a year. Returns 404 when there is no recording. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Audio and course behavior needs verification with a disposable corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on installed sentence corpus content."}
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/audio/:corpusId/:seq/:lang", "id": "school.sentence-ladder.audio.corpusId.seq.lang"}
+- defaults: &schoolB2
     <<: *route270
     http:
       <<: *route270Http
       responses: {"200": {"description": "Stream curriculum sentence audio.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
-  paths: *route270Paths
+  paths:
+  - {"path": "/api/v1/school/language/audio/:corpusId/:seq/:lang", "id": "school.language.audio.corpusId.seq.lang"}
+- defaults:
+    <<: *schoolB2
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Check sentence audio","summary":"Look up one sentence’s audio and receive its status and headers without the audio. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Audio and course behavior needs verification with a disposable corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/sentence-ladder/audio/:corpusId/:seq/:lang", "id": "school.sentence-ladder.audio.corpusId.seq.lang"}
 - defaults: &route272
     <<: *route0
     http: &route272Http
@@ -3196,6 +3232,14 @@ operationGroups:
   methods: ["GET"]
   paths: &route272Paths
   - {"path": "/api/v1/school/language/cue/:name", "id": "school.language.cue.name"}
+- defaults:
+    <<: *route272
+    documentation: {"resource":"sentence-ladder","group":"Sentence practice","title":"Play a practice cue","summary":"Stream one named cue sound used during sentence practice. An unknown name returns 404. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"Audio and course behavior needs verification with a disposable corpus."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on installed sentence corpus content."}
+  methods: [GET]
+  paths:
   - {"path": "/api/v1/school/sentence-ladder/cue/:name", "id": "school.sentence-ladder.cue.name"}
 - defaults:
     <<: *route272
@@ -3203,7 +3247,9 @@ operationGroups:
       <<: *route272Http
       responses: {"200": {"description": "Stream cue audio.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
-  paths: *route272Paths
+  paths:
+  - {"path": "/api/v1/school/language/cue/:name", "id": "school.language.cue.name"}
+  - {"path": "/api/v1/school/sentence-ladder/cue/:name", "id": "school.sentence-ladder.cue.name"}
 - defaults: &route274
     <<: *route14
     http: &route274Http
@@ -3279,6 +3325,10 @@ operationGroups:
   - {"path": "/api/v1/school/language-reels/users/:userId/reels/:reelId/attempts", "id": "school.language-reels.users.userId.reels.reelId.attempts"}
 - defaults: &route282
     <<: *route0
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Preview the cube course","summary":"See the course title, its first lesson and a solved virtual cube without creating or changing learner progress. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http: &route282Http
       description: "Read virtual cube course preview."
       parameters: []
@@ -3289,6 +3339,10 @@ operationGroups:
   - {"path": "/api/v1/school/rubiks-cube/preview", "id": "school.rubiks-cube.preview"}
 - defaults:
     <<: *route282
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Check cube preview access","summary":"Run the cube course preview and receive its status and headers without a body. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route282Http
       responses: {"200": {"description": "Read virtual cube course preview.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -3296,6 +3350,10 @@ operationGroups:
   paths: *route282Paths
 - defaults: &route284
     <<: *route14
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Open the assigned cube course","summary":"Resume the learner’s current lesson, or start the next unlocked one, and save that progress even though the method is GET. Needs a current cube launch grant. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a current cube course launch grant and saved learner progress."}
     http: &route284Http
       description: "Open assigned cube course, creating or resuming learner progress."
       parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Cube-GrantRequired"}]
@@ -3306,6 +3364,10 @@ operationGroups:
   - {"path": "/api/v1/school/rubiks-cube/users/:userId/courses/:courseId", "id": "school.rubiks-cube.users.userId.courses.courseId"}
 - defaults:
     <<: *route284
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Open the cube course without a body","summary":"Run the same course open as GET, which can create or resume learner progress, and receive only status and headers. Needs a current cube launch grant. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route284Http
       responses: {"200": {"description": "Open assigned cube course, creating or resuming learner progress.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -3313,6 +3375,10 @@ operationGroups:
   paths: *route284Paths
 - defaults: &route286
     <<: *route14
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Read a paper cube packet","summary":"Get one saved step by step packet for the learner’s physical cube, with its status. Needs a current cube launch grant. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a current cube course launch grant and saved learner progress."}
     http: &route286Http
       description: "Read assigned learner paper packet."
       parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolPathPacketIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Cube-GrantRequired"}]
@@ -3323,6 +3389,10 @@ operationGroups:
   - {"path": "/api/v1/school/rubiks-cube/users/:userId/courses/:courseId/packets/:packetId", "id": "school.rubiks-cube.users.userId.courses.courseId.packets.packetId"}
 - defaults:
     <<: *route286
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Check cube packet access","summary":"Run the paper packet read and receive its status and headers without a body. Requires school.participant.read for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       <<: *route286Http
       responses: {"200": {"description": "Read assigned learner paper packet.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"$ref": "#/components/responses/SchoolHeadUnauthorized"}, "403": {"description": "Access refused"}}
@@ -3330,6 +3400,10 @@ operationGroups:
   paths: *route286Paths
 - defaults: &route288
     <<: *route36
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Open a chosen cube lesson","summary":"Open an unlocked lesson by lessonId, or resume the current one, and start a new attempt when the lesson changes. A locked lesson returns 400. Needs a current cube launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a current cube course launch grant and saved learner progress."}
     http: &route288Http
       description: "Open or resume cube lesson."
       parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Cube-GrantRequired"}]
@@ -3341,6 +3415,10 @@ operationGroups:
   - {"path": "/api/v1/school/rubiks-cube/users/:userId/courses/:courseId/open", "id": "school.rubiks-cube.users.userId.courses.courseId.open"}
 - defaults: &route289
     <<: *route36
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Restart a cube lesson","summary":"Start a new attempt at an unlocked lesson and drop the current one. Needs a current cube launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a current cube course launch grant and saved learner progress."}
     http: &route289Http
       description: "Restart virtual cube lesson."
       parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Cube-GrantRequired"}]
@@ -3352,6 +3430,10 @@ operationGroups:
   - {"path": "/api/v1/school/rubiks-cube/users/:userId/courses/:courseId/restart", "id": "school.rubiks-cube.users.userId.courses.courseId.restart"}
 - defaults: &route290
     <<: *route36
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Turn a face of the virtual cube","summary":"Apply one move to the open lesson and complete the lesson when its goal is reached. expectedRevision must match the current attempt, or the request returns 400. Needs a current cube launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a current cube course launch grant and saved learner progress."}
     http: &route290Http
       description: "Apply revision-checked face turn."
       parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Cube-GrantRequired"}]
@@ -3363,6 +3445,10 @@ operationGroups:
   - {"path": "/api/v1/school/rubiks-cube/users/:userId/courses/:courseId/turn", "id": "school.rubiks-cube.users.userId.courses.courseId.turn"}
 - defaults: &route291
     <<: *route36
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Finish a cube demonstration","summary":"Mark the open demonstration lesson complete. A lesson that is not the open demonstration returns 400. Needs a current cube launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a current cube course launch grant and saved learner progress."}
     http: &route291Http
       description: "Complete cube demonstration."
       parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Cube-GrantRequired"}]
@@ -3374,6 +3460,10 @@ operationGroups:
   - {"path": "/api/v1/school/rubiks-cube/users/:userId/courses/:courseId/demo", "id": "school.rubiks-cube.users.userId.courses.courseId.demo"}
 - defaults: &route292
     <<: *route36
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Get a cube lesson hint","summary":"Reveal the next of three hint levels for the open lesson and count it, so a later completion is marked assisted. Needs a current cube launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a current cube course launch grant and saved learner progress."}
     http: &route292Http
       description: "Reveal cube lesson hint."
       parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Cube-GrantRequired"}]
@@ -3385,6 +3475,10 @@ operationGroups:
   - {"path": "/api/v1/school/rubiks-cube/users/:userId/courses/:courseId/hint", "id": "school.rubiks-cube.users.userId.courses.courseId.hint"}
 - defaults: &route293
     <<: *route36
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Answer a cube lesson quiz","summary":"Score the answers for the open quiz lesson, record the attempt and complete the lesson at 80 percent or higher. Needs the X-School-Cube-Grant header from a current launch. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a current cube course launch grant and saved learner progress."}
     http: &route293Http
       description: "Submit cube lesson answers."
       parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Cube-GrantRequired"}]
@@ -3396,6 +3490,10 @@ operationGroups:
   - {"path": "/api/v1/school/rubiks-cube/users/:userId/courses/:courseId/answer", "id": "school.rubiks-cube.users.userId.courses.courseId.answer"}
 - defaults: &route294
     <<: *route36
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Enter a physical cube","summary":"Save the colors of all six faces of the learner’s cube. An impossible cube returns ok false with errors and saves nothing. The body is limited to 32 KB. Needs a current cube launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a current cube course launch grant and saved learner progress."}
     http: &route294Http
       description: "Import physical cube facelets."
       parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Cube-GrantRequired"}]
@@ -3407,6 +3505,10 @@ operationGroups:
   - {"path": "/api/v1/school/rubiks-cube/users/:userId/courses/:courseId/physical/import", "id": "school.rubiks-cube.users.userId.courses.courseId.physical.import"}
 - defaults: &route295
     <<: *route36
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Start the physical cube coach","summary":"Plan the turns that solve the entered cube and then set up an unlocked lesson’s starting position. The cube must be entered first. Needs a current cube launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a current cube course launch grant and saved learner progress."}
     http: &route295Http
       description: "Begin physical cube coach."
       parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Cube-GrantRequired"}]
@@ -3418,6 +3520,10 @@ operationGroups:
   - {"path": "/api/v1/school/rubiks-cube/users/:userId/courses/:courseId/physical/coach", "id": "school.rubiks-cube.users.userId.courses.courseId.physical.coach"}
 - defaults: &route296
     <<: *route36
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Advance the cube coach","summary":"Move the reset coach forward by up to four turns, from solving the cube into setting up the lesson position. Needs a current cube launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a current cube course launch grant and saved learner progress."}
     http: &route296Http
       description: "Advance physical coach."
       parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Cube-GrantRequired"}]
@@ -3428,6 +3534,10 @@ operationGroups:
   - {"path": "/api/v1/school/rubiks-cube/users/:userId/courses/:courseId/physical/coach/advance", "id": "school.rubiks-cube.users.userId.courses.courseId.physical.coach.advance"}
 - defaults: &route297
     <<: *route36
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Verify a physical cube goal","summary":"Check the entered faces against a lesson’s goal and record the lesson as verified on a match. Needs a current cube launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a current cube course launch grant and saved learner progress."}
     http: &route297Http
       description: "Verify physical cube goal."
       parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Cube-GrantRequired"}]
@@ -3439,6 +3549,10 @@ operationGroups:
   - {"path": "/api/v1/school/rubiks-cube/users/:userId/courses/:courseId/physical/verify", "id": "school.rubiks-cube.users.userId.courses.courseId.physical.verify"}
 - defaults: &route298
     <<: *route36
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Make a paper cube packet","summary":"Plan printed steps from the entered physical cube for an unlocked lesson. A newer packet replaces an earlier unverified one. Needs a current cube launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a current cube course launch grant and saved learner progress."}
     http: &route298Http
       description: "Generate physical cube paper packet."
       parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Cube-GrantRequired"}]
@@ -3450,6 +3564,10 @@ operationGroups:
   - {"path": "/api/v1/school/rubiks-cube/users/:userId/courses/:courseId/packets", "id": "school.rubiks-cube.users.userId.courses.courseId.packets"}
 - defaults: &route299
     <<: *route36
+    documentation: {"resource":"cube-course","group":"Rubik’s cube course","title":"Check a finished cube packet","summary":"Compare the entered cube faces with the packet’s goal. A match marks the packet verified; otherwise ok is false with the reason. Needs a current cube launch grant. Requires school.participant.write for the learner concerned."}
+    publication: {"visibility":"withheld","reason":"The launch grant and progress flow needs verification with a disposable assigned learner."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a current cube course launch grant and saved learner progress."}
     http: &route299Http
       description: "Verify packet goal against physical facelets."
       parameters: [{"$ref": "#/components/parameters/SchoolPathUserIdRequired"}, {"$ref": "#/components/parameters/SchoolPathCourseIdRequired"}, {"$ref": "#/components/parameters/SchoolPathPacketIdRequired"}, {"$ref": "#/components/parameters/SchoolHeaderX-School-Cube-GrantRequired"}]
@@ -5158,9 +5276,13 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "command", "effectTarget": "school.write"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"Look up a typed code","summary":"Turn a code into a launch card with its actions without opening or changing any session. An unknown or expired code returns 200 with ok false and a sentence. Requires the household school.write grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http:
       description: "Look up the code a learner typed."
-      responses: {"200": {"description": "The work the code opens.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "learner": {"type": ["string", "null"]}, "message": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"ok": true}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
+      responses: {"200": {"description": "The work the code opens.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "reason": {"type": "string"}, "learner": {"type": ["string", "null"]}, "subject": {"type": ["string", "null"]}, "title": {"type": ["string", "null"]}, "sentence": {"type": ["string", "null"]}, "actions": {"type": "array"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": false, "reason": "unknown_code", "learner": null, "subject": null, "title": null, "sentence": "Try again.", "actions": []}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "deviceId": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "sample"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: [POST]
@@ -5174,9 +5296,13 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"Preview a launch card from a link","summary":"See the card a learner’s panel would show for a signed preview link, without opening a session. A bad or expired link returns 200 with a sentence. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http:
       description: "Show the work behind a preview link."
-      responses: {"200": {"description": "The work the link opens.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "learner": {"type": ["string", "null"]}, "message": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"ok": true}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
+      responses: {"200": {"description": "The work the link opens.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "reason": {"type": "string"}, "learner": {"type": ["string", "null"]}, "subject": {"type": ["string", "null"]}, "title": {"type": ["string", "null"]}, "sentence": {"type": ["string", "null"]}, "actions": {"type": "array"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": false, "preview": true, "reason": "malformed", "sentence": "That preview link could not be read.", "actions": []}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       parameters: [{"name": "link", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-link"}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: [GET]
@@ -5190,6 +5316,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"Check a launch preview link","summary":"Run the launch card preview and receive its status and headers without a body. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       description: "Show the work behind a preview link."
       responses: {"200": {"description": "The work the link opens."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
@@ -5206,6 +5336,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"Show a course cover","summary":"Get the published cover of a course as a JPEG for the launch card. A course without a cover returns 404. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a live launch code, assigned work and possibly a printer."}
     http:
       description: "Show a course's picture."
       responses: {"200": {"description": "The picture.", "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "There is no picture."}}
@@ -5222,6 +5356,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"Check a course cover","summary":"Look up a course cover and receive its status and headers without the image. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       description: "Show a course's picture."
       responses: {"200": {"description": "The picture."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "There is no picture."}}
@@ -5238,6 +5376,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"Show a program’s picture","summary":"Get the JPEG cover of a program for the launch card. Returns 404 when there is none. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a live launch code, assigned work and possibly a printer."}
     http:
       description: "Show a program's picture."
       responses: {"200": {"description": "The picture.", "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "There is no picture."}}
@@ -5254,6 +5396,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"Check a program picture","summary":"Look up a program picture and receive its status and headers without the image. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       description: "Show a program's picture."
       responses: {"200": {"description": "The picture."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "There is no picture."}}
@@ -5270,6 +5416,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"Show one program edition’s picture","summary":"Get the JPEG cover for one instance of a program, such as one language corpus. Returns 404 when there is none. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a live launch code, assigned work and possibly a printer."}
     http:
       description: "Show the picture for one book or course in a program."
       responses: {"200": {"description": "The picture.", "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "There is no picture."}}
@@ -5286,6 +5436,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"Check a program edition picture","summary":"Look up the picture of one program instance and receive its status and headers without the image. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       description: "Show the picture for one book or course in a program."
       responses: {"200": {"description": "The picture."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "There is no picture."}}
@@ -5302,9 +5456,13 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "command", "effectTarget": "school.write"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"Use a button on the launch card","summary":"Run one action offered on the card for a typed code, such as printing or opening work, which can print or start media. A refusal returns 200 with a sentence for the learner. Requires the household school.write grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http:
       description: "Do what the learner picked, such as print or open."
-      responses: {"200": {"description": "What happened.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "message": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"ok": true}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
+      responses: {"200": {"description": "What happened.", "content": {"application/json": {"schema": {"type": "object", "properties": {"outcome": {"type": "string"}, "sentence": {"type": "string"}, "action": {"type": ["string", "null"]}, "sessionId": {"type": ["string", "null"]}, "effect": {}, "transition": {"type": "string"}}, "required": ["outcome", "sentence"]}, "examples": {"sample": {"value": {"outcome": "refused", "sentence": "Try again.", "action": "print", "sessionId": null, "effect": null, "transition": "message"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "action": {"type": "string"}, "mountProtocol": {"type": ["number", "null"]}}, "required": ["code", "action"]}, "examples": {"sample": {"value": {"code": "sample", "action": "sample"}}}}}}
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: [POST]
@@ -5318,6 +5476,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "command", "effectTarget": "school.write"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"Confirm that picked work opened","summary":"Settle the receipt issued when an action opened work on screen, so a code use is counted only when it mounted. A malformed or oversized body returns 400. Requires the household school.write grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
     http:
       description: "Confirm that the picked work opened."
       responses: {"200": {"description": "Whether it was recorded.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "committed": {"type": "boolean"}, "replayed": {"type": "boolean"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true, "committed": true, "replayed": false}}}}}}, "400": {"description": "The receipt is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "committed": {"type": "boolean"}, "replayed": {"type": "boolean"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": false, "committed": false, "replayed": false}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
@@ -5334,6 +5496,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"Check whether the printer can print","summary":"Ask whether the School printer is ready, blocked or unknown, with a learner friendly sentence when something needs a grown-up. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a live launch code, assigned work and possibly a printer."}
     http:
       description: "Tell whether the School printer is ready."
       responses: {"200": {"description": "The printer's state.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
@@ -5349,6 +5515,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"Check printer status access","summary":"Run the printer readiness check and receive its status and headers without a body. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       description: "Tell whether the School printer is ready."
       responses: {"200": {"description": "The printer's state."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}}
@@ -5364,6 +5534,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "command", "effectTarget": "school.write"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"Save lesson companion progress","summary":"Record how far a learner has watched or listened beside a lesson. The companion id comes from the path. Returns ok false when there is no such companion. Requires the household school.write grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a live launch code, assigned work and possibly a printer."}
     http:
       description: "Save progress on work done beside a lesson."
       responses: {"200": {"description": "The saved progress.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}, "409": {"description": "This no longer matches what is saved. Load it again.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "This no longer matches what is saved. Load it again."}}}}}}}
@@ -5381,6 +5555,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "command", "effectTarget": "school.write"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"Print the next sheet","summary":"Print the sheet that the learner’s own plan puts next, without a code. A caller cannot choose the unit. A refusal or printer failure returns 200 with a sentence. Requires the household school.write grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a live launch code, assigned work and possibly a printer."}
     http:
       description: "Print a learner's next sheet."
       responses: {"200": {"description": "What printed.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
@@ -5398,6 +5576,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"See the next sheet to print","summary":"Preview which unit would print next for a learner, optionally in one subject, and the reward when known. No session is opened. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The result depends on a live launch code, assigned work and possibly a printer."}
     http:
       description: "Show a learner's next sheet before printing."
       responses: {"200": {"description": "The next sheet.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
@@ -5414,6 +5596,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    documentation: {"resource":"self-service","group":"School launch panel","title":"Check next sheet access","summary":"Run the next sheet preview and receive its status and headers without a body. Requires the household school.read grant."}
+    publication: {"visibility":"withheld","reason":"The keypad flow needs verification with a disposable launch code and printer."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"HEAD returns no body, and it has not been exercised against a disposable School install."}
     http:
       description: "Show a learner's next sheet before printing."
       responses: {"200": {"description": "The next sheet."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}}
@@ -5593,7 +5779,7 @@ operationGroups:
     documentation: {"resource":"story-time","group":"Story time","title":"Check whether a story was recorded","summary":"Find out whether the reading log already holds a learner’s read for a study day and pick. learnerId, studyDay and pickId are all required. Requires the household school.read grant."}
     publication: {"visibility":"withheld","reason":"Room behavior needs a walkthrough with a disposable reading session and screen."}
     stability: "experimental"
-    sandbox: {"support":"example-only","reason":"The example is synthetic; running the operation needs a configured School datastore."}
+    sandbox: {"support": "unavailable", "reason": "The response comes from a use case whose full shape has not been checked against an example."}
     http:
       description: "Tell whether a learner finished a story."
       responses: {"200": {"description": "Whether it was read.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "A value is missing or not valid.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "A value is missing or not valid."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}}
