@@ -1084,7 +1084,7 @@ operationGroups:
         description: List printable resources.
         parameters: *ref_1
         responses:
-          '200': {description: List printable resources., content: *ref_41}
+          '200': {"description": "The worksheets.", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "type": {"type": "string"}, "subject": {"type": ["string", "null"]}, "pages": {"type": ["integer", "null"]}, "available": {"type": "boolean"}}, "required": ["id", "available"]}}, "examples": {"sample": {"value": [{"id": "worksheet-1", "label": "Example worksheet", "type": "pdf", "subject": "math", "pages": 2, "available": true}]}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -1209,7 +1209,7 @@ operationGroups:
         description: List pending print requests.
         parameters: *ref_1
         responses:
-          '200': {description: List pending print requests., content: *ref_41}
+          '200': {"description": "Requests waiting for a decision.", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "at": {"type": "string"}, "userId": {"type": "string"}, "printableId": {"type": "string"}, "copies": {"type": "integer"}, "pages": {"type": "integer"}, "label": {"type": "string"}, "status": {"type": "string"}}, "required": ["id", "userId", "printableId", "status"]}}, "examples": {"sample": {"value": [{"id": "pr_example1", "at": "2026-12-14T16:00:00.000Z", "userId": "learner", "printableId": "worksheet-1", "copies": 3, "pages": 6, "label": "Example worksheet", "status": "pending"}]}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_15
@@ -1257,7 +1257,7 @@ operationGroups:
         description: List learner print requests.
         parameters: *ref_44
         responses:
-          '200': {description: List learner print requests., content: {application/json: {schema: {type: array, items: {type: object, properties: {status: *ref_0, delivery: {type: string, enum: [sent, confirmed, failed, unknown]}}}}, examples: *ref_45}}}
+          '200': {"description": "The learner’s requests, newest first.", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "at": {"type": "string"}, "userId": {"type": "string"}, "printableId": {"type": "string"}, "copies": {"type": "integer"}, "pages": {"type": "integer"}, "label": {"type": "string"}, "status": {"type": "string"}, "delivery": {"type": "string", "enum": ["sent", "confirmed", "failed", "unknown"]}, "attemptId": {"type": "string"}, "sentAt": {"type": "string"}, "approvedBy": {"type": ["string", "null"]}, "deniedBy": {"type": ["string", "null"]}, "deniedAt": {"type": "string"}}, "required": ["id", "userId", "printableId", "status"]}}, "examples": {"sample": {"value": [{"id": "pr_example1", "at": "2026-12-14T16:00:00.000Z", "userId": "learner", "printableId": "worksheet-1", "copies": 3, "pages": 6, "label": "Example worksheet", "status": "pending"}]}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -1375,7 +1375,7 @@ operationGroups:
         resource: print-requests
         group: School printing
         title: Render a sheet and allocate its card
-        summary: Render a print document from a JSON body. The omr variety can mint a new answer card or attach to an existing one, which saves an allocation; the hand variety uses no cards. An unknown card path returns 404 with near matches. Requires the school.teacher.write grant and an adult admin unlock on an account session.
+        summary: "Render a print document from a JSON body. The default omr variety reuses a fitting card sheet, attaches to the card given, or allocates a new one, which saves an allocation; teacher=1 renders the answer key, and hand uses no cards. A card without a usable sheet returns 404 with near matches when the id is a card number. Requires the school.teacher.write grant and an adult admin unlock on an account session."
       publication: *ref_42
       stability: experimental
       sandbox: *ref_43
@@ -1388,7 +1388,7 @@ operationGroups:
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"nearMissCardIds":{"type":"array","items":{"type":"string"}}},"required":["error"]},"examples":{"sample":{"value":{"error":"no sheet found for card 0000001"}}}}}}
-          '409': {"description":"The request conflicts with what is saved.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"code":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"card 0000001 belongs to a different learner; omit learnerId to reproduce its sheet"}}}}}}
+          '409': {"description": "The card or allocation conflicts with what is saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "card 0000001 belongs to a different learner; omit learnerId to reproduce its sheet", "code": "CARD_LEARNER_MISMATCH"}}}}}}
         security: *ref_15
         requestBody:
           required: true
@@ -1408,8 +1408,8 @@ operationGroups:
       documentation:
         resource: printed-documents
         group: School printing
-        title: Proof a print document as PDF
-        summary: Render a print document to a PDF without minting or spending an answer card. teacher=1 renders the answer key. card and freshCard are refused with 400 and belong to the POST render route. Returns 503 when rendering is not configured. Requires the school.teacher.read grant and an adult admin unlock on an account session.
+        title: "Render a print document as PDF"
+        summary: "Render a print document to a PDF. The default omr variety reuses the existing sheet card where one fits; otherwise, unless teacher=1, it allocates a new answer card and saves the allocation. variety=hand uses no cards. teacher=1 renders the answer key. A seven digit id reprints that card’s sheet. card and freshCard are refused with 400 and belong to the POST render route. Returns 503 when rendering is not configured. Requires the school.teacher.read grant and an adult admin unlock on an account session."
       publication: &ref_51
         visibility: withheld
         reason: Rendering needs verification against published print documents and a review of the printed fields.
@@ -1418,7 +1418,7 @@ operationGroups:
         support: unavailable
         reason: Rendering needs a published print document and the PDF renderer.
       http:
-        description: Render selected printable without minting a card.
+        description: "Render a print document as PDF."
         parameters: &ref_52
           - {$ref: '#/components/parameters/SchoolPathIdRequired'}
           - {$ref: '#/components/parameters/SchoolQueryVariety'}
@@ -1431,11 +1431,12 @@ operationGroups:
           - {$ref: '#/components/parameters/SchoolQueryRetakeInput'}
           - {$ref: '#/components/parameters/SchoolQueryStartRowInput'}
         responses:
-          '200': {description: Render selected printable without minting a card., content: *ref_47}
+          '200': {"description": "The rendered PDF.", "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"card-minting renders require POST /print/render"}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"nearMissCardIds":{"type":"array","items":{"type":"string"}}},"required":["error"]},"examples":{"sample":{"value":{"error":"print document not found: math/worksheet"}}}}}}
+          '409': {"description": "The card sheet belongs to a different learner.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "card 0000001 belongs to a different learner; omit learnerId to reproduce its sheet", "code": "CARD_LEARNER_MISMATCH"}}}}}}
         security: *ref_15
     methods:
       - GET
@@ -2548,7 +2549,7 @@ operationGroups:
         resource: print-requests
         group: School printing
         title: Ask to print a worksheet
-        summary: Request 1 to 10 copies for a learner. Within the page allowance for the current time window it is sent to the printer; above it the request waits for an adult; above the per job page limit, 20 by default, it is denied. An unknown delivery result must be checked before asking again. Requires school.participant.write for the learner concerned.
+        summary: "Request copies of a worksheet for a learner; copies is held between 1 and 10. Within the page allowance for the current time window it is sent to the printer; above it the request waits for an adult; above the per job page limit, 20 by default, it is denied. A request without userId returns 403. An unknown delivery result must be checked before asking again. Requires school.participant.write for the learner concerned."
       publication: *ref_42
       stability: experimental
       sandbox: *ref_43
@@ -2596,9 +2597,7 @@ operationGroups:
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"nearMissCardIds":{"type":"array","items":{"type":"string"}}},"required":["error"]},"examples":{"sample":{"value":{"error":"print-request not found: request-1"}}}}}}
         security: *ref_15
-        requestBody: &ref_100
-          required: true
-          content: {application/json: {schema: {type: object, properties: {approver: *ref_0}}, examples: {sample: {value: {approver: teacher}}}}}
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"approver": {"type": "string"}}, "required": ["approver"]}, "examples": {"sample": {"value": {"approver": "teacher"}}}}}}
     methods:
       - POST
     paths:
@@ -2615,7 +2614,7 @@ operationGroups:
         resource: print-requests
         group: School printing
         title: Deny a waiting print request
-        summary: Refuse one pending request as a named adult without printing. Denied requests are dropped from the queue after 30 days. Requires the school.teacher.write grant and an adult admin unlock on an account session.
+        summary: "Refuse one pending request as a named adult without printing. The request stays visible as denied; denials older than 30 days are removed when another is recorded. Requires the school.teacher.write grant and an adult admin unlock on an account session."
       publication: *ref_42
       stability: experimental
       sandbox: *ref_43
@@ -2629,7 +2628,7 @@ operationGroups:
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"nearMissCardIds":{"type":"array","items":{"type":"string"}}},"required":["error"]},"examples":{"sample":{"value":{"error":"print-request not found: request-1"}}}}}}
         security: *ref_15
-        requestBody: *ref_100
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"approver": {"type": "string"}}, "required": ["approver"]}, "examples": {"sample": {"value": {"approver": "teacher"}}}}}}
     methods:
       - POST
     paths:
@@ -2786,7 +2785,7 @@ operationGroups:
           - {$ref: '#/components/parameters/SchoolQueryGroupBy'}
           - {$ref: '#/components/parameters/SchoolQueryRecentLimit'}
         responses:
-          '200': {description: Query progress for learner within date and material filters., content: &ref_109 {application/json: {schema: {type: [object, 'null'], properties: {scopeType: *ref_0, scopeId: *ref_0}}, examples: {sample: {value: {scopeType: learner, scopeId: learner}}}}}}
+          '200': {"description": "The aggregated progress, or null.", "content": {"application/json": {"schema": {"type": ["object", "null"], "properties": {"schema": {"type": "string"}, "generatedAt": {"type": "string"}, "scope": {"type": "object", "properties": {"type": {"type": "string"}, "id": {"type": "string"}, "label": {"type": "string"}, "learnerIds": {"type": "array", "items": {"type": "string"}}}, "required": ["type", "id"]}, "window": {"type": "object"}, "filters": {"type": "object"}, "summary": {"type": "object"}, "facets": {"type": "object"}, "breakdowns": {"type": "array", "items": {"type": "object"}}, "curriculumHistory": {"type": "object"}, "selfRegulation": {"type": "object"}, "recentScores": {"type": "array", "items": {"type": "object"}}, "followUps": {"type": "array", "items": {"type": "object"}}}, "required": ["schema", "generatedAt", "scope"]}, "examples": {"sample": {"value": {"schema": "school.learning-progress/v1", "generatedAt": "2026-12-14T16:00:00.000Z", "scope": {"type": "learner", "id": "learner", "label": "Example learner", "learnerIds": ["learner"]}, "window": {"from": null, "to": null}, "recentScores": [], "followUps": []}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"recentLimit must be from 0 to 100"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -2796,7 +2795,7 @@ operationGroups:
         resource: learning-progress
         group: School progress
         title: Query learning progress
-        summary: Aggregate recorded learning evidence for a learner, or for another scope, over a period or date range with subject, course, activity and other filters. recentLimit is 0 to 100 and defaults to 10. Returns null when progress is not set up. Requires school.participant.read for the learner concerned.
+        summary: "Aggregate recorded learning evidence for a learner, or for another scope (the household by default), over a period or date range with subject, course, activity and other filters. from and to are ISO-8601 timestamps and recentLimit is 0 to 100, default 10. An unknown scope or period returns 404. Returns null when progress is not set up. Requires school.participant.read for the learner concerned."
       publication: *ref_103
       stability: experimental
       sandbox: &ref_110
@@ -2852,7 +2851,7 @@ operationGroups:
           - *ref_107
           - *ref_108
         responses:
-          '200': {description: Query instructional insights for own learner scope., content: *ref_109}
+          '200': {"description": "The instructional signals, or null.", "content": {"application/json": {"schema": {"type": ["object", "null"], "properties": {"schema": {"type": "string"}, "generatedAt": {"type": "string"}, "scope": {"type": "object", "properties": {"type": {"type": "string"}, "id": {"type": "string"}}, "required": ["type", "id"]}, "policy": {"type": "object"}, "summary": {"type": "object"}, "concepts": {"type": "array", "items": {"type": "object"}}, "items": {"type": "array", "items": {"type": "object"}}, "pacing": {"type": "array", "items": {"type": "object"}}, "constraints": {"type": "object"}}, "required": ["schema", "generatedAt", "scope"]}, "examples": {"sample": {"value": {"schema": "school.instructional-insights/v1", "generatedAt": "2026-12-14T16:00:00.000Z", "scope": {"type": "learner", "id": "learner"}, "concepts": [], "items": [], "pacing": []}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"query value must be text"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -2912,7 +2911,7 @@ operationGroups:
         resource: learning-progress
         group: School progress
         title: Record a learner’s reflection
-        summary: Save a learner’s self assessment about an activity. Reusing observationId for the same learner keeps the first recorded time. A new record returns 201; a repeat returns 200. Requires school.participant.write for the learner concerned.
+        summary: "Save a learner’s self assessment about an activity. A new record returns 201. Sending the same observationId and content again returns 200 with the first record; reusing it with different content is refused and nothing changes. Requires school.participant.write for the learner concerned."
       publication: *ref_103
       stability: experimental
       sandbox: *ref_110
@@ -2921,15 +2920,16 @@ operationGroups:
         parameters: *ref_1
         responses:
           '200': &ref_113 {description: Record learner reflection on an observation., content: &ref_114 {application/json: {schema: *ref_112, examples: {sample: {value: {status: recorded}}}}}}
-          '201': *ref_113
+          '201': {"description": "A new reflection was saved.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string", "enum": ["recorded", "duplicate"]}, "evidence": {"type": "object"}}, "required": ["status", "evidence"]}, "examples": {"sample": {"value": {"status": "recorded", "evidence": {"schema": "school.learning-evidence/v1", "evidenceId": "evidence-1", "learnerId": "learner", "verification": "self_reported"}}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Learning reflection observationId is invalid"}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"learning reflection not found: not configured"}}}}}}
+          '500': {"description": "The server could not complete the request.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "internal"}}}}}}
         security: *ref_4
         requestBody:
           required: true
-          content: {application/json: {schema: {type: object, properties: {observationId: *ref_0, learnerId: *ref_0, activity: {type: object, properties: {id: *ref_0, sessionId: *ref_0}}, learning: &ref_116 {type: object, properties: {conceptIds: &ref_165 {type: array, items: *ref_0}}}, selfRegulation: {type: object, properties: {phase: *ref_0, confidence: *ref_31}}}, required: [observationId, learnerId, activity, learning, selfRegulation]}, examples: {sample: {value: {observationId: quiz-1:self-reflection, learnerId: learner, activity: {id: fractions-check, sessionId: quiz-1}, learning: {conceptIds: [equivalence]}, selfRegulation: {phase: self_reflection, confidence: 2}}}}}}
+          content: {application/json: {schema: {type: object, properties: {observationId: *ref_0, learnerId: *ref_0, activity: {type: object, properties: {id: *ref_0, sessionId: *ref_0}}, learning: &ref_116 {type: object, properties: {conceptIds: &ref_165 {type: array, items: *ref_0}}}, selfRegulation: {type: object, properties: {phase: {type: string, enum: [forethought, performance, self_reflection]}, confidence: {type: integer, minimum: 1, maximum: 5}}, required: [phase]}}, required: [observationId, learnerId, activity, selfRegulation]}, examples: {sample: {value: {observationId: quiz-1:self-reflection, learnerId: learner, activity: {id: fractions-check, sessionId: quiz-1}, learning: {conceptIds: [equivalence]}, selfRegulation: {phase: self_reflection, confidence: 2}}}}}}
     methods:
       - POST
     paths:
@@ -3923,7 +3923,7 @@ operationGroups:
         description: List learner program-day bypasses.
         parameters: *ref_21
         responses:
-          '200': {description: List learner program-day bypasses., content: {application/json: {schema: &ref_178 {type: object, properties: {schema: *ref_0, active: *ref_16, history: *ref_16}}, examples: {sample: {value: {schema: school.program-day-bypasses/v1, active: *ref_1, history: *ref_1}}}}}}
+          '200': {description: List learner program-day bypasses., content: {application/json: {schema: {allOf: [&ref_178 {type: object, properties: {schema: *ref_0, active: *ref_16, history: *ref_16}}], "properties": {"active": {"type": "array", "items": {"type": "object", "properties": {"schema": {"type": "string"}, "operation": {"type": "string", "enum": ["applied", "retracted"]}, "bypassId": {"type": "string"}, "learnerId": {"type": "string"}, "programId": {"type": "string"}, "studyDate": {"type": "string"}, "reason": {"type": "string"}, "decidedBy": {"type": "string"}, "decidedAt": {"type": "string"}, "retractedBy": {"type": "string"}, "retractedAt": {"type": "string"}}, "required": ["schema", "operation", "bypassId"]}}, "history": {"type": "array", "items": {"type": "object", "properties": {"schema": {"type": "string"}, "operation": {"type": "string", "enum": ["applied", "retracted"]}, "bypassId": {"type": "string"}, "learnerId": {"type": "string"}, "programId": {"type": "string"}, "studyDate": {"type": "string"}, "reason": {"type": "string"}, "decidedBy": {"type": "string"}, "decidedAt": {"type": "string"}, "retractedBy": {"type": "string"}, "retractedAt": {"type": "string"}}, "required": ["schema", "operation", "bypassId"]}}}}, examples: {sample: {value: {"schema": "school.program-day-bypasses/v1", "active": [{"schema": "school.program-day-bypass/v1", "operation": "applied", "bypassId": "pdb_0123456789abcdef", "learnerId": "learner", "programId": "piano-course", "studyDate": "2026-12-14", "reason": "Excused", "decidedBy": "teacher", "decidedAt": "2026-12-14T16:00:00.000Z"}], "history": [{"schema": "school.program-day-bypass/v1", "operation": "applied", "bypassId": "pdb_0123456789abcdef", "learnerId": "learner", "programId": "piano-course", "studyDate": "2026-12-14", "reason": "Excused", "decidedBy": "teacher", "decidedAt": "2026-12-14T16:00:00.000Z"}]}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"program day bypasses not found: not configured"}}}}}}
@@ -3973,7 +3973,7 @@ operationGroups:
         resource: program-day-excuses
         group: School planning
         title: Excuse a learner’s program for today
-        summary: Let a learner off one program obligation for the current study day, which starts at 4 a.m. A reason and a current enrollment are required. Repeating the grant the same day returns the existing record. Requires the school.teacher.write grant and an adult admin unlock on an account session.
+        summary: "Let a learner off one program obligation for the current study day, which starts at 4 a.m. programId defaults to piano-course; subject:<id> excuses a whole agenda subject. A reason is required, and a program id needs a current enrollment. Repeating the grant the same day returns the existing record. Requires the school.teacher.write grant and an adult admin unlock on an account session."
       publication: *ref_142
       stability: experimental
       sandbox: &ref_143
@@ -3983,15 +3983,13 @@ operationGroups:
         description: Grant learner program-day bypass.
         parameters: *ref_1
         responses:
-          '201': {description: Grant learner program-day bypass., content: &ref_144 {application/json: {schema: {type: object, properties: {bypassId: *ref_0}}, examples: {sample: {value: {bypassId: bypass-1}}}}}}
+          '201': {"description": "The excuse, new or already recorded today.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "operation": {"type": "string", "enum": ["applied", "retracted"]}, "bypassId": {"type": "string"}, "learnerId": {"type": "string"}, "programId": {"type": "string"}, "studyDate": {"type": "string"}, "reason": {"type": "string"}, "decidedBy": {"type": "string"}, "decidedAt": {"type": "string"}, "retractedBy": {"type": "string"}, "retractedAt": {"type": "string"}}, "required": ["schema", "operation", "bypassId"]}, "examples": {"sample": {"value": {"schema": "school.program-day-bypass/v1", "operation": "applied", "bypassId": "pdb_0123456789abcdef", "learnerId": "learner", "programId": "piano-course", "studyDate": "2026-12-14", "reason": "Excused", "decidedBy": "teacher", "decidedAt": "2026-12-14T16:00:00.000Z"}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"learnerId is required"}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"program enrollment not found: learner:piano-course"}}}}}}
         security: *ref_15
-        requestBody:
-          required: true
-          content: {application/json: {schema: {type: object, properties: {learnerId: *ref_0, programId: *ref_0, reason: *ref_0, decidedBy: *ref_0}}, examples: {sample: {value: {learnerId: learner, programId: piano-course, reason: Excused, decidedBy: teacher}}}}}
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "programId": {"type": "string"}, "reason": {"type": "string"}, "decidedBy": {"type": "string"}}, "required": ["learnerId", "reason", "decidedBy"]}, "examples": {"sample": {"value": {"learnerId": "learner", "programId": "piano-course", "reason": "Excused", "decidedBy": "teacher"}}}}}}
     methods:
       - POST
     paths:
@@ -4017,7 +4015,7 @@ operationGroups:
         parameters:
           - {$ref: '#/components/parameters/SchoolPathBypassIdRequired'}
         responses:
-          '200': {description: Retract program-day bypass., content: *ref_144}
+          '200': {"description": "The retraction record.", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema": {"type": "string"}, "operation": {"type": "string", "enum": ["applied", "retracted"]}, "bypassId": {"type": "string"}, "learnerId": {"type": "string"}, "programId": {"type": "string"}, "studyDate": {"type": "string"}, "reason": {"type": "string"}, "decidedBy": {"type": "string"}, "decidedAt": {"type": "string"}, "retractedBy": {"type": "string"}, "retractedAt": {"type": "string"}}, "required": ["schema", "operation", "bypassId"]}, "examples": {"sample": {"value": {"schema": "school.program-day-bypass/v1", "operation": "retracted", "bypassId": "pdb_0123456789abcdef", "reason": "Correction", "retractedBy": "teacher", "retractedAt": "2026-12-14T17:00:00.000Z"}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"bypassId and reason are required"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -4274,7 +4272,7 @@ operationGroups:
           - *ref_134
           - *ref_152
         responses:
-          '200': {description: Read learner progress report or request PDF., content: {application/json: {schema: {type: *ref_117, properties: {schema: *ref_0, learnerId: *ref_0, period: *ref_54, courses: *ref_16, milestones: *ref_16, enrichment: *ref_54}}, examples: {sample: {value: {schema: school.progress-report/v1, learnerId: learner, period: *ref_153, courses: *ref_1, milestones: *ref_1, enrichment: *ref_154}}}}, application/pdf: *ref_81}}
+          '200': {"description": "The report, or null when reports are not set up.", "content": {"application/json": {"schema": {"type": ["object", "null"], "properties": {"schema": {"type": "string"}, "learnerId": {"type": "string"}, "period": {"type": "object"}, "generatedAt": {"type": "string"}, "courses": {"type": "array", "items": {"type": "object"}}, "activeDays": {"type": "object", "properties": {"bySubject": {"type": "array", "items": {"type": "object", "properties": {"subjectId": {"type": "string"}, "days": {"type": "integer"}}, "required": ["subjectId", "days"]}}, "total": {"type": "integer"}}, "required": ["bySubject", "total"]}, "milestones": {"type": "array", "items": {"type": "object"}}, "enrichment": {"type": "object", "properties": {"entries": {"type": "array", "items": {"type": "object"}}, "daysInPeriod": {"type": "integer"}, "absenceDaysInPeriod": {"type": "integer"}}, "required": ["entries", "daysInPeriod", "absenceDaysInPeriod"]}}, "required": ["schema", "learnerId", "period", "courses", "milestones", "enrichment"]}, "examples": {"sample": {"value": {"schema": "school.progress-report/v1", "learnerId": "learner", "period": {"schema": "school.academic-period/v1", "periodId": "term-1", "kind": "term", "label": "Example term", "startsAt": "2026-12-14T00:00:00.000Z", "endsAt": "2026-12-18T00:00:00.000Z"}, "generatedAt": "2026-12-14T16:00:00.000Z", "courses": [], "activeDays": {"bySubject": [], "total": 0}, "milestones": [], "enrichment": {"entries": [], "daysInPeriod": 0, "absenceDaysInPeriod": 0}}}}}, "application/pdf": {"schema": {"type": "string", "format": "binary"}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"periodId is required"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -4420,7 +4418,7 @@ operationGroups:
         description: List academic periods.
         parameters: *ref_1
         responses:
-          '200': {description: List academic periods., content: *ref_41}
+          '200': {"description": "The periods.", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"schema": {"type": "string"}, "periodId": {"type": "string"}, "kind": {"type": "string"}, "label": {"type": "string"}, "startsAt": {"type": "string"}, "endsAt": {"type": "string"}, "parentPeriodId": {"type": "string"}}, "required": ["periodId", "kind", "label", "startsAt", "endsAt"]}}, "examples": {"sample": {"value": [{"schema": "school.academic-period/v1", "periodId": "term-1", "kind": "term", "label": "Example term", "startsAt": "2026-12-14T00:00:00.000Z", "endsAt": "2026-12-18T00:00:00.000Z"}]}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_4
@@ -4468,21 +4466,19 @@ operationGroups:
         description: Set academic periods with optimistic history check.
         parameters: *ref_1
         responses:
-          '200': {description: Set academic periods with optimistic history check., content: {application/json: {schema: {type: object, properties: {periods: *ref_16}}, examples: {sample: {value: {periods: *ref_1}}}}}}
+          '200': {"description": "The saved periods.", "content": {"application/json": {"schema": {"type": "object", "properties": {"periods": {"type": "array", "items": {"type": "object", "properties": {"schema": {"type": "string"}, "periodId": {"type": "string"}, "kind": {"type": "string"}, "label": {"type": "string"}, "startsAt": {"type": "string"}, "endsAt": {"type": "string"}, "parentPeriodId": {"type": "string"}}, "required": ["periodId", "kind", "label", "startsAt", "endsAt"]}}}, "required": ["periods"]}, "examples": {"sample": {"value": {"periods": [{"schema": "school.academic-period/v1", "periodId": "term-1", "kind": "term", "label": "Example term", "startsAt": "2026-12-14T00:00:00.000Z", "endsAt": "2026-12-18T00:00:00.000Z"}]}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"periods editing not found: not configured"}}}}}}
-          '409': {"description":"The request conflicts with what is saved.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"code":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"Academic periods changed since you loaded them — reload and try again."}}}}}}
+          '409': {"description": "The periods were saved by someone else since the history length was read.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "The periods changed since you loaded them — reload and try again.", "code": "STALE_SAVE"}}}}}}
           '500': {"description":"The server could not complete the request.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"internal"}}}}}}
         security: *ref_4
-        requestBody:
-          required: true
-          content: {application/json: {schema: {type: object, properties: {periods: {type: array, items: {type: object, properties: {id: *ref_0, from: *ref_0, to: *ref_0}}}, editedBy: *ref_0, baseHistoryLength: *ref_31}}, examples: {sample: {value: {periods: [{schema: school.academic-period/v1, periodId: term-1, kind: term, label: Example term, startsAt: '2026-12-14T00:00:00.000Z', endsAt: '2026-12-18T00:00:00.000Z'}], editedBy: teacher, baseHistoryLength: 0}}}}}
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"periods": {"type": "array", "items": {"type": "object", "properties": {"schema": {"type": "string"}, "periodId": {"type": "string"}, "kind": {"type": "string"}, "label": {"type": "string"}, "startsAt": {"type": "string"}, "endsAt": {"type": "string"}, "parentPeriodId": {"type": "string"}}, "required": ["periodId", "kind", "label", "startsAt", "endsAt"]}}, "editedBy": {"type": "string"}, "baseHistoryLength": {"type": "integer"}}, "required": ["periods", "editedBy"]}, "examples": {"sample": {"value": {"periods": [{"schema": "school.academic-period/v1", "periodId": "term-1", "kind": "term", "label": "Example term", "startsAt": "2026-12-14T00:00:00.000Z", "endsAt": "2026-12-18T00:00:00.000Z"}], "editedBy": "teacher", "baseHistoryLength": 0}}}}}}
       documentation:
         resource: academic-periods
         group: School planning
         title: Replace the academic periods
-        summary: Replace the whole period list as a named teacher. A stale baseHistoryLength returns 409, and a change that removes or renames a period that already has a frozen report card is refused. Requires the household school.write grant.
+        summary: "Replace the whole period list as a named teacher. Each period needs periodId, kind, label, startsAt and endsAt as ISO-8601 timestamps; ids must be unique and periods of one kind must not overlap. A stale baseHistoryLength returns 409. An invalid list, or one that removes or renames a period with a frozen report card, is refused and nothing is saved. Requires the household school.write grant."
       publication: *ref_159
       stability: experimental
       sandbox: *ref_36
@@ -4666,7 +4662,7 @@ operationGroups:
         description: List pass threshold overrides.
         parameters: *ref_1
         responses:
-          '200': {description: List pass threshold overrides., content: {application/json: {schema: {type: object, properties: {overrides: &ref_189 {type: object, properties: *ref_68}}}, examples: {sample: {value: {overrides: *ref_68}}}}}}
+          '200': {description: List pass threshold overrides., content: {application/json: {schema: {type: object, properties: {overrides: {allOf: [&ref_189 {type: object, properties: *ref_68}], additionalProperties: {type: integer}}}}, examples: {sample: {value: {overrides: {addition: 80}}}}}}}
           '401': *ref_5
           '403': *ref_6
         security: *ref_15
@@ -4723,15 +4719,13 @@ operationGroups:
         parameters:
           - *ref_27
         responses:
-          '200': {description: Set or clear pass threshold override., content: {application/json: {schema: {type: object, properties: {unitId: *ref_0, percent: *ref_31}}, examples: {sample: {value: {unitId: addition, percent: 80}}}}}}
+          '200': {"description": "The stored value; percent is null when cleared.", "content": {"application/json": {"schema": {"type": "object", "properties": {"unitId": {"type": "string"}, "percent": {"type": ["integer", "null"]}}, "required": ["unitId", "percent"]}, "examples": {"sample": {"value": {"unitId": "addition", "percent": 80}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"percent must be an integer from 1-100, or null to clear"}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"pass overrides not found: not configured"}}}}}}
         security: *ref_15
-        requestBody:
-          required: true
-          content: {application/json: {schema: {type: object, properties: {percent: *ref_31, editedBy: *ref_0}}, examples: {sample: {value: {percent: 80, editedBy: teacher}}}}}
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"percent": {"type": ["integer", "null"], "minimum": 1, "maximum": 100}, "editedBy": {"type": "string"}}, "required": ["editedBy"]}, "examples": {"sample": {"value": {"percent": 80, "editedBy": "teacher"}}}}}}
     methods:
       - PUT
     paths:
@@ -4748,7 +4742,7 @@ operationGroups:
         description: Read learner milestone status.
         parameters: *ref_118
         responses:
-          '200': {description: Read learner milestone status., content: &ref_163 {application/json: {schema: {type: object, properties: {milestones: *ref_16}}, examples: {sample: {value: {milestones: *ref_1}}}}}}
+          '200': {"description": "The milestones and their current status.", "content": {"application/json": {"schema": {"type": "object", "properties": {"milestones": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "learnerId": {"type": "string"}, "courseId": {"type": "string"}, "unitId": {"type": "string"}, "dueBy": {"type": "string"}, "label": {"type": "string"}, "status": {"type": "string", "enum": ["met", "behind", "upcoming"]}}, "required": ["id", "learnerId", "courseId", "unitId", "dueBy"]}}, "historyLength": {"type": "integer"}}, "required": ["milestones"]}, "examples": {"sample": {"value": {"milestones": [{"id": "fractions-unit-1", "learnerId": "learner", "courseId": "fractions", "unitId": "fractions-1", "dueBy": "2026-12-18", "status": "upcoming"}], "historyLength": 1}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"learnerId is required"}}}}}}
           '401': *ref_5
           '403': *ref_6
@@ -4808,7 +4802,7 @@ operationGroups:
         resource: milestones
         group: School planning
         title: Replace a learner’s milestones
-        summary: Replace the whole milestone list for one learner as a named teacher. Each entry needs an id, course, unit and due date, and ids must be unique. When baseHistoryLength no longer matches, nothing is saved and the request returns 400. Requires the school.teacher.write grant and an adult admin unlock on an account session.
+        summary: "Replace the whole milestone list for one learner as a named teacher; other learners keep theirs. Each entry needs id, courseId, unitId and dueBy (YYYY-MM-DD), and ids must be unique. When baseHistoryLength is sent and no longer matches, nothing is saved and the request returns 400. Requires the school.teacher.write grant and an adult admin unlock on an account session."
       publication: *ref_162
       stability: experimental
       sandbox: *ref_36
@@ -4816,15 +4810,13 @@ operationGroups:
         description: Set learner milestones with history check.
         parameters: *ref_1
         responses:
-          '200': {description: Set learner milestones with history check., content: *ref_163}
+          '200': {"description": "The milestones saved for this learner.", "content": {"application/json": {"schema": {"type": "object", "properties": {"milestones": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "learnerId": {"type": "string"}, "courseId": {"type": "string"}, "unitId": {"type": "string"}, "dueBy": {"type": "string"}, "label": {"type": "string"}, "status": {"type": "string", "enum": ["met", "behind", "upcoming"]}}, "required": ["id", "learnerId", "courseId", "unitId", "dueBy"]}}}, "required": ["milestones"]}, "examples": {"sample": {"value": {"milestones": [{"id": "fractions-unit-1", "learnerId": "learner", "courseId": "fractions", "unitId": "fractions-1", "dueBy": "2026-12-18"}]}}}}}}
           '400': {"description":"A value is missing or not valid.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"milestone ids must be unique"}}}}}}
           '401': *ref_5
           '403': *ref_6
           '404': {"description":"Nothing was found, or this feature is not set up.","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"milestones not found: not configured"}}}}}}
         security: *ref_15
-        requestBody:
-          required: true
-          content: {application/json: {schema: {type: object, properties: {learnerId: *ref_0, milestones: *ref_16, editedBy: *ref_0, baseHistoryLength: *ref_31}}, examples: {sample: {value: {learnerId: learner, milestones: *ref_1, editedBy: teacher, baseHistoryLength: 0}}}}}
+        requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"learnerId": {"type": "string"}, "milestones": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "courseId": {"type": "string"}, "unitId": {"type": "string"}, "dueBy": {"type": "string"}, "label": {"type": "string"}}, "required": ["id", "courseId", "unitId", "dueBy"]}}, "editedBy": {"type": "string"}, "baseHistoryLength": {"type": "integer"}}, "required": ["learnerId", "milestones", "editedBy"]}, "examples": {"sample": {"value": {"learnerId": "learner", "milestones": [{"id": "fractions-unit-1", "courseId": "fractions", "unitId": "fractions-1", "dueBy": "2026-12-18"}], "editedBy": "teacher", "baseHistoryLength": 0}}}}}}
     methods:
       - PUT
     paths:
