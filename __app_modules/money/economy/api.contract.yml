@@ -1121,6 +1121,10 @@ operations:
   action: "economy.history"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  documentation: {"resource": "wallet", "group": "Wallet", "title": "Read a wallet", "summary": "See balances and any open session. Reading refreshes the stored wallet snapshot and drops a session idle for more than five minutes. Requires the person-scoped economy.history grant."}
+  publication: {"visibility": "withheld", "reason": "Verify settlement totals and stale sessions on a disposable ledger before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it needs a household economy configuration and ledger; the committed example uses invented records."}
   http:
     description: "Read wallet and reap a stale metered session, writing the wallet snapshot when necessary."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -1937,6 +1941,10 @@ operations:
   action: "economy.history"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "data", "projectionId": "economy.history.response"}
+  documentation: {"resource": "wallet", "group": "Wallet", "title": "Refresh a wallet without reading it", "summary": "Check a wallet's status without receiving balances. The snapshot is still refreshed and a stale session is dropped. Requires the person-scoped economy.history grant."}
+  publication: {"visibility": "withheld", "reason": "Decide whether a HEAD request that writes the wallet snapshot should be documented."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   http:
     description: "Read wallet and reap a stale metered session, writing the wallet snapshot when necessary."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2877,6 +2885,10 @@ operations:
   action: "economy.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.write"}
+  documentation: {"resource": "metered-sessions", "group": "Wallet", "title": "Start a spending session", "summary": "Open a metered spend for a listed action. It is refused during a blackout, without a balance or while another session is open. Requires the person-scoped economy.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify settlement totals and stale sessions on a disposable ledger before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it changes a household ledger or bank state; the committed example uses invented records."}
   http:
     description: "Open a metered spend session."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -2925,6 +2937,10 @@ operations:
   action: "economy.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "economy.write"}
+  documentation: {"resource": "metered-sessions", "group": "Wallet", "title": "Settle session spending", "summary": "Send the total coins consumed so far; only the new part is charged, up to the balance. depleted reports an empty balance. Requires the person-scoped economy.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify settlement totals and stale sessions on a disposable ledger before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "Running it changes a household ledger or bank state; the committed example uses invented records."}
   http:
     description: "Settle cumulative consumed coins for own session."
     security: [{"session": []}, {"sessionCookie": []}]
