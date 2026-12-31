@@ -40,7 +40,9 @@ export function useLineup(providers) {
 export function Lineup({ providers, lineup, item = null, place = null, onOpen }) {
   const { kind, setKind, note } = lineup;
   const openId = item?.id;
-  const did = item && place != null && providers.get(item.provider)?.summary?.(place, item);
+  let did;
+  try { did = item && place != null && providers.get(item.provider)?.summary?.(place, item); }
+  catch { /* A broken activity cannot prevent the caller opening another one. */ }
   useEffect(() => { if (did) note(openId, did); }, [did, note, openId]);
   const chosen = kind && providers.get(kind);
   const picked = useCallback(id => lineup.items.some(row => row.id === id), [lineup.items]);

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { expect, it } from 'vitest';
-import { renderHook } from '@testing-library/react';
-import { useLineup } from '../../../__capabilities/calling/browser/public.mjs';
+import { expect, it, vi } from 'vitest';
+import { render, renderHook } from '@testing-library/react';
+import { Lineup, useLineup } from '../../../__capabilities/calling/browser/public.mjs';
 import { stageProviders as providers } from './stageProviders.js';
 
 it('rewrites existing lineup rows with checked data, retaining display information and notes', () => {
@@ -25,4 +25,12 @@ it('rewrites existing lineup rows with checked data, retaining display informati
   expect(renderHook(() => useLineup(providers)).result.current.items).toEqual(expected);
   expect(JSON.parse(localStorage.getItem(key))).toEqual(expected);
   expect(renderHook(() => useLineup(providers)).result.current.items).toEqual(expected);
+});
+
+it('keeps the caller controls when an activity cannot summarize its place', () => {
+  const broken = new Map([['test', { ...providers.get('instruct.timer'), summary() { throw new Error('invalid'); } }]]);
+  const lineup = { items: [], note: vi.fn() };
+  const view = render(<Lineup providers={broken} lineup={lineup} item={{ id: 'one', provider: 'test' }} place={{}} />);
+  expect(view.getByText('Lineup')).toBeTruthy();
+  expect(lineup.note).not.toHaveBeenCalled();
 });

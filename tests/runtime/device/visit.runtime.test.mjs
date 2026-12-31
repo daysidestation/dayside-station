@@ -222,6 +222,19 @@ test('it rings with the camera off, then both see each other, and read a book to
   await tv.keyboard.press('PageDown'); await tv.keyboard.press('PageDown')
   await expect.poll(async () => (await shown(teacher).evaluateAll(all => all.map(img => img.alt))).includes(await at(tv))).toBe(true)
   expect(await at(teacher)).not.toBe(before)
+  // Faces puts the reader away while keeping the same copy open. Its shortcuts yield to the screen.
+  const reader = await tv.locator('.visit-book').elementHandle()
+  const pageBeforeHiding = await at(teacher)
+  await teacher.getByRole('button', { name: 'Faces', exact: true }).click()
+  await expect(tv.locator('.visit-screen')).toHaveAttribute('data-layout', 'faces')
+  expect(await reader.evaluate(node => node.isConnected && Boolean(node.closest('[inert]')))).toBe(true)
+  await tv.keyboard.press('PageDown')
+  await tv.keyboard.press('ArrowRight')
+  await expect(tv.locator('footer button:focus')).toHaveCount(1)
+  await teacher.getByRole('button', { name: 'Book and faces' }).click()
+  await expect(tv.locator('.visit-book')).toBeVisible()
+  expect(await reader.evaluate(node => node === document.querySelector('.visit-book'))).toBe(true)
+  expect(await at(teacher)).toBe(pageBeforeHiding)
   await teacher.getByRole('button', { name: 'Take back the pages' }).click()
 
   // Either end changes how the screen is laid out.

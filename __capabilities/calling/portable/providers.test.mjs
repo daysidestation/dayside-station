@@ -37,3 +37,8 @@ it('checks data and places at both ends, including after a reload', () => {
   expect(readItem(providers, { ...item, data: {} })).toBeNull();
   expect(readItem(providers, { ...item, provider: 'gone' })).toBeNull();
 });
+
+it('rejects a broken data validator when opening or restoring a lineup pick', () => {
+  const broken = new Map([[book.provider, { readData() { throw new Error('invalid'); } }]]);
+  expect(readItem(broken, book)).toBeNull();
+});

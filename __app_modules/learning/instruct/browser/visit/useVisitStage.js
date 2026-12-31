@@ -1,27 +1,22 @@
-import { useMemo } from 'react';
-import { useCall, useCallStage } from '../../../../../__capabilities/calling/browser/session.mjs';
-import { readItem, readPlace } from '../../../../../__capabilities/calling/portable/providers.mjs';
+import { useCallStage } from '../../../../../__capabilities/calling/browser/session.mjs';
+import { readItem } from '../../../../../__capabilities/calling/portable/providers.mjs';
 
-/** Each page checks provider content on the way in and out. The station decides whose moves count. */
+export function layoutNames(offered) {
+  const name = offered?.words?.name ?? 'Activity';
+  return { faces: 'Faces', beside: name + ' and faces', full: name + ' only' };
+}
+
+/** The visit controls show the station's choices, including the option to close an unavailable activity. */
 export function useVisitStage(activities) {
-  const { end } = useCall();
-  const { stage, change } = useCallStage();
-  const activity = useMemo(() => stage.item?.opening ? readItem(activities, stage.item) : null, [activities, stage.item]);
-  const at = useMemo(() => readPlace(activities, activity, stage.place) ?? readPlace(activities, activity, null),
-    [activities, activity, stage.place]);
-  const opening = activity?.opening;
+  const { stage, change, item: activity, place: at, move: go } = useCallStage();
+  const opening = stage.item?.opening;
   const open = item => {
     const next = readItem(activities, { ...item, opening: crypto.randomUUID() });
     return next && change({ do: 'open', item: next });
   };
-  const go = next => {
-    if (!activity || stage.lead !== end || next == null) return;
-    const place = readPlace(activities, activity, next);
-    if (place && JSON.stringify(place) !== JSON.stringify(at)) change({ do: 'place', opening, place });
-  };
   const show = layout => change({ do: 'show', size: layout === 'faces' ? 'away' : layout });
   const handOver = () => change({ do: 'lead', opening, lead: stage.lead === 'caller' ? 'called' : 'caller' });
   const close = () => change({ do: 'close', opening });
-  const layout = !activity || stage.size === 'away' ? 'faces' : stage.size;
-  return { activity, at, lead: stage.lead, layout, go, open, show, handOver, close };
+  const layout = !opening || stage.size === 'away' ? 'faces' : stage.size;
+  return { activity, at, opening, lead: stage.lead, layout, go, open, show, handOver, close };
 }

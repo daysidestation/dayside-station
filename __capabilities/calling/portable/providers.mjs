@@ -18,7 +18,8 @@ export function readItem(providers, raw) {
   const offered = providers.get(provider);
   if (!offered || !text(provider, 100) || !text(id, 300) || !text(title, 300)) return null;
   if (opening !== undefined && !text(opening, 100)) return null;
-  const data = offered.readData?.(raw.data);
+  let data;
+  try { data = offered.readData?.(raw.data); } catch { return null; }
   if (offered.readData && data == null) return null;
   return { provider, id, title, ...(opening && { opening }), ...(data != null && { data }) };
 }

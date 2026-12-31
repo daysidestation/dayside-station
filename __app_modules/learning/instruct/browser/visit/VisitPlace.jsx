@@ -5,10 +5,9 @@ import { getDeviceId } from '../../../../../frontend/src/lib/deviceIdentity.js';
 import { useDeviceConfig } from '../../../../../frontend/src/lib/hooks/useDeviceConfig.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { CallVideo, Level, useLevel } from '../../../../../__capabilities/calling/browser/public.mjs';
-import { CallMediaElements, CallSession, useCall, useCallReport } from '../../../../../__capabilities/calling/browser/session.mjs';
+import { CallMediaElements, CallSession, CallStage, useCall, useCallReport } from '../../../../../__capabilities/calling/browser/session.mjs';
 import { useEchoReference, useScreenMedia } from '../../../../../__capabilities/calling/browser/screen-media.mjs';
-import { useVisitStage } from './useVisitStage.js';
-import { layoutNames, Material } from './Material.jsx';
+import { layoutNames, useVisitStage } from './useVisitStage.js';
 import VisitShape from './VisitShape.jsx';
 import './visitPlace.scss';
 
@@ -25,7 +24,7 @@ export default function VisitPlace({ activities, device, clear }) {
 /** A visit on this screen. `lease` is given when a page that stays open has joined already; it can make the visit small. */
 export function JoinedVisit({ activities, deviceId, settingsOf, clear, lease }) {
   const logger = useMemo(() => getLogger().child({ component: 'visit-screen', deviceId }), [deviceId]);
-  return <CallSession deviceId={deviceId} kind={lease ? 'page-visit' : 'visit'} lease={lease} onDone={reason => {
+  return <CallSession providers={activities} deviceId={deviceId} kind={lease ? 'page-visit' : 'visit'} lease={lease} onDone={reason => {
     logger.info('visit-screen.ended', { reason });
     clear?.();
   }}>
@@ -37,7 +36,7 @@ function VisitScreen({ activities, settingsOf, overPage, logger }) {
   const line = useCall();
   const { session, answered, answer, refuse, leave, live, put, callerMedia } = line;
   const { sendReport, listenLevel } = useCallReport();
-  const { activity, at, lead, layout, go, show } = useVisitStage(activities);
+  const { activity, opening, lead, layout, show } = useVisitStage(activities);
   const [small, setSmall] = useState(false);
   const { camera: theirCamera, voice: theirVoice } = callerMedia;
   const [micOn, setMicOn] = useState(true);
@@ -62,7 +61,7 @@ function VisitScreen({ activities, settingsOf, overPage, logger }) {
     });
   }, [answered, cameraFailed, sendReport, session, theirVoice, voice, withCamera, withMic]);
 
-  const leading = Boolean(activity) && lead === 'called';
+  const leading = Boolean(activity) && lead === 'called' && layout !== 'faces' && !small;
   const offered = activity && activities.get(activity.provider);
   const turning = leading && Boolean(offered.ownsArrows);
   // With the material alone on the screen the buttons go away until someone presses something.
@@ -110,18 +109,18 @@ function VisitScreen({ activities, settingsOf, overPage, logger }) {
     </div>
     <small>The camera and microphone turn on when you answer.</small>
   </div>;
-  return <div className="visit-screen" data-over={overPage ? '' : undefined} ref={root} data-small={small || undefined} data-layout={activity ? layout : 'faces'} data-awake={!hides || awake || undefined}>
-    {activity && layout !== 'faces' && <Material offered={offered} item={activity} place={at} leading={leading} onMove={go} />}
+  return <div className="visit-screen" data-over={overPage ? '' : undefined} ref={root} data-small={small || undefined} data-layout={layout} data-awake={!hides || awake || undefined}>
+    <CallStage className="visit-stage" active={layout !== 'faces' && !small} />
     <div className="visit-screen__faces">
       <figure><CallVideo stream={theirCamera ? line.remoteStream : null} label={name}>{portrait}</CallVideo><figcaption>{name}</figcaption></figure>
       <figure><CallVideo stream={media.stream} label="Your camera" mirrored /><figcaption>You</figcaption></figure>
     </div>
     <footer>
       <strong>{name}</strong>
-      <span role="status">{line.reconnecting ? 'Reconnecting' : !live ? 'Connecting' : leading ? offered.words.leading : ''}</span>
+      <span role="status">{line.reconnecting ? 'Reconnecting' : !live ? 'Connecting' : leading ? offered.words?.leading : ''}</span>
       {media.problem && <span role="alert">{media.problem}</span>}
       <Level label={`${name}’s voice`} value={voice} onChange={setVoice} />
-      {activity && Object.entries(layoutNames(offered)).map(([key, label]) => <button key={key} type="button" aria-pressed={layout === key} onClick={() => show(key)}>{label}</button>)}
+      {opening && Object.entries(layoutNames(offered)).map(([key, label]) => <button key={key} type="button" aria-pressed={layout === key} onClick={() => show(key)}>{label}</button>)}
       {overPage && <button type="button" onClick={() => setSmall(now => !now)}>{small ? <IconArrowsMaximize aria-hidden="true" /> : <IconArrowsMinimize aria-hidden="true" />}{small ? 'Larger' : 'Smaller'}</button>}
       <button type="button" className="visit-screen__mute" aria-pressed={!micOn} onClick={() => setMicOn(now => !now)}>{withMic ? <IconMicrophone aria-hidden="true" /> : <IconMicrophoneOff aria-hidden="true" />}{micOn ? 'Mute' : 'Unmute'}</button>
       <button type="button" className="visit-screen__leave" onClick={() => leave()}><IconPhoneOff aria-hidden="true" />Leave</button>
