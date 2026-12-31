@@ -186,12 +186,19 @@ def is_connected(mac):
             continue
     return False
 
+def _ended(pid):
+    """A process that has ended but whose parent has not looked yet still takes signals; /proc knows."""
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] in ("Z", "X")
+    except (OSError, IndexError):
+        return False
+
 def live_pid(pid_file):
     try:
         pid = int(Path(pid_file).read_text().strip())
         if pid > 0:
             os.kill(pid, 0)
-            return pid
+            return None if _ended(pid) else pid
     except (OSError, ValueError):
         pass
     return None
@@ -1790,7 +1797,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def _event_stream(self, events, hello, view):
-        """Server-Sent Events: `hello`, then what `view(id)` makes of each change, (event, data) or None. A `: ping`
+        """Server-Sent Events: `hello()`, then what `view(id)` makes of each change, (event, data) or None. A `: ping`
         after 15 s of nothing is also how a gone client is noticed."""
         q = events.subscribe()
         try:
@@ -1799,7 +1806,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
-            self._sse("hello", hello)
+            self._sse("hello", hello())
             while True:
                 try:
                     changed = q.get(timeout=INTAKE_EVENTS_PING_S)
@@ -1820,12 +1827,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         def view(iid):
             entry = intake.find_entry(self._intake_entries(), iid)
             return ("intake", self._intake_view(entry)) if entry else None  # None: removed since the signal
-        self._event_stream(INTAKE_EVENTS, {"sources": [e["id"] for e in self._intake_entries()]}, view)
+        self._event_stream(INTAKE_EVENTS, lambda: {"sources": [e["id"] for e in self._intake_entries()]}, view)
 
     def _player_events(self):
         """GET /api/events: a `slot` event whenever a slot's player changes track, pauses, goes on, starts or ends.
         It says which slot and no more: /api/status is the one place that says what it is doing."""
-        self._event_stream(PLAYER_EVENTS, {}, lambda slot: ("slot", {"slot": slot}))
+        self._event_stream(PLAYER_EVENTS, dict, lambda slot: ("slot", {"slot": slot}))
 
     def _intake_stream(self, iid):
         """Live MP3 of the phone's sink until EOF or the client goes away.
@@ -2570,7 +2577,8 @@ if __name__ == "__main__":
     intake_events.start_dbus_watcher(
         lambda: intake.read_entries(_load_config_doc()), INTAKE_EVENTS,
         log=lambda msg: print(msg, flush=True))
-    player_events.start(SLOTS_DIR, [d["slot"] for d in read_devices() if d.get("slot")], PLAYER_EVENTS.notify)
+    player_events.start(SLOTS_DIR, lambda: [d["slot"] for d in read_devices() if d.get("slot")], PLAYER_EVENTS.notify,
+                        log=lambda msg: print(msg, flush=True))
     print(f"MusiCozy web UI running on http://0.0.0.0:{PORT}")
     try:
         server.serve_forever()
