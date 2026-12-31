@@ -9,6 +9,7 @@ import { controls, modes, wholeClip } from '../portable/activity.mjs';
 import { Identity, Status } from './Progress.jsx';
 import { ReadingPosition, SchoolRead, Waiting } from './SchoolRead.jsx';
 import { AssignmentsShape, LessonShape, LiveShape } from './shapes.jsx';
+import { savedCallId } from '../../../../__capabilities/calling/browser/public.mjs';
 import { Places } from './visit/Places.jsx';
 import { instructLocation } from './teacherLocation.js';
 
@@ -72,14 +73,15 @@ export function Live({ api }) {
   const query = new URLSearchParams(location.search);
   const lesson = query.get('lesson');
   const assignmentId = query.get('liveAssignment');
-  const [visiting, setVisiting] = useState(false);
+  const [resumeId] = useState(savedCallId);
+  const [visiting, setVisiting] = useState(Boolean(api.calls && resumeId && !lesson && !assignmentId));
   return <ReadingPosition>
     <header>
       <h2 tabIndex={-1}>Lessons</h2>
       {lesson || assignmentId ? <Link state={location.state} to={open(location)}>All lessons</Link>
         : <Link state={location.state} to={instructLocation(location, { view: 'schedule' })}>Choose a scheduled lesson</Link>}
     </header>
-    {api.calls && !lesson && !assignmentId && <Places calls={api.calls} activities={api.visitActivities} onVisiting={setVisiting} />}
+    {api.calls && !lesson && !assignmentId && <Places calls={api.calls} resumeId={resumeId} activities={api.visitActivities} onVisiting={setVisiting} />}
     <div className="visit-rest" hidden={visiting}>
     {lesson ? <Room key={lesson} api={api} sessionId={lesson} /> :
       <SchoolRead load={api.sessions} label="Live lessons" placeholder={LiveShape}>{({ sessions }, deny) =>

@@ -55,17 +55,18 @@ const publicLease = lease => ({
  */
 export class CallLeaseService {
   /** @type {import('./ports/CallMedia.mjs').CallMedia} */
-  #media;
+  #media; #notify;
   #devices; #wake; #logger; #clock; #scheduler; #identityIssuer; #volumeHold; #deviceOf; #kinds;
   #byCall = new Map(); #byDevice = new Map(); #credentials = new Map(); #restoring = new Map();
 
-  constructor({ deviceService, wakeAndLoadService, logger = console, clock, scheduler, identityIssuer, media, volumeHold = null, deviceOf = id => id, kinds = {} } = {}) {
+  constructor({ deviceService, wakeAndLoadService, logger = console, clock, scheduler, identityIssuer, media, notify, volumeHold = null, deviceOf = id => id, kinds = {} } = {}) {
     if (!clock?.now || !scheduler?.after || !scheduler?.wait || !identityIssuer?.newCallId
       || !identityIssuer?.newDispatchId || !identityIssuer?.newTvPeerId || !identityIssuer?.newCredential) {
       throw new Error('CallLeaseService requires clock, scheduler, and identityIssuer');
     }
     if (media) validateCallMedia(media);
     this.#media = media;
+    this.#notify = notify;
     this.#kinds = kinds;
     this.#devices = deviceService;
     this.#wake = wakeAndLoadService;
@@ -196,6 +197,8 @@ export class CallLeaseService {
     if (!lease || lease.preparing || (kind ? lease.kind !== kind : this.#kinds[lease.kind].ring) || (rejoin && !lease.tvPeerId)) return { kind: 'empty' };
     const tvPeerId = this.#identityIssuer.newTvPeerId();
     this.#revokeRole(lease, 'tv');
+    // The new page sends waiting at revision zero until it sees the caller's offer.
+    lease.revision.delete('tv');
     lease.tvPeerId = tvPeerId;
     const tvCredential = this.#mintCredential(lease, 'tv', tvPeerId);
     const admission = this.#media?.admit({ callId: lease.callId }, { role: 'tv', peerId: tvPeerId });
@@ -213,14 +216,33 @@ export class CallLeaseService {
     return this.end(lease.callId, null, 'declined');
   }
 
+  // A pagehide keepalive may arrive after its replacement has already resumed.
+  leaving(callId, callerId, credential) {
+    const lease = this.#owned(callId, callerId);
+    const record = this.#credentials.get(credential);
+    if (!lease || record?.role !== 'phone' || record.callId !== callId) return { kind: 'not_found' };
+    lease.departure ??= this.#scheduler.after(8_000, () => {
+      if (this.#credentials.get(credential) !== record) return;
+      // The bus checks credentials at delivery, so notify before end revokes them.
+      try {
+        this.#notify?.({ type: 'hangup', topic: lease.topic, callId, attemptId: lease.attemptId, payload: { reason: 'left' } });
+      } finally {
+        void this.end(callId, callerId, 'left');
+      }
+    });
+    return { kind: 'ok' };
+  }
+
   resume(callId, callerId) {
     const lease = this.#owned(callId, callerId);
     if (!lease) return { kind: 'not_found' };
+    lease.departure?.();
+    lease.departure = null;
     this.#revokeRole(lease, 'phone');
     const phoneCredential = this.#mintCredential(lease, 'phone', lease.phonePeerId);
     const admission = this.#media?.admit({ callId: lease.callId }, { role: 'phone', peerId: lease.phonePeerId });
     this.#event('lease.resumed', lease);
-    return { kind: 'ok', body: { ...publicLease(lease), ...admission, stage: lease.stage, report: lease.report, phoneCredential, phonePeerId: lease.phonePeerId } };
+    return { kind: 'ok', body: { ...publicLease(lease), ...admission, stage: lease.stage, report: lease.report, peerRevision: (lease.revision.get('phone') ?? 0) + 1, phoneCredential, phonePeerId: lease.phonePeerId } };
   }
 
   async recover(callId, callerId, level, { confirmed = false } = {}) {
@@ -370,12 +392,12 @@ export class CallLeaseService {
       }
       return { ok: false, code };
     };
-    // Expiry revoked both credentials. Tell only the last participant on
+    // Termination revoked both credentials. Tell only the last participant on
     // this very socket, by private reply to its next heartbeat.
     if (!record && message.type === 'heartbeat') {
       const expired = this.#byCall.get(message.callId);
       const participant = expired?.participants.get(message.role);
-      if (expired?.state === 'expired' && expired.topic === message.topic && expired.attemptId === message.attemptId
+      if (TERMINAL.has(expired?.state) && expired.topic === message.topic && expired.attemptId === message.attemptId
         && participant && participant.clientId === clientId && participant.peerId === message.peerId) {
         const { topic, callId, attemptId } = expired;
         return { ...reject('UNAUTHORIZED_SIGNAL'), reply: { type: 'hangup', topic, callId, attemptId, payload: { reason: 'lost' } } };
@@ -475,6 +497,7 @@ export class CallLeaseService {
     }
   }
   #revokeLease(lease) {
+    lease.departure?.();
     if (!lease.preparation) this.#media?.end({ callId: lease.callId });
     lease.stage = null;
     lease.report = null;

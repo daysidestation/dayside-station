@@ -2,6 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import getLogger from '../../../frontend/src/lib/logging/Logger.js';
 import { useCallLine } from './useCallLine.js';
 
+const storedCall = 'calling.caller.callId';
+export function savedCallId() {
+  try { return sessionStorage.getItem(storedCall); } catch { return null; }
+}
+export function forgetCall(callId) {
+  if (savedCallId() === callId) sessionStorage.removeItem(storedCall);
+}
+
 const id = prefix => prefix + '-' + crypto.randomUUID();
 const stop = stream => stream?.getTracks().forEach(track => track.stop());
 
@@ -14,7 +22,7 @@ const stop = stream => stream?.getTracks().forEach(track => track.stop());
  *
  * @param {object} caller
  * @param {{id: string}} caller.place
- * @param {{start: Function, ring: Function, end: Function}} caller.calls answer null when access has ended
+ * @param {{start: Function, ring: Function, end: Function, leaving: Function, resumed?: object}} caller.calls answer null when access has ended
  * @param {Array} caller.channels what this end offers (see useCallLine)
  * @param {boolean} [caller.camera] open the camera as the call is placed
  * @param {(opened: MediaStream) => Promise<MediaStream>} [caller.shapeMicrophone] what to send in place of the microphone as it
@@ -39,6 +47,7 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
     run.current = null;
     logger.info('caller.ended', { callId: current.callId ?? null, reason: reason?.error ? 'refused' : reason });
     if (current.callId) {
+      forgetCall(current.callId);
       if (reason !== 'closed') lineRef.current?.hangUp('instructor_left');
       latest.current.calls.end({ callId: current.callId }).catch(error => logger.warn('caller.end-failed', { reason: error.message }));
     }
@@ -73,7 +82,14 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
 
   useEffect(() => {
     async function call() {
+      const { resumed } = latest.current.calls;
       const current = run.current = {};
+      if (resumed) {
+        current.callId = resumed.callId;
+        current.credential = resumed.credential;
+        setSession(resumed);
+        setAnswered(true);
+      }
       const mineStill = () => run.current === current;
       try {
         current.microphone = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -87,12 +103,15 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
         setProblem('Your microphone did not open, so they cannot hear you. Allow it in the browser and call again.');
       }
       if (latest.current.cameraFirst) void openCamera();
+      if (resumed) return;
       try {
         const lease = await latest.current.calls.start({ deviceId: place.id, attemptId: id('attempt'), peerId: id('phone') });
         if (lease?.callId) current.callId = lease.callId;
         if (!mineStill()) { if (lease?.callId) await latest.current.calls.end({ callId: lease.callId }); return; }
         if (!lease) { finish('left'); latest.current.onDenied(); return; }
         if (lease.error) { finish({ error: lease.error }); return; }
+        current.credential = lease.credential;
+        try { sessionStorage.setItem(storedCall, lease.callId); } catch { /* Calling still works without storage. */ }
         logger.info('caller.calling', { callId: lease.callId });
         setSession({ ...lease, peerRevision: 0 });
         const result = await latest.current.calls.ring({ callId: lease.callId });
@@ -107,9 +126,16 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
     }
     // A moment later, so that a component mounted twice at once places one call.
     const timer = setTimeout(call, 0);
-    const leave = () => finish('left');
+    const leave = () => {
+      const current = run.current;
+      if (!current) return;
+      run.current = null;
+      stop(current.microphone); stop(current.camera);
+      if (current.callId) latest.current.calls.leaving({ callId: current.callId, credential: current.credential })
+        .catch(error => logger.warn('caller.leaving-failed', { reason: error.message }));
+    };
     window.addEventListener('pagehide', leave);
-    return () => { clearTimeout(timer); window.removeEventListener('pagehide', leave); leave(); };
+    return () => { clearTimeout(timer); window.removeEventListener('pagehide', leave); finish('left'); };
   }, [finish, logger, openCamera, place.id]);
 
   const waiting = answered && !line.live && !line.reconnecting;

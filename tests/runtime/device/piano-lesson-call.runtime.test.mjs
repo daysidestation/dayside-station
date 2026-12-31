@@ -30,7 +30,7 @@ test.beforeAll(async () => {
       import { MemoryRouter } from 'react-router-dom'
       import InstructApp from '../__app_modules/learning/instruct/browser/InstructApp.jsx'
       const post = path => input => fetch('/lesson/' + path, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }).then(r => r.json())
-      const calls = { start: post('start'), ring: post('ring'), end: post('end') }
+      const calls = { start: post('start'), ring: post('ring'), leaving: post('leaving'), end: post('end') }
       import { useStudentVideo, useStudentView } from '../__app_modules/learning/piano/browser/studentView.js'
       const bar = (n, notes) => '<measure number="' + n + '">' + (n === 1 ? '<attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>' : '')
         + notes.map(step => '<note><pitch><step>' + step + '</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>').join('') + '</measure>'
@@ -80,6 +80,7 @@ test.beforeAll(async () => {
     const { kind, body } = await lease.wake(req.body.callId, 'teacher')
     res.json(kind === 'ok' ? { answered: true } : { answered: false, reason: body?.declined ? 'declined' : body?.error })
   })
+  app.post('/lesson/leaving', (req, res) => res.json(lease.leaving(req.body.callId, 'teacher', req.body.credential)))
   app.post('/lesson/end', async (req, res) => { await lease.end(req.body.callId, 'teacher', 'instructor_left'); res.json({ ended: true }) })
   app.use('/api/v1/homeline', (req, res, next) => createHomelineRouter({ leaseService: lease })(req, res, next))
   // What the piano says is open, as the station answers it. Asked again with `since`, it waits like the station does.
@@ -135,7 +136,9 @@ test.beforeEach(async () => {
     listDevices: () => [{ id: 'den-tablet', name: 'Den Piano' }] }
   const lessons = createPianoLessonCalls({ configService: { getHouseholdAppConfig: () => settings, reloadHouseholdAppConfig() {} }, deviceService, scheduler, logger: { info() {}, warn() {}, debug() {} },
     broadcast: message => { for (const socket of sockets.values()) socket.send(JSON.stringify(message)) } })
-  lease = new CallLeaseService({ kinds: { lesson: lessons.kind }, deviceService, wakeAndLoadService: { execute: async () => { throw new Error('a lesson never loads the page') } },
+  lease = new CallLeaseService({ notify: message => {
+    for (const [id, socket] of sockets) if (lease.canSubscribe(id, message.topic)) socket.send(JSON.stringify(message))
+  }, kinds: { lesson: lessons.kind }, deviceService, wakeAndLoadService: { execute: async () => { throw new Error('a lesson never loads the page') } },
     logger: { info() {}, warn() {} }, clock: { now: () => Date.now() }, scheduler,
     identityIssuer: { newCallId: randomUUID, newDispatchId: randomUUID, newTvPeerId: randomUUID, newCredential: randomUUID } })
 })

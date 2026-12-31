@@ -13,7 +13,7 @@ import { SecureCallIdentityIssuer } from './adapters/SecureCallIdentityIssuer.mj
  *   held records (YamlCallVolumeHoldStore); a hold left by the previous process is
  *   restored at boot.
  */
-export function createCallLease({ deviceService, wakeAndLoadService, volumeService = null, volumeHoldStore = null, deviceOf, kinds, logger, clock, scheduler }) {
+export function createCallLease({ deviceService, wakeAndLoadService, volumeService = null, volumeHoldStore = null, deviceOf, kinds, notify, logger, clock, scheduler }) {
   // Event-driven module: a boot line tells an idle week from one it never started.
   logger?.info?.('homeline.ready', { wake: !!wakeAndLoadService, volumeHold: !!volumeService, durableHold: !!volumeHoldStore });
   const volumeHold = volumeService
@@ -22,7 +22,7 @@ export function createCallLease({ deviceService, wakeAndLoadService, volumeServi
   // No call survives a restart (leases live in memory), so any held record on
   // disk belongs to a call that is gone: put its level back now.
   void volumeHold?.restoreLeftovers();
-  return new CallLeaseService({ deviceService, wakeAndLoadService, logger, clock, scheduler, volumeHold, deviceOf, kinds,
+  return new CallLeaseService({ deviceService, wakeAndLoadService, logger, clock, scheduler, volumeHold, deviceOf, kinds, notify,
     media: new DirectCallMedia(), identityIssuer: new SecureCallIdentityIssuer() });
 }
 

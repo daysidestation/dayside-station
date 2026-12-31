@@ -47,6 +47,20 @@ export class LessonCalls {
         const { callId, topic, phoneCredential } = result.body;
         return { callId, attemptId, topic, peerId, credential: phoneCredential };
       },
+      resume: async ({ callId }) => {
+        await allow('instruct.calls.write');
+        if (!text(callId)) fail('invalid_program', 'Choose a call.');
+        const { kind, body } = line().resume(callId, caller());
+        if (kind !== 'ok') fail('call_unavailable', 'This call is unavailable.');
+        const { attemptId, deviceId, topic, phonePeerId, phoneCredential, peerRevision, stage, report } = body;
+        return { callId, attemptId, deviceId, topic, peerId: phonePeerId, credential: phoneCredential, peerRevision, stage, report };
+      },
+      leaving: async ({ callId, credential }) => {
+        await allow('instruct.calls.write');
+        if (!text(callId) || !text(credential)) fail('invalid_program', 'Choose a call.');
+        if (line().leaving(callId, caller(), credential).kind !== 'ok') fail('call_unavailable', 'This call is unavailable.');
+        return { leaving: true };
+      },
       ring: async ({ callId }) => {
         await allow('instruct.calls.write');
         const { kind, body } = await line().wake(callId, caller());

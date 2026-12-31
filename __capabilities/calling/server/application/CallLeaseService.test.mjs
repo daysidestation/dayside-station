@@ -694,3 +694,41 @@ describe('call media', () => {
     expect((await service.reserve(request)).kind).toBe('ok');
   });
 });
+
+it('gives a departing caller eight seconds, ignoring old credentials and notifying the screen before revocation', async () => {
+  vi.useFakeTimers();
+  try {
+    const notify = vi.fn();
+    const service = new CallLeaseService({ kinds, deviceService: { get: () => device() }, notify, logger: {},
+      ...testPorts({ after: (ms, run) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); } }) });
+    const { body: { callId, phoneCredential, topic } } = await service.reserve({ deviceId: 'tv', attemptId: 'a', phonePeerId: 'p', callerId: 'owner' });
+    expect(service.resume(callId, 'other').kind).toBe('not_found');
+    expect(service.leaving(callId, 'other', phoneCredential).kind).toBe('not_found');
+    expect(service.leaving(callId, 'owner', phoneCredential).kind).toBe('ok');
+    await vi.advanceTimersByTimeAsync(7999);
+    const resumed = service.resume(callId, 'owner').body;
+    expect(service.leaving(callId, 'owner', phoneCredential).kind).toBe('not_found');
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(service.hasActive('tv')).toBe(true);
+    service.leaving(callId, 'owner', resumed.phoneCredential);
+    await vi.advanceTimersByTimeAsync(7999);
+    expect(service.hasActive('tv')).toBe(true);
+    service.leaving(callId, 'owner', resumed.phoneCredential);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(service.hasActive('tv')).toBe(false);
+    expect(notify).toHaveBeenCalledWith({ topic, callId, attemptId: 'a', type: 'hangup', payload: { reason: 'left' } });
+  } finally { vi.useRealTimers(); }
+});
+
+it('accepts a new screen peer after the caller resumed with a higher revision', async () => {
+  const { service } = make();
+  const { body: { callId, topic } } = await service.reserve({ deviceId: 'tv', attemptId: 'a', phonePeerId: 'p', callerId: 'owner' });
+  const { peerRevision } = service.resume(callId, 'owner').body;
+  const waiting = revision => {
+    const { tvPeerId: peerId, tvCredential: credential } = service.joinActive({ deviceId: 'tv', declaredDeviceId: 'tv', isLocal: true }).body;
+    service.authorize({ clientId: peerId, role: 'tv', topic, peerId, credential });
+    return service.validateSignal(peerId, { callId, topic, attemptId: 'a', role: 'tv', peerId, type: 'waiting', sequence: 0, revision });
+  };
+  expect(waiting(peerRevision).ok).toBe(true);
+  expect(waiting(0).ok).toBe(true);
+});

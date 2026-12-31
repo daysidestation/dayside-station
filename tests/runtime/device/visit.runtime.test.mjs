@@ -12,7 +12,7 @@ import { CallLeaseService } from '../../../__capabilities/calling/server/applica
 import { createHomelineRouter } from '../../../__app_modules/household/homeline/server/api/homeline.mjs'
 import { pageVisitKind, visitCallKind } from '../../../__app_modules/learning/instruct/server/application/visits.mjs'
 
-let server, origin, browser, lease, context, tv, answer, blockIce
+let server, origin, browser, lease, context, tv, answer, blockIce, blockHeartbeat
 const sockets = new Map()
 const svg = (n, wide) => `<svg xmlns="http://www.w3.org/2000/svg" width="${wide}" height="1500" viewBox="0 0 1000 1500"><rect width="1000" height="1500" fill="hsl(${n * 40} 60% 80%)"/><text x="500" y="850" font-size="400" text-anchor="middle">${n}</text></svg>`
 
@@ -52,7 +52,20 @@ test.beforeAll(async () => {
         root.render(<Session session={session} end={end} stream={stream} />)
       }
       const post = path => input => fetch('/lesson/' + path, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }).then(r => r.json())
-      const calls = { start: post('start'), ring: post('ring'), end: post('end'), Tutor: () => null,
+      function Stage({ session, end }) {
+        window.messages = useCallMessages({ session, end })
+        return <output>{window.messages.stage.place?.page}</output>
+      }
+      window.watchStage = (session, end) => {
+        const root = createRoot(document.body.appendChild(document.createElement('div')))
+        root.render(<Stage session={session} end={end} />)
+      }
+      const caller = path => async input => {
+        const session = await post(path)(input)
+        if (location.pathname === '/reload' && session.callId) window.watchStage(session, 'caller')
+        return session
+      }
+      const calls = { start: caller('start'), resume: caller('resume'), leaving: post('leaving'), ring: post('ring'), end: post('end'), Tutor: () => null,
         places: async () => ({ places: [{ id: 'den-tv', name: 'Den TV', location: 'Den', answer: 'ask', kind: 'screen', busy: false, people: [] }, { id: 'gym', name: 'Gym', location: 'Garage', answer: 'ask', kind: 'page', busy: false, people: [] }] }) }
       const screen = location.pathname === '/den-tv'
       if (screen) window.__DAYSIDE_DEVICE_ID = 'den-tv'
@@ -82,6 +95,11 @@ test.beforeAll(async () => {
     const { kind, body } = await lease.wake(req.body.callId, 'teacher')
     res.json(kind === 'ok' ? { answered: true } : { answered: false, reason: body?.error })
   })
+  app.post('/lesson/resume', (req, res) => {
+    const { body } = lease.resume(req.body.callId, 'teacher')
+    res.json(body ? { ...body, peerId: body.phonePeerId, credential: body.phoneCredential } : { error: 'Ended' })
+  })
+  app.post('/lesson/leaving', (req, res) => res.json(lease.leaving(req.body.callId, 'teacher', req.body.credential)))
   app.post('/lesson/end', async (req, res) => { await lease.end(req.body.callId, 'teacher', 'instructor_left'); res.json({ ended: true }) })
   app.use('/api/v1/homeline', (req, res, next) => createHomelineRouter({ leaseService: lease })(req, res, next))
   app.get('/api/v1/content/manifest/komga/B1', (_req, res) => res.json({ contentId: 'komga:B1', title: 'Issue 1', totalPages: 8, readingDirection: 'ltr', credits: [],
@@ -105,6 +123,7 @@ test.beforeAll(async () => {
       }
       if (message.type === 'bus_command' || message.action === 'subscribe') return
       if (!String(message.topic).startsWith('homeline-call:')) return
+      if (blockHeartbeat && message.type === 'heartbeat') return
       const checked = lease.validateSignal(id, message)
       if (checked.reply) return socket.send(JSON.stringify(checked.reply))
       if (!checked.ok || (blockIce && message.type === 'candidate')) return
@@ -118,7 +137,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await browser?.close(); server?.closeAllConnections(); server?.close() })
 
 test.beforeEach(async () => {
-  answer = 'ask'; tv = null; blockIce = false
+  answer = 'ask'; tv = null; blockIce = false; blockHeartbeat = false
   context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
   await context.addInitScript(() => {
     const media = navigator.mediaDevices, open = media.getUserMedia.bind(media)
@@ -126,7 +145,9 @@ test.beforeEach(async () => {
     media.getUserMedia = wanted => { window.opened += 1; return open(wanted) }
   })
   const device = { getState: async () => ({ power: 'on', content: null }) }
-  lease = new CallLeaseService({ kinds: { visit: visitCallKind, 'page-visit': pageVisitKind({ wait: ms => new Promise(done => setTimeout(done, ms)), wakeScreen: async () => {},
+  lease = new CallLeaseService({ notify: message => {
+    for (const [id, socket] of sockets) if (lease.canSubscribe(id, message.topic)) socket.send(JSON.stringify(message))
+  }, kinds: { visit: visitCallKind, 'page-visit': pageVisitKind({ wait: ms => new Promise(done => setTimeout(done, ms)), wakeScreen: async () => {},
     announce: (id, message) => { for (const socket of sockets.values()) socket.send(JSON.stringify({ topic: `homeline:${id}`, ...message })) } }) }, deviceService: { get: id => (['den-tv', 'gym'].includes(id) ? device : null) },
     wakeAndLoadService: { execute: async (_id, query) => { expect(query).toEqual({ open: 'visit/den-tv' }); tv = await context.newPage(); await tv.goto(origin + '/den-tv'); return { ok: true } } },
     logger: { info() {}, warn() {} }, clock: { now: () => Date.now() },
@@ -215,6 +236,7 @@ test('it rings with the camera off, then both see each other, and read a book to
   await teacher.getByRole('button', { name: 'End', exact: true }).click()
   await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 20000 })
   await expect(teacher.getByRole('heading', { name: 'Drop in' })).toBeVisible()
+  expect(await teacher.evaluate(() => sessionStorage.getItem('calling.caller.callId'))).toBeNull()
 })
 
 test('they can say not now, or leave', async () => {
@@ -353,4 +375,32 @@ test('a page turn outlives a 30 second media outage and both cameras recover', a
   await expect.poll(() => caller.evaluate(() => window.call.media.state)).toBe('idle')
   expect(await caller.evaluate(() => window.peers.every(peer => peer.connectionState === 'closed'))).toBe(true)
   await caller.evaluate(() => window.stopSession())
+})
+
+test('the caller reloads on the page the called reader reached and closing the tab releases the screen', async () => {
+  answer = 'drop-in'
+  const teacher = await context.newPage()
+  await teacher.goto(origin + '/reload')
+  const joined = context.waitForEvent('response', response => response.url().endsWith('/join-active'))
+  await teacher.getByRole('button', { name: 'Call Den TV' }).click()
+  const session = await (await joined).json()
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  await tv.evaluate(session => window.watchStage({ ...session, peerId: session.tvPeerId }, 'called'), session)
+  await teacher.evaluate(() => window.messages.change({ do: 'open', item: { opening: 'book', provider: 'reader', id: 'issue', title: 'Issue' } }))
+  await teacher.evaluate(() => window.messages.change({ do: 'lead', opening: 'book', lead: 'called' }))
+  await expect.poll(() => tv.evaluate(() => window.messages.stage.lead)).toBe('called')
+  for (const page of [1, 2, 3]) {
+    await tv.evaluate(page => window.messages.change({ do: 'place', opening: 'book', place: { page } }), page)
+    await expect(teacher.locator('body > div > output')).toHaveText(String(page))
+  }
+  await teacher.reload()
+  await expect(teacher.locator('body > div > output')).toHaveText('3', { timeout: 10000 })
+  await expect(teacher.getByText('On the line')).toBeVisible({ timeout: 20000 })
+  await expect.poll(() => lease.get(session.callId).state).toBe('active')
+  blockHeartbeat = true
+  const closed = Date.now()
+  await teacher.close()
+  expect(lease.hasActive('den-tv')).toBe(true)
+  await expect(tv.getByText('Den TV menu')).toBeVisible({ timeout: 10000 - (Date.now() - closed) })
+  expect(lease.hasActive('den-tv')).toBe(false)
 })
